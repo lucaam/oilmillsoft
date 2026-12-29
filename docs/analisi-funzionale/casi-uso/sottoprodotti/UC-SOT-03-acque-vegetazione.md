@@ -5,7 +5,7 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -29,7 +29,7 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 ## Come si svolge
 1. L'ufficio crea il contenitore con «Nuovo contenitore»: codice, nome, volume in m³, comune (codice ISTAT), ubicazione, «Comunicazione di stoccaggio al sindaco» con la data.
 2. A ogni molitura completata il sistema carica la stima delle acque nel contenitore predefinito.
-3. Se si misurano le acque, l'ufficio registra la «Misura» della molitura: sostituisce la stima.
+3. Se si misurano le acque, l'ufficio registra la «Misura» dalla riga della stima, oppure da «Nuovo movimento» › «Misura di una molitura» anche per una molitura senza stima: la misura sostituisce la stima.
 4. Quando le acque si spostano, l'ufficio registra il «Travaso» tra due contenitori.
 5. La scheda mostra per ogni contenitore la giacenza, il volume e l'«Età» delle acque più vecchie.
 6. Le acque escono con uno spandimento (vedi [UC-SOT-04](UC-SOT-04-spandimento.md)) o con una «Uscita come rifiuto».
@@ -51,7 +51,7 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 | R3 | I contenitori non si cancellano, si disattivano. Il codice di un contenitore con movimenti non cambia. | Blocco |
 | R4 | Al completamento della molitura la stima = kg di olive / 1.000 × m³ per tonnellata, al millesimo di m³, nel contenitore predefinito, con la data del completamento. | Calcolo |
 | R5 | I m³ per tonnellata sono quelli della linea; altrimenti la stima per sistema di estrazione: pressa 0,65, centrifuga a due fasi 0,15, a tre fasi 1,00, a due fasi e mezzo 0,65. Percolamento o sistema non indicato: nessuna stima. | Calcolo · configurabile |
-| R6 | Senza stima possibile o senza contenitore predefinito attivo, la molitura non carica acque e non le recupera da sola dopo: resta solo la «Misura». | Automatico |
+| R6 | Senza stima possibile o senza contenitore predefinito attivo, la molitura non carica acque e non le recupera da sola dopo: le sue acque si registrano con «Nuovo movimento» › «Misura di una molitura» (R29). | Automatico · cambiata il 29/12/2026 |
 | R7 | La linea della molitura è l'unica linea attiva del frantoio. Con più linee attive la molitura non ha una linea e le sue acque non si stimano. | Automatico |
 | R8 | La «Misura» si registra per una molitura completata, ha di default la data del completamento e prevale: storna la stima. | Calcolo |
 | R9 | La misura non può essere più bassa dell'acqua di quella molitura già uscita dopo. | Blocco |
@@ -66,7 +66,7 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 | R18 | Le acque escono in ordine di arrivo: le prime entrate sono le prime a uscire. Un travaso porta con sé la data delle acque spostate. | Calcolo |
 | R19 | L'«Età» di un contenitore sono i giorni dalle acque più vecchie ancora presenti fino a oggi. | Calcolo |
 | R20 | Da «Avviso sulle acque stoccate dopo (giorni)» (all'inizio 25) l'età è segnalata come avviso. | Avviso · configurabile |
-| R21 | Oltre il limite di stoccaggio (30 giorni: il più basso tra quello di legge e quello delle regole della regione) si apre un punto ad alta priorità in «Riconciliazione». Non si blocca nulla. | Automatico |
+| R21 | Oltre il limite di stoccaggio si apre il punto «Acque stoccate oltre il limite», ad alta priorità, in «Riconciliazione». Il limite è il più basso tra i 30 giorni di legge e lo «Stoccaggio massimo delle acque (giorni)» della versione in vigore delle regole della regione (all'inizio 30). Non si blocca nulla. | Automatico · configurabile · cambiata il 29/12/2026 |
 | R22 | Il punto si chiude quando le acque vecchie escono (spandimento, rifiuto, calo) oppure con un motivo da chi chiude i punti di riconciliazione. | Automatico · configurabile |
 | R23 | Si storna una volta, con un motivo da 10 a 200 caratteri, solo da chi può rettificare. Uno storno non si storna; la stima si toglie riaprendo la molitura, lo spandimento annullandolo; un travaso si storna tutto. | Blocco |
 | R24 | Uno storno non può togliere acque già uscite dopo. | Blocco |
@@ -74,6 +74,9 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 | R26 | Calo, misura, travaso e uscita come rifiuto li registra anche l'ufficio. La «Giacenza iniziale» la registra solo chi può rettificare, come quella della sansa: per gli altri non compare tra i tipi di movimento. | Permesso · configurabile · cambiata il 29/12/2026 |
 | R27 | Le acque di vegetazione non hanno righe nel registro SIAN. | Automatico |
 | R28 | Tablet della molitura, mulettista e sola lettura non vedono questa scheda. | Permesso |
+| R29 | Con «Nuovo movimento» › «Misura di una molitura» si sceglie la «Molitura», il contenitore e i m³: vale anche per una molitura senza stima. La misura prende la data della molitura e sostituisce la stima, se c'è. | Calcolo |
+| R30 | In «Misura di una molitura» la «Molitura» si sceglie tra le ultime 50 moliture avviate, solo quelle già completate: una molitura più vecchia non compare, e si misura solo dalla riga della sua stima, se ce l'ha. | Blocco |
+| R31 | Il FIR di un'uscita come rifiuto si riscarica dai movimenti con «Scarica il FIR». | Registro |
 
 ## Esempio
 Linea a tre fasi, stima 1,000 m³ per tonnellata.
@@ -96,7 +99,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Avviso sulle acque stoccate dopo (giorni)» (Regole amministrative › Spandimento) | 25 | Inizio dell'avviso (R20) |
-| Limite di stoccaggio (regole della regione e soglia di legge) | 30 giorni | Punto in Riconciliazione (R21) |
+| «Stoccaggio massimo delle acque (giorni)» delle «Regole per regione» (Regole amministrative › Spandimento), mai oltre la soglia di legge | 30 giorni | Punto in Riconciliazione (R21) |
 | «Acque di vegetazione (m³/t)» e «Sistema di estrazione» della linea (Qualità › «Linee») | nessuno | Stima della molitura (R5) |
 | «Possono rettificare» (Regole amministrative › Giacenze) | «Solo gli amministratori» | Storni e giacenza iniziale (R23, R26) |
 | «Chi chiude i punti» (Regole amministrative › Crediti e incassi) | «Amministratori» | Chiusura del punto con un motivo (R22) |
@@ -117,6 +120,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | D5 | 25 giorni vanno bene per l'avviso, prima del limite dei 30? | Titolare | È il valore iniziale (R20). |
 | D6 | Dove vanno le acque: spandimento sui vostri terreni, su terreni di terzi, impianto di smaltimento? | Titolare | Per capire quali uscite servono davvero (V3). |
 | D7 | Il programma ora fa così (R26): la giacenza iniziale delle acque la registra solo chi può rettificare, come quella della sansa; il calo invece anche l'ufficio. Va bene? | Titolare | La modifica ha allineato la giacenza iniziale alla sansa; per il calo la scelta resta da confermare. |
+| D8 | Il programma ora fa così (R6, R29, R30): le acque di una molitura senza stima si registrano con «Misura di una molitura», scegliendo tra le ultime 50 moliture. Va bene? Vi serve un elenco delle moliture rimaste senza acque, come quello della sansa? | Titolare, Ufficio | Oggi nessuna pagina dice quali moliture non hanno caricato acque. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -125,7 +129,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 - Viste: `apps/backend/oilmill/views/pomace.py` (`vegetation-water/containers/`, `vegetation-water/movements/` con `[POMACE, WaterOpeningBalance]` alla riga 538 (la giacenza iniziale chiede `stock_adjustment_roles`, riga 41; acbc65d), `vegetation-water/transfers/`, `.../reverse/` con `[POMACE, ADJUST]`, `.../fir/`).
 - Codici: 400 `fir_required`, `invalid_eer_code`, `invalid_comune_code`, `duplicate_code`, `invalid_container`; 409 `stock_negative` (`at`, `day`, `shortfall_m3`), `container_inactive`, `container_in_use`, `milling_not_completed`, `use_source_action`, `already_reversed`; avvisi `container_over_volume`, `storage_notice_missing`, `water_estimate_missing`, `water_container_missing` (questi due solo nel log del completamento).
 - Impostazioni: `AdminPolicy.av_storage_warning_days` (25, 1-365); `ProcessingLine.vegetation_water_m3_per_t`, `extraction_system`.
-- UI: `apps/web-ui/src/features/pomace/VegetationWaterTab.jsx` (`WaterMovementModal` offre `opening_balance` solo con `stock.adjust`, 9db3df19), `PomaceForms.jsx`.
+- UI: `apps/web-ui/src/features/pomace/VegetationWaterTab.jsx` (`WaterMovementModal` offre `opening_balance` solo con `stock.adjust`, 9db3df19; il tipo `production` è la «Misura di una molitura», con `milling_batch_id` scelto da `/quality/millings/?page_size=50` filtrato sulle completate, riga 361, 2cd1dbf0; «Scarica il FIR», 982ab80f), `PomaceForms.jsx`. Titolo del punto `reconciliation.types.AV_STORAGE_OVER_30_DAYS` (de7e5678). Limite in `vegetation_water.storage_limits` (riga 534: minimo tra la soglia `AV_STORAGE_MAX_DAYS` e `storage_max_days` della versione in vigore).
 - Test: `apps/backend/oilmill/tests/test_vegetation_water.py`; E2E `tests/e2e/pomace.spec.js` (WGS-4).
 - Specifiche: `docs/specs/parere-ondata-g.md` §2.3 punti 1-3, §2.5, §2.6 (S-07, S-11, S-14). Domande esterne: documenti dello stoccaggio e codici EER (consulente ambientale).
 
@@ -133,7 +137,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R7 | `MillingBatch.line` non viene mai assegnata (nessuna vista, nessun servizio, l'admin è in sola lettura): con più linee attive `for_batch` restituisce None e nessuna molitura stima le acque. | Far scegliere la linea alla molitura (vedi UC-QUA-03 X1); da decidere con D4. |
-| X2 | R6 | Gli avvisi `water_estimate_missing` e `water_container_missing` finiscono solo nel log del server: l'ufficio non sa che una molitura non ha caricato acque. | Mostrarli nella scheda (moliture senza acque) o alla chiusura della molitura. |
+| X2 | R6 | Gli avvisi `water_estimate_missing` e `water_container_missing` finiscono solo nel log del server: l'ufficio non sa che una molitura non ha caricato acque. **In parte risolta in 2cd1dbf0 il 29/12/2026**: le acque di una molitura senza stima si registrano con «Misura di una molitura» (R6, R29). Resta che gli avvisi finiscono ancora solo nel log (`services/pomace.py:377-381`) e l'elenco delle moliture non dice quali non hanno acque; si sceglie tra le ultime 50 avviate (R30). Da confermare con D8. | Mostrarli nella scheda (moliture senza acque) o alla chiusura della molitura. |
 | X3 | R10 | Lo storno di una misura lascia stornata anche la stima: la molitura resta a zero. | Ripristinare la stima o avvisare di registrare una nuova misura. |
 | X4 | R26 | Giacenza iniziale e calo delle acque richiedono solo STAFF; la giacenza iniziale della sansa richiede `stock_adjustment_roles` (`views/pomace.py:299` contro `:625`). **In parte risolta in acbc65d il 29/12/2026** (interfaccia 9db3df19): la giacenza iniziale delle acque chiede `stock_adjustment_roles` come quella della sansa (`views/pomace.py:41`, `:538`; R26). Resta il calo, che registra anche l'ufficio; da confermare con D7. La domanda D10 di UC-SOT-02 resta aperta. | Allineare; da decidere con D7. |
 | X5 | R16 | L'avviso controlla solo il riferimento della comunicazione, non la data. | Valutare se basta. |

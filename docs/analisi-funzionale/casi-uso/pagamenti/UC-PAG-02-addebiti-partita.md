@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -69,7 +69,7 @@ Finché gli addebiti sono **aperti** il sistema li ricalcola. Quando si **chiudo
 | R19 | Solo gli amministratori riaprono gli addebiti con «Riapri addebiti». | Permesso |
 | R20 | La riapertura cancella le righe automatiche, che si ricalcolano dal listino, e tiene quelle aggiunte a mano. | Automatico |
 | R21 | Con una consegna registrata non si riapre: «La partita ha una consegna registrata: annulla la consegna prima.» | Blocco |
-| R22 | Se gli addebiti sono in una fattura elettronica, anche solo in bozza, non si riaprono: «… elimina la bozza, o storna la fattura con una nota di credito, prima di riaprirli.» | Blocco |
+| R22 | Se gli addebiti sono in una fattura elettronica, anche solo in bozza, non si riaprono: «Gli addebiti della partita sono in una fattura elettronica (…): elimina la bozza, o storna la fattura con una nota di credito, poi riprova.», con il collegamento alla fattura. | Blocco |
 | R23 | Annullare la consegna riapre gli addebiti solo se li aveva chiusi la consegna. Se erano già chiusi prima, con «Chiudi addebiti», restano chiusi: li riapre solo un amministratore con «Riapri addebiti». La consegna la può annullare anche l'ufficio. | Automatico · cambiata il 29/12/2026 |
 | R24 | Una partita con righe di addebito non si toglie dalla coda: «La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di rimuoverla dalla coda.» | Blocco |
 | R25 | Le partite in conto proprio non hanno addebiti: il sistema rifiuta l'operazione spiegando che addebiti, crediti e consegna esistono solo per il conto terzi. | Blocco |
@@ -124,7 +124,7 @@ Cliente non socio, listino dell'esempio di [UC-PAG-01](UC-PAG-01-listino.md): mo
 - Viste: `apps/backend/oilmill/views/pricing.py` (`TicketChargesView` GET/POST, `TicketChargeLineView` DELETE, `TicketChargesCloseView` STAFF, `TicketChargesReopenView` ADMINS; nota massimo 80 caratteri, `invalid_note`).
 - Chiusura alla consegna e riapertura all'annullamento: `services/molenda.record` (`pricing.close`; `charges_closed_by_delivery` vero se `close` non era `already_applied`) e `services/molenda.undo` (`pricing.reopen` solo con `charges_closed_by_delivery` e `charges_closed_at`); campo `OilSettlement.charges_closed_by_delivery`, migrazione `0140_delivery_closed_the_charges` (`db_default=False`: le consegne di prima non riaprono); `DeliveryUndoView` in `views/molenda.py` è `roles_required(*STAFF)`.
 - Guardie con addebiti chiusi: `services/weighings._charges_open` e `CHARGED_FIELDS`, `services/partita.attach_weighings`, `views/queue.py` (customer/olives_kg), `services/queue.py` (ritorno in coda, rimozione), `services/analytics.reprice`.
-- Fattura elettronica: `services/einvoicing/drafts.invoiced_line` (409 `charges_invoiced`).
+- Fattura elettronica: `services/einvoicing/drafts.invoiced_line` (409 `charges_invoiced` con `einvoice_id`); testo `einvoicing.errors.charges_invoiced` in `ChargesFlyout.jsx`, con `EInvoiceLink`.
 - Conto proprio: `services/partita.require_third_party` (409 `own_partita_not_supported`).
 - UI: `apps/web-ui/src/features/pricing/ChargesButton.jsx`, `ChargesFlyout.jsx` (testo `price_list.charges.close_confirm`), capability `charges.edit` (STAFF) e `charges.reopen` (ADMINS).
 - Test: `apps/backend/oilmill/tests/test_charges.py`, `test_pricing.py`; E2E `tests/e2e/charges.spec.js`.
@@ -135,7 +135,7 @@ Cliente non socio, listino dell'esempio di [UC-PAG-01](UC-PAG-01-listino.md): mo
 |---|---|---|---|
 | X1 | R19, R23 | La riapertura è solo degli amministratori, ma l'annullamento della consegna (permesso all'ufficio) riapre gli addebiti: l'ufficio può così modificare righe di addebiti che erano chiusi. **Risolta in 8fa3114 il 29/12/2026** con la Proposta di X2: gli addebiti chiusi prima della consegna restano chiusi, senza chiedere un amministratore per ogni annullamento. Da confermare con D2. | Chiedere un amministratore per annullare una consegna con addebiti chiusi, o lasciarli chiusi; da decidere con D2. |
 | X2 | R23 | L'annullamento della consegna riapre anche addebiti chiusi a mano prima della consegna, e quel momento non è tracciato (piano-ripresa §6). **Risolta in 8fa3114 il 29/12/2026** (`charges_closed_by_delivery`). | Memorizzare se la chiusura è venuta dalla consegna e riaprire solo in quel caso; D3. |
-| X3 | R15 | La conferma della chiusura dice «Le righe automatiche vengono salvate con i prezzi di oggi», ma i prezzi sono quelli delle pesate e del listino in vigore alla prima pesata, non quelli del listino di oggi. | Cambiare il testo in «con i prezzi attuali della partita». |
+| X3 | R15 | La conferma della chiusura dice «Le righe automatiche si salvano con i prezzi di oggi», ma i prezzi sono quelli delle pesate e del listino in vigore alla prima pesata, non quelli del listino di oggi. | Cambiare il testo in «con i prezzi attuali della partita». |
 | X4 | R27 | `pricing._amount_changed` è chiamato da righe, chiusura e riapertura, non dalle modifiche di prezzo delle pesate (`weighings.edit`, `analytics.reprice`): il credito provvisorio di una partita ritirata resta quello vecchio. | Chiamare `credits.on_amount_changed` dopo una modifica di prezzo di una pesata in partita; D6. |
 | X5 | R7 | Il minimo usa `price_per_kg(mill, customer)` mentre la molitura usa il prezzo di ogni pesata: con le pesate da bilancia di un socio (UC-CON-01 R20) i due prezzi differiscono. | Allineare dopo la decisione su D4 e su UC-CON-01 D8. |
 | X6 | R13 | `available_items` offre anche le voci `auto_apply`: la stessa voce può essere addebitata due volte. | Escludere le voci automatiche dalle righe a mano, se D5 lo conferma. |

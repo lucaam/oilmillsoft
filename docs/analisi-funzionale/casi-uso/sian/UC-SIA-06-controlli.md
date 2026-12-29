@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-SIA-06 · Controlli delle registrazioni SIAN prima della conferma e dell'invio
@@ -76,6 +76,7 @@ Come si applicano:
 | R30 | Se «Termine di registrazione» è impostato come blocco, una registrazione tardiva non si può più confermare, nemmeno con il motivo. | Blocco · configurabile |
 | R31 | Al momento del file la giacenza si ricontrolla solo se «Giacenza del registro non negativa» è un blocco. | Calcolo · configurabile |
 | R32 | Modificano i controlli solo amministratori e titolare; l'ufficio li legge. Ogni modifica resta nel registro attività. | Permesso |
+| R33 | Al momento del file si ripete anche «Nessuna correzione dell'olio in attesa»: se è un blocco, come all'inizio, nessuna riga della partita va nel file finché una correzione del suo olio aspetta la seconda conferma ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R35). | Blocco · configurabile |
 
 ## Esempio
 Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; il 5/11 il cliente ritira 200,00 kg (T6).
@@ -84,13 +85,13 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 - Se a dicembre l'ufficio confeziona extra vergine dalla stessa botte senza una classificazione, il TL fallisce «Categoria coerente»: in botte c'è solo olio «in attesa» (R12, [UC-SIA-03](UC-SIA-03-classificare-olio.md)).
 
 ## Che cosa resta registrato
-- Sulla riga gli ultimi risultati dei controlli; alla conferma, nel registro attività, gli avvisi accettati con il nome (per 30 giorni, vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38).
+- Sulla riga gli ultimi risultati dei controlli; alla conferma, nel registro attività, gli avvisi accettati con il nome, senza scadenza (vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38).
 - Ogni cambio dei controlli nel registro attività, con chi l'ha fatto.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
-| «Controlli», un valore per controllo: «Blocco» o «Avviso» (Regole amministrative › Registro SIAN) | come nelle tabelle | R10-R28, R30, R31 |
+| «Controlli», un valore per controllo: «Blocco» o «Avviso» (Regole amministrative › Registro SIAN) | come nelle tabelle | R10-R28, R30, R31, R33 |
 | «Codice dello stabilimento» (stessa sezione) | vuoto | R28 |
 | «Formato del file» (stessa sezione) | provvisorio | R28 (blocco solo con un tracciato ufficiale) |
 
@@ -110,7 +111,7 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- `apps/backend/oilmill/services/sian/checks.py`: tabella `CHECKS` (default e fissi), `CONFIGURABLE`, `FIXED`, `severity` (con `establishment_code` blocco se `adapter.official`), `run` (conferma e verifica), `export_checks` (`source_unchanged`, `original_registered`, giacenza solo se `severity(...) == BLOCK`). Giacenza: `services/sian/ledger.py` (`Simulation`, `base_stock`, `order_key`). `DOCUMENT_BLOCK_CODES={T9,C9}`, `DOCUMENT_WARN_CODES`, `INVOICE_PLACEHOLDER` in `sources.py`. Densità fissa `DENSITY_MIN/MAX` 0,9000-0,9300.
+- `apps/backend/oilmill/services/sian/checks.py`: tabella `CHECKS` (default e fissi), `CONFIGURABLE`, `FIXED`, `severity` (con `establishment_code` blocco se `adapter.official`), `run` (conferma e verifica), `export_checks` (`source_unchanged`, `original_registered`, `pending_correction` con la sua severità dal commit 79f4f14, giacenza solo se `severity(...) == BLOCK`). Giacenza: `services/sian/ledger.py` (`Simulation`, `base_stock`, `order_key`). `DOCUMENT_BLOCK_CODES={T9,C9}`, `DOCUMENT_WARN_CODES`, `INVOICE_PLACEHOLDER` in `sources.py`. Densità fissa `DENSITY_MIN/MAX` 0,9000-0,9300.
 - Politica: `AdminPolicy.sian_check_policies` (JSON `{codice: block|warn}`, `db_default={}`), validata in `review._policy_errors` (400 `invalid_policy`, i fissi rifiutati). Pannello `apps/web-ui/src/features/sian/SianPolicyPanel.jsx`; spiegazioni `sian.check_help.*`, `sian.check_details.*`.
 - Test: `apps/backend/oilmill/tests/test_sian_checks.py`, `test_sian_confirm.py`, `test_sian_export.py`, `test_hfd_sian.py`.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` §2 «Controlli prima della conferma» (prevale), `docs/specs/parere-ondata-h.md` §1.4 (conto proprio).

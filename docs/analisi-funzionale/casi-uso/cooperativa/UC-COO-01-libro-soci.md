@@ -6,8 +6,8 @@ attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-COO-01 · Libro soci e quote

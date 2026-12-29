@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Ufficio, Molitura, Mulettista]
 revisori: [Ufficio, Molitura, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-MOL-01 · Formare la partita e metterla in coda
@@ -45,7 +45,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 3. Il sistema crea una partita senza pesate, con quei kg.
 
 **Togliere una partita dalla coda**
-1. Sulla card della partita, nel menu «Altro», si sceglie «Rimuovi dalla coda» e si conferma «Togliere questa partita dalla coda?».
+1. Sulla card della partita si apre il menu ⋯ delle altre azioni, si sceglie «Rimuovi dalla coda» e si conferma «Togliere questa partita dalla coda?».
 2. La partita sparisce; le sue pesate tornano tra i suggerimenti.
 
 ## Varianti
@@ -96,7 +96,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 
 ## Che cosa resta registrato
 - La partita: numero, campagna, posizione in coda, cliente, pesate, kg, scadenza, prenotazione collegata.
-- Nel «Registro attività»: l'inserimento in coda (con le pesate e se era automatico), la rimozione (numero, posizione, pesate, kg, scadenza) e i loro annullamenti.
+- Nel «Registro attività»: l'inserimento in coda (con le pesate e se era automatico), la rimozione (numero, posizione, pesate, kg, scadenza) e i loro annullamenti. Queste voci si cancellano da sole dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -127,10 +127,11 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 - Invarianti della partita: `apps/backend/oilmill/services/partita.py` (`create_partita`, `_check`, `_check_group`, `partita_group_key`, `total_kg`, KG = 0.01).
 - Suggerimenti: `QueueTicketViewSet.suggestions` in `apps/backend/oilmill/views/queue.py` (`GET /api/v1/queue-tickets/suggestions/`, `SUGGESTIONS_LIMIT = 20`, raggruppati per `(customer, partita_group_key)`).
 - Accodamento: `POST /api/v1/queue-tickets/enqueue-weighings/` → `services.queue.enqueue_request` → `enqueue_weighings` (codici `already_enqueued`, `nothing_to_enqueue`, `mixed_groups`, `invalid_weighing_ids`); `POST /api/v1/queue-tickets/enqueue-customer/` (e `POST /queue-tickets/`) → `enqueue_manual`; `POST /api/v1/weighings/{id}/enqueue/` (`WeighingViewSet.enqueue`, permesso `INTAKE`).
-- UI: `apps/web-ui/src/pages/queue/AddToQueueFlyout.jsx`, `QueuePage.jsx` (`enqueueSuggestion`, `enqueueManual`, `remove`), `pages/WeighingsPage.jsx` (`enqueue` con `weighingIds: [weighing.id]`, `unqueue` su `/queue-tickets/{id}/remove/`), `pages/weighings/weighingModel.js` (`canEnqueue`, `canUnqueue`), `pages/queue/queueModel.js` (`dueState`).
+- UI: `apps/web-ui/src/pages/queue/AddToQueueFlyout.jsx`, `TicketCard.jsx` (menu `queue-card-menu`, solo icona con `queue.board.more_for`, 9d9a5b8a), `QueuePage.jsx` (`enqueueSuggestion`, `enqueueManual`, `remove`), `pages/WeighingsPage.jsx` (`enqueue` con `weighingIds: [weighing.id]`, `unqueue` su `/queue-tickets/{id}/remove/`), `pages/weighings/weighingModel.js` (`canEnqueue`, `canUnqueue`), `pages/queue/queueModel.js` (`dueState`).
 - Automatico: `services/weighings.validate(auto_enqueue=…)` → `enqueue_weighings(weighing.customer, [weighing], auto=True)`; impostazione `AppConfiguration.auto_enqueue_validated_weighings` (default False).
 - Scadenza: `services.queue.due_date_after`, `milling_due_date` (min di `validated_at or occurred_at`); `AppConfiguration.milling_due_days` default 4.
 - Rimozione: `services.queue.remove` (`REMOVABLE`, codici `not_removable`, `has_oil`, `sian_line_sent`); uscita di una pesata: `services/weighings._leave_partita`.
+- Conservazione del registro (ce8cc93b): `queue.enqueued`, `queue.removed` e `queue.undo.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400).
 - Prenotazione: `services/booking.on_partita_created`, `_convert`, `AdminPolicy.booking_queue_priority` (default `none`).
 - Test: `apps/backend/oilmill/tests/test_partita.py`, `test_queue_service.py`, `test_queue_conflicts.py`, `test_provenance.py`, `test_wave_d_fixes.py`; E2E `tests/e2e/queue-board.spec.js`, `queues.spec.js`, `offline-queue.spec.js`, `weighings-flow.spec.js`.
 - Specifiche: `docs/specs/fase-2-ux-offline.md` §2.2 (flyout «Aggiungi partita»), `docs/specs/fase-2-funzioni-competitor.md` F2 (gruppi di provenienza); decisione «partita = N pesate di un solo cliente» in `docs/piano-ripresa.md` §4.

@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Molitura, Titolare]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRP-02 · Molire le olive del frantoio
@@ -48,7 +48,7 @@ Una partita del frantoio non ha addebiti di molitura, consegna, molenda, crediti
 ## Regole
 | ID | Regola | Tipo |
 |---|---|---|
-| R1 | Entrano in una partita del frantoio solo pesate conto proprio validate con un'assunzione attiva: «La pesata non ha un'assunzione di olive attiva.» | Blocco |
+| R1 | Entrano in una partita del frantoio solo pesate conto proprio validate con un'assunzione attiva: «Una pesata non ha un'assunzione di olive attiva.» | Blocco |
 | R2 | Una pesata conto terzi non entra in una partita del frantoio, né il contrario. | Blocco |
 | R3 | Una partita del frantoio raccoglie le olive di **un solo fornitore**: «Una partita conto proprio raccoglie le olive di un solo fornitore.» | Blocco · configurabile · scelta provvisoria |
 | R4 | Con la regola per fornitore, le olive proprie (senza fornitore) contano come un fornitore a parte: non si mescolano con quelle comprate. | Blocco |

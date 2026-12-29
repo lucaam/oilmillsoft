@@ -5,7 +5,7 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione]
 revisori: [Amministrazione, Ufficio, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -65,7 +65,7 @@ Un DDT emesso non si modifica: se è sbagliato si annulla e se ne emette un altr
 | R15 | Il trasporto è a cura del «Destinatario (ritira il cliente)» se non si cambia; con «Vettore» il nome del vettore è obbligatorio, al massimo 120 caratteri. | Blocco |
 | R16 | Il «Numero di colli» è facoltativo; se c'è è un intero maggiore di zero. | Blocco |
 | R17 | Le note oltre 1000 caratteri vengono tagliate senza avviso. | Automatico |
-| R18 | Senza ragione sociale, sede legale o partita IVA del frantoio il DDT non si emette: «Mancano i dati del frantoio (…): completali nelle Impostazioni.» | Blocco |
+| R18 | Senza ragione sociale, sede legale o partita IVA del frantoio il DDT non si emette: «Mancano i dati del frantoio (…): li completa un amministratore nelle Impostazioni.» | Blocco · cambiata il 29/12/2026 |
 | R19 | I dati del frantoio nelle Impostazioni li vedono e li cambiano solo gli amministratori. | Permesso |
 | R20 | Un cliente senza nominativo non riceve DDT: «Il cliente non ha un nominativo.» | Blocco |
 | R21 | Un cliente senza indirizzo riceve il DDT con l'indirizzo vuoto, e l'avviso «Il cliente non ha un indirizzo: il DDT lo riporta vuoto.» | Avviso |
@@ -123,7 +123,7 @@ Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20
 | D3 | Volete un DDT anche quando l'olio torna al cliente subito, senza deposito? | Titolare | Oggi non si può (R37), è una scelta provvisoria. |
 | D4 | L'olio sfuso restituito va descritto con la categoria (extra vergine, biologico…), come nelle vendite di sfuso? | Ufficio, Amministrazione | Oggi c'è solo la botte (R25). |
 | D5 | Un DDT già citato in una fattura differita deve poter essere annullato? | Amministrazione | Oggi sì, senza avviso (R35). |
-| D6 | Chi compila i dati del frantoio? L'ufficio deve almeno vederli? | Titolare | Il messaggio rimanda alle Impostazioni, ma l'ufficio non vede quella parte (R18, R19). |
+| D6 | Il programma ora fa così (R18, R19): il messaggio dice all'ufficio che i dati del frantoio li completa un amministratore, e l'ufficio non li vede. Va bene, o l'ufficio deve almeno vederli? | Titolare | Prima il messaggio diceva all'ufficio di completarli lui, in una parte delle Impostazioni che non vede. |
 | D7 | Vendete con DDT olio confezionato in attesa di classificazione? | Titolare | Avete deciso che non si vende mai, ma il DDT di vendita oggi lo permette (R39). |
 | D8 | L'annullamento di un DDT deve restare solo agli amministratori? | Titolare | Oggi non è configurabile (R33). |
 | D9 | Il programma ora fa così (R41, R42): un amministratore dichiara l'ultimo numero di DDT dell'anno emesso prima del gestionale, e il primo DDT prende il successivo. Va bene? Ne avrete già emessi nello stesso anno con un altro programma o a mano? | Amministrazione | Senza il numero di partenza i numeri si ripeterebbero; oggi però nessuna pagina permette di dichiararlo. |
@@ -147,6 +147,6 @@ Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20
 | X2 | R35 | `delivery_notes.void` non controlla le `EInvoiceLine.delivery_note` di fatture vive; `drafts` controlla lo stato del DDT solo alla creazione della bozza e `issue` non lo ricontrolla. Una TD24 può citare un DDT annullato. | Rifiutare l'annullamento con una fattura viva che lo cita (come `bulk_oil.void_bulk_sale` con `sale_invoiced`) e ricontrollare il DDT alla generazione; da decidere con D5. |
 | X3 | R25 | Le righe `bulk` della restituzione dicono «Olio sfuso, botte …»; il DDT di vendita di sfuso (`bulk_oil`) descrive categoria, biologico e DOP. La colonna stampata è «Descrizione dei beni (natura e qualità)». | Descrivere lo sfuso con la categoria della giacenza del cliente; da decidere con D4. |
 | X4 | R36 | Punto aperto del piano §6: un `return_bulk` nato da una consegna si storna con l'annullamento della consegna e non è coperto da `movement_in_ddt`; il DDT resta emesso con un ritiro stornato. | Rifiutare l'annullamento della consegna finché il ritiro è in un DDT emesso. |
-| X5 | R18, R19 | `bottling.errors.mill_data_missing` dice «completali nelle Impostazioni», ma `MillLegalDataPanel` è visibile solo agli ADMINS. | Dire all'ufficio di rivolgersi a un amministratore, o mostrargli i dati in sola lettura; da decidere con D6. |
+| X5 | R18, R19 | `bottling.errors.mill_data_missing` dice «completali nelle Impostazioni», ma `MillLegalDataPanel` è visibile solo agli ADMINS. **Risolta in 5732bae8 il 29/12/2026**: il testo dice «li completa un amministratore nelle Impostazioni» (R18); il pannello resta dei soli ADMINS, da confermare con D6. | Dire all'ufficio di rivolgersi a un amministratore, o mostrargli i dati in sola lettura; da decidere con D6. |
 | X6 | R28 | La ristampa prende dalla fotografia nome e dati del frantoio, ma il logo da `AppConfiguration` attuale. | Fissare anche il logo all'emissione, o accettarlo come voluto. |
 | X7 | R41, D9 | Il numero è `numbering.allocate("ddt:<anno>")` (`services/delivery_notes.py`), senza un numero di partenza; il contatore nell'admin è in sola lettura. Vedi UC-FIS-01, stessa differenza per le fatture. **In parte risolta in f86b32a il 29/12/2026**: R41, R42. Scarto: per i DDT conta solo il numero; la data dichiarata non entra in `ddt_date_before_previous` (`services/delivery_notes.py:347-354`), il controllo della data contro l'ultimo DDT di prima non c'è ancora (R43, D10). Resta che nessuna pagina offre il numero di partenza; i testi dicono «fatture» anche per i DDT (`einvoicing.codes.series_in_use`, `audit.types.einvoice_series_start_set`). Da confermare con D9. | Numero di partenza per anno, come per le serie delle fatture. |

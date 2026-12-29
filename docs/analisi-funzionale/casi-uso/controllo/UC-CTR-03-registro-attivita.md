@@ -43,9 +43,9 @@ Il registro si legge nella pagina **«Registro attività»**. Da lì si possono 
 | ID | Regola | Tipo |
 |---|---|---|
 | R1 | Ogni operazione che cambia i dati scrive una riga nel registro con tipo, data e ora, chi l'ha fatta e su che cosa. | Registro |
-| R2 | «Chi» è l'utente; oppure il dispositivo (bilancia, muletto); «anonimo» per il cliente dal portale; «sistema» per le operazioni automatiche (per esempio il riepilogo del mattino). | Registro |
+| R2 | «Chi» è l'utente oppure il dispositivo (bilancia, muletto). Il cliente dal portale e le operazioni automatiche (per esempio il riepilogo del mattino) restano senza nome: il registro le segna come anonime o del sistema, e nella pagina non hanno «Operatore». | Registro |
 | R3 | Se un utente viene eliminato, il registro conserva il suo nome utente. | Registro |
-| R4 | Ogni salvataggio di una pesata o di una partita scrive una riga anche da solo («Pesata aggiornata», «Aggiornamento coda»), oltre alla riga dell'operazione. | Automatico |
+| R4 | Ogni salvataggio di una pesata o di una partita scrive una riga anche da solo («Pesata aggiornata», «Partita aggiornata»), oltre alla riga dell'operazione. | Automatico |
 | R5 | Il registro non contiene mai nomi, codici fiscali, partite IVA, telefoni, email o indirizzi dei clienti, né i nomi dei file caricati, né PIN, password o testi dei messaggi. Il cliente si riconosce dal codice cliente. | Registro |
 | R6 | Le righe scritte dalle versioni precedenti con dati personali sono state ripulite. | Registro |
 | R7 | Per molte operazioni il registro conserva anche i valori di prima e di dopo (per esempio consenso del cliente, testi dei modelli, regole amministrative, modifiche delle pesate e delle bozze SIAN). | Registro |
@@ -118,3 +118,4 @@ Con «Conservazione dello storico azioni» a 400 giorni:
 | X3 | R8, D2 | `AuditEventsView` non restituisce `before`/`after`: la pagina non mostra i valori che il registro conserva. | Restituirli (sono già senza dati personali) e mostrarli nel dettaglio della riga. |
 | X4 | R13, D3 | Limite fisso di 120 righe, filtro solo per tipo; le righe automatiche dei segnali (R4) riempiono presto il limite. | Paginazione e filtri per data, target (`target_type`, `target_id`) e operatore lato servizio. |
 | X5 | R11 | `audit.record` ingoia gli errori: una mutazione può restare senza riga di registro, contro l'invariante di CLAUDE.md. | Valutare se far fallire le operazioni di dominio critiche (SIAN, incassi) quando l'audit non si scrive. |
+| X6 | R17, Impostazioni | Nel rilascio 0e683540 l'impostazione si chiama ancora «Conservazione dello storico azioni», con l'aiuto «0 = conserva tutto.» (`locales/it/settings.json:48-49`), ma dal commit ce8cc93 vale solo per le voci tecniche: c8f53b1 l'aveva rinominata «Conservazione degli eventi tecnici», be79f10 l'ha riportata al testo vecchio in attesa del backend, che però è nel rilascio. Chi legge la pagina pensa che dopo 400 giorni si cancelli tutto il registro. | Ripristinare il testo di c8f53b1. |

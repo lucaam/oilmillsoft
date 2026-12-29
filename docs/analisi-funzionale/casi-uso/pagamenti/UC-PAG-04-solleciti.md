@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Titolare, Ufficio]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -29,16 +29,16 @@ Il sistema impedisce di inviarne troppi, di scriverlo subito dopo un pagamento, 
 - Un modello attivo dell'evento «Riepilogo di pagamento» in «Modelli di notifica» (quelli iniziali ci sono già, in italiano e in inglese).
 
 ## Come si svolge
-1. In «Crediti aperti» l'ufficio apre la riga del cliente e preme «Invia riepilogo», oppure seleziona più crediti e preme «Invia riepilogo ai selezionati (N)». Lo stesso pulsante è nella scheda «Contabilità» del cliente.
+1. In «Crediti aperti» l'ufficio preme «Invia riepilogo» sulla riga del cliente, oppure seleziona più clienti, preme «Prepara il riepilogo» e poi «Invia riepilogo ai selezionati (N)». «Invia riepilogo» è anche nella scheda «Contabilità» del cliente.
 2. Sceglie i «Canali» (email, SMS).
 3. Guarda l'«Anteprima»: il testo, l'«Ultimo incasso registrato» e gli avvisi «Da verificare prima di inviare».
 4. Preme «Invia». Il sistema mostra quanti riepiloghi sono partiti e perché gli altri non sono partiti.
-5. Lo storico dei riepiloghi della partita resta visibile con l'esito di ogni invio.
+5. Nella scheda «Contabilità» del cliente, «Riepiloghi inviati» su ogni credito mostra i riepiloghi di quella partita con l'esito di ogni invio.
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
 |---|---|---|
-| V1 | Più crediti dello stesso cliente selezionati | Parte un solo messaggio, per il credito più scaduto, con il totale da saldare; gli altri crediti risultano «Riepilogo già inviato al cliente di recente». |
+| V1 | Più crediti aperti dello stesso cliente (la sua riga, la sua scheda «Contabilità» o una selezione) | Parte un solo messaggio, per il credito più scaduto, con il totale da saldare; gli altri crediti risultano «Riepilogo già inviato al cliente di recente». Sulla riga e nella scheda del cliente il pulsante resta «Invia riepilogo». |
 | V2 | Il cliente si oppone ai riepiloghi | Nella scheda del cliente, riquadro «Riepiloghi di pagamento», si spunta «Il cliente si oppone ai riepiloghi di pagamento»; da allora non riceve riepiloghi su nessun canale. |
 | V3 | Il cliente parla inglese | Il riepilogo usa il modello nella sua lingua; se manca, quello italiano. |
 | V4 | Il totale da saldare arriva a 5.000 € | Il testo non propone il contante. |
@@ -68,6 +68,7 @@ Il sistema impedisce di inviarne troppi, di scriverlo subito dopo un pagamento, 
 | R20 | Tablet, mulettista e sola lettura non vengono mai a sapere che una partita deve essere pagata. | Permesso |
 | R21 | Per ogni credito e canale restano chi ha chiesto il riepilogo, quando e con quale esito, mai il testo né il recapito; resta anche ogni cambio dell'opposizione del cliente. | Registro |
 | R22 | Se gli acconti non imputati coprono tutto il totale da saldare del cliente, il riepilogo non parte: «Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.» | Blocco · cambiata il 29/12/2026 |
+| R23 | «Riepiloghi inviati» mostra per ogni invio della partita quando, il canale, l'esito con il motivo di un mancato invio (per esempio «Manca il recapito del cliente per questo canale») e chi l'ha inviato; mai il testo né il recapito. Senza invii: «Nessun riepilogo inviato per questa partita.» | Registro · cambiata il 29/12/2026 |
 
 ## Esempio
 Cliente «Rossi Mario» (cliente n. 123), partita n. 12 con residuo 178,52 € scaduta il 12/11/2026; un'altra partita aperta da 40,00 €. Email in italiano dopo il 19/11 (nessun riepilogo negli ultimi 7 giorni, nessun incasso nelle ultime 24 ore):
@@ -111,7 +112,7 @@ Se il cliente avesse un acconto non imputato di 50,00 €, il totale da saldare 
 - Viste: `apps/backend/oilmill/views/reminders.py` (`CreditRemindView` con `MAX_CREDITS = 200` e 409 se tutti rifiutati per lo stesso motivo, `REFUSALS` con `advances_cover_the_debt` e il suo detail in `REFUSAL_DETAILS`, `CreditRemindPreviewView`, `CreditRemindersView`, `NotificationsPolicyView` con `INTERVAL_RANGE` 1-365, `CustomerRemindersOptOutView`).
 - Politica sezione `notifications`: `reminder_min_interval_days` 7, `reminder_requires_consent` False (base giuridica da confermare col consulente privacy, P-6 in piano-ripresa §7).
 - Modelli: `migrations/0067_not_seed_reminders.py`, `0078_fiscal_review_reminder_templates.py` (`{payment_methods}`, «IVA inclusa»).
-- UI: `apps/web-ui/src/features/notifications/PaymentReminderAction.jsx` (montato in `CreditsPage` e `CustomerAccountPanel`), `RemindersOptOutPanel.jsx`, `StaffAlertsPolicyPanel.jsx`; capability `credits.remind`, `reminders.opt_out`.
+- UI: `apps/web-ui/src/features/notifications/PaymentReminderAction.jsx` (montato in `CreditsPage` e `CustomerAccountPanel`; senza `bulk` è un invio in blocco solo con crediti di più clienti, 8dd82ef0), `features/credits/ReminderHistoryModal.jsx` (`GET credits/{id}/reminders/`, 791f4f71), `RemindersOptOutPanel.jsx`, `StaffAlertsPolicyPanel.jsx`; capability `credits.remind`, `reminders.opt_out`.
 - Test: `apps/backend/oilmill/tests/test_reminders.py`; E2E `tests/e2e/notices.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` §2.6; `docs/specs/amministrazione-sian-pacchetti.md` §7.3-§7.5; revisione D1 in `docs/specs/amministrazione-revisione-ondata-e.md`.
 

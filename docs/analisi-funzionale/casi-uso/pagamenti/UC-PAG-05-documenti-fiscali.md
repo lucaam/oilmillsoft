@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Ufficio]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -29,9 +29,10 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 1. **Con l'incasso** ([UC-PAG-03](UC-PAG-03-incassi-crediti.md)): in «Documento fiscale» si scrivono numero, data, matricola e importo del documento commerciale o della fattura.
 2. **Dopo l'incasso**: nella scheda «Contabilità» del cliente, sull'incasso «senza documento», «Collega documento»: un documento nuovo o uno già registrato.
 3. **Da solo**: in «Crediti aperti», scheda «Documenti fiscali», «Nuovo documento»: «Tipo», «Numero», «Matricola del registratore», «Data», importo, «Cliente», «Collegamenti ai crediti»; poi «Salva documento».
-4. **Per una partita**: dalla riconciliazione, «Documento della partita» mostra «Da certificare … (molenda …), certificato …» e collega un documento con l'importo da certificare.
-5. La lista si filtra per tipo, «Senza collegamenti», «Solo da confermare» e si cerca per numero o cliente.
-6. Un amministratore usa «Storna» per un documento sbagliato e «Conferma» per un «altro» da confermare.
+4. **Per una partita**: dalla riconciliazione, «Documento della partita» mostra «Da certificare … (molenda …), certificato …» e collega un documento con l'importo da certificare. Oppure, nella scheda «Contabilità» del cliente, «Collega un documento» sul credito della partita: si sceglie un documento già registrato e l'«Importo da collegare», poi «Collega».
+5. **Togliere un collegamento**: nella scheda «Contabilità» del cliente, sul documento di un credito, «Scollega il documento» e la conferma.
+6. La lista si filtra per tipo, «Senza collegamenti», «Solo da confermare» e si cerca per numero o cliente.
+7. Un amministratore usa «Storna» per un documento sbagliato e «Conferma» per un «altro» da confermare.
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
@@ -75,6 +76,10 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 | R29 | Nella lista dei documenti, «Incassi collegati» somma gli incassi, le vendite di sottoprodotti e le vendite al banco confermate pagate con quel documento. Le righe di sottoprodotto di una vendita al banco si contano una volta sola, con la vendita al banco. | Calcolo · cambiata il 29/12/2026 |
 | R30 | Il filtro «Senza collegamenti» non mostra i documenti pagati da una vendita al banco confermata, né la fattura elettronica di una vendita al banco. | Calcolo · cambiata il 29/12/2026 |
 | R31 | I documenti delle fatture emesse per conto dei soci della cooperativa (serie AS) li vedono solo gli amministratori: l'ufficio non li trova nella lista, nella ricerca né tra quelli da collegare, e non ne apre il dettaglio. | Permesso · cambiata il 29/12/2026 |
+| R32 | «Collega un documento», su ogni credito non annullato della scheda «Contabilità», offre i documenti già registrati e non stornati del cliente o senza cliente, tranne quelli che non si collegano (R16) e le fatture elettroniche, purché non siano ancora collegati a quella partita e abbiano ancora un importo da collegare. Senza documenti adatti: «Nessun documento del cliente con un importo ancora da collegare.» | Calcolo · cambiata il 29/12/2026 |
+| R33 | L'«Importo da collegare» proposto è il più piccolo tra quanto resta da collegare del documento e quanto manca da certificare della partita (se non manca nulla, l'importo del credito). | Calcolo · cambiata il 29/12/2026 |
+| R34 | L'importo collegato non supera quanto resta da collegare del documento: «Al massimo …: quanto resta da collegare del documento.» | Blocco · cambiata il 29/12/2026 |
+| R35 | «Scollega il documento» chiede la conferma «Scollegare … dalla partita …?»: il documento resta registrato e la partita non ne è più certificata. Non compare su un documento stornato; una fattura elettronica non si scollega (R17). Lo fanno ufficio e amministratori. | Conferma · cambiata il 29/12/2026 |
 
 ## Esempio
 Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con la molenda, 20,00 € in contanti.
@@ -108,14 +113,14 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 | D2 | Usate documenti «altro» (autofatture, operazioni esonerate, altro)? In quali casi? | Amministrazione | Il sottotipo «Altro» deve essere confermato da un amministratore (R7). |
 | D3 | Quando si storna un incasso, il suo documento va stornato anche lui? | Amministrazione | Oggi resta valido e collegato (R22). |
 | D4 | Registrate documenti senza cliente, per esempio scontrini da abbinare dopo? | Ufficio | Si può (R15); dopo 7 giorni senza collegamenti diventano un punto aperto. |
-| D5 | Vi serve togliere il collegamento tra un documento e una partita? | Ufficio, Amministrazione | Il sistema lo sa fare ma la pagina non lo offre (vedi differenze). |
+| D5 | Il programma ora fa così: nella scheda «Contabilità» del cliente si collega a una partita un documento già registrato («Collega un documento», R32-R34) e si toglie un collegamento («Scollega il documento», R35). Vi basta? | Ufficio, Amministrazione | Prima un documento già registrato si collegava a una partita solo dalla riconciliazione, e il collegamento non si toglieva da nessuna pagina. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/credits.py` (`_document_fields`, `_duplicate`, `_create_document`, `_link_document_to_credits`, `linkable`, `check_linkable`, `_existing_document`, `link_payment_document`, `create_document`, `_parse_links`, `_link_targets`, `void_document`, `confirm_document`, `_check_links_mutable`, `link_credit`, `unlink_credit`, `certification`, `certification_delay`).
 - Modello: `FiscalDocument` (`KIND_*`, `OTHER_KINDS_CERTIFYING`, `SOURCE_SDI`, `RT_*`, `needs_confirmation`, `certifies`, `certifying_q`, vincolo `uq_fiscal_document_active`), `FiscalDocumentCredit`, `RetailSale.fiscal_document`.
 - Viste: `apps/backend/oilmill/views/credits.py` (filtro `unlinked` anche con `retail_sales_count=0` e `einvoice__retail_sale__isnull=True`; `_documents_queryset` con `retail_sales_amount`, `retail_sales_count` e `paid_amount` = incassi + sottoprodotti senza `retail_sale` + vendite al banco `STATUS_CONFIRMED`, eb21ae0; `visible_documents` esclude `einvoice__series__code = MEMBER_SERIES` senza la capability `cooperative.settlement`, ADMINS, 5b2488e; `document_payload` con `retail_sales` nel dettaglio; `FiscalDocumentsView` con i filtri `unlinked` e `to_confirm`, `FiscalDocumentVoidView` e `FiscalDocumentConfirmView` ADMINS, `FiscalDocumentCreditsView`, `FiscalDocumentCreditDetailView`, `PaymentFiscalDocumentView`).
-- UI: `apps/web-ui/src/features/credits/FiscalDocumentsTab.jsx`, `OtherDocumentFields.jsx`, `LinkDocumentFlyout.jsx`, `PartitaDocumentFlyout.jsx`, `PaymentFlyout.jsx`, `VoidModal.jsx`; capability `fiscal_documents.write` (STAFF), `fiscal_documents.void` e `fiscal_documents.confirm` (ADMINS).
+- UI: `apps/web-ui/src/features/credits/FiscalDocumentsTab.jsx`, `OtherDocumentFields.jsx`, `LinkDocumentFlyout.jsx`, `PartitaDocumentFlyout.jsx`, `PaymentFlyout.jsx`, `VoidModal.jsx`; `CustomerAccountPanel.jsx` con «Scollega il documento» (`DELETE /fiscal-documents/{id}/credits/{link_id}/`, nascosto per i documenti `voided`, 96387a77) e `LinkCreditDocumentModal.jsx` (`POST /fiscal-documents/{id}/credits/` con `{credit_id, amount}`; documenti da `loadUsableDocuments` filtrati con `creditLinkable`, senza `einvoice_id`, b7fce3b5); capability `fiscal_documents.write` (STAFF), `fiscal_documents.void` e `fiscal_documents.confirm` (ADMINS).
 - Test: `apps/backend/oilmill/tests/test_fiscal_documents.py`, `test_fiscal_review.py` (C1, C3, C4, C5); E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3; revisione C1-C5 in `docs/specs/amministrazione-revisione-ondata-e.md`; quale documento serve per acconti e saldi è da verificare col commercialista (pagamenti §4.4).
 
@@ -124,7 +129,7 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 |---|---|---|---|
 | X1 | V4 | La lista dei documenti conta come «Incassi collegati» solo incassi e vendite di sottoprodotti (`_documents_queryset`), non le vendite al banco (`RetailSale.fiscal_document`): lo scontrino di una vendita al banco di sole confezioni mostra 0,00 € ed esce con il filtro «Senza collegamenti», mentre la riconciliazione lo considera pagato (`detect_documents`). **Risolta in eb21ae0 il 29/12/2026** (R29, R30). | Contare le vendite al banco confermate nel pagato, nei conteggi e nel filtro `unlinked`, come fa la riconciliazione. |
 | X2 | V4 | Lo stesso conteggio somma anche le righe di sottoprodotto di una vendita al banco (senza il filtro `retail_sale__isnull=True` usato in `detect_documents`). **Risolta in eb21ae0 il 29/12/2026** (R29). | Allineare i due conteggi. |
-| X3 | D5 | Il collegamento documento-partita si toglie solo dal server (`DELETE /fiscal-documents/{id}/credits/{link_id}/`): nessuna pagina lo offre. | Aggiungere «Scollega» nel dettaglio del documento. |
+| X3 | D5 | Il collegamento documento-partita si toglie solo dal server (`DELETE /fiscal-documents/{id}/credits/{link_id}/`): nessuna pagina lo offre. **Risolta in 96387a77 il 29/12/2026** (R35). Scarto dalla Proposta: «Scollega il documento» è nella scheda «Contabilità» del cliente, sul credito, non nel dettaglio del documento; con b7fce3b5 c'è anche «Collega un documento» (R32-R34). Da confermare con D5. | Aggiungere «Scollega» nel dettaglio del documento. |
 | X4 | R1 | «Nuovo documento» mostra «Matricola del registratore» anche per fatture e documenti «altro». | Mostrarla solo per il documento commerciale. |
 | X5 | R22, D3 | Stornare un incasso lascia il suo documento valido e collegato: le partite restano «certificate» per un pagamento che non c'è più. | Proporre lo storno del documento insieme a quello dell'incasso, o avvisare; D3. |
-| X6 | R28 | `unlink_credit` non controlla se il documento è stornato: si possono togliere collegamenti da un documento già stornato. | Rifiutare come `link_credit` (409 `document_voided`). |
+| X6 | R28 | `unlink_credit` non controlla se il documento è stornato: si possono togliere collegamenti da un documento già stornato. **In parte risolta in 96387a77 il 29/12/2026**: la pagina non offre «Scollega il documento» su un documento stornato; il server lo accetta ancora (`services/credits.py:1616-1623`, solo `_check_links_mutable`). | Rifiutare come `link_credit` (409 `document_voided`). |

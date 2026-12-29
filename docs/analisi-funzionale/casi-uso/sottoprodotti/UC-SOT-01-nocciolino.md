@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-SOT-01 · Produrre e vendere il nocciolino
@@ -80,7 +80,7 @@ Il nocciolino si vende come sottoprodotto solo se rispetta le condizioni di legg
 | R29 | Dalla pagina «Nuova vendita» si vende un solo articolo per volta. | Blocco |
 | R30 | Solo un amministratore storna una vendita, con un motivo di almeno 3 caratteri. I sacchi tornano in giacenza; il documento fiscale resta e, se non certifica altro, apre un punto in «Riconciliazione». | Permesso |
 | R31 | Il nocciolino non entra mai nel registro SIAN. Il «Riepilogo» mostra sacchi, kg e importi venduti per mese o per giorno (vendite non stornate), per una eventuale registrazione a mano. | Automatico |
-| R32 | Il prezzo del nocciolino si può aggiungere o cambiare anche su un listino già usato da addebiti chiusi. Oggi però la pagina del listino in uso è tutta bloccata. | Blocco · scelta provvisoria |
+| R32 | Su un listino già usato da addebiti chiusi molitura e servizi non si cambiano più, ma il prezzo del nocciolino sì: la voce «Sottoprodotto» si aggiunge, si cambia e si toglie anche lì. La pagina lo dice: «Sottoprodotti e prodotti finiti restano modificabili.» | Blocco · scelta provvisoria · cambiata il 29/12/2026 |
 
 ## Esempio
 Listino con prezzi IVA inclusa. Voce «NOC20»: 4,00 € a sacco per i non soci, 3,50 € per i soci, aliquota 22 % (solo un esempio: l'aliquota vera la indica il commercialista). Sacco da 20 kg.
@@ -126,7 +126,7 @@ Con 50 sacchi prodotti e la prima vendita, la giacenza passa da 50 a 40 sacchi (
 | D4 | Il commercialista vi ha indicato l'aliquota IVA del nocciolino? Va bene che ogni voce del listino abbia la sua, senza un'aliquota di partenza? | Amministrazione | È la scelta provvisoria 9 (R17). |
 | D5 | Prima della verifica dell'art. 184-bis, il nocciolino si deve poter vendere con una conferma, con un solo avviso o mai? | Titolare | Oggi basta la conferma dell'ufficio (R23). |
 | D6 | Vi capita di vendere a credito, o di vendere più articoli nella stessa vendita? | Ufficio | Oggi la vendita si paga subito (R20) e dalla pagina ha un solo articolo (R29). |
-| D7 | Volete poter aggiungere il prezzo del nocciolino a un listino già in uso, senza crearne uno nuovo? | Amministrazione | È la scelta provvisoria 28, ma la pagina del listino oggi non lo permette (R32). |
+| D7 | Il programma ora fa così (R32): il prezzo del nocciolino si aggiunge o si cambia anche su un listino già in uso, senza crearne uno nuovo. Va bene? | Amministrazione | È la scelta provvisoria 28. |
 | D8 | Lo storno di una vendita deve restare solo agli amministratori? | Titolare | Oggi l'ufficio non può stornare (R30). |
 
 <!-- tecnico -->
@@ -136,7 +136,7 @@ Con 50 sacchi prodotti e la prima vendita, la giacenza passa da 50 a 40 sacchi (
 - Prezzi: `services/pricing.py` (`applicable_price_list`, `item_price`, `vat_of`, `check_by_product_item` con 400 `vat_rate_required`, `by_product_unit`, `by_product_not_automatic`, `by_product_item_exists`).
 - Codici: 400 `kind_not_solid_byproduct`, `classification_note_required`, `price_missing`, `vat_rate_required`, `cash_limit`, `fiscal_document_required`, `customer_required_for_invoice`, `note_required`; 409 `stock_negative`, `product_in_use`, `product_inactive`, `product_is_waste`, `product_unverified`, `confirmation_required` (`byproduct_unverified`, `cash_split_suspect`), `already_reversed`, `not_reversible`, `use_source_action`, `sale_voided`, `sale_has_document`. Punto `SALE_WITHOUT_DOCUMENT`.
 - Impostazioni: `AdminPolicy.byproduct_unverified_sale` (`confirm`), `stock_adjustment_roles` (`admins`), `payment_document_policy` (`require`), `cash_split_window_days` (7), `price_list_vat_mode` (`included`); soglia `CASH_LIMIT` 5000 (migrazione `0061_e0_seed_thresholds.py`).
-- UI: `apps/web-ui/src/pages/ByProductsPage.jsx`, `apps/web-ui/src/features/byproducts/` (`SaleFlyout.jsx` invia una sola riga, `ProductFlyout.jsx` propone `'20'`); blocco del listino in uso in `apps/web-ui/src/pages/PriceListPage.jsx` (`!detail.in_use`).
+- UI: `apps/web-ui/src/pages/ByProductsPage.jsx`, `apps/web-ui/src/features/byproducts/` (`SaleFlyout.jsx` invia una sola riga, `ProductFlyout.jsx` propone `'20'`); listino in uso in `apps/web-ui/src/pages/PriceListPage.jsx` (cc9af54b: `OUTSIDE_CHARGES` = `by_product`, `finished_product` restano modificabili, `itemEditable` riga 445; nuove voci solo di quei tipi, riga 117).
 - Test: `apps/backend/oilmill/tests/test_byproducts.py`, `test_byproduct_sales.py`; E2E `tests/e2e/byproducts.spec.js` (ADM6-1…5).
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §10 (ADM-6); `docs/specs/amministrazione-parere-ondata-f.md` §3 (decisioni che prevalgono). Domande esterne (piano-ripresa §7): aliquota IVA (commercialista), condizioni del 184-bis e voce dell'allegato X (consulente ambientale), nocciolino come movimento di sansa (ICQRF).
 
@@ -144,6 +144,6 @@ Con 50 sacchi prodotti e la prima vendita, la giacenza passa da 50 a 40 sacchi (
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R29 | Il servizio accetta fino a 20 righe per vendita, la UI ne manda una sola. | Aggiungere le righe in `SaleFlyout.jsx` se D6 lo conferma. |
-| X2 | R32 | Scelta provvisoria 28: il backend accetta voci di sottoprodotto su un listino in uso, la UI blocca l'intero listino (piano-ripresa §5). | Sbloccare in `PriceListPage.jsx` le sole voci `by_product` e `finished_product`; da decidere con D7. |
+| X2 | R32 | Scelta provvisoria 28: il backend accetta voci di sottoprodotto su un listino in uso, la UI blocca l'intero listino (piano-ripresa §5). **Risolta in cc9af54b il 29/12/2026**: R32. Da confermare con D7. | Sbloccare in `PriceListPage.jsx` le sole voci `by_product` e `finished_product`; da decidere con D7. |
 | X3 | R19 | La specifica §10.3 diceva "prezzi IVA esclusa, solo etichetta"; il codice segue `price_list_vat_mode` e salva l'IVA per riga, come deciso dal parere F §3. | Nessuna: aggiornare la specifica. |
 | X4 | R9 | La produzione dei sacchi non scala la sansa e non è legata alle moliture: se l'ICQRF risponde che il nocciolino è un movimento di sansa, il registro della sansa resta più alto del reale. | Attendere la risposta ICQRF; poi eventualmente un'uscita di sansa collegata alla produzione (D3). |

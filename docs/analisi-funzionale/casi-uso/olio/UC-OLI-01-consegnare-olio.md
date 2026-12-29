@@ -5,7 +5,7 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Molitura, Amministrazione]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -112,7 +112,7 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 ## Che cosa resta registrato
 - La consegna: modo di pagamento, olio prodotto, molenda calcolata e applicata, olio restituito, olio in deposito, importi, data, chi l'ha registrata, motivo di un ritardo. Se la consegna si annulla, questi dati restano solo nel «Registro attività» (R20).
 - I movimenti delle botti (ritiro, molenda), mai cancellati: un annullamento aggiunge i movimenti opposti.
-- Nel «Registro attività»: «consegna registrata» e «consegna annullata», con avvisi confermati e motivi.
+- Nel «Registro attività»: «Consegna dell'olio registrata» e «Consegna dell'olio annullata», con avvisi confermati e motivi.
 - L'estratto del «Conto deposito» del cliente.
 
 ## Impostazioni che cambiano il comportamento
@@ -152,17 +152,18 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 - Acconti alla consegna (R37): `services/credits.on_delivered` → `_allocate_advances`; l'annullamento passa da `credits.on_delivery_undone` (409 `credit_has_payments`, testo UI `molenda.errors.credit_has_payments`); imputazione tolta da `CustomerAccountPanel.jsx` (`DELETE /payments/{id}/allocations/{id}/`).
 - Guardia `collected → completed` con consegna: `services/queue.transition` e `allowed_transitions`.
 - SIAN: `sian_hooks.on_delivery`, `on_delivery_undone`; codici in `services/sian/sources.py` (`return_bulk` e `molenda_unload` → T6, `molenda_load` → C4, molenda senza botte → C4 con `settlement_key`).
-- UI: `features/molenda/DeliveryButton.jsx`, `DeliveryModal.jsx` (namespace `molenda`); `features/stock/StockOperationFlyout.jsx`, `CustomerStockPanel.jsx`.
+- UI: `features/molenda/DeliveryButton.jsx` (conferma `molenda.undo_confirm`, `locales/it/molenda.json:66`), `DeliveryModal.jsx` (namespace `molenda`); `features/stock/StockOperationFlyout.jsx` (termine SIAN da `useSianTerm`), `CustomerStockPanel.jsx`; testo del ritardo `stock.errors.late_reason_required` con `{{term}}`, che `stockFormat.codeValues` prende da `term_days` del corpo d'errore e altrimenti da `LATE_DAYS = 6`.
 - Test: `apps/backend/oilmill/tests/test_molenda.py`, `test_stock.py`, `test_review_stock.py`; E2E `tests/e2e/molenda.spec.js`, `stock.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §4.3 (F6+ADM-2), `docs/specs/fase-2-funzioni-competitor.md` F6, `docs/specs/fase-2-pagamenti-e-limiti.md` §2.8. DDT delle restituzioni T0A: scelta provvisoria 8 di `docs/piano-ripresa.md` §4.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R14, R15, R31 | La specifica §4.3 ammette un ritiro al massimo 6 giorni indietro (400 `invalid_date`); il codice arriva a un anno con un motivo (decisione del 19/11/2026). Il messaggio `stock.errors.late_reason_required` dice sempre «oltre 6 giorni», anche quando il termine è 7 (`sian_no_broadband`). | Aggiornare la specifica; usare `{{days}}` nel messaggio, come già fa `stock.form.late_help`. D4. |
+| X1 | R14, R15, R31 | La specifica §4.3 ammette un ritiro al massimo 6 giorni indietro (400 `invalid_date`); il codice arriva a un anno con un motivo (decisione del 19/11/2026). Il messaggio `stock.errors.late_reason_required` dice sempre «oltre 6 giorni», anche quando il termine è 7 (`sian_no_broadband`). **In parte risolta in d9048dd il 29/12/2026**: il modulo chiede il motivo con il termine in vigore (`useSianTerm`) e il messaggio ha `{{term}}`, ma il rifiuto del server non porta `term_days` (`clean_reason`, `services/stock.py:163-170`), quindi se compare dice ancora «oltre 6 giorni». Resta anche la specifica. | Aggiornare la specifica; usare `{{days}}` nel messaggio, come già fa `stock.form.late_help`. D4. |
 | X2 | R6 | `delivery_blockers` blocca per cliente; il messaggio `molenda.errors.reconciliation_open` dice «su questa partita». | Filtrare per partita oppure correggere il messaggio, secondo D2. |
 | X3 | R22 | Punto aperto di `piano-ripresa.md` §6: `undo` chiama `pricing.reopen` se `charges_closed_at` è valorizzato, anche se gli addebiti erano chiusi prima della consegna; quel momento non è tracciato. **Risolta in 8fa3114 il 29/12/2026** (`charges_closed_by_delivery`). Le consegne registrate prima della migrazione 0140 hanno il campo a `false`: il loro annullamento non riapre gli addebiti. | Salvare nella consegna se gli addebiti erano già chiusi e riaprirli solo se li ha chiusi la consegna. D3. |
 | X4 | R21 | La conferma `molenda.undo_confirm` dice sempre che la partita «torna "pronta"», anche quando resta «Ritirato» (`collected_before`). La specifica F6 prevede sempre il ritorno a `completed`. | Testo della conferma condizionato a `collected_before`. |
 | X5 | R23 | `Segna ritirata` su una partita T0B non avvisa che l'olio resta in deposito e non propone la consegna. | Avviso o proposta della consegna per le partite T0B, secondo D1. |
 | X6 | R36, R34 | Trovata nella verifica del 28/12/2026. `molenda.undo` storna i movimenti con `stock.reverse_all` (`services/molenda.py:642`), che non chiama `_refuse_in_ddt` (lo fa solo `stock.reverse`, `services/stock.py:751-752`); `delivery_notes.bulk_candidates` (`services/delivery_notes.py:656-663`) offre al DDT anche il `return_bulk` di una consegna. Un DDT emesso resta così valido per olio tornato in deposito. **Risolta in cc653df il 29/12/2026.** | Rifiutare l'annullamento con 409 `movement_in_ddt` se un `return_bulk` della consegna è in un DDT emesso, come per lo storno di un ritiro. |
 | X7 | R37, R19 | Trovata nell'aggiornamento del 29/12/2026. Con un acconto imputato da solo alla consegna (cee83a4) l'annullamento risponde 409 `credit_has_payments` e la pagina mostra `molenda.errors.credit_has_payments` («… annullali prima»): l'ufficio legge di stornare gli incassi, mentre basta togliere l'imputazione. | Un testo che proponga «Togli l'imputazione» quando le imputazioni sono acconti, secondo D8. |
+| X8 | R20, R22 | Trovata nell'aggiornamento del 29/12/2026. La conferma di «Annulla consegna» (`molenda.undo_confirm`, `locales/it/molenda.json:66`) dice sempre che «gli addebiti» vengono «riaperti», mentre da 8fa3114 si riaprono solo se li aveva chiusi la consegna (R22): l'ufficio legge che potrà correggere addebiti che invece restano chiusi. | Testo della conferma che non prometta la riapertura, o condizionato a `charges_closed_by_delivery` (oggi non esposto dalla vista della consegna). |

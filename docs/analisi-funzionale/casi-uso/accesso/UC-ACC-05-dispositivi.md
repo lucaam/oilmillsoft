@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Pesatore, Mulettista, Ufficio]
 revisori: [Titolare, Pesatore, Mulettista]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-ACC-05 · Collegare e controllare i dispositivi
@@ -31,7 +31,7 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 ## Come si svolge
 1. Chi installa sceglie una chiave segreta per ogni apparecchio e la scrive sia nelle impostazioni di installazione del gestionale sia in quelle dell'apparecchio.
 2. All'avvio il gestionale prepara le chiavi. Ogni apparecchio le usa a ogni invio.
-3. Il superuser apre «Amministrazione» › «Configurazione bilancia», sceglie la «Modalità di collegamento» e i «Parametri di collegamento», e salva.
+3. Il superuser apre «Configurazione» › «Configurazione bilancia», sceglie la «Modalità di collegamento» e i «Parametri di collegamento», e salva.
 4. Si riavvia il lettore della bilancia: la configurazione vale da quel momento.
 5. Da quel momento bilancia e muletto inviano le pesate da soli, e ogni 5 minuti mandano un segnale di vita.
 6. L'ufficio guarda il riquadro «Dispositivi» della «Dashboard»: ogni apparecchio è verde, rosso o grigio, con «visto N min fa», «mai visto» o «disattivato».
@@ -43,6 +43,7 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 | V2 | Un apparecchio invia un dato sbagliato | Quel dato viene messo da parte in un file sul computer del gestionale; gli altri proseguono. |
 | V3 | Una chiave è stata rubata o l'apparecchio è guasto | Il superuser disattiva la chiave dal pannello tecnico di amministrazione. Da quel momento l'apparecchio è rifiutato e nella «Dashboard» compare «disattivato». |
 | V4 | Si vuole cambiare la chiave di un apparecchio | Si cambia nelle impostazioni di installazione e nell'apparecchio, poi si riavviano entrambi. |
+| V7 | Un apparecchio non si usa più | Chi installa toglie la sua chiave dalle impostazioni di installazione: al riavvio l'apparecchio è disattivato e nella «Dashboard» compare «disattivato» (R2). |
 | V5 | Il registro del K54 viene ricominciato da capo (nuovo file) | Il sistema lo riconosce e lo rilegge dall'inizio; i carichi già ricevuti non si duplicano. |
 | V6 | La sonda misura mentre nessuna molitura è in corso sulla linea | La lettura si registra lo stesso, ma senza molitura collegata. |
 
@@ -50,7 +51,7 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 | ID | Regola | Tipo |
 |---|---|---|
 | R1 | Ogni apparecchio ha una sola chiave, lunga almeno 24 caratteri. Il gestionale ne conserva solo un'impronta, non la chiave. | Blocco |
-| R2 | Le chiavi si creano o si aggiornano a ogni avvio del gestionale. Un apparecchio senza chiave nelle impostazioni resta com'era. | Automatico |
+| R2 | Le chiavi si creano o si aggiornano a ogni avvio del gestionale. Se nelle impostazioni di installazione la chiave di un apparecchio è vuota, all'avvio la sua chiave viene cancellata e l'apparecchio disattivato, con una riga nel «Registro attività»; rimettendo una chiave, al riavvio torna attivo. | Automatico · cambiata il 29/12/2026 |
 | R3 | In un'installazione vera le chiavi di prova del programma vengono rifiutate e il gestionale non parte. | Blocco |
 | R4 | La bilancia può inviare solo pesate «da bilancia» e leggere la propria configurazione. | Permesso |
 | R5 | Il muletto può inviare solo pesate «da muletto». | Permesso |
@@ -58,8 +59,8 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 | R7 | Un utente dell'ufficio non può inviare pesate facendole passare per la bilancia o il muletto. | Blocco |
 | R8 | La chiave di un apparecchio non serve per entrare nelle pagine del gestionale. | Blocco |
 | R9 | Ogni apparecchio compare nel «Registro attività» come autore dei dati che invia (per esempio «device-scale» per la bilancia). Questi autori non compaiono in «Utenti». | Registro |
-| R10 | Una chiave non si cancella: si disattiva, e si riattiva dallo stesso pannello tecnico. Una chiave disattivata resta disattivata anche dopo un riavvio. | Blocco |
-| R11 | Solo il superuser può disattivare o riattivare una chiave. Il «Registro attività» riporta chi l'ha fatto. | Permesso |
+| R10 | Dal pannello tecnico una chiave non si cancella: si disattiva, e si riattiva dallo stesso pannello. Una chiave disattivata dal pannello resta disattivata anche dopo un riavvio, anche se la chiave è ancora nelle impostazioni di installazione. | Blocco · cambiata il 29/12/2026 |
+| R11 | Dal pannello tecnico solo il superuser può disattivare o riattivare una chiave, e il «Registro attività» riporta chi l'ha fatto. Chi installa lo fa togliendo o rimettendo la chiave nelle impostazioni di installazione (R2). | Permesso · cambiata il 29/12/2026 |
 | R12 | Solo il superuser vede e modifica la «Configurazione bilancia». | Permesso |
 | R13 | La «Configurazione bilancia» vale dal successivo avvio del lettore della bilancia, non subito. | Automatico |
 | R14 | All'avvio il lettore della bilancia chiede la configurazione al gestionale per circa un minuto (15 tentativi ogni 4 secondi). Se non la ottiene, usa le impostazioni di installazione fino al riavvio successivo. | Automatico |
@@ -79,21 +80,25 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 | R28 | Una lettura senza molitura indicata va all'unica molitura in corso su quella linea in quel momento. Se non ce n'è nessuna, o ce n'è più di una, resta senza molitura. | Automatico |
 | R29 | La stessa lettura inviata due volte si registra una volta sola. Se arriva con lo stesso riferimento ma valori diversi, resta quella già registrata. | Automatico |
 | R30 | Una lettura non si modifica mai: l'ufficio la storna con un motivo, e il giudizio «a freddo» della molitura si ricalcola (vedi [UC-QUA-02](../qualita/UC-QUA-02-estratto-a-freddo.md)). | Blocco |
+| R31 | Con «Server TCP (push)», in un'installazione vera, la porta su cui il gestionale aspetta la bilancia è quella dell'installazione (all'inizio 9001), non la «Porta TCP» della pagina: la «Porta TCP» conta solo con «Client TCP (pull)», dove è la porta della bilancia. Se le due sono diverse, lo segnala solo il registro tecnico. | Calcolo · configurabile |
+| R32 | Il collegamento dell'impianto (gateway della linea) non ha ancora una funzione nel gestionale: non riceve una chiave, e una chiave creata prima viene disattivata all'avvio. | Automatico |
 
 ## Che cosa resta registrato
 - Per ogni apparecchio: nome, stato (attivo o disattivato), ultima volta che si è fatto sentire.
 - Nel «Registro attività»: le pesate e le letture inviate, con l'apparecchio come autore; le disattivazioni e riattivazioni delle chiavi, con chi le ha fatte; i carichi della bilancia o del muletto arrivati due volte con pesi diversi.
-- Sul computer del gestionale (non nelle pagine): i dati rifiutati, le righe del K54 saltate, i collegamenti della bilancia rifiutati.
+- Nel «Registro attività» anche le chiavi disattivate o riattivate all'avvio per la chiave vuota o rimessa (R2, R32), senza una persona come autore.
+- Sul computer del gestionale (non nelle pagine): i dati rifiutati, le righe del K54 saltate, i collegamenti della bilancia rifiutati, le letture della bilancia in un formato che il lettore non riconosce (un avviso al minuto al massimo).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
-| «Modalità di collegamento» (Amministrazione › Configurazione bilancia) | «Server TCP (push)» | Chi apre il collegamento tra bilancia e gestionale (R15). |
-| «Porta TCP», «Indirizzo IP della bilancia», «Interfaccia di ascolto» (Amministrazione › Configurazione bilancia) | 9001, vuoto, 0.0.0.0 | Dove si collega la bilancia. |
-| «Porta seriale», «Baud rate», «Parità», «Bit di dati», «Bit di stop» (Amministrazione › Configurazione bilancia) | vuoto, 9600, N, 8, 1 | Collegamento con cavo seriale. |
-| «Solo frame stabili (stability = ST)» (Amministrazione › Configurazione bilancia) | attivo | Scarta le letture instabili o in sovraccarico. |
+| «Modalità di collegamento» (Configurazione › Configurazione bilancia) | «Server TCP (push)» | Chi apre il collegamento tra bilancia e gestionale (R15). |
+| «Porta TCP», «Indirizzo IP della bilancia», «Interfaccia di ascolto» (Configurazione › Configurazione bilancia) | 9001, vuoto, 0.0.0.0 | Dove si collega la bilancia. In un'installazione vera con «Server TCP (push)» la porta non conta (R31). |
+| Porta della bilancia (impostazione di installazione) | 9001 | Dove la bilancia si collega con «Server TCP (push)» (R31). |
+| «Porta seriale», «Baud rate», «Parità», «Bit di dati», «Bit di stop» (Configurazione › Configurazione bilancia) | vuoto, 9600, N, 8, 1 | Collegamento con cavo seriale. |
+| «Solo frame stabili (stability = ST)» (Configurazione › Configurazione bilancia) | attivo | Scarta le letture instabili o in sovraccarico. |
 | Indirizzi ammessi della bilancia (impostazione di installazione) | vuoto | Vuoto = nessuna bilancia accettata in un'installazione vera (R16). |
-| Chiavi di bilancia, muletto, sonde (impostazione di installazione) | vuote | Senza chiave l'apparecchio non può inviare nulla. |
+| Chiavi di bilancia, muletto, sonde (impostazione di installazione) | vuote | Senza chiave l'apparecchio non può inviare nulla; una chiave tolta disattiva l'apparecchio al riavvio (R2). |
 | Soglia di «carico tolto» della bilancia (impostazione di installazione) | 2 kg | Vedi [UC-CON-01](../conferimento/UC-CON-01-registrare-pesata.md), R13. |
 
 ## Casi d'uso collegati
@@ -116,10 +121,10 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Autenticazione: `apps/backend/oilmill/device_auth.py` (`DeviceTokenAuthentication`, header `Authorization: Device <chiave>`, `issue_device_token` con minimo 24 caratteri, `key_prefix` di 8 caratteri + SHA-256 confrontato a tempo costante, `last_used_at` aggiornato al massimo una volta al minuto: `HEARTBEAT_EVERY`; `device_scope`, `device_sources`). `permissions.device_required` per sonde e impianto.
-- Chiavi: comando `management/commands/ensure_device_tokens.py` (`DEVICES`: `scale` → sorgente `scale_device`, scope `ingest` e `scale_config`; `forklift` → `forklift.log`, `ingest`; `temperature` → scope `temperature`; `plant` → scope `plant`; `DEVELOPMENT_KEYS` rifiutate con `OILMILL_DEBUG` spento). Variabili `OILMILL_*_DEVICE_TOKEN` in `.env.example`, `ENV_CONFIG.md`. Ogni token ha un utente di servizio `device-<nome>` con ruolo `forklift` e password inutilizzabile; escluso da `services/accounts.people()` e da `views/users._manageable_profiles`.
+- Chiavi: comando `management/commands/ensure_device_tokens.py` (`DEVICES`: `scale` → sorgente `scale_device`, scope `ingest` e `scale_config`; `forklift` → `forklift.log`, `ingest`; `temperature` → scope `temperature`; `DEFERRED_DEVICES`: `plant`, mai emesso e revocato se esiste; `DEVELOPMENT_KEYS` rifiutate con `OILMILL_DEBUG` spento). Dal commit 06427de1 una variabile vuota revoca il token (`_revoke`: `is_active=False`, `key_prefix` e `key_hash` vuoti, audit `device.deactivated` con `reason: variable_empty` e attore di sistema); `_issue` riattiva solo un token revocato così (audit `device.activated`, `reason: variable_set`), non uno spento dall'admin. Variabili `OILMILL_*_DEVICE_TOKEN` in `.env.example`, `ENV_CONFIG.md`. Ogni token ha un utente di servizio `device-<nome>` con ruolo `forklift` e password inutilizzabile; escluso da `services/accounts.people()` e da `views/users._manageable_profiles`.
 - Disattivazione: `DeviceTokenAdmin` in `apps/backend/oilmill/admin.py` (niente aggiunta né cancellazione; audit `device.activated` / `device.deactivated`).
 - Pesate: `WeighingIngestView` (`views/weighings.py`, 403 per sorgenti non proprie o riservate, 400 senza `source_ref`); contratto `docs/ingest-contract.md`.
-- Bilancia: `apps/backend/oilmill/socket_reader_service.py` (`_fetch_remote_config` 15×4 s, `_build_config`, `SCALE_ALLOWED_IPS` e `allow_any_peer`, riconnessione ogni 5 s, `HEARTBEAT_SECONDS=300`, spool e `scale-rejected.jsonl`). Configurazione: `ScaleConfigurationView` (`views/settings_dashboard.py`, GET superuser o dispositivo con `scale_config`, PATCH superuser), modello `ScaleConfiguration`; UI `apps/web-ui/src/pages/AdminPage.jsx` (scheda `scale`, chiavi `admin.scale.*`).
+- Bilancia: `apps/backend/oilmill/socket_reader_service.py` (`_fetch_remote_config` 15×4 s, `_build_config`, `SCALE_ALLOWED_IPS` e `allow_any_peer`, riconnessione ogni 5 s, `HEARTBEAT_SECONDS=300`, spool e `scale-rejected.jsonl`). Dal commit d8bd3b91: `listen_port` da `SCALE_LISTEN_PORT` (9001 in `docker-compose.prod.yml`, pubblicata su `OILMILL_SCALE_PORT`) prevale su `scale_port` in `tcp_listen`, con un warning se diversi (R31); frame non riconosciuti in `_warn_unrecognized` (`UNRECOGNIZED_WARNING_SECONDS=60`); `BACKEND_URL` di default sulla porta 8010. Configurazione: `ScaleConfigurationView` (`views/settings_dashboard.py`, GET superuser o dispositivo con `scale_config`, PATCH superuser), modello `ScaleConfiguration`; UI `apps/web-ui/src/pages/AdminPage.jsx` (scheda `scale`, chiavi `admin.scale.*`).
 - Muletto: `services/ingestion/ingestion/daemon.py` (`ForkliftTailDaemon`: `poll_seconds=2`, `batch_size=100`, backoff fino a 60 s, rotazione per inode o troncamento, dead letter `*.deadletter.jsonl` solo per 400/422; righe illeggibili solo a log; `_read_new_lines` restituisce `[]` se il file manca), `ingestion/api_client.py` (`heartbeat`).
 - Stato: `DeviceHeartbeatView` (`POST /api/v1/devices/heartbeat/`), `device_status` con `DEVICE_STALE_AFTER=12 min` in `views/settings_dashboard.py`; UI `apps/web-ui/src/pages/Dashboard.jsx` (`dashboard-devices`, aggiornamento ogni 60 s, chiavi `dashboard.devices.*`).
 - Sonde: `ReadingIngestView` (`views/quality.py`, `POST /api/v1/quality/temperature-readings/ingest/`), `services/quality_cold.py` (`ingest`, `INGEST_MAX=500`, `parse_reading`, `batch_at`, `MIN_CELSIUS`/`MAX_CELSIUS` in `models.py`), `services/quality_common.parse_moment` (2 minuti avanti, un anno indietro). Nel repository non c'è un programma client delle sonde: solo l'endpoint.
@@ -130,11 +135,11 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R21 | Il segnale di vita è inviato dal thread di invio del lettore e dal ciclo del demone, indipendentemente dal collegamento con la bilancia o dall'esistenza del file del K54 (`_read_new_lines` restituisce `[]` se manca). La «Dashboard» mostra verde con bilancia staccata o registro non montato. | Inviare nel segnale lo stato del collegamento (bilancia collegata, file letto) e mostrarlo; da decidere con D2 e D3. |
-| X2 | R22 | Le sonde (`temperature`) e il gateway (`plant`) non hanno segnale di vita, ma `device_status` applica a tutti la soglia di 12 minuti: una sonda è rossa tra una molitura e l'altra, il gateway (non ancora realizzato) resta «mai visto» in rosso se la sua chiave è impostata. | Soglia per tipo di dispositivo, o escluderli dal rosso; D4. |
+| X2 | R22 | Le sonde (`temperature`) e il gateway (`plant`) non hanno segnale di vita, ma `device_status` applica a tutti la soglia di 12 minuti: una sonda è rossa tra una molitura e l'altra, il gateway (non ancora realizzato) resta «mai visto» in rosso se la sua chiave è impostata. **In parte risolta in 06427de1 il 29/12/2026**: il gateway non riceve più una chiave e una già emessa è revocata, quindi compare «disattivato» invece che rosso (R32); resta la sonda rossa tra una molitura e l'altra. | Soglia per tipo di dispositivo, o escluderli dal rosso; D4. |
 | X3 | R29 | Per le pesate un riferimento ripetuto con dati diversi scrive l'evento `weighing.ingest_conflict` per l'ufficio; per le letture di temperatura il `conflict` è solo nella risposta alla sonda, senza alcuna traccia nel gestionale. | Scrivere un evento di audit anche per i conflitti delle letture. |
 | X4 | R14 | Se all'avvio il backend non risponde entro ~1 minuto, il lettore usa per sempre (fino al riavvio) le variabili d'ambiente al posto della «Configurazione bilancia», senza segnalarlo nella UI. | Ritentare la lettura della configurazione in seguito, o mostrarne l'origine nella «Dashboard». |
 | X5 | R20 | Il riquadro «Dispositivi» mostra il nome tecnico del token (`scale`, `forklift`, `temperature`, `plant`), non tradotto. | Etichette tradotte per i nomi noti. |
 | X6 | R19, R25 | Righe K54 saltate, dati in dead letter e collegamenti rifiutati restano solo in file e log del server; `docs/ingest-contract.md` li dà per «stored server-side», ma nessuna pagina li mostra. | Contare e mostrare gli scarti nella «Dashboard»; D6. |
 | X7 | R12 | Il salvataggio della «Configurazione bilancia» (`ScaleConfigurationView.patch` in `views/settings_dashboard.py`) non scrive nessun audit, anche se cambia da dove arrivano i pesi (modalità, porta, indirizzo della bilancia, parametri della seriale, «Solo frame stabili»). Gli indirizzi ammessi non sono in questa configurazione: sono un'impostazione di installazione (`SCALE_ALLOWED_IPS`, `socket_reader_service.py:272`). | Audit `scale_config.changed` con i nomi dei campi, come `settings.changed`. |
-| X8 | — | `plant.read` e `plant.devices` sono dichiarate in `permissions.py` e `capabilities.js`, ma `views/plant.py` monta solo `admin-policy/plant/`: nessun endpoint di dispositivi, tag o campioni dell'impianto. La chiave `plant` si crea (R2) senza che nulla la usi. | Lasciare il segnaposto finché non parte WH-I, ma non creare la chiave `plant` e non mostrarla nella «Dashboard» (X2). |
+| X8 | — | `plant.read` e `plant.devices` sono dichiarate in `permissions.py` e `capabilities.js`, ma `views/plant.py` monta solo `admin-policy/plant/`: nessun endpoint di dispositivi, tag o campioni dell'impianto. La chiave `plant` si crea (R2) senza che nulla la usi. **Risolta in 06427de1 il 29/12/2026**, come nella proposta: `plant` è tra i `DEFERRED_DEVICES`, la chiave non si crea e una creata prima è revocata (R32). Un token `plant` revocato resta nell'elenco della «Dashboard» come «disattivato»; su un'installazione nuova non compare. | Lasciare il segnaposto finché non parte WH-I, ma non creare la chiave `plant` e non mostrarla nella «Dashboard» (X2). |
 | X9 | R10, R11 | Attivare o disattivare una chiave si fa solo dal pannello tecnico (`DeviceTokenAdmin` in `admin.py`, con audit `device.activated`/`device.deactivated`): nessuna pagina del gestionale lo offre, e il pannello tecnico è pensato per l'installatore. | Un'azione «Disattiva/Riattiva» nel riquadro «Dispositivi» per il superuser, con lo stesso audit. |

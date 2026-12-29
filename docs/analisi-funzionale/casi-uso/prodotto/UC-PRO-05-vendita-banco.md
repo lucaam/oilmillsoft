@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Banco, Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRO-05 · Vendere al banco
@@ -155,4 +155,4 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 | X3 | R16 | `amount_not_collected` del banco non crea un `PartitaCredit` né un punto di riconciliazione. | Creare un credito o un punto per il non riscosso; da decidere con D4. |
 | X4 | R35 | `void` rifiuta `sale_invoiced`, `return_sale` non guarda `live_invoices()`: un reso su una vendita fatturata lascia la fattura intera. | Chiedere la nota di credito anche per il reso; da decidere con D7. |
 | X5 | R3 | Il banco rifiuta l'olio in attesa, ma DDT di vendita, omaggi e trasferimenti no (UC-PRO-02 X1, UC-PRO-04 X2); e la categoria del lotto non si aggiorna dopo la classificazione (UC-PRO-01 X2): un lotto «in attesa» resta invendibile al banco per sempre. | Allineare i controlli a `retail._check_lot` e aggiornare la categoria del lotto. |
-| X6 | — | `retail.policy.description` cita «lo sfuso al consumatore», che non è più un'impostazione (`RETIRED_FIELDS`); in `SalesTab.jsx:272` `t('retail.close')` è un gruppo di chiavi, non un testo, e il pulsante mostra l'errore di i18next; mancano `einvoicing.sources.retail_sale` e `labels.kinds.restock` (si vedono i codici grezzi) e `retail_sale` non è tra i filtri delle fatture. | Correggere i testi e aggiungere le chiavi in `it` ed `en`. |
+| X6 | — | `retail.policy.description` cita «lo sfuso al consumatore», che non è più un'impostazione (`RETIRED_FIELDS`); in `SalesTab.jsx:272` `t('retail.close')` è un gruppo di chiavi, non un testo, e il pulsante mostra l'errore di i18next; mancano `einvoicing.sources.retail_sale` e `labels.kinds.restock` (si vedono i codici grezzi) e `retail_sale` non è tra i filtri delle fatture. **Risolta in 0740beb5, 5f6a1e14, 48dab3de e c1a4c786 il 29/12/2026**: la descrizione delle regole non cita più lo sfuso, il pulsante dice «Chiudi» (`ui.close`), la fonte si chiama «Vendita al banco» ed è nel filtro «Origine», il movimento si chiama «Rimesso in vendita». | Correggere i testi e aggiungere le chiavi in `it` ed `en`. |

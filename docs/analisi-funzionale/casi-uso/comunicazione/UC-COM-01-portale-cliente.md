@@ -5,7 +5,7 @@ area: Comunicazione con clienti e ufficio
 attori: [Cliente, Ufficio]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -82,10 +82,11 @@ Con il **PIN di 6 cifre** stampato sulla copia cliente della ricevuta, il client
 | R31 | «Rigenera link pubblico» lo usano ufficio, amministratori e titolare, dalla pagina «Pesate». | Permesso |
 | R32 | Rigenerare il link cancella anche il PIN: finché non si ristampa la copia cliente, l'area dice «Questa pesata non ha ancora un PIN: chiedi la ricevuta all'ufficio.» | Automatico |
 | R33 | Se si cambia il cliente di una pesata che ne aveva già uno, il sistema crea un link nuovo per quella pesata e cancella il PIN: il QR e il PIN stampati per il cliente precedente non aprono più né la scheda né l'area cliente. Per il nuovo cliente serve una nuova copia cliente. Assegnare il primo cliente non cambia il link. | Automatico · cambiata il 29/12/2026 |
-| R34 | Restano nel «Registro attività» ogni apertura riuscita dell'area cliente, ogni sblocco del nome e ogni blocco, con il numero della pesata e il codice cliente; mai il PIN. | Registro |
+| R34 | Restano nel «Registro attività» ogni apertura riuscita dell'area cliente, ogni sblocco del nome e ogni blocco, con il numero della pesata e il codice cliente; mai il PIN. Sono voci tecniche: si cancellano dopo 400 giorni, come i link rigenerati (vedi [UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md) R45). | Registro · cambiata il 29/12/2026 |
 | R35 | Il QR della TV apre la pagina «La tua partita in coda»: numero della partita e campagna, stato («In coda», «In molitura», «Pronta»), kg di olive, codice cliente e nome mascherato, attesa e orari previsti. Si aggiorna da sola ogni 30 secondi. Non ha PIN, area cliente, ricevuta né sblocco del nome. | Permesso · cambiata il 29/12/2026 |
 | R36 | Quando la partita esce dalla TV (ritirata o chiusa), il QR della TV mostra «La partita non è più in coda» e rimanda alla ricevuta. | Automatico · cambiata il 29/12/2026 |
 | R37 | Il link degli avvisi al cliente (per esempio «olio pronto») è quello della ricevuta della partita stampata per ultima come copia cliente, cioè quella con il PIN che il cliente ha in mano. Se nessuna copia cliente è stata stampata, è il link della prima pesata della partita. | Automatico · cambiata il 29/12/2026 |
+| R38 | Dallo stesso indirizzo di rete le pagine pubbliche (scheda della pesata e suo QR, area cliente, ricevuta, pagina della partita della TV) si possono aprire o aggiornare al massimo 120 volte al minuto; oltre, la pagina non si carica finché non passa il minuto. Gli aggiornamenti automatici (R24, R35) restano molto sotto il limite. | Blocco · configurabile |
 
 ## Esempio
 Tentativi su una ricevuta, con un PIN nuovo appena stampato:
@@ -99,7 +100,7 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 | Mercoledì | L'ufficio ristampa la copia cliente: nuovo PIN, errori azzerati | 0 |
 
 ## Che cosa resta registrato
-- Nel «Registro attività»: le aperture dell'area cliente e gli sblocchi del nome (fatti da un «anonimo»), i blocchi con il numero di errori, le ricevute stampate, i link rigenerati con chi li ha rigenerati.
+- Nel «Registro attività»: le aperture dell'area cliente e gli sblocchi del nome (fatti da un «anonimo»), i blocchi con il numero di errori, i link rigenerati con chi li ha rigenerati, per 400 giorni; le ricevute stampate, senza scadenza.
 - Il PIN non si conserva mai in chiaro: neanche l'ufficio può rileggerlo, solo ristamparne uno nuovo.
 
 ## Casi d'uso collegati
@@ -126,7 +127,7 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 - Area cliente: `services/portal.py` (`unlock`, `portal_data`, `receipt_pdf`, `record_lockout`, `locked_links_count`; costanti `UNLOCK_MAX_FAILURES=5`, `UNLOCK_LOCKOUT=1h`, `UNLOCK_MAX_TOTAL_FAILURES=15`, `ETA_CACHE_SECONDS=15`); `views/portal.py` (`POST .../pin/`, `GET .../portal/`, `GET .../portal/receipt/?fmt=&lang=`, sempre `Cache-Control: no-store`); `permissions.PortalKeyRequired` (header `X-Portal-Key`).
 - PIN e chiave: `services/pins.py` (`issue_pin` con `make_password`, `PORTAL_KEY_MAX_AGE=30*60`, firma `TimestampSigner` su id, token, `pin_issued_at` e hash). Validità del link: `PublicLink.is_valid` (`VALID_AFTER_PICKUP_DAYS=30` su `ticket.updated_at`, `VALID_WITHOUT_TICKET_DAYS=60` su `created_at`), `PublicLink.reissue`.
 - Conto proprio: `services/partita.require_third_party_weighing` (409 `own_partita_not_supported`) in `unlock`, `portal_data`, `receipt_pdf` e nella copia cliente di `services/receipts.print_receipt`.
-- Throttle: `PublicUnlockRateThrottle`, scope `public_unlock`, `OILMILL_THROTTLE_PUBLIC_UNLOCK` (default `10/min`), condiviso tra PIN e data di nascita.
+- Throttle: `PublicUnlockRateThrottle`, scope `public_unlock`, `OILMILL_THROTTLE_PUBLIC_UNLOCK` (default `10/min`), condiviso tra PIN e data di nascita. Letture anonime (R38, commit a6082624): `PublicReadRateThrottle` in `DEFAULT_THROTTLE_CLASSES`, scope `public_read`, `OILMILL_THROTTLE_PUBLIC_READ` (default `120/min`) per IP del client, solo GET anonimi (le viste del portale non autenticano mai: contano anche gli utenti collegati; le altre non contano le sessioni) delle viste senza throttle proprio (`public_link_detail`, `public_link_qr`, `PortalDetailView`, `PortalReceiptView`, `PortalDisplayView`, `PortalDisplayQrView`, `public_queue`); 429 con il testo di `errors._throttled_detail`.
 - QR della TV (R35, R36): `services/portal.display_tokens` e `display_data` (id della partita firmato, salt `oilmill.partita-display`, mai un `PublicLink`; `DISPLAY_STATUSES` = registrata, accettata, in coda, in molitura, completata; fuori 410 `link_gone`, firma errata 404 `not_found`), viste `views/portal.PortalDisplayView` e `PortalDisplayQrView` (`GET /api/v1/public/partite/<token>/`, `.../qr/`); `views/profile_public.public_queue`; UI `pages/PublicPartitaPage.jsx` (`REFRESH_MS = 30000`), testi `locales/it/public_partita.json`.
 - Link degli avvisi (R37): `services/notices.portal_url` (link valido con il `pin_issued_at` più recente tra le pesate della partita, altrimenti `first_weighing`).
 - Cambio di cliente (R33): `services/pins.customer_changed`, chiamato da `services/weighings.assign_customer` ed `edit` quando `previous_customer_id` non è nullo e diverso; `PublicLink.reissue`, audit `public_link.reissued` con `cause: customer_changed`.
@@ -134,7 +135,7 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 - UI: `pages/PublicWeighingPage.jsx`, `pages/PublicUnlockPage.jsx`, `features/portal/` (`usePortal.js`: refresh 60 s per `registered|accepted|queued|milling`; chiave in `sessionStorage` `oilmill-portal:<token>`).
 - Previsioni: `services/insights.build_operations_insights` produce previsioni solo per `STATUS_QUEUED` (R23).
 - Test: `apps/backend/oilmill/tests/test_portal.py`, `test_public_links.py`, `test_public_privacy.py`, `test_public_decimals.py`; E2E `tests/e2e/portal.spec.js`, `public-access.spec.js`, `public-unlock.spec.js`.
-- Specifiche: `docs/specs/fase-2-funzioni-competitor.md` F4 e F5 (rischio noto D4: token del QR visibile in TV). Il documento `docs/public-queue-and-privacy.md` è superato (anno di nascita, `/public-queue/unlock/`, `views.py`): non descrive il codice di oggi.
+- Specifiche: `docs/specs/fase-2-funzioni-competitor.md` F4 e F5 (rischio noto D4: token del QR visibile in TV). Il documento `docs/public-queue-and-privacy.md` era superato a 3d385a0 (anno di nascita, `/public-queue/unlock/`, `views.py`); dal commit bfb76946 descrive la data completa e `POST /api/v1/public/links/<token>/unlock/`.
 - La base giuridica dello sblocco con data di nascita è una questione per il consulente privacy (piano-ripresa §7).
 
 ## Differenze trovate
@@ -144,6 +145,6 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 | X2 | R27 | `PublicLink.is_valid` conta i 30 giorni da `ticket.updated_at` (`auto_now`): ogni salvataggio successivo della partita ritirata allunga la validità. | Contare dalla consegna (`OilSettlement.delivered_at`) o dal passaggio a `collected`. |
 | X3 | R33, D6 | `services/weighings.assign_customer` ed `edit` (e il percorso invalida, cambia cliente, rivalida) non toccano `PublicLink`: il PIN stampato per un cliente apre la partita di un altro. **Risolta in 22cca4a il 29/12/2026** con `reissue` (seconda opzione): anche il QR stampato smette di mostrare i dati mascherati del nuovo cliente. Resta X7. | Al cambio di cliente cancellare il PIN (`pin_hash`) o chiamare `reissue`, con audit. |
 | X4 | R1 | `PublicWeighingPage.jsx` mostra i riquadri «Pesata #id» e «Fonte», ma `public_link_detail` non manda né `id` né `source` (gli id sono sequenziali e nascosti di proposito): in produzione si vedono «#» e «-». Il test `PublicWeighingPage.test.jsx` li simula. | Togliere i due riquadri dalla pagina e dal test, o mandare solo la fonte. |
-| X5 | R14, R32 | I testi della notifica e della push «portal.locked» dicono di rigenerare il link dalle Pesate, e `weighings_reissue.description` parla solo dello sblocco del nome; ma rigenerare cancella il PIN e richiede comunque una nuova copia cliente. La ristampa della copia cliente basta da sola. | Allineare i testi (suggerire la ristampa) secondo la risposta a D4. |
+| X5 | R14, R32 | I testi della notifica e della push «portal.locked» dicono di rigenerare il link dalle Pesate, e `weighings_reissue.description` parla solo dello sblocco del nome; ma rigenerare cancella il PIN e richiede comunque una nuova copia cliente. La ristampa della copia cliente basta da sola. **Ancora aperta il 29/12/2026**: `weighings_reissue.description` ora dice «Nuovo QR: il vecchio smette di funzionare», senza dire che il PIN si cancella; notifica e push dicono ancora di rigenerare il link (`notification_events.json:45-46`, `push_notifications.py:72`). | Allineare i testi (suggerire la ristampa) secondo la risposta a D4. |
 | X6 | R29, R30 | `public_link_detail` e `public_link_unlock` non chiamano `require_third_party_weighing`: il QR della copia frantoio di un acquisto del conto proprio apre la scheda pubblica del venditore, con lo sblocco del nome per data di nascita. | Rifiutare anche lì le pesate `own`, come il portale. |
 | X7 | R33 | Trovata nell'aggiornamento del 29/12/2026. Dopo un cambio di cliente la pagina «Pesate» offre di ristampare la copia cliente solo se la risposta del server contiene `public_link_reissued` (`pages/weighings/weighingModel.js:95`, `pages/WeighingsPage.jsx:442`), ma il server non manda quel campo (`services/pins.customer_changed` scrive solo l'audit; nessun serializer lo espone): l'offerta non compare mai e l'ufficio non sa che la ricevuta stampata non vale più. | Restituire `public_link_reissued` nella risposta di `assign-customer` e del PATCH, con un test. |

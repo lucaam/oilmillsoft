@@ -5,7 +5,7 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -29,9 +29,9 @@ Acque di vegetazione e sanse umide si possono spandere sui terreni agricoli (L. 
 ## Come si svolge
 1. L'ufficio registra i terreni con «Nuovo terreno»: catasto, superficie, SAU, titolare, titolo di possesso, esclusioni dell'art. 5 e data della loro verifica.
 2. Crea la comunicazione con «Nuova comunicazione»: comune, destinatario, periodo, terreni e m³ previsti per materiale.
-3. Allega la «Relazione tecnica» del professionista e scarica il «PDF» da firmare.
+3. Allega la «Relazione tecnica» del professionista e scarica il «PDF» da firmare. La relazione allegata si riscarica con «Scarica la relazione tecnica».
 4. Inviata la comunicazione al comune, preme «Inviata» e scrive data di invio e protocollo.
-5. Il giorno dello spandimento registra «Nuovo spandimento»: terreno, materiale, m³, contenitore, targa, chi lo esegue, e dichiara le condizioni del giorno.
+5. Il giorno dello spandimento registra «Nuovo spandimento»: terreno, materiale, m³, il contenitore per le acque o l'«Uscita di sansa» per le sanse umide, targa, chi lo esegue, e dichiara le condizioni del giorno.
 6. Il sistema controlla comunicazione, preavviso, limite e ordinanze; registra lo spandimento e toglie le acque dal contenitore.
 
 ## Varianti
@@ -75,8 +75,8 @@ Acque di vegetazione e sanse umide si possono spandere sui terreni agricoli (L. 
 | R27 | Dal 90 % del limite lo spandimento avvisa «Il terreno è vicino al limite dell'anno». | Avviso |
 | R28 | Acque e sanse umide sullo stesso terreno nello stesso anno: avviso (se i limiti si sommano è da verificare). | Avviso |
 | R29 | Finché la comunicazione non ha la relazione tecnica, ogni suo spandimento mostra l'avviso. | Avviso |
-| R30 | Le acque sparse escono dal contenitore scelto (è proposto il predefinito), mai sotto zero. Si può scegliere «Nessun contenitore»: allora nessun contenitore cala. | Calcolo |
-| R31 | Le sanse umide non vengono da un contenitore delle acque; dalla pagina lo spandimento non si collega all'uscita di sansa. | Blocco |
+| R30 | Le acque sparse escono dal contenitore scelto (è proposto il predefinito), mai sotto zero. Si può scegliere «Nessun contenitore: non scarica le acque da una vasca»: allora nessun contenitore cala, senza conferma. | Calcolo · cambiata il 29/12/2026 |
+| R31 | Le sanse umide non vengono da un contenitore delle acque. Lo spandimento di sanse umide si collega all'«Uscita di sansa» del registro da cui vengono, oppure si sceglie «Nessuna: non collegata al registro della sansa». Il collegamento è facoltativo. | Blocco · cambiata il 29/12/2026 |
 | R32 | Un'ordinanza ha comune, numero, data, inizio e fine (o «fino alla revoca»); sospende lo spandimento o riduce il limite di acque o sanse umide, almeno una delle due cose. | Blocco |
 | R33 | Con una sospensione in vigore ogni spandimento nel comune è rifiutato; un limite ridotto più basso di quello delle regole prevale. Vale per tutti i terreni del comune. | Blocco |
 | R34 | L'ordinanza la registra l'ufficio; la revoca, con motivo, e l'annullamento di uno spandimento li fa solo chi può rettificare. | Permesso · configurabile |
@@ -90,6 +90,10 @@ Acque di vegetazione e sanse umide si possono spandere sui terreni agricoli (L. 
 | R42 | Un limite lasciato vuoto vuol dire nessun limite per quel materiale e quell'impianto: lo spandimento è rifiutato, come per le sanse umide con le regole nazionali (R3). | Calcolo |
 | R43 | Una nuova versione non allarga la legge: il limite delle acque resta entro quello di legge (R5, 50 e 80 m³/ha anche se la versione «Nazionale» dice di più) e il preavviso non scende sotto i 30 giorni (R22). | Calcolo |
 | R44 | Una versione con una regione nuova, scritta a mano, aggiunge quella regione alle scelte della «Regione». | Automatico |
+| R45 | L'«Uscita di sansa» si sceglie tra le uscite con destinazione «Reimpiego nell'impresa» o «Spandimento su terreni di terzi», non stornate e non già in uno spandimento, tra le ultime 100 uscite del registro. Il sistema non confronta i kg dell'uscita con i m³ sparsi. | Blocco |
+| R46 | Un'uscita di sansa collegata a uno spandimento non si storna finché lo spandimento non è annullato ([UC-SOT-02](UC-SOT-02-sansa.md) R43). | Blocco |
+| R47 | Annullato lo spandimento, la sua uscita di sansa resta collegata a quello annullato: la pagina la propone di nuovo, ma il sistema la rifiuta («L'uscita di sansa è in uno spandimento registrato: va annullato prima.»). Il nuovo spandimento si registra solo con «Nessuna». | Blocco |
+| R48 | La relazione tecnica allegata si riscarica dalla comunicazione con «Scarica la relazione tecnica». | Registro |
 
 ## Esempio
 Impianto continuo (centrifughe), regole nazionali: 80 m³/ha/anno. Terreno di 2,0000 ha di SAU: limite 160,000 m³ nell'anno.
@@ -104,7 +108,7 @@ Impianto continuo (centrifughe), regole nazionali: 80 m³/ha/anno. Terreno di 2,
 | Lo stesso con le regole nazionali | rifiutato |
 
 ## Che cosa resta registrato
-- Terreni, comunicazioni (stato, invio, protocollo, relazione tecnica, ritiro), spandimenti con le dichiarazioni del giorno, ordinanze e revoche.
+- Terreni, comunicazioni (stato, invio, protocollo, relazione tecnica, ritiro), spandimenti con le dichiarazioni del giorno e l'eventuale uscita di sansa collegata, ordinanze e revoche.
 - Il movimento di uscita delle acque dal contenitore e, all'annullamento, il suo storno.
 - Nel «Registro attività»: identificativi, m³, codici e date, mai catasto o titolare.
 - Il CSV del registro con data, catasto, materiale, m³, comunicazione, protocollo, contenitore, trasporto, esecutore, annullamento e dichiarazioni.
@@ -129,12 +133,14 @@ Impianto continuo (centrifughe), regole nazionali: 80 m³/ha/anno. Terreno di 2,
 | D1 | Spandete acque o sanse? Su terreni vostri o di terzi, in quale regione? | Titolare | Senza regione lo spandimento è spento (R1). |
 | D2 | Allegate una relazione tecnica a ogni comunicazione? | Titolare, Amministrazione | Oggi senza relazione serve una conferma (scelta provvisoria 20, R17). |
 | D3 | Spandete anche sanse umide? | Titolare | Con le regole nazionali sono sempre rifiutate (R3). |
-| D4 | Le acque sparse escono sempre da un vostro contenitore? | Titolare | Con «Nessun contenitore» la giacenza delle vasche non cala (R30). |
+| D4 | Le acque sparse escono sempre da un vostro contenitore? | Titolare | Con «Nessun contenitore: non scarica le acque da una vasca» la giacenza delle vasche non cala, e il sistema non chiede conferma (R30). |
 | D5 | Avete una linea a percolamento? | Titolare | Oggi blocca ogni spandimento (R7). |
 | D6 | Le regole della vostra regione sono diverse da quelle nazionali o della Campania? Ora un amministratore le aggiunge come nuova versione (R37-R44): sapete quale norma o delibera indicare come fonte? | Titolare | Senza la fonte la versione non si salva (R38). |
 | D7 | Vi è capitata un'ordinanza del sindaco solo per alcuni terreni? | Titolare | Oggi un'ordinanza vale per tutto il comune (R33). |
 | D8 | Chi esegue lo spandimento: voi o un contoterzista? | Titolare | Si scrive come testo, con la targa (passo 5). |
 | D9 | Il programma ora fa così (R37): le nuove versioni delle regole di spandimento le aggiunge un amministratore, non solo il titolare. Va bene? Chi le controlla con il consulente ambientale? | Titolare | Prima il testo della pagina diceva che le aggiornava il titolare (superuser); restano comunque non verificate (R2). |
+| D10 | Il programma ora fa così (R31, R45): lo spandimento di sanse umide si collega, se volete, all'uscita di sansa da cui vengono. Va bene facoltativo, o va reso obbligatorio? | Titolare, Ufficio | Senza collegamento sansa sparsa e uscita restano separate. |
+| D11 | Vi capita di annullare uno spandimento di sanse umide e registrarlo di nuovo? | Ufficio | Oggi l'uscita di sansa non si ricollega al nuovo spandimento (R47). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -142,16 +148,17 @@ Impianto continuo (centrifughe), regole nazionali: 80 m³/ha/anno. Terreno di 2,
 - Regole: `SpreadingRuleSet` seminato da `migrations/0091_g0_seed_pomace_codes_spreading.py` (`national`, `campania`, `verified=False`). Nuove versioni (9fc760b): `create_rule_set` (`services/spreading.py:342`, `_rule_set_values` riga 309, `lock_rule_sets` riga 335 sulla riga `Counter` `spreading-rules:<regione>`), `POST /api/v1/spreading/rule-sets/` (`views/spreading.py:165`, `capability("spreading.policy", read=STAFF)`), sempre `verified=False`, audit `spreading.rule_set_created`; codici 409 `rule_set_not_after_previous`, 400 `source_required`, `invalid_url`, `invalid_days`, `invalid_year_mode`, `invalid_year_start`, `reason_required`. La regione è testo libero (32 caratteri); la politica accetta solo regioni con un insieme di regole (`services/policy_sections.py:170-172`). `NATIONAL_CAP` legge le soglie di legge, non la versione `national`. Nessuna registrazione in `admin.py`. Soglie `SPREADING_AV_TRADITIONAL_M3_HA` 50, `SPREADING_AV_CONTINUOUS_M3_HA` 80, `SPREADING_NOTICE_LEAD_DAYS` 30.
 - Viste: `apps/backend/oilmill/views/spreading.py` (`spreading/status/`, `rule-sets/`, `parcels/`, `ordinances/`, `.../revoke/` con `ADJUST`, `notices/`, `.../send/`, `.../withdraw/`, `.../report/`, `.../pdf/`, `events/`, `events/export/`, `events/{id}/void/` con `ADJUST`, `admin-policy/spreading/`). Permessi `capability("spreading.write")` (STAFF), `spreading.policy` (ADMINS).
 - Codici: 409 `region_not_configured`, `limit_missing`, `parcel_excluded`, `spreading_suspended`, `notice_missing` (`reason=outside_notice_year`), `notice_too_recent`, `spreading_limit_exceeded`, `stock_negative`, `notice_not_draft`, `notice_has_events`, `confirmation_required` (`technical_report_missing`), `movement_in_event`; 400 `declaration_required`, `parcel_other_comune`, `duplicate_parcel`, `invalid_area`, `ordinance_empty`, `container_not_for_pomace`.
-- UI: `apps/web-ui/src/features/pomace/SpreadingTab.jsx`, `SpreadingForms.jsx` (`EventModal`: invia `container_id` solo se scelto, mai `pomace_movement_id`), `SpreadingPolicyPanel.jsx`, `RuleSetFlyout.jsx` (debcd106, d83abaa1).
+- UI: `apps/web-ui/src/features/pomace/SpreadingTab.jsx` (982ab80f: «Scarica la relazione tecnica»), `SpreadingForms.jsx` (`EventModal`: invia `container_id` solo se scelto; per le sanse umide `pomace_movement_id` scelto da `pomace/movements/?kind=exit&page_size=100` filtrato su `SPREADING_EXIT_DESTINATIONS` (`own_reuse`, `spreading_third_party`), senza `reversed_by_id` né `spreading_event_id`, righe 268-283, 632fdeae; `notice_help` con `notice_lead_days` di `spreading/status/`, riga 132, 39ab7d5a), `SpreadingPolicyPanel.jsx`, `RuleSetFlyout.jsx` (debcd106, d83abaa1). Backend: `spreading._wet_pomace_exit` (`services/spreading.py:901`: 400 `invalid_pomace_movement`, 409 `movement_reversed`, `movement_in_event` anche per uno spandimento annullato, riga 911); `void_event` non toglie `pomace_movement` (OneToOne, `models.py:6564`).
 - Test: `apps/backend/oilmill/tests/test_spreading.py`; E2E `tests/e2e/pomace.spec.js` (WGS-5).
 - Specifiche: `docs/specs/parere-ondata-g.md` §2.3 punti 4-8, §2.5, §2.6 (S-08…S-13, S-16). Domande esterne (consulente ambientale): regione e norma vigente, limiti delle sanse umide, registro e documento di trasporto, somma di acque e sanse.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R30 | Con «Nessun contenitore» lo spandimento di acque non crea il movimento di uscita: la giacenza e l'età delle vasche non cambiano e il punto dei 30 giorni resta aperto. La specifica §2.3 punto 7 prevede il contenitore di provenienza. | Rendere obbligatorio il contenitore per le acque del frantoio, o chiedere una conferma; da decidere con D4. |
-| X2 | R31 | `record_event` accetta `pomace_movement_id` e `pomace.reverse_movement` protegge le uscite usate (`movement_in_event`), ma la UI non invia mai il collegamento: sansa umida sparsa e uscita di sansa restano separate. | Far scegliere l'uscita G9 o G3 di sansa nel modulo dello spandimento. |
+| X1 | R30 | Con «Nessun contenitore» lo spandimento di acque non crea il movimento di uscita: la giacenza e l'età delle vasche non cambiano e il punto dei 30 giorni resta aperto. La specifica §2.3 punto 7 prevede il contenitore di provenienza. **In parte risolta in 632fdeae il 29/12/2026**: la scelta ora dice che cosa vuol dire, «Nessun contenitore: non scarica le acque da una vasca» (R30). Resta che il contenitore non è obbligatorio e non si chiede conferma: con quella scelta giacenza, età e punto dei 30 giorni non cambiano. Da decidere con D4. | Rendere obbligatorio il contenitore per le acque del frantoio, o chiedere una conferma; da decidere con D4. |
+| X2 | R31 | `record_event` accetta `pomace_movement_id` e `pomace.reverse_movement` protegge le uscite usate (`movement_in_event`), ma la UI non invia mai il collegamento: sansa umida sparsa e uscita di sansa restano separate. **Risolta in 632fdeae il 29/12/2026**: R31, R45, R46. Il collegamento è facoltativo; da confermare con D10. Vedi X7 per lo spandimento annullato. | Far scegliere l'uscita G9 o G3 di sansa nel modulo dello spandimento. |
 | X3 | R2 | Le regole regionali esistono solo nella migrazione: nessuna API né admin per una nuova versione, mentre il testo «Le versioni le aggiorna il superuser» (`pomace.policy.rule_sets_help`) dice il contrario. **Risolta in 9fc760b il 29/12/2026** (interfaccia debcd106, d83abaa1): «Nuova versione» in Regole amministrative › Spandimento (R2, R37-R44); il testo ora dice «Un amministratore aggiunge una nuova versione dalla data in cui vale.». Scarto: le registrano gli ADMINS (`spreading.policy`), non solo il superuser; da confermare con D9. | Una vista ADMINS o superuser per nuove versioni datate, come le soglie di legge; da decidere con D6. |
 | X4 | R7 | `CYCLE_OF_SYSTEM` non ha il percolamento: una sola linea a percolamento attiva rende `plant_cycle` None e blocca ogni spandimento, anche delle altre linee. | Decidere con il consulente ambientale il ciclo del percolamento; da verificare con D5. |
-| X5 | R22 | I testi `pomace.spreading.notice_help` e `byproducts.product.scope_note` dicono «almeno 30 giorni» fissi; il valore è `lead_days` (massimo tra regole della regione e soglia di legge). | Mostrare il preavviso letto da `spreading/status/`. |
+| X5 | R22 | I testi `pomace.spreading.notice_help` e `byproducts.product.scope_note` dicono «almeno 30 giorni» fissi; il valore è `lead_days` (massimo tra regole della regione e soglia di legge). **Risolta in 39ab7d5a il 29/12/2026**: `notice_help` dice «Una comunicazione per comune, al sindaco, con … di preavviso.» con i giorni di `spreading/status/`, `scope_note` non cita più i giorni; il punto della riconciliazione si chiama «Acque stoccate oltre il limite» (de7e5678). | Mostrare il preavviso letto da `spreading/status/`. |
 | X6 | R33 | Un'ordinanza vale per l'intero comune, non per singoli terreni (piano-ripresa §6). | Valutare con D7. |
+| X7 | R47 | `void_event` lascia `SpreadingEvent.pomace_movement` sull'uscita (OneToOne, `models.py:6564`) e `_wet_pomace_exit` rifiuta ogni uscita che ha uno spandimento, anche annullato (`services/spreading.py:911`), mentre il modulo propone le uscite il cui `spreading_event_id` è vuoto, cioè anche quelle di uno spandimento annullato (`SpreadingForms.jsx:275`). Il messaggio mostrato chiede di annullare uno spandimento già annullato. Nato con 632fdeae, che ha portato il collegamento nella pagina. | Contare solo gli spandimenti non annullati in `_wet_pomace_exit` e liberare il collegamento all'annullamento (o non proporre l'uscita); da decidere con D11. |
