@@ -62,7 +62,7 @@ export const HELP_LINKS = Object.freeze({
   'bookings.list': 'funzioni/conferimento/prenotazioni/#la-scheda-giorno',
   'bookings.calendars': 'funzioni/conferimento/prenotazioni/#preparare-i-calendari',
   'bookings.privacy': 'funzioni/conferimento/prenotazioni/#linformativa-sulla-privacy',
-  audit: 'funzioni/controllo/movimenti/',
+  audit: 'funzioni/controllo/registro-attivita/',
   tablet_customers: 'funzioni/conferimento/vista-tablet/',
   public_queue: 'funzioni/conferimento/schermi-pubblici/#la-vista-pubblica-sulla-tv',
   settings: 'amministrazione/impostazioni/',
