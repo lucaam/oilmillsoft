@@ -131,4 +131,28 @@ describe('the e-invoices list', () => {
     expect(screen.queryByTestId('einvoice-list-error')).toBeNull()
     expect(screen.getByTestId('einvoice-row-5')).toBeInTheDocument()
   })
+
+  it('chooses for the ZIP only the rows with a file, the whole page too, and forgets them on another page', async () => {
+    const answer = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
+    const rows = [ROW, { ...ROW, id: 6, number_text: 'A/13', file_name: '' }, { ...ROW, id: 7, number_text: 'A/14' }]
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const path = String(url).replace(/^.*\/api\/v1/, '')
+      if (path === '/einvoices/series/') return answer([])
+      const second = new URL(path, 'http://test').searchParams.get('page') === '2'
+      return answer({ count: 30, next: null, previous: null, results: second ? [{ ...ROW, id: 8 }] : rows })
+    }))
+    renderUi(<EInvoicesList user={office} tab="issued" onOpen={vi.fn()} />)
+    const row = await screen.findByTestId('einvoice-row-6')
+    expect(within(row).getByRole('checkbox')).toBeDisabled()
+    expect(screen.getByTestId('einvoice-export-zip')).toBeDisabled()
+    fireEvent.click(within(screen.getByTestId('einvoice-table')).getAllByRole('checkbox')[0])
+    expect(screen.getByTestId('einvoice-export-zip')).toHaveTextContent('Scarica ZIP (2)')
+    expect(within(screen.getByTestId('einvoice-row-7')).getByRole('checkbox')).toBeChecked()
+    fireEvent.click(within(screen.getByTestId('einvoice-row-5')).getByRole('checkbox'))
+    expect(screen.getByTestId('einvoice-export-zip')).toHaveTextContent('Scarica ZIP (1)')
+    fireEvent.click(screen.getByTestId('einvoice-pagination-2'))
+    await screen.findByTestId('einvoice-row-8')
+    expect(screen.getByTestId('einvoice-export-zip')).toBeDisabled()
+    expect(screen.getByTestId('einvoice-export-zip')).toHaveTextContent('Scarica ZIP (0)')
+  })
 })
