@@ -75,6 +75,8 @@ describe('QueueBoard', () => {
     renderBoard({ capacity: { used: 2, total: 2, full: true } })
     const notice = screen.getByTestId('queue-lane-capacity-full')
     expect(notice).toHaveTextContent('Capienza piena 2/2')
+    expect(notice).toHaveTextContent('Le partite in coda possono partire quando finisce una molitura.')
+    expect(notice).not.toHaveTextContent(/linea/)
     expect(within(screen.getByTestId('queue-lane-queued')).getByTestId('queue-lane-capacity-full')).toBe(notice)
   })
 })

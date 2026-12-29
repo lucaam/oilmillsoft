@@ -393,12 +393,20 @@ export default function WeighingsPage({ user }) {
   }
 
   // A customer's name unlock can be blocked by someone else's wrong guesses (the QR is on the
-  // public TV): a new link clears it. The old QR stops working.
-  const reissue = (weighing) => runAction(weighing, 'weighings_reissue.error', async () => {
-    await apiFetch(`/weighings/${weighing.id}/reissue-public-link/`, { method: 'POST' })
-    notify.success(t('weighings_reissue.done'))
-    await reload({ quiet: true })
-  })
+  // public TV): a new link clears it. The old QR stops working and the PIN is deleted.
+  const reissue = async (weighing) => {
+    const ok = await confirm(t('weighings_reissue.description'), {
+      title: t('weighings_reissue.action'),
+      confirmText: t('weighings_reissue.action'),
+      danger: true,
+    })
+    if (!ok) return
+    await runAction(weighing, 'weighings_reissue.error', async () => {
+      await apiFetch(`/weighings/${weighing.id}/reissue-public-link/`, { method: 'POST' })
+      notify.success(t('weighings_reissue.done'))
+      await reload({ quiet: true })
+    })
+  }
 
   const remove = async (weighing) => {
     const ok = await confirm(t('weighings.delete_confirm'), { title: t('weighings.delete_title'), confirmText: t('weighings.delete'), danger: true })

@@ -95,6 +95,14 @@ describe('NotificationTemplatesPage', () => {
     expect(calls.find((call) => call.method === 'POST').body).toEqual({ subject: '', body: 'Olio pronto: {oil_kg} kg', ticket_id: 41 })
   })
 
+  it('says where a channel that is off gets turned on: the Configurazione page', async () => {
+    answers['GET /notification-templates/'] = () => json([{ ...SMS, warnings: [{ code: 'channel_disabled' }] }, EMAIL])
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    expect(within(flyout).getByTestId('notice-channel-disabled')).toHaveTextContent('Il canale non è abilitato in Configurazione: gli avvisi verranno saltati.')
+  })
+
   it('shows a failed load as an error with a retry, not as "no templates"', async () => {
     answers['GET /notification-templates/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
     renderPage()
