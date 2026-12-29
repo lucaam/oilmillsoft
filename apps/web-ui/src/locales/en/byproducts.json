@@ -38,7 +38,7 @@
     },
     "warnings": {
       "byproduct_unverified": "{{code}} is not verified as a by-product yet (art. 184-bis, Annex X).",
-      "cash_split_suspect": "Cash of the same customer within {{days}} days before and after this sale: {{total}} (limit {{limit}}). Possible split payment."
+      "cash_split_suspect": "The cash of the same customer within {{days}} days before and after this sale reaches the limit ({{total}} of {{limit}}): possible split payment, confirm with a note."
     },
     "errors": {
       "kind_not_solid_byproduct": "Sansa (pomace) and vegetation water are not solid by-products of this register: they have their own SIAN codes (G*/TG*) and rules. Change the name or the kind.",

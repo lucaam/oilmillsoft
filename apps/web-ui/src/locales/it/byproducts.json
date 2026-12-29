@@ -38,7 +38,7 @@
     },
     "warnings": {
       "byproduct_unverified": "{{code}} non è ancora verificato come sottoprodotto (art. 184-bis, Allegato X).",
-      "cash_split_suspect": "Contanti dello stesso cliente nei {{days}} giorni prima e dopo questa vendita: {{total}} (soglia {{limit}}). Possibile frazionamento."
+      "cash_split_suspect": "I contanti dello stesso cliente nei {{days}} giorni prima e dopo questa vendita raggiungono la soglia ({{total}} su {{limit}}): possibile frazionamento, conferma con una nota."
     },
     "errors": {
       "kind_not_solid_byproduct": "Sansa e acque di vegetazione non sono sottoprodotti solidi di questo registro: hanno i loro codici SIAN (G*/TG*) e le loro regole. Cambia il nome o il tipo.",
