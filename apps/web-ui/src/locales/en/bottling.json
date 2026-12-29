@@ -164,7 +164,7 @@
       "certified": "{{certification}} {{name}}",
       "labelled_on": "Labelled on {{date}}",
       "label": "Labelled on…",
-      "label_title": "Labelling of lot {{lot}} (TL2)",
+      "label_title": "Labelling of lot {{lot}} ({{code}})",
       "label_text": "Record the day the packages were labelled: the lot's sign will no longer be needed.",
       "label_date": "Labelling date",
       "label_date_help": "Never in the future nor before the bottling.",

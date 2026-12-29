@@ -8,9 +8,10 @@ import { DateField, ErrorAlert } from '../../ui'
 import { attemptKeys, isLateDate } from '../stock/stockFormat'
 import { REASON_MAX, REASON_MIN, bottlingErrorText, reasonValid } from './bottlingModel'
 
-// "Etichettato il <data>": the TL2 of a TL1 lot, POST /bottling/runs/{id}/labelled/ with its
+// "Etichettato il <data>": the TL2 of a TL1 lot of a customer (the L2 of an L1 lot of the mill),
+// POST /bottling/runs/{id}/labelled/ with its
 // Idempotency-Key. The day is today by default, never in the future nor before the TL; past the
-// SIAN term (`sian_reg_days` of the bottling policy) a reason. No undo: the TL2 goes to the SIAN
+// SIAN term (`sian_reg_days` of the bottling policy) a reason. No undo: the line goes to the SIAN
 // register. Props: { run, onClose, onDone(answer) }.
 export default function LabelledModal({ run, onClose, onDone }) {
   const { t } = useTranslation()
@@ -61,7 +62,7 @@ export default function LabelledModal({ run, onClose, onDone }) {
   if (future) dateError = t('bottling.errors.invalid_date')
   else if (early) dateError = t('bottling.lots.label_before_run', { date: formatDateTime(`${first}T12:00:00`, { dateStyle: 'short' }) })
   return (
-    <Modal opened onClose={busy ? () => {} : onClose} title={t('bottling.lots.label_title', { lot: run.lot_code })}
+    <Modal opened onClose={busy ? () => {} : onClose} title={t('bottling.lots.label_title', { lot: run.lot_code, code: run.mill_lot ? 'L2' : 'TL2' })}
       attributes={{ content: { 'data-test-subj': 'bottling-run-labelled-modal' } }}>
       <form onSubmit={confirm} noValidate>
         <Stack gap="md">

@@ -164,7 +164,7 @@
       "certified": "{{certification}} {{name}}",
       "labelled_on": "Etichettato il {{date}}",
       "label": "Etichettato il…",
-      "label_title": "Etichettatura del lotto {{lot}} (TL2)",
+      "label_title": "Etichettatura del lotto {{lot}} ({{code}})",
       "label_text": "Registra il giorno in cui hai etichettato le confezioni: il cartello del lotto non servirà più.",
       "label_date": "Data dell'etichettatura",
       "label_date_help": "Mai futura né prima del confezionamento.",

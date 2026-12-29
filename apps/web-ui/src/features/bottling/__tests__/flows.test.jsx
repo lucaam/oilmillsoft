@@ -7,6 +7,7 @@ vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(
 import { millToday } from '../../../lib/format'
 import { renderUi } from '../../../test/renderUi'
 import DdtFlyout from '../DdtFlyout'
+import LabelledModal from '../LabelledModal'
 import OrderFlyout from '../OrderFlyout'
 import RunFlyout from '../RunFlyout'
 
@@ -471,5 +472,17 @@ describe('RunFlyout: the category of the register', { timeout: 30_000 }, () => {
     await waitFor(() => expect(requests.some((request) => request.path === '/quality/tanks/3/')).toBe(true))
     expect(screen.getByTestId('bottling-run-category')).toHaveValue('evo')
     expect(screen.queryByText(/Nel registro SIAN/)).toBeNull()
+  })
+})
+
+describe('LabelledModal: the SIAN code of the labelling', { timeout: 30_000 }, () => {
+  it("is TL2 for a customer's lot and L2 for a lot of the mill", async () => {
+    stub({ 'GET /admin-policy/bottling/': [200, POLICY] })
+    const { unmount } = wrap(<LabelledModal run={{ ...RUN, operation: 'TL1', mill_lot: false }} onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(await screen.findByText('Etichettatura del lotto L26-0007 (TL2)')).toBeInTheDocument()
+    unmount()
+    wrap(<LabelledModal run={{ ...RUN, operation: 'L1', mill_lot: true, customer: null, order_id: null }} onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(await screen.findByText('Etichettatura del lotto L26-0007 (L2)')).toBeInTheDocument()
+    expect(screen.queryByText(/\(TL2\)/)).toBeNull()
   })
 })
