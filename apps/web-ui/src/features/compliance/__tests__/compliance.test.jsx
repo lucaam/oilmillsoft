@@ -266,6 +266,9 @@ describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
     expect(action['data-test-subj']).toBe('custdoc-open')
     expect(action.available({ id: 5 })).toBe(true)
     expect(action.available({ id: 'tmp', provisional: true })).toBe(false)
+    // OPS-B says when the document can no longer change; a backend without the field offers it
+    expect(action.available({ id: 5, customer_document_editable: false })).toBe(false)
+    expect(action.available({ id: 5, customer_document_editable: true })).toBe(true)
     act(() => action.onClick({ id: 5, version: 3, customer_document: { number: '', date: null } }))
     renderUi(wrap(result.current.element))
     fireEvent.change(screen.getByTestId('custdoc-number'), { target: { value: ' DDT 45/2026 ' } })

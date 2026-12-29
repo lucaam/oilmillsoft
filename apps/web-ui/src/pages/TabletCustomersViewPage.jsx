@@ -31,18 +31,15 @@ function scoreField(fieldValue, token, { exact = 0, starts = 0, includes = 0 } =
   return 0
 }
 
-// Relevance of a customer for the typed words: the code first, then the name, the tax data,
-// the phones and the place (a customer matching more words ranks higher).
+// Relevance of a customer for the typed words: the code first, then the name and the place (a
+// customer matching more words ranks higher). The tablet and the forklift receive no tax data nor
+// contacts: who the customer is and where, nothing else.
 export function scoreCustomer(customer, tokens) {
   if (tokens.length === 0) return 0
   let score = 0
   for (const token of tokens) {
     score += scoreField(customer.customer_number, token, { exact: 140, starts: 110, includes: 85 })
     score += scoreField(customer.full_name, token, { exact: 120, starts: 95, includes: 70 })
-    score += scoreField(customer.tax_code, token, { exact: 100, starts: 85, includes: 60 })
-    score += scoreField(customer.vat_number, token, { exact: 100, starts: 85, includes: 60 })
-    score += scoreField(customer.phone, token, { exact: 70, starts: 60, includes: 40 })
-    score += scoreField(customer.mobile, token, { exact: 70, starts: 60, includes: 40 })
     score += scoreField(customer.city, token, { exact: 55, starts: 45, includes: 30 })
     score += scoreField(customer.province, token, { exact: 45, starts: 40, includes: 25 })
   }
@@ -64,7 +61,7 @@ export function rankCustomers(customers, text) {
 }
 
 // The customers on the forklift's and the tablet's screen: the search ranks by relevance here
-// (searchMode 'external'), contacts and tax data are hidden by default. Whoever records
+// (searchMode 'external'). Whoever records
 // weighings gets "New weighing" on each customer: the manual weighing with the customer set
 // (/weighings?new=1&customer_id=<id>).
 export default function TabletCustomersViewPage({ user }) {
@@ -138,8 +135,6 @@ export default function TabletCustomersViewPage({ user }) {
 
   const customerItems = useMemo(() => rankCustomers(customers, query).map((customer) => ({
     ...customer,
-    contact: customer.mobile || customer.phone || '',
-    tax: customer.tax_code || customer.vat_number || '',
     place: [customer.city, customer.province].filter(Boolean).join(' '),
   })), [customers, query])
 
@@ -151,9 +146,6 @@ export default function TabletCustomersViewPage({ user }) {
     { field: 'customer_number', name: t('tablet_customers.headers.code'), hideable: false, mobileOptions: { header: false } },
     { field: 'full_name', name: t('tablet_customers.headers.customer'), hideable: false, mobileOptions: { header: false, enlarge: true } },
     { id: 'place', field: 'place', name: t('tablet_customers.headers.city_province'), render: (value) => value || '—' },
-    // personal data off the screen unless asked for (a tablet in the yard is seen by many)
-    { id: 'contact', field: 'contact', name: t('tablet_customers.headers.contacts'), defaultHidden: true, render: (value) => value || '—' },
-    { id: 'tax', field: 'tax', name: t('tablet_customers.headers.tax'), defaultHidden: true, render: (value) => value || '—' },
   ]
 
   const primaryAction = canWeigh ? (customer) => ({

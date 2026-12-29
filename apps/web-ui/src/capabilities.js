@@ -35,6 +35,7 @@ export const CAPABILITIES = Object.freeze({
   'weighings.edit_validated': ADMINS, // edit or delete a validated (billed) weighing
   'weighings.invalidate': STAFF, // after 15 minutes the server asks for ADMINS
   'customers.manage': STAFF, // registry (also the F8 consent)
+  'customers.merge': ADMINS, // POST /customers/{id}/merge/ (OPS-B)
   'revenue.reprice': ADMINS,
   'users.manage_superusers': Object.freeze(['superuser']),
   'settings.operational': ADMINS, // the mill section of SettingsPage (app-settings)

@@ -178,7 +178,8 @@
       "postal_code": "Postcode",
       "postal_code_hint": "5 digits",
       "is_olive_trader": "Olive trader",
-      "is_olive_trader_help": "Buys olives from growers and delivers them: each delivery needs the time of the first acquisition (within six hours, DM MASAF 18/9/2024)."
+      "is_olive_trader_help": "Buys olives from growers and delivers them: each delivery needs the time of the first acquisition (within six hours, DM MASAF 18/9/2024).",
+      "is_member_book": "With the cooperative on, membership is changed in the members' book."
     },
     "quality": {
       "legend": "Registry quality",
@@ -232,6 +233,82 @@
     "none": "No customers",
     "inline_save": "Save the field",
     "inline_cancel": "Cancel the edit",
-    "form_tab": "Details"
+    "form_tab": "Details",
+    "errors": {
+      "member_book_managed": "With the cooperative on, membership is changed in the members' book.",
+      "customer_in_use": "The customer has linked records and cannot be deleted: {{related}}.",
+      "merge_blocked": "The duplicate cannot be merged, because it has in its name: {{blockers}}.",
+      "merge_same_customer": "Choose a customer other than this one.",
+      "address_lookup_busy": "Too many address searches: try again in a second.",
+      "address_lookup_failed": "The address service does not answer: type the address by hand.",
+      "superuser_required": "Only a superuser manages superuser accounts and their role."
+    },
+    "relations": {
+      "queue_tickets": "partite",
+      "tank_movements": "tank movements",
+      "weighings": "weighings",
+      "campaign_profiles": "compliance profiles",
+      "credits": "credits",
+      "fiscal_documents": "fiscal documents",
+      "payments": "payments",
+      "olive_intakes": "olive intakes",
+      "supplier_payments": "supplier payments",
+      "purchase_contracts": "purchase contracts",
+      "oil_sales_to_mill": "oil purchases",
+      "bulk_oil_purchases": "bulk oil sales",
+      "bulk_oil_receptions": "bulk oil deliveries",
+      "purchase_documents": "purchase documents",
+      "member": "members' book",
+      "reconciliation_items": "reconciliation items",
+      "bottling_orders": "bottling orders",
+      "bottling_runs": "bottling runs",
+      "finished_goods_returns": "finished goods returns",
+      "delivery_notes": "delivery notes",
+      "sian_operations": "SIAN operations",
+      "principal_sian_operations": "SIAN operations on behalf",
+      "oil_classifications": "oil classifications",
+      "byproduct_sales": "by-product sales",
+      "retail_sales": "counter sales",
+      "oil_samples": "oil samples",
+      "pomace_movements": "pomace movements",
+      "pomace_received": "pomace received",
+      "spreading_parcels": "spreading parcels",
+      "einvoices": "e-invoices",
+      "bookings": "bookings"
+    },
+    "merge": {
+      "open": "Merge a duplicate…",
+      "title": "Merge a duplicate into {{number}}",
+      "help": "The duplicate's weighings, partite, open credits, compliance profiles and bookings move to {{number}}; then the duplicate is deleted.",
+      "duplicate": "Duplicate to merge",
+      "moves": "From {{duplicate}} to {{number}}:",
+      "moved": {
+        "weighings_one": "{{count}} weighing",
+        "weighings_other": "{{count}} weighings",
+        "partite_one": "{{count}} partita",
+        "partite_other": "{{count}} partite",
+        "credits_one": "{{count}} credit",
+        "credits_other": "{{count}} credits",
+        "campaign_profiles_one": "{{count}} compliance profile",
+        "campaign_profiles_other": "{{count}} compliance profiles",
+        "bookings_one": "{{count}} booking",
+        "bookings_other": "{{count}} bookings"
+      },
+      "nothing_moves": "no weighing, partita, credit, profile or booking.",
+      "blocked_title": "It cannot be merged",
+      "fields_title": "Data only in the duplicate",
+      "fields_help": "{{fields}}: copy them into this customer before merging, because the duplicate is deleted.",
+      "fields": {
+        "cuaa": "CUAA",
+        "pec": "PEC",
+        "sdi_recipient_code": "SdI recipient code",
+        "sian_subject_code": "SIAN subject code"
+      },
+      "confirm": "Merge and delete {{duplicate}}",
+      "confirm_empty": "Merge",
+      "done": "{{duplicate}} merged into {{number}}",
+      "check_failed": "The duplicate could not be checked.",
+      "failed": "The merge did not succeed."
+    }
   }
 }

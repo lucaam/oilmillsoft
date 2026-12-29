@@ -85,9 +85,9 @@ function installApi(overrides = {}) {
 }
 const writes = () => calls.filter((call) => call.method !== 'GET')
 
-function renderPage(width = 1024) {
+function renderPage(width = 1024, user = OFFICE) {
   window.innerWidth = width
-  return renderUi(<CustomersPage user={OFFICE} />)
+  return renderUi(<CustomersPage user={user} />)
 }
 
 const flyout = () => document.querySelector('[data-test-subj="customer-form"]')
@@ -287,6 +287,34 @@ describe('saving', { timeout: 60_000 }, () => {
     expect(within(panel).getByTestId('customer-form-quality')).not.toHaveTextContent('[object Object]')
   })
 
+  it('with the cooperative on, membership is the members\' book\'s: the switch is locked and says why', async () => {
+    routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'on', enabled: true })
+    renderPage()
+    const panel = await openEdit()
+    const member = field(panel, 'is_member')
+    await waitFor(() => expect(member).toBeDisabled())
+    expect(panel).toHaveTextContent('Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
+  })
+
+  it('with the cooperative off the switch stays free', async () => {
+    routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'off', enabled: false })
+    renderPage()
+    const panel = await openEdit()
+    await waitFor(() => expect(calls.some((call) => call.path === '/cooperative/overview/')).toBe(true))
+    expect(field(panel, 'is_member')).toBeEnabled()
+  })
+
+  it('offers the merge of a duplicate to the administrators only', async () => {
+    const { unmount } = renderPage()
+    const office = await openEdit()
+    expect(within(office).queryByTestId('customer-form-merge-open')).toBeNull()
+    unmount()
+    renderPage(1024, { id: 2, role: 'admin', username: 'e2e.admin' })
+    const admin = await openEdit()
+    fireEvent.click(within(admin).getByTestId('customer-form-merge-open'))
+    expect(await screen.findByTestId('customer-merge-modal')).toHaveTextContent('Unisci un doppione a C0007')
+  })
+
   it('hides the olive trader switch from a customer the server sends without the field', async () => {
     renderPage()
     const panel = await openEdit()
@@ -387,6 +415,56 @@ describe('offline', { timeout: 60_000 }, () => {
     expect(await within(row).findByTestId('row-sync-pending')).toBeInTheDocument()
     expect(row).toHaveTextContent('+393339990000')
     expect(within(row).getByTestId('customer-delete')).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('a delete the server refuses', { timeout: 60_000 }, () => {
+  it('says which records keep the customer', async () => {
+    routes['DELETE /customers/7/'] = () => json({ detail: 'Il cliente ha pesate', code: 'customer_in_use', related: ['credits', 'weighings'] }, 400)
+    renderPage()
+    const row = await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(within(row).getByTestId('customer-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    expect(await screen.findByTestId('customers-action-error'))
+      .toHaveTextContent('Il cliente ha registrazioni collegate e non si può eliminare: crediti, pesate.')
+  })
+})
+
+describe('the address search', { timeout: 60_000 }, () => {
+  const openNew = async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    return waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+  }
+  const suggestion = { display: 'Via Roma 1, 70121 Bari BA', street_type: 'Via', street_name: 'Roma', street_number: '1', city: 'Bari', postal_code: '70121', province: 'BA', comune_code: '072006' }
+
+  it('waits for the typing to pause, and after a busy answer tries once more without saying anything', async () => {
+    const answered = []
+    routes['GET /address/suggestions/'] = () => {
+      answered.push(Date.now())
+      return answered.length === 1
+        ? json({ detail: 'Troppe ricerche', code: 'address_lookup_busy' }, 429, { 'Retry-After': '1' })
+        : json([suggestion])
+    }
+    const panel = await openNew()
+    const typedAt = Date.now()
+    type(field(panel, 'address_search'), 'Via Roma 1 Bari')
+    expect(await within(panel).findByText('Via Roma 1, 70121 Bari BA')).toBeInTheDocument()
+    expect(answered).toHaveLength(2)
+    expect(answered[0] - typedAt).toBeGreaterThanOrEqual(950) // a second after the last keystroke
+    expect(answered[1] - answered[0]).toBeGreaterThanOrEqual(950) // and the Retry-After between the two
+    expect(panel).not.toHaveTextContent('Troppe ricerche')
+  })
+
+  it('says when the address service does not answer', async () => {
+    routes['GET /address/suggestions/'] = () => json({ detail: 'Il servizio non risponde', code: 'address_lookup_failed' }, 502)
+    const panel = await openNew()
+    type(field(panel, 'address_search'), 'Via Roma 1 Bari')
+    expect(await within(panel).findByText("Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.")).toBeInTheDocument()
   })
 })
 

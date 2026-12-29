@@ -2,16 +2,14 @@
   "tablet_customers": {
     "new_weighing": "Nuova pesata",
     "province": "Provincia",
-    "subtitle": "Cerca per codice, nome, codice fiscale o telefono",
+    "subtitle": "Cerca per codice, nome o comune",
     "last_updated": "Ultimo aggiornamento: {{time}}",
     "initial_loading": "Caricamento…",
     "search_label": "Cerca clienti",
-    "search_placeholder": "Codice, nome, CF, telefono, città",
+    "search_placeholder": "Codice, nome, comune",
     "headers": {
       "code": "Codice",
       "customer": "Cliente",
-      "contacts": "Contatti",
-      "tax": "Fiscale",
       "city_province": "Comune/Prov."
     },
     "load_failed": "Impossibile caricare i clienti.",

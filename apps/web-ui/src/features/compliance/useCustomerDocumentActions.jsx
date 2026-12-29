@@ -157,7 +157,8 @@ export default function useCustomerDocumentActions({ user, onChanged } = {}) {
       type: 'button',
       icon: DocumentIcon,
       'data-test-subj': 'custdoc-open',
-      available: (weighing) => Number.isInteger(weighing?.id) && !weighing.provisional,
+      // the server says when the document can no longer change (customer_document_editable, OPS-B)
+      available: (weighing) => Number.isInteger(weighing?.id) && !weighing.provisional && weighing.customer_document_editable !== false,
       enabled: () => !offline,
       onClick: (weighing) => setTarget(weighing),
     }]
