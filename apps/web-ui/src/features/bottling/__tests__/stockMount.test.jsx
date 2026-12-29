@@ -1,23 +1,16 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
-}))
-// The slot of ADM-3, replaced by a marker that records its props (amministrazione-sian-
-// pacchetti.md §2 F0: the mount in the "Conto deposito" tab of F6+ADM-2).
+// The bottling action of the "Conto deposito" tab, replaced by a marker that records its props.
 const { received } = vi.hoisted(() => ({ received: [] }))
-vi.mock('../StockBottlingAction', async () => {
-  const { EuiFlexItem } = await import('@elastic/eui')
-  return {
-    default: (props) => {
-      received.push(props)
-      return <EuiFlexItem grow={false} data-test-subj="bottling-slot" data-tanks={props.balances.length}>{props.customer.customer_number}</EuiFlexItem>
-    },
-  }
-})
+vi.mock('../StockBottlingAction', () => ({
+  default: (props) => {
+    received.push(props)
+    return <span data-test-subj="bottling-slot" data-tanks={props.balances.length}>{props.customer.customer_number}</span>
+  },
+}))
 
+import { renderUi } from '../../../test/renderUi'
 import CustomerStockPanel from '../../stock/CustomerStockPanel'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
@@ -50,9 +43,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const renderPanel = (user) => render(<EuiProvider colorMode="light"><CustomerStockPanel customer={customer} user={user} onChanged={vi.fn()} /></EuiProvider>)
+const renderPanel = (user) => renderUi(<CustomerStockPanel customer={customer} user={user} onChanged={vi.fn()} />)
 
-describe('StockBottlingAction in the customer deposit (F0 mount)', { timeout: 20_000 }, () => {
+describe('StockBottlingAction in the customer deposit', { timeout: 20_000 }, () => {
   it('sits next to the withdrawal with the customer, the user and the balances of the deposit', async () => {
     const office = { id: 3, role: 'office' }
     renderPanel(office)

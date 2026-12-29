@@ -5,10 +5,9 @@
     "retry": "Riprova",
     "yes": "Sì",
     "no": "No",
-    "request_failed": "Operazione non riuscita.",
     "warning_generic": "Avviso: {{code}}",
     "page": {
-      "description": "Confezionamento su richiesta dell'olio in deposito dei clienti: un lotto unico per ogni confezionamento, la restituzione con DDT numerato per anno, la quadratura dei litri tra TL e T9.",
+      "description": "Le richieste di confezionamento dei clienti, i loro lotti e i DDT di restituzione.",
       "tab_orders": "Richieste",
       "tab_ddt": "DDT",
       "tab_formats": "Formati"
@@ -40,7 +39,6 @@
       "carrier": "Vettore"
     },
     "reason": {
-      "label": "Motivo",
       "help": "Non inserire dati personali.",
       "length": "Indica un motivo da {{min}} a {{max}} caratteri."
     },
@@ -94,7 +92,7 @@
       "lines_required": "Indica almeno un formato.",
       "expected": "Litri attesi",
       "tank": "Botte preferita",
-      "tank_help": "Facoltativa: la botte si sceglie al confezionamento, dove si verifica la giacenza.",
+      "tank_help": "Facoltativa: la botte si sceglie al confezionamento.",
       "tank_none": "Nessuna",
       "notes": "Note",
       "save": "Registra la richiesta",
@@ -112,7 +110,7 @@
       "available": "Giacenza del cliente: {{kg}}",
       "no_tanks": "Il cliente non ha olio in deposito.",
       "kg": "Kg di sfuso scaricati",
-      "kg_help": "I kg misurati in uscita dalla botte: vanno nel registro come scarico (TL).",
+      "kg_help": "I kg misurati in uscita dalla botte.",
       "kg_invalid": "Indica i kg, al massimo due decimali.",
       "units": "Confezioni ottenute",
       "liters": "Litri ottenuti",
@@ -121,13 +119,13 @@
       "date": "Data del confezionamento",
       "date_help": "Mai futura.",
       "date_required": "Indica la data.",
-      "late_help": "Oltre {{days}} giorni dal fatto: è una registrazione tardiva e serve il motivo.",
+      "late_help": "Oltre {{days}} giorni dal fatto: serve il motivo del ritardo.",
       "late_reason": "Motivo del ritardo",
       "category": "Categoria dell'olio",
       "not_packageable": "{{category}} (non confezionabile)",
       "labelled": "Confezioni etichettate (TL)",
       "labelled_help": "Il lotto va nell'etichetta di ogni confezione.",
-      "unlabelled_help": "Confezionato senza etichetta (TL1): finché resta in giacenza serve il cartello del lotto.",
+      "unlabelled_help": "Senza etichetta (TL1): finché resta in giacenza serve il cartello del lotto.",
       "best_before": "Da consumarsi preferibilmente entro",
       "best_before_help": "Facoltativo: lo fissa il confezionatore.",
       "harvest": "Campagna di raccolta",
@@ -142,8 +140,10 @@
       "unclassified_confirm": "Confermo il confezionamento dell'olio in attesa di classificazione",
       "unclassified_required": "Conferma il confezionamento dell'olio in attesa di classificazione.",
       "dop_title": "Lotto {{certification}}: origine 13, atto a divenire DOP/IGP {{name}}",
-      "dop_help": "La botte contiene solo olio DOP/IGP: il lotto si confeziona con l'etichetta (TL), il TL1 non è ammesso.",
-      "dop_labelled_help": "Olio DOP/IGP: sempre confezionato ed etichettato (TL)."
+      "dop_labelled_help": "Olio DOP/IGP: sempre confezionato ed etichettato (TL).",
+      "origin": "Origine dell'olio",
+      "origin_help": "Proposta dalle regole del registro SIAN.",
+      "category_register": "Nel registro SIAN: {{category}}"
     },
     "lots": {
       "title": "Lotti",
@@ -165,7 +165,7 @@
       "labelled_on": "Etichettato il {{date}}",
       "label": "Etichettato il…",
       "label_title": "Etichettatura del lotto {{lot}} (TL2)",
-      "label_text": "Le confezioni del lotto, confezionate senza etichetta (TL1), sono state etichettate: dopo la registrazione il cartello non serve più.",
+      "label_text": "Registra il giorno in cui hai etichettato le confezioni: il cartello del lotto non servirà più.",
       "label_date": "Data dell'etichettatura",
       "label_date_help": "Mai futura né prima del confezionamento.",
       "label_before_run": "L'etichettatura non può precedere il confezionamento del {{date}}.",
@@ -216,7 +216,6 @@
       "quantity": "Quantità",
       "status": "Stato",
       "prints": "Stampe",
-      "actions": "Azioni",
       "empty": "Nessun DDT",
       "void": "Annulla il DDT",
       "void_title": "Annulla il DDT {{label}}",
@@ -225,7 +224,6 @@
       "void_failed": "Impossibile annullare il DDT."
     },
     "formats": {
-      "description": "Un formato è confezionato fino al limite delle regole (5 L, 25 L per la ristorazione). Un formato usato non si elimina: si disattiva.",
       "caption": "Formati di confezionamento",
       "search": "Cerca formato",
       "new": "Nuovo formato",
@@ -233,7 +231,7 @@
       "edit": "Modifica",
       "edit_title": "Formato {{code}}",
       "code": "Codice",
-      "code_help": "Lettere maiuscole e cifre, al massimo 16.",
+      "code_help": "Lettere maiuscole, cifre, - e _, al massimo 16.",
       "name": "Nome",
       "kind": "Tipo",
       "capacity": "Capacità",
@@ -241,7 +239,7 @@
       "catering": "Per la ristorazione",
       "catering_help": "Fino al limite della ristorazione.",
       "catering_badge": "Ristorazione",
-      "catering_note": "Formati per la ristorazione: solo uso cucina e preparazione dei pasti; per la tavola confezioni etichettate con chiusura antimanomissione e un sistema che ne impedisca il riutilizzo una volta esaurite (antirabbocco, L. 9/2013 art. 7 c. 2).",
+      "catering_note": "Solo per la cucina: in tavola servono confezioni etichettate con chiusura antirabbocco.",
       "active": "Attivo",
       "in_use": "Usato",
       "in_use_help": "Il formato è già usato: codice, tipo, capacità e uso non cambiano.",
@@ -258,7 +256,17 @@
       "deleted": "Formato {{code}} eliminato.",
       "empty": "Nessun formato.",
       "failed": "Impossibile salvare il formato.",
-      "load_failed": "Impossibile caricare i formati."
+      "load_failed": "Impossibile caricare i formati.",
+      "anti_refill": "Chiusura antirabbocco",
+      "no_anti_refill": "Senza antirabbocco",
+      "environmental": "Etichetta ambientale",
+      "environmental_help": "I componenti della confezione con il codice del materiale e la raccolta: si stampano in etichetta.",
+      "env_component": "Componente",
+      "env_material": "Codice del materiale",
+      "env_disposal": "Raccolta",
+      "env_add": "Aggiungi un componente",
+      "env_remove": "Togli il componente",
+      "env_invalid": "Ogni componente ha il nome e il codice del materiale."
     },
     "policy": {
       "title": "Confezionamento",
@@ -279,7 +287,7 @@
       "next_lot": "Prossimo lotto:",
       "next_lot_none": "Il formato non è valido: nessuna anteprima.",
       "packaged_title": "Confezionato",
-      "packaged_help": "Una confezione è confezionato fino a questi litri (guida SIAN §7.5).",
+      "packaged_help": "Fino a questi litri una confezione è olio confezionato.",
       "packaged_max_liters": "Limite ordinario",
       "packaged_max_liters_catering": "Limite per la ristorazione",
       "density_title": "Densità del TL",
@@ -300,7 +308,7 @@
     },
     "legal": {
       "title": "Dati del frantoio (mittente dei DDT)",
-      "description": "Le generalità del frantoio stampate sui documenti di trasporto. Senza ragione sociale, sede legale e partita IVA il DDT non si emette.",
+      "description": "Il mittente stampato sui documenti di trasporto.",
       "legal_name": "Ragione sociale",
       "registered_office": "Sede legale",
       "plant_address": "Indirizzo dello stabilimento",
@@ -359,7 +367,7 @@
       "invalid_line": "Riga non valida.",
       "duplicate_line": "Ogni lotto e formato, o ritiro, una sola volta.",
       "invalid_reason": "Causale troppo lunga (al massimo 120 caratteri).",
-      "mill_data_missing": "Mancano i dati del frantoio ({{fields}}): completali nelle Impostazioni.",
+      "mill_data_missing": "Mancano i dati del frantoio ({{fields}}): li completa un amministratore nelle Impostazioni.",
       "recipient_data_missing": "Il cliente non ha un nominativo.",
       "invalid_run": "Lotto non trovato.",
       "ddt_customer_mismatch": "La riga non è di questo cliente.",
@@ -387,7 +395,7 @@
       "ddt_backdated": "DDT con data passata ({{days}} giorni fa): il motivo è annotato.",
       "no_stock": "Il cliente non ha olio in deposito: la giacenza si verifica al confezionamento.",
       "recipient_address_missing": "Il cliente non ha un indirizzo: il DDT lo riporta vuoto.",
-      "plant_address_missing": "Manca l'indirizzo dello stabilimento: il DDT riporta la sede legale come luogo di partenza. Se lo stabilimento è altrove, indicalo nei dati del frantoio.",
+      "plant_address_missing": "Manca l'indirizzo dello stabilimento: il DDT indica la sede legale come luogo di partenza.",
       "tmc_long": "TMC a {{months}} mesi, oltre i {{warning_months}} delle regole: solo un avviso."
     }
   }

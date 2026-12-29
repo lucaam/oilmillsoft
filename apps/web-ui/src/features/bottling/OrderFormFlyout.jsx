@@ -1,46 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiStat,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Button, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { CustomerPicker, ErrorAlert, FormDrawer } from '../../ui'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { bottlingErrorText, bottlingWarningText, capacityText, lineLiters, litersText, parseUnits, sumLiters } from './bottlingModel'
 
-// A bottling request (docs/specs/amministrazione-sian-pacchetti.md §8.3 "Richiesta", §8.5): the
-// customer (fixed when it comes from the deposit), formats x quantities of the active packaged
-// formats (`bottling-order-qty-<formatCode>`), the expected litres (`bottling-form-expected`),
-// the preferred tank (`bottling-order-tank`) and notes. New: POST /bottling/orders/ with its
-// Idempotency-Key; `no_stock` is only a warning (the stock is checked at the TL). Edit (an open
-// request without TL): PATCH, and the undo of the previous lines is registered after the ok.
-// Props: { customer?, balances?, order?, onClose, onSaved(order, warnings) }.
+// A bottling request: the customer (fixed when it comes from the deposit), formats x quantities
+// of the active packaged formats, the expected litres, the preferred tank and notes. New: POST
+// /bottling/orders/ with its Idempotency-Key; `no_stock` is only a warning (the stock is checked
+// at the TL). Edit (an open request without TL): PATCH, and the undo of the previous lines is
+// registered after the ok. Props: { customer?, balances?, order?, onClose, onSaved(order, warnings) }.
 export default function OrderFormFlyout({ customer = null, balances = null, order = null, onClose, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const editing = Boolean(order)
   const fixedCustomer = order?.customer ?? customer
   const tanks = useStockTanks({ enabled: !balances })
@@ -74,15 +49,14 @@ export default function OrderFormFlyout({ customer = null, balances = null, orde
     return () => controller.abort()
   }, [kept, t])
 
-  const lines = useMemo(() => (formats || []).map((fmt) => ({ fmt, quantity: parseUnits(quantities[fmt.id]) }))
-    .filter((line) => line.quantity), [formats, quantities])
-  const invalid = Object.entries(quantities).some(([, text]) => String(text).trim() !== '' && parseUnits(text) === null)
+  const lines = (formats || []).map((fmt) => ({ fmt, quantity: parseUnits(quantities[fmt.id]) })).filter((line) => line.quantity)
+  const invalid = Object.values(quantities).some((text) => String(text).trim() !== '' && parseUnits(text) === null)
   const expected = sumLiters(lines.map((line) => lineLiters(line.fmt.capacity_liters, line.quantity)))
   const valid = Boolean(customerId) && lines.length > 0 && !invalid
 
   const tankOptions = balances
-    ? balances.map((line) => ({ value: String(line.tank_id), text: `${tankLabel(line)} · ${kgText(line.balance_kg)}` }))
-    : tanks.tanks.map((item) => ({ value: String(item.id), text: [tankLabel(item), item.name].filter(Boolean).join(' · ') }))
+    ? balances.map((line) => ({ value: String(line.tank_id), label: `${tankLabel(line)} · ${kgText(line.balance_kg)}` }))
+    : tanks.tanks.map((item) => ({ value: String(item.id), label: [tankLabel(item), item.name].filter(Boolean).join(' · ') }))
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -125,76 +99,98 @@ export default function OrderFormFlyout({ customer = null, balances = null, orde
     }
   }
 
+  const footer = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="bottling-order-form-cancel">{t('bottling.close')}</Button>
+      <OnlineOnly>
+        <Button onClick={save} loading={busy} data-test-subj="bottling-order-save">
+          {editing ? t('bottling.form.save_edit') : t('bottling.form.save')}
+        </Button>
+      </OnlineOnly>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="bottling-form-title" data-test-subj="bottling-order-form">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="bottling-form-title">{editing ? t('bottling.form.title_edit', { id: order.id }) : t('bottling.form.title_new')}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiForm component="form" id="bottling-order-form-form" onSubmit={save} noValidate>
-          <EuiFormRow label={t('bottling.form.customer')} fullWidth isInvalid={submitted && !customerId}
-            error={submitted && !customerId ? t('bottling.form.customer_required') : undefined}>
-            {fixedCustomer ? (
-              <EuiFieldText fullWidth readOnly value={fixedCustomer.customer_number || String(fixedCustomer.id)} data-test-subj="bottling-order-customer" />
-            ) : (
-              <CustomerComboBox value={customerId} onChange={(value) => setCustomerId(String(value || ''))} isDisabled={busy} data-test-subj="bottling-order-customer" />
-            )}
-          </EuiFormRow>
-          <EuiSpacer size="m" />
-          <EuiText size="s"><h4>{t('bottling.form.formats')}</h4></EuiText>
-          <EuiSpacer size="xs" />
-          {formatsError && <EuiCallOut size="s" color="danger" iconType="error" title={formatsError} data-test-subj="bottling-order-formats-error" />}
-          {!formats && !formatsError && <EuiSkeletonText lines={3} />}
-          {formats && formats.length === 0 && <EuiText size="s" color="subdued"><p>{t('bottling.form.no_formats')}</p></EuiText>}
+    <FormDrawer
+      title={editing ? t('bottling.form.title_edit', { id: order.id }) : t('bottling.form.title_new')}
+      size="sm"
+      onClose={onClose}
+      onSubmit={save}
+      busy={busy}
+      footer={footer}
+      data-test-subj="bottling-order-form"
+    >
+      <ErrorAlert error={error} data-test-subj="bottling-order-error" />
+      {fixedCustomer ? (
+        <TextInput label={t('bottling.form.customer')} readOnly value={fixedCustomer.customer_number || String(fixedCustomer.id)} data-test-subj="bottling-order-customer" />
+      ) : (
+        <CustomerPicker
+          label={t('bottling.form.customer')}
+          value={customerId}
+          onChange={(value) => setCustomerId(String(value || ''))}
+          disabled={busy}
+          error={submitted && !customerId ? t('bottling.form.customer_required') : null}
+          withAsterisk
+          data-test-subj="bottling-order-customer"
+        />
+      )}
+      <Stack gap="xs">
+        <Title order={4}>{t('bottling.form.formats')}</Title>
+        <ErrorAlert error={formatsError} data-test-subj="bottling-order-formats-error" />
+        {!formats && !formatsError && <Skeleton height={96} />}
+        {formats && formats.length === 0 && <Text size="sm" c="dimmed">{t('bottling.form.no_formats')}</Text>}
+        <SimpleGrid cols={2} spacing="sm">
           {(formats || []).map((fmt) => {
             const typed = quantities[fmt.id] ?? ''
             const bad = typed.trim() !== '' && parseUnits(typed) === null
             return (
-              <EuiFormRow key={fmt.id} label={`${fmt.name} (${capacityText(fmt.capacity_liters)})`} fullWidth display="columnCompressed"
-                isInvalid={bad} error={bad ? t('bottling.form.quantity_invalid') : undefined}>
-                <EuiFieldNumber compressed={!touch} min={0} step={1} inputMode="numeric" value={typed} isInvalid={bad}
-                  onChange={(event) => { setQuantities((previous) => ({ ...previous, [fmt.id]: event.target.value })); setError(null) }}
-                  disabled={busy} data-test-subj={`bottling-order-qty-${fmt.code}`} />
-              </EuiFormRow>
+              <TextInput
+                key={fmt.id}
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                label={`${fmt.name} (${capacityText(fmt.capacity_liters)})`}
+                value={typed}
+                onChange={(event) => {
+                  const { value } = event.currentTarget
+                  setQuantities((previous) => ({ ...previous, [fmt.id]: value }))
+                  setError(null)
+                }}
+                error={bad ? t('bottling.form.quantity_invalid') : null}
+                disabled={busy}
+                data-test-subj={`bottling-order-qty-${fmt.code}`}
+              />
             )
           })}
-          {submitted && lines.length === 0 && !invalid && (
-            <EuiText size="s" color="danger" data-test-subj="bottling-order-lines-required"><p>{t('bottling.form.lines_required')}</p></EuiText>
-          )}
-          <EuiSpacer size="m" />
-          <EuiStat title={litersText(expected)} description={t('bottling.form.expected')} titleSize="s" data-test-subj="bottling-form-expected" />
-          <EuiSpacer size="m" />
-          <EuiFormRow label={t('bottling.form.tank')} fullWidth helpText={t('bottling.form.tank_help')}>
-            <EuiSelect fullWidth value={tankId} onChange={(event) => setTankId(event.target.value)} disabled={busy}
-              options={[{ value: '', text: t('bottling.form.tank_none') }, ...tankOptions]} data-test-subj="bottling-order-tank" />
-          </EuiFormRow>
-          <EuiFormRow label={t('bottling.form.notes')} fullWidth helpText={t('bottling.reason.help')}>
-            <EuiFieldText fullWidth maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={busy}
-              data-test-subj="bottling-order-notes" />
-          </EuiFormRow>
-          {error && (
-            <>
-              <EuiSpacer size="s" />
-              <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="bottling-order-error" />
-            </>
-          )}
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="bottling-order-form-cancel">{t('bottling.close')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton type="submit" form="bottling-order-form-form" fill isLoading={busy} css={target} data-test-subj="bottling-order-save">
-                {editing ? t('bottling.form.save_edit') : t('bottling.form.save')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+        </SimpleGrid>
+        {submitted && lines.length === 0 && !invalid && (
+          <Text size="sm" c="red" data-test-subj="bottling-order-lines-required">{t('bottling.form.lines_required')}</Text>
+        )}
+        <Paper withBorder p="xs" data-test-subj="bottling-form-expected">
+          <Text fw={650} size="lg">{litersText(expected)}</Text>
+          <Text size="xs" c="dimmed">{t('bottling.form.expected')}</Text>
+        </Paper>
+      </Stack>
+      <NativeSelect
+        label={t('bottling.form.tank')}
+        description={t('bottling.form.tank_help')}
+        value={tankId}
+        onChange={(event) => setTankId(event.currentTarget.value)}
+        data={[{ value: '', label: t('bottling.form.tank_none') }, ...tankOptions]}
+        disabled={busy}
+        data-test-subj="bottling-order-tank"
+      />
+      <TextInput
+        label={t('bottling.form.notes')}
+        description={t('bottling.reason.help')}
+        maxLength={500}
+        value={notes}
+        onChange={(event) => setNotes(event.currentTarget.value)}
+        disabled={busy}
+        data-test-subj="bottling-order-notes"
+      />
+    </FormDrawer>
   )
 }
 

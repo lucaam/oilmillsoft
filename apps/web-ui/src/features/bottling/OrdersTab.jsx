@@ -1,27 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EuiBadge, EuiButton, EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem, EuiProgress, EuiSpacer } from '@elastic/eui'
-import DataTable from '../../components/DataTable'
+import { Box, Button, Group, Progress, Stack, Text } from '@mantine/core'
+import { IconEye, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { fetchAll, onDataChanged } from '../../lib/api'
 import { formatDateTime, toNumber } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, EmptyState, StatusBadge, notify } from '../../ui'
 import { bottlingErrorText, customerLabel, litersText } from './bottlingModel'
-import OrderFlyout, { STATUS_COLORS } from './OrderFlyout'
+import OrderFlyout, { STATUS_TONES } from './OrderFlyout'
 import OrderFormFlyout, { warningsText } from './OrderFormFlyout'
 
-// "Richieste" (`bottling-tab-orders`, docs/specs/amministrazione-sian-pacchetti.md §8.5): the
-// table of the requests (`bottling-orders-table`, rows `bottling-order-row-<id>`) with the litres
-// given back over the expected ones (EuiProgress), the chips per status, "Nuova richiesta"
-// (`bottling-order-new`, can(user, 'bottling.write')) and the flyout of a request
-// (`bottling-order-open`). Reloads on the `bottling.` and `stock.` events.
-export default function OrdersTab({ user, focusOrderId = null }) {
+// The requests with the litres given back over the expected ones, the chips per status, a new
+// request (can(user, 'bottling.write')) and the drawer of a request, open from the start for
+// `focusOrderId` (onFocusClosed() once that one is closed). Reloads on the `bottling.` and
+// `stock.` events.
+export default function OrdersTab({ user, focusOrderId = null, onFocusClosed }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -65,32 +60,35 @@ export default function OrdersTab({ user, focusOrderId = null }) {
   const columns = [
     { field: 'id', name: '#', width: '4rem' },
     { field: 'customer_text', name: t('bottling.orders.customer') },
-    { field: 'requested_at', name: t('bottling.orders.requested_at'), render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
-    { field: 'status', name: t('bottling.orders.status'), render: (status) => <EuiBadge color={STATUS_COLORS[status] ?? 'default'}>{t(`bottling.status.${status}`)}</EuiBadge> },
+    { field: 'requested_at', name: t('bottling.orders.requested_at'), dataType: 'date', render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
+    { field: 'status', name: t('bottling.orders.status'), render: (status) => <StatusBadge tone={STATUS_TONES[status]}>{t(`bottling.status.${status}`)}</StatusBadge> },
     { field: 'expected_number', name: t('bottling.orders.expected'), align: 'right', render: (_value, order) => litersText(order.expected_liters) },
     {
       field: 'returned_liters', name: t('bottling.orders.returned'), sortable: false,
-      render: (value, order) => (
-        <EuiProgress value={Math.min(toNumber(value) ?? 0, toNumber(order.expected_liters) || 0)} max={toNumber(order.expected_liters) || 1} size="s"
-          color="success" valueText={litersText(value)} label="" data-test-subj={`bottling-order-progress-${order.id}`} />
-      ),
+      render: (value, order) => {
+        const expected = toNumber(order.expected_liters) ?? 0
+        const returned = toNumber(value) ?? 0
+        return (
+          <Stack gap={2} miw={96} data-test-subj={`bottling-order-progress-${order.id}`}>
+            <Text size="xs">{litersText(value)}</Text>
+            <Progress size="sm" color="green" value={expected > 0 ? Math.min(100, (returned / expected) * 100) : 0} aria-label={t('bottling.orders.returned')} />
+          </Stack>
+        )
+      },
     },
     { field: 'lots_text', name: t('bottling.orders.lots') },
   ]
 
   return (
-    <>
-      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-        {can(user, 'bottling.write') && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill iconType="plus" onClick={() => setCreating(true)} css={target} data-test-subj="bottling-order-new">{t('bottling.orders.new')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
-      <div data-test-subj="bottling-orders-table">
+    <Stack gap="md">
+      {can(user, 'bottling.write') && (
+        <Group justify="flex-end">
+          <OnlineOnly>
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="bottling-order-new">{t('bottling.orders.new')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+      <Box data-test-subj="bottling-orders-table">
         <DataTable
           tableId="bottling-orders"
           loading={loading && orders.length === 0}
@@ -99,23 +97,28 @@ export default function OrdersTab({ user, focusOrderId = null }) {
           items={items}
           columns={columns}
           quickFilters={['open', 'closed', 'cancelled'].map((status) => ({ id: status, label: t(`bottling.status.${status}`), clause: `status:${status}` }))}
-          primaryAction={(order) => ({ name: t('bottling.orders.open'), icon: 'inspect', onClick: () => setOpenId(order.id), 'data-test-subj': 'bottling-order-open' })}
+          primaryAction={(order) => ({ name: t('bottling.orders.open'), icon: IconEye, onClick: () => setOpenId(order.id), 'data-test-subj': 'bottling-order-open' })}
           rowHeader="customer_text"
           caption={t('bottling.orders.caption')}
           searchProps={{ placeholder: t('bottling.orders.search') }}
           initialSort={{ field: 'id', direction: 'desc' }}
-          noItemsMessage={<EuiEmptyPrompt iconType="package" title={<h2>{t('bottling.orders.empty')}</h2>} body={<p>{t('bottling.orders.empty_hint')}</p>} />}
+          noItemsMessage={<EmptyState title={t('bottling.orders.empty')} description={t('bottling.orders.empty_hint')} compact />}
           rowProps={(order) => ({ 'data-test-subj': `bottling-order-row-${order.id}` })}
         />
-      </div>
-      {openId && <OrderFlyout orderId={openId} user={user} onClose={() => setOpenId(null)} onChanged={load} />}
+      </Box>
+      {openId && (
+        <OrderFlyout orderId={openId} user={user} onChanged={load} onClose={() => {
+          if (openId === focusOrderId) onFocusClosed?.()
+          setOpenId(null)
+        }} />
+      )}
       {creating && (
         <OrderFormFlyout onClose={() => setCreating(false)} onSaved={(order, warnings) => {
-          addToast({ title: t('bottling.form.saved', { id: order?.id ?? '' }), text: warningsText(t, warnings) || undefined, color: 'success' })
+          notify.success(t('bottling.form.saved', { id: order?.id ?? '' }), warningsText(t, warnings) || undefined)
           load()
           if (order?.id) setOpenId(order.id)
         }} />
       )}
-    </>
+    </Stack>
   )
 }

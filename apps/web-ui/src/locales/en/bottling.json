@@ -5,10 +5,9 @@
     "retry": "Retry",
     "yes": "Yes",
     "no": "No",
-    "request_failed": "The operation failed.",
     "warning_generic": "Warning: {{code}}",
     "page": {
-      "description": "Bottling on request of the customers' oil in deposit: a unique lot per bottling run, the return with a delivery note numbered per year, the litres balanced between TL and T9.",
+      "description": "The customers' bottling requests, their lots and the delivery notes that return them.",
       "tab_orders": "Requests",
       "tab_ddt": "Delivery notes",
       "tab_formats": "Formats"
@@ -40,7 +39,6 @@
       "carrier": "Carrier"
     },
     "reason": {
-      "label": "Reason",
       "help": "Do not enter personal data.",
       "length": "Enter a reason of {{min}} to {{max}} characters."
     },
@@ -94,7 +92,7 @@
       "lines_required": "Enter at least one format.",
       "expected": "Expected litres",
       "tank": "Preferred tank",
-      "tank_help": "Optional: the tank is chosen at the bottling run, where the stock is checked.",
+      "tank_help": "Optional: the tank is chosen at the bottling run.",
       "tank_none": "None",
       "notes": "Notes",
       "save": "Record the request",
@@ -112,7 +110,7 @@
       "available": "Customer's stock: {{kg}}",
       "no_tanks": "The customer has no oil in deposit.",
       "kg": "Bulk kg unloaded",
-      "kg_help": "The kg measured out of the tank: they go to the register as the unload (TL).",
+      "kg_help": "The kg measured out of the tank.",
       "kg_invalid": "Enter the kg, at most two decimals.",
       "units": "Units obtained",
       "liters": "Litres obtained",
@@ -121,13 +119,13 @@
       "date": "Bottling date",
       "date_help": "Never in the future.",
       "date_required": "Enter the date.",
-      "late_help": "More than {{days}} days after the fact: a late registration, it needs a reason.",
+      "late_help": "More than {{days}} days after the fact: it needs the reason of the delay.",
       "late_reason": "Reason of the delay",
       "category": "Oil category",
       "not_packageable": "{{category}} (not packageable)",
       "labelled": "Labelled packages (TL)",
       "labelled_help": "The lot goes on the label of every package.",
-      "unlabelled_help": "Packaged without a label (TL1): while it stays in stock it needs the lot's sign.",
+      "unlabelled_help": "Without a label (TL1): while it stays in stock it needs the lot's sign.",
       "best_before": "Best before",
       "best_before_help": "Optional: set by the packer.",
       "harvest": "Harvest campaign",
@@ -142,8 +140,10 @@
       "unclassified_confirm": "I confirm bottling the oil awaiting classification",
       "unclassified_required": "Confirm bottling the oil awaiting classification.",
       "dop_title": "{{certification}} lot: origin 13, to become PDO/PGI {{name}}",
-      "dop_help": "The tank holds PDO/PGI oil only: the lot is packaged with its label (TL), a TL1 is not allowed.",
-      "dop_labelled_help": "PDO/PGI oil: always packaged and labelled (TL)."
+      "dop_labelled_help": "PDO/PGI oil: always packaged and labelled (TL).",
+      "origin": "Origin of the oil",
+      "origin_help": "Proposed by the rules of the SIAN register.",
+      "category_register": "In the SIAN register: {{category}}"
     },
     "lots": {
       "title": "Lots",
@@ -165,7 +165,7 @@
       "labelled_on": "Labelled on {{date}}",
       "label": "Labelled on…",
       "label_title": "Labelling of lot {{lot}} (TL2)",
-      "label_text": "The packages of the lot, packaged without a label (TL1), have been labelled: once it is recorded the sign is no longer needed.",
+      "label_text": "Record the day the packages were labelled: the lot's sign will no longer be needed.",
       "label_date": "Labelling date",
       "label_date_help": "Never in the future nor before the bottling.",
       "label_before_run": "The labelling cannot come before the bottling of {{date}}.",
@@ -216,7 +216,6 @@
       "quantity": "Quantity",
       "status": "Status",
       "prints": "Prints",
-      "actions": "Actions",
       "empty": "No delivery notes",
       "void": "Void the delivery note",
       "void_title": "Void delivery note {{label}}",
@@ -225,7 +224,6 @@
       "void_failed": "Could not void the delivery note."
     },
     "formats": {
-      "description": "A format is packaged up to the limit of the rules (5 L, 25 L for catering). A format in use is never deleted: it is deactivated.",
       "caption": "Packaging formats",
       "search": "Search format",
       "new": "New format",
@@ -233,7 +231,7 @@
       "edit": "Edit",
       "edit_title": "Format {{code}}",
       "code": "Code",
-      "code_help": "Capital letters and digits, at most 16.",
+      "code_help": "Capital letters, digits, - and _, at most 16.",
       "name": "Name",
       "kind": "Kind",
       "capacity": "Capacity",
@@ -241,7 +239,7 @@
       "catering": "For catering",
       "catering_help": "Up to the catering limit.",
       "catering_badge": "Catering",
-      "catering_note": "Catering formats: kitchen and meal preparation use only; for the table, labelled packages with a tamper-evident closure and a system that prevents their reuse once empty (anti-refill, L. 9/2013 art. 7 c. 2).",
+      "catering_note": "Kitchen use only: on the table, labelled packages with an anti-refill closure.",
       "active": "Active",
       "in_use": "In use",
       "in_use_help": "The format is already in use: code, kind, capacity and use do not change.",
@@ -258,7 +256,17 @@
       "deleted": "Format {{code}} deleted.",
       "empty": "No formats.",
       "failed": "Could not save the format.",
-      "load_failed": "Could not load the formats."
+      "load_failed": "Could not load the formats.",
+      "anti_refill": "Anti-refill closure",
+      "no_anti_refill": "No anti-refill closure",
+      "environmental": "Environmental label",
+      "environmental_help": "The components of the package with the material code and the collection: printed on the label.",
+      "env_component": "Component",
+      "env_material": "Material code",
+      "env_disposal": "Collection",
+      "env_add": "Add a component",
+      "env_remove": "Remove the component",
+      "env_invalid": "Each component has its name and material code."
     },
     "policy": {
       "title": "Bottling",
@@ -279,7 +287,7 @@
       "next_lot": "Next lot:",
       "next_lot_none": "The format is not valid: no preview.",
       "packaged_title": "Packaged",
-      "packaged_help": "A package is \"packaged\" up to these litres (SIAN guide §7.5).",
+      "packaged_help": "Up to these litres a package is packaged oil.",
       "packaged_max_liters": "Ordinary limit",
       "packaged_max_liters_catering": "Catering limit",
       "density_title": "TL density",
@@ -300,7 +308,7 @@
     },
     "legal": {
       "title": "Mill data (sender of the delivery notes)",
-      "description": "The mill's details printed on the delivery notes. Without the company name, the registered office and the VAT number no delivery note is issued.",
+      "description": "The sender printed on the delivery notes.",
       "legal_name": "Company name",
       "registered_office": "Registered office",
       "plant_address": "Plant address",
@@ -359,7 +367,7 @@
       "invalid_line": "Invalid line.",
       "duplicate_line": "Each lot and format, or withdrawal, only once.",
       "invalid_reason": "Reason too long (at most 120 characters).",
-      "mill_data_missing": "The mill data is missing ({{fields}}): complete it in the Settings.",
+      "mill_data_missing": "The mill data is missing ({{fields}}): an administrator completes it in the Settings.",
       "recipient_data_missing": "The customer has no name.",
       "invalid_run": "Lot not found.",
       "ddt_customer_mismatch": "The line is not this customer's.",
@@ -387,7 +395,7 @@
       "ddt_backdated": "Delivery note with a past date ({{days}} days ago): the reason is noted.",
       "no_stock": "The customer has no oil in deposit: the stock is checked at the bottling run.",
       "recipient_address_missing": "The customer has no address: the delivery note shows it empty.",
-      "plant_address_missing": "The plant address is missing: the delivery note shows the registered office as the place of departure. If the plant is elsewhere, enter it in the mill data.",
+      "plant_address_missing": "The plant address is missing: the delivery note shows the registered office as the place of departure.",
       "tmc_long": "Best before at {{months}} months, beyond the {{warning_months}} of the rules: a warning only."
     }
   }

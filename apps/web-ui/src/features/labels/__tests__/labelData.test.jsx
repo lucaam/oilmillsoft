@@ -1,29 +1,23 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
+import { renderUi } from '../../../test/renderUi'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab, { LabelPreview } from '../PrintsTab'
 import StockTab from '../StockTab'
 import { labelsErrorText, labelsWarningText } from '../labelsModel'
 
-// The domain fix of wave H on the labels: the EU organic logo of an article (A-4), the maximum values at
-// the TMC of a lot (A-5), the height of the quantity's figures in the policy (M-7), the return of a
-// wholesale customer with its DDT (M-2) and the confirmation of an emptying that mixes (A-1).
+// The EU organic logo of an article, the maximum values at the TMC of a lot, the height of the
+// quantity's figures in the policy, the return of a wholesale customer with its DDT and the
+// confirmation of an emptying that mixes.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/products']}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node, { route: '/products' })
 
 // a mocked API: a FormData body is recorded as it is, a JSON one parsed
 function server(routes) {
@@ -65,11 +59,10 @@ const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', tmc_max_acidity: null, tm
     k232: '1.85', k_ext: '0.12' } }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 
-describe('the texts of the domain fix', () => {
+describe('the texts of the label data', () => {
   it('names the new fields and warnings', () => {
     const t = i18n.getFixedT('it')
     const refused = new ApiError('x', 409, { code: 'label_data_missing', fields: ['storage', 'organic_logo', 'tmc_max_acidity'] })
@@ -83,7 +76,7 @@ describe('the texts of the domain fix', () => {
   })
 })
 
-describe('ArticlesTab: the EU organic logo (A-4)', () => {
+describe('ArticlesTab: the EU organic logo', () => {
   it('uploads the logo of a saved article as a file', async () => {
     const saved = { ...ARTICLE, organic_logo: { id: 9, content_type: 'image/png', size_bytes: 2048 }, warnings: [] }
     const { writes } = server([[/^POST \/labels\/articles\/4\/organic-logo\/$/, [saved, 201]], ['/labels/articles/', page([ARTICLE])],
@@ -113,7 +106,7 @@ describe('ArticlesTab: the EU organic logo (A-4)', () => {
   })
 })
 
-describe('PrintsTab: the maximum values at the TMC (A-5)', () => {
+describe('PrintsTab: the maximum values at the TMC', () => {
   it('edits the lot data next to its analysis for an article that declares the acidity', async () => {
     const acid = { ...ARTICLE, claim_organic: false, claim_acidity: true }
     const { writes } = server([[/^PATCH \/labels\/lots\/11\/label-data\/$/, { ...LABEL_DATA, tmc_max_acidity: '0.40' }],
@@ -128,7 +121,7 @@ describe('PrintsTab: the maximum values at the TMC (A-5)', () => {
     fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
     const panel = await within(flyout).findByTestId('label-lot-tmc')
     expect(await within(panel).findByText('Analisi: 0.25')).toBeInTheDocument()
-    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue(12)
+    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue('12.0')
     expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled()  // nothing changed
     fireEvent.change(within(panel).getByTestId('label-lot-tmc-tmc_max_acidity'), { target: { value: '0.40' } })
     fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))
@@ -144,7 +137,7 @@ describe('PrintsTab: the maximum values at the TMC (A-5)', () => {
   })
 })
 
-describe('LabelsPolicyPanel: the height of the quantity (M-7)', () => {
+describe('LabelsPolicyPanel: the height of the quantity', () => {
   const POLICY = { tmc_default_months: 18, tmc_warning_months: 24, third_party_label_mode: 'lot_only', label_quantity_min_digit_mm: null,
     updated_at: null, updated_by_username: null }
 
@@ -162,7 +155,7 @@ describe('LabelsPolicyPanel: the height of the quantity (M-7)', () => {
   })
 })
 
-describe('StockTab: returns and emptyings (M-2, A-1)', () => {
+describe('StockTab: returns and emptyings', () => {
   it('asks a customer for a DDT of a return, and confirms an emptying that mixes', async () => {
     let calls = 0
     const { writes } = server([

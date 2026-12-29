@@ -200,7 +200,8 @@ test('ADM3-5: the administrator sees the mill data in the settings and the lot f
     const answer = await saved
     expect(answer.status()).toBe(200)
     expect(answer.request().postDataJSON()).toEqual({ plant_address: 'Contrada Lama 9, 70033 Corato (BA)' })
-    await expect(legal.locator('[data-test-subj="settings-legal-saved"]')).toBeVisible()
+    // the saved data are a toast, out of the panel
+    await expect(page.locator('[data-test-subj="settings-legal-saved"]')).toBeVisible()
 
     // the bottling rules: the lot format with the year and the progressive, the next lot
     await page.goto('/admin_policies')

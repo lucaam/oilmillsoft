@@ -1,49 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiCode,
-  EuiDescribedFormGroup,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Code, Group, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { apiDecimal, formatDateTime, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DecimalInput, ErrorAlert, notify } from '../../ui'
 import { bottlingErrorText, lotFormatProblem, renderLotCode } from './bottlingModel'
 
-// The `bottling` section of the administrative rules (docs/specs/amministrazione-sian-pacchetti.md
-// §1.3, §8.2, §8.5; domain opinion §1, decisions 1 and 3): the lot format with the preview of the
-// next lot (`policy-bottling-lot-format`, `policy-bottling-next-lot`), the packaged limits
-// (`policy-bottling-max-liters`, `policy-bottling-max-catering`), the density range of a TL
-// (`policy-bottling-density-min`, `policy-bottling-density-max`), the automatic close of a
-// request (`policy-bottling-autoclose`), TL or TL1 by default (`policy-bottling-labelled`) and
-// `policy-bottling-save`. Owner: ADM-3.
-// Contract: { user, onSaved }: it reads GET /admin-policy/bottling/ (STAFF) and saves with PATCH
-// (can(user, 'bottling.policy'), ADMINS), sending only what changed; 400 `invalid_lot_format` or
-// `invalid_policy` show each message on its field; onSaved() after a PATCH the server accepted.
+// The `bottling` section of the administrative rules: the lot format with the preview of the next
+// lot, the packaged limits, the density range of a TL, the automatic close of a request, TL or TL1
+// by default. Read by GET /admin-policy/bottling/ (STAFF), saved with a PATCH of what changed by
+// can(user, 'bottling.policy'); 400 `invalid_lot_format` or `invalid_policy` show each message on
+// its field; onSaved() after a PATCH the server accepted.
 const FIELDS = ['lot_format', 'packaged_max_liters', 'packaged_max_liters_catering', 'bottling_density_min', 'bottling_density_max',
   'bottling_autoclose', 'bottling_default_labelled']
 const DECIMALS = { packaged_max_liters: 2, packaged_max_liters_catering: 2, bottling_density_min: 4, bottling_density_max: 4 }
 
 const pick = (policy) => Object.fromEntries(FIELDS.map((field) => [field, policy?.[field]]))
-const decimalOk = (value, places) => new RegExp(`^\\d+(\\.\\d{1,${places}})?$`).test(String(value ?? '').trim().replace(',', '.'))
-  && Number(String(value).replace(',', '.')) > 0
+const decimalOk = (value, places) => new RegExp(`^\\d+(\\.\\d{1,${places}})?$`).test(apiDecimal(value)) && toNumber(apiDecimal(value)) > 0
+
+function Section({ title, description, children }) {
+  return (
+    <Stack gap="xs">
+      <Title order={3} size="h5">{title}</Title>
+      {description && <Text size="sm" c="dimmed">{description}</Text>}
+      {children}
+    </Stack>
+  )
+}
 
 export default function BottlingPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const editable = can(user, 'bottling.policy')
   const [policy, setPolicy] = useState(null)
@@ -52,9 +41,7 @@ export default function BottlingPolicyPanel({ user, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [saveError, setSaveError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [saved, setSaved] = useState(false)
   const busyRef = useRef(false)
-  const target = touch ? TOUCH_TARGET : undefined
 
   const load = useCallback(async (signal) => {
     setLoadError(null)
@@ -77,13 +64,12 @@ export default function BottlingPolicyPanel({ user, onSaved }) {
   const set = (field) => (value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setFieldErrors((previous) => ({ ...previous, [field]: null }))
-    setSaved(false)
     setSaveError(null)
   }
 
-  const normalized = (field, value) => (field in DECIMALS ? String(value ?? '').trim().replace(',', '.') : value)
+  const normalized = (field, value) => (field in DECIMALS ? apiDecimal(value) : value)
   const changes = policy && form ? Object.fromEntries(FIELDS
-    .filter((field) => (field in DECIMALS ? Number(normalized(field, form[field])) !== Number(policy[field]) || !decimalOk(form[field], DECIMALS[field]) : form[field] !== policy[field]))
+    .filter((field) => (field in DECIMALS ? toNumber(normalized(field, form[field])) !== toNumber(policy[field]) || !decimalOk(form[field], DECIMALS[field]) : form[field] !== policy[field]))
     .map((field) => [field, normalized(field, form[field])])) : {}
   const dirty = Object.keys(changes).length > 0
   const lotProblem = form ? lotFormatProblem(form.lot_format) : null
@@ -110,7 +96,7 @@ export default function BottlingPolicyPanel({ user, onSaved }) {
       const data = await apiFetch('/admin-policy/bottling/', { method: 'PATCH', body: changes })
       setPolicy(data)
       setForm(pick(data))
-      setSaved(true)
+      notify.success(t('bottling.policy.saved'), null, { 'data-test-subj': 'policy-bottling-saved' })
       onSaved?.()
     } catch (failure) {
       const errors = failure?.data?.errors
@@ -123,87 +109,98 @@ export default function BottlingPolicyPanel({ user, onSaved }) {
   }
 
   const disabled = !editable || busy
-  const decimalField = (field, subject, { append, step }) => (
-    <EuiFormRow label={t(`bottling.policy.${field}`)} fullWidth isInvalid={Boolean(errorOf(field))} error={errorOf(field) ?? undefined}>
-      <EuiFieldNumber fullWidth step={step} min={0} inputMode="decimal" append={append} value={form[field] ?? ''} isInvalid={Boolean(errorOf(field))}
-        onChange={(event) => set(field)(event.target.value)} disabled={disabled} data-test-subj={subject} />
-    </EuiFormRow>
+  const decimalField = (field, subject, unit) => (
+    <DecimalInput
+      label={t(`bottling.policy.${field}`)}
+      unit={unit}
+      value={form[field] ?? ''}
+      onChange={set(field)}
+      error={errorOf(field)}
+      disabled={disabled}
+      data-test-subj={subject}
+    />
   )
 
   return (
-    <EuiPanel hasBorder data-test-subj="policy-bottling">
-      <EuiTitle size="s"><h2>{t('bottling.policy.title')}</h2></EuiTitle>
-      <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued"><p>{t('bottling.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {loadError && (
-        <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="policy-bottling-error">
-          <EuiButton size="s" color="danger" iconType="refresh" onClick={() => load()} css={target} data-test-subj="policy-bottling-retry">{t('bottling.retry')}</EuiButton>
-        </EuiCallOut>
-      )}
-      {!form && !loadError && <EuiSkeletonText lines={4} data-test-subj="policy-bottling-loading" />}
-      {form && (
-        <EuiForm component="form" onSubmit={save} noValidate>
-          {!editable && (
-            <>
-              <EuiCallOut size="s" iconType="lock" title={t('bottling.policy.read_only')} data-test-subj="policy-bottling-readonly" />
-              <EuiSpacer size="m" />
-            </>
-          )}
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('bottling.policy.lot_title')}</h3>} description={t('bottling.policy.lot_help')}>
-            <EuiFormRow label={t('bottling.policy.lot_format')} fullWidth isInvalid={Boolean(errorOf('lot_format'))} error={errorOf('lot_format') ?? undefined}
-              helpText={t('bottling.policy.lot_format_help')}>
-              <EuiFieldText fullWidth maxLength={40} value={form.lot_format ?? ''} isInvalid={Boolean(errorOf('lot_format'))}
-                onChange={(event) => set('lot_format')(event.target.value)} disabled={disabled} data-test-subj="policy-bottling-lot-format" />
-            </EuiFormRow>
-            <EuiText size="s" data-test-subj="policy-bottling-next-lot">
-              <p>{preview ? <>{t('bottling.policy.next_lot')} <EuiCode>{preview}</EuiCode></> : t('bottling.policy.next_lot_none')}</p>
-            </EuiText>
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('bottling.policy.packaged_title')}</h3>} description={t('bottling.policy.packaged_help')}>
-            {decimalField('packaged_max_liters', 'policy-bottling-max-liters', { append: 'L', step: 0.01 })}
-            {decimalField('packaged_max_liters_catering', 'policy-bottling-max-catering', { append: 'L', step: 0.01 })}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('bottling.policy.density_title')}</h3>} description={t('bottling.policy.density_help')}>
-            {decimalField('bottling_density_min', 'policy-bottling-density-min', { append: 'kg/L', step: 0.0001 })}
-            {decimalField('bottling_density_max', 'policy-bottling-density-max', { append: 'kg/L', step: 0.0001 })}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('bottling.policy.flow_title')}</h3>} description={t('bottling.policy.flow_help')}>
-            <EuiFormRow fullWidth>
-              <EuiSwitch label={t('bottling.policy.bottling_autoclose')} checked={Boolean(form.bottling_autoclose)}
-                onChange={(event) => set('bottling_autoclose')(event.target.checked)} disabled={disabled} data-test-subj="policy-bottling-autoclose" />
-            </EuiFormRow>
-            <EuiFormRow fullWidth helpText={t('bottling.policy.labelled_help')}>
-              <EuiSwitch label={t('bottling.policy.bottling_default_labelled')} checked={Boolean(form.bottling_default_labelled)}
-                onChange={(event) => set('bottling_default_labelled')(event.target.checked)} disabled={disabled} data-test-subj="policy-bottling-labelled" />
-            </EuiFormRow>
-          </EuiDescribedFormGroup>
-          {saveError && (
-            <>
-              <EuiCallOut color="danger" iconType="error" size="s" title={saveError} data-test-subj="policy-bottling-save-error" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {saved && (
-            <>
-              <EuiCallOut color="success" iconType="check" size="s" title={t('bottling.policy.saved')} data-test-subj="policy-bottling-saved" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {policy?.updated_at && (
-            <EuiText size="xs" color="subdued"><p>{t('bottling.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</p></EuiText>
-          )}
-          {editable && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiButton type="submit" fill isLoading={busy} isDisabled={!dirty || !valid || offline.disabled} css={target} data-test-subj="policy-bottling-save">
-                {t('bottling.policy.save')}
-              </EuiButton>
-              {offline.reason && <EuiText size="xs" color="subdued"><p>{offline.reason}</p></EuiText>}
-            </>
-          )}
-        </EuiForm>
-      )}
-    </EuiPanel>
+    <Paper withBorder p="lg" data-test-subj="policy-bottling">
+      <Stack gap="md">
+        <div>
+          <Title order={2} size="h4">{t('bottling.policy.title')}</Title>
+          <Text size="sm" c="dimmed">{t('bottling.policy.description')}</Text>
+        </div>
+        {loadError && (
+          <ErrorAlert error={loadError} data-test-subj="policy-bottling-error">
+            <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-bottling-retry">
+              {t('bottling.retry')}
+            </Button>
+          </ErrorAlert>
+        )}
+        {!form && !loadError && <Skeleton height={160} data-test-subj="policy-bottling-loading" />}
+        {form && (
+          <form onSubmit={save} noValidate>
+            <Stack gap="lg">
+              {!editable && (
+                <Group gap="xs" data-test-subj="policy-bottling-readonly">
+                  <IconLock size={16} aria-hidden />
+                  <Text size="sm">{t('bottling.policy.read_only')}</Text>
+                </Group>
+              )}
+              <Section title={t('bottling.policy.lot_title')} description={t('bottling.policy.lot_help')}>
+                <TextInput
+                  label={t('bottling.policy.lot_format')}
+                  description={t('bottling.policy.lot_format_help')}
+                  maxLength={40}
+                  value={form.lot_format ?? ''}
+                  onChange={(event) => set('lot_format')(event.currentTarget.value)}
+                  error={errorOf('lot_format')}
+                  disabled={disabled}
+                  data-test-subj="policy-bottling-lot-format"
+                />
+                <Text size="sm" data-test-subj="policy-bottling-next-lot">
+                  {preview ? <>{t('bottling.policy.next_lot')} <Code>{preview}</Code></> : t('bottling.policy.next_lot_none')}
+                </Text>
+              </Section>
+              <Section title={t('bottling.policy.packaged_title')} description={t('bottling.policy.packaged_help')}>
+                {decimalField('packaged_max_liters', 'policy-bottling-max-liters', 'L')}
+                {decimalField('packaged_max_liters_catering', 'policy-bottling-max-catering', 'L')}
+              </Section>
+              <Section title={t('bottling.policy.density_title')} description={t('bottling.policy.density_help')}>
+                {decimalField('bottling_density_min', 'policy-bottling-density-min', 'kg/L')}
+                {decimalField('bottling_density_max', 'policy-bottling-density-max', 'kg/L')}
+              </Section>
+              <Section title={t('bottling.policy.flow_title')} description={t('bottling.policy.flow_help')}>
+                <Switch
+                  label={t('bottling.policy.bottling_autoclose')}
+                  checked={Boolean(form.bottling_autoclose)}
+                  onChange={(event) => set('bottling_autoclose')(event.currentTarget.checked)}
+                  disabled={disabled}
+                  data-test-subj="policy-bottling-autoclose"
+                />
+                <Switch
+                  label={t('bottling.policy.bottling_default_labelled')}
+                  description={t('bottling.policy.labelled_help')}
+                  checked={Boolean(form.bottling_default_labelled)}
+                  onChange={(event) => set('bottling_default_labelled')(event.currentTarget.checked)}
+                  disabled={disabled}
+                  data-test-subj="policy-bottling-labelled"
+                />
+              </Section>
+              <ErrorAlert error={saveError} data-test-subj="policy-bottling-save-error" />
+              {policy?.updated_at && (
+                <Text size="xs" c="dimmed">{t('bottling.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</Text>
+              )}
+              {editable && (
+                <Stack gap={4} align="flex-start">
+                  <Button type="submit" loading={busy} disabled={!dirty || !valid || offline.disabled} data-test-subj="policy-bottling-save">
+                    {t('bottling.policy.save')}
+                  </Button>
+                  {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
+                </Stack>
+              )}
+            </Stack>
+          </form>
+        )}
+      </Stack>
+    </Paper>
   )
 }
