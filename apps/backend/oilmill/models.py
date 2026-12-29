@@ -5974,14 +5974,10 @@ class VegetationWaterMovement(models.Model):
 
 
 class SpreadingRuleSet(models.Model):
-    """The spreading rules of a region, versioned (WG-S, §2.3; seeded by migration 0091): the
-    limits in m³/ha/year of the vegetation water (traditional, continuous or mixed plant) and of
-    the wet pomace (traditional, continuous), the days of notice before the spreading and of
-    storage, the year (``rolling_365`` or ``fixed`` from a day and month), the source. A limit
-    null is not defined: the spreading of that material from that plant is refused
-    (``limit_missing``). A region's limit is never above the national one (L. 574/1996 art. 2, the
-    RegulatoryThreshold rows ``SPREADING_AV_*``). The rules by land type, slope or nitrate zone
-    are regional: they belong here, never in the code."""
+    """The spreading rules of a region, versioned: the limits in m³/ha/year of the vegetation water
+    and of the wet pomace by plant, the days of notice and of storage, the year and the source. A
+    null limit is not defined: that spreading is refused. A region's limit is never above the
+    national one (L. 574/1996 art. 2). The regional rules belong here, never in the code."""
 
     YEAR_ROLLING = "rolling_365"
     YEAR_FIXED = "fixed"
@@ -6040,11 +6036,9 @@ class SpreadingRuleSet(models.Model):
 
 
 class SpreadingParcel(models.Model):
-    """A plot where vegetation water or wet pomace may be spread (WG-S, §2.3): the cadastre (ISTAT
-    comune, section, sheet, parcel), area and utilised agricultural area in ha (4 decimals), the
-    holder (a Customer or a text: personal data, only for the STAFF, never in the audit) and the
-    title, the exclusions of L. 574/1996 art. 5 (lett. a-e) with the date of the last check: an
-    excluded plot takes no spreading (``parcel_excluded``)."""
+    """A plot where vegetation water or wet pomace may be spread: the cadastre, the area in ha, the
+    holder (a Customer or a text: personal data, staff only, never in the audit) and the exclusions
+    of L. 574/1996 art. 5 with the date of the last check: an excluded plot takes no spreading."""
 
     TENURE_OWNED = "owned"
     TENURE_RENTED = "rented"
@@ -6105,12 +6099,9 @@ class SpreadingParcel(models.Model):
 
 
 class SpreadingNotice(models.Model):
-    """The notice of the spreading to the mayor of the comune where the plots are (WG-S, §2.3;
-    L. 574/1996 art. 3: at least 30 days before, with a technical report), one per comune and
-    spreading year: the recipient, the dates (sent, protocol number and date), the year and the
-    period, the planned m³ per plot and material (SpreadingNoticePlot), the technical report
-    (the kind of professional, the registration in the roll, the date, the file), the form (AV1 the
-    first time with the report, then AVS, Campania guide) and the state."""
+    """The notice of the spreading to the mayor of the comune where the plots are (L. 574/1996
+    art. 3: at least 30 days before, with a technical report), one per comune and spreading year,
+    with the m³ planned per plot and material (SpreadingNoticePlot)."""
 
     FORM_AV1 = "AV1"
     FORM_AVS = "AVS"
@@ -6166,14 +6157,9 @@ class SpreadingNotice(models.Model):
 
 
 class SpreadingOrdinance(models.Model):
-    """An ordinance of the mayor of a comune on the spreading (WG-S fix round, S-5; L. 574/1996 art. 2
-    c. 2: where there is an actual risk of harm to the waters, the soil, the subsoil or the other
-    environmental resources, ascertained by the checks of art. 3 c. 2, the mayor may suspend the
-    spreading or reduce the limit). In force from ``valid_from`` to ``valid_to`` (open: until
-    revoked) on every plot of ``comune_code``: ``suspended`` refuses every spreading there
-    (``spreading_suspended``), a reduced limit per material (m³/ha/year) lowers the rule set's
-    (services.spreading.limit_for). Recorded by the office, revoked with a reason (a mistake, or
-    the mayor revoking it), never deleted."""
+    """An ordinance of the mayor on the spreading (L. 574/1996 art. 2 c. 2): it suspends the
+    spreading on every plot of ``comune_code``, or lowers the limit per material, from
+    ``valid_from`` to ``valid_to`` (open: until revoked). Revoked with a reason, never deleted."""
 
     comune_code = models.CharField(max_length=6)
     reference = models.CharField(max_length=60)
@@ -6234,12 +6220,9 @@ class SpreadingNoticePlot(models.Model):
 
 
 class SpreadingEvent(models.Model):
-    """A spreading done (WG-S, §2.3): the day, the plot, the notice, the material and its m³ (the
-    sum in the year over the plot's ha never above the rule set's limit:
-    ``spreading_limit_exceeded``), where it came from (the container and its ``spreading``
-    movement, or the wet pomace's PomaceMovement), the transport document and plate, who did it
-    (a person: never in the audit). The register is kept by default (whether a regional model is
-    mandatory is to be verified); voided with a reason, never deleted."""
+    """A spreading done: the day, the plot, the notice, the material and its m³ (the sum in the year
+    over the plot's ha never above the rule set's limit), where it came from and who did it (a
+    person: never in the audit). Voided with a reason, never deleted."""
 
     spread_on = models.DateField()
     parcel = models.ForeignKey(SpreadingParcel, on_delete=models.PROTECT, related_name="spreading_events")
@@ -6259,9 +6242,9 @@ class SpreadingEvent(models.Model):
     vehicle_plate = models.CharField(max_length=16, blank=True, default="", db_default="")
     performed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     performed_by_text = models.CharField(max_length=120, blank=True, default="", db_default="")
-    # L. 574/1996 art. 5 c) and e) are conditions of the day (WG-S fix round, S-4): whoever records
-    # the spreading declares that no vegetable crop is in place and that the land is not frozen,
-    # snow-covered, saturated or flooded; null on the events recorded before the declaration
+    # L. 574/1996 art. 5 c) and e) are conditions of the day: whoever records the spreading declares
+    # that no vegetable crop is in place and that the land is not frozen, snow-covered, saturated or
+    # flooded; null on the older events
     declared_no_vegetable_crops = models.BooleanField(null=True, blank=True)
     declared_soil_suitable = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True, default="", db_default="")
