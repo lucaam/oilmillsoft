@@ -243,7 +243,7 @@ export default function TicketCard({
   let action = null
   if (sync?.state === 'conflict') {
     action = (
-      <Button color="red" fullWidth leftSection={<IconAlertTriangle size={18} />} data-test-subj="queue-card-resolve" onClick={() => act('resolve')}>
+      <Button variant="light" color="red" fullWidth leftSection={<IconAlertTriangle size={18} />} data-test-subj="queue-card-resolve" onClick={() => act('resolve')}>
         {t('queue.board.resolve')}
       </Button>
     )
@@ -252,9 +252,9 @@ export default function TicketCard({
     action = (
       <Stack gap={4}>
         <Button
+          variant="light"
           fullWidth
           aria-describedby={reasonId}
-          color={primary === 'completed' ? 'green' : undefined}
           leftSection={primary === 'milling' ? <IconPlayerPlay size={18} /> : primary === 'collected' ? <IconCheck size={18} /> : undefined}
           loading={busy}
           disabled={busy || startBlocked}
