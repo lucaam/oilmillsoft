@@ -21,7 +21,7 @@ import {
   priceValue,
   reasonValid,
 } from '../cooperativeModel'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // The cooperative page with its "off" state and its tabs by role, the
 // policy panel of the section, the members' book, the settlement (an advance above the ratio asks a

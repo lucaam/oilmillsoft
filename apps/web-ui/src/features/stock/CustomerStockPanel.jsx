@@ -4,7 +4,7 @@ import { Box, Button, Group, NativeSelect, Paper, Skeleton, Stack, Table, Text, 
 import { IconPackageExport, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError, onDataChanged } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDate } from '../../lib/format'
 import { DataTable, ErrorAlert, StatusBadge } from '../../ui'
 import StockOperationFlyout from './StockOperationFlyout'
 import { kgText, litersText, signedText, tankLabel } from './stockFormat'
@@ -94,7 +94,7 @@ export default function CustomerStockPanel({ customer, user }) {
 
   const movements = useMemo(() => statement?.movements ?? [], [statement])
   const columns = [
-    { field: 'moved_at', name: t('stock.statement.date'), render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
+    { field: 'moved_at', name: t('stock.statement.date'), render: (value) => formatDate(value) },
     { field: 'storage_tank', name: t('stock.statement.tank'), render: (value) => tankLabel(value) || '—' },
     {
       field: 'kind',

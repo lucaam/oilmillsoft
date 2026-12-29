@@ -1,8 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
-import { DateField, DecimalInput } from '../../ui'
+import { DateField, DecimalInput, DetailList } from '../../ui'
 import { formatNumber, millToday } from '../../lib/format'
-import FieldList from './FieldList'
 import { DOP_FIELDS, DOP_FIELD_NAMES, parseDecimalInput } from './sianApi'
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -85,7 +84,7 @@ export default function SianDopSection({ line, form, editable, set, errorOn, err
           {DOP_FIELDS.filter((field) => editable.has(field.name)).map((field) => <div key={field.name}>{control(field)}</div>)}
         </SimpleGrid>
       ) : (
-        <FieldList data-test-subj="sian-op-dop-values"
+        <DetailList data-test-subj="sian-op-dop-values"
           items={DOP_FIELDS.map((field) => ({ title: label(field.name), description: shown(field, values[field.name]) }))} />
       )}
     </Stack>

@@ -5,7 +5,7 @@ import { IconExternalLink } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatKg, formatTime } from '../lib/format'
 import CustomerPortal from '../features/portal/CustomerPortal'
-import { ErrorAlert } from '../ui'
+import { DetailList, ErrorAlert } from '../ui'
 import { sourceKey } from './weighings/weighingModel'
 
 const QUEUE_STATUSES = ['queued', 'milling', 'completed', 'collected']
@@ -104,14 +104,7 @@ export default function PublicWeighingPage() {
           <Stack gap="md">
             <Title order={2} size="h4">{t('public_weighing.details')}</Title>
             {loading ? <Skeleton height={60} /> : (
-              <SimpleGrid component="dl" cols={{ base: 1, sm: 2 }} spacing="xs" verticalSpacing={4} m={0}>
-                {details.map((item) => (
-                  <Box key={item.title}>
-                    <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
-                    <Text component="dd" size="sm" m={0}>{item.description}</Text>
-                  </Box>
-                ))}
-              </SimpleGrid>
+              <DetailList items={details} cols={{ base: 1, sm: 2 }} />
             )}
             {weighing.public_unlock_url && (
               <Group>

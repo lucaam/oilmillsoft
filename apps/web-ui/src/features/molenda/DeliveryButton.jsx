@@ -4,7 +4,7 @@ import { Button, Group } from '@mantine/core'
 import { IconArrowBackUp, IconCheck, IconPackageExport } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ConfirmModal, StatusBadge } from '../../ui'
@@ -27,7 +27,7 @@ async function undoRefusalText(t, failure) {
   if (failure?.code === 'movement_in_ddt' && failure.data?.note_id) {
     try {
       const note = await apiFetch(`/delivery-notes/${failure.data.note_id}/`)
-      return t('molenda.undo_refused.movement_in_ddt', { ddt: note.label, date: formatDateTime(`${note.issued_on}T12:00:00`, { dateStyle: 'short' }) })
+      return t('molenda.undo_refused.movement_in_ddt', { ddt: note.label, date: formatDate(note.issued_on) })
     } catch {
       // without the DDT's number the refusal still says to void the DDT first
     }

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Radio, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { fetchAll } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
 import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
-import { documentLabel, fetchCounted, parseAmount } from '../credits/creditsApi'
+import { documentLabel, parseAmount } from '../credits/creditsApi'
 import { REASON_MIN } from './byproductsApi'
 
 // The fiscal document of a by-product sale, shared by the new sale and the document linked later:
@@ -52,8 +53,8 @@ export function documentBody(value, { policy = 'require', t, allowPending = true
 // used yet; never one that certifies nothing (`linkable` false)
 async function usableDocuments(customerId) {
   const rows = customerId
-    ? await fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
-    : (await fetchCounted('/fiscal-documents/?include_voided=false&unlinked=true')).filter((document) => document.customer_id === null)
+    ? await fetchAll(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
+    : (await fetchAll('/fiscal-documents/?include_voided=false&unlinked=true')).filter((document) => document.customer_id === null)
   return rows.filter((document) => document.linkable !== false)
 }
 

@@ -5,6 +5,7 @@ import { renderUi } from '../../../test/renderUi'
 import RemindersOptOutPanel from '../RemindersOptOutPanel'
 import ConsentPanel from '../ConsentPanel'
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import { can } from '../../../capabilities'
 
 // The customer's objection to the payment reminders, in the customer's drawer after the notice
@@ -62,6 +63,18 @@ describe('RemindersOptOutPanel', () => {
     expect(undoStore.getLastAction()).toMatchObject({
       page: 'customers', undo: { endpoint: '/customers/3/reminders-opt-out/', method: 'PUT', body: { reminders_opt_out: false } },
     })
+  })
+
+  it('hides the undo before while the objection is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    routes({ 'PUT /customers/3/reminders-opt-out/': () => answer.promise })
+    registerEarlierUndo()
+    wrap(<RemindersOptOutPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(optOut())
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(json({ detail: 'No.', code: 'invalid' }, 400))
+    expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'red')
+    expect(earlierUndoIsBack()).toBe(true)
   })
 
   it('keeps the value and registers no undo when the save is refused', async () => {

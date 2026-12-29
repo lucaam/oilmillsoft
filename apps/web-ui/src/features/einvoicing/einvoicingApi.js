@@ -3,7 +3,7 @@
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { apiDecimal, formatDateTime, formatEuro, readableDates } from '../../lib/format'
+import { apiDecimal, formatDate, formatEuro, readableDates } from '../../lib/format'
 
 export const EINVOICES_PATH = '/einvoices/'
 export const SERIES_PATH = '/einvoices/series/'
@@ -163,8 +163,8 @@ export function invoicedCharges(error) {
 // --- texts ------------------------------------------------------------------------------------
 
 const has = (key) => i18n.exists(key)
-const dayText = (value) => (value ? formatDateTime(`${value}T12:00:00`, { dateStyle: 'short' }) : '')
-export const formatDay = (value) => (value ? dayText(value) : '—')
+// a day the code's text names, '' without one (never "—" inside a sentence)
+const dayText = (value) => (value ? formatDate(value) : '')
 export const statusText = (status) => (has(`einvoicing.statuses.${status}`) ? i18n.t(`einvoicing.statuses.${status}`) : String(status ?? ''))
 export const fieldText = (field) => (has(`einvoicing.fields.${field}`) ? i18n.t(`einvoicing.fields.${field}`) : String(field))
 export const paymentMethodText = (code) => (code ? `${code} · ${i18n.t(`einvoicing.payment_methods.${code}`, { defaultValue: code })}` : '—')

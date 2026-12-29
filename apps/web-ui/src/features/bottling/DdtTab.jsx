@@ -4,7 +4,7 @@ import { Box, Button, Group, Stack } from '@mantine/core'
 import { IconPrinter, IconTruckDelivery, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
-import { formatDateTime, toNumber } from '../../lib/format'
+import { formatDate, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ReasonModal, StatusBadge, notify } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
@@ -88,7 +88,7 @@ export default function DdtTab({ user }) {
 
   const columns = [
     { field: 'sort_key', name: t('bottling.ddt.number'), render: (_value, note) => note.label },
-    { field: 'issued_on', name: t('bottling.ddt.date'), render: (value) => formatDateTime(`${value}T12:00:00`, { dateStyle: 'short' }) },
+    { field: 'issued_on', name: t('bottling.ddt.date'), render: (value) => formatDate(value) },
     { field: 'customer_text', name: t('bottling.ddt.customer') },
     { field: 'lots_text', name: t('bottling.ddt.lots') },
     {

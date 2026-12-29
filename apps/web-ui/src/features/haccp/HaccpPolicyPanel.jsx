@@ -4,7 +4,7 @@ import { Box, Button, Checkbox, Group, List, Loader, Modal, Paper, SimpleGrid, S
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { POLICY_PATH, RETENTION_PATH, errorText, loadRegisters, parseCelsius, registerPath } from './haccpApi'
@@ -317,7 +317,7 @@ function Retention() {
       {report && (
         <Stack gap="xs">
           <Box data-test-subj="policy-haccp-retention-counts">
-            <Text size="sm">{t('haccp.policy.retention_cutoff', { years: report.retention_years, date: formatDateTime(`${report.cutoff}T12:00:00`, { dateStyle: 'short' }) })}</Text>
+            <Text size="sm">{t('haccp.policy.retention_cutoff', { years: report.retention_years, date: formatDate(report.cutoff) })}</Text>
             <List size="sm">
               <List.Item>{t('haccp.policy.retention_entries', { count: report.entries })}</List.Item>
               <List.Item>{t('haccp.policy.retention_held', { count: report.held_by_open_non_conformities })}</List.Item>

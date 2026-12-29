@@ -207,6 +207,19 @@ describe('BASSO 7: idempotency_in_progress and Retry-After are retried, never co
     expect(classify({ status: 503, data: null })).toMatchObject({ state: 'retry', retryAfterMs: null })
   })
 
+  it('reads a Retry-After given as an HTTP date, up to the longest wait', () => {
+    // START is 09:00:00 UTC, a whole second: the date's wait is exact
+    const retry = (value, status = 503) => classify({ status, data: null, headers: new Headers({ 'Retry-After': value }) })
+    expect(retry('Thu, 12 Nov 2026 09:02:00 GMT')).toMatchObject({ state: 'retry', retryAfterMs: 120_000 })
+    expect(retry('Thu, 12 Nov 2026 09:20:00 GMT')).toMatchObject({ state: 'retry', retryAfterMs: 5 * 60 * 1000 }) // the clock jumped
+    // a date gone by, or no wait at all: retry now, whatever the status
+    expect(retry('Thu, 12 Nov 2026 08:59:00 GMT', 400)).toMatchObject({ state: 'retry', retryAfterMs: 0 })
+    expect(retry('0', 400)).toMatchObject({ state: 'retry', retryAfterMs: 0 })
+    // what it cannot read is no Retry-After: the status decides
+    expect(retry('soon', 400)).toMatchObject({ state: 'failed' })
+    expect(retry('soon')).toMatchObject({ state: 'retry', retryAfterMs: null })
+  })
+
   it('waits as long as Retry-After says, with the same key', async () => {
     const now = START
     let first = true

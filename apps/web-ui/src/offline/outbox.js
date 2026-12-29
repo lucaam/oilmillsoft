@@ -15,7 +15,7 @@
 //     is deleted at once, the item stays 10 minutes for the outbox panel.
 // The engine is plain JavaScript: offline/runtime.js wires the device's instance, the tests
 // build their own with a fake `send` and clock.
-import { ApiError, NetworkError, OfflineError } from '../lib/api'
+import { ApiError, NetworkError, OfflineError, retryAfterSeconds } from '../lib/api'
 import { memoryStore, objectStore } from './db'
 import { tabId, uuidv4 } from './ids'
 
@@ -73,13 +73,10 @@ const REFUSAL_CODES = new Set([
   'charges_closed', 'sian_line_sent', 'partita_without_weighings', 'partita_other_campaign',
 ])
 
-// Retry-After in seconds or as an HTTP date, in ms (null without the header)
+// Retry-After in ms, at most the longest wait (null without one it can read)
 function retryAfterMs(headers) {
-  const value = headers?.get?.('Retry-After')
-  if (!value) return null
-  const seconds = Number(value)
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now()
-  return Number.isFinite(ms) ? Math.min(MAX_RETRY_WAIT_MS, Math.max(0, ms)) : null
+  const seconds = retryAfterSeconds({ headers })
+  return seconds === null ? null : Math.min(MAX_RETRY_WAIT_MS, seconds * 1000)
 }
 
 // §3.6: what an answer means for the item.

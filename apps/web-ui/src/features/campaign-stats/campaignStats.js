@@ -53,9 +53,6 @@ export function statsPath(path, asOf, params = {}) {
   return text ? `${path}?${text}` : path
 }
 
-// "2026-11-13" -> "13/11/2026" (a calendar day: no time zone to convert)
-export const formatDay = (iso) => (iso ? iso.split('-').reverse().join('/') : '—')
-
 // The campaign before `campaignId` in a list sorted newest first (the default comparison).
 export function previousCampaignId(campaigns, campaignId) {
   const index = (campaigns || []).findIndex((campaign) => campaign.id === campaignId)

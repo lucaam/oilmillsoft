@@ -6,9 +6,8 @@ import { BarChart } from '@mantine/charts'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
 import { formatDateTime, formatKg, formatLiters, formatMinutes, formatNumber, formatPercent, formatTime, toNumber } from '../lib/format'
 import { can } from '../capabilities'
-import { DataTable, ErrorAlert, Notice, Page, StatusBadge } from '../ui'
+import { DataTable, ErrorAlert, Figures, Notice, Page, StatTile, StatusBadge } from '../ui'
 import SianDeadlinesPanel from '../features/sian/SianDeadlinesPanel'
-import { Figures, StatTile } from '../features/campaign-stats/figures'
 
 const PERIODS = [
   { key: 'day', labelKey: 'dashboard.period_day' },

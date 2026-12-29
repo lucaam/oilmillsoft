@@ -4,7 +4,7 @@ import { IconCash, IconLink, IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDate, formatDateTime, formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import PaymentReminderAction from '../notifications/PaymentReminderAction'
@@ -206,7 +206,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const openCredits = account.credits.filter((credit) => credit.status === 'open' && Number(credit.residual) > 0)
   const creditColumns = [
     { field: 'queue_number', name: t('credits.columns.partita'), render: (number, credit) => `${number} · ${credit.campaign.label}` },
-    { field: 'created_at', name: t('credits.columns.date'), render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
+    { field: 'created_at', name: t('credits.columns.date'), render: (value) => formatDate(value) },
     { field: 'amount_due', name: t('credits.columns.amount_due'), align: 'right', render: (value, credit) => (
       <Group gap={4} justify="flex-end" wrap="nowrap">{formatEuro(value)}{credit.is_provisional && <StatusBadge tone="neutral">{t('credits.provisional')}</StatusBadge>}</Group>
     ) },

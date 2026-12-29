@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, FileInput, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatDate, formatDateTime, formatKg, millToday } from '../../lib/format'
+import { formatDate, formatKg, millToday } from '../../lib/format'
 import { CustomerPicker, DateField, DecimalInput, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey } from '../credits/creditsApi'
@@ -311,7 +311,7 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
           <NativeSelect label={t('pomace.spreading.pomace_exit')} description={t('pomace.spreading.pomace_exit_help')} value={pomaceExitId}
             error={pomaceExitsError || undefined} onChange={(event) => changed(setPomaceExitId)(event.currentTarget.value)}
             data={[{ value: '', label: t('pomace.spreading.pomace_exit_none') }, ...(pomaceExits ?? []).map((row) => ({ value: String(row.id),
-              label: `${formatDateTime(row.occurred_at, { dateStyle: 'short' })} · ${formatKg(row.kg)} · ${t(`pomace.destinations.${row.destination}`)}` }))]}
+              label: `${formatDate(row.occurred_at)} · ${formatKg(row.kg)} · ${t(`pomace.destinations.${row.destination}`)}` }))]}
             data-test-subj="spreading-event-pomace-exit" />
         )}
         <Group grow align="flex-start" gap="sm">

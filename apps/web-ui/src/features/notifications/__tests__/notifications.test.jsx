@@ -7,6 +7,7 @@ import QueueNoticeToolbar from '../QueueNoticeToolbar'
 import ConsentPanel from '../ConsentPanel'
 import NotificationTemplatesPage from '../../../pages/NotificationTemplatesPage'
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import { PLACEHOLDERS, PLACEHOLDERS_BY_EVENT, insertPlaceholder, latestByChannel, placeholdersFor, reasonKey, reasonsList, statusColor } from '../noticeText'
 
 const office = { role: 'office', username: 'e2e.office' }
@@ -242,6 +243,19 @@ describe('ConsentPanel', () => {
     })
     expect(screen.getByTestId('notice-consent-updated')).not.toHaveTextContent('Mai registrato')
     expect(screen.getByTestId('notice-consent-save')).toBeDisabled()
+  })
+
+  it('hides the undo before while the consent is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    routes({ 'PUT /customers/3/notification-consent/': () => answer.promise })
+    registerEarlierUndo()
+    wrap(<ConsentPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByLabelText('Avvisi via email'))
+    fireEvent.click(screen.getByTestId('notice-consent-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(json({ detail: 'Consenso non valido.', code: 'invalid' }, 400))
+    expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'red')
+    expect(earlierUndoIsBack()).toBe(true)
   })
 
   it('registers no undo when the save is refused', async () => {

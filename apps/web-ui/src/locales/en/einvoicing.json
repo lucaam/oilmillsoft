@@ -137,7 +137,6 @@
       "no_file": "No file: the invoice is not generated yet.",
       "open": "Open",
       "stamp_duty": "stamp duty {{amount}}",
-      "loading": "Loading the invoices…",
       "load_failed": "Could not load the e-invoices.",
       "empty_drafts": "No drafts.",
       "empty_issued": "No issued invoices.",
@@ -147,8 +146,7 @@
       "search_placeholder": "Number (A/12), customer",
       "empty_search": "No invoice found for “{{q}}”.",
       "source": "Source",
-      "all_sources": "All sources",
-      "select_page": "Choose the invoices of the page with a file"
+      "all_sources": "All sources"
     },
     "checks": {
       "errors_title_one": "{{count}} problem blocks the generation",

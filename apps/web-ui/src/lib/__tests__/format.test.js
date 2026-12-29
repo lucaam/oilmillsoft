@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { averageDecimal, csvSafeText, formatDate, formatDateTime, readableDates, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
+import { FOUR_DIGIT_YEAR, averageDecimal, csvSafeText, formatDate, formatDateTime, readableDates, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
 
 describe('format', () => {
   it('parses the API decimal strings', () => {
@@ -127,6 +127,14 @@ describe('dates', () => {
     expect(formatDate('2026-12-29')).toBe('29/12/2026')
     expect(formatDate(null)).toBe('—')
     expect(formatDate('')).toBe('—')
+  })
+
+  it('writes the year in full when asked, in either language', async () => {
+    expect(formatDate('2026-07-01', FOUR_DIGIT_YEAR)).toBe('01/07/2026')
+    expect(formatDate('2026-12-31T23:30:00Z', FOUR_DIGIT_YEAR)).toBe('01/01/2027')
+    expect(formatDate(null, FOUR_DIGIT_YEAR)).toBe('—')
+    await i18n.changeLanguage('en')
+    expect(formatDate('2026-07-01', FOUR_DIGIT_YEAR)).toBe('01/07/2026')
   })
 
   it('reads the days and moments of a refusal or a warning as dates, the other values as they are', () => {

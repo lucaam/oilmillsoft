@@ -5,19 +5,16 @@ import { Box, Button, Group, List, Modal, NativeSelect, Skeleton, Stack, Switch,
 import { IconCircleCheck, IconFileExport, IconLock, IconRefresh, IconSearch } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import SaleDocumentFlyout from '../features/byproducts/SaleDocumentFlyout'
-import ServerTable from '../features/sian/ServerTable'
 import { SianReconCell, SIAN_RECON_ACTIONS, useSianReconActions } from '../features/sian/reconciliationSian'
 import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import VoidModal from '../features/credits/VoidModal'
 import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
-import {
-  RECON_CODES, REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
-} from '../features/credits/creditsApi'
-import { apiFetch, fetchPage, onDataChanged } from '../lib/api'
+import { REASON_MIN, RECON_CODES, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
+import { apiFetch, fetchAll, fetchPage, onDataChanged } from '../lib/api'
 import { formatDate, formatEuro, formatKg } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
-import { ConfirmModal, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
+import { ConfirmModal, DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
 
 // The reconciliation, route /reconciliation for the STAFF. "Per partita": olives and oil measured
 // (corrected or not), the SIAN, due, paid and certified (every amount gross), the amount to
@@ -36,6 +33,7 @@ function PartiteTab({ user }) {
   const { t } = useTranslation()
   const [filters, setFilters] = useState({ campaign: '', with_items: false, code: '', q: '' })
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -53,7 +51,7 @@ function PartiteTab({ user }) {
     setLoading(true)
     const query = params().toString()
     try {
-      const answer = await fetchPage(`/reconciliation/partite/${query ? `?${query}` : ''}`, { page: page + 1, pageSize: PAGE_SIZE })
+      const answer = await fetchPage(`/reconciliation/partite/${query ? `?${query}` : ''}`, { page: page + 1, pageSize })
       setData(answer)
       // the list shrank under the page shown: its first page came instead
       if (answer.page !== page + 1) setPage(answer.page - 1)
@@ -63,7 +61,7 @@ function PartiteTab({ user }) {
     } finally {
       setLoading(false)
     }
-  }, [params, page])
+  }, [params, page, pageSize])
 
   useEffect(() => { load() }, [load])
   useEffect(() => onDataChanged(EVENTS, () => load()), [load])
@@ -140,14 +138,12 @@ function PartiteTab({ user }) {
       </Group>
       <Text size="xs" c="dimmed" data-test-subj="recon-vat-note">{t('reconciliation.vat_included')}</Text>
       <ErrorAlert error={error} onRetry={load} data-test-subj="recon-partite-error" />
-      <ServerTable
+      <DataTable
         items={data?.results || []}
-        total={data?.count ?? 0}
         columns={columns}
         loading={loading}
-        page={page}
-        pageSize={PAGE_SIZE}
-        onPage={(index) => setPage(index)}
+        searchable={false}
+        pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
         rowProps={(row) => ({ 'data-test-subj': `recon-partita-row-${row.ticket_id}` })}
         noItemsMessage={error ? t('reconciliation.load_failed') : t('reconciliation.no_partite')}
         data-test-subj="recon-partite-table"
@@ -244,8 +240,8 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
       ? loadAccount(customerId).then((account) => account.credits.filter((credit) => credit.status !== 'cancelled').map((credit) => ({
         value: String(credit.id), label: t('reconciliation.link.credit_option', { number: credit.queue_number, amount: formatEuro(credit.amount_due) }),
       })))
-      // every page: the payments are paginated in the database (count = the real total)
-      : fetchCounted(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
+      // every page of the customer's payments
+      : fetchAll(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
         value: String(payment.id), label: t('reconciliation.link.payment_option', { date: formatDate(payment.received_on), amount: formatEuro(payment.amount) }),
       })))
     setLoadError('')
@@ -315,6 +311,7 @@ function ItemsTab({ user }) {
   const navigate = useNavigate()
   const [filters, setFilters] = useState({ status: 'open', code: '', older: '' })
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -335,7 +332,7 @@ function ItemsTab({ user }) {
     if (filters.code) query.set('code', filters.code)
     if (String(filters.older).trim()) query.set('older_than_days', String(filters.older).trim())
     try {
-      const answer = await fetchPage(`/reconciliation/items/?${query}`, { page: page + 1, pageSize: PAGE_SIZE })
+      const answer = await fetchPage(`/reconciliation/items/?${query}`, { page: page + 1, pageSize })
       setData(answer)
       if (answer.page !== page + 1) setPage(answer.page - 1)
       setError('')
@@ -344,7 +341,7 @@ function ItemsTab({ user }) {
     } finally {
       setLoading(false)
     }
-  }, [filters, page])
+  }, [filters, page, pageSize])
 
   useEffect(() => { load() }, [load])
   useEffect(() => onDataChanged(EVENTS, () => load()), [load])
@@ -529,14 +526,12 @@ function ItemsTab({ user }) {
       {!loading && !error && rows.length === 0 ? (
         <EmptyState icon={<IconCircleCheck size={40} stroke={1.5} aria-hidden />} title={t('reconciliation.empty')} data-test-subj="recon-empty" />
       ) : (
-        <ServerTable
+        <DataTable
           items={rows}
-          total={data?.count ?? 0}
           columns={columns}
           loading={loading}
-          page={page}
-          pageSize={PAGE_SIZE}
-          onPage={(index) => setPage(index)}
+          searchable={false}
+          pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
           rowProps={(item) => ({ 'data-test-subj': `recon-item-row-${item.id}` })}
           data-test-subj="recon-items-table"
         />

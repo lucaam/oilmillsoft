@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import UiProvider from '../../../ui/UiProvider'
 import ChargesButton from '../ChargesButton'
 import RevenuePartitaLines from '../RevenuePartitaLines'
@@ -162,6 +163,28 @@ describe('ChargesButton', () => {
     await waitFor(() => expect(within(flyout).getByTestId('charges-vat-included')).toHaveTextContent('di cui IVA 0,69'))
     expect(within(flyout).queryByTestId('charges-total-gross')).toBeNull()
     expect(within(flyout).getByTestId('charges-vat-mode')).toHaveTextContent('Prezzi IVA inclusa')
+  })
+
+  it('hides the undo before while a line is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(charges([MILLING])))
+      .mockReturnValueOnce(answer.promise)
+      .mockResolvedValueOnce(json(charges([MILLING])))
+    vi.stubGlobal('fetch', fetchMock)
+    registerEarlierUndo()
+    wrap(<ChargesButton ticket={completed} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('charges-open'))
+    const flyout = await screen.findByTestId('charges-flyout')
+    await within(flyout).findByTestId('charges-add')
+    fireEvent.click(within(flyout).getByTestId('charges-item'))
+    fireEvent.click(await screen.findByTestId('charges-item-option-LAT5'))
+    fireEvent.change(within(flyout).getByTestId('charges-qty'), { target: { value: '1' } })
+    fireEvent.click(within(flyout).getByTestId('charges-add'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(json({ detail: 'Gli addebiti della partita sono chiusi.', code: 'charges_closed' }, 409))
+    expect(await screen.findByText('Gli addebiti della partita sono chiusi.')).toBeInTheDocument()
+    expect(earlierUndoIsBack()).toBe(true)
   })
 
   it('registers no undo when the server refuses the line', async () => {

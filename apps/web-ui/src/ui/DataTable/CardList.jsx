@@ -1,7 +1,6 @@
-import { Box, Checkbox, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
-import { useTranslation } from 'react-i18next'
+import { Box, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
 import { columnKey } from './columns'
-import { cellContent, isEmptyContent, rowAttributes } from './cells'
+import { RowCheckbox, cellContent, isEmptyContent, rowAttributes } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
 const SELECTED_BG = 'var(--mantine-primary-color-light)'
@@ -26,7 +25,6 @@ export function cardLayout(columns, rowHeader) {
 }
 
 function Card({ row, id, layout, selection, primaryAction, actions, rowProps, expanded, touch }) {
-  const { t } = useTranslation()
   const selected = selection?.selected.has(id) ?? false
   const primary = primaryAction ? primaryAction(row) : null
   const inline = layout.inline.map((column) => ({ column, content: cellContent(column, row) })).filter(({ content }) => !isEmptyContent(content))
@@ -36,12 +34,7 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
       <Group gap="xs" wrap="nowrap" align="flex-start">
         {selection && (
           <Box onClick={(event) => event.stopPropagation()} pt={2}>
-            <Checkbox
-              aria-label={t('table.select_row')}
-              checked={selected}
-              onChange={() => selection.onToggle(id)}
-              data-test-subj={`checkboxSelectRow-${id}`}
-            />
+            <RowCheckbox selection={selection} row={row} id={id} />
           </Box>
         )}
         <Box flex={1} miw={0}>

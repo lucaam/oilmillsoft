@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Group, List, Paper, Stack, Text, Tooltip } from '@mantine/core'
 import { IconCheck, IconFlask, IconInfoCircle, IconListNumbers, IconPencil } from '@tabler/icons-react'
 import { StatusBadge } from '../../ui'
-import { formatDate, formatDateTime, formatNumber } from '../../lib/format'
+import { formatDate, formatNumber } from '../../lib/format'
 import { HEALTH_TONES, failedChecks, kgText, litersText } from './sianApi'
 
 // The checks of a SIAN line: a block keeps the line from the confirmation, a warning is confirmed
@@ -63,7 +63,7 @@ export function checkDetail(t, result) {
     case 'campaign_from_date':
       return result.expected ? t('sian.check_details.campaign', { campaign: result.campaign, expected: result.expected }) : ''
     case 'operation_in_future':
-      return result.operation_date ? t('sian.check_details.operation_in_future', { date: formatDateTime(result.operation_date, { dateStyle: 'short' }) }) : ''
+      return result.operation_date ? t('sian.check_details.operation_in_future', { date: formatDate(result.operation_date) }) : ''
     case 'document_required':
       // the molenda's T6 with the placeholder of the purchase invoice in its notes
       if (result.invoice_reference_missing) return t('sian.check_details.invoice_reference_missing')

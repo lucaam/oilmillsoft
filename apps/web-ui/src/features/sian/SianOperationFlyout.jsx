@@ -7,9 +7,8 @@ import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDate, formatDateTime, formatPercent, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert, FormDrawer, Notice, ReasonModal } from '../../ui'
+import { DateField, DetailList, ErrorAlert, FormDrawer, Notice, ReasonModal } from '../../ui'
 import { paths as qualityPaths } from '../quality/qualityApi'
-import FieldList from './FieldList'
 import { ChecksList, QUEUE_PATH } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianDopSection, { dopFormOf, dopValue, invalidDopField } from './SianDopSection'
@@ -425,7 +424,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
             'sian-op-cancelled', line.discarded?.reason ? <Text size="sm">{line.discarded.reason}</Text> : null)}
           {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && notice('info', <IconLock size={18} />, t('sian.flyout.immutable'), 'sian-op-immutable')}
 
-          <FieldList items={derived} data-test-subj="sian-op-derived" />
+          <DetailList items={derived} data-test-subj="sian-op-derived" />
           <Text size="xs" c="dimmed" data-test-subj="sian-op-derived-help">{t('sian.flyout.derived_help')}</Text>
           <Group gap="sm" wrap="wrap">
             <Text size="sm" fw={600}>{t('sian.flyout.source')}</Text>

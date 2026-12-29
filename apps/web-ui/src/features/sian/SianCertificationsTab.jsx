@@ -4,11 +4,10 @@ import { Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/co
 import { IconArrowBackUp, IconCheck } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
-import ServerTable from './ServerTable'
 import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
@@ -106,6 +105,7 @@ function CertifyFlyout({ onClose, onDone }) {
 export default function SianCertificationsTab({ user, onOpenOperation, refreshKey = 0 }) {
   const { t } = useTranslation()
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -118,7 +118,7 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
   const load = useCallback(async (signal) => {
     setLoading(true)
     try {
-      setData(await apiFetch(`${paths.certifications}?page=${page + 1}&page_size=${PAGE_SIZE}`, { signal }))
+      setData(await apiFetch(`${paths.certifications}?page=${page + 1}&page_size=${pageSize}`, { signal }))
       setError('')
     } catch (err) {
       if (err?.name === 'AbortError') return
@@ -126,7 +126,7 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, pageSize])
   useEffect(() => {
     const controller = new AbortController()
     load(controller.signal)
@@ -155,13 +155,13 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
   }
 
   const columns = [
-    { field: 'certified_at', name: t('sian.certifications.columns.date'), width: '120px', render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
+    { field: 'certified_at', name: t('sian.certifications.columns.date'), width: '120px', render: (value) => formatDate(value) },
     { field: 'tank', name: t('sian.fields.tank'), render: (tank) => tankText(tank) || '—' },
     { field: 'certification', name: t('sian.certifications.columns.denomination'),
       render: (value, item) => <span data-test-subj={`sian-certification-denomination-${item.id}`}>{`${String(value).toUpperCase()} ${item.certification_name}`}</span> },
     { field: 'kg', name: t('sian.fields.oil_kg'), align: 'right', render: (kg, item) => <span data-test-subj={`sian-certification-kg-${item.id}`}>{kgText(kg)}</span> },
     { field: 'certificate_number', name: t('sian.certifications.columns.certificate'),
-      render: (number, item) => `${number} · ${formatDateTime(item.certificate_date, { dateStyle: 'short' })} · ${item.certifying_body}` },
+      render: (number, item) => `${number} · ${formatDate(item.certificate_date)} · ${item.certifying_body}` },
     {
       field: 'operation',
       name: t('sian.certifications.columns.line'),
@@ -212,17 +212,15 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
           <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-certifications-retry">{t('sian.retry')}</Button>
         </ErrorAlert>
       )}
-      <ServerTable
+      <DataTable
         caption={t('sian.certifications.caption')}
         items={items}
-        total={data?.count ?? 0}
         columns={columns}
         loading={loading}
-        page={page}
-        pageSize={PAGE_SIZE}
-        onPage={(index) => setPage(index)}
+        searchable={false}
+        pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
         rowProps={(item) => ({ 'data-test-subj': `sian-certification-row-${item.id}` })}
-        noItemsMessage={error ? t('sian.certifications.load_failed') : loading && !data ? t('sian.loading') : (
+        noItemsMessage={error ? t('sian.certifications.load_failed') : (
           <EmptyState compact icon={<IconCheck size={28} stroke={1.5} aria-hidden />} title={t('sian.certifications.empty')} data-test-subj="sian-certifications-empty" />
         )}
         data-test-subj="sian-certifications"

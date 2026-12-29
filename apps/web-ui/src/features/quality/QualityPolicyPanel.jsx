@@ -4,7 +4,7 @@ import { Button, Checkbox, Group, List, NativeSelect, Paper, Skeleton, Stack, Te
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, millToday } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, notify } from '../../ui'
 import { POINTS, paths, qualityErrorText } from './qualityApi'
@@ -278,7 +278,7 @@ function Retention({ reloadKey }) {
         {report && !error && (
           <Stack gap="xs">
             <Text size="sm" data-test-subj="policy-quality-retention-cutoff">
-              {t('quality.policy.retention_cutoff', { count: report.retention_years, date: formatDateTime(`${report.cutoff}T12:00:00`, { dateStyle: 'short' }) })}
+              {t('quality.policy.retention_cutoff', { count: report.retention_years, date: formatDate(report.cutoff) })}
             </Text>
             {none ? (
               <Text size="sm" c="dimmed" data-test-subj="policy-quality-retention-none">{t('quality.policy.retention_none')}</Text>

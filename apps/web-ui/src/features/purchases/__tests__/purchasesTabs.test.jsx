@@ -18,7 +18,7 @@ import ContractsTab from '../ContractsTab'
 import DocumentsTab from '../DocumentsTab'
 import IntakesTab from '../IntakesTab'
 import OilPurchasesTab from '../OilPurchasesTab'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // What the tabs of the purchases page send and show, written before their move to Mantine: the
 // filters of the lists, an intake recorded from a validated weighing, the contract of an intake, a

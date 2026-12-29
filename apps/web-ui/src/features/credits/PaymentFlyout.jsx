@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Divider, Group, NativeSelect, Radio, Select, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatDateTime, formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, notify } from '../../ui'
 import {
@@ -32,7 +32,6 @@ import {
 const DOCUMENT_MODES = ['commercial', 'invoice', 'existing', 'pending']
 const CASH_LIMIT_CODES = new Set(['cash_limit'])
 const DOCUMENT_ERROR_CODES = new Set(['fiscal_document_required', 'document_reason_required', 'document_amount_required', 'invalid_document', 'document_not_found'])
-const dayText = (day) => (day ? formatDateTime(`${day}T12:00:00`, { dateStyle: 'short' }) : '—')
 
 export default function PaymentFlyout({ customer, presetCreditId = null, presetTicketId = null, onClose, onSaved }) {
   const { t } = useTranslation()
@@ -328,7 +327,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
               <Stack gap="xs">
                 {confirmation.map((warning) => {
                   const text = warningText(t, warning, {
-                    total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: dayText(warning.window_from), to: dayText(warning.window_to),
+                    total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: formatDate(warning.window_from), to: formatDate(warning.window_to),
                   })
                   return text
                     ? <Text key={warning.code} size="sm">{text}</Text>

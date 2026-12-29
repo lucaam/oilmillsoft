@@ -9,7 +9,7 @@
 //   /public/booking/, /public/booking/availability/, /public/booking/<token>/ (+ verify|resend|cancel/)
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, throttledMessage } from '../../lib/api'
-import { MILL_TIME_ZONE, readableDates } from '../../lib/format'
+import { millTimeNow, millToday, readableDates } from '../../lib/format'
 
 export const POLICY_SECTION = 'booking'
 export const POLICY_PATH = '/admin-policy/booking/'
@@ -116,13 +116,10 @@ export function errorText(error, fallbackKey) {
 }
 
 // --- dates of the mill (Europe/Rome) ---------------------------------------------------------
-const DATE_FORMAT = new Intl.DateTimeFormat('sv-SE', { timeZone: MILL_TIME_ZONE })
-const TIME_FORMAT = new Intl.DateTimeFormat('it-IT', { timeZone: MILL_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-
 // "2026-11-29" of an instant, in the mill's time zone
-export const millDate = (value) => DATE_FORMAT.format(new Date(value))
+export const millDate = (value) => millToday(new Date(value))
 // "09:00" of an instant, in the mill's time zone
-export const millTime = (value) => TIME_FORMAT.format(new Date(value))
+export const millTime = (value) => millTimeNow(new Date(value))
 // "09:00-10:00"
 export const slotLabel = (slot) => `${millTime(slot.starts_at)}-${millTime(slot.ends_at)}`
 

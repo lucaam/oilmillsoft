@@ -6,12 +6,12 @@ import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  const { addToast } = await import('../../../test/toasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
 
 import DeliveryButton from '../DeliveryButton'
-import { clearToasts } from '../../../pages/queue/__tests__/testToasts'
+import { clearToasts } from '../../../test/toasts'
 import { confirmationBody } from '../DeliveryModal'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })

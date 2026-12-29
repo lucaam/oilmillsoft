@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, FileInput, Group, NativeSelect, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconDownload, IconPlus, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import { WarningsCallout } from './Warnings'
@@ -11,7 +11,7 @@ import {
   DOCUMENT_TYPES, REASON_MAX, SHORT_REASON_MIN, downloadDocumentFile, errorText, loadDocuments, loadIntakes, loadMissingDocuments, loadOilPurchases, paths,
   recordDocument, voidDocument,
 } from './purchasesApi'
-import { amountOfCents, centsOf, dayText, euroText, intakeKgText, kgText, partyText, supplierSortValue, supplierText } from './purchasesModel'
+import { amountOfCents, centsOf, euroText, intakeKgText, kgText, partyText, supplierSortValue, supplierText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
@@ -125,12 +125,12 @@ function DocumentFlyout({ onClose, onSaved }) {
               )}
               {targets?.intakes.map((intake) => (
                 <Checkbox key={`i${intake.id}`} checked={intakeIds.includes(intake.id)} onChange={() => toggle(setIntakeIds)(intake.id)}
-                  label={t('purchases.documents.intake_label', { id: intake.id, day: dayText(intake.received_at), kg: intakeKgText(intake.kg), amount: euroText(intake.amount) })}
+                  label={t('purchases.documents.intake_label', { id: intake.id, day: formatDate(intake.received_at), kg: intakeKgText(intake.kg), amount: euroText(intake.amount) })}
                   data-test-subj={`document-intake-${intake.id}`} />
               ))}
               {targets?.purchases.map((purchase) => (
                 <Checkbox key={`p${purchase.id}`} checked={purchaseIds.includes(purchase.id)} onChange={() => toggle(setPurchaseIds)(purchase.id)}
-                  label={t('purchases.documents.oil_label', { id: purchase.id, day: dayText(purchase.purchased_at), kg: kgText(purchase.kg), amount: euroText(purchase.amount) })}
+                  label={t('purchases.documents.oil_label', { id: purchase.id, day: formatDate(purchase.purchased_at), kg: kgText(purchase.kg), amount: euroText(purchase.amount) })}
                   data-test-subj={`document-oil-${purchase.id}`} />
               ))}
             </Stack>
@@ -190,7 +190,7 @@ export default function DocumentsTab({ user }) {
   }
 
   const columns = [
-    { field: 'issued_on', name: t('purchases.documents.fields.issued_on'), render: dayText },
+    { field: 'issued_on', name: t('purchases.documents.fields.issued_on'), render: (day) => formatDate(day) },
     { field: 'supplier', name: t('purchases.common.supplier'), render: partyText, sortable: (item) => item.supplier?.customer_number ?? '' },
     { field: 'document_type', name: t('purchases.documents.fields.document_type'), render: (value) => value },
     { field: 'number', name: t('purchases.documents.fields.number'), render: (number, item) => (
@@ -218,8 +218,8 @@ export default function DocumentsTab({ user }) {
     }] : []),
   ]
   const missingColumns = [
-    { field: 'since', name: t('purchases.documents.missing_since'), render: dayText },
-    { field: 'delivered_on', name: t('purchases.documents.delivered_on'), render: dayText },
+    { field: 'since', name: t('purchases.documents.missing_since'), render: (day) => formatDate(day) },
+    { field: 'delivered_on', name: t('purchases.documents.delivered_on'), render: (day) => formatDate(day) },
     {
       field: 'intake_id', name: t('purchases.documents.missing_target'),
       render: (id, item) => (id ? t('purchases.documents.intake_ref', { id }) : t('purchases.documents.oil_ref', { id: item.oil_purchase_id })),

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Checkbox, Group, Input, Modal, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconFileText, IconPlus, IconPrinter, IconTrash, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiDecimal, millToday } from '../../lib/format'
+import { apiDecimal, formatDate, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { TRANSPORTS } from '../bottling/bottlingModel'
@@ -13,7 +13,7 @@ import {
   REASON_MAX, REASON_MIN, SALE_DESTINATIONS, confirmationCodes, errorText, issueSaleNote, loadBulkSales, loadContracts, loadTanks, paths, recordBulkSale,
   voidBulkSale, warningText,
 } from './purchasesApi'
-import { dayText, decimalInput, euroText, kgText, momentText, partyText } from './purchasesModel'
+import { decimalInput, euroText, kgText, momentText, partyText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
@@ -348,7 +348,7 @@ export default function BulkSalesTab({ user }) {
         if (!note) return '—'
         return (
           <StatusBadge tone={note.status === 'issued' ? 'success' : 'neutral'} data-test-subj="bulk-sale-ddt-badge">
-            {t('purchases.sales.ddt_number', { number: note.number, year: note.year, date: dayText(note.issued_on) })}
+            {t('purchases.sales.ddt_number', { number: note.number, year: note.year, date: formatDate(note.issued_on) })}
             {note.status !== 'issued' ? ` · ${t(`purchases.sales.ddt_status.${note.status}`, { defaultValue: note.status })}` : ''}
           </StatusBadge>
         )
@@ -379,7 +379,7 @@ export default function BulkSalesTab({ user }) {
           </Text>
           {suggestion.document_type === EXTERNAL_INVOICE
             ? <Text size="sm" data-test-subj="bulk-sale-suggestion-external">{t('purchases.sales.suggestion_external_help')}</Text>
-            : <Text size="sm">{t('purchases.sales.suggestion_due', { td01: dayText(suggestion.td01_due), td24: dayText(suggestion.td24_due) })}</Text>}
+            : <Text size="sm">{t('purchases.sales.suggestion_due', { td01: formatDate(suggestion.td01_due), td24: formatDate(suggestion.td24_due) })}</Text>}
         </Notice>
       )}
       <WarningsCallout warnings={otherWarnings} testSubj="bulk-sale-warnings" />

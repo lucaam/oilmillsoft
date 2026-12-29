@@ -19,7 +19,7 @@ import SpreadingPolicyPanel from '../SpreadingPolicyPanel'
 import PomacePolicyPanel from '../PomacePolicyPanel'
 import { parseHa, parseKg, parseM3, subtractKg, writeBody } from '../pomaceApi'
 import { openPdf } from '../../../lib/print'
-import { toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
 
 // Pomace, vegetation water and spreading, tabs of the by-products page next to the pit: the three
@@ -160,7 +160,7 @@ describe('PomaceTab', () => {
     const post = calls.find((call) => call.method === 'POST')
     expect(post.body).toEqual({ destination: 'own_reuse', kg: '1200' })
     expect(post.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    const toast = await toastWith('Uscita registrata')
+    const toast = await findToast('Uscita registrata')
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
     expect(toast).toHaveTextContent('oltre la giacenza teorica')
   })
@@ -306,7 +306,7 @@ describe('SpreadingTab', () => {
     fireEvent.click(within(modal).getByTestId('spreading-send-confirm-report'))
     fireEvent.click(within(modal).getByTestId('spreading-send-save'))
     await waitFor(() => expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ acknowledge: ['technical_report_missing'] }))
-    expect(await toastWith('Comunicazione segnata come inviata')).toHaveAttribute('data-toast-color', 'yellow')
+    expect(await findToast('Comunicazione segnata come inviata')).toHaveAttribute('data-toast-color', 'yellow')
     fireEvent.click(screen.getByTestId('spreading-subtab-events'))
     fireEvent.click(screen.getByTestId('spreading-event-new'))
     const event = await screen.findByTestId('spreading-event-modal')
@@ -466,7 +466,7 @@ describe('the pomace tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/movements/7/reverse/', body: { reason: 'Uscita registrata due volte' } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Movimento stornato')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Movimento stornato')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('the administrator voids an inventory with its reason', async () => {
@@ -479,7 +479,7 @@ describe('the pomace tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('pomace-inventory-void-confirm'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/inventories/1/void/', body: { reason: 'Conta sbagliata del magazzino' } })
-    expect(await toastWith('Inventario annullato')).toBeInTheDocument()
+    expect(await findToast('Inventario annullato')).toBeInTheDocument()
   })
 
   it('records the pomace a customer takes, from a partita whose customer keeps it', async () => {
@@ -497,7 +497,7 @@ describe('the pomace tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('pomace-return-save'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/customer-returns/', body: { ticket_id: 11, kg: '100.5' } })
-    expect(await toastWith('Ritiro registrato')).toBeInTheDocument()
+    expect(await findToast('Ritiro registrato')).toBeInTheDocument()
   })
 
   it('offers every partita whose customer keeps the pomace, following the pages of the server', async () => {
@@ -544,7 +544,7 @@ describe('the pomace tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/opening-balance/',
       body: { kg: '500', reason: 'Giacenza alla messa in servizio', occurred_at: '2026-11-01' } })
-    expect(await toastWith('Giacenza iniziale registrata')).toBeInTheDocument()
+    expect(await findToast('Giacenza iniziale registrata')).toBeInTheDocument()
   })
 
   it('issues the DDT of an exit: a past day needs its reason, a carrier its name', async () => {
@@ -566,7 +566,7 @@ describe('the pomace tab, its writes', () => {
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/movements/7/ddt/', body: {
       issued_on: '2026-01-10', backdate_reason: 'Consegna del giorno dimenticata', transport_by: 'carrier', carrier_name: 'Trasporti Rossi',
       packages_count: 3, notes: 'Scarico al piazzale' } })
-    expect(await toastWith('DDT 5/2026 emesso')).toBeInTheDocument()
+    expect(await findToast('DDT 5/2026 emesso')).toBeInTheDocument()
   })
 
   it('prints the DDT of an exit, and says so when the print fails', async () => {
@@ -587,7 +587,7 @@ describe('the pomace tab, its writes', () => {
     expect(openPdf.mock.calls[0][1]).toEqual({ filename: 'ddt-2026-5.pdf' })
     expect(posts(calls).map((call) => call.path)).toEqual(['/delivery-notes/31/pdf/'])
     fireEvent.click(screen.getByTestId('pomace-ddt-print-7'))
-    expect(await toastWith('Stampante non raggiungibile')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Stampante non raggiungibile')).toHaveAttribute('data-toast-color', 'red')
   })
 })
 
@@ -627,7 +627,7 @@ describe('the vegetation water tab, its writes', () => {
     expect(posts(calls)[0]).toMatchObject({ method: 'POST', path: '/vegetation-water/containers/', body: {
       code: 'V9', name: 'Vasca 9', volume_m3: '12.5', comune_code: '072006', location: '', storage_notice_ref: '', storage_notice_date: null,
       is_default: true, is_active: true } })
-    expect(await toastWith('Contenitore salvato')).toBeInTheDocument()
+    expect(await findToast('Contenitore salvato')).toBeInTheDocument()
   })
 
   it('edits a container in place', async () => {
@@ -658,7 +658,7 @@ describe('the vegetation water tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/vegetation-water/movements/',
       body: { container_id: 2, kind: 'loss', m3: '0.250', reason: 'Evaporazione della vasca' } })
-    expect(await toastWith('Movimento registrato')).toBeInTheDocument()
+    expect(await findToast('Movimento registrato')).toBeInTheDocument()
   })
 
   it('transfers between two different containers', async () => {
@@ -674,7 +674,7 @@ describe('the vegetation water tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('vegwater-transfer-save'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/vegetation-water/transfers/', body: { from_container_id: 2, to_container_id: 3, m3: '1.5' } })
-    expect(await toastWith('Travaso registrato')).toBeInTheDocument()
+    expect(await findToast('Travaso registrato')).toBeInTheDocument()
   })
 
   it('the administrator reverses a movement of the water, the office does not', async () => {
@@ -738,7 +738,7 @@ describe('the spreading tab, its writes', () => {
       tenure: 'rented', exclusions_checked_on: '2026-11-01', is_active: true, notes: '', excluded_near_water_source: false,
       excluded_near_inhabited_area: false, excluded_vegetable_crops: true, excluded_shallow_groundwater: false, excluded_frozen_or_saturated: false,
     })
-    expect(await toastWith('Terreno salvato')).toBeInTheDocument()
+    expect(await findToast('Terreno salvato')).toBeInTheDocument()
   })
 
   it('a plot of a customer has no holder text, and is edited in place', async () => {
@@ -776,7 +776,7 @@ describe('the spreading tab, its writes', () => {
     expect(posts(calls)[0]).toMatchObject({ method: 'POST', path: '/spreading/notices/' })
     expect(posts(calls)[0].body).toEqual({ comune_code: '072006', recipient: 'Sindaco del Comune di Bari', period_from: '2027-01-10', period_to: '2027-03-31',
       form: 'AV1', notes: '', plots: [{ parcel_id: 5, material: 'vegetation_water', planned_m3: '80' }] })
-    expect(await toastWith('Comunicazione salvata')).toBeInTheDocument()
+    expect(await findToast('Comunicazione salvata')).toBeInTheDocument()
   })
 
   it('attaches the technical report of a notice as multipart', async () => {
@@ -797,7 +797,7 @@ describe('the spreading tab, its writes', () => {
     expect(form).toBeInstanceOf(FormData)
     expect([form.get('professional_kind'), form.get('professional_registration'), form.get('report_date'), form.get('report_file').name])
       .toEqual(['agronomist', 'Albo BA 123', '2026-11-10', 'relazione.pdf'])
-    expect(await toastWith('Relazione tecnica allegata')).toBeInTheDocument()
+    expect(await findToast('Relazione tecnica allegata')).toBeInTheDocument()
   })
 
   it('withdraws a notice with its reason', async () => {
@@ -812,7 +812,7 @@ describe('the spreading tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/spreading/notices/9/withdraw/', body: { reason: 'Periodo da rifare' } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Comunicazione ritirata')).toBeInTheDocument()
+    expect(await findToast('Comunicazione ritirata')).toBeInTheDocument()
   })
 
   it('the administrator voids a spreading; the office does not', async () => {
@@ -830,7 +830,7 @@ describe('the spreading tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('spreading-void-confirm'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/spreading/events/41/void/', body: { reason: 'Registrato sul terreno sbagliato' } })
-    expect(await toastWith('Spandimento annullato')).toBeInTheDocument()
+    expect(await findToast('Spandimento annullato')).toBeInTheDocument()
   })
 
   it('downloads the register as CSV and opens the PDF of a notice', async () => {
@@ -864,7 +864,7 @@ describe('the spreading tab, its writes', () => {
     wrap(<SpreadingTab user={office} />)
     fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
     fireEvent.click(screen.getByTestId('spreading-notice-pdf-9'))
-    expect(await toastWith('Mancano i dati del frantoio')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Mancano i dati del frantoio')).toHaveAttribute('data-toast-color', 'red')
   })
 })
 
@@ -998,7 +998,7 @@ describe('the files uploaded with the pomace, the water and the notices', () => 
     expect(screen.queryByTestId('pomace-fir-download-8')).toBeNull()
     expect(screen.queryByTestId('pomace-inventory-report-download-1')).toBeNull()
     fireEvent.click(screen.getByTestId('pomace-fir-download-7'))
-    expect(await toastWith('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
   })
 
   it('downloads the FIR of a waste exit of the water and the technical report of a notice', async () => {
@@ -1061,7 +1061,7 @@ describe('who keeps the pomace of a partita', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ method: 'PATCH', path: '/pomace/partite/11/', body: { customer_keeps_pomace: true } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Sansa della partita 12 aggiornata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Sansa della partita 12 aggiornata')).toHaveAttribute('data-toast-color', 'green')
     await waitFor(() => expect(within(screen.getByTestId('pomace-partita-row-11')).getByTestId('pomace-partita-owner-11')).toHaveTextContent('Cliente'))
   })
 
@@ -1183,7 +1183,7 @@ describe('the millings completed without their pomace', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/missing-productions/', body: { milling_batch_id: 31, reason: 'Percentuale indicata oggi' } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Sansa della partita 12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Sansa della partita 12 registrata')).toHaveAttribute('data-toast-color', 'green')
     await waitFor(() => expect(screen.queryByTestId('pomace-missing')).toBeNull())
   })
 
@@ -1376,7 +1376,7 @@ describe('a new version of the spreading rules', () => {
       av_traditional_m3_ha: '50.000', av_continuous_m3_ha: '60', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null,
       wet_pomace_continuous_m3_ha: null, year_mode: 'rolling_365', source_title: 'L. 574/1996', source_url: 'https://www.normattiva.it/l574', notes: '',
     })
-    expect(await toastWith('Regole «Nazionale L. 574/1996» in vigore dal 01/07/27')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Regole «Nazionale L. 574/1996» in vigore dal 01/07/27')).toHaveAttribute('data-toast-color', 'green')
     await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('01/07/27'))
     expect(reads).toBe(2)
   })

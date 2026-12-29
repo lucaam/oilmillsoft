@@ -18,7 +18,7 @@ import {
 } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatEuro, formatPricePerKg, formatTime, formatWeight } from '../lib/format'
-import undoStore from '../lib/undoStore'
+import undoStore, { withUndo } from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { useOnlineOnly } from '../offline/OnlineOnly'
@@ -276,17 +276,13 @@ export default function WeighingsPage({ user }) {
   const runAction = async (weighing, fallbackKey, task) => {
     if (busyRef.current) return
     busyRef.current = true
-    // while the action is on its way "Annulla" must not undo the one before; that one comes back
-    // if this action registers no undo of its own (cancelled, refused, or without undo)
-    const restoreUndo = undoStore.suspend()
     setBusyId(weighing.id)
     setActionError('')
     try {
-      await task()
+      await withUndo(task)
     } catch (error) {
       setActionError(describeError(error, t(fallbackKey)))
     } finally {
-      restoreUndo()
       busyRef.current = false
       setBusyId(null)
     }

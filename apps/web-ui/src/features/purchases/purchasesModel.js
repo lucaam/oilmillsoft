@@ -1,6 +1,6 @@
 // Display and form helpers of the own account: the API's decimal strings formatted, the typed
 // decimals parsed as the API takes them (never a float), the own partita of the queue.
-import { formatDateTime, formatEuro, formatNumber, formatPricePerKg, toNumber } from '../../lib/format'
+import { formatDateTime, formatEuro, formatNumber, formatPricePerKg, millTimeNow, millToday, toNumber } from '../../lib/format'
 
 // kilos with their decimals fixed ("1250,00 kg"): a register reads like an account
 export const kgText = (value, digits = 2) => (toNumber(value) === null ? '—' : `${formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })} kg`)
@@ -8,8 +8,6 @@ export const intakeKgText = (value) => (toNumber(value) === null ? '—' : `${fo
 export const euroText = (value) => (toNumber(value) === null ? '—' : formatEuro(value))
 export const priceText = (value) => (toNumber(value) === null ? '—' : formatPricePerKg(value))
 export const percentText = (value) => (toNumber(value) === null ? '—' : `${formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
-// "2026-11-20" (a day of the API) for people, at noon in the mill's zone: never a day off
-export const dayText = (value) => (value ? formatDateTime(`${String(value).slice(0, 10)}T12:00:00`, { dateStyle: 'short' }) : '—')
 export const momentText = (value) => (value ? formatDateTime(value) : '—')
 
 // A typed decimal ("12,5") as the API's text ("12.5"), or null when it is not one: at most
@@ -60,8 +58,5 @@ export function momentInput(value) {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  const parts = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(date)
-  return parts.replace(' ', 'T')
+  return `${millToday(date)}T${millTimeNow(date)}`
 }

@@ -17,6 +17,7 @@ import {
   fetchPage,
   nextPagePath,
   onDataChanged,
+  retryAfterSeconds,
 } from '../api'
 
 const page = (results, next = null) => ({ ok: true, status: 200, json: async () => ({ results, next }) })
@@ -267,8 +268,19 @@ describe('a throttled request (429)', () => {
     expect(describeError(await throttled({ 'Retry-After': inTwoMinutes }, null), 'x')).toBe('Troppe richieste: riprova tra 2 minuti.')
   })
 
+  it('reads the wait in whole seconds, 0 when it asks for none, null when it cannot read one', () => {
+    const wait = (value) => retryAfterSeconds({ headers: new Headers(value === undefined ? {} : { 'Retry-After': value }) })
+    expect(wait('42')).toBe(42)
+    expect(wait('0')).toBe(0)
+    expect(wait(new Date(Date.now() - 60_000).toUTCString())).toBe(0)
+    expect(wait('soon')).toBeNull()
+    expect(wait(undefined)).toBeNull()
+    expect(retryAfterSeconds(null)).toBeNull()
+  })
+
   it('keeps the other texts without a wait', async () => {
     expect(describeError(await throttled({}), 'x')).toBe('Troppe richieste: riprova tra 42 secondi.')
+    expect(describeError(await throttled({ 'Retry-After': '0' }), 'x')).toBe('Troppe richieste: riprova tra 42 secondi.')
     expect(describeError(await throttled({}, null), 'Prenotazione non riuscita.')).toBe('Prenotazione non riuscita. (HTTP 429)')
     // a 429 with its own code keeps its text (the portal's PIN locked for an hour)
     expect(describeError(await throttled({ 'Retry-After': '3540' }, { detail: 'Troppi tentativi: riprova più tardi.', code: 'pin_locked', retry_after: 3540 }), 'x'))

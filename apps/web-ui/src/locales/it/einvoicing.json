@@ -137,7 +137,6 @@
       "no_file": "Senza file: la fattura non è ancora generata.",
       "open": "Apri",
       "stamp_duty": "bollo {{amount}}",
-      "loading": "Caricamento delle fatture…",
       "load_failed": "Impossibile caricare le fatture elettroniche.",
       "empty_drafts": "Nessuna bozza.",
       "empty_issued": "Nessuna fattura emessa.",
@@ -147,8 +146,7 @@
       "search_placeholder": "Numero (A/12), cliente",
       "empty_search": "Nessuna fattura trovata per «{{q}}».",
       "source": "Origine",
-      "all_sources": "Tutte le origini",
-      "select_page": "Scegli le fatture della pagina con il file"
+      "all_sources": "Tutte le origini"
     },
     "checks": {
       "errors_title_one": "{{count}} problema blocca la generazione",

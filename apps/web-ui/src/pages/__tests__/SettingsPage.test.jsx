@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../test/undo'
 import { can } from '../../capabilities'
 
 // the panels of the bottling and e-invoicing packages: markers that record who mounts them
@@ -201,6 +202,23 @@ describe('SettingsPage, the mill settings', () => {
       type: 'settings_patch',
       undo: { endpoint: '/weighing-settings/', method: 'PATCH', body: { box_tare_kg: '5.500', single_box_weight_limit_kg: '150.000' } },
     }))
+  })
+
+  it('hides the undo before while the settings are on their way, and gives it back when they are refused', async () => {
+    for (const [path, saveSubj] of [['/weighing-settings/', 'settings-weighing-save'], ['/app-settings/', 'settings-operational-save']]) {
+      const answer = heldAnswer()
+      answers[`PATCH ${path}`] = () => answer.promise
+      registerEarlierUndo()
+      renderPage()
+      const save = screen.getByTestId(saveSubj)
+      await waitFor(() => expect(save).toBeEnabled())
+      fireEvent.click(save)
+      await waitFor(() => expect(writes('PATCH', path)).toHaveLength(1))
+      expect(undoStore.getLastAction(), path).toBeNull()
+      answer.send(json({ detail: 'Impostazioni non valide.' }, 400))
+      await waitFor(() => expect(earlierUndoIsBack(), path).toBe(true))
+      cleanup()
+    }
   })
 
   it('shows a failed load of the mill settings and keeps their save closed', async () => {

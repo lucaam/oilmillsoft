@@ -10,7 +10,7 @@ import MembersTab from '../MembersTab'
 import RistorniTab from '../RistorniTab'
 import SettlementsTab from '../SettlementsTab'
 import SharesTab from '../SharesTab'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // What the tabs of the cooperative send and show, written before their move to Mantine: the campaign
 // of the page, the shares and their voids, a contribution and a commitment, a member's exit, a ristorno

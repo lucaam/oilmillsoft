@@ -9,7 +9,7 @@ import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 // the toasts are read on screen
 const { notification } = vi.hoisted(() => ({ notification: { focusTarget: null, clearFocusTarget: null } }))
 vi.mock('../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../queue/__tests__/testToasts')
+  const { addToast } = await import('../../test/toasts')
   return {
     useNotificationContext: () => ({
       addToast,
@@ -58,7 +58,7 @@ vi.mock('../../ui/CustomerPicker', () => ({
 }))
 
 import QueuePage from '../QueuePage'
-import { clearToasts, toastWith } from '../queue/__tests__/testToasts'
+import { clearToasts, findToast } from '../../test/toasts'
 
 const USER = { id: 4, role: 'office', username: 'e2e.office' }
 const TRANSITIONS = {
@@ -160,6 +160,7 @@ beforeEach(() => {
     }
     if (/\/milling-batches\/\d+\/$/.test(url) && options.method === 'PATCH' && batchAnswers.length > 0) {
       const answer = batchAnswers.shift()
+      if (answer.until) await answer.until
       return reply(answer.body, answer.status)
     }
     if (/\/queue-tickets\/(\d+)\/remove\/$/.test(url) || /\/enqueue-(weighings|customer)\/$/.test(url)) {
@@ -665,7 +666,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
     await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
-    const toast = await toastWith('Partita n. 9 completata, con avvisi')
+    const toast = await findToast('Partita n. 9 completata, con avvisi')
     expect(toast).toHaveTextContent('La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)')
     expect(toast).toHaveAttribute('data-toast-color', 'blue')
   })
@@ -696,7 +697,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     const dialog = await screen.findByTestId('queue-complete-dialog')
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '21.8' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
-    const toast = await toastWith('Partita n. 9 completata, con avvisi')
+    const toast = await findToast('Partita n. 9 completata, con avvisi')
     expect(toast).toHaveTextContent("Resa 6,00 %, sotto la minima prevista (8,00 %): controlla l'olio registrato.")
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
   })
@@ -710,7 +711,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     const dialog = await screen.findByTestId('queue-edit-oil-dialog')
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '130' } })
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
-    const toast = await toastWith('Olio della partita n. 7 salvato, con avvisi')
+    const toast = await findToast('Olio della partita n. 7 salvato, con avvisi')
     expect(toast).toHaveTextContent("Resa 35,71 %, sopra la massima prevista (30,00 %): controlla l'olio registrato.")
     expect(undoStore.getLastAction()).toMatchObject({ type: 'batch_patch' })
   })
@@ -722,7 +723,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.click(screen.getByTestId('queue-advance'))
     const dialog = await screen.findByTestId('queue-advance-dialog')
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
-    expect(await toastWith('#9: Resa 6,00 %, sotto la minima prevista (8,00 %)')).toHaveAttribute('data-toast-color', 'yellow')
+    expect(await findToast('#9: Resa 6,00 %, sotto la minima prevista (8,00 %)')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('tells the warnings of "Avanza…" with the partita they are about', async () => {
@@ -733,7 +734,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     const dialog = await screen.findByTestId('queue-advance-dialog')
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
     await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
-    expect(await toastWith('#9: La botte contiene olio di più proprietari.')).toHaveAttribute('data-toast-color', 'blue')
+    expect(await findToast('#9: La botte contiene olio di più proprietari.')).toHaveAttribute('data-toast-color', 'blue')
   })
 })
 
@@ -869,7 +870,7 @@ describe('QueuePage and the domain review of wave E', () => {
       warnings: [{ code: 'MOLENDA_WITHOUT_FASCICOLO', severity: 'warning', ticket_id: 12, policy: 'confirm', molenda_mode: 'percent' }] } }]
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
-    const toast = await toastWith('Partita n. 8 avviata con avvisi')
+    const toast = await findToast('Partita n. 8 avviata con avvisi')
     expect(toast).toHaveTextContent('Molenda senza fascicolo')
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 503 } } }))
@@ -1024,7 +1025,7 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
     fireEvent.click(screen.getByTestId('queue-add-open'))
     fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
-    await toastWith('2 pesate aggiunte alla partita n. 8')
+    await findToast('2 pesate aggiunte alla partita n. 8')
     expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', description: 'Togli dalla partita n. 8', undo: { body: { event_id: 702 } } })
   })
 
@@ -1056,6 +1057,23 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', undo: { body: { event_id: 701 } } }))
     // the form is ready for the next one
     await waitFor(() => expect(within(flyout).getByTestId('queue-quick-enqueue-kg')).toHaveValue(''))
+  })
+
+  it('hides the earlier undo while the oil is on its way, and gives it back when it is refused', async () => {
+    let release
+    const until = new Promise((resolve) => { release = resolve })
+    batchAnswers = [{ status: 400, until, body: { detail: 'Litri non validi.', code: 'invalid' } }]
+    undoStore.setLastAction({ type: 'enqueue', page: 'queue', description: 'Annulla l\'accodamento', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    await waitFor(() => expect(fetch.mock.calls.some(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')).toBe(true))
+    expect(undoStore.getLastAction()).toBeNull()
+    release()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } }))
   })
 
   it('corrects the oil of a completed partita with If-Match, and its undo restores what was measured', async () => {

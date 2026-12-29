@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -341,6 +342,62 @@ describe('DataTable selection', () => {
     fireEvent.click(screen.getByTestId('checkboxSelectRow-2'))
     expect(screen.getByTestId('bulk-export')).toBeDisabled()
     expect(screen.getByTestId('bulk-export-disabled-reason')).toHaveTextContent('Al massimo 1, scelte 2')
+  })
+})
+
+describe('DataTable selection kept by the page', () => {
+  function Chosen({ cards = false, onChange = () => {} }) {
+    const [selected, setSelected] = useState(() => new Set([4]))
+    return (
+      <>
+        <DataTable
+          columns={columns}
+          rowProps={rowProps}
+          items={customers}
+          cards={cards}
+          selection={{
+            selected,
+            onChange: (next) => { onChange(next); setSelected(next) },
+            isSelectable: (row) => row.status === 'active',
+            notSelectableLabel: 'Cliente bloccato',
+          }}
+        />
+        <output data-test-subj="chosen">{[...selected].sort().join(',')}</output>
+      </>
+    )
+  }
+
+  it('shows the rows the page chose and tells it every change, without bulk actions', () => {
+    const onChange = vi.fn()
+    renderUi(<Chosen onChange={onChange} />)
+    expect(screen.getByTestId('checkboxSelectRow-4')).toBeChecked()
+    expect(screen.getByTestId('checkboxSelectRow-1')).not.toBeChecked()
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-1'))
+    expect(onChange.mock.calls[0][0]).toEqual(new Set([4, 1]))
+    expect(screen.getByTestId('chosen')).toHaveTextContent('1,4')
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-4'))
+    expect(screen.getByTestId('chosen')).toHaveTextContent(/^1$/)
+  })
+
+  it('keeps the rows it cannot select out, the page checkbox too, and says why', async () => {
+    renderUi(<Chosen />)
+    expect(screen.getByTestId('checkboxSelectRow-5')).toBeDisabled()
+    expect(screen.getByTestId('checkboxSelectRow-3')).toBeDisabled()
+    expect(screen.getByTestId('checkboxSelectRow-2')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('checkboxSelectAll'))
+    expect(screen.getByTestId('chosen')).toHaveTextContent('1,2,4')
+    expect(screen.getByTestId('checkboxSelectAll')).toBeChecked()
+    fireEvent.click(screen.getByTestId('checkboxSelectAll'))
+    expect(screen.getByTestId('chosen')).toBeEmptyDOMElement()
+    fireEvent.mouseEnter(screen.getByTestId('checkboxSelectRow-5').closest('span'))
+    expect(await screen.findByText('Cliente bloccato')).toBeInTheDocument()
+  })
+
+  it('selects on the cards of a phone the same way', () => {
+    renderUi(<Chosen cards />)
+    expect(within(screen.getByTestId('data-table-cards')).getByTestId('checkboxSelectRow-5')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-2'))
+    expect(screen.getByTestId('chosen')).toHaveTextContent('2,4')
   })
 })
 
