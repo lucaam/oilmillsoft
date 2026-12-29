@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { DEFAULT_THEME, mergeMantineTheme } from '@mantine/core'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { DEFAULT_THEME, MantineProvider, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
@@ -9,6 +9,7 @@ import { contrastRatio, readableShade, scale } from '../color'
 import { brandColors, buildTheme, DEFAULT_BRAND_COLORS } from '../theme'
 import { helpUrlFor, manualUrl } from '../../helpLinks'
 import ConfirmModal from '../ConfirmModal'
+import DateField from '../DateField'
 import DecimalInput, { pastedDecimal } from '../DecimalInput'
 import ErrorAlert from '../ErrorAlert'
 import FormDrawer from '../FormDrawer'
@@ -257,6 +258,26 @@ describe('DecimalInput', () => {
     } finally {
       await i18n.changeLanguage('it')
     }
+  })
+})
+
+describe('DateField', () => {
+  const minWidthOf = (subj) => screen.getByTestId(subj).closest('.mantine-TextInput-root').style.minWidth
+
+  it('never gets narrower than the browser\'s own field in the font of its size', () => {
+    renderUi(<>
+      <DateField label="Data" value="2026-12-29" onChange={() => {}} data-test-subj="day" />
+      <DateField label="Data" size="lg" value="2026-12-29" onChange={() => {}} data-test-subj="day-lg" />
+      <DateField label="Data e ora" withTime value="2026-12-29T15:02" onChange={() => {}} data-test-subj="moment" />
+    </>)
+    expect(minWidthOf('day')).toBe('calc(var(--mantine-font-size-sm) * 11.25)')
+    expect(minWidthOf('day-lg')).toBe('calc(var(--mantine-font-size-lg) * 11.25)')
+    expect(minWidthOf('moment')).toMatch(/^calc\(var\(--mantine-font-size-sm\) \* (15|17)\.75\)$/)
+  })
+
+  it('takes the size of the touch theme', () => {
+    render(<MantineProvider theme={buildTheme({ touch: true })}><DateField label="Data" value="" onChange={() => {}} data-test-subj="day" /></MantineProvider>)
+    expect(minWidthOf('day')).toBe('calc(var(--mantine-font-size-lg) * 11.25)')
   })
 })
 
