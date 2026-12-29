@@ -16,10 +16,10 @@ const ROW = {
   courtesy_copy_required: true, courtesy_copy_done_at: null, credited: false,
 }
 
-function server() {
+function server(series = []) {
   const fetchMock = vi.fn(async (url) => {
     const path = String(url).replace(/^.*\/api\/v1/, '')
-    if (path === '/einvoices/series/') return { ok: true, status: 200, headers: new Headers(), json: async () => [] }
+    if (path === '/einvoices/series/') return { ok: true, status: 200, headers: new Headers(), json: async () => series }
     if (path.startsWith('/einvoices/?')) return { ok: true, status: 200, headers: new Headers(), json: async () => ({ count: 1, page: 1, page_size: 25, results: [ROW] }) }
     throw new Error(`request not expected: ${path}`)
   })
@@ -77,20 +77,28 @@ describe('the e-invoices list', () => {
     expect(SOURCES).not.toContain('retail_sale')
   })
 
-  it('offers the invoices on a member\'s behalf only to the administrators, the ones the server shows them to', async () => {
-    const { lists } = server()
+  it('offers the invoices on a member\'s behalf, by source and by series, only to the administrators, the ones the server shows them to', async () => {
+    const SERIES = [
+      { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01'], is_active: true, default_for: ['TD01'] },
+      { code: 'AS', description: 'Fatture per conto dei soci', self_invoice: true, document_types: ['TD01'], is_active: true, default_for: [] },
+    ]
+    const { lists } = server(SERIES)
+    const values = (subj) => within(screen.getByTestId(subj)).getAllByRole('option').map((option) => option.value)
     const { unmount } = renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)
     await screen.findByTestId('einvoice-row-5')
-    const officeOptions = within(screen.getByTestId('einvoice-filter-source')).getAllByRole('option').map((option) => option.value)
-    expect(officeOptions).not.toContain('member_settlement')
-    expect(officeOptions).toContain('retail_sale')
+    await waitFor(() => expect(values('einvoice-filter-series')).toEqual(['', 'A']))
+    expect(values('einvoice-filter-source')).not.toContain('member_settlement')
+    expect(values('einvoice-filter-source')).toContain('retail_sale')
     unmount()
     renderUi(<EInvoicesList user={{ id: 1, role: 'admin' }} tab="all" onOpen={vi.fn()} />)
     await screen.findByTestId('einvoice-row-5')
+    await waitFor(() => expect(values('einvoice-filter-series')).toEqual(['', 'A', 'AS']))
     const filter = screen.getByTestId('einvoice-filter-source')
     expect(within(filter).getByRole('option', { name: 'Per conto del socio' })).toHaveValue('member_settlement')
     fireEvent.change(filter, { target: { value: 'member_settlement' } })
     await waitFor(() => expect(lists().at(-1)).toMatchObject({ source: 'member_settlement' }))
+    fireEvent.change(screen.getByTestId('einvoice-filter-series'), { target: { value: 'AS' } })
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ source: 'member_settlement', series: 'AS' }))
   })
 
   it('reads the list again on the e-invoices\' events only', async () => {

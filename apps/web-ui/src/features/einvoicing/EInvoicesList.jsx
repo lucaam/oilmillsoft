@@ -8,8 +8,8 @@ import { formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
 import {
-  DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, MEMBER_SOURCES, PAGE_SIZE, STATUS_TONES, TABS, downloadFile, errorText, formatDay,
-  loadSeries, statusText,
+  DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, MEMBER_SERIES, MEMBER_SOURCES, PAGE_SIZE, STATUS_TONES, TABS, downloadFile, errorText,
+  formatDay, loadSeries, statusText,
 } from './einvoicingApi'
 import RetryButton from './RetryButton'
 
@@ -39,8 +39,9 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   const [exporting, setExporting] = useState(false)
   const controller = useRef(null)
   const canIssue = can(user, 'einvoice.issue')
-  // the server hides the invoices on a member's behalf from whoever does not settle the members
-  const sources = can(user, 'cooperative.settlement') ? LIST_SOURCES : LIST_SOURCES.filter((value) => !MEMBER_SOURCES.includes(value))
+  // the server hides the invoices on a member's behalf (series AS) from whoever does not settle the members
+  const settles = can(user, 'cooperative.settlement')
+  const sources = settles ? LIST_SOURCES : LIST_SOURCES.filter((value) => !MEMBER_SOURCES.includes(value))
 
   useEffect(() => {
     const request = new AbortController()
@@ -130,8 +131,9 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   const pages = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE_SIZE))
   const seriesOptions = useMemo(() => [
     { value: '', label: t('einvoicing.list.all_series') },
-    ...series.map((row) => ({ value: row.code, label: `${row.code}${row.description ? ` · ${row.description}` : ''}` })),
-  ], [series, t])
+    ...series.filter((row) => settles || row.code !== MEMBER_SERIES)
+      .map((row) => ({ value: row.code, label: `${row.code}${row.description ? ` · ${row.description}` : ''}` })),
+  ], [series, settles, t])
   const empty = loading && !data ? t('einvoicing.list.loading') : filters.q ? t('einvoicing.list.empty_search', { q: filters.q }) : t(`einvoicing.list.empty_${tab}`)
 
   // taxable, VAT and the SdI id are in the drawer: the list keeps what tells the invoices apart

@@ -358,6 +358,7 @@ test.describe('Fatturazione elettronica', () => {
 
       await test.step('The administrator filters the invoices on a member\'s behalf, which the server shows them', async () => {
         await page.goto('/einvoices?tab=all')
+        await expect(page.locator('[data-test-subj="einvoice-filter-series"] option[value="AS"]')).toHaveCount(1)
         const filter = page.locator('[data-test-subj="einvoice-filter-source"]')
         await expect(filter.locator('option[value="member_settlement"]')).toHaveCount(1)
         const byMembers = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
@@ -486,7 +487,7 @@ test.describe('Fatturazione elettronica', () => {
         await page.locator('[data-test-subj="einvoice-filter-search"]').fill(customer.customer_number)
       })
 
-      await test.step('The source filter narrows the list; the invoices on a member\'s behalf are not among the office\'s sources', async () => {
+      await test.step('The source filter narrows the list; the invoices on a member\'s behalf are not among the office\'s sources nor series', async () => {
         const byFree = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
           && new URL(response.url()).searchParams.get('source') === 'free')
         await page.locator('[data-test-subj="einvoice-filter-source"]').selectOption('free')
@@ -497,7 +498,10 @@ test.describe('Fatturazione elettronica', () => {
         // the server shows the invoices on a member's behalf to the administrators only: no option the office would always find empty
         await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="free"]')).toHaveCount(1)
         await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="member_settlement"]')).toHaveCount(0)
+        await expect(page.locator('[data-test-subj="einvoice-filter-series"] option[value="A"]')).toHaveCount(1)
+        await expect(page.locator('[data-test-subj="einvoice-filter-series"] option[value="AS"]')).toHaveCount(0)
         expect((await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results).toEqual([])
+        expect((await (await page.request.get('/api/v1/einvoices/?series=AS')).json()).results).toEqual([])
       })
     })
   })
