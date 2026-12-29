@@ -30,7 +30,8 @@ const query = (params) => {
   return text ? `?${text}` : ''
 }
 
-export const loadCatalogue = (options) => apiFetch(PATHS.catalogue, options)
+// priced for `customerId` (a member pays the member's price), else at the non-member's
+export const loadCatalogue = (customerId, options) => apiFetch(`${PATHS.catalogue}${query({ customer_id: customerId })}`, options)
 export const loadRtStatus = (serial, options) => apiFetch(`${PATHS.rtStatus}${query({ rt_serial: serial })}`, options)
 export const loadSales = (params, options) => fetchAll(`${PATHS.sales}${query(params)}`, options)
 export const loadSale = (id, options) => apiFetch(`${PATHS.sales}${id}/`, options)
