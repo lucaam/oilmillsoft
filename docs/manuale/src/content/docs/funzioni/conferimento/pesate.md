@@ -37,7 +37,9 @@ Dal menu, in **Lavorazione**, apri **Pesate**.
 Ricevuta, provenienza, DDT del cliente e link del QR hanno regole proprie: vedi
 [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
 
-Il **Mulettista** non vede la colonna **Prezzo/kg** né il prezzo nella scheda della pesata.
+Il **Mulettista** non vede la colonna **Prezzo/kg** né il prezzo nella scheda della pesata. Del
+cliente vede solo numero, nome, comune e provincia, e nel selettore non lo cerca per codice fiscale,
+partita IVA o telefono (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/#chi-può-fare-cosa)).
 
 ## L'elenco delle pesate
 
@@ -170,10 +172,14 @@ dopo, annulla prima la validazione o togli la partita dalla coda.
 
 Quando una pesata passa a un altro cliente, il programma riemette da solo il link della sua
 ricevuta. Il QR e il PIN della copia già stampata non funzionano più: non aprono né l'area del
-vecchio cliente né quella del nuovo. Il programma non mostra un avviso, e non serve
-**Rigenera link pubblico**: stampa subito una nuova copia cliente.
+vecchio cliente né quella del nuovo. Non serve **Rigenera link pubblico**: stampa subito una nuova
+copia cliente.
 
-1. Nel menu della pesata scegli **Ricevuta**.
+Se la pesata aveva già una ricevuta, dopo il cambio compare l'avviso **Cliente cambiato: il QR
+della ricevuta già stampata non funziona più.** L'avviso resta finché non lo chiudi.
+
+1. Nell'avviso premi **Ristampa la copia per il cliente**, oppure nel menu della pesata scegli
+   **Ricevuta**.
 2. In **Copia** scegli **Copia cliente (con PIN)**.
 3. Premi **Stampa ricevuta** e consegna la nuova copia al cliente giusto. Porta il QR nuovo e un
    nuovo PIN.
@@ -213,11 +219,12 @@ una pesata dopo l'altra e salta quelle che non sono da validare.
 
 Alla validazione:
 
-- il prezzo della pesata resta quello che ha; solo una pesata ancora senza prezzo prende quello
-  del [listino](/manuale/funzioni/clienti-e-pagamenti/listino/) in vigore il giorno della pesata
-  (vedi [Regole e controlli](#regole-e-controlli));
+- il prezzo preso dal [listino](/manuale/funzioni/clienti-e-pagamenti/listino/) si aggiorna con
+  il listino in vigore il giorno della pesata, da socio o da non socio. Un prezzo salvato a mano
+  resta quello (vedi [Regole e controlli](#regole-e-controlli));
 - se nelle [Impostazioni](/manuale/amministrazione/impostazioni/) è attiva **Accoda
-  automaticamente le pesate validate**, la pesata entra subito in coda come partita a sé;
+  automaticamente le pesate validate**, la pesata entra subito in coda, con la regola di
+  [Mettere una pesata in coda](#mettere-una-pesata-in-coda);
 - per un socio della cooperativa, o per una pesata segnata conto proprio nel riquadro **Conto
   della consegna** della scheda, la validazione fa nascere anche il conferimento o l'acquisto:
   vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/) e
@@ -225,15 +232,28 @@ Alla validazione:
 
 ## Mettere una pesata in coda
 
-Sulla riga di una pesata validata premi **Inserisci in coda**. Compare **Pesata inserita in coda**
-e con lo stato appare la partita.
+1. Sulla riga di una pesata validata premi **Inserisci in coda**.
+2. Compare **Pesata inserita in coda**. Con lo stato appare la partita: **Partita #** con il numero.
 
-:::caution
-**Inserisci in coda** crea una partita con questa sola pesata. Se il cliente ha portato più
-carichi da molire insieme, validali tutti e forma la partita dalla
-[Coda](/manuale/funzioni/conferimento/coda/#formare-una-partita) con **Aggiungi partita**:
-**Accoda** mette nella partita tutte le pesate validate del cliente.
-:::
+Il programma sceglie da solo la partita:
+
+- se il cliente ha già una partita in coda, non ancora in molitura, con una pesata dello stesso
+  giorno, la pesata entra in quella partita. La partita tiene il suo numero e il suo posto in
+  coda, e i suoi kg di olive crescono del netto della pesata;
+- altrimenti nasce una partita nuova con questa pesata, in fondo alla coda.
+
+Così un cliente che porta più carichi nella stessa giornata ha una sola partita, anche se ogni
+carico entra in coda appena validato. Le condizioni complete sono in
+[Regole e controlli](#regole-e-controlli).
+
+Per togliere da una partita una sola pesata, annulla la sua validazione (vedi
+[Annullare una validazione](#annullare-una-validazione)): **Togli dalla coda** toglie invece tutta
+la partita.
+
+Non ancora disponibile: scegliere a mano la partita in cui mettere la pesata, per esempio una
+partita con le pesate di ieri, oppure tenere in una partita separata una pesata dello stesso
+giorno. Per unire carichi di giorni diversi segui
+[Coda](/manuale/funzioni/conferimento/coda/#aggiungere-un-carico-arrivato-dopo).
 
 Il **Mulettista** usa **Inserisci in coda** solo con la rete: senza, il pulsante è disattivato e
 riporta il motivo.
@@ -264,7 +284,8 @@ un amministratore. Una pesata la cui partita è già in molitura non si annulla.
 ## Modificare il prezzo
 
 Il prezzo al kg della pesata viene dal listino. Si cambia per un accordo particolare con il
-cliente.
+cliente. Un prezzo salvato a mano non segue più il listino: resta quello anche quando cambi il
+cliente o validi la pesata.
 
 1. Apri la scheda della pesata: con **Apri la pesata**, con **Modifica prezzo** nel menu, oppure
    toccando il prezzo nella colonna **Prezzo/kg**. Una pesata senza prezzo mostra nella colonna
@@ -303,8 +324,12 @@ accettato. Come funziona in generale è spiegato in
 | Pesata manuale registrata | **Elimina la pesata N** | personale d'ufficio |
 | Pesata validata | **Annulla validazione pesata N** (entro i 15 minuti per l'**Ufficio**) | personale d'ufficio |
 | Validazione annullata | **Valida di nuovo la pesata N** | personale d'ufficio |
-| Pesata messa in coda | **Togli dalla coda la partita #N** | personale d'ufficio |
+| Pesata messa in coda in una partita nuova | **Togli dalla coda la partita #N**: toglie la partita, finché è in coda | personale d'ufficio |
+| Pesata entrata in una partita già in coda | **Togli dalla coda la partita #N**: toglie dalla partita solo questa pesata; la partita resta in coda con le altre | personale d'ufficio |
 | Partita tolta dalla coda | **Rimetti in coda la partita #N** | personale d'ufficio |
+
+Dopo l'annullamento compare **Azione annullata**. Una pesata entrata in una partita già in coda
+non si toglie più così quando la partita è già in molitura o ha gli addebiti chiusi.
 
 Non si annullano l'eliminazione, il cambio di prezzo, la correzione dei pesi e il cambio di
 cliente. Il **Mulettista** non ha l'annullamento delle proprie pesate e validazioni: se sbaglia,
@@ -360,20 +385,42 @@ la rete e solo se nessuno ha cambiato la pesata nel frattempo: altrimenti compar
 stato modificato da un altro dispositivo.** con **Il prezzo mostrato ora è quello del server:
 controllalo e salva di nuovo se serve.**
 
-Il prezzo proposto è quello del listino del giorno della pesata, da socio o da non socio. Il
-programma lo assegna quando la pesata viene registrata. Prima di validare controlla nella colonna
-**Prezzo/kg** che sia quello giusto per il cliente, soprattutto per le pesate della bilancia e
-del muletto associate a un cliente dopo l'arrivo.
-<!-- DA VERIFICARE: oggi il prezzo non segue il cliente. services/ingest.py:99 prezza la pesata del dispositivo con il cliente del record (None per la bilancia: prezzo da non socio, services/pricing.py:251 e :255); services/weighings.py:295-319 (assign_customer) cambia il cliente senza ricalcolare; services/weighings.py:347 (validate) assegna il listino solo se il prezzo è vuoto. Un socio pesato in bilancia resta a prezzo da non socio finché l'ufficio non lo corregge a mano. Segnalato come probabile bug: quando sarà corretto, aggiornare questo paragrafo. -->
+**Prezzo dal listino.** Il prezzo proposto è quello del listino del giorno della pesata, da socio o
+da non socio. Finché nessuno lo scrive a mano, il prezzo segue il cliente e il listino:
 
-:::caution
-Associare o cambiare il cliente di una pesata non ricalcola il suo prezzo. Se il cliente è socio e
-la pesata mostra il prezzo da non socio, correggilo con **Modifica prezzo** prima di validare.
-:::
+- alla registrazione la pesata prende il prezzo del suo cliente. Una pesata della bilancia arriva
+  senza cliente e prende il prezzo da non socio;
+- quando associ o cambi il cliente, il prezzo si ricalcola per il nuovo cliente;
+- alla validazione il prezzo si ricalcola con il listino in vigore il giorno della pesata. Da quel
+  momento non si ricalcola più da solo.
+
+Con la [cooperativa](/manuale/funzioni/conto-proprio/cooperativa/) attiva, il prezzo da socio vale
+per chi è socio attivo nel libro soci il giorno della pesata.
+
+**Prezzo scritto a mano.** Un prezzo salvato con **Salva prezzo** resta quello: non cambia quando
+associ un altro cliente, né alla validazione, anche se il listino del cliente è diverso. La pagina
+non dice se un prezzo viene dal listino o è stato scritto a mano, e non ha un modo per riportarlo
+al listino. Se cambi il cliente dopo aver scritto il prezzo, controlla la colonna **Prezzo/kg** e
+correggilo con **Modifica prezzo**.
 
 **Pesata validata.** È la base degli addebiti: per questo solo un amministratore ne cambia pesi e
 prezzo o la elimina, e l'**Ufficio** ne annulla la validazione solo nei primi 15 minuti. Ogni
 modifica resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) con i valori prima e dopo.
+
+**Una partita per giorno.** **Inserisci in coda** e l'accodamento automatico mettono la pesata
+nella prima partita in coda del cliente che rispetta tutte queste condizioni:
+
+- non è ancora in molitura;
+- ha almeno una pesata dello stesso giorno, secondo l'ora italiana;
+- ha olive della stessa provenienza: biologico o no, DOP, IGP o nessuna, stessa denominazione
+  (maiuscole e spazi non contano);
+- è della stessa campagna SIAN della pesata;
+- non ha gli addebiti chiusi e non ha righe nel [registro SIAN](/manuale/funzioni/sian/registro/);
+- non è una partita inserita a mano, senza pesate.
+
+Se nessuna partita le rispetta, nasce una partita nuova. Le pesate di un cliente che entrano nella
+stessa partita si moliscono insieme: la scadenza della partita si ricalcola dalla sua prima pesata
+validata.
 
 **Pesata in una partita.** Finché la partita è in coda, la pesata si può invalidare o eliminare:
 esce dalla partita, e una partita rimasta vuota si toglie dalla coda. Non succede se la partita
@@ -418,6 +465,24 @@ partita dalla coda con **Togli dalla coda**, cambia il cliente e rimetti la pesa
 
 **«La pesata è in una partita già in molitura: non si può più modificare.»** La partita è partita.
 Una correzione dei dati dopo la molitura passa dall'amministratore.
+
+**La pesata è entrata in una partita che c'era già.** Il cliente aveva una partita in coda con una
+pesata dello stesso giorno: le pesate dello stesso giorno si moliscono insieme (vedi
+[Regole e controlli](#regole-e-controlli)). Tenerla in una partita separata non è ancora possibile.
+
+**Annulla dice «Togli dalla coda la partita #N» ma la partita resta in coda.** La pesata era entrata
+in una partita già in coda: l'annullamento toglie dalla partita solo quella pesata, che torna libera.
+
+**«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla** dopo che la
+partita è entrata in molitura. La pesata resta nella partita.
+
+**«Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.»** Nel frattempo la
+pesata è uscita dalla partita, per esempio con **Annulla validazione**, oppure ne sono uscite le
+altre pesate e la partita resterebbe vuota. Controlla la partita nella
+[Coda](/manuale/funzioni/conferimento/coda/).
+
+**Il prezzo non è cambiato dopo il cambio di cliente.** Il prezzo era stato salvato a mano e non
+segue più il listino. Correggilo con **Modifica prezzo**.
 
 **Il pulsante è disattivato e dice che manca la rete.** L'operazione richiede il server. Riprova
 quando la rete torna.

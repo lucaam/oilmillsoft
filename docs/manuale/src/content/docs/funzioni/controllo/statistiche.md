@@ -41,9 +41,11 @@ niente.
 liberi** restano: le linee di molitura delle [impostazioni](/manuale/amministrazione/impostazioni/)
 meno quelle occupate.
 
-Questi tempi sono reali, a differenza delle previsioni della
-[dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative), che usano i tempi previsti
-delle impostazioni. Il ritmo atteso si imposta in
+Questi tempi sono reali e contano tutte le moliture concluse. Le previsioni della
+[dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative) e della coda usano invece la
+media delle ultime 20 moliture, quando ce ne sono almeno 3, e prima i tempi previsti delle
+impostazioni: per questo **Tempo medio molitura (min)** può essere diverso dalla **Durata molitura**
+della dashboard. Il ritmo atteso si imposta in
 [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi).
 
 ## La scheda Campagne

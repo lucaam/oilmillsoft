@@ -46,7 +46,7 @@ La scheda **Contratti** elenca i contratti di acquisto e di vendita, con controp
 
 Il programma numera il contratto per anno ("3/2026") e risponde "Contratto … salvato".
 
-Se il contratto dura meno di 12 mesi senza il motivo della deroga, il programma chiede una conferma: "Contratto sotto la durata minima". Il testo dice fino a quando la legge considera il contratto. Premi **Conferma la durata di legge** per salvarlo così, oppure torna al modulo e scrivi il motivo della deroga.
+Se il contratto dura meno di 12 mesi senza il motivo della deroga, il programma chiede una conferma: "Contratto sotto la durata minima". Il testo dice fino a quando la legge considera il contratto: fino a quel giorno il programma collega al contratto le consegne del fornitore, anche dopo la **Fine** scritta. Premi **Conferma la durata di legge** per salvarlo così, oppure torna al modulo e scrivi il motivo della deroga.
 
 Dopo la creazione si cambiano solo fine, quantità, giorni e termini di pagamento, termini di consegna, data della firma, motivo della deroga, criterio e data di fissazione del prezzo, resa convenzionale e note. Controparte, oggetto, modo del prezzo, inizio e caratteristiche restano quelli del primo salvataggio.
 
@@ -115,7 +115,7 @@ Per il produttore agricolo esonerato la fattura la emette il frantoio, al posto 
 4. Scegli il fornitore e le assunzioni approvate o gli acquisti di olio da autofatturare.
 5. Prosegui come per ogni fattura elettronica (vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/)).
 
-Il programma emette una TD01 nella serie delle autofatture, con l'IVA alle percentuali di compensazione di olive e olio. Le percentuali non sono precaricate: senza, l'autofattura è rifiutata. Le inserisce un amministratore nelle [soglie normative](/manuale/amministrazione/soglie-normative/), dopo aver sentito il commercialista.
+Il programma emette una TD01 nella serie delle autofatture, con l'IVA alle percentuali di compensazione di olive e olio. Le percentuali non sono precaricate: senza, l'autofattura è rifiutata con "Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).". Le inserisce un amministratore, dopo aver sentito il commercialista: vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione).
 
 ### Annullare un documento
 
@@ -137,6 +137,8 @@ Una scadenza nasce:
 - da un'assunzione di tipo **Acquisto** con il prezzo **Approvata**;
 - da un acquisto di olio con un importo;
 - per gli amministratori, anche da una liquidazione di un socio (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/)).
+
+Un **Conferimento del socio** e le **Olive proprie** non hanno mai una scadenza qui e non si pagano come acquisti: il conferimento si paga con la [liquidazione](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/).
 
 La data di scadenza parte dal più tardo tra il giorno della consegna e il giorno in cui l'importo è stabilito (molitura, analisi o fissazione del prezzo). Si aggiungono 30 giorni per le olive (con **Olive deperibili** su **Sì**) oppure 60 per l'olio, o i **Giorni di pagamento** del contratto se sono meno.
 
@@ -169,19 +171,13 @@ Le imputazioni del pagamento smettono di contare e le scadenze tornano aperte. I
 
 ## Regole e controlli
 
-- **Contratto scritto** (D.Lgs. 198/2021 art. 3 cc. 2-4): la cessione di prodotti agricoli si fa con un contratto scritto stipulato prima della consegna, con durata, quantità e caratteristiche, prezzo (fisso o determinabile con criteri scritti nel contratto), consegna e pagamento. La durata minima è di 12 mesi, salvo una deroga motivata, anche per la stagionalità. Senza deroga la legge considera il contratto comunque di 12 mesi. Per questo un prezzo **Da determinare** chiede il criterio, e un contratto breve senza motivo chiede la conferma della durata di legge. Il testo di aiuto **Firmato il** lo ricorda: "Il contratto va firmato prima della consegna."
+- **Contratto scritto** (D.Lgs. 198/2021 art. 3 cc. 2-4): la cessione di prodotti agricoli si fa con un contratto scritto stipulato prima della consegna, con durata, quantità e caratteristiche, prezzo (fisso o determinabile con criteri scritti nel contratto), consegna e pagamento. La durata minima è di 12 mesi, salvo una deroga motivata, anche per la stagionalità. Senza deroga la legge considera il contratto comunque di 12 mesi. Per questo un prezzo **Da determinare** chiede il criterio, e un contratto breve senza motivo chiede la conferma della durata di legge. Quando cerca il contratto di una consegna il programma usa la stessa durata: un contratto dal 1/10/2026 al 31/12/2026 senza deroga copre le consegne fino al 30/9/2027; con la deroga vale la **Fine** scritta. Il testo di aiuto **Firmato il** lo ricorda: "Il contratto va firmato prima della consegna."
 - **Resa convenzionale**: "Una resa pattuita, salvata a parte: non cambia mai la resa del registro." Il titolare ha escluso la resa sottostimata: la resa del registro resta quella misurata.
 - **Termini di pagamento** (D.Lgs. 198/2021 art. 4 cc. 1-2): 30 giorni per i prodotti deperibili, 60 per gli altri, dalla consegna o dal giorno in cui l'importo è stabilito, il più tardo dei due. In ritardo gli interessi sono maggiorati di 4 punti. Che le olive da molire siano "deperibili" è da verificare con un consulente: per questo è una regola (**Olive deperibili**).
 - **Limite del contante** (D.Lgs. 231/2007 art. 49): il contante è vietato da 5.000 € in su, anche quando paga il frantoio. Il programma rifiuta un pagamento in contanti pari o superiore alla soglia ("Pagamento in contanti non ammesso da … in su."), e anche un pagamento che porterebbe i contanti pagati sulla stessa assunzione o sullo stesso acquisto alla soglia. La soglia è nelle [soglie normative](/manuale/amministrazione/soglie-normative/).
 - **Autofattura dell'esonerato** (DPR 633/72 art. 34 c. 6; dal 1/1/2027 D.Lgs. 10/2026 art. 133 c. 5): per il produttore agricolo esonerato (volume d'affari fino a 7.000 €) chi compra emette la fattura con le percentuali di compensazione, ne consegna una copia al produttore e la registra a parte. La consegna è l'effettuazione (art. 6 c. 1): l'autofattura va emessa entro 12 giorni, e l'emissione in ritardo dà un avviso, mai un blocco. Il caso del prezzo fissato dopo la consegna è da verificare con il commercialista.
 - **Fornitore privato**: chi vende le olive del proprio giardino senza essere imprenditore non emette documenti IVA. Il frantoio conserva la ricevuta di pesata (la copia del frantoio). Il trattamento ai fini dei redditi è da verificare con il commercialista.
 - **Documenti e file**: contratti firmati e documenti dei fornitori contengono dati personali. Stanno nell'archivio protetto e si scaricano soltanto.
-
-:::caution
-Un contratto più breve di 12 mesi senza deroga vale per legge 12 mesi. Il programma però collega alle assunzioni solo i contratti in vigore tra **Inizio** e **Fine** scritti: una consegna dopo la fine scritta risulta senza contratto. In quel caso scegli il contratto sull'assunzione a mano, oppure fai spostare la fine del contratto.
-:::
-
-<!-- DA VERIFICARE: services/purchases.py active_contract (righe 614-620 su refactor/web-ui-int 9bdd59c) cerca i contratti con end_date >= giorno della consegna e non usa conventional_end; da confermare se è voluto. -->
 
 ## Problemi frequenti
 

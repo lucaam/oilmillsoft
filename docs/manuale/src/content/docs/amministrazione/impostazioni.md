@@ -20,7 +20,7 @@ Dal menu, in **Sistema**, apri **Impostazioni**. La pagina è `/settings`.
 | Preferenze personali | sì | sì | sì | sì |
 | Vedere e modificare le sezioni del frantoio | sì | sì | no | no |
 
-L'ufficio non vede le sezioni del frantoio, e il server rifiuta le sue modifiche con "Solo gli amministratori possono gestire le impostazioni operative.". La bilancia, i canali email e SMS e l'SSO sono in [Configurazione](/manuale/amministrazione/configurazione/), riservata al superuser.
+L'ufficio non vede le sezioni del frantoio, e il server rifiuta le sue modifiche con "Permessi insufficienti per questa operazione." La bilancia, i canali email e SMS e l'SSO sono in [Configurazione](/manuale/amministrazione/configurazione/), riservata al superuser.
 
 ## Come salvare
 
@@ -54,21 +54,27 @@ I valori nuovi valgono per le pesate registrate dopo il salvataggio: le pesate g
 
 ## Molitura e tempi attesi
 
-Valori di base per le stime della coda (tempo di attesa sulla TV e sul QR) e per la capienza.
+Valori di base per le stime della coda (tempo di attesa sulla TV e sul QR) e per la capienza. I tre
+tempi attesi valgono finché il programma non ha almeno 3 misure: dopo, le stime usano la media
+delle ultime 20 (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative)).
 
 | Campo | Default | Effetto |
 |---|---|---|
 | **Giorni di scadenza della molitura** | 4 | Scadenza della partita, contata dalla prima pesata validata. Nei suggerimenti della coda la partita oltre la scadenza è segnata. 0 = nessuna scadenza. |
 | **Moliture contemporanee** | 1 | Quante partite possono essere **In molitura** insieme. Oltre, l'avvio è rifiutato con "Capacità di molitura raggiunta". Minimo 1. |
-| **Durata di una molitura** | 50,0 min | Base delle stime di fine molitura. |
-| **Pesata → coda** | 15,0 min | Tempo atteso tra la pesata e l'ingresso in coda, per le stime. |
-| **Coda → molitura** | 25,0 min | Tempo atteso tra l'ingresso in coda e l'avvio, per le stime. |
+| **Durata di una molitura** | 50,0 min | Base delle stime di avvio e di fine molitura, finché non ci sono almeno 3 moliture concluse. |
+| **Pesata → coda** | 15,0 min | Tempo atteso tra la pesata e l'ingresso in coda, mostrato nella dashboard finché non ci sono almeno 3 partite misurate. |
+| **Coda → molitura** | 25,0 min | Tempo atteso tra l'ingresso in coda e l'avvio, mostrato nella dashboard finché non ci sono almeno 3 moliture avviate. |
 | **Kg moliti all'ora** | 0,00 kg/h | Ritmo atteso dell'impianto. La scheda **Operatività** delle [Statistiche](/manuale/funzioni/controllo/statistiche/#la-scheda-operatività) lo mostra accanto ai kg all'ora reali. Non entra nelle stime della coda. |
 | **Kg moliti al giorno** | 0,00 kg/giorno | Come sopra, per giorno. |
 | **Densità dell'olio** | 0,9160 kg/L | Conversione tra kg e litri dell'olio, tra 0,8500 e 0,9500. Vale per le registrazioni successive: le moliture già registrate tengono la densità con cui sono state registrate. |
 | **Resa attesa** | vuoto | Percentuale di olio sulle olive. Sotto questo valore la partita mostra «Resa sotto l'attesa». Vuoto: nessun avviso. |
 
 Il SIAN usa i kg: i litri sono un dato di comodo calcolato con la densità. Il valore 0,916 è quello della guida SIAN.
+
+Al completamento con l'olio il programma avvisa quando la resa è sotto l'8,00 % o sopra il 30,00 %
+(vedi [Molitura](/manuale/funzioni/molitura/molitura/#quantità-densità-e-resa)). Non ancora
+disponibile: cambiare queste due soglie da questa pagina.
 
 ## Prezzi
 
@@ -77,18 +83,24 @@ Il SIAN usa i kg: i litri sono un dato di comodo calcolato con la densità. Il v
 | **Prezzo socio** | 0,00 €/kg | Prezzo di molitura di riserva per i clienti soci. |
 | **Prezzo non socio** | 0,00 €/kg | Prezzo di molitura di riserva per gli altri clienti. |
 
-Il prezzo della molitura viene dal [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/): questi due valori si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Con i valori di default quelle pesate hanno la molitura a 0,00 € e il programma non lo segnala. Il prezzo si fissa quando la pesata viene registrata, anche quelle della bilancia e del muletto, e alla validazione solo se la pesata è ancora senza prezzo: cambiare il cliente non lo ricalcola (vedi [Pesate](/manuale/funzioni/conferimento/pesate/)).
+Il prezzo della molitura viene dal [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/): questi due valori si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Con i valori di default quelle pesate hanno la molitura a 0,00 € e il programma non lo segnala. Il prezzo si propone quando la pesata viene registrata, anche quelle della bilancia e del muletto, e si ricalcola quando cambia il cliente e alla validazione, finché nessuno lo scrive a mano (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli)).
 
 ## Coda, archivio e storico
 
-Le partite pronte o ritirate da oltre 2 giorni finiscono nell'archivio della coda.
+Le partite ritirate da oltre 2 giorni, contati dalla loro ultima modifica, finiscono nell'archivio
+della coda. Le partite pronte restano sulla bacheca finché non sono ritirate.
 
 | Campo | Default | Effetto |
 |---|---|---|
-| **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione. Spento: le mette in coda l'operatore. |
+| **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione: nella partita in coda del cliente con una pesata dello stesso giorno, se c'è, altrimenti in una partita nuova. Spento: le mette in coda l'operatore. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
 | **Conservazione degli eventi tecnici** | 400 giorni | Dopo quanti giorni si cancellano gli eventi tecnici del [Registro attività](/manuale/funzioni/controllo/registro-attivita/): spostamenti della coda, link pubblici delle ricevute, prenotazioni online, richieste di invio degli avvisi. Gli altri eventi non si cancellano mai. 0 = conserva tutto. |
+
+Una pesata messa in coda entra nella partita in coda del cliente con una pesata dello stesso
+giorno, se c'è: è la regola iniziale, scelta del titolare. Le condizioni sono in
+[Coda](/manuale/funzioni/conferimento/coda/#regole-e-controlli). Non ancora disponibile: cambiare
+questa regola da questa pagina, per esempio per avere sempre una partita nuova.
 
 Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del numero di giorni indicato. Gli eventi che servono a dimostrare un obbligo di legge sono normativi e restano, qualunque sia il valore: registro SIAN, pesate eliminate, incassi e documenti, regole e soglie, utenti. L'elenco delle due classi è in [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 
@@ -142,11 +154,10 @@ Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, e si conferma con **S
 ## Regole e controlli
 
 - Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
+- Il salvataggio di **Pesate e tara** scrive un evento con i campi cambiati e i valori prima e dopo. Nel registro compare con il nome tecnico `settings.weighing_changed`.
 - La numerazione da un altro programma scrive eventi propri: **Progressivo d'invio allo SdI impostato** e **Punto di partenza della numerazione impostato**, anche per i DDT.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
-
-<!-- DA VERIFICARE: il salvataggio di Pesate e tara (PATCH /weighing-settings/, apps/backend/oilmill/views/settings_dashboard.py WeighingSettingsView) non scrive alcun evento nel Registro attività; segnalato come possibile mancanza. -->
 
 ## Problemi frequenti
 

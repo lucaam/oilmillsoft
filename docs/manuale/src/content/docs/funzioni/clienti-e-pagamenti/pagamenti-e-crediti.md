@@ -169,7 +169,8 @@ imputa alla consegna, così un ritiro segnato per errore si può ancora annullar
 
 Un acconto che resta non imputato, per esempio un incasso lasciato come acconto dopo la consegna,
 lo imputi tu con i passi qui sopra. Finché non lo imputi il credito resta aperto per intero e può
-risultare scaduto. I riepiloghi di pagamento contano invece il totale al netto degli acconti (vedi
+risultare scaduto. I riepiloghi di pagamento contano invece il totale al netto degli acconti, e non
+partono se gli acconti coprono tutto il debito (vedi
 [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/#gli-esiti)).
 
 ### Togliere un'imputazione
@@ -229,7 +230,8 @@ riquadro **Termini di pagamento e regime IVA**:
 3. Scegli il **Regime IVA**: **Non indicato**, **Privato**, **Regime ordinario**, **Produttore
    agricolo esonerato**, **Regime forfettario** o **Produttore agricolo in regime speciale**. È solo
    un'informazione: il programma non calcola l'IVA da qui, ma la usa per gli avvisi (per esempio
-   l'autofattura della molenda).
+   l'autofattura della molenda) e per rifiutare la vendita di olio sfuso a un **Privato** (vedi
+   [Olio sfuso](/manuale/funzioni/conto-proprio/olio-sfuso/#regole-e-controlli)).
 4. Premi **Salva i termini**.
 
 ## Ritiro con saldo aperto
@@ -259,8 +261,10 @@ privati, imprese e soci (D.Lgs. 231/2007 art. 49 c. 1 e c. 3-bis). Il programma:
 - rifiuta l'incasso se i contanti imputati alla stessa partita arriverebbero al limite;
 - se i contanti dello stesso cliente su altre partite, nelle vendite di sottoprodotti e al banco,
   nei 7 giorni prima o dopo la data dell'incasso, arrivano al limite, chiede una conferma con una
-  nota. Premi **Confermo e salvo** solo dopo aver verificato che non si tratta di un pagamento
-  frazionato. La finestra di 7 giorni è la regola **Finestra dei contanti frazionati (giorni)**.
+  nota. In **Conferma richiesta** compare il periodo contato: "Contanti dello stesso cliente dal …
+  al …: …, la soglia è …. Un pagamento frazionato ad arte resta vietato.". Scrivi la nota e premi
+  **Confermo e salvo** solo dopo aver verificato che non si tratta di un pagamento frazionato. La
+  finestra di 7 giorni è la regola **Finestra dei contanti frazionati (giorni)**.
 
 Il limite è una [soglia normativa](/manuale/amministrazione/soglie-normative/) (`CASH_LIMIT`):
 vale quella in vigore alla data dell'incasso. Se manca, il programma rifiuta gli incassi in contanti

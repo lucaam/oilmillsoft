@@ -25,7 +25,7 @@ Nell'elenco non compaiono gli account dei dispositivi (bilancia, muletto, sonde)
 | Modificare, disattivare, eliminare o reimpostare la password di un superuser | sì | no | no |
 | Cambiare il proprio ruolo, disattivarsi o eliminarsi | no | no | no |
 
-Un amministratore non vede **Superuser** tra i ruoli da assegnare né nel filtro **Ruolo**. Sulle righe dei superuser le azioni restano disattivate. Il server rifiuta comunque la richiesta con "Gli administrator non possono modificare account superuser.".
+Un amministratore non vede **Superuser** tra i ruoli da assegnare né nel filtro **Ruolo**. Sulle righe dei superuser le azioni restano disattivate. Il server rifiuta comunque la richiesta con "Solo un superuser gestisce gli account superuser e il loro ruolo.".
 
 ## I ruoli
 

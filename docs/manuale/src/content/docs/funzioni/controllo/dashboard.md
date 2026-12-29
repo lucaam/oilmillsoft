@@ -37,22 +37,26 @@ In testa scegli **Giorno**, **Settimana** (gli ultimi 7 giorni, oggi compreso) o
 30 giorni). La pagina si apre sulla **Settimana**. Il periodo cambia solo il riquadro delle pesate
 del periodo; gli altri numeri non dipendono dal periodo.
 
+I totali della campagna sono quelli della [campagna](/manuale/riferimento/glossario/) SIAN in corso,
+dal 1° luglio al 30 giugno.
+
 ## I riquadri dei totali
 
 | Riquadro | Cosa conta |
 |---|---|
-| **Clienti** | tutti i clienti dell'anagrafica |
-| **Pesate** | tutte le pesate validate, da quando il programma è in uso |
+| **Clienti** | i clienti con almeno una pesata validata nella campagna in corso |
+| **Pesate** | le pesate validate della campagna in corso, per il giorno della pesata |
 | **In coda** | le partite che ora sono **In coda** |
 | **Olive oggi** | i kg netti delle pesate validate di oggi |
-| **Olio prodotto** | i litri di tutte le moliture registrate, da quando il programma è in uso |
+| **Olio prodotto** | i litri delle moliture concluse nella campagna in corso, per il giorno di fine molitura |
 | **Olio in botte** | i litri che ora sono nelle botti, con il numero di botti che contengono olio |
 
-:::note
-**Pesate** e **Olio prodotto** non si azzerano con la campagna. Per i numeri della campagna usa
+**Clienti**, **Pesate** e **Olio prodotto** ripartono da zero il 1° luglio, con la nuova campagna.
+Contano come le [Statistiche](/manuale/funzioni/controllo/statistiche/#regole-e-controlli): una
+partita pesata a giugno e molita a luglio porta l'olio nella nuova campagna.
+
+Non ancora disponibile: scegliere un'altra campagna nella dashboard. Per le campagne passate usa
 [Statistiche](/manuale/funzioni/controllo/statistiche/), scheda **Campagne**.
-:::
-<!-- DA VERIFICARE: views/settings_dashboard.py dashboard_summary conta Weighing validate e MillingBatch.oil_liters senza filtro di campagna; segnalato come possibile comportamento non voluto. -->
 
 ## Dispositivi
 
@@ -100,23 +104,37 @@ Il grafico mostra i kg per ora (giorno) o per giorno (settimana e mese).
 ## Coda per stato
 
 Quante partite ci sono in ogni stato: **Registrate**, **Accettate**, **In coda**, **In molitura**,
-**Pronte**, **Ritirate**. Il conteggio comprende tutte le partite, anche quelle delle campagne
-passate: **Ritirate** cresce sempre.
+**Pronte**, **Ritirate**.
+
+- **Registrate**, **Accettate**, **In coda** e **In molitura** contano le partite che sono in quello
+  stato adesso.
+- **Pronte** e **Ritirate** contano le partite della campagna in corso, per il giorno di fine
+  molitura: ripartono da zero il 1° luglio.
 
 ## Previsioni operative
 
-Il riquadro dice "Stime calcolate dai tempi attesi delle Impostazioni.":
+Il riquadro dice sempre "Stime calcolate dai tempi attesi delle Impostazioni.", ma i primi tre
+tempi passano ai tempi misurati appena ce ne sono almeno 3:
 
 | Riquadro | Da dove viene |
 |---|---|
-| **Pesata → Coda**, **Coda → Inizio molitura**, **Durata molitura** | i tempi previsti nelle [impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi) del frantoio (per default 15, 25 e 50 minuti) |
-| **Ciclo completo medio** | la media reale dalla prima pesata alla fine della molitura; senza moliture, la somma dei tre tempi previsti |
+| **Pesata → Coda** | la media, sulle ultime 20 partite, dei minuti tra la prima pesata e l'ingresso in coda |
+| **Coda → Inizio molitura** | la media, sulle ultime 20 moliture avviate, dei minuti tra l'ingresso in coda e l'avvio |
+| **Durata molitura** | la media delle ultime 20 moliture concluse |
+| **Ciclo completo medio** | la media reale dalla prima pesata alla fine della molitura; senza moliture, la somma dei tre tempi sopra |
 | **Produttività media** | i litri all'ora reali delle moliture concluse |
 
-Sotto, "Prossimo avvio molitura previsto tra N minuti" e la tabella delle prime 8 partite in coda,
-con **Attesa stimata**, **Inizio stimato** e **Fine stimata**. Il calcolo: ogni partita in coda,
-nell'ordine della coda, prende la prima linea di molitura che si libera e la tiene per la **Durata
-molitura**. Il numero di linee è quello delle impostazioni.
+Con meno di 3 misure valgono i tempi delle
+[impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi) del frantoio (per
+default 15, 25 e 50 minuti).
+
+Sotto, "Prossimo avvio molitura previsto tra N minuti" e la tabella delle prime 8 partite in
+molitura e in coda, con **Attesa stimata**, **Inizio stimato** e **Fine stimata**:
+
+- prima le partite in molitura: attesa 0, inizio all'ora di avvio vera, fine all'avvio più la
+  **Durata molitura**. Se la molitura dura di più, la fine stimata è l'ora attuale;
+- poi le partite in coda, nell'ordine della coda: ognuna prende il primo posto che si libera tra le
+  **Moliture contemporanee** delle impostazioni e lo tiene per la **Durata molitura**.
 
 ## Riempimento botti
 
@@ -180,8 +198,15 @@ dell'ora indicata; la pagina riprova da sola ogni minuto.
 Controlla che siano accesi e in rete; vedi [Bilancia](/manuale/installazione/bilancia/) e
 [Muletto](/manuale/installazione/muletto/).
 
-**Le attese stimate non tornano.** Le previsioni usano i tempi previsti delle impostazioni, non i
-tempi reali: un amministratore li corregge in [Impostazioni](/manuale/amministrazione/impostazioni/).
+**Le attese stimate non tornano.** Con meno di 3 moliture misurate le previsioni usano i tempi
+delle impostazioni: un amministratore li corregge in
+[Impostazioni](/manuale/amministrazione/impostazioni/). Dopo, usano la media delle ultime 20
+moliture: una molitura molto più lunga o più corta delle altre sposta le stime finché non esce dalle
+ultime 20.
+
+**Clienti, Pesate e Olio prodotto sono a zero o quasi.** È cominciata una nuova campagna: i totali
+contano dal 1° luglio. I numeri delle campagne passate sono in
+[Statistiche](/manuale/funzioni/controllo/statistiche/).
 
 **"Scadenze SIAN non disponibili."** Il riquadro non ha letto le scadenze: premi **Riprova**. Non
 significa che non ci sono scadenze.

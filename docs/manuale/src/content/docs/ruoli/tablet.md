@@ -26,8 +26,9 @@ grandi e nessuna informazione nascosta nei tooltip. Vedi
    il proprio utente: le operazioni vengono registrate a nome di chi le fa.
 2. Quando arriva un cliente prenotato, fai il check-in: la prenotazione diventa una partita.
    Vedi [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
-3. Metti in coda le pesate pronte e porta le partite **In molitura** quando entrano nelle
-   macchine. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
+3. Metti in coda le pesate pronte con **Accoda**: se il cliente ha già una partita in coda con una
+   pesata dello stesso giorno, le pesate entrano in quella, altrimenti nasce una partita nuova.
+   Porta le partite **In molitura** quando entrano nelle macchine. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
    passaggi sono nel menu della card. Con la capienza piena la corsia **In coda** mostra
    **Capienza piena N/M**. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
 4. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi
@@ -46,6 +47,9 @@ Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 
 - Vedere o modificare prezzi, addebiti, pagamenti e documenti.
 - Creare o modificare clienti e pesate.
+- Vedere codice fiscale, partita IVA, telefoni, email e indirizzo dei clienti: del cliente vedi
+  numero, nome, comune e provincia, e lo cerchi per numero, nome o comune. Vedi
+  [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
 - Avvisare i clienti per email o SMS.
 - Gestire calendari e prenotazioni (le vedi e fai il check-in; il resto lo fa l'ufficio).
 

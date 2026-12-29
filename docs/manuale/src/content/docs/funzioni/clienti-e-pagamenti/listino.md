@@ -143,12 +143,12 @@ calcola.
 1. Scegli il listino e vai al riquadro **Molenda**.
 2. Scegli il modo:
 
-   | Modo | Molenda trattenuta | Righe pagate in olio per default |
+   | Modo | Molenda trattenuta | Righe pagate in olio |
    |---|---|---|
    | **Non impostata** | il cliente non può pagare in olio | — |
-   | **Percentuale dell'olio** | olio prodotto × **Percentuale dell'olio** | molitura e integrazione al minimo |
-   | **Importo convertito a un valore dell'olio** | importo delle righe pagate in olio ÷ **Valore dell'olio** (€/kg) | tutte |
-   | **Kg di olio per quintale di olive** | quintali di olive × **Molenda per quintale** | molitura e integrazione al minimo |
+   | **Percentuale dell'olio** | olio prodotto × **Percentuale dell'olio** | molitura e integrazione al minimo, fisse |
+   | **Importo convertito a un valore dell'olio** | importo delle righe pagate in olio ÷ **Valore dell'olio** (€/kg) | tutte per default, da scegliere alla consegna |
+   | **Kg di olio per quintale di olive** | quintali di olive × **Molenda per quintale** | molitura e integrazione al minimo, fisse |
 
 3. Compila il campo del modo scelto: percentuale da 0 a 100, valore dell'olio in €/kg, kg per
    quintale da 0 a 60.

@@ -69,6 +69,15 @@ l'origine esatta e applica.
 Troppe password sbagliate. Il blocco scade entro 15 minuti; il contatore generale si azzera con
 `docker compose exec backend python manage.py unlock_login <username>` ([Esercizio](/manuale/installazione/esercizio/#account-bloccati)).
 
+**"Troppe richieste: riprova tra … secondi."** (o minuti)
+Un limite per indirizzo IP o per utente: per il login `OILMILL_THROTTLE_LOGIN` (`10/min`), per PIN
+e sblocco del nome `OILMILL_THROTTLE_PUBLIC_UNLOCK` (`10/min`), per le prenotazioni pubbliche
+`OILMILL_THROTTLE_PUBLIC_BOOKING` (`10/hour`), per le prove di notifica `OILMILL_THROTTLE_PUSH_TEST`
+(`6/min`); l'elenco completo è in [Variabili](/manuale/riferimento/variabili/). La pagina dice
+l'attesa letta dall'intestazione `Retry-After` della risposta, in minuti oltre i 90 secondi. Il
+blocco scade da solo: `unlock_login` non serve. Se capita a tutti i dispositivi insieme, vedi il
+punto successivo.
+
 **Tutti i dispositivi vengono bloccati insieme dai limiti del login.**
 Il backend vede lo stesso IP per tutti, quello di un proxy. Con un tuo proxy HTTPS davanti a
 nginx imposta `OILMILL_NUM_PROXIES=2` nel `.env` ([HTTPS](/manuale/installazione/https/#con-un-proxy-https-che-hai-già)).

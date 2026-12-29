@@ -46,8 +46,8 @@ Il cliente, senza account:
   avvio**, cioè fra quanti minuti si stima che parta la prossima molitura.
 - **Molitura e ritiro**: una scheda per ogni partita in molitura e per ogni partita pronta, con il
   numero (**#12**), lo stato (**In molitura** o **Pronte**), il **Cliente** con il nome mascherato,
-  il **Codice cliente**, i kg di **Olive**, l'ora **Pronta alle** per quelle pronte, e il QR della
-  partita. Se le schede non stanno in una
+  il **Codice cliente**, i kg di **Olive**, l'ora **Fine prevista** per quelle in molitura, l'ora
+  **Pronta alle** per quelle pronte, e il QR della partita. Se le schede non stanno in una
   schermata, le pagine ruotano da sole (**Pagina N/M**, **cambio tra N s**); si va avanti e
   indietro anche con **Pagina precedente** e **Pagina successiva** o con le frecce della tastiera.
 - **Stato della molitura**: le partite **In molitura** con i kg e **Avviata alle**, e le partite
@@ -62,15 +62,18 @@ Il nome è sempre mascherato con le iniziali: «Cliente Prova» diventa «C\*\*\
 
 ### I tempi stimati
 
-I tempi vengono dalla **Durata di una molitura** e dalle **Moliture contemporanee** delle
-[Impostazioni](/manuale/amministrazione/impostazioni/), sezione **Molitura e tempi attesi**. Ogni
-partita in coda prende la prima linea che si libera e la tiene per una durata. Una molitura che
-dura più o meno del previsto sposta le stime di tutte quelle dopo: sono indicazioni, non
-appuntamenti.
+I tempi vengono dalla durata di una molitura e dalle **Moliture contemporanee** delle
+[Impostazioni](/manuale/amministrazione/impostazioni/), sezione **Molitura e tempi attesi**. La
+durata è la media delle ultime 20 moliture concluse, quando ce ne sono almeno 3; prima vale la
+**Durata di una molitura** delle impostazioni.
 
-Il programma stima i tempi solo delle partite in coda. Una partita già in molitura non ha una
-fine prevista, né sulla TV né nelle pagine aperte dai QR: la TV mostra **Avviata alle** in
-**Stato della molitura**.
+- Ogni partita in coda prende il primo posto che si libera tra le moliture contemporanee e lo tiene
+  per una durata.
+- Una partita in molitura finisce, nella stima, una durata dopo la sua ora di avvio. Se la
+  molitura dura di più, la fine prevista diventa l'ora attuale finché la partita non è completata.
+
+Una molitura che dura più o meno del previsto sposta le stime di tutte quelle dopo: sono
+indicazioni, non appuntamenti. La TV mostra anche **Avviata alle** in **Stato della molitura**.
 
 ### Accendere la TV
 
@@ -126,9 +129,7 @@ La pagina non chiede né PIN né data di nascita. Mostra:
   molitura prevista**.
 
 Per una partita in molitura la pagina non mostra attesa né inizio: mostra solo **Fine molitura
-prevista**, quando il programma ne ha una stima. Oggi il programma stima solo le partite in coda
-(vedi [I tempi stimati](#i-tempi-stimati)), quindi per una partita in molitura la pagina non mostra
-orari.
+prevista** (vedi [I tempi stimati](#i-tempi-stimati)). Per una partita pronta non mostra orari.
 
 La pagina si aggiorna da sola ogni 30 secondi.
 
@@ -161,8 +162,9 @@ La pagina mostra:
 - **Numero in coda**, cioè il numero della partita;
 - **Netto** e **Tara**;
 - il **Cliente** mascherato, oppure **Non associato**;
-- in **Dettagli**: **Data e ora**, **Fonte**, **Codice cliente** e, mentre la partita è in coda,
-  **Inizio stimato** e **Fine prevista**;
+- in **Dettagli**: **Data e ora**, **Fonte**, **Codice cliente** e, mentre la partita è in coda o
+  in molitura, **Inizio stimato** e **Fine prevista**. Per una partita in molitura **Inizio
+  stimato** è l'ora in cui la molitura è partita;
 - **Mostra il nome del cliente**, per lo sblocco del nome;
 - l'**Area cliente**, con il campo del PIN.
 
@@ -198,8 +200,9 @@ L'**Area cliente** mostra al cliente tutta la sua partita.
 L'area mostra:
 
 - **Partita n. N – campagna AAAA/AA** e i passaggi **Conferito**, **In coda**, **In molitura**,
-  **Pronto**, **Ritirato**, con **Inizio previsto** e **Fine prevista** mentre la partita è in
-  coda;
+  **Pronto**, **Ritirato**, con **Inizio previsto** e **Fine prevista** mentre la partita è in coda
+  o in molitura. Per una partita in molitura **Inizio previsto** è l'ora in cui la molitura è
+  partita;
 - l'**Olio**: **Olio in kg**, **Olio in litri**, **Resa** e la data di fine molitura;
 - le **Pesate** della partita: data e ora, lordo, cassoni, tara, netto, provenienza (cultivar,
   BIO, DOP/IGP, data di raccolta) e stato;
@@ -252,9 +255,10 @@ A ogni blocco l'ufficio riceve la notifica **Link di una ricevuta bloccato** e r
 [Rigenera link pubblico](/manuale/funzioni/conferimento/ricevute-e-provenienza/#rigenerare-il-link-pubblico)
 e una nuova copia cliente.
 
-**Richieste dallo stesso dispositivo.** Oltre un certo numero di tentativi al minuto dallo stesso
-dispositivo il programma risponde **Troppe richieste da questo dispositivo: riprova tra un
-minuto.**
+**Richieste dallo stesso dispositivo.** Sblocco del nome e PIN accettano insieme 10 tentativi al
+minuto dallo stesso indirizzo di rete, per default. Oltre, la risposta dice quanto aspettare: «Troppe
+richieste: riprova tra … secondi.». Se il server non indica l'attesa, nell'area cliente compare
+**Troppe richieste da questo dispositivo: riprova tra un minuto.**
 
 **Un PIN alla volta.** Ogni copia cliente stampata ha un nuovo PIN e il precedente smette di
 funzionare. La copia frantoio non cambia il PIN.
@@ -302,9 +306,9 @@ partita. Per l'area cliente il cliente inquadri il QR della sua ricevuta.
 **«La partita non è più in coda».** Compare dal QR della TV dopo il ritiro dell'olio. Il cliente
 usi il QR della ricevuta, che vale ancora 30 giorni dal ritiro.
 
-**La TV mostra tra le «Pronte» una partita che in coda non c'è più.** La partita è pronta da più di
-due giorni senza ritiro ed è finita nell'**Archivio** della coda, mentre la TV la mostra finché non è
-ritirata. Vedi [Coda](/manuale/funzioni/conferimento/coda/#la-bacheca).
+**Sulla TV la «Fine prevista» di una partita in molitura è l'ora attuale.** La molitura dura più
+della media: la stima non va prima di adesso. La fine vera è quella del completamento, che fa
+passare la partita tra le **Pronte**.
 
 **La TV mostra «Dati non aggiornati».** Vedi [Rimettere la TV in funzione](#rimettere-la-tv-in-funzione).
 

@@ -129,7 +129,7 @@ successivo. Aperto in Safari, il programma dice
 
 ## Problemi frequenti
 
-**«Troppe richieste ravvicinate. Riprova tra un minuto.»** Hai superato le 6 prove al minuto o le 30 attivazioni all'ora.
+**«Troppe richieste: riprova tra … secondi.»** (o minuti) Hai superato le 6 prove al minuto o le 30 attivazioni all'ora: il messaggio dice quanto aspettare. Se il server non indica l'attesa, compare **«Troppe richieste ravvicinate. Riprova tra un minuto.»**
 
 **«Questo dispositivo è registrato da un altro utente: attiva di nuovo le notifiche.»** Sul dispositivo le notifiche erano di un altro utente: premi **Attiva**.
 

@@ -111,14 +111,16 @@ partita **Completato**, che diventa **Ritirato**, oppure su una partita già **R
 consegna (il tablet l'ha segnata ritirata): in quel caso si registra soltanto.
 
 1. Dal menu, in **Lavorazione**, apri **Coda** e premi **Consegna** sulla scheda della partita.
-2. Nella finestra **Consegna della partita** controlla **Olio prodotto (kg)**, **Olio prodotto
+2. Nella finestra **Consegna della partita #N** controlla **Olio prodotto (kg)**, **Olio prodotto
    (L)**, **Resa** e **Molenda del listino**. Se l'olio è in deposito nelle botti del frantoio
    compare **Olio in deposito nella botte** con la botte.
 3. In **Pagamento della molitura** scegli **In denaro** oppure **In olio (molenda)**. Il pagamento
    in olio non si può scegliere senza olio prodotto o senza la molenda nel listino della partita.
 4. Con la molenda, in **Righe pagate in olio** controlla le righe che l'olio paga. Il resto si
-   paga in denaro. Con la molenda a percentuale o a quintale le righe sono fisse, la molitura e
-   l'integrazione al minimo: lascia la scelta com'è (vedi [Regole e controlli](#regole-e-controlli)).
+   paga in denaro. Con **Importo convertito a un valore dell'olio** spunta tu le righe. Con la
+   molenda a percentuale o a quintale le caselle sono bloccate sulla molitura e sull'integrazione
+   al minimo, e sotto il titolo compare "Con la molenda a percentuale o a quintale l'olio paga le
+   righe della molitura." (vedi [Regole e controlli](#regole-e-controlli)).
 5. Per trattenere kg diversi da quelli calcolati spunta **Modifica i kg della molenda**, scrivi la
    **Molenda applicata** (sotto vedi quella calcolata) e il **Motivo della modifica**.
 6. In **Botte del frantoio per la molenda** scegli dove caricare l'olio della molenda. L'elenco
@@ -126,12 +128,13 @@ consegna (il tablet l'ha segnata ritirata): in quel caso si registra soltanto.
 7. Solo con l'olio in deposito: in **Olio ritirato ora** scrivi i kg che il cliente porta via. Il
    resto rimane in deposito; scrivi 0 se non ritira nulla.
 8. Se serve, scrivi le **Note**. In **Data della consegna** lascia vuoto per oggi, oppure indica la
-   data reale se registri dopo.
+   data reale se registri dopo. Con una data oltre il termine SIAN compare il campo del motivo della
+   registrazione tardiva (vedi [Regole e controlli](#regole-e-controlli)).
 9. Controlla il risultato: **Molenda**, **Olio da restituire** (con il deposito: **Olio ritirato**
    e **In deposito**) e **Da pagare in denaro**, con l'indicazione IVA inclusa o esclusa.
 10. Se compaiono **Avvisi**, leggili. Quelli da confermare chiedono una spunta o un motivo; il
     pulsante diventa **Conferma e registra**.
-11. Premi **Registra la consegna**. Compare "Consegna della partita registrata" e la scheda mostra il
+11. Premi **Registra la consegna**. Compare "Consegna della partita #N registrata" e la scheda mostra il
     distintivo **Molenda** con i kg, oppure **Consegnata**.
 
 <!-- screenshot: delivery-modal | /queue | office | Consegna con pagamento in olio e molenda calcolata -->
@@ -155,26 +158,32 @@ denaro** è 8,00 €.
 ## Annullare una consegna
 
 1. Sulla scheda della partita ritirata premi **Annulla consegna**.
-2. Conferma: i movimenti di botte della consegna vengono stornati e la partita torna
-   **Completato**. Se era già ritirata prima della consegna, resta **Ritirato**.
+2. Leggi la conferma **Annullare la consegna della partita #N?**: «I movimenti di botte della
+   consegna vengono stornati, gli addebiti chiusi da questa consegna tornano aperti e la partita
+   torna "pronta".»
+3. Premi **Annulla consegna**. Compare "Consegna della partita #N annullata" e la partita torna
+   **Completato**. Se era già ritirata prima della consegna, compare "Consegna della partita #N
+   annullata: la partita era già ritirata e resta ritirata".
 
-La finestra di conferma dice che gli addebiti vengono riaperti, ma l'annullamento riapre solo gli
-addebiti che la consegna aveva chiuso, anche quando lo fa l'**Ufficio**. Gli addebiti chiusi a mano
-prima della consegna restano chiusi: se vanno cambiati, li riapre un amministratore. Dopo
-l'annullamento ricontrolla le righe e, se non vanno cambiate, chiudi di nuovo gli addebiti o
-registra subito la nuova consegna.
+L'annullamento riapre solo gli addebiti che la consegna aveva chiuso, anche quando lo fa
+l'**Ufficio**. Gli addebiti chiusi a mano prima della consegna restano chiusi: se vanno cambiati, li
+riapre un amministratore. Dopo l'annullamento ricontrolla le righe e, se non vanno cambiate, chiudi
+di nuovo gli addebiti o registra subito la nuova consegna.
 
 I movimenti non si cancellano mai: si registra il movimento contrario, "Annullamento consegna".
 L'annullamento è rifiutato se:
 
-- il credito della consegna ha incassi imputati, compresi gli acconti che la consegna ha imputato da
-  sola: "Il credito della consegna ha già degli incassi: annullali prima.". Togli le imputazioni dalla
-  scheda **Contabilità** del cliente (vedi
+- alla partita sono imputati incassi, compresi gli acconti che la consegna ha imputato da sola. Il
+  messaggio dice l'importo: "Alla partita sono imputati … di incassi, anche acconti: togli le
+  imputazioni dal conto del cliente, poi annulla la consegna.". Togli le imputazioni dalla scheda
+  **Contabilità** del cliente (vedi
   [Togliere un'imputazione](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#togliere-unimputazione)):
   l'incasso resta come acconto e si imputa di nuovo alla nuova consegna;
-- l'olio restituito con la consegna è in un DDT emesso: "Il ritiro è in un DDT emesso: annulla prima
-  il DDT.". Annulla il DDT (vedi
-  [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#emettere-un-ddt)), poi la consegna;
+- l'olio restituito con la consegna è in un DDT emesso. Il messaggio dice numero e data del DDT:
+  "Il ritiro è nel DDT … del …: annulla prima il DDT in Confezionamento, poi la consegna.". Un
+  amministratore annulla il DDT (vedi
+  [Annullare un DDT](/manuale/funzioni/prodotto/confezionamento/#annullare-un-ddt)), poi annulli la
+  consegna;
 - il frantoio ha già usato l'olio della molenda e la botte andrebbe sotto zero;
 - gli addebiti sono in una fattura elettronica.
 
@@ -189,10 +198,10 @@ scrivere quella trattenuta, con il motivo.
 
 **Righe pagate in olio.** Con **Percentuale dell'olio** e **Kg di olio per quintale di olive** la
 molenda trattenuta non dipende dalle righe: l'olio paga sempre la molitura e l'integrazione al
-minimo, e le altre righe si pagano in denaro. Se togli una di quelle righe, o ne aggiungi un'altra,
-la finestra mostra "Con la molenda a percentuale o a quintale l'olio paga le righe della molitura."
-e la consegna non si registra. Con **Importo convertito a un valore dell'olio** scegli tu le righe:
-la molenda è il loro importo diviso il valore dell'olio.
+minimo, e le altre righe si pagano in denaro. Per questo le caselle di **Righe pagate in olio** sono
+bloccate: un'altra scelta farebbe pagare la molitura due volte, o un servizio senza olio. Con
+**Importo convertito a un valore dell'olio** scegli tu le righe: la molenda è il loro importo diviso
+il valore dell'olio.
 
 :::caution
 Con **Importo convertito a un valore dell'olio** e i prezzi del listino **IVA esclusa**, la molenda
@@ -230,7 +239,8 @@ punto "Molitura non certificata" in [Riconciliazione](/manuale/funzioni/clienti-
 **Consegna registrata dopo.** **Data della consegna** non può essere nel futuro, né prima della fine
 della molitura, né più vecchia di un anno. Oltre il termine di registrazione SIAN (6 giorni,
 [soglia normativa](/manuale/amministrazione/soglie-normative/) `SIAN_REG_DAYS`) serve il **Motivo
-della registrazione tardiva**, da 10 a 200 caratteri.
+della registrazione tardiva**, da 10 a 200 caratteri: il campo dice quanti giorni sono passati e il
+termine. Finché il motivo non ha da 10 a 200 caratteri, **Registra la consegna** resta disattivato.
 
 **Blocchi.** La consegna è rifiutata anche se:
 
@@ -263,17 +273,21 @@ Il blocco vale per tutti i punti aperti del cliente impostati su **Blocca la con
 riguardano altre partite, incassi o documenti. Risolvi o chiudi i punti del cliente in
 [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/).
 
-**"Il credito della consegna ha già degli incassi: annullali prima."** Sul credito ci sono incassi
-imputati, anche un acconto che la consegna ha imputato da sola. Togli le imputazioni dalla scheda
+**"Alla partita sono imputati … di incassi, anche acconti: togli le imputazioni dal conto del
+cliente, poi annulla la consegna."** Sulla partita ci sono incassi imputati per l'importo indicato,
+anche un acconto che la consegna ha imputato da sola. Togli le imputazioni dalla scheda
 **Contabilità** del cliente, poi annulla la consegna. Storna l'incasso solo se è sbagliato: lo fa un
 amministratore.
 
-**"Il ritiro è in un DDT emesso: annulla prima il DDT."** L'olio restituito con la consegna è già in
-un DDT emesso. Annulla prima il DDT, poi la consegna.
+**"Il ritiro è nel DDT … del …: annulla prima il DDT in Confezionamento, poi la consegna."** L'olio
+restituito con la consegna è già nel DDT indicato. Un amministratore annulla il DDT, poi annulli la
+consegna. Se il programma non riesce a leggere il DDT, il messaggio è "Il ritiro è in un DDT emesso:
+annulla prima il DDT.".
 
-**"Con la molenda a percentuale o a quintale l'olio paga le righe della molitura."** In **Righe
-pagate in olio** hai tolto la molitura o l'integrazione al minimo, o hai aggiunto un'altra riga.
-Rimetti la scelta proposta.
+**"Con la molenda a percentuale o a quintale l'olio paga solo le righe della molitura: chiudi e
+riapri la consegna."** La scelta delle righe pagate in olio non vale per il modo di molenda del
+listino, per esempio perché il listino è cambiato mentre la finestra era aperta. Chiudi la finestra
+e riapri **Consegna**: la finestra riparte dalle righe che il listino della partita prevede.
 
 ## Vedi anche
 
