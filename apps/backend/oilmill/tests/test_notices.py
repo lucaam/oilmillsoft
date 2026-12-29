@@ -270,7 +270,8 @@ def test_with_the_channel_off_the_notice_is_skipped(office, sms, django_capture_
     _enable(sms=False)
     ticket = _ready()
     result = _send(office, ticket, ["sms"], django_capture_on_commit_callbacks).json()["results"]["sms"]
-    assert (result["status"], result["code"]) == ("skipped", "channel_disabled")
+    assert (result["status"], result["code"], result.get("detail")) == (
+        "skipped", "channel_disabled", "Canale non abilitato in Configurazione.")
     assert sms.calls == []
 
 
