@@ -142,7 +142,9 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
 1. Nella finestra **Provenienza della pesata** premi **Gestisci le cultivar**. Si apre
    **Cultivar** con tutte le cultivar del frantoio.
 2. Per rinominare una cultivar correggi il **Nome** e premi **Salva il nome**. Compare **Cultivar
-   rinominata: …**. Il nuovo nome vale anche sulle pesate che l'hanno già.
+   rinominata: …**. Il nuovo nome vale anche sulle pesate che l'hanno già, comprese quelle delle
+   campagne passate: rinomina solo per correggere un errore di scrittura. Per una cultivar diversa
+   aggiungine una nuova.
 3. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
    cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…
    (disattivata)**.
