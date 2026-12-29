@@ -1159,3 +1159,18 @@ describe('the millings completed without their pomace', { timeout: 20_000 }, () 
     expect(await screen.findByTestId('pomace-missing-error')).toHaveTextContent('boom')
   })
 })
+
+describe('the value of the pomace left to the mill', { timeout: 20_000 }, () => {
+  it('marks the partita whose pomace is worth more than 5 % of the price', async () => {
+    const partita = (fields) => ({ ticket_id: 11, queue_number: 12, campaign: '2026/27', status: 'completed', customer: { id: 22, customer_number: 'C0012', full_name: 'Mario' },
+      olives_kg: '1000.00', customer_keeps_pomace: null, customer_keeps: false, production_kg: '400.00', returned_kg: '0.00', kinds: {}, warnings: [], ...fields })
+    server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 }, 'GET /pomace/partite/': { count: 2, results: [
+      partita({ warnings: [{ code: 'pomace_value_over_5pct', severity: 'info', ticket_id: 11, pomace_value: '40.00', cash_amount: '600.00' }] }),
+      partita({ ticket_id: 13, queue_number: 14 }),
+    ] } })
+    wrap(<PomaceTab user={office} />)
+    const mark = await screen.findByTestId('pomace-partita-value-11')
+    expect(mark).toHaveAccessibleName(/Sansa lasciata al frantoio per 40,00\s€: oltre il 5 % del corrispettivo \(600,00\s€\)\./)
+    expect(screen.queryByTestId('pomace-partita-value-13')).toBeNull()
+  })
+})

@@ -183,7 +183,8 @@
       "water_estimate_missing": "Nessuna stima delle acque: la linea non ha il sistema di estrazione.",
       "water_container_missing": "Nessun contenitore predefinito delle acque.",
       "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN.",
-      "storage_notice_missing": "Il contenitore non ha la comunicazione di stoccaggio al sindaco."
+      "storage_notice_missing": "Il contenitore non ha la comunicazione di stoccaggio al sindaco.",
+      "pomace_value_over_5pct": "Sansa lasciata al frantoio per {{pomace_value}}: oltre il 5 % del corrispettivo ({{cash_amount}})."
     },
     "errors": {
       "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN nelle regole dei sottoprodotti.",
