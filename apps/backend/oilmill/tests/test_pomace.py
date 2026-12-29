@@ -478,6 +478,19 @@ def test_summary_and_movements_list(office):
     assert office.get("/api/v1/pomace/movements/?kind=nope").status_code == 400
 
 
+def test_the_partite_of_the_pomace_are_found_by_queue_or_customer_number(office):
+    first, _batch = h.complete(customer=h.sian_helpers.producer(customer_number="70001"))
+    second, _batch = h.complete(customer=h.sian_helpers.producer(customer_number="70002"))
+
+    def found(term):
+        return [row["ticket_id"] for row in office.get("/api/v1/pomace/partite/", {"search": term}).json()["results"]]
+
+    assert found(str(first.queue_number)) == [first.id]
+    assert found("70002") == [second.id]
+    assert found("nessuno") == []
+    assert sorted(found("")) == sorted([first.id, second.id])
+
+
 def test_the_pomace_value_warning_is_informative(office):
     AdminPolicy.objects.filter(pk=1).update(pomace_value_per_tonne=D("30.00"))
     ticket, _batch = h.complete(olives="1000.00")  # 400 kg of pomace: 12.00 €

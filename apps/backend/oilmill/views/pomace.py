@@ -3,7 +3,7 @@ inventories, partite, containers, transfers) and the spreading's paths (views.sp
 Movements are reversed, never edited; the reversals and the opening balances follow ``stock_adjustment_roles``.
 """
 
-from django.db.models import OuterRef, Subquery, Sum
+from django.db.models import OuterRef, Q, Subquery, Sum
 from django.urls import path
 from django.utils import timezone
 from rest_framework import status
@@ -371,7 +371,7 @@ def partita_payload(ticket, policy, *, totals=None, live=None):
 
 class PartiteView(APIView):
     """The partite of the current campaign with a pomace production (``customer_keeps=true``: the
-    customer's), newest first."""
+    customer's; ``search``: a queue or customer number), newest first."""
 
     permission_classes = [POMACE]
 
@@ -383,6 +383,12 @@ class PartiteView(APIView):
         ids = produced.filter(campaign=Campaign.current()).values_list("ticket_id", flat=True)
         queryset = (QueueTicket.objects.filter(pk__in=ids).select_related("customer", "campaign", "credit")
                     .order_by("-queue_number"))
+        term = (request.query_params.get("search") or "").strip()
+        if term:
+            found = Q(customer__customer_number__iexact=term)
+            if term.isdigit() and len(term) <= 9:  # a queue number (a longer one would overflow the column)
+                found |= Q(queue_number=int(term))
+            queryset = queryset.filter(found)
         return paginate(self, request, queryset, lambda rows: partita_payloads(rows, policy))
 
 
