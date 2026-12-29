@@ -264,15 +264,27 @@ describe('saving', { timeout: 60_000 }, () => {
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { is_olive_trader: false } } }))
   })
 
-  it('says what the server finds incomplete in the record, and nothing for a complete one', async () => {
+  it('says what the record misses, apart from what is wrong, and nothing for a complete one', async () => {
     renderPage()
     const panel = await openEdit()
-    expect(within(panel).getByTestId('customer-form-quality')).toHaveTextContent('Da completare o correggere')
-    expect(within(panel).getByTestId('customer-form-quality')).toHaveTextContent('cellulare, email')
+    // codes only (today's backend): a missing mobile and e-mail are to be completed, not corrected
+    expect(within(panel).getByTestId('customer-form-quality-warnings')).toHaveTextContent('Da completare')
+    expect(within(panel).getByTestId('customer-form-quality-warnings')).toHaveTextContent('cellulare, email')
+    expect(within(panel).queryByTestId('customer-form-quality-corrections')).toBeNull()
     fireEvent.click(within(panel).getByTestId('customer-form-cancel'))
     await waitFor(() => expect(flyout()).toBeNull())
     const company = await openEdit('C0008')
     expect(within(company).queryByTestId('customer-form-quality')).toBeNull()
+  })
+
+  it('reads the issues as objects with their severity, never "[object Object]"', async () => {
+    const issues = [{ code: 'invalid_tax_code', severity: 'correction' }, { code: 'missing_email', severity: 'warning' }]
+    routes['GET /customers/'] = () => json({ results: [{ ...CUSTOMER, data_quality: { needs_correction: true, issues } }, COMPANY], next: null })
+    renderPage()
+    const panel = await openEdit()
+    expect(within(panel).getByTestId('customer-form-quality-corrections')).toHaveTextContent('Da correggerecodice fiscale non valido')
+    expect(within(panel).getByTestId('customer-form-quality-warnings')).toHaveTextContent('Da completareemail')
+    expect(within(panel).getByTestId('customer-form-quality')).not.toHaveTextContent('[object Object]')
   })
 
   it('hides the olive trader switch from a customer the server sends without the field', async () => {

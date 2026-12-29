@@ -189,7 +189,6 @@
       "needs_correction": "To be corrected",
       "next_number_hint": "Empty = assigned automatically (next is {{number}})",
       "auto_number_hint": "Empty = assigned automatically",
-      "issues_title": "To complete or correct",
       "issues": {
         "missing_fiscal": "tax code or VAT number",
         "missing_address": "address",
@@ -204,7 +203,9 @@
         "missing_last_name": "last name",
         "name_surname_mismatch": "first and last name do not match the tax code",
         "invalid_phone": "invalid phone"
-      }
+      },
+      "corrections_title": "To correct",
+      "warnings_title": "To complete"
     },
     "load_error": "The customers could not be loaded.",
     "filters": {

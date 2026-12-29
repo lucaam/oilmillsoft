@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, Checkbox, Fieldset, Group, List, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
-import { IconAlertTriangle, IconWifiOff } from '@tabler/icons-react'
+import { IconWifiOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { getCountryOptions } from '../../lib/countries'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
 import { getOutbox } from '../../offline/runtime'
-import { DateField, ErrorAlert, FormDrawer } from '../../ui'
+import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
 import ConsentPanel from '../../features/notifications/ConsentPanel'
 import CreditBadge from '../../features/credits/CreditBadge'
 import CustomerAccountPanel, { customerAccountTab } from '../../features/credits/CustomerAccountPanel'
@@ -27,6 +27,7 @@ import {
   parseServerError,
   validateCustomer,
 } from './customerValidation'
+import { qualityIssues } from './customerQuality'
 import useCustomerSave from './useCustomerSave'
 
 const FORM_ID = 'customer-form'
@@ -93,8 +94,9 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
         { tab: customerEInvoiceTab({ user, customer: slotCustomer }), Panel: CustomerEInvoicePanel },
       ].filter((entry) => entry.tab)
     : []
-  // what the server finds incomplete or wrong in the record (data_quality.issues)
-  const qualityIssues = editing ? (slotCustomer?.data_quality?.issues ?? []) : []
+  // what the server finds wrong in the record, and what is only missing (data_quality.issues)
+  const quality = editing ? qualityIssues(slotCustomer) : { corrections: [], warnings: [] }
+  const issueText = (codes) => codes.map((code) => t(`customers.quality.issues.${code}`, { defaultValue: code })).join(', ')
   const [tabId, setTabId] = useState(FORM_TAB)
   const activeTab = customerTabs.find((entry) => entry.tab.id === tabId)
 
@@ -310,10 +312,19 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
         <Alert color={saveBlocked ? 'red' : 'yellow'} variant="light" icon={<IconWifiOff size={18} />}
           title={saveBlocked ? t('customers.form.offline_blocked') : t('customers.form.offline_notice')} data-test-subj="customer-form-offline" />
       )}
-      {qualityIssues.length > 0 && !activeTab && (
-        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('customers.quality.issues_title')} data-test-subj="customer-form-quality">
-          {qualityIssues.map((issue) => t(`customers.quality.issues.${issue}`, { defaultValue: issue })).join(', ')}
-        </Alert>
+      {(quality.corrections.length > 0 || quality.warnings.length > 0) && !activeTab && (
+        <Stack gap="xs" data-test-subj="customer-form-quality">
+          {quality.corrections.length > 0 && (
+            <Notice tone="warning" title={t('customers.quality.corrections_title')} data-test-subj="customer-form-quality-corrections">
+              {issueText(quality.corrections)}
+            </Notice>
+          )}
+          {quality.warnings.length > 0 && (
+            <Notice tone="info" title={t('customers.quality.warnings_title')} data-test-subj="customer-form-quality-warnings">
+              {issueText(quality.warnings)}
+            </Notice>
+          )}
+        </Stack>
       )}
       {formError && !activeTab && (
         <ErrorAlert error={formError} data-test-subj="customer-form-error">

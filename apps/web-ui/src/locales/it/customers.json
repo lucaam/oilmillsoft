@@ -189,7 +189,6 @@
       "needs_correction": "Da correggere",
       "next_number_hint": "Vuoto = assegnato automaticamente (il prossimo è {{number}})",
       "auto_number_hint": "Vuoto = assegnato automaticamente",
-      "issues_title": "Da completare o correggere",
       "issues": {
         "missing_fiscal": "codice fiscale o partita IVA",
         "missing_address": "indirizzo",
@@ -204,7 +203,9 @@
         "missing_last_name": "cognome",
         "name_surname_mismatch": "nome e cognome non corrispondono al codice fiscale",
         "invalid_phone": "telefono non valido"
-      }
+      },
+      "corrections_title": "Da correggere",
+      "warnings_title": "Da completare"
     },
     "load_error": "Impossibile caricare i clienti.",
     "filters": {
