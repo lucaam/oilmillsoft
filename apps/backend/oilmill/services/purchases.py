@@ -47,7 +47,7 @@ from ..models import (
 from . import credits, numbering, staff_alerts, thresholds
 from .audit import record as audit
 from .common import CENT, local_day, quantize, text, user_or_none
-from .partita import KG, partita_group_key
+from .partita import KG, group_identity
 
 logger = logging.getLogger(__name__)
 
@@ -1288,7 +1288,7 @@ def _own_weighings(ids, *, ticket=None):
 
 
 def _check_groups(weighings):
-    if len({partita_group_key(weighing) for weighing in weighings}) > 1:
+    if len({group_identity(weighing) for weighing in weighings}) > 1:
         raise PurchaseError(400, "invalid_partita", "Una partita non mescola olive biologiche e convenzionali, né DOP/IGP con altre.")
 
 

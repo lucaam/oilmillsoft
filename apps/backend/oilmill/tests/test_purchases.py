@@ -682,6 +682,14 @@ def test_p17_voiding_an_intake_cancels_its_a1_and_a_milled_one_is_in_use():
     assert refused.value.code == "weighing_has_intake"
 
 
+def test_an_own_partita_takes_one_dop_whatever_the_case_of_its_name():
+    seller = supplier()
+    first = own_weighing(seller, "300.000", certification="dop", certification_name="Terra di Bari")
+    second = own_weighing(seller, "200.000", certification="dop", certification_name="terra di  BARI")
+    ticket = own_partita([first, second])
+    assert sorted(Weighing.objects.filter(queue_ticket=ticket).values_list("id", flat=True)) == sorted([first.id, second.id])
+
+
 def test_an_approved_intake_is_voided_only_after_revoking_its_approval(client):
     seller = supplier()
     _contract(seller, prices=[{"unit_price": "0.8000"}])
