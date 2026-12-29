@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from ...errors import DomainError
+from ...models import EInvoice
 from ...permissions import has_capability
 
 GRAM = Decimal("0.001")
@@ -32,6 +33,15 @@ def sees_member_invoices(user) -> bool:
     """The one rule of the invoices on a member's behalf (``source`` member_settlement, whatever their series): they
     name the members' settlements, seen only with ``cooperative.settlement`` (GDPR art. 5 c. 1 lett. c)."""
     return has_capability(user, MEMBER_CAPABILITY)
+
+
+def visible_fiscal_documents(queryset, user):
+    """The fiscal documents of ``queryset`` ``user`` sees: those of an invoice on a member's behalf hidden as absent."""
+    if sees_member_invoices(user):
+        return queryset
+    # a subquery, not a join: the callers lock the documents (FOR UPDATE refuses an outer join)
+    members = EInvoice.objects.filter(source=EInvoice.SOURCE_MEMBER_SETTLEMENT, fiscal_document__isnull=False)
+    return queryset.exclude(pk__in=members.values("fiscal_document_id"))
 
 
 class EInvoiceError(DomainError):

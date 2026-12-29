@@ -246,6 +246,38 @@ def test_the_document_of_an_invoice_for_a_member_is_for_the_admins_only(client, 
         assert (detail.status_code, detail.json().get("code")) == ((200, None) if sees else (404, "not_found"))
 
 
+
+def test_the_office_gets_not_found_for_a_hidden_fiscal_document(client):
+    from oilmill.models import EInvoice, Payment
+    from oilmill.tests.factories import EInvoiceFactory
+
+    member = EInvoiceFactory(generated=True, source=EInvoice.SOURCE_MEMBER_SETTLEMENT, self_invoice=True)
+    hidden, customer = member.fiscal_document, member.customer
+    ticket, credit = collected_partita(customer)
+    link = FiscalDocumentCreditFactory(document=hidden, credit=credit, amount=D("1.00"))
+    payment = PaymentFactory(customer=customer)
+    office = login(client, R.ROLE_OFFICE)
+
+    def answers(document_id, link_id):
+        calls = (
+            pay(office, customer, "1.00", fiscal_document_id=document_id),
+            post(office, f"/api/v1/fiscal-documents/{document_id}/credits/", {"ticket_id": ticket.id, "amount": "1.00"}),
+            office.delete(f"/api/v1/fiscal-documents/{document_id}/credits/{link_id}/"),
+            post(office, f"/api/v1/payments/{payment.id}/fiscal-document/", {"fiscal_document_id": document_id}),
+        )
+        return [(response.status_code, response.json()["code"]) for response in calls]
+
+    assert answers(hidden.id, link.id) == answers(999999, 999999) == [
+        (400, "document_not_found"), (404, "not_found"), (404, "not_found"), (400, "document_not_found")]
+    assert not Payment.objects.filter(fiscal_document=hidden).exists()
+    assert FiscalDocumentCredit.objects.filter(document=hidden).count() == 1
+    assert not AuditEvent.objects.filter(event_type__in=["payment.recorded", "fiscal_document.linked",
+                                                         "fiscal_document.unlinked", "payment.document_linked"]).exists()
+    admin = login(client, R.ROLE_ADMIN)  # it sees the document: the answer of its state
+    linked = post(admin, f"/api/v1/fiscal-documents/{hidden.id}/credits/", {"ticket_id": ticket.id, "amount": "1.00"})
+    assert (linked.status_code, linked.json()["code"]) == (409, "document_not_linkable")
+
+
 def test_the_documents_list_has_the_standard_pagination(office):
     customer = CustomerFactory()
     for _ in range(3):

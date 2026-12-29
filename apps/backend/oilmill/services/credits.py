@@ -36,6 +36,7 @@ from ..models import (
 from . import staff_alerts, thresholds
 from .audit import record as audit
 from .common import CENT, quantize, text, user_or_none
+from .einvoicing.common import visible_fiscal_documents
 from .partita import is_third_party, require_third_party
 
 ZERO = Decimal("0.00")
@@ -872,8 +873,9 @@ def check_linkable(document):
                           document_id=document.id)
 
 
-def _existing_document(document_id, customer):
-    document = FiscalDocument.objects.select_for_update().filter(pk=document_id).first() if document_id else None
+def _existing_document(document_id, customer, *, actor):
+    documents = visible_fiscal_documents(FiscalDocument.objects.select_for_update(), actor)
+    document = documents.filter(pk=document_id).first() if document_id else None
     if document is None:
         raise CreditError(400, "document_not_found", "Documento fiscale non trovato.", document_id=document_id)
     if document.customer_id is not None and document.customer_id != customer.id:
@@ -963,7 +965,7 @@ def record_payment(data, *, actor):
 
         document = None
         if choice == "existing":
-            document = _existing_document(document_value, customer)
+            document = _existing_document(document_value, customer, actor=actor)
         payment = Payment.objects.create(
             customer=customer, campaign=Campaign.for_date(received_on), received_on=received_on, amount=amount, method=method,
             oil_kg=oil_kg, oil_value_per_kg=oil_value, reference=reference, notes=notes,
@@ -1346,7 +1348,7 @@ def link_payment_document(payment_id, data, *, actor):
                 value["amount"] = payment.amount
             document = _create_document(value, customer=payment.customer, actor=actor, cause="payment_link")
         else:
-            document = _existing_document(value, payment.customer)
+            document = _existing_document(value, payment.customer, actor=actor)
         previous = payment.fiscal_document_id
         payment.fiscal_document = document
         payment.save(update_fields=["fiscal_document"])

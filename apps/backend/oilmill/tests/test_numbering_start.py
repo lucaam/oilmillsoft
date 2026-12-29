@@ -52,6 +52,17 @@ def test_the_first_invoice_continues_from_the_declared_last_number(client, mill,
     assert (invoice.number, issue.drafts.number_text(invoice)) == (58, "A/58")
 
 
+
+def test_the_members_series_is_an_unknown_series_for_the_office(client, mill, today):
+    login(client, R.ROLE_OFFICE)
+    for series in ("AS", "ZZ"):
+        response = client.get(START, {"series": series, "year": 2026})
+        assert (response.status_code, response.json()["code"], response.json()["field"]) == (400, "invalid_series",
+                                                                                             "series"), series
+    login(client, R.ROLE_ADMIN)
+    assert client.get(START, {"series": "AS", "year": 2026}).json()["editable"] is True
+
+
 def test_a_draft_dated_before_the_declared_last_invoice_is_refused_without_consuming_the_number(client, mill, today):
     _declare()
     draft = h.free_draft(h.company_customer(), LINES, issued_on="2026-12-09")

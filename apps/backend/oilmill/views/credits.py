@@ -23,7 +23,6 @@ from ..models import (
     ByProductSale,
     Campaign,
     Customer,
-    EInvoice,
     FiscalDocument,
     FiscalDocumentCredit,
     PartitaCredit,
@@ -37,9 +36,9 @@ from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
 from ..services.common import day_iso, iso, quantize, text
 from ..services.credits import CreditError
-from ..services.einvoicing.common import sees_member_invoices
+from ..services.einvoicing.common import visible_fiscal_documents
 from ..spreadsheet import number_cell, text_cell
-from .common import flag, int_param, paginate, paginate_rows
+from .common import flag, int_param, paginate, paginate_rows, row_or_404
 
 PAYMENT_PROJECTION = (
     "id", "customer_id", "amount", "method", "received_on", "fiscal_document_id", "allocated", "unallocated", "warnings",
@@ -598,10 +597,12 @@ def _documents_queryset():
 def visible_documents(user):
     """``_documents_queryset`` for ``user``: the documents of the invoices on a member's behalf only with
     ``sees_member_invoices``."""
-    queryset = _documents_queryset()
-    if not sees_member_invoices(user):
-        queryset = queryset.exclude(einvoice__source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
-    return queryset
+    return visible_fiscal_documents(_documents_queryset(), user)
+
+
+def _visible_document(request, pk):
+    """The document ``pk`` the user sees, else 404 ``not_found`` as for one that does not exist."""
+    return row_or_404(visible_documents(request.user), pk, "Documento non trovato.")
 
 
 def document_link_fields(document):
@@ -724,10 +725,7 @@ class FiscalDocumentDetailView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        document = visible_documents(request.user).filter(pk=pk).first()
-        if document is None:
-            return Response({"detail": "Documento non trovato.", "code": "not_found"}, status=404)
-        return Response(document_payload(document, detail=True))
+        return Response(document_payload(_visible_document(request, pk), detail=True))
 
 
 class FiscalDocumentVoidView(APIView):
@@ -737,8 +735,9 @@ class FiscalDocumentVoidView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request, pk):
+        _visible_document(request, pk)
         credits.void_document(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
-        return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
+        return Response(document_payload(_visible_document(request, pk), detail=True))
 
 
 class FiscalDocumentConfirmView(APIView):
@@ -748,8 +747,9 @@ class FiscalDocumentConfirmView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request, pk):
+        _visible_document(request, pk)
         credits.confirm_document(pk, actor=request.user)
-        return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
+        return Response(document_payload(_visible_document(request, pk), detail=True))
 
 
 class FiscalDocumentCreditsView(APIView):
@@ -759,8 +759,9 @@ class FiscalDocumentCreditsView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION + ("link_id",))
     def post(self, request, pk):
+        _visible_document(request, pk)
         link = credits.link_credit(pk, request.data, actor=request.user)
-        body = document_payload(_documents_queryset().get(pk=pk), detail=True)
+        body = document_payload(_visible_document(request, pk), detail=True)
         body["link_id"] = link.id
         return Response(body, status=status.HTTP_201_CREATED)
 
@@ -770,8 +771,9 @@ class FiscalDocumentCreditDetailView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def delete(self, request, pk, link_id):
+        _visible_document(request, pk)
         credits.unlink_credit(pk, link_id, actor=request.user)
-        return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
+        return Response(document_payload(_visible_document(request, pk), detail=True))
 
 
 # --- policy -----------------------------------------------------------------------------------
