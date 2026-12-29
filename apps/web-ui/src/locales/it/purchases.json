@@ -635,7 +635,7 @@
       "intake_in_partita": "Le olive sono in una partita in coda: toglile dalla partita prima.",
       "intake_in_use": "Le olive sono già state molite (B3): l'assunzione non si storna.",
       "intake_paid": "L'assunzione ha pagamenti: storna prima i pagamenti.",
-      "intake_invoiced": "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima.",
+      "intake_invoiced": "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento.",
       "intake_voided": "L'assunzione è stornata.",
       "intake_not_priced": "Valorizza prima l'assunzione.",
       "intake_not_approved": "Si paga o si autofattura un'assunzione con il prezzo approvato.",

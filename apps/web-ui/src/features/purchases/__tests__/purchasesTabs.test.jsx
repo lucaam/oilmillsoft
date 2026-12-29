@@ -210,6 +210,9 @@ describe('the intakes that are not purchases', () => {
     const { errorText } = await import('../purchasesApi')
     expect(errorText(new ApiError('x', 409, { code: 'intake_not_purchase', intake_id: 11, kind: 'contribution', detail: 'x' }), 'purchases.intakes.price_failed'))
       .toBe('Si valorizzano e si pagano solo le olive acquistate.')
+    // a self-invoice sent to the SdI is reversed by its credit note, never voided
+    expect(errorText(new ApiError('x', 409, { code: 'intake_invoiced', intake_id: 11, einvoice_id: 4, detail: 'x' }), 'purchases.intakes.void_failed'))
+      .toBe("L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento.")
   })
 })
 
