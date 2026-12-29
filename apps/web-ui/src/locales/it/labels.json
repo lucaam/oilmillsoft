@@ -334,7 +334,8 @@
       "tmc_load_failed": "Dati del lotto non caricati.",
       "lot_data_title": "Dati del lotto {{lot}}",
       "best_before": "TMC del lotto",
-      "best_before_help": "Si cambia fino alla prima stampa del lotto."
+      "best_before_help": "Si cambia fino alla prima stampa del lotto.",
+      "best_before_locked": "Stampata con le prime etichette del lotto: non cambia più."
     },
     "policy": {
       "title": "Etichette e prodotto finito",

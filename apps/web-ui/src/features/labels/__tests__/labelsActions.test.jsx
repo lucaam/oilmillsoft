@@ -277,6 +277,20 @@ describe('StockTab: the lots of the mill', () => {
     expect(within(plain).queryByTestId('mill-lot-error')).toBeNull()
   })
 
+  it('sends the origin of the old default once the server asked for one (the rules changed meanwhile)', async () => {
+    let attempts = 0
+    const flyout = await millLot(MILL_TANK, ORIGINS, () => {
+      attempts += 1
+      return attempts === 1 ? [409, { code: 'origin_required', detail: 'Origine del lotto richiesta.' }] : [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }]
+    })
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    await within(flyout).findByText("Scegli l'origine del lotto: quella di default delle regole (DOP/IGP) non vale per questa botte.")
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
+    expect(writes('POST', '/finished-goods/lots/').map((write) => write.body.origin_code)).toEqual([undefined, '2'])
+  })
+
   it('records no lot of a tank without certification until the rules are read, and reads them again', async () => {
     let reads = 0
     serve({
@@ -397,6 +411,14 @@ describe('StockTab: the lots of the mill', () => {
     fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
     await waitFor(() => expect(writes('POST', '/finished-goods/movements/')).toHaveLength(1))
     expect(writes('POST', '/finished-goods/movements/')[0].body).toMatchObject({ run_id: 11, kind: 'shop_transfer', units: 4 })
+  })
+
+  it('never offers a gift or a sale with a DDT of a lot reclassified lampante', async () => {
+    serve({ 'GET /finished-goods/lots/': page([{ ...LOT, category: 'lampante' }]), 'GET /storage-tanks/': page([]) })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const kind = within(await screen.findByTestId('fg-movement-flyout')).getByTestId('fg-movement-kind')
+    expect(within(kind).getAllByRole('option').map((option) => option.value)).toEqual(['shop_transfer', 'emptying', 'breakage', 'return'])
   })
 
   it('says which lot the server refuses to sell while awaiting classification', async () => {

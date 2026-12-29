@@ -134,6 +134,9 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   const rulesDefault = policy?.default_origin_code ?? null
   const defaultOrigin = origins.includes(rulesDefault) ? rulesDefault : (origins[0] ?? null)
   const origin = form.origin ?? defaultOrigin
+  // after an origin_required the origin chosen is always sent: the rules may have changed meanwhile
+  const [originAsked, setOriginAsked] = useState(false)
+  const originField = !certified && origins.length > 0
   const valid = Boolean(form.tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
     && (!late || reasonOk) && Boolean(category) && !NOT_PACKAGEABLE.includes(category) && (!toConfirm || form.confirmUnclassified)
 
@@ -151,7 +154,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       category,
       labelled,
       ...(toConfirm && form.confirmUnclassified ? { acknowledge: [UNCLASSIFIED_WARNING] } : {}),
-      ...(!certified && origin && origin !== rulesDefault ? { origin_code: origin } : {}),
+      ...(!certified && origin && (originAsked || origin !== rulesDefault) ? { origin_code: origin } : {}),
       ...(form.date !== today ? { performed_at: form.date } : {}),
       ...(form.bestBefore ? { best_before: form.bestBefore } : {}),
       ...(form.harvest.trim() ? { harvest_campaign: form.harvest.trim() } : {}),
@@ -165,6 +168,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       onSaved?.(answer)
     } catch (failure) {
       keys.current.settle(failure)
+      if (failure?.code === 'origin_required') setOriginAsked(true)
       setError({ code: failure?.code || 'request', message: bottlingErrorText(t, failure, 'bottling.run.failed') })
     } finally {
       busyRef.current = false
@@ -208,7 +212,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       {!loadError && (!policy || !formats) && <Skeleton height={240} />}
       {policy && formats && (
         <>
-          {error && error.code !== 'origin_required' && <ErrorAlert error={error.message} data-code={error.code} data-test-subj="bottling-run-error" />}
+          {error && (error.code !== 'origin_required' || !originField) && <ErrorAlert error={error.message} data-code={error.code} data-test-subj="bottling-run-error" />}
           <NativeSelect
             label={t('bottling.run.tank')}
             value={form.tankId}
@@ -319,7 +323,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
             withAsterisk
             data-test-subj="bottling-run-category"
           />
-          {!certified && origins.length > 0 && (
+          {originField && (
             <NativeSelect
               label={t('bottling.run.origin')}
               description={t('bottling.run.origin_help')}

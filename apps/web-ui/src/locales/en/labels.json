@@ -334,7 +334,8 @@
       "tmc_load_failed": "The lot's data was not loaded.",
       "lot_data_title": "Data of lot {{lot}}",
       "best_before": "Lot best-before date",
-      "best_before_help": "Changes until the lot's first print."
+      "best_before_help": "Changes until the lot's first print.",
+      "best_before_locked": "Printed by the lot's first labels: it no longer changes."
     },
     "policy": {
       "title": "Labels and finished product",
