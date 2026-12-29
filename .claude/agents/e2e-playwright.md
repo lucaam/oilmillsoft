@@ -25,6 +25,7 @@ Scrivi e ripari i test E2E Playwright di OilMillSoft. Leggi `CLAUDE.md` (invaria
 - Il seed è deterministico (`oilmill_dev/seeding.py`, `seed_e2e`). I dati che servono si aggiungono lì (e in `test_seeding.py`), non con la UI in un `beforeAll` fragile.
 - Il login per ruolo passa dagli `storageState` di `tests/e2e/.auth/<ruolo>.json` (`superuser`, `admin`, `office`, `tablet`, `forklift`, `viewer`), scritti dal progetto `setup`. In un contesto nuovo (`request.newContext()`) passa `storageState` vuoto, altrimenti eredita la sessione dell'admin.
 - La UI degli E2E è in **inglese**: il browser ha `en-US` e nessuna preferenza salvata. Asserisci i testi inglesi, oppure ruolo e `data-test-subj`.
+- **Progetto `pwa`**, se esiste nel checkout (`grep -n "name: 'pwa'" playwright.config.js`): gira solo con `E2E_PROJECTS=pwa` e da solo, su uno stack diverso (build di produzione, Caddy, `push-sink`) con il Chromium completo. Prerequisiti e motivi sono nella skill `/e2e`, "Il progetto `pwa`". Gli spec stanno in `tests/e2e/pwa/`, che i progetti standard ignorano.
 
 ## Regole per i test
 - **Locator**, in quest'ordine:
