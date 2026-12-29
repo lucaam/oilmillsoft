@@ -798,7 +798,7 @@ class Weighing(VersionedModel):
     CERTIFICATION_IGP = "igp"
     CERTIFICATION_CHOICES = [(CERTIFICATION_DOP, "DOP"), (CERTIFICATION_IGP, "IGP")]
 
-    # PROTECT (still nullable: "da assegnare"): deleting a customer used to orphan billed weighings.
+    # PROTECT: billed weighings never lose their customer; null: "da assegnare".
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="weighings")
     source = models.CharField(max_length=40)
     source_ref = models.CharField(max_length=120, blank=True, default="")
@@ -834,7 +834,7 @@ class Weighing(VersionedModel):
     queue_ticket = models.ForeignKey(
         "QueueTicket", on_delete=models.SET_NULL, null=True, blank=True, related_name="weighings"
     )
-    # Provenance (F2), written by services.provenance. Organic farming and certification are
+    # Provenance, written by services.provenance. Organic farming and certification are
     # the partita's group key: a partita never mixes them (services.partita).
     cultivar = models.ForeignKey(Cultivar, on_delete=models.PROTECT, null=True, blank=True, related_name="weighings")
     harvest_date = models.DateField(null=True, blank=True)
@@ -844,13 +844,12 @@ class Weighing(VersionedModel):
     is_organic = models.BooleanField(default=False, db_default=False)
     certification = models.CharField(max_length=3, choices=CERTIFICATION_CHOICES, blank=True, default="", db_default="")
     certification_name = models.CharField(max_length=120, blank=True, default="", db_default="")  # e.g. "Terra di Bari"
-    # Transport document of the customer for the olives (R12, ADM-1), written by its endpoint.
+    # Transport document of the customer for the olives, written by its endpoint.
     customer_document_number = models.CharField(max_length=40, blank=True, default="", db_default="")
     customer_document_date = models.DateField(null=True, blank=True)
-    # wave H (H0-2): whose the olives of the delivery are: ``third_party`` (default, milled for the
-    # customer) or ``own`` (bought, contributed by a member or the mill's own harvest: an
-    # ``OliveIntake`` with its A1/AP, born at the validation, WH-P). Its partita has the same account.
-    # Set by the services, read-only in the API
+    # whose the olives are: ``own`` (bought, contributed by a member or the mill's own harvest) gets
+    # an ``OliveIntake`` at the validation. Its partita has the same account. Set by the services,
+    # read-only in the API
     ACCOUNT_THIRD_PARTY = ACCOUNT_THIRD_PARTY
     ACCOUNT_OWN = ACCOUNT_OWN
     account = models.CharField(
@@ -858,14 +857,11 @@ class Weighing(VersionedModel):
     )
     # when the trader (``Customer.is_olive_trader``) acquired these olives from the growers (the first
     # acquisition of a lot made of several): the six hours of DM MASAF 18/9/2024 art. 1 c. 2 run from
-    # it, rounded up to the hour (allegato 1). Null: not said (``trader_time_missing``, WH-P)
+    # it, rounded up to the hour (allegato 1). Null: not said
     trader_acquired_at = models.DateTimeField(null=True, blank=True)
-    # wave H, WH-C (migration 0121, §2.2 point 1): a cooperative member's delivery as the office chose it
-    # before the validation: ``contribution`` (conferimento: the olives become the cooperative's, account
-    # ``own``, an ``OliveIntake`` of kind ``contribution``) or ``service`` (milled for the member, conto
-    # terzi); "" when nobody chose, so the member's default of the campaign applies at the validation
-    # (``MemberCommitment.delivery_mode``, else ``AdminPolicy.member_delivery_default``). Written by
-    # services.cooperative only, read-only in the API
+    # a cooperative member's delivery as chosen before the validation: ``contribution`` (conferimento,
+    # the olives become the cooperative's) or ``service`` (conto terzi); "": the member's default of
+    # the campaign applies. Written by services.cooperative only, read-only in the API
     MEMBER_DELIVERY_CONTRIBUTION = "contribution"
     MEMBER_DELIVERY_SERVICE = "service"
     MEMBER_DELIVERY_CHOICES = [
@@ -878,16 +874,15 @@ class Weighing(VersionedModel):
     class Meta:
         ordering = ["-occurred_at"]
         constraints = [
-            # dropped in migration 0016 and restored after deduplicating (0045)
             models.UniqueConstraint(
                 fields=["source", "source_ref"], condition=~models.Q(source_ref=""), name="uq_weighing_source_ref"
             ),
         ]
-        indexes = [models.Index(fields=["occurred_at"], name="weighing_occurred_at")]  # campaign ranges (F7)
+        indexes = [models.Index(fields=["occurred_at"], name="weighing_occurred_at")]  # campaign ranges
 
 
 class WeighingParcel(models.Model):
-    """Cadastral parcel the olives of a delivery come from (F2): ISTAT municipality code,
+    """Cadastral parcel the olives of a delivery come from: ISTAT municipality code,
     section, sheet (foglio) and parcel (particella). Traceability data: never on public
     endpoints, the customer portal or websocket payloads."""
 
@@ -944,14 +939,14 @@ class WeighingConfiguration(models.Model):
 
 
 class PriceList(models.Model):
-    """Dated list of the mill's prices (F3): the list in force on a day is the one with the
-    latest ``valid_from`` not after it (services.pricing). Without any list the milling price
-    comes from AppConfiguration, as before Phase 2. It also holds the molenda parameters (F6).
-    Whether its prices include VAT is the policy ``AdminPolicy.price_list_vat_mode`` (review C2)."""
+    """Dated list of the mill's prices and molenda parameters: the list in force on a day is the
+    one with the latest ``valid_from`` not after it (services.pricing); without any list the
+    milling price comes from AppConfiguration. Whether its prices include VAT is the policy
+    ``AdminPolicy.price_list_vat_mode``."""
 
     MOLENDA_PERCENT = "percent"  # a percentage of the oil produced
     MOLENDA_VALUE = "value"  # the amount converted at a value of the oil per kg
-    MOLENDA_QUINTAL = "quintal"  # kg of oil per quintal of olives milled (domain review B7)
+    MOLENDA_QUINTAL = "quintal"  # kg of oil per quintal of olives milled
     MOLENDA_MODE_CHOICES = [
         (MOLENDA_PERCENT, "Percentage of the oil"),
         (MOLENDA_VALUE, "Value of the oil"),
@@ -976,12 +971,9 @@ class PriceList(models.Model):
 
 
 class PriceListItem(models.Model):
-    """A priced service of a list (F3): price per unit for members and non-members (4
-    decimals), optional minimum (quantity in the item's unit, or amount), ``auto_apply`` lines
-    computed on the partita's kilos. At most one active milling item per list. ``vat_rate``
-    (percent, review C2): null takes the default rate in force (``RegulatoryThreshold``
-    ``DEFAULT_VAT_RATE``); whether the prices include it is the policy
-    ``AdminPolicy.price_list_vat_mode``."""
+    """A priced service of a list: price per unit for members and non-members, optional minimum
+    (quantity in the item's unit, or amount), ``auto_apply`` lines computed on the partita's kilos.
+    ``vat_rate`` (percent) null: the default rate in force (``RegulatoryThreshold``)."""
 
     KIND_MILLING = "milling"
     KIND_WASHING = "washing"
@@ -989,9 +981,8 @@ class PriceListItem(models.Model):
     KIND_STORAGE = "storage"
     KIND_CONTAINER = "container"
     KIND_OTHER = "other"
-    KIND_BY_PRODUCT = "by_product"  # wave F (ADM-6): the price of a by-product, ``by_product`` set
-    # wave H (H0-10): the gross price of a finished product of the mill (an article, ``product_article``
-    # set) sold at the counter (WH-R) or wholesale (WH-E)
+    KIND_BY_PRODUCT = "by_product"  # ``by_product`` set
+    # the gross price of a finished product of the mill (``product_article`` set)
     KIND_FINISHED_PRODUCT = "finished_product"
     KIND_CHOICES = [
         (KIND_MILLING, "Milling"),
@@ -1031,13 +1022,12 @@ class PriceListItem(models.Model):
     is_active = models.BooleanField(default=True, db_default=True)
     position = models.PositiveSmallIntegerField(default=0, db_default=0)
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
-    # wave F (ADM-6): the by-product a ``by_product`` item prices; required with that kind
+    # the by-product a ``by_product`` item prices; required with that kind
     # (validated by the price list service, not by a constraint)
     by_product = models.ForeignKey(
         "ByProduct", on_delete=models.PROTECT, null=True, blank=True, related_name="price_list_items"
     )
-    # wave H (H0-10): the article a ``finished_product`` item prices (validated by the price list
-    # service, as ``by_product``; WH-R reads it)
+    # the article a ``finished_product`` item prices (validated by the price list service)
     product_article = models.ForeignKey(
         "ProductArticle", on_delete=models.PROTECT, null=True, blank=True, related_name="price_list_items"
     )
@@ -1058,13 +1048,10 @@ class PriceListItem(models.Model):
 
 
 class PartitaCharge(models.Model):
-    """A charge line of a partita (F3): automatic (milling, minimum top-up, ``auto_apply``
-    items; materialized when the charges close) or added by hand. Description, unit and price
-    are a snapshot, so later list changes never alter it; ``settled_in_oil`` marks the lines
-    paid with the molenda (F6). ``item`` is null only for a line not priced by a list (the
-    AppConfiguration fallback). ``vat_rate`` and ``vat_included`` are the VAT of the line frozen
-    when the charges close (review C2; null while open: computed from the item, the default
-    rate and the policy)."""
+    """A charge line of a partita: automatic (materialized when the charges close) or added by
+    hand. Description, unit and price are a snapshot; ``settled_in_oil`` marks the lines paid
+    with the molenda; ``item`` null: the AppConfiguration fallback price. ``vat_rate`` and
+    ``vat_included`` are frozen when the charges close (null while open)."""
 
     ticket = models.ForeignKey(QueueTicket, on_delete=models.CASCADE, related_name="charges")
     item = models.ForeignKey(PriceListItem, on_delete=models.PROTECT, null=True, blank=True, related_name="charges")
@@ -1088,12 +1075,8 @@ class PartitaCharge(models.Model):
 class AppConfiguration(models.Model):
     """Settings of the installation (one row, ``get_current``).
 
-    SSO (``services.sso``; written by ``manage.py configure_sso`` when the ``OILMILL_OIDC_*``
-    variables are set): the provider's issuer and our client, the groups claim and the
-    groups → role map applied at every login, the role of a person in no mapped group
-    (empty: refused; never admin or superuser), whether new SSO accounts are created and
-    whether the password login stays open. ``OILMILL_OIDC_ENABLED`` is the installation's
-    kill switch on top of ``oidc_enabled``.
+    The SSO fields are written by ``manage.py configure_sso`` from the ``OILMILL_OIDC_*``
+    variables; ``OILMILL_OIDC_ENABLED`` is the kill switch on top of ``oidc_enabled``.
     """
 
     OIDC_DEFAULT_ROLE_CHOICES = [
@@ -1119,20 +1102,15 @@ class AppConfiguration(models.Model):
     brand_color_background = models.CharField(max_length=7, blank=True, default="", db_default="")
     brand_color_highlight = models.CharField(max_length=7, blank=True, default="", db_default="")
     brand_color_text = models.CharField(max_length=7, blank=True, default="", db_default="")
-    # The mill's legal data, the sender of its documents (wave F, ADM-3: the DDT names the
-    # "generalità del cedente", DPR 472/1996 art. 1 c. 3). Written by the administrators from the
-    # settings; never in the public settings payload.
+    # The mill's legal data, the sender of its documents (the DDT's "generalità del cedente", DPR
+    # 472/1996 art. 1 c. 3); never in the public settings payload.
     legal_name = models.CharField(max_length=200, blank=True, default="", db_default="")
     registered_office = models.CharField(max_length=255, blank=True, default="", db_default="")
     plant_address = models.CharField(max_length=255, blank=True, default="", db_default="")
     vat_number = models.CharField(max_length=20, blank=True, default="", db_default="")
     tax_code = models.CharField(max_length=20, blank=True, default="", db_default="")
-    # wave G (WG-F, G0-6, docs/specs/parere-ondata-g.md §3.3): the mill as the seller of its
-    # FatturaPA (CedentePrestatore): the fiscal regime (RFxx, required to issue:
-    # ``mill_fiscal_data_missing``), the REA block (the province of the register's office, the
-    # number, the share capital, sole shareholder SU or several SM, in liquidation LS or not LN),
-    # the IBAN of the payments and the mill's own channel to receive invoices. Written by the
-    # administrators from the settings like the legal data; never in the public settings payload
+    # The mill as the seller of its FatturaPA (CedentePrestatore): fiscal regime, REA block, IBAN
+    # and its own channel to receive invoices; never in the public settings payload
     SOLE_SHAREHOLDER_CHOICES = [("", "Not said"), ("SU", "Sole shareholder"), ("SM", "Several shareholders")]
     LIQUIDATION_CHOICES = [("", "Not said"), ("LN", "Not in liquidation"), ("LS", "In liquidation")]
     fiscal_regime_code = models.CharField(
@@ -1150,11 +1128,8 @@ class AppConfiguration(models.Model):
         max_length=7, blank=True, default="", db_default="", validators=[sdi_recipient_code_validator]
     )
     pec = models.EmailField(blank=True, default="", db_default="")
-    # wave G (WG-F, §3.3): the mill's seat (Sede of CedentePrestatore) in the FatturaPA's own
-    # fields: ``registered_office`` is a free text for the prints, the e-invoice needs the street,
-    # the house number, the CAP, the comune, the province and the country apart
-    # (``mill_fiscal_data_missing`` names the missing ones). Written by the administrators from the
-    # settings like the other FatturaPA data
+    # The seat (Sede of CedentePrestatore) in the FatturaPA's own fields: ``registered_office`` is
+    # the free text of the prints
     seat_address = models.CharField(max_length=60, blank=True, default="", db_default="")
     seat_street_number = models.CharField(max_length=8, blank=True, default="", db_default="")
     seat_postal_code = models.CharField(
@@ -1212,7 +1187,7 @@ class AppConfiguration(models.Model):
     # Prices for milling (euro per kg)
     member_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     non_member_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, default=0)
-    # Oil (F1): density used to convert the oil recorded from now on (kg/L, guida SIAN
+    # Oil: density used to convert the oil recorded from now on (kg/L, guida SIAN
     # 0.916; each batch keeps the one it used) and the yield % below which the queue warns.
     oil_density_kg_per_l = models.DecimalField(
         max_digits=5,
@@ -1274,7 +1249,6 @@ class AppConfiguration(models.Model):
         verbose_name = "App Configuration"
         verbose_name_plural = "App Configurations"
         constraints = [
-            # wave G (G0-6)
             models.CheckConstraint(
                 condition=models.Q(fiscal_regime_code="") | models.Q(fiscal_regime_code__regex=r"^RF[0-9]{2}$"),
                 name="app_configuration_fiscal_regime_code",
