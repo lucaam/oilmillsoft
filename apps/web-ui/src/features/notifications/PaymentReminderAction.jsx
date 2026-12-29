@@ -21,7 +21,8 @@ const REFUSALS = Object.freeze(['no_open_credit', 'reminder_too_soon', 'recent_p
 //   credits  the credits to remind: [{ id, customer_id, residual, ... }] of the credits API
 //   onSent   after the server answered (202, or 409 when every credit was refused)
 //   bulk     true for the toolbar of the selected credits (disabled with no selection); without
-//            it, more than one credit means bulk
+//            it, credits of more than one customer mean bulk: the open credits of one customer (its
+//            row, its account) are one summary
 // A button (and its modal), or null: it decides its own visibility (can(user, 'credits.remind')).
 // Online only; no undo: a message cannot be unsent. The server sends one message per customer,
 // about the most overdue credit, to the customer's own contact, with a neutral subject; it
@@ -29,7 +30,8 @@ const REFUSALS = Object.freeze(['no_open_credit', 'reminder_too_soon', 'recent_p
 export default function PaymentReminderAction({ credits, user, onSent, bulk }) {
   if (!can(user, 'credits.remind')) return null
   const list = (Array.isArray(credits) ? credits : []).filter((credit) => Number.isInteger(credit?.id))
-  const isBulk = typeof bulk === 'boolean' ? bulk : list.length > 1
+  const customers = new Set(list.map((credit) => credit.customer_id ?? `credit-${credit.id}`))
+  const isBulk = typeof bulk === 'boolean' ? bulk : customers.size > 1
   if (!isBulk && list.length === 0) return null
   return <Reminder credits={list} bulk={isBulk} onSent={onSent} />
 }

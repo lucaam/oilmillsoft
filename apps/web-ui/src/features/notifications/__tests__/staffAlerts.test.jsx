@@ -64,11 +64,28 @@ describe('PaymentReminderAction', () => {
     expect(container).toBeEmptyDOMElement()
     rerender(<PaymentReminderAction credits={[credit]} user={office} />)
     expect(screen.getByTestId('reminder-open')).toBeInTheDocument()
-    rerender(<PaymentReminderAction credits={[credit, { id: 5 }]} user={office} />)
+    // the open credits of one customer (its row, its account): one summary, not the bulk send
+    rerender(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 7 }]} user={office} />)
+    expect(screen.getByTestId('reminder-open')).toHaveTextContent(/^Invia riepilogo$/)
+    expect(screen.queryByTestId('reminder-bulk')).toBeNull()
+    // credits of several customers are a selection
+    rerender(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 8 }]} user={office} />)
     expect(screen.getByTestId('reminder-bulk')).toHaveTextContent('(2)')
     rerender(<PaymentReminderAction credits={[]} bulk user={office} />)
     expect(screen.getByTestId('reminder-bulk')).toBeDisabled()
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("reminds the customer of all of its open credits from its row, in one summary", async () => {
+    const calls = routes({ 'POST /credits/remind/preview/': PREVIEW, 'POST /credits/remind/': () => json(ACCEPTED, 202) })
+    wrap(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 7, residual: '30.00' }]} user={office} />)
+    fireEvent.click(screen.getByTestId('reminder-open'))
+    const modal = await screen.findByTestId('reminder-modal')
+    expect(modal).toHaveTextContent('Riepilogo di pagamento al cliente')
+    await screen.findByTestId('reminder-preview-body')
+    fireEvent.click(screen.getByTestId('reminder-send'))
+    await screen.findByTestId('reminder-results')
+    expect(calls.find((call) => call.path === '/credits/remind/').body).toEqual({ credit_ids: [4, 5], channels: ['email'] })
   })
 
   it('previews the neutral subject with the last payment, then sends with an Idempotency-Key', async () => {
