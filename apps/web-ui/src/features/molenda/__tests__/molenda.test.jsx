@@ -410,10 +410,10 @@ describe('DeliveryButton', () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
-  it('promises the charges reopened only when the delivery closed them', async () => {
+  it('promises the charges reopened only when the delivery closed them and they are still closed', async () => {
     const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' }
-    const confirmText = async (extra) => {
-      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { settlement: { ...settlement, ...extra } })} user={as('office')} />)
+    const confirmText = async (extra, closedAt = '2026-11-19T10:00:00+01:00') => {
+      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { charges_closed_at: closedAt, settlement: { ...settlement, ...extra } })} user={as('office')} />)
       fireEvent.click(screen.getByTestId('delivery-undo'))
       const text = (await screen.findByRole('dialog')).textContent
       unmount()
@@ -421,8 +421,26 @@ describe('DeliveryButton', () => {
     }
     expect(await confirmText({ charges_closed_by_delivery: true })).toContain('gli addebiti riaperti e la partita torna "pronta"')
     expect(await confirmText({ charges_closed_by_delivery: false })).toContain('gli addebiti, chiusi prima della consegna, restano chiusi')
+    // reopened by an administrator after the delivery: the undo has nothing to reopen
+    expect(await confirmText({ charges_closed_by_delivery: true }, null)).toContain('gli addebiti sono già aperti')
     // without the field: what the server does, never a promise
     expect(await confirmText({})).toContain('gli addebiti chiusi da questa consegna tornano aperti')
+  })
+
+  it('says after the undo which charges reopened, from its answer', async () => {
+    const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00', charges_closed_by_delivery: true }
+    const undo = async (answerBody) => {
+      postAnswers = [json(answerBody)]
+      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { charges_closed_at: '2026-11-19T10:00:00+01:00', settlement })} user={as('office')} onChanged={vi.fn()} />)
+      fireEvent.click(screen.getByTestId('delivery-undo'))
+      fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+      const toast = await findToast('Consegna della partita #12 annullata')
+      unmount()
+      clearToasts()
+      return toast.textContent
+    }
+    expect(await undo({ ticket_id: 7, status: 'completed', reversals: [], charges_reopened: true })).toContain('Gli addebiti chiusi dalla consegna sono di nuovo aperti.')
+    expect(await undo({ ticket_id: 7, status: 'completed', reversals: [], charges_reopened: false })).toContain('Gli addebiti, chiusi prima della consegna, restano chiusi.')
   })
 
   it('says when the partita stays collected after the undo (it was picked up before the delivery)', async () => {

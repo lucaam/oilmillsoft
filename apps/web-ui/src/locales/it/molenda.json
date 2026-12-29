@@ -103,6 +103,9 @@
       "movement_in_ddt": "Il ritiro è nel DDT {{ddt}} del {{date}}: annulla prima il DDT in Confezionamento, poi la consegna."
     },
     "undo_confirm_reopen": "I movimenti di botte della consegna vengono stornati, gli addebiti riaperti e la partita torna \"pronta\".",
-    "undo_confirm_keep": "I movimenti di botte della consegna vengono stornati e la partita torna \"pronta\"; gli addebiti, chiusi prima della consegna, restano chiusi."
+    "undo_confirm_keep": "I movimenti di botte della consegna vengono stornati e la partita torna \"pronta\"; gli addebiti, chiusi prima della consegna, restano chiusi.",
+    "undo_confirm_open": "I movimenti di botte della consegna vengono stornati e la partita torna \"pronta\"; gli addebiti sono già aperti.",
+    "undone_charges_reopened": "Gli addebiti chiusi dalla consegna sono di nuovo aperti.",
+    "undone_charges_kept": "Gli addebiti, chiusi prima della consegna, restano chiusi."
   }
 }
