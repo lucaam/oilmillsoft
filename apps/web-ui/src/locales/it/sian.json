@@ -643,7 +643,6 @@
     "retry": "Riprova",
     "cancel": "Annulla",
     "close": "Chiudi",
-    "loading": "Caricamento…",
     "load_failed": "Caricamento del registro SIAN non riuscito.",
     "reason": "Motivo",
     "reason_help": "Da {{min}} a {{max}} caratteri.",
