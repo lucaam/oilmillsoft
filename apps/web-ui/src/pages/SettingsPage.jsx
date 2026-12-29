@@ -4,7 +4,7 @@ import { Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, 
 import { can } from '../capabilities'
 import { ApiError, apiFetch, describeError } from '../lib/api'
 import { apiDecimal } from '../lib/format'
-import undoStore from '../lib/undoStore'
+import undoStore, { withUndo } from '../lib/undoStore'
 import { notificationLabelKey, notificationTypesFor } from '../notifications/notificationTypes'
 import { invalidateOilSettings } from '../features/oil/oilSettings'
 import MillLegalDataPanel from '../features/bottling/MillLegalDataPanel'
@@ -186,19 +186,22 @@ export default function SettingsPage({ user, refreshUser }) {
     setError('')
     setSaving(true)
     try {
-      // the values to go back to, read just before the change (another office may have saved);
-      // without them the save goes ahead with no undo
-      const prev = await apiFetch('/weighing-settings/').catch(() => null)
-      const data = await apiFetch('/weighing-settings/', {
-        method: 'PATCH',
-        body: {
-          box_tare_kg: apiDecimal(settings.box_tare_kg),
-          single_box_weight_limit_kg: apiDecimal(settings.single_box_weight_limit_kg),
-        },
+      const data = await withUndo(async () => {
+        // the values to go back to, read just before the change (another office may have saved);
+        // without them the save goes ahead with no undo
+        const prev = await apiFetch('/weighing-settings/').catch(() => null)
+        const saved = await apiFetch('/weighing-settings/', {
+          method: 'PATCH',
+          body: {
+            box_tare_kg: apiDecimal(settings.box_tare_kg),
+            single_box_weight_limit_kg: apiDecimal(settings.single_box_weight_limit_kg),
+          },
+        })
+        if (prev) {
+          undoStore.setLastAction({ type: 'settings_patch', page: 'settings', description: t('settings.undo_weighing'), undo: { endpoint: '/weighing-settings/', method: 'PATCH', body: { box_tare_kg: prev.box_tare_kg, single_box_weight_limit_kg: prev.single_box_weight_limit_kg } } })
+        }
+        return saved
       })
-      if (prev) {
-        undoStore.setLastAction({ type: 'settings_patch', page: 'settings', description: t('settings.undo_weighing'), undo: { endpoint: '/weighing-settings/', method: 'PATCH', body: { box_tare_kg: prev.box_tare_kg, single_box_weight_limit_kg: prev.single_box_weight_limit_kg } } })
-      }
       setSettings({
         box_tare_kg: data?.box_tare_kg?.toString() ?? settings.box_tare_kg,
         single_box_weight_limit_kg: data?.single_box_weight_limit_kg?.toString() ?? settings.single_box_weight_limit_kg,
@@ -218,13 +221,16 @@ export default function SettingsPage({ user, refreshUser }) {
     setAppSaving(true)
     const payload = Object.fromEntries(Object.entries(appSettings).map(([key, value]) => [key, toPayloadValue(key, value)]))
     try {
-      // as for the weighings: the undo needs the values read just before
-      const prev = await apiFetch('/app-settings/').catch(() => null)
-      const data = await apiFetch('/app-settings/', { method: 'PATCH', body: payload })
-      if (prev) {
-        const undoBody = Object.fromEntries(Object.keys(OPERATIONAL_FIELDS).map((key) => [key, prev[key]]))
-        undoStore.setLastAction({ type: 'appsettings_patch', page: 'settings', description: t('settings.undo_operational'), undo: { endpoint: '/app-settings/', method: 'PATCH', body: undoBody } })
-      }
+      const data = await withUndo(async () => {
+        // as for the weighings: the undo needs the values read just before
+        const prev = await apiFetch('/app-settings/').catch(() => null)
+        const saved = await apiFetch('/app-settings/', { method: 'PATCH', body: payload })
+        if (prev) {
+          const undoBody = Object.fromEntries(Object.keys(OPERATIONAL_FIELDS).map((key) => [key, prev[key]]))
+          undoStore.setLastAction({ type: 'appsettings_patch', page: 'settings', description: t('settings.undo_operational'), undo: { endpoint: '/app-settings/', method: 'PATCH', body: undoBody } })
+        }
+        return saved
+      })
       setAppSettings(toOperationalForm(data))
       invalidateOilSettings() // the queue's oil fields read the new density
       notify.success(t('settings.operational_saved'))

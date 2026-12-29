@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import undoStore from '../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../test/undo'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 
 vi.mock('../../notifications/NotificationProvider', () => ({
@@ -285,6 +286,25 @@ describe('TanksPage', () => {
     fireEvent.click(screen.getByTestId('tanks-form-save'))
     await waitFor(() => expect(writes('/storage-tanks/')).toHaveLength(1))
     expect(writes('/storage-tanks/')[0].body).toMatchObject({ code: 'T099', capacity_liters: '500', capacity_kg: '458.10' })
+  })
+
+  it('hides the undo before while a new tank is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    answers['/storage-tanks/'] = answer.promise
+    registerEarlierUndo()
+    renderPage()
+    await screen.findByTestId('tanks-row-T001')
+    fireEvent.click(screen.getByTestId('tanks-new'))
+    const flyout = await screen.findByTestId('tanks-form-flyout')
+    fireEvent.change(within(flyout).getByTestId('tanks-form-code'), { target: { value: 'T009' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-name'), { target: { value: 'Nuova' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-capacity'), { target: { value: '500' } })
+    fireEvent.click(screen.getByTestId('tanks-form-save'))
+    await waitFor(() => expect(writes('/storage-tanks/')).toHaveLength(1))
+    expect(undoStore.getLastAction()).toBeNull()
+    answer.send(json({ capacity_liters: ['Assicurati che questo valore sia maggiore di 0.'] }, 400))
+    expect(await within(flyout).findByText(/maggiore di 0/)).toBeInTheDocument()
+    expect(earlierUndoIsBack()).toBe(true)
   })
 
   it('registers no undo and keeps the form open when the server refuses', async () => {

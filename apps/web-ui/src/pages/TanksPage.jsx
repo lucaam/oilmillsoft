@@ -5,7 +5,7 @@ import { IconArrowsExchange, IconCirclePlus, IconDropletMinus, IconEye, IconPack
 import { can } from '../capabilities'
 import { apiFetch, describeError, fetchAll, onDataChanged } from '../lib/api'
 import { formatDateTime, formatPercent, toNumber } from '../lib/format'
-import undoStore from '../lib/undoStore'
+import undoStore, { withUndo } from '../lib/undoStore'
 import { useOnlineOnly } from '../offline/OnlineOnly'
 import { DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, StatusBadge, notify } from '../ui'
 import StockOperationFlyout from '../features/stock/StockOperationFlyout'
@@ -122,15 +122,18 @@ export default function TanksPage({ user }) {
     setSaveError('')
     setFieldErrors({})
     try {
-      const data = await apiFetch('/storage-tanks/', { method: 'POST', body: capacityKg ? { ...fields, capacity_kg: capacityKg } : fields })
-      if (data?.id) {
-        undoStore.setLastAction({
-          type: 'tank_create',
-          page: 'tanks',
-          description: t('tanks.undo_create', { code: data.code || data.id }),
-          undo: { endpoint: `/storage-tanks/${data.id}/`, method: 'DELETE' },
-        })
-      }
+      const data = await withUndo(async () => {
+        const created = await apiFetch('/storage-tanks/', { method: 'POST', body: capacityKg ? { ...fields, capacity_kg: capacityKg } : fields })
+        if (created?.id) {
+          undoStore.setLastAction({
+            type: 'tank_create',
+            page: 'tanks',
+            description: t('tanks.undo_create', { code: created.code || created.id }),
+            undo: { endpoint: `/storage-tanks/${created.id}/`, method: 'DELETE' },
+          })
+        }
+        return created
+      })
       notify.success(t('tanks.tank_created', { code: data?.code ?? '' }))
       setTankForm(emptyTankForm)
       setFlyout(null)
