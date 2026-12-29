@@ -36,5 +36,5 @@ class ProtectedFileView(APIView):
     def get(self, request, **kwargs):
         protected_file = self.get_file(request, **kwargs)
         if protected_file is None:
-            return no_store(error_response("File non trovato.", "not_found", 404))
+            return no_store(error_response("File non trovato.", code="not_found", http_status=404))
         return file_response(protected_file, actor=request.user)

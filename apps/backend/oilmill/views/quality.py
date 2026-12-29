@@ -33,7 +33,7 @@ def _error(exc):
 
 
 def _not_found(detail="Non trovato."):
-    return error_response(detail, "not_found", status.HTTP_404_NOT_FOUND)
+    return error_response(detail, code="not_found", http_status=status.HTTP_404_NOT_FOUND)
 
 
 def _projection(*keys):

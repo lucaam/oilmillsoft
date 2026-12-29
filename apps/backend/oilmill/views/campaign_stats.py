@@ -20,7 +20,7 @@ def _error(error):
 
 
 def _not_found():
-    return error_response("Campagna non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+    return error_response("Campagna non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
 
 
 def _as_of(request):

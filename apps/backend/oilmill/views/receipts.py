@@ -36,7 +36,7 @@ class WeighingReceiptView(APIView):
         try:
             printed = receipts.print_receipt(pk, actor=request.user, **options)
         except Weighing.DoesNotExist:
-            return error_response("Pesata non trovata.", "not_found", 404)
+            return error_response("Pesata non trovata.", code="not_found", http_status=404)
         receipt = printed.receipt
         response = HttpResponse(printed.pdf, content_type="application/pdf")
         filename = f"ricevuta-{receipt.campaign.label.replace('/', '-')}-{receipt.number}.pdf"

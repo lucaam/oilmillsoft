@@ -373,7 +373,7 @@ class CreditDetailView(APIView):
     def get(self, request, pk):
         credit = _credits_queryset().filter(pk=pk).first()
         if credit is None:
-            return error_response("Credito non trovato.", "not_found", 404)
+            return error_response("Credito non trovato.", code="not_found", http_status=404)
         return Response(credit_payload(credit, certification=certification_map([credit]).get(credit.ticket_id)))
 
     @idempotent(projection=CREDIT_PROJECTION)
@@ -399,7 +399,7 @@ class PickupCheckView(APIView):
     def get(self, request, ticket_id):
         ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
         if ticket is None:
-            return error_response("Partita non trovata.", "not_found", 404)
+            return error_response("Partita non trovata.", code="not_found", http_status=404)
         return Response(credits.pickup_check(ticket))
 
 
@@ -411,7 +411,7 @@ class CustomerAccountView(APIView):
     def get(self, request, pk):
         customer = Customer.objects.filter(pk=pk).first()
         if customer is None:
-            return error_response("Cliente non trovato.", "not_found", 404)
+            return error_response("Cliente non trovato.", code="not_found", http_status=404)
         campaign = _campaign_param(request)
         today = timezone.localdate()
         credit_rows = _credits_queryset().filter(customer=customer).order_by("-created_at", "-id")
@@ -492,7 +492,7 @@ class PaymentDetailView(APIView):
     def get(self, request, pk):
         payment = _payments_queryset().filter(pk=pk).first()
         if payment is None:
-            return error_response("Incasso non trovato.", "not_found", 404)
+            return error_response("Incasso non trovato.", code="not_found", http_status=404)
         return Response(payment_payload(payment))
 
 
@@ -887,7 +887,7 @@ class CreditsPolicyView(APIView):
             policy = AdminPolicy.objects.select_for_update().get(pk=1)
             values, errors = _validate_policy(request.data, policy)
             if errors:
-                return error_response("Regole non valide.", "invalid_policy", status.HTTP_400_BAD_REQUEST, errors=errors)
+                return error_response("Regole non valide.", code="invalid_policy", http_status=status.HTTP_400_BAD_REQUEST, errors=errors)
             before = {field: getattr(policy, field) for field in values}
             for field, value in values.items():
                 setattr(policy, field, value)

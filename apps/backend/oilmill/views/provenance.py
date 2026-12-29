@@ -153,7 +153,7 @@ class CustomerParcelsView(APIView):
         try:
             customer_id = int(request.query_params.get("customer_id", ""))
         except ValueError:
-            return error_response("Indica il cliente.", "customer_required", status.HTTP_400_BAD_REQUEST, field="customer_id")
+            return error_response("Indica il cliente.", code="customer_required", http_status=status.HTTP_400_BAD_REQUEST, field="customer_id")
         return Response(service.customer_parcels(customer_id))
 
 

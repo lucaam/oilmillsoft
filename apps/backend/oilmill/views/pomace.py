@@ -185,7 +185,7 @@ class MovementDetailView(APIView):
     def get(self, request, pk):
         movement = _movements_queryset().filter(pk=pk).first()
         if movement is None:
-            return error_response("Movimento non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Movimento non trovato.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(movement_payload(movement))
 
 
@@ -400,7 +400,7 @@ class PartitaView(APIView):
     def get(self, request, ticket_id):
         ticket = QueueTicket.objects.select_related("customer", "campaign").filter(pk=ticket_id).first()
         if ticket is None:
-            return error_response("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Partita non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(partita_payload(ticket, AdminPolicy.get_current()))
 
     @idempotent(projection=("ticket_id", "customer_keeps_pomace", "customer_keeps"))
@@ -493,7 +493,7 @@ class ContainerDetailView(APIView):
     def get(self, request, pk):
         container = VegetationWaterContainer.objects.filter(pk=pk).first()
         if container is None:
-            return error_response("Contenitore non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Contenitore non trovato.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(container_payload(container))
 
     @idempotent(projection=("id", "code", "is_default", "is_active"))

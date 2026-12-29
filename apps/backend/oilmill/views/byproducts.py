@@ -301,7 +301,7 @@ class SaleDetailView(APIView):
     def get(self, request, pk):
         sale = _sales_queryset().filter(pk=pk).first()
         if sale is None:
-            return error_response("Vendita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Vendita non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(sale_payload(sale))
 
 

@@ -198,7 +198,7 @@ class ParcelDetailView(APIView):
     def get(self, request, pk):
         parcel = SpreadingParcel.objects.select_related("holder").filter(pk=pk).first()
         if parcel is None:
-            return error_response("Terreno non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Terreno non trovato.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return no_store(Response(parcel_payload(parcel, usage=True)))
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
@@ -270,7 +270,7 @@ class NoticeDetailView(APIView):
     def get(self, request, pk):
         notice = _notices().filter(pk=pk).first()
         if notice is None:
-            return error_response("Comunicazione non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Comunicazione non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(notice_payload(notice))
 
     @idempotent(projection=NOTICE_PROJECTION)

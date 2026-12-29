@@ -67,7 +67,7 @@ def address_suggestions(request):
     What the office types goes to a third party: with OILMILL_ADDRESS_LOOKUP_ENABLED off nothing
     leaves the server (privacy)."""
     if not settings.ADDRESS_LOOKUP_ENABLED:
-        return error_response("Suggerimento degli indirizzi disattivato in questa installazione.", "address_lookup_disabled", status.HTTP_404_NOT_FOUND)
+        return error_response("Suggerimento degli indirizzi disattivato in questa installazione.", code="address_lookup_disabled", http_status=status.HTTP_404_NOT_FOUND)
     query = (request.query_params.get("q") or "").strip()
     if len(query) < 5:
         return Response([])
@@ -85,7 +85,7 @@ def address_suggestions(request):
         response.raise_for_status()
         items = response.json()
     except (requests.RequestException, ValueError):
-        return error_response("Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.", "address_lookup_failed", status.HTTP_502_BAD_GATEWAY)
+        return error_response("Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.", code="address_lookup_failed", http_status=status.HTTP_502_BAD_GATEWAY)
     if not isinstance(items, list):
         items = []
 
@@ -219,7 +219,7 @@ class ISTATProvinceDetailView(APIView):
     def get(self, request, code):
         province = get_province_info(code)
         if not province:
-            return error_response("Provincia non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Provincia non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response({
             "code": code.upper(),
             "name": province["name"],

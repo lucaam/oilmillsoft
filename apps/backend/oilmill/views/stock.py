@@ -301,7 +301,7 @@ class StockPolicyView(APIView):
         body = request.data if isinstance(request.data, dict) else {}
         errors = _policy_errors(body)
         if errors or not body:
-            return error_response("Regole delle giacenze non valide.", "invalid_policy", status.HTTP_400_BAD_REQUEST, errors=errors)
+            return error_response("Regole delle giacenze non valide.", code="invalid_policy", http_status=status.HTTP_400_BAD_REQUEST, errors=errors)
         with transaction.atomic():
             AdminPolicy.get_current()
             policy = AdminPolicy.objects.select_for_update().get(pk=1)

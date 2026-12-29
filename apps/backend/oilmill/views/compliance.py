@@ -45,7 +45,7 @@ STATUS_LABELS = {"green": "verde", "yellow": "giallo", "red": "rosso"}
 
 
 def _missing_threshold(exc):
-    return error_response(str(exc), "threshold_missing", status.HTTP_409_CONFLICT, threshold=exc.code)
+    return error_response(str(exc), code="threshold_missing", http_status=status.HTTP_409_CONFLICT, threshold=exc.code)
 
 
 def _campaign_param(request):
@@ -247,7 +247,7 @@ class OilCorrectionListView(APIView):
                     continue
                 queryset = queryset.filter(Q(**{lookup: int(raw)}))
         if errors:
-            return error_response("Filtri non validi.", "invalid_filters", status.HTTP_400_BAD_REQUEST, errors=errors)
+            return error_response("Filtri non validi.", code="invalid_filters", http_status=status.HTTP_400_BAD_REQUEST, errors=errors)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset.order_by("-requested_at", "-id"), request, view=self)
         context = _correction_context(request)

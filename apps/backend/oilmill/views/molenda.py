@@ -124,7 +124,7 @@ class DeliveryView(APIView):
         ticket = partita.require_third_party(get_object_or_404(QueueTicket, pk=pk))
         settlement = OilSettlement.objects.select_related("ticket", "delivered_by").filter(ticket=ticket).first()
         if settlement is None:
-            return error_response("La partita non ha una consegna registrata.", "no_delivery", status.HTTP_404_NOT_FOUND)
+            return error_response("La partita non ha una consegna registrata.", code="no_delivery", http_status=status.HTTP_404_NOT_FOUND)
         return Response(settlement_data(settlement))
 
     @idempotent(projection=without_free_texts)
