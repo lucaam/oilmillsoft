@@ -172,7 +172,7 @@ STAFF_ONLY = {
     "country_code", "birth_date", "customer_type", "customer_flag", "is_member", "conferitore", "badge", "address",
     "street_type", "street_name", "street_number", "street_snc", "email", "extra", "data_quality", "consent_email",
     "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out", "reminders_opt_out_at",
-    "sian_subject_code", "sdi_recipient_code", "pec", "fiscal_regime_code", "einvoice_checked_at", "is_olive_trader",
+    "sian_subject_code", "sdi_recipient_code", "pec", "fiscal_regime_code", "einvoice_checked_at", "is_olive_trader", "is_oil_operator",
     "vat_regime", "created_at", "version",
 }
 

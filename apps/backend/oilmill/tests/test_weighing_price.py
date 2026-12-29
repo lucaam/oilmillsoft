@@ -145,7 +145,8 @@ MEMBER_PRICE, NON_MEMBER_PRICE = "0.1200", "0.1500"
 
 def _milling_list(valid_from=None):
     """The list in force (milling 0.1200 €/kg for members, 0.1500 for the others); its milling item."""
-    price_list = PriceListFactory(**({"valid_from": valid_from} if valid_from else {}))
+    # in force today: the factory's sequence of dates passes today once enough lists exist in the run
+    price_list = PriceListFactory(valid_from=valid_from or timezone.localdate())
     return PriceListItemFactory(price_list=price_list, price_member=Decimal(MEMBER_PRICE),
                                 price_non_member=Decimal(NON_MEMBER_PRICE))
 
