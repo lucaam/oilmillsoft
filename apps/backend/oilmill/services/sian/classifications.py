@@ -121,7 +121,8 @@ def record(data, *, actor):
               after=audit_data(item))
         if category_from == oil_categories.PENDING:
             # the lots before the SIAN rows (§1.4): their TL lines follow the lot's category
-            bottling.reclassify_pending_lots(tank, category_to, actor=actor, classified_at=item.classified_on)
+            bottling.reclassify_pending_lots(tank, category_to, actor=actor, classified_at=item.classified_on,
+                                             owner=item.owner)
         _sync(item, actor=actor, reason=f"Classificazione n. {item.id}: {reason}"[:300])
         quality.on_classified(item, check, actor=actor)
         item.quality_warnings = check.warnings

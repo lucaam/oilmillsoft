@@ -1,9 +1,10 @@
 import re
+import time
 import unicodedata
 
 import requests
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -12,7 +13,23 @@ from rest_framework.views import APIView
 from ..address_lookup import _city_fallback, _clean
 from ..istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
 
-User = get_user_model()
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+# Nominatim's usage policy (operations.osmfoundation.org/policies/nominatim): at most one request per
+# second from the installation, and a User-Agent naming the application. Never the mill's name: the
+# request leaves the premises.
+NOMINATIM_USER_AGENT = "OilMillSoft/1.0 (gestionale on-premise per frantoi oleari)"
+NOMINATIM_SLOT = "nominatim:slot"
+NOMINATIM_WAIT_SECONDS = 1.5
+
+
+def _nominatim_slot() -> bool:
+    """The installation's one request of this second (shared cache; with Redis down, never)."""
+    deadline = time.monotonic() + NOMINATIM_WAIT_SECONDS
+    while not cache.add(NOMINATIM_SLOT, 1, timeout=1):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
+    return True
 
 
 def _fold_accents(value):
@@ -42,11 +59,10 @@ def _split_street_type(street_name):
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def address_suggestions(request):
-    """Nominatim-backed address autocomplete, pre-resolved server-side against ISTAT communes.
+    """Address autocomplete from Nominatim, resolved against the ISTAT communes.
 
-    What the office types goes to nominatim.openstreetmap.org, a third party. With
-    OILMILL_ADDRESS_LOOKUP_ENABLED off nothing leaves the server: 404 with the code
-    ``address_lookup_disabled``, whatever the query, and the UI hides the suggestions."""
+    What the office types goes to a third party: with OILMILL_ADDRESS_LOOKUP_ENABLED off nothing
+    leaves the server (privacy)."""
     if not settings.ADDRESS_LOOKUP_ENABLED:
         return Response(
             {"detail": "Suggerimento degli indirizzi disattivato in questa installazione.", "code": "address_lookup_disabled"},
@@ -55,24 +71,24 @@ def address_suggestions(request):
     query = (request.query_params.get("q") or "").strip()
     if len(query) < 5:
         return Response([])
+    if not _nominatim_slot():
+        return Response({"detail": "Troppe ricerche di indirizzi: riprova tra un secondo.", "code": "address_lookup_busy"},
+                        status=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": "1"})
 
     try:
         response = requests.get(
-            "https://nominatim.openstreetmap.org/search",
-            params={
-                "q": query,
-                "format": "jsonv2",
-                "addressdetails": 1,
-                "countrycodes": "it",
-                "limit": 8,
-            },
-            headers={"User-Agent": "oilmillsoft/1.0"},
+            NOMINATIM_URL,
+            params={"q": query, "format": "jsonv2", "addressdetails": 1, "countrycodes": "it", "limit": 8},
+            headers={"User-Agent": NOMINATIM_USER_AGENT},
             timeout=3,
         )
         response.raise_for_status()
-        items = response.json() or []
-    except Exception:
-        return Response([])
+        items = response.json()
+    except (requests.RequestException, ValueError):
+        return Response({"detail": "Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.",
+                         "code": "address_lookup_failed"}, status=status.HTTP_502_BAD_GATEWAY)
+    if not isinstance(items, list):
+        items = []
 
     suggestions = []
     seen = set()
@@ -133,10 +149,6 @@ def address_suggestions(request):
 
 
 class ISTATProvinceListView(APIView):
-    """
-    List all Italian provinces with their region and autocomplete support.
-    Supports filtering by code prefix.
-    """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
@@ -152,16 +164,11 @@ class ISTATProvinceListView(APIView):
                 "region": info["region"],
             })
 
-        # Sort by code
         results.sort(key=lambda x: x["code"])
         return Response(results)
 
 
 class ISTATCountryListView(APIView):
-    """
-    List all countries with ISO 3166-1 alpha-2 codes.
-    Supports filtering by code prefix or country name.
-    """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
@@ -176,17 +183,11 @@ class ISTATCountryListView(APIView):
                 "name": name,
             })
 
-        # Sort by name
         results.sort(key=lambda x: x["name"])
         return Response(results)
 
 
 class ISTATCommuneListView(APIView):
-    """
-    List ISTAT communes (municipalities).
-    Supports filtering by ISTAT code, name, or province code.
-    """
-
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
@@ -214,18 +215,12 @@ class ISTATCommuneListView(APIView):
 
 
 class ISTATProvinceDetailView(APIView):
-    """
-    Get detailed information about a specific Italian province.
-    """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, code):
         province = get_province_info(code)
         if not province:
-            return Response(
-                {"detail": "Provincia non trovata"},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"detail": "Provincia non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         return Response({
             "code": code.upper(),
             "name": province["name"],

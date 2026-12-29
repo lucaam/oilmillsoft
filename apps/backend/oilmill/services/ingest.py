@@ -1,10 +1,7 @@
 """Batch ingest of weighings from devices and scripts (contract v2).
 
-Idempotent per ``(source, source_ref)`` (unique in the database for non-empty refs): a
-record already received is ``duplicate`` when the producer sends the same data again (a
-retry after a timeout), ``conflict`` when it sends different data under the same reference;
-conflicts never overwrite the stored weighing and are audited for the office.
-"""
+Idempotent per ``(source, source_ref)``: the same data again is a ``duplicate`` (a retry after a timeout),
+different data under the same reference a ``conflict``, never overwritten and audited for the office."""
 
 import logging
 from decimal import Decimal
@@ -12,9 +9,9 @@ from decimal import Decimal
 from django.db import DataError, IntegrityError, transaction
 from django.utils import timezone
 
-from ..models import AppConfiguration, Customer, Weighing, WeighingConfiguration
-from . import pricing
+from ..models import Customer, Weighing, WeighingConfiguration
 from .audit import record as audit
+from .weighings import default_price
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +64,6 @@ def _outcome(index, existing, values, actor):
 def ingest(records, *, actor):
     """Store the validated ``records``; one outcome per record, in order."""
     config = WeighingConfiguration.get_current()
-    app_config = AppConfiguration.get_current()
     results = []
     for index, item in enumerate(records):
         customer = None
@@ -94,11 +90,8 @@ def ingest(records, *, actor):
             "box_count": box_count,
             "movement_type": item.get("movement_type", 1),
             "raw": raw,
-            # the price of the day it was weighed, from the same seam as the validation (the
-            # price list once F3 completes it, decision C-1): the validation keeps a set price
-            "applied_price_per_kg": pricing.default_milling_price(
-                customer, timezone.localtime(item["occurred_at"]).date(), config=app_config
-            ),
+            # provisional (price_source "auto"): the validation prices it again with the list of the day
+            "applied_price_per_kg": default_price(customer, timezone.localtime(item["occurred_at"]).date()),
         }
 
         if source_ref:

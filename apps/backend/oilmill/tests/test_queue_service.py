@@ -59,7 +59,13 @@ def test_the_api_lists_the_allowed_moves_and_status_is_not_writable(tablet):
     item = tablet.get(f"/api/v1/queue-tickets/{ticket.id}/").json()
     assert item["allowed_transitions"] == ["milling"]
 
-    tablet.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps({"status": "collected"}), content_type="application/json")
+    url = f"/api/v1/queue-tickets/{ticket.id}/"
+    body = json.dumps({"status": "collected"})
+    assert tablet.patch(url, body, content_type="application/json").status_code == 200
+    # only the actions of the queue service create, move or remove a partita
+    assert [tablet.put(url, body, content_type="application/json").status_code, tablet.delete(url).status_code,
+            tablet.post("/api/v1/queue-tickets/", body, content_type="application/json").status_code,
+            tablet.post(f"{url}start-milling/").status_code] == [405, 405, 405, 404]
     ticket.refresh_from_db()
     assert ticket.status == QueueTicket.STATUS_QUEUED  # only the transition endpoints move it
 
@@ -231,9 +237,8 @@ def test_only_partite_not_yet_milled_can_be_removed(tablet):
     _status(tablet, milling, "milling")
     waiting = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
 
-    assert tablet.delete(f"/api/v1/queue-tickets/{milling.id}/").status_code == 409
     assert _post(tablet, f"/api/v1/queue-tickets/{milling.id}/remove/").status_code == 409
-    assert tablet.delete(f"/api/v1/queue-tickets/{waiting.id}/").status_code == 204  # audited like remove
+    assert _post(tablet, f"/api/v1/queue-tickets/{waiting.id}/remove/").status_code == 200
     assert AuditEvent.objects.filter(event_type="queue.removed", target_id=str(waiting.id)).exists()
 
 
@@ -353,8 +358,8 @@ def test_a_second_advance_for_the_same_click_is_refused(tablet):
 
 def test_customer_and_kilos_of_a_manual_partita_are_fixed_before_milling_only(tablet):
     _capacity(2)
-    created = _post(tablet, "/api/v1/queue-tickets/", {"customer_id": CustomerFactory().id, "olives_kg": "100"})
-    assert created.status_code == 201  # the generic create goes through the queue service
+    created = _post(tablet, "/api/v1/queue-tickets/enqueue-customer/", {"customer_id": CustomerFactory().id, "olives_kg": "100"})
+    assert created.status_code == 201
     ticket = QueueTicket.objects.get(pk=created.json()["id"])
     assert ticket.status == QueueTicket.STATUS_QUEUED and AuditEvent.objects.filter(event_type="queue.enqueued", target_id=str(ticket.id)).exists()
 
@@ -501,7 +506,7 @@ def test_absurd_kilos_for_a_manual_partita_are_a_400_not_a_500(tablet):
     customer = CustomerFactory()
     response = _post(tablet, "/api/v1/queue-tickets/enqueue-customer/", {"customer_id": customer.id, "olives_kg": "1e30"})
     assert response.status_code == 400
-    assert "olives_kg" in response.json()["detail"]
+    assert (response.json()["code"], response.json()["field"]) == ("invalid_kg", "olives_kg")
     assert not QueueTicket.objects.filter(customer=customer).exists()
 
 
@@ -545,3 +550,383 @@ def test_advance_never_writes_back_the_oil_recorded_while_it_waited():
     batch.refresh_from_db()
     assert batch.completed_at is not None
     assert (batch.oil_liters, batch.oil_kg, batch.oil_measured_unit) == (Decimal("41.25"), Decimal("37.79"), "l")
+
+
+# --- the estimates use the measured millings once there are enough ----------------------------------
+
+
+def _done(minutes, *, ago_hours=1):
+    end = timezone.now() - timedelta(hours=ago_hours)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_COMPLETED)
+    MillingBatch.objects.create(ticket=ticket, started_at=end - timedelta(minutes=minutes), completed_at=end)
+
+
+def test_the_estimates_take_the_average_of_the_recent_millings_over_the_configured_minutes():
+    _capacity(1)
+    config = AppConfiguration.get_current()
+    config.expected_milling_minutes = 60
+    config.save()
+    for hours, minutes in ((1, 30), (3, 30), (5, 36)):
+        _done(minutes, ago_hours=hours)
+    waiting = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    now = timezone.now()
+
+    insights = build_operations_insights(now=now)
+
+    assert (insights["kpis"]["avg_milling_minutes"], insights["kpis"]["estimates_source"]["milling"]) == (32.0, "measured")
+    [prediction] = [p for p in insights["predictions"] if p["ticket_id"] == waiting.id]
+    assert prediction["estimated_end_at"] == (now + timedelta(minutes=32)).isoformat()
+
+
+def test_with_few_measured_millings_the_estimates_keep_the_configured_minutes():
+    config = AppConfiguration.get_current()
+    config.expected_milling_minutes = 60
+    config.save()
+    _done(30)
+    _done(30, ago_hours=2)
+
+    kpis = build_operations_insights()["kpis"]
+
+    assert (kpis["avg_milling_minutes"], kpis["avg_milling_minutes_actual"], kpis["estimates_source"]["milling"]) == (60.0, 30.0, "configured")
+
+
+def test_a_partita_milling_has_its_end_estimated_from_its_real_start():
+    _capacity(1)
+    for hours, minutes in ((1, 30), (3, 30), (5, 36)):  # measured: 32 minutes on average
+        _done(minutes, ago_hours=hours)
+    now = timezone.now()
+    running = QueueTicketFactory(status=QueueTicket.STATUS_MILLING)
+    started = now - timedelta(minutes=10)
+    MillingBatch.objects.create(ticket=running, started_at=started)
+    waiting = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    insights = build_operations_insights(now=now)
+
+    by_ticket = {p["ticket_id"]: p for p in insights["predictions"]}
+    milling = by_ticket[running.id]
+    assert (milling["status"], milling["estimated_wait_minutes"]) == ("milling", 0)
+    assert (milling["estimated_start_at"], milling["estimated_end_at"]) == (started.isoformat(), (started + timedelta(minutes=32)).isoformat())
+    queued = by_ticket[waiting.id]
+    assert (queued["status"], queued["estimated_wait_minutes"]) == ("queued", 22.0)
+    assert insights["queue_snapshot"]["predicted_next_start_in_minutes"] == 22.0
+
+
+# --- the line that mills the partita ----------------------------------------------------------------
+
+from oilmill.models import ProcessingLine  # noqa: E402
+from oilmill.services import quality_cold  # noqa: E402
+from oilmill.tests.factories import ProcessingLineFactory  # noqa: E402
+
+
+@pytest.fixture
+def lines():
+    """The lines of the test only (the seeded one off), ``lines(n)`` active ones."""
+    ProcessingLine.objects.update(is_active=False)
+    return lambda count: [ProcessingLineFactory() for _ in range(count)]
+
+
+def test_the_only_active_line_mills_every_partita_without_being_stored(tablet, lines):
+    [line] = lines(1)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    assert _status(tablet, ticket, "milling").status_code == 200
+
+    batch = MillingBatch.objects.get(ticket=ticket)
+    assert (batch.line_id, ProcessingLine.for_batch(batch)) == (None, line)  # the line stays unsaid
+
+
+def test_a_partita_of_a_booking_mills_on_the_line_of_its_slot(tablet, lines):
+    from oilmill.models import Booking, BookingCalendar, BookingSlot
+
+    first, second = lines(2)
+    starts = timezone.now() - timedelta(hours=1)
+    slot = BookingSlot.objects.create(calendar=BookingCalendar.objects.create(line=second), line=second, starts_at=starts,
+                                      ends_at=starts + timedelta(minutes=30))
+    booking = Booking.objects.create(code="PR-T001", token_hash="0" * 64, status=Booking.STATUS_CONVERTED,
+                                     source=Booking.SOURCE_OFFICE, confirmation_mode="manual", slot=slot, estimated_kg=Decimal("100"))
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, booking=booking)
+
+    assert _status(tablet, ticket, "milling").status_code == 200
+
+    assert MillingBatch.objects.get(ticket=ticket).line_id == second.id != first.id
+
+
+def test_with_two_lines_the_start_names_the_line_and_the_milling_keeps_it(tablet, lines):
+    first, second = lines(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    started = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling", "line_id": second.id})
+    completed = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "completed", "oil_kg": "40.00"})
+
+    assert (started.status_code, completed.status_code) == (200, 200)
+    batch = MillingBatch.objects.get(ticket=ticket)
+    assert batch.line_id == second.id != first.id
+    assert "line_missing" not in quality_cold.evaluate(batch)["reasons"]
+    assert tablet.get(f"/api/v1/queue-tickets/{ticket.id}/").json()["batch"]["line"] == {
+        "id": second.id, "code": second.code, "name": second.name}
+
+
+def test_without_a_line_named_two_active_lines_leave_the_milling_without_one(tablet, lines):
+    lines(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    _status(tablet, ticket, "milling")
+
+    assert MillingBatch.objects.get(ticket=ticket).line_id is None
+
+
+@pytest.mark.parametrize("line_id", ["x", 999999, "inactive"])
+def test_a_line_that_is_not_an_active_one_is_a_400_and_the_partita_stays_queued(tablet, lines, line_id):
+    inactive = ProcessingLineFactory(is_active=False)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    response = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/",
+                     {"status": "milling", "line_id": inactive.id if line_id == "inactive" else line_id})
+
+    assert response.status_code == 400 and response.json()["code"] == "invalid_line"
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_QUEUED and not MillingBatch.objects.filter(ticket=ticket).exists()
+
+
+# --- the board keeps a ready partita until it is picked up -----------------------------------------
+
+
+def test_a_ready_partita_stays_on_the_board_whatever_its_age_a_collected_one_goes_to_the_archive(tablet):
+    old = timezone.now() - timedelta(days=5)
+    ready = QueueTicketFactory(status=QueueTicket.STATUS_COMPLETED)
+    picked = QueueTicketFactory(status=QueueTicket.STATUS_COLLECTED)
+    QueueTicket.objects.filter(pk__in=[ready.pk, picked.pk]).update(updated_at=old)
+
+    active = {row["id"] for row in tablet.get("/api/v1/queue-tickets/?scope=active").json()}
+    archived = {row["id"] for row in tablet.get("/api/v1/queue-tickets/?scope=archived").json()}
+
+    assert (ready.id in active, picked.id in active) == (True, False)
+    assert (ready.id in archived, picked.id in archived) == (False, True)
+
+
+# --- advance, history, capacity, re-queue and undo -------------------------------------------------
+
+ADVANCE_URL = "/api/v1/queue-tickets/advance-queue/"
+
+
+def _milling(queue_number, started_minutes_ago):
+    ticket = QueueTicketFactory(queue_number=queue_number, status=QueueTicket.STATUS_MILLING, olives_kg=Decimal("275.00"))
+    MillingBatch.objects.create(ticket=ticket, started_at=timezone.now() - timedelta(minutes=started_minutes_ago))
+    return ticket
+
+
+def test_advance_records_oil_on_completion_and_starts_the_next_ticket(tablet):
+    _capacity(1)
+    running = _milling(queue_number=5, started_minutes_ago=60)
+    waiting = QueueTicketFactory(queue_number=2, status=QueueTicket.STATUS_QUEUED)
+
+    response = tablet.post(ADVANCE_URL, {"oil_liters": "41.25"}, content_type="application/json")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["completed_id"] == running.id
+    assert data["completed_queue_number"] == 5
+    assert data["started_queue_numbers"] == [2]
+    assert data["started_customers"] == [waiting.customer.full_name]
+
+    running.refresh_from_db()
+    assert running.status == QueueTicket.STATUS_COMPLETED
+    assert running.batch.completed_at is not None
+    assert running.batch.oil_liters == Decimal("41.25")
+    assert running.batch.oil_yield_l_per_kg == Decimal("0.150")
+
+    waiting.refresh_from_db()
+    assert waiting.status == QueueTicket.STATUS_MILLING
+    assert waiting.batch.started_at is not None
+
+
+def test_advance_completes_the_longest_running_batch_not_the_lowest_number(tablet):
+    _capacity(2)
+    recent = _milling(queue_number=1, started_minutes_ago=10)
+    oldest = _milling(queue_number=2, started_minutes_ago=50)
+
+    data = tablet.post(ADVANCE_URL, {}, content_type="application/json").json()
+
+    assert data["completed_id"] == oldest.id
+    recent.refresh_from_db()
+    assert recent.status == QueueTicket.STATUS_MILLING
+
+
+def test_advance_rejects_invalid_oil_without_touching_the_queue(tablet):
+    _capacity(1)
+    running = _milling(queue_number=1, started_minutes_ago=30)
+
+    response = tablet.post(ADVANCE_URL, {"oil_liters": "abc"}, content_type="application/json")
+
+    assert response.status_code == 400
+    running.refresh_from_db()
+    assert running.status == QueueTicket.STATUS_MILLING
+    assert running.batch.completed_at is None
+
+
+def test_advance_with_nothing_to_do_answers_detail(tablet):
+    data = tablet.post(ADVANCE_URL, {}, content_type="application/json").json()
+    assert data["completed_id"] is None
+    assert data["started_ids"] == []
+    assert data["detail"]
+
+
+def test_reading_queue_history_never_deletes_audit_events(tablet):
+    config = AppConfiguration.get_current()
+    config.audit_history_days = 0
+    config.save()
+    old = AuditEvent.objects.create(event_type="queue.updated", payload={})
+    AuditEvent.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=400))
+
+    assert tablet.get("/api/v1/queue-tickets/history/").status_code == 200
+    assert AuditEvent.objects.filter(pk=old.pk).exists()
+
+
+def test_history_rejects_a_non_numeric_limit(tablet):
+    assert tablet.get("/api/v1/queue-tickets/history/?limit=abc").status_code == 400
+
+
+def test_requeueing_a_milling_ticket_keeps_its_number_and_goes_to_the_end(tablet):
+    QueueTicketFactory(queue_number=1, status=QueueTicket.STATUS_COMPLETED)
+    milling = _milling(queue_number=2, started_minutes_ago=5)
+    waiting = QueueTicketFactory(queue_number=3, status=QueueTicket.STATUS_QUEUED)
+    assert milling.position < waiting.position
+
+    response = tablet.post(
+        f"/api/v1/queue-tickets/{milling.id}/set-status/", {"status": "queued"}, content_type="application/json"
+    )
+
+    assert response.status_code == 200, response.content
+    milling.refresh_from_db()
+    assert milling.status == QueueTicket.STATUS_QUEUED
+    assert milling.queue_number == 2  # numbers are never reused nor reassigned
+    assert milling.position > waiting.position  # back to the end of the queue
+    assert list(QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED)) == [waiting, milling]
+
+
+@pytest.mark.parametrize(
+    "role,expected",
+    [
+        (UserProfile.ROLE_TABLET, 200),
+        (UserProfile.ROLE_ADMIN, 200),
+        (UserProfile.ROLE_OFFICE, 200),
+        (UserProfile.ROLE_VIEWER, 403),
+        (UserProfile.ROLE_FORKLIFT, 403),
+    ],
+)
+def test_operations_insights_roles(client, role, expected):
+    client.force_login(UserFactory(role=role))
+    assert client.get("/api/v1/operations/insights/").status_code == expected
+
+
+def test_advance_still_commits_when_the_audit_write_fails(tablet, monkeypatch):
+    # Review finding: without a savepoint a failed audit INSERT aborted the whole atomic block
+    # while the API answered 200.
+    from django.db import connection
+
+    from oilmill.models import AuditEvent
+
+    def broken_create(**kwargs):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1/0")  # real database error
+
+    monkeypatch.setattr(AuditEvent.objects, "create", broken_create)
+    _capacity(1)
+    running = _milling(queue_number=1, started_minutes_ago=30)
+
+    response = tablet.post(ADVANCE_URL, {"oil_liters": "40"}, content_type="application/json")
+
+    assert response.status_code == 200
+    running.refresh_from_db()
+    assert running.status == QueueTicket.STATUS_COMPLETED
+
+
+def test_set_status_respects_the_capacity(tablet):
+    _capacity(1)
+    _milling(queue_number=1, started_minutes_ago=10)
+    waiting = QueueTicketFactory(queue_number=2, status=QueueTicket.STATUS_QUEUED)
+
+    response = tablet.post(
+        f"/api/v1/queue-tickets/{waiting.id}/set-status/", {"status": "milling"}, content_type="application/json"
+    )
+    assert response.status_code == 409  # capacity reached: a conflict with the current state
+    waiting.refresh_from_db()
+    assert waiting.status == QueueTicket.STATUS_QUEUED
+
+
+def test_oil_inputs_are_quantized_and_bounded(tablet):
+    _capacity(1)
+    running = _milling(queue_number=1, started_minutes_ago=30)
+
+    too_big = tablet.post(ADVANCE_URL, {"oil_liters": "1e9"}, content_type="application/json")
+    assert too_big.status_code == 400
+
+    assert tablet.post(ADVANCE_URL, {"oil_liters": "12.345"}, content_type="application/json").status_code == 200
+    running.refresh_from_db()
+    assert running.batch.oil_liters == Decimal("12.35")
+
+
+def test_completing_a_ticket_without_batch_does_not_invent_a_start_time(tablet):
+    _capacity(1)
+    ticket = QueueTicketFactory(queue_number=1, status=QueueTicket.STATUS_MILLING)  # no batch
+
+    assert tablet.post(ADVANCE_URL, {}, content_type="application/json").status_code == 200
+    ticket.refresh_from_db()
+    assert ticket.batch.started_at is None
+    assert ticket.batch.completed_at is not None
+
+
+def test_undoing_a_removal_restores_number_campaign_and_place_in_the_queue(tablet):
+    first, middle, last = (QueueTicketFactory(queue_number=n, status=QueueTicket.STATUS_QUEUED) for n in (1, 2, 3))
+    original = (middle.queue_number, middle.campaign_id, middle.position)
+
+    assert tablet.post(f"/api/v1/queue-tickets/{middle.id}/remove/").status_code == 200
+    assert not QueueTicket.objects.filter(pk=middle.pk).exists()
+    removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
+
+    response = tablet.post("/api/v1/queue-tickets/undo/", {"event_id": removal.id}, content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    restored = QueueTicket.objects.get(pk=middle.pk)
+    assert (restored.queue_number, restored.campaign_id, restored.position) == original
+    assert list(QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED)) == [first, restored, last]
+
+
+def test_undoing_a_requeue_restores_the_place_in_the_queue(tablet):
+    _capacity(2)
+    running = _milling(queue_number=1, started_minutes_ago=5)
+    other = QueueTicketFactory(queue_number=2, status=QueueTicket.STATUS_QUEUED)
+    original_position = running.position
+
+    assert tablet.post(
+        f"/api/v1/queue-tickets/{running.id}/set-status/", {"status": "queued"}, content_type="application/json"
+    ).status_code == 200
+    event = AuditEvent.objects.filter(event_type="queue.status_changed").latest("id")
+    assert event.target_id == str(running.id)
+    assert event.actor_type == AuditEvent.ACTOR_USER
+
+    response = tablet.post("/api/v1/queue-tickets/undo/", {"event_id": event.id}, content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    running.refresh_from_db()
+    assert running.status == QueueTicket.STATUS_MILLING
+    assert running.position == original_position < other.position
+    assert running.queue_number == 1
+
+
+def test_enqueueing_a_weighing_twice_returns_the_existing_ticket(client):
+    from oilmill.tests.factories import WeighingFactory
+
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    weighing = WeighingFactory()
+
+    first = client.post(f"/api/v1/weighings/{weighing.id}/enqueue/")
+    second = client.post(f"/api/v1/weighings/{weighing.id}/enqueue/")
+
+    assert first.status_code == 201, first.content
+    assert second.status_code == 200, second.content
+    assert second.json()["queue_ticket_id"] == first.json()["queue_ticket_id"]
+    ticket = QueueTicket.objects.get(pk=first.json()["queue_ticket_id"])
+    assert list(ticket.weighings.all()) == [weighing] and ticket.olives_kg == weighing.net_kg
+    event = AuditEvent.objects.get(event_type="queue.enqueued")
+    assert (event.target_type, event.target_id, event.actor_type) == ("queueticket", str(ticket.id), AuditEvent.ACTOR_USER)

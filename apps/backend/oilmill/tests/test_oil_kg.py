@@ -305,3 +305,60 @@ def test_migration_0049_gives_kilos_to_the_batches_recorded_in_litres():
         assert apps.get_model("oilmill", "MillingBatch").objects.get(pk=with_oil.pk).oil_liters == Decimal("41.25")
     finally:
         _migrate(leaf[0][1])
+
+
+# --- a partita picked up without oil, the yield out of range ----------------------------------------
+
+from django.utils import timezone  # noqa: E402
+
+from oilmill.models import SianOperation  # noqa: E402
+from oilmill.tests import sian_helpers  # noqa: E402
+
+
+def test_a_partita_picked_up_without_oil_still_gets_its_first_measure_and_its_sian_draft(client, monkeypatch):
+    sian_helpers.setup_time(monkeypatch)
+    _as(client)
+    batch = _batch(status=QueueTicket.STATUS_COMPLETED)
+    MillingBatch.objects.filter(pk=batch.pk).update(completed_at=timezone.now(), sian_mode=MillingBatch.SIAN_MODE_T0A)
+    queue_service.transition(batch.ticket_id, QueueTicket.STATUS_COLLECTED, actor=None)
+
+    response = _patch(client, batch, {"oil_kg": "48.00"})
+
+    assert response.status_code == 200, response.content
+    assert response.json()["oil_kg"] == "48.00"
+    assert SianOperation.objects.filter(source_key=f"batch:{batch.id}:T0A", oil_kg=Decimal("48.00")).exists()
+    # the oil is locked from then on, as after the pickup
+    assert _patch(client, batch, {"oil_kg": "50.00"}).json()["code"] == "oil_locked"
+
+
+def _yield_bounds(minimum, maximum):
+    config = AppConfiguration.get_current()
+    config.yield_warning_min_percent = Decimal(minimum)
+    config.yield_warning_max_percent = Decimal(maximum)
+    config.save()
+
+
+@pytest.mark.parametrize("oil_kg, warned", [("20.00", True), ("48.00", False), ("120.00", True)])
+def test_a_yield_out_of_the_usual_range_is_a_warning_of_the_recording(client, oil_kg, warned):
+    _yield_bounds("8.00", "30.00")
+    _as(client)
+    batch = _batch(olives="333.50")
+
+    body = _patch(client, batch, {"oil_kg": oil_kg}).json()
+
+    batch.refresh_from_db()
+    assert batch.oil_kg == Decimal(oil_kg)  # a warning, never a refusal
+    expected = [{"code": "yield_out_of_range", "yield_percent": body["yield_percent"], "min_percent": "8.00",
+                 "max_percent": "30.00"}] if warned else []
+    assert body["warnings"] == expected
+
+
+def test_completing_with_an_impossible_yield_warns_the_operator(client):
+    _yield_bounds("8.00", "30.00")
+    _as(client)
+    batch = _batch(olives="100.00")
+
+    body = _post(client, f"/api/v1/queue-tickets/{batch.ticket_id}/set-status/", {"status": "completed", "oil_kg": "120.00"}).json()
+
+    assert body["status"] == "completed"
+    assert {"code": "yield_out_of_range", "yield_percent": "120.00", "min_percent": "8.00", "max_percent": "30.00"} in body["warnings"]

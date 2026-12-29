@@ -1,51 +1,11 @@
-"""The mill's bulk oil bought and sold (wave H, WH-P; docs/specs/parere-ondata-h.md §1.2 points 6, 7, 9).
-
-**Bought** (``record_oil_purchase``, ``purchases.write``), an ``OilPurchase`` with its
-``purchase_load`` into a tank of the mill (owner null; register line ``movement:<id>``, C0/C1/C2 by the
-seller's area):
-
-- ``supplier``: the seller's declared category (``category_declared_unverified``, info, when the
-  mill's last analysis of the tank proposes another), provenance and origin (default its area's:
-  Italy the policy's macro-area, a Member State "2", a third country "4", with the country). When
-  the mill's oil already in the tank has another origin: 409 ``confirmation_required`` with
-  ``origin_tank_mismatch {declared_origin_code, proposed_origin_code}`` (guida v6 p. 56: an oil
-  introduced takes the designation of the destination's blend), and with the confirmation the C
-  line carries the proposed one. A DOP/IGP oil from a third country is refused (C2 is forbidden in
-  the circuit, 409 ``dop_code_not_allowed``). A tank reserved to the customers' oil asks a
-  confirmation (``tank_reserved_mismatch``);
-- ``customer_tank``: a customer's oil in deposit (T0B) bought by the mill: the customer's
-  ``sold_to_mill_unload`` (T6 "vedasi note", guida v6 p. 82) then the C0 of the mill, into the same tank
-  or another one; above the customer's stock 409 ``stock_negative`` (P-08);
-- ``customer_milling``: a part of the oil of a partita given back at once (T0A), whose T0A
-  registers all of it: the C0 of the part bought (409 ``stock_negative`` above what the milling gave
-  less what the mill already bought).
-
-``unit_price`` (EUR per kg, 4 decimals) gives the amount at the cent, established that day (the
-payment term of 60 days runs from it, services.purchases.payables). Voided with a reason
-(``void_oil_purchase``): its movements reversed (the load first), 409 ``oil_purchase_paid``,
-``oil_purchase_invoiced``.
-
-**Sold** (``record_bulk_sale``, ``purchases.write``): a ``BulkOilSale`` with a line per tank, each a
-``sale_unload`` of the mill's oil (409 ``stock_negative``) and its register line ``sale:<line id>``
-(S1/S2/S3 by the buyer's area, S5 to a third party's deposit, S4 to another site of the company); a
-``recipient`` other than the buyer is a triangulation (guida v6 p. 83). The line keeps the register's
-category of the mill's oil in the tank and its provenance; oil "in attesa di classificazione" is not
-sold (guida v6 §7.7 p. 56): 409 ``category_unclassified_sale {tank_id}``, never a confirmation (domain
-fix of wave H, M-5: the policy ``bulk_sale_unclassified`` keeps ``block`` only). A priced line has its VAT
-rate, explicit (400 ``vat_rate_required``; a rate of zero needs its nature). The response suggests
-the invoice (``invoice_suggestion``: TD01 within ``INVOICE_ISSUE_DAYS`` of the delivery, or TD24 with
-the month's DDTs by the 15th of the next month; ``bulk_sale_invoice_mode``). ``issue_sale_note``: the
-DDT ``oil_sale`` of a sale (the S lines take it as their document; voided by services.delivery_notes).
-``void_bulk_sale``: 409 ``sale_in_ddt`` while its DDT is issued, ``sale_invoiced`` while a live e-invoice
-bills it (one reversed by a certified TD04 does not: ``einvoicing.drafts.live_invoices``), ``sale_paid``
-while incoming payments are allocated to it (services.credits); the movements reversed.
-
-Lock order (§1.4): the counterparties FOR NO KEY UPDATE (``credits.lock_customer``, by id), the
-partita of a T0A purchase, the tanks by id (``stock.lock_tanks``), then the rows that cite them (the
-movements, the purchase, the sale and its lines, the DDT and its counter), then the SIAN lines. Audit
-``purchase.oil_*`` and ``sale.*`` with ids, kg, codes and amounts, never a name; ``purchases.updated``
-with ids after the commit.
+"""The mill's bulk oil bought (C0/C1/C2; a customer's oil, T6 + C0) and sold (S1-S5, with its DDT
+``oil_sale`` and the invoice it suggests). Oil "in attesa di classificazione" is never sold (guida SIAN v6
+§7.7 p. 56), nor bulk oil to a consumer (Reg. UE 2022/2104 art. 4 par. 1).
 """
+
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the counterparties FOR NO KEY UPDATE by
+# id, the partita of a T0A purchase, the tanks by id, the rows that cite them (movements, purchase, sale,
+# DDT and counter), the SIAN lines.
 
 from datetime import timedelta
 from decimal import Decimal
@@ -61,6 +21,7 @@ from ..models import (
     BulkOilSale,
     BulkOilSaleLine,
     Campaign,
+    Customer,
     DeliveryNote,
     DeliveryNoteLine,
     EInvoice,
@@ -105,6 +66,7 @@ SALE_REASONS = {
     BulkOilSale.DEST_OWN_SITE: "Trasferimento olio sfuso tra sedi",
 }
 SALE_CATEGORIES = (oil_categories.EVO, oil_categories.VIRGIN, oil_categories.LAMPANTE, oil_categories.PENDING)
+EXTERNAL_INVOICE = "external_invoice"
 
 
 def _err(exc):
@@ -126,9 +88,7 @@ def _provenance(data):
 
 
 def tank_mill_origins(tank_id) -> set:
-    """The origins ``(code, specific)`` of the mill's oil in a tank now: those of the live loads of the
-    mill since its stock there was last zero (a purchase's register origin, an own milling's intakes,
-    the default macro-area for the rest)."""
+    """The origins ``(code, specific)`` of the mill's oil in a tank: those of its live loads since its stock was zero."""
     from .sian import sources
 
     policy = AdminPolicy.get_current()
@@ -184,8 +144,7 @@ def _reserved_warning(tank):
 
 
 def _confirmations(warnings, codes, data):
-    """409 ``confirmation_required {warnings}`` while a warning asking it is not acknowledged; then the
-    reason (10-200 characters) of the confirmation. Returns the reason ("" without confirmations)."""
+    """The reason of the confirmations a warning asks ("" without), 409 ``confirmation_required`` until acknowledged."""
     asked = [warning for warning in warnings if warning.get("confirm")]
     missing = [warning for warning in asked if warning["code"] not in codes]
     if missing:
@@ -219,7 +178,7 @@ def purchase_snapshot(purchase) -> dict:
 
 
 def record_oil_purchase(data, *, actor):
-    """Bulk oil bought (module doc): ``(purchase, warnings)``."""
+    """Bulk oil bought from a supplier or a customer: ``(purchase, warnings)``."""
     data = data if isinstance(data, dict) else {}
     source = parse_choice(data.get("source"), "source", OP.SOURCE_CHOICES, default=OP.SOURCE_SUPPLIER)
     kg = parse_kg(data.get("kg"))
@@ -269,13 +228,14 @@ def _from_supplier(data, *, kg, unit_price, notes, moment, codes, actor):
         contract = _contract(data, supplier.id, PurchaseContract.SUBJECT_BULK_OIL)
         area = countries.counterparty_area(supplier)
         if certification and area == countries.AREA_EXTRA_EU:
-            raise PurchaseError(409, "dop_code_not_allowed", "Il C2 non è utilizzabile per l'olio DOP/IGP (guida SIAN v6 §11.2).",
+            # guida SIAN v6 §11.2: the C2 (oil from a third country) is not for the DOP/IGP circuit
+            raise PurchaseError(409, "dop_code_not_allowed", "Il C2 non si usa per l'olio DOP/IGP.",
                                 code_sian="C2")
         policy = AdminPolicy.get_current()
         group = (is_organic, certification, name)
         if declared_code:
             if declared_code not in {str(number) for number in range(1, 15)}:
-                raise PurchaseError(400, "invalid_value", "origin_code: una macro-area SIAN da 1 a 14.", field="origin_code")
+                raise PurchaseError(400, "invalid_value", "L'origine è una macro-area SIAN da 1 a 14.", field="origin_code")
             declared = (declared_code, declared_specific)
         else:
             declared = sources.area_origin(area, supplier.country_code, group, policy)
@@ -426,8 +386,7 @@ def void_oil_purchase(purchase_id, data, *, actor):
 
 
 def register_category(tank_id, day) -> str:
-    """The category of the mill's oil in a tank for the register (services.sian.ledger: every live
-    line, drafts included), else its opening balance's, else "in attesa"."""
+    """The register's category of the mill's oil in a tank, else its opening balance's, else "in attesa"."""
     from .sian import ledger
 
     category = ledger.derived_category(tank_id, None, on=day, exclude_key="", policy=AdminPolicy.get_current())
@@ -467,9 +426,18 @@ def _sale_lines(raw, *, priced_sale):
     return lines
 
 
+def _trade_warnings(party, field) -> list:
+    # Reg. (UE) 2022/2104 art. 4 par. 1: the oil for the final consumer only in packages of at most 5 litres
+    if party.vat_regime == Customer.VAT_REGIME_PRIVATE or not party.vat_number.strip():
+        raise PurchaseError(409, "bulk_to_consumer_forbidden", "L'olio sfuso non si vende a un consumatore finale.",
+                            customer_id=party.id, field=field)
+    if party.sian_subject_code.strip() or party.is_oil_operator:
+        return []
+    return [{"code": "bulk_buyer_not_oil_operator", "severity": "warning", "confirm": True, "customer_id": party.id}]
+
+
 def invoice_suggestion(sale, policy) -> dict | None:
-    """The invoice a sale suggests (§1.2 point 9): ``{code: invoice_suggestion, document_type (None to
-    choose), td01_due, td24_due}``; None for a transfer without a buyer."""
+    """The invoice a sale suggests (TD01, TD24, or one issued outside the mill for a buyer abroad); None without a sale."""
     if sale.destination != BulkOilSale.DEST_SALE:
         return None
     day = local_day(sale.delivered_at)
@@ -483,6 +451,11 @@ def invoice_suggestion(sale, policy) -> dict | None:
         deferred_day = 15
     month_after = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
     mode = policy.bulk_sale_invoice_mode
+    if countries.area_of(sale.buyer.country_code) != countries.AREA_IT:
+        # the e-invoices to a customer abroad are not issued here yet: the accountant's program issues it,
+        # and it is recorded among the fiscal documents
+        return {"code": "invoice_suggestion", "severity": "info", "policy": mode, "document_type": EXTERNAL_INVOICE,
+                "td01_due": None, "td24_due": None}
     document_type = {AdminPolicy.INVOICE_TD01: EInvoice.TD01, AdminPolicy.INVOICE_TD24: EInvoice.TD24}.get(mode)
     return {"code": "invoice_suggestion", "severity": "info", "policy": mode, "document_type": document_type,
             "td01_due": (day + timedelta(days=days)).isoformat(), "td24_due": month_after.replace(day=deferred_day).isoformat()}
@@ -505,7 +478,7 @@ def sale_keys(sale):
 
 
 def record_bulk_sale(data, *, actor):
-    """Bulk oil sold (module doc): ``(sale, warnings)``."""
+    """Bulk oil sold, given to a third party's deposit or moved to another site: ``(sale, warnings)``."""
     data = data if isinstance(data, dict) else {}
     destination = parse_choice(data.get("destination"), "destination", BulkOilSale.DESTINATION_CHOICES,
                                default=BulkOilSale.DEST_SALE)
@@ -528,6 +501,11 @@ def record_bulk_sale(data, *, actor):
             if parties[customer_id] is None:
                 raise PurchaseError(400, "invalid_customer", "Controparte non trovata.",
                                     field="buyer_id" if customer_id == buyer_id else "recipient_id")
+        warnings = []
+        if destination == BulkOilSale.DEST_SALE:
+            for customer_id, field in ((buyer_id, "buyer_id"), (recipient_id, "recipient_id")):
+                if customer_id is not None:
+                    warnings.extend(_trade_warnings(parties[customer_id], field))
         contract = _contract(data, buyer_id, PurchaseContract.SUBJECT_BULK_OIL_SALE) if buyer_id else None
         tanks = stock.lock_tanks(*(line["tank_id"] for line in lines))
         for line in lines:
@@ -535,14 +513,13 @@ def record_bulk_sale(data, *, actor):
                 raise PurchaseError(400, "invalid_tank", "Botte non trovata.", field="lines.tank_id", tank_id=line["tank_id"])
         policy = AdminPolicy.get_current()
         day = local_day(moment or timezone.now())
-        warnings = []
         for line in lines:
             line["category"] = register_category(line["tank_id"], day)
             if line["category"] == oil_categories.PENDING:
-                # domain fix of wave H (M-5): the oil "in attesa di classificazione" is not put on sale (guida v6
-                # §7.7 p. 56), whatever the policy (``bulk_sale_unclassified`` keeps ``block`` only)
+                # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is not put on sale, whatever the
+                # policy (``bulk_sale_unclassified`` keeps ``block`` only)
                 raise PurchaseError(409, "category_unclassified_sale",
-                                    "L'olio della botte è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
+                                    "L'olio della botte è in attesa di classificazione: non si vende.",
                                     tank_id=line["tank_id"])
         reason = _confirmations(warnings, codes, data)
         from .sian import sources
@@ -585,8 +562,7 @@ def record_bulk_sale(data, *, actor):
 
 
 def void_bulk_sale(sale_id, data, *, actor):
-    """Void a sale with a reason: its movements reversed. 409 ``sale_voided``, ``sale_in_ddt``,
-    ``sale_invoiced``."""
+    """Void a sale with a reason: its movements reversed."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"))
     with transaction.atomic():
@@ -629,10 +605,7 @@ def void_bulk_sale(sale_id, data, *, actor):
 
 
 def issue_sale_note(sale_id, data, *, actor):
-    """The DDT of a bulk sale (``DeliveryNote`` of kind ``oil_sale``, the same series per year): the
-    recipient (the buyer, the recipient of a triangulation, the depositary; the mill's own site for
-    S4), one bulk line per tank. The rules of services.delivery_notes for the date, the transport, the
-    mill's data and the number; 409 ``sale_voided``, ``sale_in_ddt``. ``(note, warnings)``."""
+    """The DDT ``oil_sale`` of a bulk sale, one bulk line per tank: ``(note, warnings)``."""
     from . import delivery_notes as notes_service
     from .bottling import BottlingError
 

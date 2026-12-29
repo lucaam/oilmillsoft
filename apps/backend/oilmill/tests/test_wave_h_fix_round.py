@@ -56,6 +56,7 @@ from oilmill.tests.whp_helpers import (
     supplier,
     tank,
 )
+from oilmill.tests.whp_helpers import buyer as whp_buyer
 
 D = Decimal
 pytestmark = pytest.mark.django_db
@@ -109,7 +110,7 @@ def _sold(kg="100.00", buyer=None, **fields):
     """A bulk sale of ``kg`` of the mill's EVO (8.0000 €/kg, 4 %) to an Italian company: ``(sale, buyer)``."""
     p1 = tank()
     _buy(supplier("IT"), p1, "6000.00")
-    buyer = buyer or supplier("IT", regime="ordinary", sdi_recipient_code="ABC1234")
+    buyer = buyer or whp_buyer("IT", sdi_recipient_code="ABC1234")
     return _sale(buyer, p1, kg, **fields), buyer
 
 
@@ -244,7 +245,7 @@ def test_a_credited_bulk_sale_is_invoiced_again_and_voided():
     from oilmill.tests import einvoice_helpers as h
 
     h.configure_mill()
-    sale, _buyer = _sold(buyer=h.company_customer(country_code="IT"))
+    sale, _buyer = _sold(buyer=h.company_customer(country_code="IT", is_oil_operator=True))
     admin = _admin()
     einvoice, _warnings = drafts.create({"source": "bulk_sale", "sale_ids": [sale.id], "document_type": "TD01"}, actor=admin)
     original = h.generated(einvoice, actor=admin)
@@ -625,7 +626,7 @@ def test_a_tank_says_and_changes_what_oil_it_is_reserved_for(client):
 def test_the_sian_line_of_a_triangulation_names_its_principal_customer(client):
     p1 = tank()
     _buy(supplier("IT"), p1, "1000.00")
-    buyer, recipient = supplier("DE", regime="ordinary"), supplier("IT", regime="ordinary")
+    buyer, recipient = whp_buyer("DE"), whp_buyer("IT")
     sale = _sale(buyer, p1, "100.00", recipient_id=recipient.id)
     line = sian_helpers.line(sources.sale_key(sale.lines.get().id))
     _login(client, "office")
@@ -690,7 +691,7 @@ def test_the_counter_refuses_bulk_oil_for_good_and_its_rule_is_gone(client):
     with pytest.raises(retail.RetailError) as refused:
         retail._parse_lines([{"tank_id": 3, "units": 1}])
     assert (refused.value.status, refused.value.code) == (409, "bulk_to_consumer_forbidden")
-    assert "2022/2104" in str(refused.value)
+    assert str(refused.value) == "Lo sfuso non si vende al consumatore finale."  # the regulation in a comment
     assert "retail_bulk_sale" not in AdminPolicy.SECTIONS["retail"] and AdminPolicy.RETIRED_FIELDS == ("retail_bulk_sale",)
     assert AdminPolicy.get_current().retail_bulk_sale == "confirm"  # the column stays
     _login(client, "admin")

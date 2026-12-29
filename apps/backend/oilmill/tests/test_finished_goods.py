@@ -175,6 +175,33 @@ def test_the_exits_have_their_codes_and_never_take_more_than_the_stock():
     _refused(lambda: _move(run, three_quarter(), "gift", 1), 400, "format_not_in_lot")
 
 
+def _pending_lot(**options):
+    """A lot of the mill of oil still "in attesa di classificazione", bottled with the confirmation."""
+    return mill_lot(mill_oil(category="pending"), category="pending", acknowledge=["tl_unclassified"], **options)
+
+
+def test_the_oil_in_attesa_di_classificazione_never_leaves_to_a_third_party(office):
+    mill_data()
+    run, _warnings, fmt = _pending_lot(units=20, kg="13.74")
+    buyer = CustomerFactory(full_name="Bottega degli Ulivi", country_code="IT")
+    sold = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 2}]})
+    assert sold.status_code == 409, sold.content
+    assert (sold.json()["code"], sold.json()["run_id"], sold.json()["category"]) == ("category_unclassified_sale", run.id, "pending")
+    for kind in ("gift", "retail_sale"):
+        refused = _refused(lambda kind=kind: finished_goods.record_movement(run, fmt, kind=kind, units=1, occurred_at=None,
+                                                                            actor=office_user()), 409, "category_unclassified_sale")
+        assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "pending"}
+    # what stays with the mill or goes back into a tank is no sale
+    _move(run, fmt, "shop_transfer", 2)
+    _move(run, fmt, "breakage", 1, reason="Bottiglia caduta dal bancale")
+    assert _stock(run, fmt) == 17
+    assert not FGM.objects.filter(kind__in=["wholesale", "gift", "retail_sale"]).exists()
+    # the refused DDT took no number: the next sale is the first DDT of the year
+    classified, _warnings, other = mill_lot()
+    made = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": classified.id, "format_id": other.id, "units": 1}]})
+    assert made.status_code == 201 and made.json()["note"]["number"] == 1
+
+
 def test_a_return_waits_in_quarantine_and_never_exceeds_what_left():
     run, _warnings, fmt = mill_lot(units=20, kg="13.74")
     _move(run, fmt, "gift", 3)

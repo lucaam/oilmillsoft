@@ -220,3 +220,18 @@ def test_refusing_a_non_superuser_still_spends_a_password_hash(client, sso_only,
     office = UserFactory(role=UserProfile.ROLE_OFFICE)
     assert _login(client, office.username, "a-guess").status_code == 403
     assert calls == ["a-guess"]
+
+
+@override_settings(LOGIN_MAX_FAILURES=1, LOGIN_MAX_FAILURES_TOTAL=50)
+def test_every_refused_login_has_its_code(client):
+    user = UserFactory(role=UserProfile.ROLE_OFFICE)
+    missing = _login(client, "", "")
+    wrong = _login(client, user.username, "sbagliata")
+    locked = _login(client, user.username, "sbagliata")
+    assert [(r.status_code, r.json()["code"]) for r in (missing, wrong, locked)] == [
+        (400, "credentials_required"), (401, "invalid_credentials"), (429, "too_many_attempts")]
+
+
+def test_the_sso_only_refusal_has_its_code(client, sso_only):
+    response = _login(client, UserFactory(role=UserProfile.ROLE_OFFICE).username, PASSWORD)
+    assert (response.status_code, response.json()["code"]) == (403, "sso_only")

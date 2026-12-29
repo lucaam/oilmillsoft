@@ -32,7 +32,7 @@ from ..models import (
     TankMovement,
     Weighing,
 )
-from ..permissions import ADMINS, STAFF, user_role
+from ..permissions import ADMINS, INTAKE, STAFF, user_role
 from ..preconditions import check_version
 from . import oil as oil_service
 from . import reconciliation, sian_hooks, staff_alerts, stock, thresholds
@@ -893,8 +893,8 @@ def oil_edit_allowed(batch) -> tuple:
     if OilCorrection.objects.filter(batch_id=batch.pk, status=OilCorrection.STATUS_PENDING).exists():
         return False, "correction_pending"
     ticket = batch.ticket
-    if ticket.status == QueueTicket.STATUS_COLLECTED:
-        return False, "oil_locked"
+    if ticket.status == QueueTicket.STATUS_COLLECTED and _has_oil(batch):
+        return False, "oil_locked"  # picked up without oil, the milling still takes its first measure (its T0A/T0B)
     if OilSettlement.objects.filter(ticket_id=ticket.pk).exists():
         return False, "oil_locked"
     moved = TankMovement.objects.filter(milling_batch_id=batch.pk, reverses__isnull=True, reversed_by__isnull=True).exclude(
@@ -1592,6 +1592,17 @@ def _document_role_check(weighing, ticket, role):
         raise ComplianceError(409, "partita_milling",
                               "La partita è già in molitura: il documento del cliente lo corregge un amministratore.",
                               queue_ticket_id=ticket.id, current_status=ticket.status)
+
+
+def customer_document_editable(weighing, role) -> bool:
+    """Whether ``role`` may write the customer's document of ``weighing`` now (its queue_ticket loaded)."""
+    if role not in INTAKE:
+        return False
+    try:
+        _document_role_check(weighing, weighing.queue_ticket if weighing.queue_ticket_id else None, role)
+    except ComplianceError:
+        return False
+    return True
 
 
 def update_customer_document(weighing_id, data, *, actor, expected_version=None):

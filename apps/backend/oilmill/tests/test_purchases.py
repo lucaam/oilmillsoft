@@ -1,14 +1,14 @@
-"""WH-P, the own account (docs/specs/parere-ondata-h.md §1.2-§1.5): the olive intakes born at the
-validation of an own weighing with their A1/A2/A3/AP, the daily aggregation, the trader's six hours,
-the contracts and their checks, the valuation, the own partite and their milling (B3, or B0 + B2), the
-olive stock of the register, the suppliers' documents, the payments to the suppliers and their due
-dates, the self-invoice, the permissions and the privacy. Acceptance criteria P-01...P-17."""
+"""The own account: the olive intakes of an own weighing with their A1/A2/A3/AP, the contracts, the
+valuation, the own partite and their milling (B3, or B0 + B2), the suppliers' documents, the payments
+to the suppliers and their due dates, the self-invoice, the permissions and the privacy."""
 
+import importlib
 import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from oilmill.models import (
@@ -276,6 +276,22 @@ def test_p13_a_contract_shorter_than_twelve_months_needs_its_derogation(client):
     assert _json(client, "patch", f"/api/v1/purchases/contracts/{contract_id}/", {"end_date": "2027-02-28"}).status_code == 409
     assert _json(client, "patch", f"/api/v1/purchases/contracts/{contract_id}/",
                  {"end_date": "2027-02-28", "acknowledge": ["contract_duration_below_minimum"]}).status_code == 200
+
+
+def test_a_short_contract_without_a_derogation_covers_the_deliveries_up_to_its_conventional_end():
+    seller = supplier()
+    contract = _contract(seller, prices=[{"unit_price": "0.8000"}], start=date(2026, 9, 1), end=date(2026, 10, 31),
+                         acknowledge=["contract_duration_below_minimum"])
+    assert purchases.conventional_end(contract) == date(2027, 8, 31)
+    intake = intake_of(own_weighing(seller, "500.000"))  # delivered on 25/11/2026, after the end written
+    assert (intake.contract_id, [w["code"] for w in intake.warnings]) == (contract.id, [])
+    assert purchases.active_contract(seller.id, date(2027, 8, 31)) == contract
+    assert purchases.active_contract(seller.id, date(2027, 9, 1)) is None
+    # a motivated derogation keeps the end written
+    other = supplier()
+    _contract(other, prices=[{"unit_price": "0.8000"}], start=date(2026, 9, 1), end=date(2026, 10, 31),
+              derogation_reason="Stagionalità della campagna")
+    assert intake_of(own_weighing(other, "100.000")).contract_id is None
 
 
 def test_p13_a_delivery_before_the_signature_warns():
@@ -692,6 +708,64 @@ def _approved(seller, kg="1250.000", price="0.8000"):
     return purchases.approve_intake(intake.id, actor=UserFactory(role="admin"))
 
 
+def _contribution():
+    """A member's delivery validated with the cooperative on: its intake, of kind ``contribution``."""
+    from oilmill.tests import whc_helpers
+
+    whc_helpers.SEED.seed(django_apps, None)
+    whc_helpers.FIX_SEED.seed(django_apps, None)
+    policy(cooperative_mode="on")
+    return whc_helpers.contribution(whc_helpers.member(), "2000.000")
+
+
+def test_a_contribution_and_the_own_harvest_are_never_valued_nor_approved_as_purchases(client):
+    contribution = _contribution()
+    harvest = intake_of(own_weighing(None, "300.000"))
+    assert (contribution.kind, harvest.kind) == ("contribution", "own_harvest")
+    _login(client, "office")
+    for intake in (contribution, harvest):
+        refused = _json(client, "post", f"/api/v1/purchases/intakes/{intake.id}/price/", {"unit_price": "0.8000"})
+        assert refused.status_code == 409, refused.content
+        assert (refused.json()["code"], refused.json()["intake_id"], refused.json()["kind"]) == (
+            "intake_not_purchase", intake.id, intake.kind)
+    _login(client, "admin")
+    refused = _json(client, "post", f"/api/v1/purchases/intakes/{contribution.id}/approve/")
+    assert (refused.status_code, refused.json()["code"]) == (409, "intake_not_purchase")
+    assert list(OliveIntake.objects.filter(pk__in=[contribution.id, harvest.id]).values_list("price_status", "amount")) == [
+        ("open", None), ("open", None)]
+    assert not AuditEvent.objects.filter(event_type__in=["purchase.intake_priced", "purchase.intake_approved"]).exists()
+
+
+def test_a_contribution_approved_before_is_never_a_payable_of_the_supplier():
+    contribution = _contribution()
+    # a contribution valued and approved from the intakes before the fix: the plan pays it, never the payables
+    OliveIntake.objects.filter(pk=contribution.pk).update(price_status="approved", amount=D("1600.00"), amount_fixed_on=TODAY,
+                                                         approved_at=NOW)
+    member_customer = contribution.supplier
+    assert purchases.payables(supplier_id=member_customer.id, include_members=True) == []
+    payment, warnings = purchases.record_supplier_payment(
+        {"supplier_id": member_customer.id, "amount": "100.00", "method": "pos"}, actor=office())
+    assert (payment.allocations.count(), warnings[0]["code"]) == (0, "payment_unallocated")
+    with pytest.raises(PurchaseError) as refused:
+        purchases.record_supplier_payment({"supplier_id": member_customer.id, "amount": "100.00", "method": "pos",
+                                           "allocations": [{"intake_id": contribution.id, "amount": "100.00"}]},
+                                          actor=office())
+    assert (refused.value.status, refused.value.code, refused.value.extra["intake_id"]) == (
+        409, "intake_not_purchase", contribution.id)
+
+
+def test_the_approval_of_an_intake_in_a_document_of_the_supplier_is_not_revoked():
+    seller = supplier(regime="ordinary")
+    intake = _approved(seller, kg="500.000")
+    purchases.record_purchase_document({"supplier_id": seller.id, "number": "FT-12", "issued_on": TODAY.isoformat(),
+                                        "taxable_amount": "400.00", "vat_amount": "16.00", "total_amount": "416.00",
+                                        "intake_ids": [intake.id]}, actor=office())
+    with pytest.raises(PurchaseError) as refused:
+        purchases.revoke_approval(intake.id, {"reason": "Prezzo da rivedere con il fornitore"}, actor=UserFactory(role="admin"))
+    assert (refused.value.status, refused.value.code, refused.value.extra["intake_id"]) == (409, "intake_invoiced", intake.id)
+    assert OliveIntake.objects.get(pk=intake.pk).price_status == "approved"
+
+
 def test_p10_the_self_invoice_of_an_exempt_producer():
     seller = supplier(regime="agri_exempt")
     intake = _approved(seller)
@@ -884,6 +958,21 @@ def test_the_office_values_the_admins_approve_and_set_the_prices(client):
     assert approved.json()["payable"]["state"] == "open"
     listing = client.get("/api/v1/purchases/intakes/", {"supplier_id": seller.id}).json()
     assert [row["id"] for row in listing["results"]] == [intake.id]
+
+
+def test_the_deferred_self_invoice_cannot_be_turned_on_while_nothing_implements_it(client):
+    _login(client, "admin")
+    url = "/api/v1/admin-policy/own_account/"
+    refused = _json(client, "patch", url, {"self_invoice_deferred": "on"})
+    assert (refused.status_code, refused.json()["code"], list(refused.json()["errors"])) == (
+        400, "invalid_policy", ["self_invoice_deferred"])
+    assert _json(client, "patch", url, {"self_invoice_deferred": "off"}).status_code == 200
+    assert client.get(url).json()["self_invoice_deferred"] == "off"
+    # a policy that had it on before: back to off
+    migration = importlib.import_module("oilmill.migrations.0142_self_invoice_deferred_off")
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(self_invoice_deferred="on")
+    migration.to_off(django_apps, None)
+    assert AdminPolicy.objects.get(pk=AdminPolicy.get_current().pk).self_invoice_deferred == "off"
 
 
 def test_api_validation_errors(client):

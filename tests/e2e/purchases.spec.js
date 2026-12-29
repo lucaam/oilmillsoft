@@ -267,7 +267,8 @@ test('WHP-3: a bulk sale of the mill\'s oil gets its DDT', async ({ page }) => {
     await bottlingApi(admin.request).withMillData(async () => {
       const client = api(admin.request)
       const tank = await millTank(client, { kg: '500.00', category: 'evo' })
-      const buyer = await client.createCustomer(PREFIX)
+      // bulk oil goes to a business only (Reg. UE 2022/2104 art. 4): a buyer with a VAT number, an oil operator
+      const buyer = await client.createCustomer(PREFIX, { vat_number: '01234567897', is_oil_operator: true })
       await loginAs(page, 'office')
       await page.goto('/purchases?tab=sales')
       await page.locator('[data-test-subj="bulk-sale-new"]').click()

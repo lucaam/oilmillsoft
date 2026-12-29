@@ -1,37 +1,6 @@
-"""WH-P, the own account (conto proprio): contracts and prices, own weighings and olive intakes, own
-partite, bulk oil bought and sold, suppliers' documents, payments to the suppliers
-(docs/specs/parere-ondata-h.md §1). The logic is in services.purchases and services.bulk_oil.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions are
-declarative (oilmill.permissions): ``purchases.write`` (STAFF), ``purchases.prices`` (ADMINS, STAFF
-reading the contracts), ``supplier_payments.write`` (STAFF), the void of a supplier payment
-``policy_roles("supplier_payment_void_roles")``; tablet, forklift, viewer and anonymous users get 403
-(401 without a session). Errors ``{detail, code, ...}``: 400 validation, 404, 409 rules and
-confirmations (``confirmation_required`` with ``warnings``). Decimals are strings (kg 2 decimals, the
-intakes' kg 3, prices 4, amounts 2). The writes accept ``Idempotency-Key``. The staff payloads name the
-counterparty (id, number, name); the audit and the events never do.
-
-- ``admin-policy/own_account/`` GET (STAFF), PATCH (ADMINS, ``own_account.policy``);
-- ``purchases/contracts/`` GET (STAFF; ``counterparty_id``, ``subject``, ``active_on``,
-  ``include_voided``), POST (``purchases.prices``); ``purchases/contracts/{id}/`` GET, PATCH;
-  ``.../prices/`` POST; ``.../void/`` POST; ``.../signed-file/`` GET (STAFF, ``no-store``), POST
-  (multipart ``file``);
-- ``purchases/weighings/{id}/account/`` POST (``purchases.write``): ``{account, trader_acquired_at?,
-  trader_acquisitions?}``; ``purchases/weighings/{id}/checks/`` GET: the olive trader's six hours;
-- ``purchases/intakes/`` GET (``supplier_id``, ``price_status``, ``free``, ``ticket_id``,
-  ``date_from``, ``date_to``, ``include_voided``), POST ``{weighing_id, kind?}``;
-  ``purchases/intakes/{id}/`` GET, PATCH ``{contract_id?, trader_acquired_at?}``; ``.../confirm/``,
-  ``.../void/``, ``.../price/`` POST (``purchases.write``); ``.../approve/``, ``.../revoke-approval/``
-  POST (``purchases.prices``);
-- ``purchases/partite/`` POST ``{weighing_ids | intake_ids}``; ``purchases/partite/{ticket id}/weighings/``
-  POST (``purchases.write``);
-- ``purchases/oil-purchases/`` GET, POST; ``{id}/`` GET; ``{id}/void/`` POST (``purchases.write``);
-- ``purchases/bulk-sales/`` GET, POST; ``{id}/`` GET; ``{id}/void/``, ``{id}/delivery-note/`` POST;
-- ``purchases/documents/`` GET, POST (JSON, or multipart with ``file``); ``{id}/`` GET; ``{id}/void/``
-  POST; ``{id}/file/`` GET; ``purchases/documents/missing/`` GET (``PURCHASE_DOCUMENT_MISSING``);
-- ``supplier-payments/`` GET, POST (``supplier_payments.write``); ``{id}/`` GET; ``{id}/void/`` POST
-  (``supplier_payment_void_roles``); ``supplier-payments/payables/`` GET (``supplier_id``,
-  ``include_settled``).
+"""The endpoints of the own account (services.purchases, services.bulk_oil): contracts, intakes, own
+partite, bulk oil bought and sold, suppliers' documents and payments. The staff payloads name the
+counterparty; the audit and the events never do.
 """
 
 import json
@@ -116,8 +85,7 @@ def _party(customer):
 
 
 def _with_suppliers(rows):
-    """``rows`` (with ``supplier_id``) with ``supplier: {id, customer_number, full_name}`` (the STAFF's
-    pages only: never in the audit nor in events), in one query."""
+    """``rows`` with their ``supplier`` (the STAFF's pages only, never the audit nor the events), in one query."""
     ids = {row.get("supplier_id") for row in rows if row.get("supplier_id")}
     suppliers = {customer.id: customer for customer in Customer.objects.filter(pk__in=ids).only("id", "customer_number", "full_name")}
     for row in rows:
@@ -147,7 +115,7 @@ def contract_payload(contract, *, warnings=None):
         "derogation_reason": contract.derogation_reason, "notes": contract.notes,
         "duration_warning": (purchases.duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
                              if contract.start_date else None),
-        # domain fix B-6 (D.Lgs. 198/2021 art. 3 c. 4): the end the law gives a short contract without a derogation
+        # D.Lgs. 198/2021 art. 3 c. 4: the end the law gives a short contract without a derogation
         "conventional_end_date": day_iso(purchases.conventional_end(contract)),
         "prices": [{"id": row.id, "valid_from": day_iso(row.valid_from), "kind": row.kind, "category": row.category,
                     "premium": row.premium, "cultivar_id": row.cultivar_id, "unit_price": price_text(row.unit_price)}
@@ -296,8 +264,7 @@ def payment_payload(payment, *, warnings=None):
 
 
 def _payments(user=None):
-    """The supplier payments; those of a member's settlement only for the holders of ``cooperative.settlement``
-    (WH-C code review M2: the members' settlements are the ADMINS')."""
+    """The supplier payments; those of a member's settlement only for the holders of ``cooperative.settlement``."""
     queryset = SupplierPayment.objects.select_related("supplier", "campaign")
     if user is not None and not has_capability(user, "cooperative.settlement"):
         queryset = queryset.exclude(allocations__member_settlement__isnull=False)
@@ -414,7 +381,7 @@ class WeighingChecksView(APIView):
 
     def get(self, request, pk):
         warnings = purchases.weighing_checks(pk)
-        # WH-C: what the validation will make of a member's weighing, read only (contribution or service)
+        # what the validation will make of a member's weighing, read only (contribution or service)
         weighing = Weighing.objects.filter(pk=pk).first()
         return Response({"weighing_id": pk, "warnings": warnings,
                          "member_delivery": cooperative.delivery_preview(weighing) if weighing is not None else None})
@@ -534,8 +501,6 @@ class OwnPartitaWeighingsView(APIView):
 
 
 class OilPurchasesView(APIView):
-    """GET (``supplier_id``, ``tank_id``, ``source``, ``include_voided``); POST (module doc of
-    services.bulk_oil)."""
 
     permission_classes = [WRITE]
 
@@ -614,8 +579,6 @@ class BulkSaleVoidView(APIView):
 
 
 class BulkSaleNoteView(APIView):
-    """POST (``purchases.write``) ``{issued_on?, backdate_reason?, reason?, transport_by?, carrier_name?,
-    packages_count?, notes?}``: the DDT ``oil_sale`` of the sale."""
 
     permission_classes = [WRITE]
 
@@ -674,8 +637,6 @@ class DocumentFileView(ProtectedFileView):
 
 
 class MissingDocumentsView(APIView):
-    """GET (``purchases.write``; ``supplier_id``): the ``PURCHASE_DOCUMENT_MISSING`` open today, each with
-    its ``supplier`` (``{id, customer_number, full_name}``)."""
 
     permission_classes = [WRITE]
 
@@ -688,8 +649,6 @@ class MissingDocumentsView(APIView):
 
 
 class SupplierPaymentsView(APIView):
-    """GET (``supplier_id``, ``include_voided``); POST ``{supplier_id, amount, method, paid_on?, reference?,
-    notes?, allocations?: [{intake_id | oil_purchase_id, amount}], auto_allocate?}``."""
 
     permission_classes = [PAYMENTS]
 
@@ -727,8 +686,6 @@ class SupplierPaymentVoidView(APIView):
 
 
 class PayablesView(APIView):
-    """GET (``supplier_payments.write``; ``supplier_id``, ``include_settled``): the due dates, each with its
-    ``supplier`` (``{id, customer_number, full_name}``)."""
 
     permission_classes = [PAYMENTS]
 

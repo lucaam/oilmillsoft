@@ -15,17 +15,22 @@ test.describe('Vista tablet dei clienti', () => {
     await expect(page.locator('tbody tr').filter({ hasText: 'Cliente E2E 35' })).toHaveCount(1)
   })
 
-  test('la ricerca è nella lista, per pertinenza; contatti e CF sono nascosti finché non si chiedono', async ({ page }) => {
+  test('la ricerca è per nome o numero; codice fiscale e telefoni non arrivano al mulettista', async ({ page }) => {
     await loginAs(page, 'forklift')
     await page.goto('/tablet_customers')
     await expect(page.locator('[data-test-subj="tablet-customers-row-C0001"]')).toBeVisible()
-    // Mario Rossi's mobile and tax code are in the data, not on the screen
     await expect(page.locator('main')).not.toContainText('RSSMRA80A01H501U')
     await expect(page.locator('main')).not.toContainText('+393331234567')
+    // minimisation (GDPR art. 5 c. 1 lett. c): the forklift's answer has neither the tax code nor the phones
+    const answer = await (await page.request.get('/api/v1/customers/?search=C0001')).json()
+    const row = (answer.results ?? answer).find((item) => item.customer_number === 'C0001')
+    expect(row).toBeTruthy()
+    for (const field of ['tax_code', 'vat_number', 'phone', 'mobile', 'email', 'birth_date']) expect(row).not.toHaveProperty(field)
+    // and a tax code finds nobody
     await page.locator('[data-test-subj="tablet-customers-search"]').fill('RSSMRA80A01H501U')
-    // the exact tax code ranks first (other specs may add customers with similar data)
-    await expect(page.locator('tbody tr').first()).toHaveAttribute('data-test-subj', 'tablet-customers-row-C0001')
-    await expect(page.locator('tbody tr', { hasText: 'C0035' })).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="tablet-customers-row-C0001"]')).toHaveCount(0)
+    await page.locator('[data-test-subj="tablet-customers-search"]').fill('Rossi')
+    await expect(page.locator('[data-test-subj="tablet-customers-row-C0001"]')).toBeVisible()
   })
 
   test('@phone J3: le righe sono card con "Nuova pesata", che apre la pesata manuale del cliente', async ({ page }) => {
