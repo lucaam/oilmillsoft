@@ -386,7 +386,8 @@
       "lot_delivered": "The whole lot has already been returned: nothing is left to label.",
       "ddt_before_withdrawal": "The delivery note cannot come before the bulk withdrawal ({{not_before}}).",
       "tmc_before_bottling": "The best-before date cannot precede the bottling.",
-      "ddt_invoiced": "The delivery note is in an e-invoice: delete the draft or cancel it with a credit note, then void the delivery note."
+      "ddt_invoiced": "The delivery note is in an e-invoice: delete the draft or cancel it with a credit note, then void the delivery note.",
+      "origin_required": "Choose the origin of the lot: the default of the rules (DOP/IGP) does not apply to this tank."
     },
     "warnings": {
       "density_out_of_range": "Density {{density}} outside the range {{min}}-{{max}}.",

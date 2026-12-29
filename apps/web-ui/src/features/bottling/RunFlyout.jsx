@@ -207,7 +207,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       {!loadError && (!policy || !formats) && <Skeleton height={240} />}
       {policy && formats && (
         <>
-          {error && <ErrorAlert error={error.message} data-code={error.code} data-test-subj="bottling-run-error" />}
+          {error && error.code !== 'origin_required' && <ErrorAlert error={error.message} data-code={error.code} data-test-subj="bottling-run-error" />}
           <NativeSelect
             label={t('bottling.run.tank')}
             value={form.tankId}
@@ -326,6 +326,8 @@ export default function RunFlyout({ order, onClose, onSaved }) {
               onChange={(event) => set('origin')(event.currentTarget.value)}
               data={origins.map((code) => ({ value: code, label: `${code} - ${t(`labels.origins.${code}`, { defaultValue: code })}` }))}
               disabled={locked}
+              // the rules' DOP/IGP default the tank does not justify: the server asks for the origin
+              error={error?.code === 'origin_required' ? error.message : undefined}
               data-test-subj="bottling-run-origin"
             />
           )}
