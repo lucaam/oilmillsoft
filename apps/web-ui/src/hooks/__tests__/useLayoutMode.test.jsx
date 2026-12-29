@@ -54,7 +54,7 @@ function Probe() {
   return <output data-test-subj="mode">{`${mode.layout} ${mode.touch} ${mode.cards} ${mode.lanes}`}</output>
 }
 
-// only the pointer query is simulated; EUI's own queries keep the jsdom stub of test/setup.js
+// only the pointer query is simulated; Mantine's own queries keep the jsdom stub of test/setup.js
 function coarsePointer(matches) {
   const listeners = new Set()
   const query = {

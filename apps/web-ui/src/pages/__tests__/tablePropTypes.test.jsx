@@ -5,11 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DataTable from '../../ui/DataTable/DataTable'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 
-// The dev console showed React's prop-type warnings for two lists (not crashes, but noise that
-// hides real errors): WeighingsPage "Invalid prop `columns[8]`" (two row actions named icons
-// that EUI 120 does not have, `currency` and `exit`, drawn as a broken <img>) and SelfUsePage
-// "Invalid prop `columns[9]`" (a computed column with `sortable: false`, EUI takes only a
-// function there) plus "Invalid prop `sorting`" (`{ sort: undefined }` while nothing is sorted).
+// Lists that once filled the dev console with React warnings (noise that hides real errors): a
+// computed column with `sortable: false`, no initial sort, the row actions of WeighingsPage.
 // React logs a given warning once per module instance: this file renders each list once, first,
 // and every test asserts that nothing at all reached console.error.
 vi.mock('../../notifications/NotificationProvider', () => ({

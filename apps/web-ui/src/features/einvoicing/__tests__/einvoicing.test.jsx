@@ -916,7 +916,7 @@ describe('a new draft', () => {
     fireEvent.click(source)
     expect(source).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
-    // the radio's subject on its root, as EUI's: the input and the label inside it
+    // the radio's subject on its root: the input and the label inside it
     const sale = await within(flyout).findByTestId('einvoice-new-sale-61')
     expect(sale.tagName).toBe('DIV')
     fireEvent.click(within(sale).getByRole('radio'))
