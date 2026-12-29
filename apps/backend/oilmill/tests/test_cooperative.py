@@ -30,6 +30,7 @@ from oilmill.models import (
     SettlementLine,
     SettlementPlan,
     SupplierPayment,
+    SupplierPaymentAllocation,
     Weighing,
 )
 from oilmill.services import cooperative, cooperative_settlement, purchases, weighings
@@ -739,8 +740,8 @@ def test_member_issues_the_members_invoice_is_linked_else_missing_after_twelve_d
     payable = cooperative_settlement.member_payable(settlement, today=later)
     assert "MEMBER_INVOICE_MISSING" in [warning["code"] for warning in payable["warnings"]]
     document, _w = purchases.record_purchase_document({"supplier_id": joined.customer_id, "number": "1/2026",
-                                                       "issued_on": TODAY.isoformat(), "taxable_amount": "500.00",
-                                                       "vat_amount": "20.00", "total_amount": "520.00"}, actor=admin())
+                                                       "issued_on": TODAY.isoformat(), "taxable_amount": "480.77",
+                                                       "vat_amount": "19.23", "total_amount": "500.00"}, actor=admin())
     cooperative_settlement.link_member_invoice(settlement.id, {"document_id": document.id}, actor=admin())
     settlement.refresh_from_db()
     assert "MEMBER_INVOICE_MISSING" not in [w["code"] for w in cooperative_settlement.member_payable(settlement, today=later)["warnings"]]
@@ -1668,6 +1669,35 @@ def test_member_invoice_missing_names_every_payment_without_its_invoice():
     statement = cooperative_settlement.statement(joined, settlement.campaign)
     assert {row["supplier_payment_id"]: row["member_document_id"] for row in statement["payments"]} == {
         first.id: document.id, second.id: another.id}
+
+
+def test_a_members_invoice_is_linked_once_and_to_a_payment_of_its_total():
+    policy(member_invoice_mode="member_issues")
+    joined = member(regime="ordinary")
+    contribution(joined, "1000.000")
+    plan()
+    settlement = advance(joined, "500.00")
+    first, _w = _pay(settlement, "100.00")
+    second, _w = _pay(settlement, "100.00")
+
+    def invoice(number, total):
+        document, _warnings = purchases.record_purchase_document(
+            {"supplier_id": joined.customer_id, "number": number, "issued_on": TODAY.isoformat(), "taxable_amount": total,
+             "vat_amount": "0.00", "total_amount": total}, actor=admin())
+        return document
+
+    document = invoice("1/2026", "100.00")
+    cooperative_settlement.link_member_invoice(settlement.id, {"document_id": document.id, "supplier_payment_id": first.id},
+                                               actor=admin())
+    taken = _refused(cooperative_settlement.link_member_invoice, settlement.id,
+                     {"document_id": document.id, "supplier_payment_id": second.id}, actor=admin())
+    assert (taken.status, taken.code, taken.extra["supplier_payment_ids"]) == (409, "member_invoice_in_use", [first.id])
+    other = invoice("2/2026", "120.00")
+    wrong = _refused(cooperative_settlement.link_member_invoice, settlement.id,
+                     {"document_id": other.id, "supplier_payment_id": second.id}, actor=admin())
+    assert (wrong.status, wrong.code, wrong.extra["total_amount"], wrong.extra["expected_amount"]) == (
+        409, "member_invoice_total_mismatch", "120.00", "100.00")
+    assert not SupplierPaymentAllocation.objects.filter(payment=second, member_document__isnull=False).exists()
 
 
 # --- the investor and the delivery a member's weighing will get ---------------------------------------

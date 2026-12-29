@@ -924,10 +924,19 @@ def link_member_invoice(settlement_id, data, *, actor):
         if document is None:
             raise CooperativeError(400, "invalid_document", "Documento del socio non trovato, o annullato.", field="document_id")
         rows = settlement.allocations.select_for_update(of=("self",)).filter(payment__voided_at__isnull=True).order_by("id")
-        rows = rows.filter(payment_id=payment_id) if payment_id is not None else rows.filter(member_document__isnull=True)
+        rows = list(rows.filter(payment_id=payment_id) if payment_id is not None else rows.filter(member_document__isnull=True))
         linked = [row.payment_id for row in rows]
         if payment_id is not None and not linked:
             raise CooperativeError(400, "invalid_payment", "Pagamento della liquidazione non trovato.", field="supplier_payment_id")
+        elsewhere = sorted(set(SupplierPaymentAllocation.objects.filter(member_document=document, payment__voided_at__isnull=True)
+                               .exclude(pk__in=[row.pk for row in rows]).values_list("payment_id", flat=True)))
+        if elsewhere:
+            raise CooperativeError(409, "member_invoice_in_use", "Il documento è già collegato a un altro pagamento.",
+                                   document_id=document.id, supplier_payment_ids=elsewhere)
+        expected = quantize(sum((row.amount for row in rows), ZERO))
+        if rows and document.total_amount != expected:
+            raise CooperativeError(409, "member_invoice_total_mismatch", "Il totale del documento non è quello del pagamento.",
+                                   document_id=document.id, total_amount=text(document.total_amount), expected_amount=text(expected))
         SupplierPaymentAllocation.objects.filter(pk__in=[row.pk for row in rows]).update(member_document=document)
         settlement.member_document = document
         settlement.save(update_fields=["member_document"])
