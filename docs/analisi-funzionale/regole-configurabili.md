@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # Regole configurabili
@@ -324,8 +324,8 @@ Impostazioni › «Molitura e tempi attesi». Solo Titolare e Amministrazione.
 | MOL7 | «Kg moliti al giorno» | 0 | da 0 in su | Oggi nessuna pagina lo usa (vedi N4) | UC-CTR-01 |
 | MOL8 | «Densità dell'olio» | 0,9160 kg/L | da 0,8500 a 0,9500 | Converte in kg i litri registrati da ora in poi; le moliture già registrate tengono la loro densità | UC-MOL-04, UC-OLI-03, UC-SIA-01 |
 | MOL9 | «Resa attesa» | vuoto: nessun avviso | da 0 a 100 % | Sotto questa resa la partita mostra «Resa sotto l'attesa»; nel conto proprio una resa lontana più di 5 punti dà un'informazione | UC-MOL-04, UC-PRP-02 |
-| MOL10 | (non presente nell'interfaccia) resa minima dell'avviso | 8 % · scelta provvisoria (parere di rilascio) | da 0 a 100 % | Sotto questa resa la molitura mostra un avviso, ma si salva lo stesso. Oggi si cambia solo dal tecnico. | UC-MOL-04 |
-| MOL11 | (non presente nell'interfaccia) resa massima dell'avviso | 30 % · scelta provvisoria (parere di rilascio) | da 0 a 100 % | Sopra questa resa la molitura mostra un avviso, ma si salva lo stesso. Oggi si cambia solo dal tecnico. | UC-MOL-04 |
+| MOL10 | «Resa minima prevista» | 8 % · scelta provvisoria (parere di rilascio) | da 0 a 100 %, vuoto = nessun limite | Sotto questa resa la registrazione dell'olio avvisa, senza bloccarla | UC-MOL-04 |
+| MOL11 | «Resa massima prevista» | 30 % · scelta provvisoria (parere di rilascio) | da 0 a 100 %, vuoto = nessun limite | Sopra questa resa la registrazione dell'olio avvisa, senza bloccarla | UC-MOL-04 |
 
 ## Prezzi di riserva della molitura (PRZ)
 Impostazioni › «Prezzi». I prezzi veri della molitura sono nel listino ([UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)).
@@ -344,7 +344,7 @@ Impostazioni › «Coda, archivio e storico».
 | ARC2 | «Archivio: criterio» | «Ultimi N giorni» | «Ultimi N giorni», «Ultime N partite» | Quali partite chiuse mostra l'archivio della coda | UC-MOL-02 |
 | ARC3 | «Giorni di archivio da mostrare» (o «Partite archiviate da mostrare») | 30 | da 0 in su | Quanti giorni, o quante partite, mostra l'archivio | UC-MOL-02 |
 | ARC4 | «Conservazione degli eventi tecnici» | 400 giorni (un'installazione che aveva 30 giorni passa a 400) | 0 (conserva tutto) o un numero di giorni | Ogni notte alle 3:15 il sistema **cancella** le sole voci **tecniche** del «Registro attività» più vecchie di questi giorni: i movimenti della coda, i link pubblici e il portale del cliente, le singole prenotazioni online, le richieste dell'avviso «olio pronto», il riepilogo giornaliero all'ufficio. Tutte le altre voci non si cancellano mai (vedi N1) | UC-CTR-03 |
-| ARC5 | (non presente nell'interfaccia) come le pesate entrano in una partita | «Stesso giorno» · scelta provvisoria (parere di rilascio §1) | «Stesso giorno», «Chiedi», «Mai» | «Stesso giorno»: «Inserisci in coda» propone di aggiungere la pesata alla partita dello stesso cliente già in coda, e l'accodamento automatico la aggiunge solo se la partita ha una pesata dello stesso giorno. «Chiedi»: la pagina chiede sempre. «Mai»: ogni pesata fa una partita nuova. Oggi si cambia solo dal tecnico. | UC-MOL-01, UC-CON-02 |
+| ARC5 | «Pesate successive dello stesso cliente» | «Nella partita dello stesso giorno, da sole» · scelta provvisoria (parere di rilascio §1) | «Nella partita dello stesso giorno, da sole», «Chiedi all'operatore (l'accodamento automatico crea una partita nuova)», «Sempre in una partita nuova» | «Stesso giorno»: «Inserisci in coda» propone di aggiungere la pesata alla partita dello stesso cliente già in coda, e l'accodamento automatico la aggiunge solo se la partita ha una pesata dello stesso giorno. «Chiedi»: la pagina chiede sempre. «Mai»: ogni pesata fa una partita nuova. | UC-MOL-01, UC-CON-02 |
 
 ## Vista pubblica della coda (CDA)
 Impostazioni › «Vista pubblica».
@@ -600,15 +600,15 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | MOL7 | `AppConfiguration.expected_kg_per_day` | app-settings | `services/insights.py` (solo restituito, la UI non lo legge) |
 | MOL8 | `AppConfiguration.oil_density_kg_per_l` | app-settings | `services/oil.py`, `stock.py`, `tanks.py`, `molenda.py`, `compliance.py`, `sian/sources.py` |
 | MOL9 | `AppConfiguration.expected_yield_percent` | app-settings | tablet (dati pubblici a QUEUE_OPERATORS), `services/purchases.py` (`yield_out_of_range`) |
-| MOL10 | `AppConfiguration.yield_warning_min_percent` | app-settings (solo API) | `services/oil.py:156` |
-| MOL11 | `AppConfiguration.yield_warning_max_percent` | app-settings (solo API) | `services/oil.py:156` |
+| MOL10 | `AppConfiguration.yield_warning_min_percent` | app-settings (Impostazioni › Molitura e tempi attesi) | `services/oil.py:156` |
+| MOL11 | `AppConfiguration.yield_warning_max_percent` | app-settings (Impostazioni › Molitura e tempi attesi) | `services/oil.py:156` |
 | PRZ1 | `AppConfiguration.member_price_per_kg` | app-settings | `services/pricing._config_price`, `services/analytics.default_price` |
 | PRZ2 | `AppConfiguration.non_member_price_per_kg` | app-settings | `services/pricing._config_price`, `services/analytics.default_price` |
 | ARC1 | `AppConfiguration.auto_enqueue_validated_weighings` | app-settings | `views/weighings.py` (validate) |
 | ARC2 | `AppConfiguration.archived_view_mode` | app-settings | `views/queue.py` |
 | ARC3 | `AppConfiguration.archived_view_limit` | app-settings | `views/queue.py` |
 | ARC4 | `AppConfiguration.audit_history_days` (`default=400`, solo `AuditEvent.retention_class=technical`) | app-settings | `oilmill/audit_retention.py` (`TECHNICAL_EVENT_TYPES`, `within_retention`), task `purge_audit_events`, `views/weighings.AuditEventsView`, `views/queue.py` (cronologia) |
-| ARC5 | `AppConfiguration.partita_join_mode` | app-settings (solo API) | `services/queue.py` (riga 549), `views/weighings.py` |
+| ARC5 | `AppConfiguration.partita_join_mode` | app-settings (Impostazioni › Coda, archivio e storico) | `services/queue.py` (riga 549), `views/weighings.py` |
 | CDA1 | `AppConfiguration.public_queue_carousel_enabled` | app-settings | UI vista pubblica |
 | CDA2 | `AppConfiguration.public_queue_max_cards_per_page` | app-settings | UI vista pubblica (1-100 solo lato UI) |
 | CDA3 | `AppConfiguration.public_queue_carousel_seconds` | app-settings | UI vista pubblica (1-300 solo lato UI) |

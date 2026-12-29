@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-SIA-05 · Tenere sotto controllo le scadenze SIAN
@@ -85,7 +85,7 @@ In zona senza banda larga la scadenza sarebbe il 17/11.
 
 ## Che cosa resta registrato
 - Sulla riga: data dell'operazione e scadenza; sull'invio: il giorno in cui è stato caricato.
-- Nel registro attività: il motivo di ogni registrazione tardiva e ogni cambio delle regole, senza scadenza (vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38); ogni riepilogo del mattino inviato, per 400 giorni ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md) R17, R18).
+- Nel registro attività: il motivo di ogni registrazione tardiva e ogni cambio delle regole, senza scadenza automatica (vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38); ogni riepilogo del mattino inviato, per 400 giorni ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md) R17, R18).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

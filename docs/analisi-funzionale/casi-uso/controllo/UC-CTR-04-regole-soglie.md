@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Titolare, Amministrazione]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-CTR-04 · Regole amministrative e soglie di legge
@@ -63,7 +63,7 @@ Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei c
 | R3 | Ogni valore è controllato prima di salvare (scelte ammesse, minimi e massimi, numero di decimali); un errore blocca tutto il salvataggio della scheda. | Blocco |
 | R4 | Il «Tetto del frantoio» non può superare la soglia di legge: «Il tetto non può superare la soglia di legge (350.00 kg).» | Blocco |
 | R5 | Ogni salvataggio che cambia qualcosa scrive nel «Registro attività» la scheda, le regole cambiate, i valori prima e dopo e chi li ha cambiati. Un salvataggio senza cambiamenti non scrive nulla. | Registro |
-| R6 | La storia delle regole e delle soglie cambiate non si cancella mai dal «Registro attività», anche le versioni con la data passata e il loro motivo: la cancellazione notturna tocca solo le voci tecniche ([UC-CTR-03](UC-CTR-03-registro-attivita.md) R17, R18). | Registro · cambiata il 29/12/2026 |
+| R6 | La storia delle regole e delle soglie cambiate non si cancella mai da sola dal «Registro attività», anche le versioni con la data passata e il loro motivo: la cancellazione notturna tocca solo le voci tecniche ([UC-CTR-03](UC-CTR-03-registro-attivita.md) R17, R18). Solo l'installatore la può cancellare a mano, dopo almeno 10 anni solari interi ([UC-CTR-03](UC-CTR-03-registro-attivita.md) R28). | Registro · cambiata il 29/12/2026 |
 | R7 | «Ultima modifica … di …» mostrato in ogni scheda è l'ultimo salvataggio di qualunque scheda (per molte schede anche senza cambiamenti), non di quella che si guarda. | Calcolo |
 | R8 | Sei regole dicono chi può fare un'operazione: «Chi corregge» (olio), «Possono rettificare» (giacenze), «Chi chiude i punti» (riconciliazione), «Chi conferma» (SIAN), «Chi storna un pagamento a un fornitore», «Chi annulla e registra i resi» (banco). Ognuna sceglie solo tra gli amministratori e gli amministratori più l'ufficio. | Permesso · configurabile |
 | R9 | Una regola cambiata vale dal salvataggio per le operazioni nuove. Quello che è già registrato non cambia: addebiti chiusi con la loro IVA, consegne con la loro molenda, pesate con il loro prezzo. | Automatico |
@@ -85,6 +85,7 @@ Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei c
 | R25 | Due soglie non sono usate da nessun controllo: il volume d'affari dei produttori esonerati (7.000 €) e i termini di pagamento tra imprese (30 giorni). | Avviso |
 | R26 | Una versione con la data di inizio già passata chiede il «Motivo della data passata», da 10 a 300 caratteri; il registro la segna come retroattiva. | Conferma |
 | R27 | Il sistema accetta la prima versione di una percentuale di compensazione solo dal Titolare e dall'Amministrazione, con «Titolo della fonte» e «Indirizzo della fonte» obbligatori e un valore maggiore di 0 e al massimo 100 («Una percentuale maggiore di 0 e al massimo 100.»); unità (percentuale) e periodo (per operazione) li mette lui. Nella pagina i due campi della fonte sono segnati come obbligatori. | Permesso · cambiata il 29/12/2026 |
+| R28 | Le note delle soglie di legge presenti all'installazione dicono la norma, la data in cui la fonte è stata letta (per esempio «Fonte letta il 26/11/2026.») e che cosa resta da verificare, senza rimandi ai documenti interni di chi ha sviluppato il programma. Lo stesso vale per le note dei riferimenti fiscali, delle nature IVA, delle regole di spandimento e della linea di molitura predefinita. Una nota già corretta a mano cambia solo nelle frasi di quei rimandi. | Automatico · cambiata il 29/12/2026 |
 
 ## Soglie di legge presenti all'installazione
 | Soglia (come appare) | Valore | Dal | Usata per |
@@ -148,6 +149,8 @@ La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'ammi
 - Percentuali di compensazione (commit ac19302): `thresholds.UNSEEDED` (`AGRI_COMPENSATION_OLIVES`, `AGRI_COMPENSATION_OLIVE_OIL`: `PERCENT`, `operation`; `services/thresholds.py:93`), `create_threshold` (`services/compliance.py:1481-1509`: codice ammesso senza righe, valore in (0, 100], `source_title` e `source_url` obbligatori), `thresholds_to_set` (`services/compliance.py:1428`) e `to_set` nel GET di `RegulatoryThresholdListView`; 409 `compensation_rate_missing` in `services/einvoicing/drafts.py:563`. Da 0669142 `ThresholdsPanel.jsx` legge `to_set` (`:173`): righe `to-set-<code>` in testa (`:186`), stato `compliance.thresholds.to_set`, azione `compliance.thresholds.set` (`thresholds-set-<code>`, solo `thresholds.create`) che apre `NewVersionFlyout` con `code` e `sourced` (titolo e indirizzo della fonte `required`, `:80-81`). Da 763ba61 `einvoicing.codes.compensation_rate_missing` e `cooperative.errors.compensation_rate_missing` rimandano a «Soglie di legge».
 - Scadenze SIAN memorizzate: `services/sian/register.due_for` (al sync); `review.deadline_refresh` ricalcola solo il controllo, non `due_date`.
 - Test: `apps/backend/oilmill/tests/test_thresholds.py`, `test_policy_roles.py`, `test_compliance.py`; E2E `tests/e2e/admin-panel.spec.js`, `compliance.spec.js`.
+- Note seminate: da 7a16c76a la migrazione dei dati `0151_seeded_notes_user_language` (reversibile) sostituisce, dovunque compaiano ancora, i frammenti con pareri e revisioni dello sviluppo, paragrafi, numeri dei requisiti (R1-R11), numeri di migrazione e nomi di campi in `RegulatoryThreshold.notes`, `TaxLegalReference.notes`, `VatNatureCode.source`, `SpreadingRuleSet.notes` e `ProcessingLine.notes` (per esempio «Letto il 26/11/2026 (parere ondata H).» → «Fonte letta il 26/11/2026.», «DL 63/2002 (riga dal 2021, migrazione 0124).» → «DL 63/2002 (versione della soglia dal 2021).»); i «da verificare» e «da riscontrare» restano; test `test_migration_0151.py`. Nella pagina le note delle soglie si leggono in «Correggi» (`EditVersionFlyout`, superuser), non nella tabella.
+- Conservazione: da df7d0430 `manage.py purge_regulatory_audit` può cancellare anche `policy.changed` e `threshold.changed` più vecchi di almeno 10 anni solari ([UC-CTR-03](UC-CTR-03-registro-attivita.md)).
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §1.3 e §3.4; revisione A12 in `docs/specs/amministrazione-revisione-ondata-e.md`; scelta provvisoria 5 in `docs/piano-ripresa.md` §4. Le aliquote di compensazione sono una domanda al commercialista (§7).
 
 ## Differenze trovate

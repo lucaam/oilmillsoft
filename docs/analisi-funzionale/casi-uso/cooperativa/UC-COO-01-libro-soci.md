@@ -5,9 +5,9 @@ area: Cooperativa
 attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-COO-01 · Libro soci e quote
@@ -71,8 +71,9 @@ Le funzioni della cooperativa sono **spente** finché un amministratore non le a
 | R25 | Se i kg conferiti restano sotto i kg attesi compare «Mancano … kg rispetto all'impegno.», definitivo dopo la fine della campagna. | Avviso |
 | R26 | Un impegno si cambia con «Modifica» sulla sua riga («Impegno del socio n. …»): ettari, kg attesi, obbligo e consegna, non il socio. Nella scheda del socio si cambia solo la scelta sulla ritenuta. | Automatico · cambiata il 29/12/2026 |
 | R27 | Nel registro attività compaiono numero di socio e importi, mai nome o codice fiscale. | Registro |
-| R28 | Con la cooperativa accesa lo stato di socio non si cambia dalla scheda del cliente: lo switch «Socio» è bloccato con «Con la cooperativa attiva lo stato di socio si cambia dal libro soci.», e il sistema rifiuta il cambio anche quando arriva da un salvataggio fatto senza rete. Con la cooperativa spenta l'ufficio lo cambia ancora a mano. | Blocco · configurabile · cambiata il 29/12/2026 |
+| R28 | Con la cooperativa accesa lo stato di socio non si cambia dalla scheda del cliente: lo switch «Socio» è bloccato con «Con la cooperativa attiva lo stato di socio si cambia dal libro soci.», e il sistema rifiuta il cambio anche quando arriva da un salvataggio fatto senza rete. Senza rete lo switch è sempre bloccato, con «Si cambia con la rete: con la cooperativa attiva lo decide il libro soci.» Con la cooperativa spenta e la rete l'ufficio lo cambia ancora a mano. | Blocco · configurabile · cambiata il 29/12/2026 |
 | R29 | Con la cooperativa accesa il prezzo da socio di una pesata lo decide il libro soci: se il cliente è socio attivo nel giorno della pesata (R13), prezzo da socio. Il prezzo del listino si ricalcola quando si assegna il cliente e alla validazione, se non è stato scritto a mano; dopo la validazione non cambia più. | Calcolo · configurabile · cambiata il 29/12/2026 |
+| R30 | Con la cooperativa accesa, l'import dei clienti dal vecchio gestionale registra un cliente segnato socio (SOCIO=1) come non socio, e l'elenco degli avvisi dell'import lo dice: «Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci.» Poi lo si ammette dal libro soci. Con la cooperativa spenta il cliente entra «Socio», come prima. | Automatico · configurabile · scelta provvisoria · cambiata il 29/12/2026 |
 
 ## Esempio
 Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00 €.
@@ -85,7 +86,7 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 - Il socio con numero, categoria, stato, date, delibere e i tre documenti.
 - I movimenti delle quote con avvisi, conferme e storni; i totali sottoscritto, versato, da versare.
 - Gli impegni per campagna con i kg conferiti.
-- Nel «Registro attività»: ammissioni, uscite, documenti, movimenti, impegni.
+- Nel «Registro attività»: ammissioni, uscite, documenti, movimenti, impegni; queste voci le leggono solo amministratori e titolare ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md) R27).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -110,6 +111,7 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 | D5 | Un socio uscito può essere riammesso? | Titolare | Oggi no (R12). |
 | D6 | Chi tiene il libro soci: solo l'amministrazione, o anche l'ufficio? | Titolare | Oggi solo amministratori e titolare (R3). |
 | D7 | Che cosa significava il campo «conferitore» del vecchio gestionale? | Ufficio | È rimasto in anagrafica e potrebbe servire per riempire il libro soci. |
+| D8 | Stessa scelta di [UC-CLI-03](../clienti/UC-CLI-03-importare-clienti.md) D10 (import dei clienti con la cooperativa attiva; qui R30): rispondete lì. | Titolare, Amministrazione | Una sola domanda per scelta, per non avere risposte diverse sulla stessa cosa. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -117,7 +119,8 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 - Viste: `views/cooperative.py` `cooperative/members/…`, `share-movements/{id}/void/`, `commitments/…` (`cooperative.members`, ADMINS anche in lettura), `overview/` (STAFF); documenti `no-store`.
 - Politiche: sezione `cooperative` di `AdminPolicy` (`cooperative_mode=off`, `share_nominal_value`, `share_value_min`, `share_value_max` null).
 - UI: `apps/web-ui/src/pages/CooperativePage.jsx`, `features/cooperative/MembersTab.jsx` (solo `withholding_eligible` con `updateMember`), `SharesTab.jsx`, `ContributionsTab.jsx` (impegni: `saveCommitment`; da 7cc2198 `updateCommitment` con i soli campi cambiati, `cooperative-commitment-edit-<numero>`), `CooperativePolicyPanel.jsx`.
-- Anagrafica: `Customer.is_member` scritto da `admit_member`/`exit_member`, ma non in `read_only_fields` di `CustomerSerializer`: `pages/customers/CustomerForm.jsx` ha lo switch «Socio». Da c15f6fa `services/customers._refuse_membership_change` rifiuta in creazione e modifica un cambio di `is_member` con `cooperative_mode=on` (409 `member_book_managed`, `field: is_member`; lo stesso valore passa); da f03cf06 `CustomerForm.jsx` legge `loadOverview` (in linea, `customers.manage`) e blocca lo switch con `customers.form.is_member_book`; da 2f120f3 l'outbox tratta `member_book_managed` come rifiuto, non come conflitto.
+- Anagrafica: `Customer.is_member` scritto da `admit_member`/`exit_member`, ma non in `read_only_fields` di `CustomerSerializer`: `pages/customers/CustomerForm.jsx` ha lo switch «Socio». Da c15f6fa `services/customers._refuse_membership_change` rifiuta in creazione e modifica un cambio di `is_member` con `cooperative_mode=on` (409 `member_book_managed`, `field: is_member`; lo stesso valore passa); da f03cf06 `CustomerForm.jsx` legge `loadOverview` (in linea, `customers.manage`) e blocca lo switch con `customers.form.is_member_book`; da 2f120f3 l'outbox tratta `member_book_managed` come rifiuto, non come conflitto; da 53da6218 senza rete lo switch è bloccato (`disabled={memberBook || !online}`, `customers.form.is_member_offline`), anche con la cooperativa spenta.
+- Import: da 459a6611 `services/ingestion/ingestion/legacy_customers.create_customer` rimanda il cliente senza `is_member` dopo un 409 `member_book_managed` e aggiunge l'avviso `MEMBER_BOOK_WARNING` (stage `member_book`); il backend tiene la regola (test in `test_customers_registry.py`). Scelta provvisoria 33 dei seguiti del backend.
 - Prezzo: da dd708f7 `services/weighings._priced_as` (con la cooperativa accesa `is_member` = `member_of(...).active_on(day)` del giorno della pesata) e `_follow_the_list` (prezzo `auto` ricalcolato all'assegnazione del cliente e alla validazione; `price_source=manual` mai).
 - Test: `apps/backend/oilmill/tests/test_cooperative.py` (C-01, C-08), `test_cooperative.py`, `test_cooperative.py`; E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 2-3, C-08; `revisione-dominio-ondata-h.md` (WH-C, «nessuna riammissione del socio uscito», B-6). Scelta provvisoria 24. Artt. 2421, 2525, 2528, 2532-2533 c.c. non riletti.

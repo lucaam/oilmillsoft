@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Ufficio, Pesatore, Mulettista, Molitura]
 revisori: [Ufficio, Pesatore, Molitura]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-ACC-03 · Lavorare senza rete
@@ -42,11 +42,12 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | V2 | Due tablet hanno avviato la stessa partita senza rete | Il secondo invio risulta «Già applicata»: nessun conflitto. |
 | V3 | Un altro dispositivo ha cambiato lo stato della partita | L'operazione è «Da risolvere». Si sceglie tra «Tieni la versione del server» (proposta per prima) e «Applica la mia», con la conseguenza scritta, per esempio «porta la partita da Pronta a In molitura». |
 | V4 | Due persone hanno modificato lo stesso cliente | Se hanno cambiato campi diversi, le modifiche si uniscono da sole. Se hanno cambiato lo stesso campo, si sceglie campo per campo tra «Mio» e «Server». |
-| V5 | Il sistema rifiuta l'operazione per una regola (dati non validi, fascicolo mancante, botte piena, olio già bloccato, saldo aperto per il tablet, «Socio» cambiato nella scheda con la cooperativa attiva) | L'operazione diventa «Non riuscita». Si può «Modifica» (riapre il modulo già compilato, con il motivo sotto il campo) oppure «Scarta». |
+| V5 | Il sistema rifiuta l'operazione per una regola (dati non validi, fascicolo mancante, botte piena, olio già bloccato, saldo aperto per il tablet, «Socio» cambiato con la cooperativa attiva, una partita scelta per le pesate che non le accetta più perché ha gli addebiti chiusi, righe SIAN, nessuna pesata o un'altra campagna) | L'operazione diventa «Non riuscita». Si può «Modifica» (riapre il modulo già compilato, con il motivo sotto il campo) oppure «Scarta». |
 | V6 | La sessione è scaduta mentre si era senza rete | Le operazioni vanno «In pausa: accedi di nuovo». Dopo il nuovo accesso della stessa persona ripartono. |
 | V7 | Si vuole uscire con operazioni ancora in attesa | Il sistema chiede: «Resta», «Elimina ed esci» oppure «Esci e conserva». Con «Esci e conserva» le operazioni partono al prossimo accesso della stessa persona. |
 | V8 | Un'altra persona entra sullo stesso dispositivo | Vede solo «n operazioni di un altro utente su questo dispositivo», senza dettagli. Non può inviarle. |
 | V9 | Si vuole annullare un'operazione fatta senza rete | «Annulla ultima azione» non funziona senza rete: l'operazione ancora in attesa si «Scarta» dall'elenco. |
+| V10 | Si accoda una pesata senza rete, dalla pagina «Pesate» | Il dispositivo non conosce le partite del cliente: la finestra «In quale partita va la pesata …?» dice «Senza rete la partita la decide il server secondo le Impostazioni.» e offre «Secondo le Impostazioni» (già scelta) o «Crea una partita nuova» (R32). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -81,6 +82,8 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | R28 | Nel «Registro attività» le operazioni arrivate dopo un periodo senza rete hanno l'autore vero e l'ora in cui erano state fatte sul dispositivo. | Registro |
 | R29 | Quando c'è una versione nuova del gestionale compare «Nuova versione disponibile» con «Aggiorna». La pagina si ricarica con la versione nuova solo quando si preme; mentre un'operazione è in invio il pulsante è spento e dice «Invio in corso…». Le operazioni ancora in attesa restano sul dispositivo e ripartono dopo. | Avviso |
 | R30 | Con HTTPS, se manca la rete o il server non risponde entro 3 secondi, la pagina si apre dalla copia salvata sul dispositivo; i dati sono quelli di R20-R22 e l'accesso quello dell'ultima persona entrata nelle ultime 24 ore (vedi [UC-ACC-01](UC-ACC-01-accedere.md) V5). Senza HTTPS non c'è copia della pagina. | Automatico |
+| R31 | Senza rete l'interruttore «Socio» della scheda del cliente è spento, con «Si cambia con la rete: con la cooperativa attiva lo decide il libro soci.». Gli altri campi della scheda si modificano come sempre (R1). | Blocco |
+| R32 | Accodando senza rete una pesata, la partita la sceglie il server quando l'operazione arriva: con «Secondo le Impostazioni» segue «Pesate successive dello stesso cliente» (vedi [UC-ACC-04](UC-ACC-04-dati-frantoio.md) R43), con «Crea una partita nuova» la pesata va sempre in una partita nuova. Le partite già in coda del cliente non si possono scegliere senza rete. | Calcolo |
 
 ## Esempio
 Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore completa la partita #11 con 52,4 litri. Alle 10:06 l'ufficio, che ha la rete, completa la stessa partita con 50,0 litri. Alle 10:20 la rete torna:
@@ -118,7 +121,8 @@ Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore comple
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Catalogo delle operazioni offline: `apps/web-ui/src/offline/operations.js` (`OPERATIONS`: `queue.set_status`, `queue.enqueue_weighings`, `queue.enqueue_manual`, `batch.record_oil`, `weighing.create_manual`, `weighing.assign_customer`, `weighing.validate`, `customer.create`, `customer.update`); `persistCapability` `offline.customer_ops` (STAFF) e `weighings.manage` (INTAKE) in `src/capabilities.js`.
-- Outbox: `apps/web-ui/src/offline/outbox.js` (`OUTBOX_LIMIT=500`, `MAX_ATTEMPTS=20`, `backoffMs` 2-60 s, `TTL_MS=48 h`, `PERSONAL_TTL_MS=24 h`, `OCCURRED_AT_MARGIN_MS=10 min`, `DONE_RETENTION_MS=10 min`, `classify`, `REFUSAL_CODES` (dal commit 2f120f35 anche `member_book_managed`, che prima apriva il `ConflictModal`), `expiryFor`, `retry`, `replace`, `discard`). Il contatore dei tentativi si azzera solo per gli elementi `pending` (`resync`); un `failed` resta tale.
+- Outbox: `apps/web-ui/src/offline/outbox.js` (`OUTBOX_LIMIT=500`, `MAX_ATTEMPTS=20`, `backoffMs` 2-60 s, `TTL_MS=48 h`, `PERSONAL_TTL_MS=24 h`, `OCCURRED_AT_MARGIN_MS=10 min`, `DONE_RETENTION_MS=10 min`, `classify`, `REFUSAL_CODES` (dal commit 2f120f35 anche `member_book_managed`, che prima apriva il `ConflictModal`; dal commit bc33fccd anche `charges_closed`, `sian_line_sent`, `partita_without_weighings`, `partita_other_campaign` di un accodamento in una partita scelta), `expiryFor`, `retry`, `replace`, `discard`). Il contatore dei tentativi si azzera solo per gli elementi `pending` (`resync`); un `failed` resta tale.
+- Accodamento senza rete (V10, R32; commit 6d42907a, ffa40160): `queue.enqueue_weighings` porta `target` (`enqueueTarget`: `{target: 'new'}` o `{target_ticket_id}`, niente per la regola del server); `pages/weighings/EnqueueTargetModal.jsx` con `offline` (righe da `data.savedAt`, solo `perms.queue`) offre la regola (`weighings_lifecycle.enqueue_rule`) o `new`. «Socio» senza rete (R31, commit 53da6218): `CustomerForm.jsx` spegne lo `Switch` con `!online` e `customers.form.is_member_offline`, perché `GET /cooperative/overview/` si legge solo con la rete.
 - Rifiuto locale delle scritture non `offlineCapable`: `refuseOffline` in `apps/web-ui/src/lib/api.js`; pulsanti: `offline/OnlineOnly.jsx`. Connettività e sonda ogni 10 s su `/auth/state/`: `offline/ConnectivityProvider.jsx`, `offline/network.js` (`isBrowserOffline`).
 - Conflitti: `offline/ConflictModal.jsx`, `applyMine`, `mergeFields`, `autoResolve` (412 sui clienti, fusione a tre vie con le impronte di `offline/fingerprint.js`).
 - Uscita: `offline/logoutGuard.js`, `offline/LogoutDialog.jsx` (`clearUser(..., { personalOnly: true })`). Cache: `offline/readCache.js` (`SNAPSHOT_TTL_MS=24 h`), `offline/projections.js`, `offline/sessionCache.js`; avvio con sessione da verificare in `hooks/useCurrentUser.js`.

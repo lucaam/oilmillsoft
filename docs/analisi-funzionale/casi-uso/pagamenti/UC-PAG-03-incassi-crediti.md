@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-PAG-03 · Registrare incassi e crediti
@@ -86,6 +86,7 @@ Scadenze e termini di pagamento sono in [UC-PAG-08](UC-PAG-08-scadenze-termini.m
 | R35 | «Imputa acconto» offre anche le vendite di olio sfuso del cliente ancora da incassare («Partita o vendita di sfuso»), con il loro residuo; senza partite aperte propone la prima vendita. L'importo non supera né l'acconto né il residuo della vendita: «Al massimo …: quanto resta dell'incasso e del residuo della vendita.» | Calcolo · cambiata il 29/12/2026 |
 | R36 | «Imputa acconto» compare su ogni incasso con una parte non imputata, anche senza partite aperte. Se non ci sono né partite aperte né vendite di sfuso da incassare, dice «Nessuna partita aperta e nessuna vendita di sfuso da incassare.» e non imputa. | Blocco · cambiata il 29/12/2026 |
 | R37 | «Togli l'imputazione» di un'imputazione a una vendita di sfuso chiede «Togliere 50,00 € dalla vendita di sfuso n. 7?». | Conferma · cambiata il 29/12/2026 |
+| R38 | La stessa finestra dei contanti frazionati (R16) vale alla vendita al banco e alla vendita di sottoprodotti, e i loro avvisi dicono che guarda prima e dopo: al banco «Contanti dello stesso cliente nei 7 giorni prima e dopo oggi vicini alla soglia (5400,00 €): conferma con una nota.»; per i sottoprodotti «Contanti dello stesso cliente nei 7 giorni prima e dopo questa vendita: 5400,00 € (soglia 5000,00 €). Possibile frazionamento.» | Conferma · configurabile · cambiata il 29/12/2026 |
 
 ## Esempio
 Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
@@ -107,7 +108,7 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Documento fiscale dell'incasso» (Regole amministrative › Crediti e incassi) | Obbligatorio | R18, R19 |
-| «Finestra dei contanti frazionati (giorni)» (Regole amministrative › Crediti e incassi) | 7 giorni (da 1 a 60) | R16 |
+| «Finestra dei contanti frazionati (giorni)» (Regole amministrative › Crediti e incassi) | 7 giorni (da 1 a 60) | R16, R38 |
 | «Ritiro con saldo aperto» (Regole amministrative › Crediti e incassi) | Solo avviso | R22 |
 | Limite del contante (Regole amministrative › Conformità › Soglie di legge) | 5.000 € dal 01/01/2023 | R14, R15, R16 |
 
@@ -124,7 +125,7 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 | D1 | Il programma ora fa così: alla consegna l'acconto si imputa da solo al credito della partita (R12), ma non al credito provvisorio di un ritiro senza consegna (R31), né se porterebbe i contanti della partita alla soglia (R32). Va bene? | Ufficio, Amministrazione | Prima restava acconto finché qualcuno non premeva «Imputa acconto», e intanto il credito risultava aperto, anche scaduto. |
 | D2 | Il metodo proposto deve restare «Contanti»? | Ufficio | È il valore che compare aprendo il modulo (R9). |
 | D3 | Va bene che un incasso si possa registrare con una data passata qualsiasi? | Amministrazione | Oggi non c'è un limite all'indietro (R7). |
-| D4 | La finestra di 7 giorni per i contanti frazionati va bene? Deve guardare anche i giorni dopo l'incasso? | Titolare | Oggi guarda 7 giorni prima e 7 dopo (R16). |
+| D4 | La finestra di 7 giorni per i contanti frazionati va bene? Deve guardare anche i giorni dopo l'incasso? | Titolare | Oggi guarda 7 giorni prima e 7 dopo (R16), anche al banco e per i sottoprodotti (R38). |
 | D5 | Il tablet deve poter ritirare una partita con saldo aperto? | Titolare | Oggi sì, con solo un avviso all'ufficio (R22). |
 | D6 | Il programma ora fa così: con «Imputa acconto» si sceglie la partita e l'importo (R13), e con «Togli l'imputazione» si toglie un'imputazione sbagliata senza stornare l'incasso (R33). Vi basta? | Ufficio | Prima «Imputa acconto» sceglieva da solo i crediti più vecchi e non si annullava. |
 | D7 | Il programma ora fa così: il pagamento di una vendita di olio sfuso si registra come acconto e si imputa alla vendita con «Imputa acconto» (R35, R36). Vi basta? | Ufficio, Amministrazione | Prima nessuna pagina imputava un incasso a una vendita di sfuso. |
@@ -134,8 +135,9 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 - Acconti alla consegna (R12, R31, R32): `credits.on_delivered` → `_allocate_advances` (incassi non stornati del cliente con una parte non imputata, `select_for_update(skip_locked=True)`, ordine `received_on`, `id`; contanti saltati se `_cash_on_credit + share >= _cash_limit`; audit `payment.allocated` con `cause: advance`); `on_collected` non imputa. Imputazione per partita e sua rimozione: `features/credits/AllocateModal.jsx` (`POST /payments/{id}/allocations/` con `{credit_id, amount}`, 2fa82edd; con `{bulk_sale_id, amount}` sulle vendite di `loadBulkSales({buyer_id})` filtrate da `openSale`, 40c6d594; `credits.allocate.nothing` e conferma disattivata senza bersagli, a71fd190), `CustomerAccountPanel.jsx` (`DELETE /payments/{id}/allocations/{id}/`, 99066265; «Imputa acconto» senza la condizione `openCredits.length > 0` e titolo `unallocate_sale_title`, a71fd190). Lato server `credits._plan_bulk_sale` (`sale_voided`, `not_a_sale`, `amount_missing`, residuo e limite del contante della vendita).
 - Servizio: `apps/backend/oilmill/services/credits.py` (`on_delivered`, `on_collected`, `on_amount_changed`, `on_delivery_undone`, `on_pickup_undone`, `_upsert_credit`, `_release_excess`, `record_payment`, `_plan_allocations`, `_check_cash`, `cash_in_window`, `allocate`, `unallocate`, `void_payment`, `void_fields`, `pickup_check`, `pickup_warnings`, `cash_summary`, `unallocated_by_customer`).
 - Viste: `apps/backend/oilmill/views/credits.py` (`CreditsView`, `CreditsExportView`, `CashSummaryView`, `PickupCheckView`, `CustomerAccountView`, `PaymentsView`, `PaymentVoidView` ADMINS, `PaymentAllocationsView`, `PaymentAllocationDetailView`, `CreditsPolicyView`); errori `cash_limit`, `confirmation_required` (`cash_split_suspect`), `note_required`, `fiscal_document_required`, `payment_method_disabled`, `credit_has_payments`, `open_balance`.
+- Contanti frazionati al banco e sui sottoprodotti (R38): un solo costruttore dell'avviso, `credits.cash_split_warning` (`window_days`, `window_from`, `window_to`), usato da `credits._check_cash`, `retail.create_sale` e `byproducts.record_sale` (72e5a278); i testi `retail.warnings.cash_split_suspect` (`window_days`) e `byproducts.warnings.cash_split_suspect` (`days`) dicono «prima e dopo» (25bbad6f) ma non le date: `window_from` e `window_to` li legge solo `PaymentFlyout.jsx`.
 - Politica sezione `credits` di `AdminPolicy`: `payment_document_policy` (`require`), `cash_split_window_days` (7, 1-60), `pickup_open_balance_policy` (`warn`). Soglia `CASH_LIMIT` 5000 dal 2023-01-01 (`migrations/0061_e0_seed_thresholds.py`).
-- UI: `apps/web-ui/src/pages/CreditsPage.jsx` (filtri letti dall'indirizzo e riscritti quando cambiano, `filtersFromParams` e `writeFilters`, 9306e3fb; collegamento `/credits?status=overdue` di `features/notifications/staffEvents.js`), `features/credits/PaymentFlyout.jsx` (`useState('cash')`, `DOCUMENT_MODES`; `cash_split_suspect` con `window_from` e `window_to`, 115021ef), `RecordPaymentButton.jsx`, `CustomerAccountPanel.jsx` (monta `AllocateModal.jsx`), `usePickupGuard.jsx`, `VoidModal.jsx` (`VOID_REASON_MIN = 3`); capability `credits.read`, `payments.write`, `payments.void`.
+- UI: `apps/web-ui/src/pages/CreditsPage.jsx` (filtri letti dall'indirizzo e riscritti quando cambiano, `filtersFromParams` e `writeFilters`, 9306e3fb; collegamento `/credits?status=overdue` di `features/notifications/staffEvents.js`), `features/credits/PaymentFlyout.jsx` (`useState('cash')`, `DOCUMENT_MODES`; `cash_split_suspect` con `window_from` e `window_to`, 115021ef; un documento esistente che l'utente non vede, R31 di UC-PAG-05, è 400 `document_not_found` da `credits._existing_document`, 5f42aa1c), `RecordPaymentButton.jsx`, `CustomerAccountPanel.jsx` (monta `AllocateModal.jsx`), `usePickupGuard.jsx`, `VoidModal.jsx` (`VOID_REASON_MIN = 3`); capability `credits.read`, `payments.write`, `payments.void`.
 - Test: `apps/backend/oilmill/tests/test_credits.py` (AC-20…AC-27, `test_ac24_an_advance_before_the_delivery_is_allocated_automatically` usa l'imputazione esplicita `{auto: true}`), `test_payments.py`, `test_credit_serializers.py`; E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` §2.2-§2.5, §2.8; `docs/specs/amministrazione-sian-pacchetti.md` §5.3. La finestra del contante e il limite sono da confermare col commercialista (piano-ripresa §7).
 - Permesso di `PATCH /credits/{id}/`: la specifica §2.9 dà ADMINS alla scadenza concordata (come il codice); la parte STAFF «per il documento» è stata sostituita dai documenti fiscali (amministrazione-sian-pacchetti §5.3). Nessuna differenza.

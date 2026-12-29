@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Titolare, Molitura, Ufficio]
 revisori: [Titolare, Molitura, Ufficio]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-MOL-03 · Mostrare la coda ai clienti
@@ -32,7 +32,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 2. In alto ci sono i totali: «Partite», «In attesa», «In molitura», «Pronte per il ritiro», «Prossimo avvio».
 3. Il riquadro «Molitura e ritiro» mostra una card per ogni partita in molitura o pronta: numero, stato, iniziali del cliente, «Codice cliente», kg di olive, «Fine prevista» per quelle in molitura, «Pronta alle» per le pronte, e il QR.
 4. Se le card non stanno in uno schermo, la TV le fa girare a pagine.
-5. Il riquadro «Stato della molitura» elenca le partite in molitura («Avviata alle …») e quelle pronte (kg di olive, litri di olio, «pronta dalle …»).
+5. Il riquadro «Stato della molitura» elenca le partite in molitura («Avviata alle …», «Fine prevista alle …») e quelle pronte (kg di olive, litri di olio, «pronta dalle …»).
 6. Il cliente inquadra il QR e apre la pagina della sua partita («La tua partita in coda»).
 
 ## Varianti
@@ -50,7 +50,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 | R1 | La «Vista pubblica» si apre senza accedere al gestionale. | Permesso |
 | R2 | La TV considera le partite «In coda», «In molitura» e «Pronte»; le ritirate spariscono. | Automatico |
 | R3 | Le partite in coda sulla TV si contano soltanto: non hanno una card, né la posizione, né l'avvio stimato. | Automatico |
-| R4 | Sulla card di una partita in molitura compare la «Fine prevista»: l'inizio della molitura più la durata stimata (vedi [UC-MOL-02](UC-MOL-02-gestire-coda.md) R19), mai prima di adesso. | Calcolo · cambiata il 29/12/2026 |
+| R4 | Sulla card di una partita in molitura compare la «Fine prevista»: l'inizio della molitura più la durata stimata (vedi [UC-MOL-02](UC-MOL-02-gestire-coda.md) R19), mai prima di adesso. Lo stesso orario compare nel riquadro «Stato della molitura» («Fine prevista alle 10:30»). Quando l'ora è passata e la molitura non è finita, la card dice «A momenti» e il riquadro «Fine prevista a momenti». | Calcolo · cambiata il 29/12/2026 |
 | R5 | Una partita pronta resta sulla TV finché non viene segnata ritirata o consegnata, senza limite di giorni. | Automatico |
 | R6 | Il nome del cliente si mostra con le sole iniziali di nome e cognome: «Mario Rossi» diventa «M*** R***». | Calcolo |
 | R7 | Accanto alle iniziali la TV mostra il codice cliente. | Automatico |
@@ -114,8 +114,8 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - TV: `public_queue` in `apps/backend/oilmill/views/profile_public.py` (`GET /api/v1/public-queue/`, `AllowAny`; stati `queued`, `milling`, `completed`); allow-list e mascheramento in `apps/backend/oilmill/public_payloads.py` (`mask_customer_name`, `public_insights`, `PUBLIC_PREDICTION_FIELDS`).
-- UI TV: `apps/web-ui/src/pages/PublicQueueViewPage.jsx` (`POLL_MS` 30 s, `STALE_AFTER_MS` 60 s, `spotlightNow = [...millingNow, ...readyNow]`, copia locale `publicSnapshotOf`); rotta senza login in `apps/web-ui/src/main.jsx` (`/public_queue`).
-- QR della TV (R12-R14, R25; 908b05c, aefa2b68): `public_queue` dà `public_weighing_url = /public/partita?t=<token>` e `public_qr_url = /api/v1/public/partite/<token>/qr/` con il token di `services/portal.display_tokens` (id della partita firmato, salt `oilmill.partita-display`, mai salvato; solo conto terzi); `portal.display_data` (404 `not_found`, 410 `link_gone` fuori da `DISPLAY_STATUSES` = queued, milling, completed) restituisce `portal_branding`, `portal_partita` (ETA per le partite di `WAITING_STATUSES`, che comprende `milling`, da `insights.predictions`) e `portal_customer`; viste `views/portal.PortalDisplayView`, `PortalDisplayQrView`; UI `pages/PublicPartitaPage.jsx` (`REFRESH_MS` 30 s, stati `missing` e `gone`, testi `public_partita.*`; in molitura solo `estimated_end_at` e avviso `public_partita.stale` dopo un aggiornamento fallito, 1afa8aeb). `public_queue` non crea più righe `PublicLink`: le crea la stampa della ricevuta (`services/receipts.py`), l'invio di un avviso (`services/notices.py`) e «Rigenera link pubblico».
+- UI TV: `apps/web-ui/src/pages/PublicQueueViewPage.jsx` (`POLL_MS` 30 s, `STALE_AFTER_MS` 60 s, `spotlightNow = [...millingNow, ...readyNow]`, copia locale `publicSnapshotOf`; fine prevista nel riquadro «Stato della molitura» `public_queue.expected_end_at`/`expected_end_soon` e sulla card `public_queue.ending_soon` quando è passata, 66ef71a1 e 9c6e6e39); rotta senza login in `apps/web-ui/src/main.jsx` (`/public_queue`).
+- QR della TV (R12-R14, R25; 908b05c, aefa2b68): `public_queue` dà `public_weighing_url = /public/partita?t=<token>` e `public_qr_url = /api/v1/public/partite/<token>/qr/` con il token di `services/portal.display_tokens` (id della partita firmato, salt `oilmill.partita-display`, mai salvato; solo conto terzi); da 58f88328 il token lo controlla la permission `DisplayTokenRequired` (`permissions.py`, con `portal.display_ticket`: 404 per un token non firmato qui, 410 `link_gone` fuori da `DISPLAY_STATUSES` = queued, milling, completed), poi `portal.display_data(ticket)` restituisce `portal_branding`, `portal_partita` (ETA per le partite di `WAITING_STATUSES`, che comprende `milling`, da `insights.predictions`) e `portal_customer`; viste `views/portal.PortalDisplayView`, `PortalDisplayQrView` (`permission_classes = [DisplayTokenRequired]`); UI `pages/PublicPartitaPage.jsx` (`REFRESH_MS` 30 s, stati `missing` e `gone`, testi `public_partita.*`; in molitura solo `estimated_end_at` e avviso `public_partita.stale` dopo un aggiornamento fallito, 1afa8aeb). `public_queue` non crea più righe `PublicLink`: le crea la stampa della ricevuta (`services/receipts.py`), l'invio di un avviso (`services/notices.py`) e «Rigenera link pubblico».
 - Scheda del QR della ricevuta: `public_link_detail`, `public_link_qr`, `public_link_unlock` (`/api/v1/public/links/{token}/`, `…/qr/`, `…/unlock/`; `UNLOCK_MAX_FAILURES` 5, `UNLOCK_LOCKOUT` 1 h, `UNLOCK_MAX_TOTAL_FAILURES` 15; throttle `public_unlock` 10/min per IP); `PublicLink` in `models.py` (`VALID_AFTER_PICKUP_DAYS` 30, `VALID_WITHOUT_TICKET_DAYS` 60, `reissue`); UI `pages/PublicWeighingPage.jsx`, `PublicUnlockPage.jsx`.
 - Stime: `services/insights.build_operations_insights`, previsioni per le partite `queued` e, da 5ae6bcc, `milling` (`estimated_end_at` = inizio + durata stimata, mai prima di adesso); `public_queue` le manda per ogni partita e `PublicQueueViewPage.jsx:73-74` mostra `expected_end` sulle card in molitura.
 - Tempo reale: `apps/backend/oilmill/consumers.py` (nessun socket anonimo), segnale `broadcast_queue_event` in `signals.py`.

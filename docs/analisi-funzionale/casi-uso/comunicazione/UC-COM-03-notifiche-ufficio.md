@@ -5,9 +5,9 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-COM-03 · Notifiche per l'ufficio
@@ -85,6 +85,7 @@ Ogni mattina alle 7:30 il sistema manda un **riepilogo** con i conteggi delle co
 | R25 | Toccando una notifica delle attività, nel gestionale o sul dispositivo, si apre la prima pagina che il ruolo può aprire: per una pesata «Pesate» con la pesata evidenziata, per una partita «Coda» con la partita evidenziata; se il ruolo non le apre, la «Vista tablet». Così al tablet una pesata apre la «Vista tablet», e al mulettista una partita. | Automatico |
 | R26 | Toccando una notifica push, il gestionale si apre in una sua finestra, mai al posto della «Vista pubblica» della coda, dell'area cliente o della prenotazione aperte sullo stesso dispositivo. Se il dispositivo chiede l'accesso, la pagina della notifica si apre subito dopo l'accesso. | Automatico |
 | R27 | Una notifica che arriva con il gestionale aperto compare anche come notifica del dispositivo, se il browser lo permette; se quel dispositivo la riceve già come notifica push, non compare due volte. | Automatico |
+| R28 | Le notifiche scelte restano come l'utente le ha salvate. Chi le spegne tutte resta senza: ricaricando la pagina o rientrando, il gestionale non riaccende da solo quelle del suo ruolo (R3). | Automatico |
 
 ## Esempio
 Alle 7:30 di martedì: 2 crediti sono scaduti lunedì, 1 correzione dell'olio aspetta da mercoledì scorso, 4 punti della riconciliazione sono aperti da 5 giorni, nessuna scadenza SIAN.
@@ -126,7 +127,7 @@ La stessa sezione «Notifiche» contiene anche «Intervallo minimo tra due riepi
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Eventi dell'ufficio: `apps/backend/oilmill/services/staff_alerts.py` (`publish`, `summary`, `run_digest`, task `daily_digest`; `CORRECTION_REMINDER_AGE=24h`; audit `staff.digest_sent` con `actor=None`), gruppo websocket `staff` (`consumers.StaffEventsConsumer`, `allowed_roles = STAFF`), payload ridotto da `realtime.slim_event`.
-- Tipi e preferenze: `notification_prefs.py` (`OPERATIONS_TYPES`, `STAFF_TYPES`, `DEFAULT_PREFERENCES`, `types_for`), specchio `apps/web-ui/src/notifications/notificationTypes.js`; salvataggio con `PATCH /api/v1/me/` (`views/profile_public.current_user`).
+- Tipi e preferenze: `notification_prefs.py` (`OPERATIONS_TYPES`, `STAFF_TYPES`, `DEFAULT_PREFERENCES`, `types_for`), specchio `apps/web-ui/src/notifications/notificationTypes.js`; salvataggio con `PATCH /api/v1/me/` (`views/profile_public.current_user`). Dal commit d182e028 `GET /me/` non scrive più: prima riempiva una lista vuota con i default del ruolo e la salvava, così «tutte spente» tornava «tutte accese» al caricamento successivo (R28); i default si mettono solo alla creazione del profilo (`signals.create_user_profile`, `_get_or_create_profile`, primo avvio), e la migrazione `0146` lascia stare le liste vuote (test in `test_reminders.py`).
 - Push (al commit 0e683540; commit 891cda59, bad943a8, 6536a724, 44e53834, 496ce230, 3c052ffc, 071ed762): `push_notifications.py`. Destinatari `recipients` per `send_push_event` e `send_staff_push`: utente e profilo attivi, ruolo in `CAPABILITIES["notifications.push"]` (STAFF, tablet, forklift; `permissions.py:121`), evento in `types_for(role)` e nelle `notification_preferences`, attore escluso. `operations_message`: solo `weighing.created`, `queue.created` nato `queued`, `queue.updated` con `status` in `queued`/`milling`/`completed` diverso da `previous_status` (letto in `pre_save`, `signals.remember_the_stored_status`); testi `QUEUE_PUSH_TITLES`, tag `queue.updated.<id>`. Consegna: `Urgency` (`high` per `URGENT_EVENTS`), `Topic` RFC 8030, nessun redirect, `check_subscription` (https 443, host in `OILMILL_PUSH_ALLOWED_HOSTS`, niente IP) a ogni invio; `PUSH_TTL_SECONDS=3600`, `PUSH_TIMEOUT_SECONDS=5`, task con `soft_time_limit` 60 s. Sottoscrizioni: `normalize_endpoint`, `SUBSCRIPTIONS_PER_USER=10` (`_trim`), 409 `push_subscription_conflict` per la riga di un altro utente con chiavi diverse; throttle `push_subscribe` 30/ora e `push_test` 6/min. `push_configured()` vuole le due chiavi `OILMILL_VAPID_*` e `OUTBOUND_MESSAGES_ENABLED` (`OILMILL_OUTBOUND_MESSAGES_ENABLED`, default true). Viste `views/push.py` (`POST notifications/push/test/`: 409 `push_not_configured`, 404 `push_no_subscription`). Default delle preferenze in `notification_prefs.DEFAULT_PREFERENCES` (tablet e forklift con `queue.created` e `queue.updated`); la migrazione dati `0146_push_prefs_existing_accounts` (commit 1c65f4bc) completa solo le liste uguali al vecchio default, le altre restano. UI: `features/pwa/PushDeviceCard.jsx` (in `components/NotificationPanel.jsx`, capability `notifications.push`; al primo accesso aspetta il service worker in installazione invece di dire «non supportato», ec370855; testi di `push_subscription_conflict` e del throttle del POST, 7d702332; attesa del 429 da `Retry-After`, 94efb140), `features/pwa/PushPrompt.jsx` (una volta per dispositivo), `pwa/push.js` (`resyncPush` all'avvio, `unsubscribePush` all'uscita, `push_events` da `GET /notifications/push/` letto una volta per sessione, c183707b); chiavi `pwa.push.*`.
 - Beat: `CELERY_BEAT_SCHEDULE["staff-daily-digest"]` alle 07:30 (`CELERY_TIMEZONE=Europe/Rome`).
 - Politica: sezione `notifications` di `AdminPolicy.SECTIONS` (`push_staff_events` default False, `staff_digest_enabled` default True); `reconciliation_reminder_days=3` (sezione `credits`), `haccp_expiry_warning_days=30` (sezione `haccp`). `GET /admin-policy/notifications/` STAFF, PATCH ADMINS. UI `features/notifications/StaffAlertsPolicyPanel.jsx`.

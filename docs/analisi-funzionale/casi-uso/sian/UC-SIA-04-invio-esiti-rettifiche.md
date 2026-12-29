@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-SIA-04 · Inviare, registrare l'esito, rettificare e annullare
@@ -90,7 +90,7 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 
 ## Che cosa resta registrato
 - **Nelle tabelle del registro, per sempre**: ogni invio con chi l'ha generato, caricato e chi ne ha importato l'esito, l'impronta del file e il file stesso; ogni riga con lo stato, il numero SIAN e il messaggio dell'esito; ogni revisione con il suo motivo e la riga che corregge; per le righe a mano il motivo nel messaggio dell'esito.
-- **Nel registro attività, senza scadenza**: chi ha scaricato il file e quando, gli avvisi accettati e il motivo del ritardo alla conferma delle rettifiche, lo «Storico» della riga ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)).
+- **Nel registro attività, senza scadenza automatica**: chi ha scaricato il file e quando, gli avvisi accettati e il motivo del ritardo alla conferma delle rettifiche, lo «Storico» della riga. Solo un tecnico, a mano, può cancellare le voci di più di 10 anni ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38, [UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -127,7 +127,7 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | Registro | **Grave.** Restano in tabelle proprie invii, esiti, revisioni con `correction_reason` e `outcome_message` delle righe a mano; ma il motivo del ritardo e gli avvisi accettati alla conferma di una rettifica, i download del file (che contiene dati personali) e lo «Storico» della riga sono solo in `AuditEvent`, cancellati dopo 30 giorni (`audit_history_days=30`, task `purge-audit-events`). **Risolta in ce8cc93 il 29/12/2026**: gli eventi `sian.*`, compreso `sian.file_downloaded`, sono da conservare e la pulizia notturna non li tocca. | Vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) X1 e UC-CTR-03: conservare gli eventi `sian.*` o portarli su tabelle proprie. |
+| X1 | Registro | **Grave.** Restano in tabelle proprie invii, esiti, revisioni con `correction_reason` e `outcome_message` delle righe a mano; ma il motivo del ritardo e gli avvisi accettati alla conferma di una rettifica, i download del file (che contiene dati personali) e lo «Storico» della riga sono solo in `AuditEvent`, cancellati dopo 30 giorni (`audit_history_days=30`, task `purge-audit-events`). **Risolta in ce8cc93 il 29/12/2026**: gli eventi `sian.*`, compreso `sian.file_downloaded`, sono da conservare e la pulizia notturna non li tocca. Dal commit df7d0430 si cancellano solo a mano, oltre almeno 10 anni solari (`purge_regulatory_audit`, UC-SIA-02 R38). | Vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) X1 e UC-CTR-03: conservare gli eventi `sian.*` o portarli su tabelle proprie. |
 | X2 | R8 | `operation_row` (`adapters/provisional_csv_v0.py:175-178`) compila `cuaa_soggetto`, `codice_soggetto_sian` e `denominazione_soggetto` solo con `is_third_party`, e `export` (`submissions.py:79`) mette in `soggetti.csv` solo i clienti delle righe conto terzi. Ma A1-A3, C0-C2, S1-S5 (`sources.py:806`, `974`) e le G3/G4 del frantoio (`pomace_spec`, `sources.py:1384`: `customer_id` è la ditta, `is_third_party=False`) hanno la controparte in `customer` con `is_third_party=False`. `committente` è la costante `""` anche quando `principal_customer_id` c'è (triangolazione). Il controllo `subject_code` (`checks.py:407-430`) intanto pretende quei dati. **Risolta in 8bcde96 e 06c17ae il 29/12/2026**: `operation_row` e `soggetti.csv` nominano la controparte dei `COUNTERPARTY_CODES` e dei `POMACE_COUNTERPARTY_CODES` (`names_subject`), e `committente` è il codice del `principal_customer` (R8, R36). | Esportare soggetto e committente per i `COUNTERPARTY_CODES` e i `POMACE_COUNTERPARTY_CODES`. |
 | X3 | R10 | Nessuna azione per ritirare un invio `generated` mai caricato (nessun endpoint, `views/sian.py:335-400`): le righe restano `exported` e, passata la loro scadenza, contano come scadute (`due_filter("overdue")`, `review.py:1091-1092`). | Da decidere con D2: un «ritira l'invio» con motivo che riporti le righe a `confirmed`. |
 | X4 | V1, R29 | Confermata dalla lettura del codice il 28/12/2026; manca il test. Se una rettifica `update` nasce mentre l'originale è `exported` e poi l'originale è respinto, `import_outcome` (`submissions.py:240-242`) chiama `sync`: la testa è la rettifica aperta, `last_sent` è None perché `rejected` non è tra i `SENT_STATUSES`, e `_present` (`register.py:531-555`) la lascia `update` (solo un `cancel` cambia azione). La revisione «Respinta dal SIAN» non nasce. All'invio `original_registered` (`checks.py:779-790`, `818-824`) non trova una riga registrata e la blocca sempre, con un messaggio che chiede di importare un esito già importato. Le uniche uscite sono «Registrata a mano», oppure «Scarta», che però lascia il fatto senza registrazione finché non cambia di nuovo. | In `_present`, con `registered` falso e testa `update`, trasformarla in `insert`. |
