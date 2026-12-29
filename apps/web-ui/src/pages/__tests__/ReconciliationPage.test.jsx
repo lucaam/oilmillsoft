@@ -346,7 +346,9 @@ describe('ReconciliationPage: the standard pagination and the items closed only 
     )
     const itemRow = await screen.findByTestId('recon-item-row-21')
     expect(within(itemRow).getByTestId('recon-severity-21')).toHaveTextContent('Vendita al banco non riscossa')
-    expect(itemRow).toHaveTextContent('Vendita al banco n. 31 del 2026-11-18 (24,00 €) · non riscosso 5,00 €')
+    // the amount not collected, never the sale's total
+    expect(itemRow).toHaveTextContent('Vendita al banco n. 31 del 2026-11-18, non riscossi 5,00 €')
+    expect(itemRow).not.toHaveTextContent('24,00')
     expect(within(screen.getByTestId('recon-filter-code')).getByRole('option', { name: 'Vendita al banco non riscossa' })).toBeInTheDocument()
     fireEvent.click(within(itemRow).getByTestId('recon-close'))
     expect(await screen.findByText('Chiudilo quando l\'importo è incassato: non si chiude da solo e resta chiuso anche alle scansioni successive.')).toBeInTheDocument()

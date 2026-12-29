@@ -411,11 +411,12 @@ function ItemsTab({ user }) {
   const subject = (item) => {
     const cause = item.details?.cause && i18n.exists(`reconciliation.causes.${item.details.cause}`) ? ` · ${t(`reconciliation.causes.${item.details.cause}`)}` : ''
     if (item.payment) return `${t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
-    // a counter sale without its commercial document or with an amount not collected, a daily close of the register
-    if (item.retail_sale) {
-      const notCollected = item.code === 'RETAIL_NOT_COLLECTED' ? ` · ${t('reconciliation.not_collected', { amount: formatEuro(item.details?.amount) })}` : ''
-      return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.retail_sale.total_amount) })}${cause}${notCollected}`
+    // a counter sale with the amount it did not collect (details.amount), a sale without its commercial document
+    if (item.code === 'RETAIL_NOT_COLLECTED' && item.retail_sale) {
+      return t('reconciliation.subject.retail_sale_not_collected', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.details?.amount) })
     }
+    if (item.retail_sale) return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.retail_sale.total_amount) })}${cause}`
+    // a daily close of the register
     if (item.rt_daily_close) {
       return `${t('reconciliation.subject.rt_daily_close', { z: item.rt_daily_close.z_number, serial: item.rt_daily_close.rt_serial, date: item.rt_daily_close.closed_on })} · ${formatEuro(item.details?.difference_total)}`
     }

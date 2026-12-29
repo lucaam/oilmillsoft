@@ -68,7 +68,8 @@
       "document": "{{document}} of {{amount}}",
       "ticket": "Partita {{number}}",
       "retail_sale": "Counter sale no. {{id}} of {{date}} ({{amount}})",
-      "rt_daily_close": "Close {{z}} of register {{serial}} of {{date}}"
+      "rt_daily_close": "Close {{z}} of register {{serial}} of {{date}}",
+      "retail_sale_not_collected": "Counter sale no. {{id}} of {{date}}, {{amount}} not collected"
     },
     "actions": {
       "link_document": "Link document",
@@ -149,7 +150,6 @@
     },
     "missing": "{{amount}} missing",
     "rt_pos_mismatch": "electronic {{electronic}}, POS {{pos}} (difference {{difference}})",
-    "not_collected": "not collected {{amount}}",
     "close_helps": {
       "RETAIL_NOT_COLLECTED": "Close it once the amount is collected: it does not close by itself, and stays closed at the next scans."
     }

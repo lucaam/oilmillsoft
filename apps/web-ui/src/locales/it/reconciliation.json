@@ -68,7 +68,8 @@
       "document": "{{document}} di {{amount}}",
       "ticket": "Partita {{number}}",
       "retail_sale": "Vendita al banco n. {{id}} del {{date}} ({{amount}})",
-      "rt_daily_close": "Chiusura {{z}} del registratore {{serial}} del {{date}}"
+      "rt_daily_close": "Chiusura {{z}} del registratore {{serial}} del {{date}}",
+      "retail_sale_not_collected": "Vendita al banco n. {{id}} del {{date}}, non riscossi {{amount}}"
     },
     "actions": {
       "link_document": "Collega documento",
@@ -149,7 +150,6 @@
     },
     "missing": "manca {{amount}}",
     "rt_pos_mismatch": "elettronico {{electronic}}, POS {{pos}} (differenza {{difference}})",
-    "not_collected": "non riscosso {{amount}}",
     "close_helps": {
       "RETAIL_NOT_COLLECTED": "Chiudilo quando l'importo è incassato: non si chiude da solo e resta chiuso anche alle scansioni successive."
     }
