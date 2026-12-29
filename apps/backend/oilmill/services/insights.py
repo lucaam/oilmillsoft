@@ -29,6 +29,12 @@ def _minutes_between(start_dt, end_dt):
     return round(minutes, 1)
 
 
+def _avg_or_none(values):
+    """The average of the measures, None without one (the configured minutes are the estimates' only)."""
+    cleaned = [v for v in values if v is not None]
+    return round(sum(cleaned) / len(cleaned), 1) if cleaned else None
+
+
 def _avg_or_default(values, default_value):
     cleaned = [v for v in values if v is not None]
     if not cleaned:
@@ -95,9 +101,12 @@ def build_operations_insights(now=None):
     ]
 
     config = AppConfiguration.get_current()
-    avg_weighing_to_queue_actual = _avg_or_default(weighing_to_queue, 15)
-    avg_queue_to_milling_actual = _avg_or_default(queue_to_milling, 25)
-    avg_milling_minutes_actual = _avg_or_default(milling_duration, 50)
+    avg_weighing_to_queue_actual = _avg_or_none(weighing_to_queue)
+    avg_queue_to_milling_actual = _avg_or_none(queue_to_milling)
+    avg_milling_minutes_actual = _avg_or_none(milling_duration)
+    measured_counts = {"weighing_to_queue": sum(1 for v in weighing_to_queue if v is not None),
+                       "queue_to_milling": sum(1 for v in queue_to_milling if v is not None),
+                       "milling": sum(1 for v in milling_duration if v is not None)}
 
     avg_weighing_to_queue, weighing_to_queue_source = _estimate(weighing_to_queue, config.expected_weighing_to_queue_minutes, 15)
     avg_queue_to_milling, queue_to_milling_source = _estimate(queue_to_milling, config.expected_queue_to_milling_minutes, 25)
@@ -192,6 +201,7 @@ def build_operations_insights(now=None):
             "avg_weighing_to_queue_minutes_actual": avg_weighing_to_queue_actual,
             "avg_queue_to_milling_minutes_actual": avg_queue_to_milling_actual,
             "avg_milling_minutes_actual": avg_milling_minutes_actual,
+            "measured_counts": measured_counts,
             "throughput_liters_per_hour_actual": throughput_lph_actual,
             "expected_kg_per_hour": decimal_text(getattr(config, "expected_kg_per_hour", 0), RATE),
             "expected_kg_per_day": decimal_text(getattr(config, "expected_kg_per_day", 0), RATE),

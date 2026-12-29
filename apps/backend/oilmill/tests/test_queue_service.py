@@ -578,6 +578,16 @@ def test_the_estimates_take_the_average_of_the_recent_millings_over_the_configur
     assert prediction["estimated_end_at"] == (now + timedelta(minutes=32)).isoformat()
 
 
+def test_without_measures_the_actual_averages_are_null_and_counted():
+    kpis = build_operations_insights()["kpis"]
+    assert (kpis["avg_weighing_to_queue_minutes_actual"], kpis["avg_queue_to_milling_minutes_actual"],
+            kpis["avg_milling_minutes_actual"]) == (None, None, None)
+    assert kpis.get("measured_counts") == {"weighing_to_queue": 0, "queue_to_milling": 0, "milling": 0}
+    _done(30)
+    kpis = build_operations_insights()["kpis"]
+    assert (kpis["avg_milling_minutes_actual"], kpis["measured_counts"]["milling"]) == (30.0, 1)
+
+
 def test_with_few_measured_millings_the_estimates_keep_the_configured_minutes():
     config = AppConfiguration.get_current()
     config.expected_milling_minutes = 60
