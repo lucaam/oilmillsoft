@@ -551,6 +551,27 @@ def test_with_few_measured_millings_the_estimates_keep_the_configured_minutes():
     assert (kpis["avg_milling_minutes"], kpis["avg_milling_minutes_actual"], kpis["estimates_source"]["milling"]) == (60.0, 30.0, "configured")
 
 
+def test_a_partita_milling_has_its_end_estimated_from_its_real_start():
+    _capacity(1)
+    for hours, minutes in ((1, 30), (3, 30), (5, 36)):  # measured: 32 minutes on average
+        _done(minutes, ago_hours=hours)
+    now = timezone.now()
+    running = QueueTicketFactory(status=QueueTicket.STATUS_MILLING)
+    started = now - timedelta(minutes=10)
+    MillingBatch.objects.create(ticket=running, started_at=started)
+    waiting = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    insights = build_operations_insights(now=now)
+
+    by_ticket = {p["ticket_id"]: p for p in insights["predictions"]}
+    milling = by_ticket[running.id]
+    assert (milling["status"], milling["estimated_wait_minutes"]) == ("milling", 0)
+    assert (milling["estimated_start_at"], milling["estimated_end_at"]) == (started.isoformat(), (started + timedelta(minutes=32)).isoformat())
+    queued = by_ticket[waiting.id]
+    assert (queued["status"], queued["estimated_wait_minutes"]) == ("queued", 22.0)
+    assert insights["queue_snapshot"]["predicted_next_start_in_minutes"] == 22.0
+
+
 # --- the line that mills the partita ----------------------------------------------------------------
 
 from oilmill.models import ProcessingLine  # noqa: E402

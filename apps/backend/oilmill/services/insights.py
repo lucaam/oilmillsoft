@@ -50,6 +50,22 @@ def _rate(quantity, hours):
     return decimal_text(quantity / hours if hours > 0 else 0, RATE)
 
 
+def _prediction(ticket, first_delivery, *, wait, start, end):
+    first = first_delivery.get(ticket.id)
+    return {
+        "ticket_id": ticket.id,
+        "queue_number": ticket.queue_number,
+        "status": ticket.status,
+        # an own partita has no customer
+        "customer_number": ticket.customer.customer_number if ticket.customer_id else None,
+        "customer_name": ticket.customer.full_name if ticket.customer_id else None,
+        "estimated_wait_minutes": round(wait, 1),
+        "estimated_start_at": start.isoformat(),
+        "estimated_end_at": end.isoformat(),
+        "estimated_total_from_weighing_minutes": _minutes_between(first.occurred_at, start) if first else None,
+    }
+
+
 def build_operations_insights(now=None):
     now = now or timezone.now()
 
@@ -151,29 +167,19 @@ def build_operations_insights(now=None):
     )
 
     predictions = []
+    for ticket in milling_now:
+        # a milling partita ends an average milling after its real start (not before now)
+        batch = getattr(ticket, "batch", None)
+        started = batch.started_at if batch and batch.started_at else now
+        predictions.append(_prediction(ticket, first_delivery, wait=0, start=started,
+                                       end=max(started + timedelta(minutes=avg_milling_minutes), now)))
     for ticket in queued_tickets:
         wait_minutes = heapq.heappop(line_free_at)
         heapq.heappush(line_free_at, wait_minutes + avg_milling_minutes)
         eta_start = now + timedelta(minutes=wait_minutes)
-        eta_complete = eta_start + timedelta(minutes=avg_milling_minutes)
-
-        from_weighing_to_start = None
-        if first_delivery.get(ticket.id):
-            from_weighing_to_start = _minutes_between(first_delivery[ticket.id].occurred_at, eta_start)
-
-        predictions.append(
-            {
-                "ticket_id": ticket.id,
-                "queue_number": ticket.queue_number,
-                # an own partita has no customer
-                "customer_number": ticket.customer.customer_number if ticket.customer_id else None,
-                "customer_name": ticket.customer.full_name if ticket.customer_id else None,
-                "estimated_wait_minutes": round(wait_minutes, 1),
-                "estimated_start_at": eta_start.isoformat(),
-                "estimated_end_at": eta_complete.isoformat(),
-                "estimated_total_from_weighing_minutes": from_weighing_to_start,
-            }
-        )
+        predictions.append(_prediction(ticket, first_delivery, wait=wait_minutes, start=eta_start,
+                                       end=eta_start + timedelta(minutes=avg_milling_minutes)))
+    queued_predictions = [item for item in predictions if item["status"] == QueueTicket.STATUS_QUEUED]
 
     return {
         "kpis": {
@@ -197,7 +203,7 @@ def build_operations_insights(now=None):
             "milling": len(milling_now),
             "milling_capacity": milling_capacity,
             "free_milling_slots": free_slots,
-            "predicted_next_start_in_minutes": 0 if free_slots > 0 and queued_tickets else round(predictions[0]["estimated_wait_minutes"], 1) if predictions else 0,
+            "predicted_next_start_in_minutes": 0 if free_slots > 0 and queued_tickets else round(queued_predictions[0]["estimated_wait_minutes"], 1) if queued_predictions else 0,
         },
         "predictions": predictions,
         "charts": {
