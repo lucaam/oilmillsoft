@@ -861,6 +861,12 @@ class Weighing(VersionedModel):
     # Applied milling price (€/kg, 4 decimals: 13.50 €/q.le is exactly 0.1350 €/kg), set at
     # validation from services.pricing. If null, fallback to app config price.
     applied_price_per_kg = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    # "auto": the price list of the customer and the day, recomputed until the validation; "manual":
+    # typed by the office, never recomputed (services.weighings)
+    PRICE_AUTO = "auto"
+    PRICE_MANUAL = "manual"
+    PRICE_SOURCE_CHOICES = [(PRICE_AUTO, "Price list"), (PRICE_MANUAL, "Set by hand")]
+    price_source = models.CharField(max_length=6, choices=PRICE_SOURCE_CHOICES, default=PRICE_AUTO, db_default=PRICE_AUTO)
     tare_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     movement_type = models.PositiveSmallIntegerField(default=1)
     raw = models.JSONField(default=dict)
@@ -1274,6 +1280,15 @@ class AppConfiguration(models.Model):
         blank=True,
         validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
     )
+    # the yield % (oil kg / olive kg) outside which a recording of the oil warns (a typo, not a refusal); null: no bound
+    yield_warning_min_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, default=Decimal("8.00"), db_default=Decimal("8.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
+    yield_warning_max_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, default=Decimal("30.00"), db_default=Decimal("30.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
     audit_history_days = models.PositiveSmallIntegerField(default=400)  # technical audit events only
     ARCHIVE_VIEW_DAYS = "days"
     ARCHIVE_VIEW_COUNT = "count"
@@ -1281,6 +1296,15 @@ class AppConfiguration(models.Model):
     archived_view_mode = models.CharField(max_length=10, choices=ARCHIVE_VIEW_CHOICES, default=ARCHIVE_VIEW_DAYS)
     archived_view_limit = models.PositiveIntegerField(default=30)
     auto_enqueue_validated_weighings = models.BooleanField(default=False)
+    # whether a later delivery joins its customer's partita still in the queue (services.queue): "same_day"
+    # proposes it, and the automatic enqueue joins only a partita with a delivery of the same day; "ask"
+    # proposes it, the automatic enqueue makes a new partita; "never" makes a new partita every time
+    JOIN_SAME_DAY = "same_day"
+    JOIN_ASK = "ask"
+    JOIN_NEVER = "never"
+    PARTITA_JOIN_CHOICES = [(JOIN_SAME_DAY, "Same day"), (JOIN_ASK, "Ask"), (JOIN_NEVER, "Never")]
+    partita_join_mode = models.CharField(max_length=10, choices=PARTITA_JOIN_CHOICES, default=JOIN_SAME_DAY,
+                                         db_default=JOIN_SAME_DAY)
     public_queue_carousel_enabled = models.BooleanField(default=True)
     public_queue_max_cards_per_page = models.PositiveSmallIntegerField(default=12)
     public_queue_carousel_seconds = models.PositiveSmallIntegerField(default=15)

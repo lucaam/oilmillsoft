@@ -195,3 +195,18 @@ def test_the_scale_config_is_a_superusers_only_among_the_people(client, role):
     client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
     assert client.patch("/api/v1/admin/scale-config/", json.dumps({"scale_port": 4001}), content_type="application/json").status_code == 200
     assert ScaleConfiguration.get_current().scale_port == 4001
+
+
+def test_a_change_of_the_scale_configuration_is_audited_by_field_name(client):
+    ScaleConfiguration.get_current()
+    superuser = UserFactory(role=UserProfile.ROLE_SUPERUSER)
+    client.force_login(superuser)
+
+    changed = client.patch("/api/v1/admin/scale-config/", json.dumps({"scale_port": 9100}), content_type="application/json")
+    unchanged = client.patch("/api/v1/admin/scale-config/", json.dumps({"scale_port": 9100}), content_type="application/json")
+
+    assert (changed.status_code, unchanged.status_code) == (200, 200)
+    from oilmill.models import AuditEvent
+
+    [event] = AuditEvent.objects.filter(event_type="scale_config.changed")
+    assert (event.actor, event.payload) == (superuser, {"fields": ["scale_port"]})

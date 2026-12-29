@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.contrib.auth import get_user_model
 from django.db import models as django_models
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.db.utils import OperationalError, ProgrammingError
 from django.utils import timezone
 from rest_framework import permissions, status
@@ -15,15 +15,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..device_auth import DeviceTokenAuthentication, device_scope
+from ..errors import DomainError
 from ..models import (
     AppConfiguration,
+    Campaign,
     Customer,
     DeviceToken,
     MillingBatch,
     QueueTicket,
     ScaleConfiguration,
     StorageTank,
-    UserProfile,
     Weighing,
     WeighingConfiguration,
 )
@@ -47,14 +48,14 @@ from ..serializers import (
 )
 from ..services import analytics
 from ..services.audit import record as audit
+from ..services.common import start_of, text
 from ..services.insights import build_operations_insights
 from ..services.pricing import PRICE_STEP
 from ..services.sso import sso_active
 
 User = get_user_model()
 from .common import (
-    _has_any_role,
-    _role_forbidden,
+    error_response,
 )
 
 # Dashboard quantities like their columns: kg 3 decimals (Weighing.net_kg), litres 2
@@ -64,22 +65,57 @@ _DASHBOARD_LITERS = Decimal("0.01")
 _DASHBOARD_PERCENT = Decimal("0.1")
 
 
-def _dashboard_decimal(value, quantum):
-    """A decimal string quantized HALF_UP ("499.750"); None stays None (no data)."""
-    if value is None:
-        return None
-    return str(Decimal(value).quantize(quantum, rounding=ROUND_HALF_UP))
+ACTIVE_STATUSES = (QueueTicket.STATUS_REGISTERED, QueueTicket.STATUS_ACCEPTED, QueueTicket.STATUS_QUEUED,
+                   QueueTicket.STATUS_MILLING)
+DONE_STATUSES = (QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED)
+
+
+def _campaign_from(request):
+    """The campaign of ``?campaign=`` (an id or a label such as ``2025/26``), else the current one."""
+    raw = (request.query_params.get("campaign") or "").strip()
+    if not raw:
+        return Campaign.current()
+    campaign = Campaign.objects.filter(**({"pk": int(raw)} if raw.isdigit() else {"label": raw})).first()
+    if campaign is None:
+        raise DomainError(404, "not_found", "Campagna non trovata.", field="campaign")
+    return campaign
+
+
+def _campaign_ref(campaign):
+    return {"id": campaign.id, "label": campaign.label, "start_date": campaign.start_date.isoformat(),
+            "end_date": campaign.end_date.isoformat(), "is_current": campaign.is_current}
+
+
+def _campaign_totals(campaign):
+    """``(totals, done)``: what the campaign weighed (validated weighings by their day) and milled (by the
+    completion day, as the campaign statistics), oil in kg first; ``done``: its completed and collected partite."""
+    start, end = start_of(campaign.start_date), start_of(campaign.end_date + timedelta(days=1))
+    weighed = Weighing.objects.filter(is_validated=True, occurred_at__gte=start, occurred_at__lt=end).aggregate(
+        count=Count("id"), customers=Count("customer", distinct=True))
+    milled = MillingBatch.objects.filter(completed_at__gte=start, completed_at__lt=end).aggregate(
+        kg=Sum("oil_kg"), liters=Sum("oil_liters"),
+        own_kg=Sum("oil_kg", filter=django_models.Q(ticket__account=QueueTicket.ACCOUNT_OWN)))
+    done = dict(
+        QueueTicket.objects.filter(status__in=DONE_STATUSES, batch__completed_at__gte=start, batch__completed_at__lt=end)
+        .values("status").annotate(count=Count("id")).values_list("status", "count")
+    )
+    kg, own_kg = milled["kg"] or Decimal("0"), milled["own_kg"] or Decimal("0")
+    return {
+        "weighings": weighed["count"],
+        "customers": weighed["customers"],
+        "oil_kg_total": text(kg),
+        "oil_kg_third_party": text(kg - own_kg),
+        "oil_kg_own": text(own_kg),
+        "oil_liters_total": text(milled["liters"] or 0),
+    }, done
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([roles_required(*STAFF)])  # the predictions carry customer names
 def dashboard_summary(request):
-    """Staff dashboard. Quantities are decimal strings quantized like their columns (never
-    floats): kg with 3 decimals, litres with 2, the tank fill percentage with 1. The minimum
-    and maximum weighing of the period are null when the period has none."""
-    # Internal dashboard (contains customer names in the predictions): staff only.
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
-        return _role_forbidden("Solo superuser, amministratori e ufficio possono vedere la dashboard.")
+    """The office's dashboard of a SIAN campaign (``?campaign=``, default the current one); the active
+    states of the queue are those of now. Quantities are decimal strings quantized like their columns."""
+    campaign = _campaign_from(request)
     today = timezone.localdate()
 
     # ─── period parameter ─────────────────────────────────────────
@@ -110,7 +146,7 @@ def dashboard_summary(request):
             period_weights.append({
                 "date":  f"{today.isoformat()}T{h:02d}:00",
                 "label": f"{h:02d}:00",
-                "kg":    _dashboard_decimal(total_kg, _DASHBOARD_KG),
+                "kg":    text(total_kg, _DASHBOARD_KG),
             })
     else:
         # same definition as the revenue page and the statistics (services.analytics)
@@ -120,7 +156,7 @@ def dashboard_summary(request):
             period_weights.append({
                 "date":  day.isoformat(),
                 "label": day.strftime(bucket_fmt),
-                "kg":    _dashboard_decimal(by_day.get(day, Decimal("0")), _DASHBOARD_KG),
+                "kg":    text(by_day.get(day, Decimal("0")), _DASHBOARD_KG),
             })
 
     # ─── totals for the period ────────────────────────────────────
@@ -131,11 +167,13 @@ def dashboard_summary(request):
         min_kg=django_models.Min("net_kg"),
     )
 
-    # ─── queue counts ─────────────────────────────────────────────
-    queue_counts = {
-        status_code: QueueTicket.objects.filter(status=status_code).count()
-        for status_code, _label in QueueTicket.STATUS_CHOICES
-    }
+    # ─── queue counts: the active states now, the done ones of the campaign ──
+    campaign_totals, done = _campaign_totals(campaign)
+    queue_counts = dict(
+        QueueTicket.objects.filter(status__in=ACTIVE_STATUSES).values("status").annotate(count=Count("id"))
+        .values_list("status", "count")
+    )
+    queue_counts.update(done)
 
     # ─── tanks ────────────────────────────────────────────────────
     tanks = StorageTank.objects.prefetch_related("movements").all()
@@ -144,9 +182,9 @@ def dashboard_summary(request):
         {
             "tank":             tank.name,
             "code":             tank.code,
-            "liters":           _dashboard_decimal(liters, _DASHBOARD_LITERS),
-            "capacity_liters":  _dashboard_decimal(tank.capacity_liters, _DASHBOARD_LITERS),
-            "fill_percentage":  _dashboard_decimal(tank.fill_percentage or 0, _DASHBOARD_PERCENT),
+            "liters":           text(liters, _DASHBOARD_LITERS),
+            "capacity_liters":  text(tank.capacity_liters, _DASHBOARD_LITERS),
+            "fill_percentage":  text(tank.fill_percentage or 0, _DASHBOARD_PERCENT),
             "status":           tank.status,
         }
         for tank, liters in tank_liters
@@ -154,27 +192,28 @@ def dashboard_summary(request):
 
     oil_in_tanks_total = sum((liters for _tank, liters in tank_liters), Decimal("0"))
     olive_kg_today = Weighing.objects.filter(occurred_at__date=today, is_validated=True).aggregate(total=Sum("net_kg"))["total"]
-    oil_liters_total = MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"]
     operations = build_operations_insights()
+    previous = Campaign.objects.filter(start_date__lt=campaign.start_date).order_by("-start_date").first()
 
     return Response({
         "period": period,
+        "campaign": _campaign_ref(campaign),
+        "previous_campaign": {"id": previous.id, "label": previous.label} if previous else None,
         "devices": device_status(),
         "totals": {
-            "customers":         Customer.objects.count(),
-            "weighings":         Weighing.objects.filter(is_validated=True).count(),
-            "queued_tickets":    QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).count(),
-            "olive_kg_today":    _dashboard_decimal(olive_kg_today or 0, _DASHBOARD_KG),
-            "oil_liters_total":  _dashboard_decimal(oil_liters_total or 0, _DASHBOARD_LITERS),
+            **campaign_totals,
+            "customers_total":   Customer.objects.count(),
+            "queued_tickets":    queue_counts.get(QueueTicket.STATUS_QUEUED, 0),
+            "olive_kg_today":    text(olive_kg_today or 0, _DASHBOARD_KG),
             "storage_tanks":     StorageTank.objects.count(),
             "active_tanks":      sum(1 for _tank, liters in tank_liters if liters > 0),
-            "oil_in_tanks_total": _dashboard_decimal(oil_in_tanks_total, _DASHBOARD_LITERS),
+            "oil_in_tanks_total": text(oil_in_tanks_total, _DASHBOARD_LITERS),
         },
         "period_stats": {
-            "total_kg":  _dashboard_decimal(period_totals["total_kg"] or 0, _DASHBOARD_KG),
+            "total_kg":  text(period_totals["total_kg"] or 0, _DASHBOARD_KG),
             "count":     period_totals["count"] or 0,
-            "max_kg":    _dashboard_decimal(period_totals["max_kg"], _DASHBOARD_KG),
-            "min_kg":    _dashboard_decimal(period_totals["min_kg"], _DASHBOARD_KG),
+            "max_kg":    text(period_totals["max_kg"], _DASHBOARD_KG),
+            "min_kg":    text(period_totals["min_kg"], _DASHBOARD_KG),
         },
         "operations": operations,
         "charts": {
@@ -182,7 +221,7 @@ def dashboard_summary(request):
             # legacy key kept for backwards compat
             "daily_weights":  period_weights,
             "queue_by_status": [
-                {"status": status_code, "label": label, "count": queue_counts[status_code]}
+                {"status": status_code, "label": label, "count": queue_counts.get(status_code, 0)}
                 for status_code, label in QueueTicket.STATUS_CHOICES
             ],
             "oil_by_tank": oil_by_tank,
@@ -219,9 +258,9 @@ def _revenue_range(params):
         date_from = _date.fromisoformat(params.get("date_from")) if params.get("date_from") else today
         date_to = _date.fromisoformat(params.get("date_to")) if params.get("date_to") else date_from
     except (TypeError, ValueError):
-        return None, Response({"detail": "Date non valide (AAAA-MM-GG)."}, status=status.HTTP_400_BAD_REQUEST)
+        return None, error_response("Le date sono nel formato AAAA-MM-GG.", "invalid_date")
     if date_to < date_from or (date_to - date_from).days >= MAX_RANGE_DAYS:
-        return None, Response({"detail": "Intervallo di date non valido (massimo un anno)."}, status=status.HTTP_400_BAD_REQUEST)
+        return None, error_response("L'intervallo di date va dalla prima all'ultima e dura al massimo un anno.", "invalid_range")
     return (date_from, date_to), None
 
 
@@ -248,22 +287,22 @@ class TodaysCustomerChargeDetailView(APIView):
     permission_classes = [roles_required(*ADMINS)]
 
     def patch(self, request, customer_id):
-        # 4 decimals like Weighing.applied_price_per_kg (F3: 13.50 €/q.le = 0.1350 €/kg)
+        # 4 decimals like Weighing.applied_price_per_kg (13.50 €/q.le = 0.1350 €/kg)
         try:
             price_per_kg = Decimal(str(request.data.get("price_per_kg"))).quantize(PRICE_STEP, rounding=ROUND_HALF_UP)
         except (TypeError, ValueError, ArithmeticError):
-            return Response({"detail": "price_per_kg non valido."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Il prezzo al kg non è un numero.", "invalid_price", field="price_per_kg")
         if not price_per_kg.is_finite() or price_per_kg < 0 or price_per_kg > Decimal("999999.9999"):
-            return Response({"detail": "price_per_kg fuori intervallo."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Il prezzo al kg è fuori intervallo.", "invalid_price", field="price_per_kg")
         date_range, error = _revenue_range(request.data)
         if error:
             return error
         if not Customer.objects.filter(id=customer_id).exists():
-            return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         # a LifecycleError is 409 charges_closed (+ weighing_ids, queue_ticket_ids): nothing repriced
         ids = analytics.reprice(customer_id, price_per_kg, *date_range, actor=request.user)
         if not ids:
-            return Response({"detail": "Nessuna pesata validata per questo cliente nel periodo."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Nessuna pesata validata per questo cliente nel periodo.", "no_weighings", status.HTTP_404_NOT_FOUND)
         row = next(row for row in analytics.revenue_by_customer(*date_range) if row["customer_id"] == customer_id)
         return Response(row)
 
@@ -284,7 +323,14 @@ class WeighingSettingsView(APIView):
         config = WeighingConfiguration.get_current()
         serializer = WeighingConfigurationSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        before = {field: str(getattr(config, field)) for field in serializer.validated_data}
+        with transaction.atomic():
+            serializer.save()
+            after = {field: str(getattr(config, field)) for field in before}
+            changed = sorted(field for field in before if before[field] != after[field])
+            if changed:
+                audit("settings.weighing_changed", {"fields": changed}, actor=request.user, target=config,
+                      before={field: before[field] for field in changed}, after={field: after[field] for field in changed})
         return Response(serializer.data)
 
 
@@ -366,7 +412,13 @@ class ScaleConfigurationView(APIView):
         config = ScaleConfiguration.get_current()
         serializer = ScaleConfigurationSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        before = {field: getattr(config, field) for field in serializer.validated_data}
+        with transaction.atomic():
+            serializer.save()
+            # where the weights come from: by name only, as settings.changed
+            changed = sorted(field for field, value in before.items() if getattr(config, field) != value)
+            if changed:
+                audit("scale_config.changed", {"fields": changed}, actor=request.user, target=config)
         return Response(serializer.data)
 
 

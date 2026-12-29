@@ -69,7 +69,7 @@ def test_a_date_range_adds_the_previous_days(client, mario):
     assert _get(client, "?date_from=2026-13-01").status_code == 400
     assert _get(client, f"?date_from={today}&date_to={today - timedelta(days=1)}").status_code == 400
     assert _get(client, f"?date_from={today - timedelta(days=400)}&date_to={today}").status_code == 400
-    assert client.get("/api/v1/revenue/today-customers/").json()["customers"][0]["amount_due"] == "74.97"  # former path
+    assert client.get("/api/v1/revenue/today-customers/").status_code == 404  # the former path is gone
 
 
 def test_repricing_is_for_administrators_and_audited_line_by_line(client, mario):
@@ -396,3 +396,17 @@ def test_the_revenue_page_costs_a_fixed_set_of_queries_and_never_grows_with_the_
     assert all([line["kind"] for line in row["partita_lines"]] == ["minimum", "auto", "manual"] for row in priced)
     # the top-up of 110 kg at 12 €/q.le, the default price of the list of the weighing's day
     assert all(row["partita_lines"][0]["amount"] == "13.20" for row in priced)
+
+
+def test_a_weighing_without_a_price_is_valued_with_the_list_of_its_day_like_the_charges(client):
+    config = AppConfiguration.get_current()
+    config.non_member_price_per_kg = Decimal("0.10")
+    config.save()
+    PriceListItemFactory(price_list=PriceListFactory(), price_member=Decimal("0.1200"), price_non_member=Decimal("0.1500"))
+    customer = CustomerFactory(is_member=False)
+    WeighingFactory(customer=customer, net_kg=Decimal("200.000"), occurred_at=_at(timezone.localdate()), applied_price_per_kg=None)
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+
+    (row,) = _get(client).json()["customers"]
+
+    assert (row["price_per_kg"], row["amount_due"]) == ("0.1500", "30.00")

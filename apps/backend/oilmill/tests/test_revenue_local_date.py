@@ -19,7 +19,7 @@ def test_revenue_today_uses_the_local_date_right_after_midnight(client, monkeypa
     WeighingFactory(occurred_at=datetime(2026, 11, 11, 20, 0, tzinfo=ROME))  # yesterday (local)
 
     client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
-    data = client.get("/api/v1/revenue/today-customers/").json()
+    data = client.get("/api/v1/revenue/customers/").json()
 
     customer_ids = [row["customer_id"] for row in data["customers"]]
     assert customer_ids == [todays.customer_id]

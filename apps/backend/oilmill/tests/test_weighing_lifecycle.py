@@ -50,7 +50,9 @@ def test_only_administrators_edit_a_validated_weighing_and_every_edit_is_audited
     weighing.refresh_from_db()
     assert weighing.applied_price_per_kg == Decimal("0.15")
     event = AuditEvent.objects.get(event_type="weighing.edited")
-    assert (event.actor, event.before, event.after) == (admin, {"applied_price_per_kg": "0.2000"}, {"applied_price_per_kg": "0.1500"})
+    # a price typed by the office is manual from then on: the list never moves it again
+    assert (event.actor, event.before, event.after) == (admin, {"applied_price_per_kg": "0.2000", "price_source": "auto"},
+                                                        {"applied_price_per_kg": "0.1500", "price_source": "manual"})
 
     # a price per quintal is exact per kg (13.50 €/q.le), more than 4 decimals is refused
     assert _patch(client, weighing, {"applied_price_per_kg": "0.1350"}).status_code == 200
@@ -101,7 +103,8 @@ def test_api_creates_are_manual_whatever_the_source_sent(client):
     customer = CustomerFactory()
     payload = {"customer_id": customer.id, "source": "scale_device", "source_ref": "scale:42", "raw": {"x": 1},
                "occurred_at": "2026-11-12T09:00:00+01:00", "net_kg": "300.000"}
-    response = _post(client, "/api/v1/weighings/", payload)
+    assert _post(client, "/api/v1/weighings/", payload).status_code == 405  # the router's create is gone
+    response = _post(client, "/api/v1/weighings/manual/", payload)
     assert response.status_code == 201, response.content
     weighing = Weighing.objects.get(pk=response.json()["id"])
     assert (weighing.source, weighing.source_ref, weighing.raw) == ("manual", "", {})
@@ -287,3 +290,13 @@ def test_weighings_can_be_searched_beyond_the_first_page(client):
     found = client.get("/api/v1/weighings/?search=Antico&page_size=200").json()["results"]
     assert [row["id"] for row in found] == [old.id]
     assert [row["id"] for row in client.get("/api/v1/weighings/?search=C9001").json()["results"]] == [old.id]
+
+
+def test_the_forklift_is_refused_an_invalidation_even_of_a_weighing_not_validated(client):
+    weighing = WeighingFactory(is_validated=False, validated_at=None)
+    _as(client, UserProfile.ROLE_FORKLIFT)
+
+    response = client.post(f"/api/v1/weighings/{weighing.id}/invalidate/")
+
+    assert response.status_code == 403 and response.json()["code"] == "forbidden"
+    assert not AuditEvent.objects.filter(event_type="weighing.invalidated").exists()

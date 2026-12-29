@@ -106,18 +106,6 @@ class RefactFlowTests(APITestCase):
         self.assertEqual(batch.oil_liters, Decimal("15.50"))
         self.assertEqual(batch.oil_yield_l_per_kg, Decimal("0.155"))
 
-    def test_weighing_manual_without_customer_is_rejected(self):
-        payload = {
-            "source": "manual",
-            "occurred_at": "2026-07-22T10:00:00Z",
-            "net_kg": 100,
-            "tare_kg": 5,
-            "movement_type": 1,
-            "raw": {},
-        }
-        response = self.client.post("/api/v1/weighings/", payload, format="json")
-        self.assertEqual(response.status_code, 400)
-
     def test_customer_change_allowed_only_before_validation(self):
         weighing = Weighing.objects.create(
             customer=self.customer_a,

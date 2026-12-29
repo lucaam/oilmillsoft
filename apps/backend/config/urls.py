@@ -91,8 +91,6 @@ urlpatterns = [
     # ?date_from=&date_to= (default today); the "today-" paths are the former names
     path("api/v1/revenue/customers/", todays_customer_charges, name="revenue-customers"),
     path("api/v1/revenue/customers/<int:customer_id>/", TodaysCustomerChargeDetailView.as_view(), name="revenue-customer-detail"),
-    path("api/v1/revenue/today-customers/", todays_customer_charges, name="revenue-today-customers"),
-    path("api/v1/revenue/today-customers/<int:customer_id>/", TodaysCustomerChargeDetailView.as_view(), name="revenue-today-customer-detail"),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
     path("api/v1/public-queue/", public_queue),
     # Public links use unguessable tokens (the old id-based URLs were enumerable).

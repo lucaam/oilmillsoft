@@ -47,8 +47,9 @@ def mill():
     WeighingFactory(customer=customer, net_kg=Decimal("100.000"), occurred_at=_at(today - timedelta(days=1), 9))
     WeighingFactory(customer=customer, net_kg=Decimal("50.000"), occurred_at=_at(today - timedelta(days=8), 9))
 
-    MillingBatchFactory(oil_liters=Decimal("41.25"))
-    MillingBatchFactory(oil_liters=Decimal("29.70"))
+    # the oil of the campaign is the millings completed in it
+    MillingBatchFactory(oil_liters=Decimal("41.25"), completed_at=timezone.now())
+    MillingBatchFactory(oil_liters=Decimal("29.70"), completed_at=timezone.now())
 
     north = StorageTank.objects.create(code="T1", name="Botte Nord", capacity_liters=Decimal("1200.00"))
     StorageTank.objects.create(code="T2", name="Botte Sud", capacity_liters=Decimal("900"))
@@ -152,3 +153,111 @@ def test_no_float_left_in_the_quantities(office, mill):
     # the minutes and the counts stay numbers (not quantities)
     assert isinstance(data["operations"]["queue_snapshot"]["queued"], int)
     assert isinstance(kpis["avg_milling_minutes"], (int, float))
+
+
+# --- who reads the dashboard -----------------------------------------------------------------------
+
+from oilmill.permissions import QUEUE_OPERATORS, STAFF  # noqa: E402
+from oilmill.views.settings_dashboard import dashboard_summary, operations_insights  # noqa: E402
+
+
+def test_the_dashboard_and_the_insights_declare_their_roles():
+    assert [set(permission.roles) for permission in dashboard_summary.cls.permission_classes] == [set(STAFF)]
+    assert [set(permission.roles) for permission in operations_insights.cls.permission_classes] == [set(QUEUE_OPERATORS)]
+
+
+@pytest.mark.parametrize("role, status", [
+    (UserProfile.ROLE_OFFICE, 200), (UserProfile.ROLE_TABLET, 403), (UserProfile.ROLE_FORKLIFT, 403), (UserProfile.ROLE_VIEWER, 403),
+])
+def test_the_dashboard_is_the_office_s(client, role, status):
+    client.force_login(UserFactory(role=role))
+    assert client.get(URL).status_code == status
+
+
+# --- the dashboard of a SIAN campaign ---------------------------------------------------------------
+
+from oilmill.models import Campaign  # noqa: E402
+from oilmill.tests import sian_helpers  # noqa: E402
+
+ROME = sian_helpers.ROME
+
+
+def _completed(customer, *, when, olives="500.00", oil_kg="80.00", liters="87.34", account=QueueTicket.ACCOUNT_THIRD_PARTY,
+               status=QueueTicket.STATUS_COMPLETED):
+    ticket = QueueTicketFactory(customer=customer if account == QueueTicket.ACCOUNT_THIRD_PARTY else None, account=account,
+                                status=status, olives_kg=Decimal(olives), campaign=Campaign.for_date(when.date()))
+    return MillingBatchFactory(ticket=ticket, started_at=when, completed_at=when, oil_kg=Decimal(oil_kg), oil_liters=Decimal(liters))
+
+
+@pytest.fixture
+def two_campaigns(monkeypatch):
+    """28/12/2026: weighings, millings and partite of 2025/26 and of 2026/27."""
+    now = datetime(2026, 12, 28, 10, 0, tzinfo=ROME)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    old, new = CustomerFactory(), CustomerFactory()
+    CustomerFactory()  # registered, never weighed
+    WeighingFactory(customer=old, net_kg=Decimal("400.000"), occurred_at=datetime(2026, 3, 10, 9, tzinfo=ROME))
+    WeighingFactory(customer=new, net_kg=Decimal("300.000"), occurred_at=datetime(2026, 11, 20, 9, tzinfo=ROME))
+    WeighingFactory(customer=new, net_kg=Decimal("200.000"), occurred_at=datetime(2026, 12, 27, 9, tzinfo=ROME))
+    WeighingFactory(customer=old, net_kg=Decimal("900.000"), occurred_at=datetime(2026, 12, 27, 9, tzinfo=ROME), is_validated=False)
+    _completed(old, when=datetime(2026, 3, 11, 12, tzinfo=ROME), oil_kg="60.00", liters="65.50", status=QueueTicket.STATUS_COLLECTED)
+    _completed(new, when=datetime(2026, 11, 21, 12, tzinfo=ROME), oil_kg="45.00", liters="49.13")
+    _completed(None, when=datetime(2026, 12, 1, 12, tzinfo=ROME), oil_kg="30.00", liters="32.75", account=QueueTicket.ACCOUNT_OWN)
+    stale = QueueTicketFactory(customer=old, status=QueueTicket.STATUS_QUEUED, campaign=Campaign.for_date(datetime(2026, 6, 1).date()))
+    return {"old": old, "new": new, "stale": stale, "current": Campaign.current(), "previous": Campaign.for_date(datetime(2026, 3, 1).date())}
+
+
+def _queue(data):
+    return {row["status"]: row["count"] for row in data["charts"]["queue_by_status"]}
+
+
+def test_without_a_campaign_the_dashboard_counts_the_current_one(office, two_campaigns):
+    data = office.get(URL).json()
+
+    assert (data["campaign"]["label"], data["campaign"]["is_current"]) == ("2026/27", True)
+    assert data["previous_campaign"] == {"id": two_campaigns["previous"].id, "label": "2025/26"}
+    totals = data["totals"]
+    assert (totals["weighings"], totals["customers"], totals["customers_total"]) == (2, 1, 3)
+    assert (totals["oil_kg_total"], totals["oil_kg_third_party"], totals["oil_kg_own"], totals["oil_liters_total"]) == (
+        "75.00", "45.00", "30.00", "81.88")
+    # the active states are those of now (the partita queued in 2025/26 too), the done ones of the campaign
+    assert _queue(data) == {"registered": 0, "accepted": 0, "queued": 1, "milling": 0, "completed": 2, "collected": 0}
+
+
+def test_a_campaign_chosen_counts_only_its_own(office, two_campaigns):
+    by_label = office.get(URL, {"campaign": "2025/26"}).json()
+    by_id = office.get(URL, {"campaign": two_campaigns["previous"].id}).json()
+
+    assert by_label == by_id
+    assert by_label["campaign"]["label"] == "2025/26" and by_label["previous_campaign"] is None
+    totals = by_label["totals"]
+    assert (totals["weighings"], totals["customers"], totals["oil_kg_total"], totals["oil_liters_total"]) == (1, 1, "60.00", "65.50")
+    assert _queue(by_label)["queued"] == 1 and _queue(by_label)["collected"] == 1 and _queue(by_label)["completed"] == 0
+
+
+def test_an_unknown_campaign_is_a_404(office, two_campaigns):
+    response = office.get(URL, {"campaign": "1999/00"})
+
+    assert response.status_code == 404 and response.json()["code"] == "not_found"
+
+
+def test_in_july_the_new_campaign_is_empty_and_links_the_one_before(office, monkeypatch):
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 7, 15, 10, 0, tzinfo=ROME))
+    WeighingFactory(net_kg=Decimal("400.000"), occurred_at=datetime(2026, 3, 10, 9, tzinfo=ROME))
+    previous = Campaign.for_date(datetime(2026, 3, 10).date())
+
+    data = office.get(URL).json()
+
+    assert data["campaign"]["label"] == "2026/27"
+    assert (data["totals"]["weighings"], data["totals"]["customers"], data["totals"]["oil_kg_total"]) == (0, 0, "0.00")
+    assert data["previous_campaign"] == {"id": previous.id, "label": "2025/26"}
+
+
+def test_the_dashboard_stays_within_its_query_budget(office, two_campaigns, django_assert_max_num_queries):
+    with django_assert_max_num_queries(40) as one:
+        office.get(URL)
+    for day in range(5):
+        _completed(two_campaigns["new"], when=datetime(2026, 12, 2 + day, 12, tzinfo=ROME))
+        WeighingFactory(customer=CustomerFactory(), occurred_at=datetime(2026, 12, 2 + day, 9, tzinfo=ROME))
+    with django_assert_max_num_queries(len(one)):
+        office.get(URL)

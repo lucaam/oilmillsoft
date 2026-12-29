@@ -326,14 +326,13 @@ class CustomerSerializer(serializers.ModelSerializer):
         }
 
 
-# Wave E seams (docs/specs/amministrazione-sian-pacchetti.md §2 E0): the per-customer badges of
-# compliance (ADM-1) and credits (WP-PAG+ADM-5) on weighings and partite, for the office only.
-# The views compute the maps once per page (``staff_summaries_context``) and the serializers
-# read them from their context; for anyone else the fields are left out of the body.
+# The per-customer badges of compliance and credits on weighings and partite, for the office only:
+# the views compute them once per page (``staff_summaries_context``), the serializers read the context.
 STAFF_READER = "staff_reader"
 COMPLIANCE_BADGES = "compliance_badges"
 CREDIT_SUMMARIES = "credit_summaries"
 STAFF_ONLY_FIELDS = ("compliance", "customer_credit")
+JOINABLE_PARTITE = "joinable_partite"
 
 
 def staff_summaries_context(request, customer_ids, *, staff=None) -> dict:
@@ -412,10 +411,12 @@ class StaffReaderMixin:
     def _reader_is_staff(self):
         return reader_is_staff(self)
 
+    staff_only_fields = STAFF_ONLY_FIELDS
+
     def get_fields(self):
         fields = super().get_fields()
         if not self._reader_is_staff():
-            for name in STAFF_ONLY_FIELDS:
+            for name in self.staff_only_fields:
                 fields.pop(name, None)
         return fields
 
@@ -429,24 +430,19 @@ class StaffReaderMixin:
 class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
     campaign = serializers.SlugRelatedField(slug_field="label", read_only=True)
-    # The deliveries milled in this partita (attached through oilmill.services.partita).
     weighings = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
     batch = serializers.SerializerMethodField()
     # the moves the UI may offer (services.queue.TRANSITIONS); status changes only through them
     allowed_transitions = serializers.SerializerMethodField()
-    # Phase 2, read-only: the group of its deliveries and their cultivars (F2), when the
-    # charges were closed (F3), the oil delivery (F6)
     provenance = serializers.SerializerMethodField()
     charges_closed_at = serializers.DateTimeField(read_only=True)
-    # F3: charge lines exist or the charges are closed (no amounts: every queue operator sees it)
+    # charge lines exist or the charges are closed (no amounts: every queue operator sees it)
     has_charges = serializers.SerializerMethodField()
     settlement = serializers.SerializerMethodField()
-    # wave E, STAFF only (StaffReaderMixin): [{code, severity}] (ADM-1) and
-    # {state, residual, overdue_days} or null (WP-PAG+ADM-5) of the partita's customer
+    # office only (StaffReaderMixin): the badges and the credit of the partita's customer
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
-    # wave H (WH-B), read-only: the booking the partita comes from (code and slot), linked by
-    # services.booking; null for a partita that arrived without one
+    # the booking the partita comes from (code and slot), null without one
     booking = serializers.SerializerMethodField()
 
     def get_booking(self, obj):
@@ -483,9 +479,7 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         return provenance_of(obj)
 
     def get_settlement(self, obj):
-        # F6: no access to the delivery outside the office (tablet, forklift, viewer), and no
-        # debt status on the tablet (fase-2-pagamenti-e-limiti.md §2.9): null, as without one.
-        # allowed_transitions already leaves out the moves a delivery forbids.
+        # the delivery is the office's: no debt status on the tablet (fase-2-pagamenti-e-limiti.md §2.9)
         if not self._reader_is_staff():
             return None
         try:
@@ -501,10 +495,10 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
-        # A partita with deliveries: its customer is theirs and its kilos are their total.
+        # a partita with deliveries: its customer is theirs and its kilos are their total
         instance = self.instance
         if instance is not None and instance.account == QueueTicket.ACCOUNT_OWN and "customer" in attrs:
-            # wave H (H0-1): the mill's own partita has no customer (queue_ticket_account_customer)
+            # the mill's own partita has no customer (queue_ticket_account_customer)
             raise serializers.ValidationError({"customer_id": "Una partita conto proprio non ha un cliente."})
         if instance is not None and instance.weighings.exists():
             if "customer" in attrs and attrs["customer"] != instance.customer:
@@ -540,9 +534,8 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        # Allocated by services.numbering (per-campaign counter / global position): a client
-        # must never pick them, or it could collide with the unique (campaign, number). The
-        # account is set by the services that create the partita (wave H).
+        # numbers and positions come from services.numbering (a client's could collide with the unique
+        # (campaign, number)); the account from the services that create the partita
         read_only_fields = ["queue_number", "position", "campaign", "status", "account"]
 
 
@@ -551,14 +544,13 @@ def _decimal_text(value):
 
 
 class MillingBatchSerializer(serializers.ModelSerializer):
-    """A milling and its oil (F1), read-only: the oil is written through the queue service
-    (PATCH /milling-batches/{id}/, set-status, advance-queue), never by this serializer.
-    Kilos, litres, density, yield % (oil kg / olives kg, computed) and L/kg as strings."""
+    """A milling and its oil, read-only (the queue service writes the oil); quantities as strings."""
 
     yield_percent = serializers.SerializerMethodField()
-    # ADM-2 (wave E): where the oil went at the completion, "" (before wave E, read as T0A),
-    # "t0a" or "t0b", and the T0B tank as {id, code, sian_code} (select_related by the views)
+    # the tank of a T0B (or own) milling as {id, code, sian_code}
     storage_tank = serializers.SerializerMethodField()
+    # the line that milled it ({id, code, name}), named at the start or the completion
+    line = serializers.SerializerMethodField()
 
     def get_yield_percent(self, obj):
         from .services.oil import yield_percent
@@ -570,6 +562,11 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             return None
         tank = obj.storage_tank
         return {"id": tank.id, "code": tank.code, "sian_code": tank.sian_code}
+
+    def get_line(self, obj):
+        if obj.line_id is None:
+            return None
+        return {"id": obj.line.id, "code": obj.line.code, "name": obj.line.name}
 
     class Meta:
         model = MillingBatch
@@ -586,6 +583,7 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             "notes",
             "sian_mode",
             "storage_tank",
+            "line",
             "version",  # If-Match of PATCH /milling-batches/{id}/
         ]
         read_only_fields = fields
@@ -805,10 +803,13 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "non_member_price_per_kg",
             "oil_density_kg_per_l",
             "expected_yield_percent",
+            "yield_warning_min_percent",
+            "yield_warning_max_percent",
             "audit_history_days",
             "archived_view_mode",
             "archived_view_limit",
             "auto_enqueue_validated_weighings",
+            "partita_join_mode",
             "public_queue_carousel_enabled",
             "public_queue_max_cards_per_page",
             "public_queue_carousel_seconds",
@@ -833,16 +834,11 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         }
 
 
-PRICE_PER_KG = {"max_digits": 10, "decimal_places": 4}  # Weighing.applied_price_per_kg (F3: €/q.le / 100)
+PRICE_PER_KG = {"max_digits": 10, "decimal_places": 4}  # Weighing.applied_price_per_kg (€/q.le / 100)
 
 
 class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
-    """A weighing for the authenticated intake and office pages (never a public endpoint:
-    the public pages use public_payloads). Phase 2, read-only: the provenance summary (F2;
-    the parcels themselves only through the provenance endpoint), the receipt number (F4)
-    and the token of the weighing's public link, once one exists (the QR of the receipt).
-    Wave E, read-only: the customer's transport document (R12, written by its endpoint) and,
-    for the STAFF only, the customer's ``compliance`` badges and ``customer_credit``."""
+    """A weighing for the intake and office pages, never public; the price and the summaries for the office only."""
 
     customer = CustomerSerializer(read_only=True)
     customer_id = serializers.PrimaryKeyRelatedField(
@@ -861,6 +857,18 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     customer_document_editable = serializers.SerializerMethodField()
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
+    # [{id, queue_number, status, same_day}] or null: computed for the page by the view (services.queue)
+    joinable_partite = serializers.SerializerMethodField()
+    # the milling price is the office's: the forklift records weights only
+    staff_only_fields = (*STAFF_ONLY_FIELDS, "applied_price_per_kg", "price_source")
+
+    def get_joinable_partite(self, obj):
+        joinable = self.context.get(JOINABLE_PARTITE)
+        if joinable is None:
+            from .services.queue import joinable_partite
+
+            joinable = joinable_partite([obj])
+        return joinable.get(obj.id)
 
     def get_customer_document(self, obj):
         date = obj.customer_document_date
@@ -932,6 +940,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "box_count",
             "net_kg",
             "applied_price_per_kg",
+            "price_source",
             "tare_kg",
             "movement_type",
             "raw",
@@ -948,8 +957,8 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "customer_document_editable",
             "compliance",
             "customer_credit",
-            # wave H (H0-2), read-only: "third_party" or "own" (set by the own account's services), and
-            # when an olive trader acquired the olives (the six hours of DM 18/9/2024, WH-P)
+            "joinable_partite",
+            # "third_party" or "own", and when an olive trader acquired the olives (DM 18/9/2024: six hours)
             "account",
             "trader_acquired_at",
             "created_at",
@@ -959,7 +968,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
         # /ingest/ (a session could otherwise write "scale_device" records and their refs);
         # version: the If-Match of the writes (models.VersionedModel).
         read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw", "version",
-                            "account", "trader_acquired_at"]
+                            "account", "trader_acquired_at", "price_source"]
 
 
 class KgField(serializers.DecimalField):

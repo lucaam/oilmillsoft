@@ -152,17 +152,6 @@ def _get_or_create_profile(user):
     return profile
 
 
-def _has_any_role(user, *roles):
-    if not getattr(user, "is_authenticated", False):
-        return False
-    profile = _get_or_create_profile(user)
-    return profile.role in set(roles)
-
-
-def _role_forbidden(detail):
-    return Response({"detail": detail, "code": "permission_denied"}, status=status.HTTP_403_FORBIDDEN)
-
-
 def _filter_customers_by_quality(queryset, correction_code=None):
     """The customers to correct (a ``correction`` issue), or those with the issue ``correction_code``."""
     candidates = list(queryset.only("id", *QUALITY_FIELDS))
