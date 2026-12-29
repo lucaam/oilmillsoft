@@ -691,7 +691,7 @@ def test_the_counter_refuses_bulk_oil_for_good_and_its_rule_is_gone(client):
     with pytest.raises(retail.RetailError) as refused:
         retail._parse_lines([{"tank_id": 3, "units": 1}])
     assert (refused.value.status, refused.value.code) == (409, "bulk_to_consumer_forbidden")
-    assert "2022/2104" in str(refused.value)
+    assert str(refused.value) == "Lo sfuso non si vende al consumatore finale."  # the regulation in a comment
     assert "retail_bulk_sale" not in AdminPolicy.SECTIONS["retail"] and AdminPolicy.RETIRED_FIELDS == ("retail_bulk_sale",)
     assert AdminPolicy.get_current().retail_bulk_sale == "confirm"  # the column stays
     _login(client, "admin")
