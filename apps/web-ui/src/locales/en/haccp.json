@@ -10,19 +10,18 @@
       "tab_non_conformities": "Non-conformities",
       "tab_documents": "Documents",
       "tab_temperatures": "Temperatures",
-      "unverified": "Registers, frequencies and retention period are to be checked with the HACCP consultant or the local health authority: the mill's self-control plan prevails."
+      "unverified": "Registers and frequencies to be checked with the HACCP consultant."
     },
     "registers": {
       "load_failed": "Could not load the registers.",
       "save_failed": "Could not save the register.",
-      "description": "The mandatory registers are active; the good-practice ones are switched on from the Administrative rules, as the mill's plan says.",
+      "description": "Good-practice registers are switched on from the Administrative rules.",
       "columns": {
         "name": "Register",
         "active": "State",
         "frequency": "Expected frequency",
         "activity": "Activity",
-        "warnings": "Warnings",
-        "actions": "Actions"
+        "warnings": "Warnings"
       },
       "obligation_obligation": "Mandatory",
       "obligation_good_practice": "Good practice",
@@ -43,7 +42,8 @@
       "kept_by_documents": "This register is kept with documents (Documents tab).",
       "go_documents": "Go to the documents",
       "kept_by_ncs": "This register is the non-conformities with their corrective actions.",
-      "go_ncs": "Go to the non-conformities"
+      "go_ncs": "Go to the non-conformities",
+      "unverified_hint": "To be checked with the HACCP consultant"
     },
     "warnings": {
       "register_stale": "No recent activity",
@@ -105,8 +105,7 @@
         "occurred_at": "Date and time",
         "values": "Data",
         "outcome": "Outcome",
-        "operator": "Operator",
-        "actions": "Actions"
+        "operator": "Operator"
       },
       "recipients_one": "{{count}} recipient from the delivery notes",
       "recipients_other": "{{count}} recipients from the delivery notes",
@@ -116,14 +115,14 @@
       "download": "Download the attachment",
       "void": "Void",
       "inactive": "The register is not active: an administrator switches it on from the Administrative rules.",
-      "ko_help": "Open a non-conformity with its corrective action: the entry's data are already filled in.",
+      "ko_help": "Open the non-conformity: the data are already filled in.",
       "open_nc": "Open the non-conformity",
       "include_voided": "Show the voided ones too",
       "new": "New entry",
       "empty": "No entries",
       "shown": "Showing the latest {{shown}} of {{count}}.",
       "void_title": "Void the entry",
-      "void_message": "The entry stays in the register, marked as voided with the reason: it is never edited or deleted.",
+      "void_message": "The entry stays, marked as voided with the reason.",
       "voided_toast": "Entry voided"
     },
     "entry": {
@@ -133,12 +132,12 @@
       "tank": "Tank",
       "tank_help": "Optional: the tank the entry refers to.",
       "outcome": "Outcome",
-      "outcome_from_thresholds": "Left empty with the room's thresholds set, the outcome comes from the thresholds.",
+      "outcome_from_thresholds": "Empty: the room's thresholds decide it.",
       "operator": "Operator",
-      "operator_help": "Who did it, if not you (an external company too).",
+      "operator_help": "If not you, an external company too.",
       "notes": "Notes",
       "attachment": "Attachment",
-      "attachment_help": "Report, certificate or photo (PDF or image, up to 10 MB): kept in the protected archive.",
+      "attachment_help": "PDF or image, up to 10 MB.",
       "attachment_prompt": "Choose or drop a file",
       "immutable": "A saved entry is never edited: it is voided with a reason.",
       "save": "Record",
@@ -148,7 +147,6 @@
     },
     "void": {
       "reason": "Reason",
-      "reason_length": "From {{min}} to {{max}} characters.",
       "confirm": "Confirm the void",
       "failed": "Could not void."
     },
@@ -158,7 +156,6 @@
       "opened_toast": "Non-conformity {{label}} opened",
       "ticket": "Batch no. {{number}} ({{campaign}})",
       "ticket_number": "Batch no. {{number}}",
-      "ticket_add": "Add batch no. {searchValue}",
       "tickets_help": "The batch number in the campaign of the opening.",
       "title": "Non-conformity {{label}}",
       "new_title": "New non-conformity",
@@ -218,8 +215,7 @@
         "opened_at": "Opened on",
         "description": "Description",
         "involves": "Involves",
-        "status": "State",
-        "actions": "Actions"
+        "status": "State"
       },
       "filter": "State of the non-conformities",
       "filter_open": "Open",
@@ -251,7 +247,7 @@
         "notes": "Notes",
         "file": "File"
       },
-      "supersedes_help": "The replaced document stays in the archive as \"superseded\", with a reference to this one: it is not voided.",
+      "supersedes_help": "The replaced document stays in the archive as \"superseded\".",
       "include_history": "Show the voided and superseded ones too",
       "superseded_by": "Superseded by document no. {{id}} on {{date}}",
       "immutable": "A saved document is never edited: it is replaced or voided with a reason.",
@@ -260,12 +256,11 @@
         "kind": "Kind",
         "title": "Document",
         "validity": "Validity",
-        "status": "State",
-        "actions": "Actions"
+        "status": "State"
       },
       "version": "version {{version}}",
       "no_end": "no expiry",
-      "description": "Self-control plan, water analyses, contracts, food contact declarations and calibrations. Expiries within {{days}} days reach the office's notifications.",
+      "description": "Expiries within {{days}} days reach the office's notifications.",
       "new": "New document",
       "empty": "No documents",
       "saved": "Document saved: {{title}}",
@@ -323,14 +318,14 @@
         "import": "Import"
       },
       "paste_title": "Malaxer paste and line",
-      "paste_help": "The readings of the millings, recorded on the queue or by the probes: read only here.",
+      "paste_help": "The millings' readings, read only.",
       "cold_limit": "Cold extraction limit: below {{value}} (at the limit it is not cold extracted).",
       "cold_limit_missing": "Cold extraction limit not set.",
       "from": "From",
       "to": "To",
       "empty": "No readings",
       "room_title": "Storage room",
-      "room_thresholds": "The mill's thresholds: minimum {{low}}, maximum {{high}} (not legal values).",
+      "room_thresholds": "The mill's thresholds: minimum {{low}}, maximum {{high}}.",
       "room_no_thresholds": "No thresholds set for the room: they are set in the Administrative rules.",
       "room_inactive": "The temperature register is not active: an administrator switches it on from the Administrative rules."
     },
@@ -345,9 +340,9 @@
       "haccp_expiry_warning_days": "Reminder before the expiry (days)",
       "haccp_storage_min_celsius": "Room: minimum temperature",
       "haccp_storage_max_celsius": "Room: maximum temperature",
-      "retention_help": "A minimum (Reg. EC 852/2004 art. 5): nothing is deleted on its own. To be checked with the consultant or the health authority.",
+      "retention_help": "A minimum: nothing is deleted on its own.",
       "expiry_help": "The documents expiring within these days reach the office's notifications.",
-      "storage_help": "The mill's thresholds, not legal ones. Empty: no check.",
+      "storage_help": "The mill's thresholds. Empty: no check.",
       "saved": "HACCP rules saved",
       "updated": "Last changed {{when}} by {{who}}",
       "never_updated": "Never changed",
@@ -361,7 +356,7 @@
       "confirm_message": "\"{{name}}\" is a mandatory register: switch it off only if the self-control plan keeps it otherwise.",
       "confirm_off": "Switch off",
       "retention_title": "Retention",
-      "retention_report_help": "What is past the retention period: a count only, to be assessed with the consultant.",
+      "retention_report_help": "What is past the retention period, counts only.",
       "retention_failed": "Could not read the retention summary.",
       "retention_cutoff": "Older than {{years}} years (before {{date}}):",
       "retention_entries_one": "{{count}} entry",

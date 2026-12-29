@@ -1,12 +1,10 @@
-// Shared helpers of the pomace, vegetation water and spreading tabs (WG-S,
-// docs/specs/parere-ondata-g.md §2): the API paths, the closed lists the server accepts, the
-// translated error of a refusal (`pomace.errors.<code>`, then the by-products' and the credits'
-// ones, else describeError), the parsing of the decimal inputs as the API strings (kg with 2
-// decimals, m³ with 3, hectares with 4: never floats) and the body of a write with a file
-// (FormData through lib/api.js).
+// The pomace, vegetation water and spreading tabs: the API paths, the closed lists the server
+// accepts, the translated error of a refusal, the decimal inputs as the API strings (kg with 2
+// decimals, m³ with 3, hectares with 4: never floats) and the body of a write with a file.
 import i18n from '../../i18n'
 import { ApiError, describeError } from '../../lib/api'
-import { formatNumber } from '../../lib/format'
+import { downloadApiFile } from '../../lib/download'
+import { apiDecimal, formatNumber } from '../../lib/format'
 
 export const POMACE = Object.freeze({
   summary: '/pomace/summary/',
@@ -36,8 +34,8 @@ export const SPREADING = Object.freeze({
   policy: '/admin-policy/spreading/',
 })
 
-// the destinations of an exit (services.pomace.DESTINATION_SUFFIX) and those that need the
-// counterparty (G3/G4: a company with VAT number and SIAN subject code)
+// the destinations of an exit and those that need the counterparty (a company with VAT number
+// and SIAN subject code)
 export const DESTINATIONS = Object.freeze([
   'pomace_plant', 'foreign_company', 'own_establishment', 'biogas_third_party', 'own_reuse', 'spreading_third_party', 'waste',
 ])
@@ -53,8 +51,7 @@ export const EXCLUSIONS = Object.freeze([
   'excluded_near_water_source', 'excluded_near_inhabited_area', 'excluded_vegetable_crops', 'excluded_shallow_groundwater',
   'excluded_frozen_or_saturated',
 ])
-// L. 574/1996 art. 5 c) and e): conditions of the day, declared at every spreading (both true:
-// else 400 `declaration_required`)
+// L. 574/1996 art. 5 c) and e): conditions of the day, declared at every spreading
 export const DECLARATIONS = Object.freeze(['declared_no_vegetable_crops', 'declared_soil_suitable'])
 // the G5 and G9 exits whose DDT, without a counterparty, goes to the mill's own site
 export const OWN_SITE_DESTINATIONS = Object.freeze(['own_establishment', 'own_reuse'])
@@ -82,10 +79,18 @@ export function errorText(error, fallbackKey) {
   return describeError(error, i18n.t(fallbackKey))
 }
 
+// A file of the protected archive (a FIR, a report) saved to disk with the server's name, never
+// opened in a tab of the app
+export const downloadFile = (path, fallbackName) => downloadApiFile(path, fallbackName)
+
+// The warnings of an answer, one sentence each (`pomace.warnings.<code>`)
+export const warningsText = (warnings = []) => warnings
+  .map((warning) => i18n.t(`pomace.warnings.${warning.code}`, { ...warning, defaultValue: warning.code })).join(' ')
+
 // A non-negative decimal with at most `places` decimals ("12,5" → "12.5"), as the API string, or
 // null; `allowZero` for a count of nothing.
 export function parseDecimal(value, places, { allowZero = false, max = 1e9 } = {}) {
-  const text = String(value ?? '').trim().replace(',', '.')
+  const text = apiDecimal(value)
   const pattern = new RegExp(`^\\d{1,10}(\\.\\d{1,${places}})?$`)
   if (!pattern.test(text)) return null
   const number = Number(text)

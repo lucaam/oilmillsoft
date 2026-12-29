@@ -9,7 +9,8 @@ const { millDay, pomaceApi, pomaceKg, restoreRules, saveRules } = require('./hel
 // the administrator, its DDT of the "cessione sansa" is issued and printed (S-02); a G9 reuse
 // without a counterparty has its DDT to the mill's own site (fix round, S-8). WGS-3: a waste exit
 // needs its FIR file and has no code; the inventory below the book makes a G6 (S-05, S-14). WGS-4:
-// a vegetation water container, its opening balance and the waste exit that asks for the FIR.
+// a vegetation water container, its opening balance (the administrator's) and the waste exit that
+// asks for the FIR.
 // WGS-5: without a region the spreading is off; with the national rules a plot, a notice to the
 // mayor (draft, PDF, sent without the technical report only once confirmed: S-3), a mayor's
 // ordinance that suspends the comune for the day (a spreading refused `spreading_suspended`, the
@@ -40,12 +41,13 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/admin-policy/byproducts/'))
       await panel.locator('[data-test-subj="policy-pomace-save"]').click()
       expect((await saved).status()).toBe(200)
-      await expect(panel.locator('[data-test-subj="policy-pomace-saved"]')).toBeVisible()
+      await expect(page.locator('[data-test-subj="policy-pomace-saved"]')).toBeVisible() // a toast
     })
 
+    let ticket = null
     await test.step('A milling of the day: its pomace in the book, no SIAN line', async () => {
       const before = await helper.summary()
-      const ticket = await helper.milledPartita()
+      ticket = await helper.milledPartita()
       const produced = pomaceKg(ticket.olives_kg, '40.00')
       const after = await helper.summary()
       expect(Number(after.mill_book_kg) - Number(before.mill_book_kg)).toBeCloseTo(Number(produced), 2)
@@ -58,6 +60,26 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       const tableRow = page.locator(`[data-test-subj="pomace-movement-row-${row.id}"]`)
       await expect(tableRow).toContainText(/Produzione teorica|Theoretical production/)
       await expect(tableRow).toContainText(/Nessuna riga|No line/)
+    })
+
+    await test.step('Who keeps the pomace of the partita: the customer, then the rule again', async () => {
+      const row = page.locator(`[data-test-subj="pomace-partita-row-${ticket.id}"]`)
+      const owner = row.locator(`[data-test-subj="pomace-partita-owner-${ticket.id}"]`)
+      await expect(owner).toContainText(/Frantoio|Mill/)
+      const choose = async (choice, expected) => {
+        await row.locator(`[data-test-subj="pomace-partita-owner-edit-${ticket.id}"]`).click()
+        const modal = page.locator('[data-test-subj="pomace-partita-owner-modal"]')
+        await modal.locator(`[data-test-subj="pomace-partita-owner-choice-${choice}"] input`).check()
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/pomace/partite/${ticket.id}/`))
+        await modal.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+        expect((await saved).status()).toBe(200)
+        await expect(modal).toHaveCount(0)
+        await expect(owner).toContainText(expected)
+      }
+      await choose('customer', /Cliente|Customer/)
+      expect((await helper.client.getJson(`/pomace/partite/${ticket.id}/`)).customer_keeps).toBe(true)
+      await choose('policy', /Frantoio|Mill/)
+      expect((await helper.client.getJson(`/pomace/partite/${ticket.id}/`)).customer_keeps_pomace).toBeNull()
     })
   })
 
@@ -160,6 +182,10 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       expect(movement).toMatchObject({ destination: 'waste', has_fir: true, code: null, sian: { code: null, needs_code: true } })
       await expect(flyout).toHaveCount(0)
       await expect(page.locator(`[data-test-subj="pomace-sian-${movement.id}"]`)).toContainText(/Codice da scegliere|Code to choose/)
+      // the FIR uploaded comes back from the protected archive, as a download
+      const download = page.waitForEvent('download')
+      await page.locator(`[data-test-subj="pomace-fir-download-${movement.id}"]`).click()
+      expect((await download).suggestedFilename()).toMatch(/\.pdf$/i)
     })
 
     await test.step('The count 10 kg below the book: a G6 of 10 kg', async () => {
@@ -179,6 +205,9 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       await expect(page.locator(`[data-test-subj="pomace-inventory-difference-${inventory.id}"]`)).toContainText(/G6/)
       // the reversal is the administrators' (stock_adjustment_roles)
       await expect(page.locator(`[data-test-subj="pomace-inventory-void-${inventory.id}"]`)).toHaveCount(0)
+      const download = page.waitForEvent('download')
+      await page.locator(`[data-test-subj="pomace-inventory-report-download-${inventory.id}"]`).click()
+      expect((await download).suggestedFilename()).toMatch(/\.pdf$/i)
     })
   })
 
@@ -247,7 +276,7 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       await expect(panel.locator('[data-test-subj="policy-spreading-rule-set-national"]')).toBeVisible()
       await panel.locator('[data-test-subj="policy-spreading-spreading_region"]').selectOption('national')
       await panel.locator('[data-test-subj="policy-spreading-save"]').click()
-      await expect(panel.locator('[data-test-subj="policy-spreading-saved"]')).toBeVisible()
+      await expect(page.locator('[data-test-subj="policy-spreading-saved"]')).toBeVisible() // a toast
     })
 
     await loginAs(page, 'office')

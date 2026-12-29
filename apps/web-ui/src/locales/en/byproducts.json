@@ -1,6 +1,6 @@
 {
   "byproducts": {
-    "description": "Olive pit, pomace and vegetation water. The olive pit in bags (articles, stock, sales with the fiscal document) does not enter the SIAN register.",
+    "description": "Olive pit, pomace and vegetation water.",
     "tabs": {
       "stock": "Stock",
       "sales": "Sales",
@@ -17,8 +17,8 @@
     "units_label": "bags",
     "reason_min": "At least {{min}} characters.",
     "reason_short": "Write a reason of at least {{min}} characters.",
-    "unverified_callout": "Check the conditions of art. 184-bis and the entry of Annex X before selling it as a fuel.",
-    "unverified_list": "To be checked: {{codes}}. An administrator classifies it, with a note pointing to the technical sheet or the opinion.",
+    "unverified_callout": "Before selling it as a fuel, check that it is a by-product (art. 184-bis).",
+    "unverified_list": "To be checked: {{codes}}.",
     "recon_subject": "By-product sale of {{date}} · {{amount}} · {{method}}",
     "kinds": {
       "nocciolino": "Olive pit",
@@ -75,7 +75,6 @@
       "kg": "Kg",
       "reason": "Reason",
       "user": "User",
-      "actions": "Actions",
       "customer": "Customer",
       "lines": "Articles",
       "method": "Method",
@@ -97,7 +96,7 @@
       "product": "Article",
       "no_movements": "No movements for this article.",
       "no_products": "No articles",
-      "no_products_help": "An administrator creates the article in the Articles tab, then its price in the price list (kind By-product).",
+      "no_products_help": "An administrator creates the article in the Articles tab and its price in the price list.",
       "load_failed": "Could not load the movements.",
       "sale_ref": "Sale no. {{id}}"
     },
@@ -122,7 +121,7 @@
     },
     "sale": {
       "title": "New sale",
-      "on_the_spot": "Paid on the spot: sales on credit are not available.",
+      "on_the_spot": "Paid on the spot, no credit.",
       "no_products": "No article for sale.",
       "customer": "Customer",
       "customer_help": "Optional: without a customer the non-member price applies.",
@@ -164,10 +163,10 @@
       "voided": "Sale voided."
     },
     "document": {
-      "invoice_needs_customer": "An invoice needs the customer: for a passer-by use the commercial document.",
+      "invoice_needs_customer": "An invoice needs the customer.",
       "amount_help": "Empty: the amount of the sale.",
       "load_failed": "Could not load the documents.",
-      "pending_callout": "Without a fiscal document the sale stays an open item in Reconciliation until you link it.",
+      "pending_callout": "Without a document the sale stays an open item in Reconciliation.",
       "title": "Fiscal document of the sale",
       "sale": "Sale of {{date}} · {{amount}}",
       "save": "Link",
@@ -179,7 +178,7 @@
       "edit": "Edit",
       "edit_title": "Article {{code}}",
       "new_title": "New article",
-      "scope_note": "Only solid by-products that are not waste, such as the olive pit. Sansa and vegetation water are not handled here: they have their own SIAN codes (G*/TG*) and, for spreading, the notice to the mayor at least 30 days before.",
+      "scope_note": "Only solid by-products such as the olive pit: pomace and vegetation water have their own tabs.",
       "code": "Code",
       "name": "Name",
       "kind": "Kind",
@@ -189,7 +188,7 @@
       "active_no": "No",
       "fixed_in_use": "It does not change: the article has movements.",
       "classification": "Classification",
-      "classification_help": "Verified by-product only after checking the conditions of art. 184-bis and the entry of Annex X.",
+      "classification_help": "\"Verified by-product\" only after checking art. 184-bis.",
       "classification_note": "Note (technical sheet or opinion)",
       "classified": "Classified by {{who}} on {{when}}.",
       "saved": "Article {{code}} saved.",
@@ -198,7 +197,7 @@
     },
     "policy": {
       "title": "By-products",
-      "description": "What happens to the sale of an article not verified as a by-product yet (art. 184-bis).",
+      "description": "The sale of an article not yet verified as a by-product.",
       "read_only": "Only an administrator changes these rules.",
       "unverified_label": "Sale of an article to be checked",
       "unverified_help": "With the block the article is sold only after its classification.",
@@ -213,7 +212,7 @@
       "save": "Save"
     },
     "report": {
-      "description": "Bags and kg of olive pit sold per period (sales not voided), for a manual registration should the ICQRF ask for one.",
+      "description": "Bags and kg of olive pit sold in the period.",
       "date_from": "From",
       "date_to": "To",
       "group": "Group",

@@ -10,19 +10,18 @@
       "tab_non_conformities": "Non conformità",
       "tab_documents": "Documenti",
       "tab_temperatures": "Temperature",
-      "unverified": "Registri, frequenze e periodo di conservazione sono da verificare con il consulente HACCP o con l'ASL: il piano di autocontrollo del frantoio prevale."
+      "unverified": "Registri e frequenze da verificare con il consulente HACCP."
     },
     "registers": {
       "load_failed": "Impossibile caricare i registri.",
       "save_failed": "Impossibile salvare il registro.",
-      "description": "I registri obbligatori sono attivi; quelli di buona prassi si attivano dalle Regole amministrative, secondo il piano del frantoio.",
+      "description": "I registri di buona prassi si attivano dalle Regole amministrative.",
       "columns": {
         "name": "Registro",
         "active": "Stato",
         "frequency": "Frequenza attesa",
         "activity": "Attività",
-        "warnings": "Avvisi",
-        "actions": "Azioni"
+        "warnings": "Avvisi"
       },
       "obligation_obligation": "Obbligo",
       "obligation_good_practice": "Buona prassi",
@@ -43,7 +42,8 @@
       "kept_by_documents": "Questo registro si tiene con i documenti (scheda Documenti).",
       "go_documents": "Vai ai documenti",
       "kept_by_ncs": "Questo registro sono le non conformità con le loro azioni correttive.",
-      "go_ncs": "Vai alle non conformità"
+      "go_ncs": "Vai alle non conformità",
+      "unverified_hint": "Da verificare con il consulente HACCP"
     },
     "warnings": {
       "register_stale": "Nessuna attività recente",
@@ -105,8 +105,7 @@
         "occurred_at": "Data e ora",
         "values": "Dati",
         "outcome": "Esito",
-        "operator": "Operatore",
-        "actions": "Azioni"
+        "operator": "Operatore"
       },
       "recipients_one": "{{count}} destinatario dai DDT",
       "recipients_other": "{{count}} destinatari dai DDT",
@@ -116,14 +115,14 @@
       "download": "Scarica l'allegato",
       "void": "Annulla",
       "inactive": "Il registro non è attivo: un amministratore lo attiva dalle Regole amministrative.",
-      "ko_help": "Apri una non conformità con l'azione correttiva: i dati della registrazione sono già compilati.",
+      "ko_help": "Apri la non conformità: i dati sono già compilati.",
       "open_nc": "Apri la non conformità",
       "include_voided": "Mostra anche gli annullati",
       "new": "Nuova registrazione",
       "empty": "Nessuna registrazione",
       "shown": "Mostrate le ultime {{shown}} di {{count}}.",
       "void_title": "Annulla la registrazione",
-      "void_message": "La registrazione resta nel registro, segnata come annullata con il motivo: non si modifica né si cancella.",
+      "void_message": "La registrazione resta, segnata come annullata con il motivo.",
       "voided_toast": "Registrazione annullata"
     },
     "entry": {
@@ -133,12 +132,12 @@
       "tank": "Botte",
       "tank_help": "Facoltativa: la botte a cui si riferisce la registrazione.",
       "outcome": "Esito",
-      "outcome_from_thresholds": "Se lo lasci vuoto e le soglie della sala sono impostate, l'esito si calcola dalle soglie.",
+      "outcome_from_thresholds": "Vuoto: lo decidono le soglie della sala.",
       "operator": "Operatore",
-      "operator_help": "Chi ha svolto l'attività, se non sei tu (anche una ditta esterna).",
+      "operator_help": "Se non sei tu, anche una ditta esterna.",
       "notes": "Note",
       "attachment": "Allegato",
-      "attachment_help": "Rapporto, certificato o foto (PDF o immagine, al massimo 10 MB): resta nell'archivio protetto.",
+      "attachment_help": "PDF o immagine, al massimo 10 MB.",
       "attachment_prompt": "Scegli o trascina un file",
       "immutable": "Una registrazione salvata non si modifica: si annulla con un motivo.",
       "save": "Registra",
@@ -148,7 +147,6 @@
     },
     "void": {
       "reason": "Motivo",
-      "reason_length": "Da {{min}} a {{max}} caratteri.",
       "confirm": "Conferma l'annullamento",
       "failed": "Impossibile annullare."
     },
@@ -158,7 +156,6 @@
       "opened_toast": "Non conformità {{label}} aperta",
       "ticket": "Partita n. {{number}} ({{campaign}})",
       "ticket_number": "Partita n. {{number}}",
-      "ticket_add": "Aggiungi la partita n. {searchValue}",
       "tickets_help": "Il numero della partita nella campagna dell'apertura.",
       "title": "Non conformità {{label}}",
       "new_title": "Nuova non conformità",
@@ -218,8 +215,7 @@
         "opened_at": "Aperta il",
         "description": "Descrizione",
         "involves": "Coinvolge",
-        "status": "Stato",
-        "actions": "Azioni"
+        "status": "Stato"
       },
       "filter": "Stato delle non conformità",
       "filter_open": "Aperte",
@@ -251,7 +247,7 @@
         "notes": "Note",
         "file": "File"
       },
-      "supersedes_help": "Il documento sostituito resta in archivio come «sostituito», con il riferimento a questo: non è annullato.",
+      "supersedes_help": "Il documento sostituito resta in archivio come «sostituito».",
       "include_history": "Mostra anche gli annullati e i sostituiti",
       "superseded_by": "Sostituito dal documento n. {{id}} il {{date}}",
       "immutable": "Un documento salvato non si modifica: si sostituisce o si annulla con un motivo.",
@@ -260,12 +256,11 @@
         "kind": "Tipo",
         "title": "Documento",
         "validity": "Validità",
-        "status": "Stato",
-        "actions": "Azioni"
+        "status": "Stato"
       },
       "version": "versione {{version}}",
       "no_end": "senza scadenza",
-      "description": "Piano di autocontrollo, analisi delle acque, contratti, dichiarazioni MOCA e tarature. Le scadenze entro {{days}} giorni arrivano nelle notifiche dell'ufficio.",
+      "description": "Le scadenze entro {{days}} giorni arrivano nelle notifiche dell'ufficio.",
       "new": "Nuovo documento",
       "empty": "Nessun documento",
       "saved": "Documento salvato: {{title}}",
@@ -323,14 +318,14 @@
         "import": "Importazione"
       },
       "paste_title": "Pasta in gramola e linea",
-      "paste_help": "Le letture delle moliture, registrate in coda o dalle sonde: qui si consultano soltanto.",
+      "paste_help": "Le letture delle moliture, in sola lettura.",
       "cold_limit": "Limite dell'estrazione «a freddo»: sotto {{value}} (al limite non è «a freddo»).",
       "cold_limit_missing": "Limite dell'estrazione «a freddo» non impostato.",
       "from": "Dal",
       "to": "Al",
       "empty": "Nessuna lettura",
       "room_title": "Sala di stoccaggio",
-      "room_thresholds": "Soglie del frantoio: minima {{low}}, massima {{high}} (non sono valori di legge).",
+      "room_thresholds": "Soglie del frantoio: minima {{low}}, massima {{high}}.",
       "room_no_thresholds": "Nessuna soglia impostata per la sala: si impostano nelle Regole amministrative.",
       "room_inactive": "Il registro delle temperature non è attivo: un amministratore lo attiva dalle Regole amministrative."
     },
@@ -345,9 +340,9 @@
       "haccp_expiry_warning_days": "Promemoria prima della scadenza (giorni)",
       "haccp_storage_min_celsius": "Sala: temperatura minima",
       "haccp_storage_max_celsius": "Sala: temperatura massima",
-      "retention_help": "Un minimo (Reg. CE 852/2004 art. 5): nulla si cancella da solo. Da verificare con il consulente o con l'ASL.",
+      "retention_help": "Un minimo: nulla si cancella da solo.",
       "expiry_help": "I documenti che scadono entro questi giorni arrivano nelle notifiche dell'ufficio.",
-      "storage_help": "Soglie del frantoio, non di legge. Vuoto: nessun controllo.",
+      "storage_help": "Soglie del frantoio. Vuoto: nessun controllo.",
       "saved": "Regole HACCP salvate",
       "updated": "Ultima modifica {{when}} di {{who}}",
       "never_updated": "Mai modificate",
@@ -361,7 +356,7 @@
       "confirm_message": "«{{name}}» è un registro obbligatorio: disattivalo solo se il piano di autocontrollo lo tiene in altro modo.",
       "confirm_off": "Disattiva",
       "retention_title": "Conservazione",
-      "retention_report_help": "Quanto è oltre il periodo di conservazione: solo un conteggio, da valutare con il consulente.",
+      "retention_report_help": "Quanto è oltre il periodo di conservazione, solo conteggi.",
       "retention_failed": "Impossibile leggere il riepilogo della conservazione.",
       "retention_cutoff": "Oltre {{years}} anni (prima del {{date}}):",
       "retention_entries_one": "{{count}} registrazione",

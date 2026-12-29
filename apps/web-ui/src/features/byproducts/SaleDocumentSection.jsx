@@ -1,30 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiCallOut,
-  EuiComboBox,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiRadioGroup,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-} from '@elastic/eui'
+import { Group, Radio, Select, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { formatEuro, millToday } from '../../lib/format'
+import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
 import { documentLabel, fetchCounted, parseAmount } from '../credits/creditsApi'
 import { REASON_MIN } from './byproductsApi'
 
-// The fiscal document of a by-product sale (docs/specs/amministrazione-sian-pacchetti.md §10.3,
-// §10.5): the same section as the payments' one (`payment-document-*`, features/credits/
-// PaymentFlyout), shared here by the new sale and the document linked later. A commercial
-// document of the cash register, an invoice (only with a customer: 400
-// customer_required_for_invoice, domain opinion of wave F §3), an existing document of the
-// customer (or of nobody for a passer-by), or "to be issued" with the reason (a reconciliation
-// item SALE_WITHOUT_DOCUMENT opens). Under the policy `warn` a sale may go without any.
-// Controlled: { value, onChange(next), customerId|null, allowPending?, error? }; the body comes
-// from documentBody(value, { policy, t }).
+// The fiscal document of a by-product sale, shared by the new sale and the document linked later:
+// a commercial document, an invoice (only with a customer), an existing document of the customer
+// (or of nobody for a passer-by), or "to be issued" with the reason. Under the policy `warn` a
+// sale may go without any. Controlled: { value, onChange(next), customerId|null, allowPending?,
+// error? }; the body comes from documentBody(value, { policy, t }).
 export const DOCUMENT_MODES = Object.freeze(['commercial', 'invoice', 'existing', 'pending'])
 
 export const emptyDocument = () => ({
@@ -62,9 +48,8 @@ export function documentBody(value, { policy = 'require', t, allowPending = true
   }
 }
 
-// the documents a sale may use: the customer's own and nobody's; for a passer-by, nobody's
-// documents not used yet; never one that certifies nothing (wave G: `linkable` false, refused
-// with document_not_linkable)
+// the documents a sale may use: the customer's own and nobody's; for a passer-by, nobody's not
+// used yet; never one that certifies nothing (`linkable` false)
 async function usableDocuments(customerId) {
   const rows = customerId
     ? await fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
@@ -84,7 +69,11 @@ export default function SaleDocumentSection({ value, onChange, customerId = null
     setLoadError(false)
     usableDocuments(customerId)
       .then((rows) => { if (!cancelled) setDocuments(rows) })
-      .catch(() => { if (!cancelled) { setDocuments([]); setLoadError(true) } })
+      .catch(() => {
+        if (cancelled) return
+        setDocuments([])
+        setLoadError(true)
+      })
     return () => { cancelled = true }
   }, [customerId, value.mode])
 
@@ -92,81 +81,55 @@ export default function SaleDocumentSection({ value, onChange, customerId = null
     label: `${documentLabel(t, document)} · ${formatEuro(document.amount)}`,
     value: document.id,
   })), [documents, t])
+  const chosen = value.existing[0] ?? null
+  const selectable = chosen && !options.some((option) => option.value === chosen.value) ? [chosen, ...options] : options
 
-  const modes = DOCUMENT_MODES.filter((mode) => allowPending || mode !== 'pending').map((mode) => ({
-    id: `payment-document-mode-${mode}`,
-    label: t(`credits.payment.document_modes.${mode}`),
-    'data-test-subj': `payment-document-mode-${mode}`,
-    disabled: mode === 'invoice' && !customerId,
-  }))
+  const modes = DOCUMENT_MODES.filter((mode) => allowPending || mode !== 'pending')
 
   return (
-    <>
-      <EuiRadioGroup
-        options={modes}
-        idSelected={value.mode ? `payment-document-mode-${value.mode}` : undefined}
-        onChange={(id) => onChange({ ...value, mode: id.replace('payment-document-mode-', '') })}
-        name="byprod-document-mode"
-        data-test-subj="payment-document-mode"
-      />
-      {!customerId && (
-        <EuiText size="xs" color="subdued" data-test-subj="byprod-document-invoice-help">
-          <p>{t('byproducts.document.invoice_needs_customer')}</p>
-        </EuiText>
-      )}
-      <EuiSpacer size="s" />
+    <Stack gap="sm">
+      <Radio.Group value={value.mode ?? ''} onChange={(mode) => onChange({ ...value, mode })} name="byprod-document-mode" data-test-subj="payment-document-mode">
+        <Stack gap="xs">
+          {modes.map((mode) => (
+            <Radio key={mode} value={mode} label={t(`credits.payment.document_modes.${mode}`)} disabled={mode === 'invoice' && !customerId}
+              wrapperProps={{ 'data-test-subj': `payment-document-mode-${mode}` }} />
+          ))}
+        </Stack>
+      </Radio.Group>
+      {!customerId && <Text size="xs" c="dimmed" data-test-subj="byprod-document-invoice-help">{t('byproducts.document.invoice_needs_customer')}</Text>}
       {(value.mode === 'commercial' || value.mode === 'invoice') && (
-        <EuiFlexGroup gutterSize="m" wrap>
-          <EuiFlexItem>
-            <EuiFormRow label={t('credits.payment.document_number')}>
-              <EuiFieldText value={value.number} maxLength={40} onChange={(event) => set('number', event.target.value)} data-test-subj="payment-document-number" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiFormRow label={t('credits.payment.document_date')}>
-              <EuiFieldText type="date" value={value.date} max={millToday()} onChange={(event) => set('date', event.target.value)} data-test-subj="payment-document-date" />
-            </EuiFormRow>
-          </EuiFlexItem>
+        <Group grow align="flex-start" gap="sm" wrap="wrap">
+          <TextInput label={t('credits.payment.document_number')} required maxLength={40} value={value.number}
+            onChange={(event) => set('number', event.currentTarget.value)} data-test-subj="payment-document-number" />
+          <DateField label={t('credits.payment.document_date')} value={value.date} max={millToday()} onChange={(next) => set('date', next)} data-test-subj="payment-document-date" />
           {value.mode === 'commercial' && (
-            <EuiFlexItem>
-              <EuiFormRow label={t('credits.payment.document_rt')}>
-                <EuiFieldText value={value.rt} maxLength={20} onChange={(event) => set('rt', event.target.value)} data-test-subj="payment-document-rt" />
-              </EuiFormRow>
-            </EuiFlexItem>
+            <TextInput label={t('credits.payment.document_rt')} maxLength={20} value={value.rt} onChange={(event) => set('rt', event.currentTarget.value)}
+              data-test-subj="payment-document-rt" />
           )}
-          <EuiFlexItem>
-            <EuiFormRow label={t('credits.payment.document_amount')} helpText={t('byproducts.document.amount_help')}>
-              <EuiFieldText value={value.amount} inputMode="decimal" onChange={(event) => set('amount', event.target.value)} data-test-subj="payment-document-amount" />
-            </EuiFormRow>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+          <DecimalInput label={t('credits.payment.document_amount')} description={t('byproducts.document.amount_help')} unit="€" value={value.amount}
+            onChange={(next) => set('amount', next)} data-test-subj="payment-document-amount" />
+        </Group>
       )}
       {value.mode === 'existing' && (
-        <EuiFormRow label={t('credits.payment.document_existing')} isInvalid={loadError} error={loadError ? t('byproducts.document.load_failed') : undefined}>
-          <EuiComboBox
-            singleSelection={{ asPlainText: true }}
-            options={options}
-            selectedOptions={value.existing}
-            onChange={(next) => set('existing', next)}
-            data-test-subj="payment-document-existing"
-          />
-        </EuiFormRow>
+        <Select
+          label={t('credits.payment.document_existing')}
+          role="combobox"
+          searchable
+          data={selectable.map((option) => ({ value: String(option.value), label: option.label }))}
+          value={chosen ? String(chosen.value) : null}
+          onChange={(key) => set('existing', key ? selectable.filter((option) => String(option.value) === key) : [])}
+          error={loadError ? t('byproducts.document.load_failed') : undefined}
+          wrapperProps={{ 'data-test-subj': 'payment-document-existing' }}
+        />
       )}
       {value.mode === 'pending' && (
         <>
-          <EuiCallOut color="warning" iconType="warning" size="s" title={t('byproducts.document.pending_callout')} data-test-subj="payment-document-pending-callout" />
-          <EuiSpacer size="s" />
-          <EuiFormRow label={t('credits.payment.pending_reason')} helpText={t('credits.no_personal_data')}>
-            <EuiTextArea rows={2} maxLength={200} value={value.pendingReason} onChange={(event) => set('pendingReason', event.target.value)} data-test-subj="payment-document-pending-reason" />
-          </EuiFormRow>
+          <Notice title={t('byproducts.document.pending_callout')} data-test-subj="payment-document-pending-callout" />
+          <Textarea label={t('credits.payment.pending_reason')} description={t('credits.no_personal_data')} required autosize minRows={2} maxLength={200}
+            value={value.pendingReason} onChange={(event) => set('pendingReason', event.currentTarget.value)} data-test-subj="payment-document-pending-reason" />
         </>
       )}
-      {error && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiCallOut color="danger" size="s" title={error} data-test-subj="payment-document-required-error" />
-        </>
-      )}
-    </>
+      <ErrorAlert error={error || null} data-test-subj="payment-document-required-error" />
+    </Stack>
   )
 }

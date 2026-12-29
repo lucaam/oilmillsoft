@@ -1,42 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiPanel,
-  EuiRadioGroup,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Group, Paper, Radio, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DecimalInput, ErrorAlert, notify } from '../../ui'
 import { POMACE, parseDecimal } from './pomaceApi'
 
 const OWNERS = Object.freeze(['mill', 'customer'])
 const FIELDS = Object.freeze(['sian_pomace_percent', 'pomace_ownership_default', 'pomace_value_per_tonne'])
 
-// The pomace fields of the `byproducts` section of the administrative rules
-// (docs/specs/parere-ondata-g.md §0 G0-3, §2.2, §2.4): the pomace percentage declared to SIAN
-// (`policy-pomace-sian_pomace_percent`, no default: copied from the SIAN registry; without it no
-// production is recorded and every exit is refused, `pomace_percent_missing`), who owns the
-// pomace of the third-party milling (`policy-pomace-owner-<mill|customer>`, `mill`: to be
-// confirmed by the owner) and its value per tonne (`policy-pomace-pomace_value_per_tonne`, for
-// the informative 5 % warning), saved with `policy-pomace-save`. Owner: WG-S.
-// Contract: { user, onSaved }
-//   it reads GET /admin-policy/byproducts/ (STAFF) and saves its own fields only with PATCH
-//   (ADMINS: can(user, 'byproducts.classify'), as ByProductsPolicyPanel), through lib/api.js, with
-//   its own loading, error and saved states (400 `invalid_policy` with the errors per field);
-//   onSaved() after a PATCH the server accepted. No undo: the audit (policy.changed) keeps the
-//   previous value.
+// The pomace fields of the `byproducts` section of the administrative rules: the percentage
+// declared to the SIAN (no default: without it no production is recorded and every exit is
+// refused), who owns the pomace of the third-party milling and its value per tonne (for the 5 %
+// warning). Read by the STAFF, saved by the ADMINS (byproducts.classify) with a PATCH of its own
+// fields; onSaved() after a PATCH the server accepted.
 export default function PomacePolicyPanel({ user, onSaved }) {
   if (!can(user, 'byproducts.read')) return null
   return <Policy canWrite={can(user, 'byproducts.classify')} onSaved={onSaved} />
@@ -56,7 +36,6 @@ function Policy({ canWrite, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  const [justSaved, setJustSaved] = useState(false)
   const mounted = useRef(true)
 
   const load = useCallback(async () => {
@@ -79,33 +58,35 @@ function Policy({ canWrite, onSaved }) {
 
   if (loadError && !saved) {
     return (
-      <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="policy-pomace-error">
-        <EuiButton size="s" onClick={load} data-test-subj="policy-pomace-retry">{t('pomace.retry')}</EuiButton>
-      </EuiCallOut>
+      <ErrorAlert error={loadError} data-test-subj="policy-pomace-error">
+        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="policy-pomace-retry">
+          {t('pomace.retry')}
+        </Button>
+      </ErrorAlert>
     )
   }
-  if (!saved || !form) return <EuiLoadingSpinner size="l" data-test-subj="policy-pomace-loading" />
+  if (!saved || !form) return <Stack gap="xs" data-test-subj="policy-pomace-loading">{[0, 1, 2].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>
 
   const percent = form.sian_pomace_percent === '' ? null : parseDecimal(form.sian_pomace_percent, 2, { max: 100 })
   const value = form.pomace_value_per_tonne === '' ? null : parseDecimal(form.pomace_value_per_tonne, 2, { allowZero: true })
-  const invalid = (form.sian_pomace_percent !== '' && percent === null) || (form.pomace_value_per_tonne !== '' && value === null)
+  const percentInvalid = form.sian_pomace_percent !== '' && percent === null
+  const valueInvalid = form.pomace_value_per_tonne !== '' && value === null
   const original = formOf(saved)
   const dirty = FIELDS.some((field) => String(form[field] ?? '') !== String(original[field] ?? ''))
-  const set = (field) => (next) => { setForm((previous) => ({ ...previous, [field]: next })); setJustSaved(false) }
+  const set = (field) => (next) => setForm((previous) => ({ ...previous, [field]: next }))
 
   const save = async (event) => {
     event?.preventDefault?.()
-    if (!dirty || invalid || !canWrite || offline.disabled) return
+    if (!dirty || percentInvalid || valueInvalid || !canWrite || offline.disabled || saving) return
     setSaving(true)
     setSaveError('')
     setFieldErrors({})
-    setJustSaved(false)
     try {
       const body = { sian_pomace_percent: percent, pomace_ownership_default: form.pomace_ownership_default, pomace_value_per_tonne: value }
       const data = await apiFetch(POMACE.policy, { method: 'PATCH', body })
       setSaved(data)
       setForm(formOf(data))
-      setJustSaved(true)
+      notify.success(t('pomace.policy.saved'), null, { 'data-test-subj': 'policy-pomace-saved' })
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy') setFieldErrors(err.data?.errors ?? {})
@@ -116,63 +97,47 @@ function Policy({ canWrite, onSaved }) {
   }
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="policy-pomace-panel">
-      <EuiTitle size="s"><h2>{t('pomace.policy.title')}</h2></EuiTitle>
-      <EuiText size="s" color="subdued"><p>{t('pomace.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {!canWrite && (
-        <>
-          <EuiCallOut size="s" iconType="lock" title={t('pomace.policy.read_only')} data-test-subj="policy-pomace-read-only" />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiForm component="form" onSubmit={save}>
-        <EuiFormRow label={t('pomace.policy.percent')} helpText={t('pomace.policy.percent_help')}
-          isInvalid={Boolean(fieldErrors.sian_pomace_percent) || (form.sian_pomace_percent !== '' && percent === null)} error={fieldErrors.sian_pomace_percent}>
-          <EuiFieldText value={form.sian_pomace_percent} append="%" inputMode="decimal" disabled={!canWrite}
-            onChange={(event) => set('sian_pomace_percent')(event.target.value.replace(',', '.'))} data-test-subj="policy-pomace-sian_pomace_percent" />
-        </EuiFormRow>
-        <EuiFormRow label={t('pomace.policy.owner')} helpText={t('pomace.policy.owner_help')} isInvalid={Boolean(fieldErrors.pomace_ownership_default)}
-          error={fieldErrors.pomace_ownership_default}>
-          <EuiRadioGroup name="policy-pomace-owner" disabled={!canWrite} idSelected={`policy-pomace-owner-${form.pomace_ownership_default}`}
-            options={OWNERS.map((owner) => ({ id: `policy-pomace-owner-${owner}`, label: t(`pomace.owners.${owner}`), 'data-test-subj': `policy-pomace-owner-${owner}` }))}
-            onChange={(id) => set('pomace_ownership_default')(id.replace('policy-pomace-owner-', ''))} />
-        </EuiFormRow>
-        <EuiFormRow label={t('pomace.policy.value')} helpText={t('pomace.policy.value_help')}
-          isInvalid={Boolean(fieldErrors.pomace_value_per_tonne) || (form.pomace_value_per_tonne !== '' && value === null)} error={fieldErrors.pomace_value_per_tonne}>
-          <EuiFieldText value={form.pomace_value_per_tonne} append="€/t" inputMode="decimal" disabled={!canWrite}
-            onChange={(event) => set('pomace_value_per_tonne')(event.target.value.replace(',', '.'))} data-test-subj="policy-pomace-pomace_value_per_tonne" />
-        </EuiFormRow>
-        {justSaved && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut size="s" color="success" iconType="check" title={t('pomace.policy.saved')} data-test-subj="policy-pomace-saved" />
-          </>
-        )}
-        {saveError && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" iconType="error" title={saveError} data-test-subj="policy-pomace-save-error" />
-          </>
-        )}
-        <EuiSpacer size="m" />
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued">
+    <Paper withBorder p="md" data-test-subj="policy-pomace-panel">
+      <Title order={2} size="h4">{t('pomace.policy.title')}</Title>
+      <Text size="sm" c="dimmed" mt={4} mb="md">{t('pomace.policy.description')}</Text>
+      <form onSubmit={save} noValidate>
+        <Stack gap="md">
+          {!canWrite && (
+            <Group gap={6} c="dimmed" data-test-subj="policy-pomace-read-only">
+              <IconLock size={14} aria-hidden />
+              <Text size="sm">{t('pomace.policy.read_only')}</Text>
+            </Group>
+          )}
+          <DecimalInput label={t('pomace.policy.percent')} description={t('pomace.policy.percent_help')} unit="%" value={form.sian_pomace_percent}
+            disabled={!canWrite} error={fieldErrors.sian_pomace_percent || percentInvalid || undefined} onChange={set('sian_pomace_percent')}
+            data-test-subj="policy-pomace-sian_pomace_percent" />
+          <Radio.Group label={t('pomace.policy.owner')} description={t('pomace.policy.owner_help')} value={form.pomace_ownership_default ?? ''}
+            onChange={set('pomace_ownership_default')} error={fieldErrors.pomace_ownership_default || undefined} name="policy-pomace-owner">
+            <Group gap="lg" mt="xs">
+              {OWNERS.map((owner) => (
+                <Radio key={owner} value={owner} label={t(`pomace.owners.${owner}`)} disabled={!canWrite}
+                  wrapperProps={{ 'data-test-subj': `policy-pomace-owner-${owner}` }} />
+              ))}
+            </Group>
+          </Radio.Group>
+          <DecimalInput label={t('pomace.policy.value')} description={t('pomace.policy.value_help')} unit="€/t" value={form.pomace_value_per_tonne}
+            disabled={!canWrite} error={fieldErrors.pomace_value_per_tonne || valueInvalid || undefined} onChange={set('pomace_value_per_tonne')}
+            data-test-subj="policy-pomace-pomace_value_per_tonne" />
+          <ErrorAlert error={saveError || null} data-test-subj="policy-pomace-save-error" />
+          <Group justify="space-between" align="center" wrap="wrap">
+            <Text size="xs" c="dimmed">
               {saved.updated_by_username
                 ? t('pomace.policy.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username })
                 : t('pomace.policy.never_updated')}
-            </EuiText>
-          </EuiFlexItem>
-          {canWrite && (
-            <EuiFlexItem grow={false}>
+            </Text>
+            {canWrite && (
               <OnlineOnly>
-                <EuiButton type="submit" fill isLoading={saving} isDisabled={!dirty || invalid} data-test-subj="policy-pomace-save">{t('pomace.policy.save')}</EuiButton>
+                <Button type="submit" loading={saving} disabled={!dirty || percentInvalid || valueInvalid} data-test-subj="policy-pomace-save">{t('pomace.policy.save')}</Button>
               </OnlineOnly>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </EuiForm>
-    </EuiPanel>
+            )}
+          </Group>
+        </Stack>
+      </form>
+    </Paper>
   )
 }

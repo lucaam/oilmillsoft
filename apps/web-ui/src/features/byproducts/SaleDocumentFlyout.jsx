@@ -1,35 +1,18 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
-import OnlineOnly from '../../offline/OnlineOnly'
+import { notify } from '../../ui'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import { errorText, salePath } from './byproductsApi'
+import FormPanel from './FormPanel'
 import SaleDocumentSection, { documentBody, emptyDocument } from './SaleDocumentSection'
 
-// The fiscal document issued after a by-product sale (POST /byproducts/sales/{id}/fiscal-document/,
-// docs/specs/amministrazione-sian-pacchetti.md §10.4): a new commercial document or invoice, or
-// an existing one; the reconciliation item SALE_WITHOUT_DOCUMENT resolves. Opened from the sales
-// of ByProductsPage and from the reconciliation's "Collega documento" of a sale.
-// Props: { sale: { id, sold_on, amount, customer_id? }, customerLabel?, onClose, onLinked(sale) }
-// (the opener checks can(user, 'byproducts.write')).
+// The fiscal document issued after a by-product sale (a new one or an existing one): the
+// reconciliation item SALE_WITHOUT_DOCUMENT resolves. Opened from the sales and from the
+// reconciliation. Props: { sale: { id, sold_on, amount, customer_id? }, customerLabel?, onClose, onLinked(sale) }
 export default function SaleDocumentFlyout({ sale, customerLabel = '', onClose, onLinked }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const [documentState, setDocumentState] = useState(emptyDocument)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,6 +20,7 @@ export default function SaleDocumentFlyout({ sale, customerLabel = '', onClose, 
   const customerId = sale.customer_id ?? sale.customer?.id ?? null
 
   const submit = async () => {
+    if (busy) return
     setError('')
     const document = documentBody(documentState, { t, allowPending: false, customerId })
     if (document.message) {
@@ -48,7 +32,7 @@ export default function SaleDocumentFlyout({ sale, customerLabel = '', onClose, 
     try {
       const updated = await apiFetch(`${salePath(sale.id)}fiscal-document/`, { method: 'POST', body: document.body, idempotencyKey: keyRef.current })
       keyRef.current = null
-      addToast({ title: t('byproducts.document.linked'), color: 'success' })
+      notify.success(t('byproducts.document.linked'))
       onLinked?.(updated)
       onClose?.()
     } catch (err) {
@@ -60,30 +44,18 @@ export default function SaleDocumentFlyout({ sale, customerLabel = '', onClose, 
   }
 
   return (
-    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="byprod-sale-document-title" data-test-subj="byprod-sale-document-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s"><h2 id="byprod-sale-document-title">{t('byproducts.document.title')}</h2></EuiTitle>
-        <EuiText size="s" color="subdued">
-          <p>{t('byproducts.document.sale', { date: sale.sold_on, amount: formatEuro(sale.amount) })}{customerLabel ? ` · ${customerLabel}` : ''}</p>
-        </EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <SaleDocumentSection value={documentState} onChange={(next) => { setDocumentState(next); setError('') }}
-          customerId={customerId} allowPending={false} />
-        {error && <EuiCallOut color="danger" size="s" title={error} data-test-subj="byprod-sale-document-error" />}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween">
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} data-test-subj="byprod-sale-document-cancel">{t('byproducts.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill isLoading={busy} onClick={submit} data-test-subj="byprod-sale-document-save">{t('byproducts.document.save')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormPanel
+      title={t('byproducts.document.title')}
+      subtitle={`${t('byproducts.document.sale', { date: sale.sold_on, amount: formatEuro(sale.amount) })}${customerLabel ? ` · ${customerLabel}` : ''}`}
+      testSubj="byprod-sale-document"
+      panelTestSubj="byprod-sale-document-flyout"
+      busy={busy}
+      error={error}
+      saveLabel={t('byproducts.document.save')}
+      onSave={submit}
+      onClose={onClose}
+    >
+      <SaleDocumentSection value={documentState} onChange={(next) => { setDocumentState(next); setError('') }} customerId={customerId} allowPending={false} />
+    </FormPanel>
   )
 }
