@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Alert, Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert, FormDrawer, ReasonModal } from '../../ui'
+import { DateField, ErrorAlert, FormDrawer, Notice, ReasonModal } from '../../ui'
 import FieldList from './FieldList'
 import { ChecksList } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
@@ -323,8 +323,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
 
   const fieldError = (name) => (errorOn === name ? saveError : undefined)
   const onText = (name) => (event) => set(name)(event.currentTarget.value)
-  const notice = (color, icon, title, testSubj, children) => (
-    <Alert color={color} icon={icon} title={title} data-test-subj={testSubj}>{children}</Alert>
+  const notice = (tone, icon, title, testSubj, children) => (
+    <Notice tone={tone} icon={icon} title={title} data-test-subj={testSubj}>{children}</Notice>
   )
 
   const footer = line ? (
@@ -379,22 +379,24 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
       {line && (
         <>
           <StatusBadges line={line} />
-          {actionNotice && notice('green', <IconCheck size={18} />, actionNotice, 'sian-op-notice')}
-          {line.needs_review && notice('yellow', <IconEye size={18} />, t('sian.flyout.needs_review'), 'sian-op-needs-review')}
-          {line.status === 'awaiting_second' && notice('yellow', <IconUsers size={18} />,
+          {actionNotice && notice('success', <IconCheck size={18} />, actionNotice, 'sian-op-notice')}
+          {line.needs_review && notice('warning', <IconEye size={18} />, t('sian.flyout.needs_review'), 'sian-op-needs-review')}
+          {line.status === 'awaiting_second' && notice('warning', <IconUsers size={18} />,
             line.confirmed_by && line.confirmed_by === user?.username ? t('sian.flyout.awaiting_you', { user: line.confirmed_by }) : t('sian.flyout.awaiting', { user: line.confirmed_by ?? '—' }),
             'sian-op-awaiting')}
-          {line.corrects_id && notice('blue', <IconArrowBackUp size={18} />, t(line.action === 'cancel' ? 'sian.flyout.cancels' : 'sian.flyout.corrects', { id: line.corrects_id }), 'sian-op-corrects', (
+          {line.corrects_id && notice('info', <IconArrowBackUp size={18} />, t(line.action === 'cancel' ? 'sian.flyout.cancels' : 'sian.flyout.corrects', { id: line.corrects_id }), 'sian-op-corrects', (
             <Stack gap={4} align="flex-start">
               {line.correction_reason && <Text size="sm" data-test-subj="sian-op-correction-reason">{line.correction_reason}</Text>}
               <Button variant="subtle" size="xs" px={0} onClick={() => onOpenOperation?.(line.corrects_id)} data-test-subj="sian-op-open-corrected">{t('sian.flyout.open_corrected')}</Button>
             </Stack>
           ))}
-          {line.status === 'rejected' && notice('red', undefined, t('sian.flyout.rejected'), 'sian-op-rejected', <Text size="sm">{line.outcome_message}</Text>)}
-          {line.status === 'cancelled' && notice('gray', <IconTrash size={18} />,
+          {line.status === 'rejected' && (
+            <ErrorAlert error={t('sian.flyout.rejected')} icon={null} data-test-subj="sian-op-rejected"><Text size="sm">{line.outcome_message}</Text></ErrorAlert>
+          )}
+          {line.status === 'cancelled' && notice('info', <IconTrash size={18} />,
             line.discarded ? t('sian.flyout.discarded', { user: line.discarded.username ?? '—', date: formatDateTime(line.discarded.at) }) : t('sian.flyout.source_removed'),
             'sian-op-cancelled', line.discarded?.reason ? <Text size="sm">{line.discarded.reason}</Text> : null)}
-          {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && notice('blue', <IconLock size={18} />, t('sian.flyout.immutable'), 'sian-op-immutable')}
+          {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && notice('info', <IconLock size={18} />, t('sian.flyout.immutable'), 'sian-op-immutable')}
 
           <FieldList items={derived} data-test-subj="sian-op-derived" />
           <Text size="xs" c="dimmed" data-test-subj="sian-op-derived-help">{t('sian.flyout.derived_help')}</Text>
@@ -415,7 +417,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
             <>
               <Divider />
               <Title order={3} size="h5">{t('sian.flyout.edit_title')}</Title>
-              {stale && notice('yellow', undefined, t('sian.flyout.stale'), 'sian-op-stale', (
+              {stale && notice('warning', null, t('sian.flyout.stale'), 'sian-op-stale', (
                 <Button variant="subtle" size="xs" px={0} onClick={() => { dirtyRef.current = false; setForm(formOf(line)); setStale(false) }} data-test-subj="sian-op-stale-reload">
                   {t('sian.flyout.reload')}
                 </Button>
@@ -471,7 +473,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                     onChange={(event) => { setReason(event.currentTarget.value); setErrorOn(null) }}
                     error={errorOn === 'reason'} data-test-subj="sian-op-reason" />
                   {saveError && !FORM_FIELDS.includes(errorOn) && <ErrorAlert error={saveError} data-test-subj="sian-op-save-error" />}
-                  {saved && notice('green', <IconCheck size={18} />, t('sian.flyout.saved'), 'sian-op-saved')}
+                  {saved && notice('success', <IconCheck size={18} />, t('sian.flyout.saved'), 'sian-op-saved')}
                   <Group>
                     <OnlineOnly>
                       <Button type="submit" loading={saving} disabled={saving || !body} data-test-subj="sian-op-save">{t('sian.flyout.save')}</Button>

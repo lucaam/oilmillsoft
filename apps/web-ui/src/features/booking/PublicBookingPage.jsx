@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Alert, Box, Button, Checkbox, Container, Group, Image, NativeSelect, Paper, ScrollArea, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
-import { IconCalendar, IconInfoCircle } from '@tabler/icons-react'
+import { Box, Button, Checkbox, Container, Group, Image, NativeSelect, Paper, ScrollArea, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconCalendar } from '@tabler/icons-react'
 import { ApiError } from '../../lib/api'
 import { apiDecimal, millToday } from '../../lib/format'
-import { DateField, DecimalInput, ErrorAlert } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
 import {
   CERTIFICATIONS,
   DESTINATIONS,
@@ -84,7 +84,7 @@ export default function PublicBookingPage() {
   if (loadError === 'disabled') {
     return (
       <Container size={760} py="xl">
-        <Alert color="gray" icon={<IconCalendar size={18} />} title={t('booking.public.disabled')} data-test-subj="public-booking-disabled" />
+        <Notice tone="info" icon={<IconCalendar size={18} />} title={t('booking.public.disabled')} data-test-subj="public-booking-disabled" />
       </Container>
     )
   }
@@ -126,7 +126,7 @@ export default function PublicBookingPage() {
           </Box>
         </Group>
         {!info && <Stack gap="xs">{[1, 2, 3, 4, 5, 6].map((key) => <Skeleton key={key} height={14} />)}</Stack>}
-        {info && info.lines.length === 0 && <Alert color="gray" icon={<IconCalendar size={18} />} title={t('booking.public.no_lines')} data-test-subj="public-booking-no-lines" />}
+        {info && info.lines.length === 0 && <Notice tone="info" icon={<IconCalendar size={18} />} title={t('booking.public.no_lines')} data-test-subj="public-booking-no-lines" />}
         {info && info.lines.length > 0 && (
           <form onSubmit={submit} noValidate>
             <Stack gap="md">
@@ -209,7 +209,7 @@ export default function PublicBookingPage() {
                       data-test-subj="public-booking-destination"
                     />
                   </SimpleGrid>
-                  {destination === 'sale' && <Alert color="blue" icon={<IconInfoCircle size={18} />} title={t('booking.public.fascicolo')} data-test-subj="public-booking-fascicolo" />}
+                  {destination === 'sale' && <Notice tone="info" title={t('booking.public.fascicolo')} data-test-subj="public-booking-fascicolo" />}
                 </Stack>
               </Paper>
               <Paper withBorder p="lg">

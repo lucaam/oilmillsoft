@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconClock, IconLockOpen } from '@tabler/icons-react'
-import { ErrorAlert } from '../../ui'
+import { ErrorAlert, Notice } from '../../ui'
 import { PIN_LENGTH, normalizePin } from './portalSession'
 
 // The PIN of the receipt under the public page of the QR: 6 digits, numeric keypad on phones.
@@ -23,7 +23,7 @@ export default function PortalPinForm({ onUnlock, unlocking = false, error = nul
       <Stack gap="sm">
         <Title order={2} size="h4">{t('portal.title')}</Title>
         <Text size="sm" c="dimmed">{t('portal.pin_intro')}</Text>
-        {notice && <Alert color="yellow" variant="light" icon={<IconClock size={18} />} title={t(`portal.${notice}`)} data-test-subj="portal-session-ended" />}
+        {notice && <Notice tone="warning" icon={<IconClock size={18} />} title={t(`portal.${notice}`)} data-test-subj="portal-session-ended" />}
         <form onSubmit={submit} noValidate data-test-subj="portal-pin-form">
           <Stack gap="sm" align="flex-start">
             <TextInput

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, List, Modal, Skeleton, Stack, Text } from '@mantine/core'
-import { IconAlertTriangle, IconLock, IconPencil } from '@tabler/icons-react'
+import { Button, Group, List, Modal, Skeleton, Stack, Text } from '@mantine/core'
+import { IconLock, IconPencil } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ErrorAlert, StatusBadge, notify } from '../../ui'
+import { ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import DestinationControls from './DestinationControls'
 import { acknowledgeCodes, stockErrorText, tankLabel, warningText } from './stockFormat'
 import useStockTanks from './useStockTanks'
@@ -123,7 +123,7 @@ function DestinationModal({ ticket, onClose, onChanged }) {
               {t('stock.destination.current', { destination: destinationText(t, current.sian_mode, current.storage_tank) })}
             </Text>
             {locked && (
-              <Alert color="gray" icon={<IconLock size={18} />} title={t('stock.errors.destination_locked')} data-test-subj="stock-destination-locked" />
+              <Notice tone="info" icon={<IconLock size={18} />} title={t('stock.errors.destination_locked')} data-test-subj="stock-destination-locked" />
             )}
             <DestinationControls
               ticket={ticket}
@@ -139,13 +139,13 @@ function DestinationModal({ ticket, onClose, onChanged }) {
               mixedHint={t('stock.destination.mixed_origin_confirm')}
             />
             {confirmWarnings && (
-              <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('stock.destination.confirm_title')} data-test-subj="stock-destination-warnings">
+              <Notice tone="warning" title={t('stock.destination.confirm_title')} data-test-subj="stock-destination-warnings">
                 <List size="sm">
                   {confirmWarnings.map((warning, index) => (
                     <List.Item key={`${warning.code}-${index}`} data-test-subj={`stock-destination-warning-${warning.code}`}>{warningText(t, warning)}</List.Item>
                   ))}
                 </List>
-              </Alert>
+              </Notice>
             )}
           </>
         )}

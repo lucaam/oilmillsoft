@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ActionIcon,
-  Alert,
   Anchor,
   Button,
   Checkbox,
@@ -19,13 +18,13 @@ import {
   TextInput,
   Title,
 } from '@mantine/core'
-import { IconAlertTriangle, IconLock, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
+import { IconLock, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, apiRequest, describeError } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert, FormDrawer } from '../../ui'
+import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
 import CultivarsModal from './CultivarsModal'
 import {
   CERTIFICATIONS,
@@ -281,12 +280,12 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
       {form && (
         <>
           {readOnly && (
-            <Alert color="yellow" variant="light" icon={<IconLock size={18} />} title={t(MILLED.has(loaded.queue_ticket_status) ? 'provenance.read_only_milling' : 'provenance.read_only_validated')} data-test-subj="prov-read-only" />
+            <Notice tone="warning" icon={<IconLock size={18} />} title={t(MILLED.has(loaded.queue_ticket_status) ? 'provenance.read_only_milling' : 'provenance.read_only_validated')} data-test-subj="prov-read-only" />
           )}
           {conflict && (
-            <Alert color="yellow" variant="light" icon={<IconRefresh size={18} />} title={t('provenance.conflict')} data-test-subj="prov-conflict">
+            <Notice tone="warning" icon={<IconRefresh size={18} />} title={t('provenance.conflict')} data-test-subj="prov-conflict">
               <Button size="xs" variant="outline" onClick={load} data-test-subj="prov-reload">{t('provenance.reload')}</Button>
-            </Alert>
+            </Notice>
           )}
           <Select
             label={t('provenance.cultivar')}
@@ -448,11 +447,11 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
             </Stack>
           )}
           {warnings.length > 0 && (
-            <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('provenance.warnings_title')} data-test-subj="prov-warnings">
+            <Notice tone="warning" title={t('provenance.warnings_title')} data-test-subj="prov-warnings">
               <List size="sm" spacing={2} listStyleType="none" pl="md">
                 {warnings.map((key) => <List.Item key={key}>{t(key)}</List.Item>)}
               </List>
-            </Alert>
+            </Notice>
           )}
           <ErrorAlert error={saveError} data-test-subj="prov-save-error" />
         </>
