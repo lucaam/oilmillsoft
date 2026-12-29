@@ -139,7 +139,7 @@ function CalendarFlyout({ line, calendar, onClose, onSaved }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} data-test-subj="bookings-calendar-close">{t('booking.close')}</Button>
       <OnlineOnly>
-        <Button type="submit" form={CALENDAR_FORM} loading={busy} data-test-subj="bookings-calendar-save">{t('booking.calendars.save')}</Button>
+        <Button variant="filled" type="submit" form={CALENDAR_FORM} loading={busy} data-test-subj="bookings-calendar-save">{t('booking.calendars.save')}</Button>
       </OnlineOnly>
     </Group>
   )

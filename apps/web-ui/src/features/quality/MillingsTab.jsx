@@ -167,7 +167,7 @@ function MillingFlyout({ batchId, user, onClose }) {
                 <DecimalInput label={t('quality.millings.columns.celsius')} unit="°C" allowNegative w={110} value={form.celsius} onChange={setField('celsius')}
                   error={celsiusInvalid ? t('quality.millings.celsius_invalid') : null} data-test-subj="quality-reading-celsius" />
                 <OnlineOnly>
-                  <Button loading={busy} disabled={!body} onClick={record} data-test-subj="quality-reading-save">{t('quality.millings.reading_save')}</Button>
+                  <Button variant="filled" loading={busy} disabled={!body} onClick={record} data-test-subj="quality-reading-save">{t('quality.millings.reading_save')}</Button>
                 </OnlineOnly>
               </Group>
               <ErrorAlert error={formError} data-test-subj="quality-reading-error" />

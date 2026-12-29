@@ -182,7 +182,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
         )}
         {canApprove && purchase && intake.price_status === 'priced' && (
           <OnlineOnly>
-            <Button color="green" leftSection={<IconCheck size={16} />} loading={write.busy} onClick={() => act('approve', {}, 'purchases.intakes.approved')}
+            <Button variant="filled" leftSection={<IconCheck size={16} />} loading={write.busy} onClick={() => act('approve', {}, 'purchases.intakes.approved')}
               data-test-subj="intake-approve">{t('purchases.intakes.approve')}</Button>
           </OnlineOnly>
         )}
@@ -275,7 +275,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
               onChange={(event) => setValue('analysis_id')(event.currentTarget.value)} data-test-subj="intake-analysis" />
           )}
           <OnlineOnly>
-            <Button leftSection={<IconCalculator size={16} />} loading={write.busy} onClick={price} data-test-subj="intake-price">{t('purchases.intakes.price')}</Button>
+            <Button variant="light" leftSection={<IconCalculator size={16} />} loading={write.busy} onClick={price} data-test-subj="intake-price">{t('purchases.intakes.price')}</Button>
           </OnlineOnly>
         </Group>
       )}
@@ -396,7 +396,7 @@ export default function IntakesTab({ user, focusId = null }) {
               data={[{ value: '', label: t('purchases.intakes.kind_default') }, ...INTAKE_KINDS.filter((value) => value !== 'contribution')
                 .map((value) => ({ value, label: t(`purchases.intake_kinds.${value}`) }))]} />
             <OnlineOnly>
-              <Button leftSection={<IconPlus size={16} />} loading={write.busy} onClick={record} data-test-subj="intake-record">{t('purchases.intakes.record')}</Button>
+              <Button variant="filled" leftSection={<IconPlus size={16} />} loading={write.busy} onClick={record} data-test-subj="intake-record">{t('purchases.intakes.record')}</Button>
             </OnlineOnly>
           </>
         )}

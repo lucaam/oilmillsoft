@@ -71,7 +71,7 @@ function LineFlyout({ line, onClose, onDone }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="quality-line-cancel">{t('quality.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} disabled={!valid} onClick={submit} data-test-subj="quality-line-save">{t('quality.lines.save')}</Button>
+        <Button variant="filled" loading={busy} disabled={!valid} onClick={submit} data-test-subj="quality-line-save">{t('quality.lines.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -161,7 +161,7 @@ export default function LinesTab({ user }) {
       {editable && (
         <Group justify="flex-end">
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="quality-line-new">{t('quality.lines.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="quality-line-new">{t('quality.lines.new')}</Button>
           </OnlineOnly>
         </Group>
       )}

@@ -75,7 +75,7 @@ export default function TicketCard({
   const own = isOwnPartita(ticket)
   const customer = ticket.customer || {}
   const name = customer.full_name || customer.masked || ''
-  const ownBadge = own && <StatusBadge tone="secondary" component="span" data-test-subj="queue-card-own">{t('purchases.account.own')}</StatusBadge>
+  const ownBadge = own && <StatusBadge tone="neutral" component="span" data-test-subj="queue-card-own">{t('purchases.account.own')}</StatusBadge>
   const ownTank = own && milled && ticket.batch?.storage_tank
     ? <StatusBadge variant="outline" leftSection={<IconDatabase size={12} />} data-test-subj="queue-card-own-tank">{t('purchases.partite.tank_badge', { tank: ticket.batch.storage_tank.code })}</StatusBadge>
     : null
@@ -169,7 +169,7 @@ export default function TicketCard({
       {!provisional && <QueueProvenanceBadges provenance={ticket.provenance} />}
       {!provisional && milled && !own && <DestinationBadge ticket={ticket} user={user} onChanged={onChanged} />}
       {!provisional && ownTank}
-      {needsConfirmation(ticket.status) && <StatusBadge tone="brand" data-test-subj="queue-card-to-confirm">{t('queue.board.to_confirm')}</StatusBadge>}
+      {needsConfirmation(ticket.status) && <StatusBadge tone="info" data-test-subj="queue-card-to-confirm">{t('queue.board.to_confirm')}</StatusBadge>}
       {due && (
         <StatusBadge tone={DUE_TONE[due]} variant={due === 'later' ? 'outline' : 'light'} data-test-subj="queue-card-due" data-due={due}>
           {due === 'later' || due === 'soon' ? t(`queue.board.due_${due}`, { date: formatDate(ticket.milling_due_date) }) : t(`queue.board.due_${due}`)}
@@ -243,7 +243,7 @@ export default function TicketCard({
   let action = null
   if (sync?.state === 'conflict') {
     action = (
-      <Button color="red" fullWidth leftSection={<IconAlertTriangle size={18} />} data-test-subj="queue-card-resolve" onClick={() => act('resolve')}>
+      <Button variant="light" color="red" fullWidth leftSection={<IconAlertTriangle size={18} />} data-test-subj="queue-card-resolve" onClick={() => act('resolve')}>
         {t('queue.board.resolve')}
       </Button>
     )
@@ -252,9 +252,9 @@ export default function TicketCard({
     action = (
       <Stack gap={4}>
         <Button
+          variant="light"
           fullWidth
           aria-describedby={reasonId}
-          color={primary === 'completed' ? 'green' : undefined}
           leftSection={primary === 'milling' ? <IconPlayerPlay size={18} /> : primary === 'collected' ? <IconCheck size={18} /> : undefined}
           loading={busy}
           disabled={busy || startBlocked}
@@ -291,7 +291,7 @@ export default function TicketCard({
     // the partita a notification points to, for a few seconds
     'data-highlighted': highlighted ? 'true' : undefined,
     withBorder: true,
-    bg: highlighted ? 'var(--mantine-primary-color-light)' : (sync?.state === 'pending' ? 'var(--mantine-color-default-hover)' : undefined),
+    bg: highlighted ? 'var(--app-selection)' : (sync?.state === 'pending' ? 'var(--mantine-color-default-hover)' : undefined),
   }
   const footer = (slots || menu) && (
     <>

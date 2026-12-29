@@ -96,7 +96,7 @@ export default function LabelledModal({ run, onClose, onDone }) {
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="bottling-run-labelled-cancel">{t('bottling.close')}</Button>
             <OnlineOnly>
-              <Button type="submit" loading={busy} data-test-subj="bottling-run-labelled-confirm">{t('bottling.lots.label_save')}</Button>
+              <Button variant="filled" type="submit" loading={busy} data-test-subj="bottling-run-labelled-confirm">{t('bottling.lots.label_save')}</Button>
             </OnlineOnly>
           </Group>
         </Stack>

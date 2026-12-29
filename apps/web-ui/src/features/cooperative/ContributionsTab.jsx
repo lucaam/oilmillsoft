@@ -301,7 +301,7 @@ function CommitmentModal({ campaignId, commitment = null, onClose, onSaved }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={saving} data-test-subj="cooperative-commitment-cancel">{t('cooperative.cancel')}</Button>
           <OnlineOnly>
-            <Button onClick={save} loading={saving} disabled={!valid} data-test-subj="cooperative-commitment-save">{t('cooperative.save')}</Button>
+            <Button variant="filled" onClick={save} loading={saving} disabled={!valid} data-test-subj="cooperative-commitment-save">{t('cooperative.save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

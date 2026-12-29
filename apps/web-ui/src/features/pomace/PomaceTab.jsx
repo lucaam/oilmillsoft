@@ -292,7 +292,7 @@ export default function PomaceTab({ user }) {
           {canWrite && (
             <>
               <OnlineOnly showReason={false}>
-                <Button onClick={() => setDialog({ name: 'exit' })} disabled={!summary.percent_configured} data-test-subj="pomace-exit-new">{t('pomace.exit.new')}</Button>
+                <Button variant="filled" onClick={() => setDialog({ name: 'exit' })} disabled={!summary.percent_configured} data-test-subj="pomace-exit-new">{t('pomace.exit.new')}</Button>
               </OnlineOnly>
               <OnlineOnly showReason={false}>
                 <Button variant="default" onClick={() => setDialog({ name: 'return' })} disabled={!summary.percent_configured} data-test-subj="pomace-return-new">

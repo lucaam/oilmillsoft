@@ -106,7 +106,7 @@ export default function OrderFormFlyout({ customer = null, balances = null, orde
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="bottling-order-form-cancel">{t('bottling.close')}</Button>
       <OnlineOnly>
-        <Button onClick={save} loading={busy} data-test-subj="bottling-order-save">
+        <Button variant="filled" onClick={save} loading={busy} data-test-subj="bottling-order-save">
           {editing ? t('bottling.form.save_edit') : t('bottling.form.save')}
         </Button>
       </OnlineOnly>

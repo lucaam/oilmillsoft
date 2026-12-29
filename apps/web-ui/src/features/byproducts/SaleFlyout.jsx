@@ -150,7 +150,7 @@ export default function SaleFlyout({ products, onClose, onSaved }) {
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="byprod-sale-cancel">{t('byproducts.cancel')}</Button>
       {/* money is never recorded offline */}
       <OnlineOnly>
-        <Button loading={busy} disabled={!product || !unitsValue || Boolean(confirmation)} onClick={() => submit()} data-test-subj="byprod-sale-save">
+        <Button variant="filled" loading={busy} disabled={!product || !unitsValue || Boolean(confirmation)} onClick={() => submit()} data-test-subj="byprod-sale-save">
           {t('byproducts.sale.save')}
         </Button>
       </OnlineOnly>

@@ -155,6 +155,7 @@ function DestinationModal({ ticket, onClose, onChanged }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="stock-destination-cancel">{t('stock.cancel')}</Button>
           <Button
+            variant="filled"
             onClick={save}
             loading={busy}
             disabled={!current || locked || invalid || unchanged || offline.disabled}

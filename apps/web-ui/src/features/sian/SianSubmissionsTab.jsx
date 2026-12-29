@@ -10,7 +10,7 @@ import { ConfirmModal, DataTable, ErrorAlert, StatusBadge, notify } from '../../
 import SianOutcomeModal from './SianOutcomeModal'
 import { PAGE_SIZE, SIAN_EVENTS, downloadFile, paths, sianErrorText, useIdempotentSend } from './sianApi'
 
-const STATUS_TONES = { generated: 'warning', uploaded: 'brand', outcome_imported: 'success' }
+const STATUS_TONES = { generated: 'warning', uploaded: 'info', outcome_imported: 'success' }
 const OUTCOME_TONES = { acquired: 'success', acquired_with_errors: 'warning', rejected: 'danger', processing: 'neutral' }
 const SUBMISSION_STATUSES = ['', 'generated', 'uploaded', 'outcome_imported']
 
@@ -193,7 +193,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
         pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
         rowProps={(submission) => ({
           'data-test-subj': `sian-submission-row-${submission.id}`,
-          ...(focusId === submission.id ? { bg: 'var(--mantine-primary-color-light)' } : {}),
+          ...(focusId === submission.id ? { bg: 'var(--app-selection)' } : {}),
         })}
         noItemsMessage={error ? t('sian.submissions.load_failed') : t('sian.submissions.none')}
         data-test-subj="sian-submissions-table"

@@ -103,7 +103,7 @@ export default function CustomerMergeModal({ customer, onClose, onMerged }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="customer-merge-cancel">{t('customers.form.cancel')}</Button>
           <OnlineOnly>
-            <Button color="red" leftSection={<IconArrowMerge size={16} />} loading={busy} disabled={!preview || blockers.length > 0}
+            <Button variant="filled" color="red" leftSection={<IconArrowMerge size={16} />} loading={busy} disabled={!preview || blockers.length > 0}
               onClick={confirm} data-test-subj="customer-merge-confirm">
               {preview ? t('customers.merge.confirm', { duplicate: preview.merged_customer_number }) : t('customers.merge.confirm_empty')}
             </Button>

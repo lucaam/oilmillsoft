@@ -59,7 +59,7 @@ export default function PublicUnlockPage() {
                   data-test-subj="public-unlock-birth-date"
                 />
                 <Group gap="sm">
-                  <Button type="submit" leftSection={<IconLockOpen size={16} />} loading={loading} data-test-subj="public-unlock-submit">
+                  <Button variant="filled" type="submit" leftSection={<IconLockOpen size={16} />} loading={loading} data-test-subj="public-unlock-submit">
                     {t('public_unlock.submit')}
                   </Button>
                   <Button component="a" href="/public_queue" target="_blank" variant="subtle" leftSection={<IconExternalLink size={16} />} data-test-subj="public-unlock-open-queue">

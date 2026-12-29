@@ -233,7 +233,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
                 )}
                 {editable && (
                   <Stack gap={4} align="flex-start">
-                    <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-quality-save">
+                    <Button variant="filled" type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-quality-save">
                       {t('quality.policy.save')}
                     </Button>
                     {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}

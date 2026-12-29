@@ -38,6 +38,7 @@ export default function LineDialog({ ticket, lines, onConfirm, onClose }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} data-autofocus data-test-subj="queue-line-cancel">{t('common.cancel')}</Button>
           <Button
+            variant="filled"
             disabled={!choice}
             onClick={() => onConfirm(choice === 'default' ? null : Number(choice))}
             data-test-subj="queue-line-confirm"

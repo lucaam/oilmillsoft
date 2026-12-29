@@ -211,7 +211,7 @@ export default function CloseTab({ user }) {
                 data-test-subj="retail-close-notes" />
               <Group>
                 <OnlineOnly>
-                  <Button type="submit" loading={busy} disabled={!valid} data-test-subj="retail-close-save">{t('retail.close.save')}</Button>
+                  <Button variant="filled" type="submit" loading={busy} disabled={!valid} data-test-subj="retail-close-save">{t('retail.close.save')}</Button>
                 </OnlineOnly>
               </Group>
               {saved && (

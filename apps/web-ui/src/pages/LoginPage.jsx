@@ -132,7 +132,7 @@ export default function LoginPage({ branding, hasUsers, onAuthSuccess, oidcEnabl
                     onChange={(event) => setPassword(event.currentTarget.value)}
                   />
                   <ErrorAlert error={error} fallback={t('login.failed')} data-test-subj="login-error" />
-                  <Button type="submit" fullWidth size="md" mt="xs" loading={submitting} data-test-subj="login-submit">
+                  <Button variant="filled" type="submit" fullWidth size="md" mt="xs" loading={submitting} data-test-subj="login-submit">
                     {hasUsers ? t('login.submit') : t('login.create_first')}
                   </Button>
                   {oidcEnabled && !oidcAllowLocalLogin && (

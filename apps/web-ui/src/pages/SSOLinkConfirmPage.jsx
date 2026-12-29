@@ -93,7 +93,7 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
               <Text size="sm">{t('sso_link.body')}</Text>
               <ErrorAlert error={error} data-test-subj="sso-link-error" />
               {finished ? (
-                <Button onClick={goHome} data-test-subj="sso-link-back">{t('sso_link.back_to_login')}</Button>
+                <Button variant="filled" onClick={goHome} data-test-subj="sso-link-back">{t('sso_link.back_to_login')}</Button>
               ) : (
                 <form onSubmit={handleConfirm}>
                   <Stack gap="sm">
@@ -106,7 +106,7 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
                       onChange={(event) => setPassword(event.currentTarget.value)}
                       data-test-subj="sso-link-password"
                     />
-                    <Button type="submit" fullWidth loading={submitting} disabled={!password} data-test-subj="sso-link-confirm">
+                    <Button variant="filled" type="submit" fullWidth loading={submitting} disabled={!password} data-test-subj="sso-link-confirm">
                       {t('sso_link.confirm')}
                     </Button>
                     <Button variant="subtle" disabled={submitting} onClick={handleCancel} data-test-subj="sso-link-cancel">

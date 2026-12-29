@@ -193,7 +193,7 @@ export default function SelfUsePage({ user }) {
       <Input.Wrapper label={t('compliance.selfuse.status')}>
         <Button.Group data-test-subj="selfuse-filter-status">
           {STATUSES.map((state) => (
-            <Button key={state} variant={filters.status === state ? 'filled' : 'default'} aria-pressed={filters.status === state}
+            <Button key={state} variant={filters.status === state ? 'light' : 'default'} aria-pressed={filters.status === state}
               onClick={() => set('status', filters.status === state ? null : state)}
               rightSection={<Badge size="sm" variant="light" color={COLORS[state]} circle={stats[state] < 10}>{stats[state]}</Badge>}
               data-test-subj={`selfuse-filter-status-${state}`}>

@@ -27,7 +27,7 @@ export default function FormPanel({
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj={`${testSubj}-cancel`}>{t('common.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} disabled={disabled} onClick={() => onSave()} data-test-subj={`${testSubj}-save`}>{saveLabel ?? t('ui.save')}</Button>
+        <Button variant="filled" loading={busy} disabled={disabled} onClick={() => onSave()} data-test-subj={`${testSubj}-save`}>{saveLabel ?? t('ui.save')}</Button>
       </OnlineOnly>
     </Group>
   )

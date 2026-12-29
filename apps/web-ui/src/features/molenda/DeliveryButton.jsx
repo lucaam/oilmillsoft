@@ -96,7 +96,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
     return (
       <Group gap="xs" align="center" wrap="wrap">
         <StatusBadge
-          tone={paidInOil ? 'secondary' : 'success'}
+          tone="success"
           leftSection={<IconCheck size={12} />}
           title={t('molenda.badge_title', { returned: kgText(settlement.oil_returned_kg), cash: formatEuro(settlement.amount_due_cash) })}
           data-test-subj="delivery-badge"

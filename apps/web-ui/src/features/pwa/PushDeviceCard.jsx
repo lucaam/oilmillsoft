@@ -69,7 +69,7 @@ export default function PushDeviceCard() {
         <ErrorAlert error={error && errorText(error)} fallback={t('pwa.push.errors.failed')} data-test-subj="pwa-push-error" />
         {state === 'off' && (
           <Group gap="xs">
-            <Button size="xs" onClick={enable} loading={busy === 'enable'} data-test-subj="pwa-push-enable">{t('pwa.push.enable')}</Button>
+            <Button variant="light" size="xs" onClick={enable} loading={busy === 'enable'} data-test-subj="pwa-push-enable">{t('pwa.push.enable')}</Button>
           </Group>
         )}
         {state === 'on' && (

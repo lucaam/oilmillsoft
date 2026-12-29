@@ -64,7 +64,7 @@ function Provenance({ weighing }) {
   if (weighing.is_organic) parts.push(<StatusBadge key="organic" tone="success">{t('portal.organic')}</StatusBadge>)
   if (weighing.certification) {
     const name = weighing.certification_name ? ` ${weighing.certification_name}` : ''
-    parts.push(<StatusBadge key="certification" tone="secondary">{`${weighing.certification.toUpperCase()}${name}`}</StatusBadge>)
+    parts.push(<StatusBadge key="certification" tone="neutral">{`${weighing.certification.toUpperCase()}${name}`}</StatusBadge>)
   }
   if (weighing.harvest_date) {
     parts.push(<Text key="harvest" size="xs" c="dimmed">{t('portal.harvested', { date: formatDate(weighing.harvest_date) })}</Text>)
@@ -167,7 +167,7 @@ function Delivery({ delivery }) {
     <Paper withBorder p="md">
       <Stack gap="sm">
         <Group>
-          <StatusBadge tone={deposit ? 'secondary' : 'success'} data-test-subj="portal-destination" data-destination={delivery.destination}>
+          <StatusBadge tone={deposit ? 'neutral' : 'success'} data-test-subj="portal-destination" data-destination={delivery.destination}>
             {t(`portal.destination.${deposit ? 'deposit' : 'immediate'}`)}
           </StatusBadge>
         </Group>
@@ -229,7 +229,7 @@ export default function PortalDetails({ data, loading = false, error = null, dow
           </Box>
           <Group gap="sm">
             <Button variant="default" leftSection={<IconLogout size={16} />} onClick={onLogout} data-test-subj="portal-logout">{t('portal.logout')}</Button>
-            <Button leftSection={<IconDownload size={16} />} onClick={onReceipt} loading={downloading} disabled={!data} data-test-subj="portal-receipt">
+            <Button variant="filled" leftSection={<IconDownload size={16} />} onClick={onReceipt} loading={downloading} disabled={!data} data-test-subj="portal-receipt">
               {t('portal.receipt')}
             </Button>
           </Group>

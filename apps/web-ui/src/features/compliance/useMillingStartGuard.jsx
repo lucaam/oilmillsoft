@@ -112,7 +112,7 @@ export default function useMillingStartGuard() {
               {overridable ? t('compliance.guard.cancel') : t('compliance.guard.close')}
             </Button>
             {overridable && (
-              <Button color="yellow" onClick={confirm} data-test-subj="compliance-override-confirm">
+              <Button variant="filled" color="yellow" onClick={confirm} data-test-subj="compliance-override-confirm">
                 {t('compliance.guard.confirm')}
               </Button>
             )}

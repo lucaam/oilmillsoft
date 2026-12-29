@@ -276,7 +276,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={close} data-test-subj="sian-confirm-cancel">{doneCount > 0 ? t('sian.close') : t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={!canSubmit} onClick={submit} data-test-subj="sian-confirm-submit">
+            <Button variant="filled" loading={busy} disabled={!canSubmit} onClick={submit} data-test-subj="sian-confirm-submit">
               {t('sian.confirm.submit', { count: review.candidates.length })}
             </Button>
           </OnlineOnly>

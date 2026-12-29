@@ -41,9 +41,14 @@ describe('BrandingSection, the colours', () => {
       expect(color('secondary')).toHaveValue('#6b8e23')
       expect(color('primary')).toHaveValue('')
       expect(color('primary')).toHaveAttribute('placeholder', '#a95a18')
+      const save = screen.getByTestId('admin-branding-save')
+      expect(save).toHaveAttribute('data-variant', 'default')
       fireEvent.change(color('primary'), { target: { value: '#7a3e10' } })
-      fireEvent.click(screen.getByTestId('admin-branding-save'))
+      // filled while the colour is not saved, neutral again once it is
+      expect(save).toHaveAttribute('data-variant', 'filled')
+      fireEvent.click(save)
       await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1))
+      expect(save).toHaveAttribute('data-variant', 'default')
       expect(patches).toEqual([{
         mill_name: 'Frantoio',
         brand_color_primary: '#7a3e10',

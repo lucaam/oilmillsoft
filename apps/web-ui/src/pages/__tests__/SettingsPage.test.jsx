@@ -204,6 +204,32 @@ describe('SettingsPage, the mill settings', () => {
     }))
   })
 
+  it("fills a form's save only while the form has unsaved changes, and empties it again once saved", async () => {
+    renderPage()
+    const save = screen.getByTestId('settings-weighing-save')
+    const operational = screen.getByTestId('settings-operational-save')
+    await waitFor(() => expect(save).toBeEnabled())
+    await waitFor(() => expect(operational).toBeEnabled())
+    expect(save).toHaveAttribute('data-variant', 'default')
+    expect(operational).toHaveAttribute('data-variant', 'default')
+
+    fireEvent.change(screen.getByTestId('settings-box-tare'), { target: { value: '6.000' } })
+    expect(save).toHaveAttribute('data-variant', 'filled')
+    // the other forms of the page have nothing to save
+    expect(operational).toHaveAttribute('data-variant', 'default')
+    expect(screen.getByTestId('settings-prefs-save')).toHaveAttribute('data-variant', 'default')
+
+    // back to the stored value: nothing to save
+    fireEvent.change(screen.getByTestId('settings-box-tare'), { target: { value: '5.500' } })
+    expect(save).toHaveAttribute('data-variant', 'default')
+
+    fireEvent.change(screen.getByTestId('settings-box-tare'), { target: { value: '6.000' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(writes('PATCH', '/weighing-settings/')).toHaveLength(1))
+    await waitFor(() => expect(save).toHaveAttribute('data-variant', 'default'))
+    expect(screen.getByTestId('settings-box-tare').value).toBe('6,000')
+  })
+
   it('hides the undo before while the settings are on their way, and gives it back when they are refused', async () => {
     for (const [path, saveSubj] of [['/weighing-settings/', 'settings-weighing-save'], ['/app-settings/', 'settings-operational-save']]) {
       const answer = heldAnswer()

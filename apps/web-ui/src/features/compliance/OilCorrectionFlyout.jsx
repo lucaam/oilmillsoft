@@ -214,7 +214,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
                   data-test-subj="oilcorr-reject-reason"
                 />
                 <Group gap="sm">
-                  <Button color="red" loading={busy} disabled={rejectCheck !== 'ok'}
+                  <Button variant="filled" color="red" loading={busy} disabled={rejectCheck !== 'ok'}
                     onClick={() => decide('reject', { reason: rejectReason.trim() })} data-test-subj="oilcorr-reject-confirm">
                     {t('compliance.correction.reject')}
                   </Button>
@@ -227,7 +227,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
               <Group gap="sm">
                 {pending.can_approve && (
                   <OnlineOnly>
-                    <Button loading={busy} onClick={() => decide('approve')} data-test-subj="oilcorr-approve">
+                    <Button variant="filled" loading={busy} onClick={() => decide('approve')} data-test-subj="oilcorr-approve">
                       {t('compliance.correction.approve')}
                     </Button>
                   </OnlineOnly>
@@ -257,7 +257,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
             <Text component="div" size="sm" fw={500} mb={4}>{t('compliance.correction.unit')}</Text>
             <Button.Group data-test-subj="oilcorr-unit">
               {[['l', 'L'], ['kg', 'kg']].map(([id, label]) => (
-                <Button key={id} variant={unit === id ? 'filled' : 'default'} aria-pressed={unit === id} onClick={() => setUnit(id)} data-test-subj={`oilcorr-unit-${id}`}>
+                <Button key={id} variant={unit === id ? 'light' : 'default'} aria-pressed={unit === id} onClick={() => setUnit(id)} data-test-subj={`oilcorr-unit-${id}`}>
                   {label}
                 </Button>
               ))}
@@ -295,7 +295,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
           />
           <Group>
             <OnlineOnly>
-              <Button loading={busy} onClick={submit} data-test-subj="oilcorr-submit">
+              <Button variant="filled" loading={busy} onClick={submit} data-test-subj="oilcorr-submit">
                 {t('compliance.correction.submit')}
               </Button>
             </OnlineOnly>

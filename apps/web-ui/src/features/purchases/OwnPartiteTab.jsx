@@ -90,7 +90,7 @@ export default function OwnPartiteTab({ user }) {
       render: (organic, item) => (
         <Group gap={4} wrap="wrap">
           {organic && <StatusBadge tone="success">{t('purchases.partite.organic')}</StatusBadge>}
-          {item.certification && <StatusBadge tone="secondary">{item.certification.toUpperCase()}</StatusBadge>}
+          {item.certification && <StatusBadge tone="neutral">{item.certification.toUpperCase()}</StatusBadge>}
         </Group>
       ),
     },

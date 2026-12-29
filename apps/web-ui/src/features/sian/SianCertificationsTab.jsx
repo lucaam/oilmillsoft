@@ -65,7 +65,7 @@ function CertifyFlyout({ onClose, onDone }) {
         <Group justify="space-between">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="sian-certify-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button type="submit" form={formId} loading={busy} disabled={!valid} data-test-subj="sian-certify-save">{t('sian.certifications.save')}</Button>
+            <Button variant="filled" type="submit" form={formId} loading={busy} disabled={!valid} data-test-subj="sian-certify-save">{t('sian.certifications.save')}</Button>
           </OnlineOnly>
         </Group>
       )}
@@ -201,7 +201,7 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
       <Group gap="sm" justify="flex-end" wrap="wrap">
         {canRecord && (
           <OnlineOnly showReason={false}>
-            <Button leftSection={<IconCheck size={16} />} onClick={() => setCertifying(true)} data-test-subj="sian-certify-open">
+            <Button variant="filled" leftSection={<IconCheck size={16} />} onClick={() => setCertifying(true)} data-test-subj="sian-certify-open">
               {t('sian.certifications.open')}
             </Button>
           </OnlineOnly>

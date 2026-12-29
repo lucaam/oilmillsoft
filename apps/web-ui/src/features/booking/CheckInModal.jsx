@@ -69,7 +69,7 @@ export default function CheckInModal({ booking, user, onDone, onClose }) {
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="booking-checkin-cancel">{t('booking.close')}</Button>
             <OnlineOnly>
-              <Button type="submit" loading={busy} data-test-subj="booking-checkin-confirm">{t('booking.checkin.confirm')}</Button>
+              <Button variant="filled" type="submit" loading={busy} data-test-subj="booking-checkin-confirm">{t('booking.checkin.confirm')}</Button>
             </OnlineOnly>
           </Group>
         </Stack>

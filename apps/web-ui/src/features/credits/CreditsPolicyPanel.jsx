@@ -164,7 +164,7 @@ export default function CreditsPolicyPanel({ user, onSaved }) {
       {editable ? (
         <Group>
           <OnlineOnly>
-            <Button loading={busy} onClick={save} data-test-subj="policy-credits-save">{t('credits.policy.save')}</Button>
+            <Button variant="filled" loading={busy} onClick={save} data-test-subj="policy-credits-save">{t('credits.policy.save')}</Button>
           </OnlineOnly>
         </Group>
       ) : (

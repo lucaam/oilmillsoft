@@ -119,7 +119,7 @@ function BulkSaleFlyout({ onClose, onSaved }) {
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="bulk-sale-cancel">{t('purchases.common.cancel')}</Button>
       <OnlineOnly>
-        <Button type="submit" form="bulk-sale-form" loading={write.busy} disabled={!valid} data-test-subj="bulk-sale-save">
+        <Button variant="filled" type="submit" form="bulk-sale-form" loading={write.busy} disabled={!valid} data-test-subj="bulk-sale-save">
           {confirm ? t('purchases.common.confirm_and_save') : t('purchases.common.save')}
         </Button>
       </OnlineOnly>
@@ -133,7 +133,7 @@ function BulkSaleFlyout({ onClose, onSaved }) {
           <Input.Wrapper label={t('purchases.sales.destination')}>
             <Group role="group" gap="xs" aria-label={t('purchases.sales.destination')} mt={4} data-test-subj="bulk-sale-destination">
               {SALE_DESTINATIONS.map((id) => (
-                <Button key={id} variant={form.destination === id ? 'filled' : 'default'} aria-pressed={form.destination === id}
+                <Button key={id} variant={form.destination === id ? 'light' : 'default'} aria-pressed={form.destination === id}
                   onClick={() => set('destination')(id)} data-test-subj={`bulk-sale-destination-${id}`}>
                   {t(`purchases.sale_destinations.${id}`)}
                 </Button>
@@ -257,7 +257,7 @@ function SaleNoteModal({ sale, onClose, onIssued }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="bulk-sale-ddt-cancel">{t('purchases.common.cancel')}</Button>
           <OnlineOnly>
-            <Button leftSection={<IconFileText size={16} />} loading={write.busy} disabled={!valid} onClick={issue} data-test-subj="bulk-sale-ddt-confirm">
+            <Button variant="filled" leftSection={<IconFileText size={16} />} loading={write.busy} disabled={!valid} onClick={issue} data-test-subj="bulk-sale-ddt-confirm">
               {t('purchases.sales.ddt_issue')}
             </Button>
           </OnlineOnly>
@@ -366,7 +366,7 @@ export default function BulkSalesTab({ user }) {
           data-test-subj="bulk-sale-include-voided" />
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="bulk-sale-new">{t('purchases.sales.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="bulk-sale-new">{t('purchases.sales.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

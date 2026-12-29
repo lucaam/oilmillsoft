@@ -311,25 +311,25 @@ export default function SpreadingTab({ user }) {
         <Group gap="sm" wrap="wrap">
           {subtab === 'parcels' && (
             <OnlineOnly showReason={false}>
-              <Button onClick={() => setDialog({ name: 'parcel' })} data-test-subj="spreading-parcel-new">{t('pomace.spreading.new_parcel')}</Button>
+              <Button variant="filled" onClick={() => setDialog({ name: 'parcel' })} data-test-subj="spreading-parcel-new">{t('pomace.spreading.new_parcel')}</Button>
             </OnlineOnly>
           )}
           {subtab === 'notices' && (
             <OnlineOnly showReason={false}>
-              <Button onClick={() => setDialog({ name: 'notice' })} disabled={!parcels.length} data-test-subj="spreading-notice-new">{t('pomace.spreading.new_notice')}</Button>
+              <Button variant="filled" onClick={() => setDialog({ name: 'notice' })} disabled={!parcels.length} data-test-subj="spreading-notice-new">{t('pomace.spreading.new_notice')}</Button>
             </OnlineOnly>
           )}
           {subtab === 'events' && (
             <>
               <OnlineOnly showReason={false}>
-                <Button onClick={() => setDialog({ name: 'event' })} disabled={!parcels.length} data-test-subj="spreading-event-new">{t('pomace.spreading.new_event')}</Button>
+                <Button variant="filled" onClick={() => setDialog({ name: 'event' })} disabled={!parcels.length} data-test-subj="spreading-event-new">{t('pomace.spreading.new_event')}</Button>
               </OnlineOnly>
               <Button variant="subtle" leftSection={<IconDownload size={16} />} onClick={exportCsv} data-test-subj="spreading-export">{t('pomace.spreading.export')}</Button>
             </>
           )}
           {subtab === 'ordinances' && (
             <OnlineOnly showReason={false}>
-              <Button onClick={() => setDialog({ name: 'ordinance' })} disabled={!comuni.length} data-test-subj="spreading-ordinance-new">{t('pomace.spreading.new_ordinance')}</Button>
+              <Button variant="filled" onClick={() => setDialog({ name: 'ordinance' })} disabled={!comuni.length} data-test-subj="spreading-ordinance-new">{t('pomace.spreading.new_ordinance')}</Button>
             </OnlineOnly>
           )}
         </Group>

@@ -343,7 +343,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             )}
           </Group>
           {!activeTab && (
-            <Button type="submit" form={FORM_ID} loading={saving} disabled={saveBlocked} data-test-subj="customer-form-save">
+            <Button variant="filled" type="submit" form={FORM_ID} loading={saving} disabled={saveBlocked} data-test-subj="customer-form-save">
               {t('customers.form.save')}
             </Button>
           )}
