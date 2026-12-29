@@ -1662,7 +1662,7 @@ def _plan(supplier, amount, entries, *, auto, policy, today, members=False, memb
     purchase_ids = [pk for kind, pk, _amount in entries or [] if kind == "oil_purchase"]
     settlement_ids = [pk for kind, pk, _amount in entries or [] if kind == "member_settlement"]
     if settlement_ids and not members:
-        raise PurchaseError(403, "permission_denied", "Le liquidazioni dei soci si pagano con la liquidazione della "
+        raise PurchaseError(403, "member_settlement_admins_only", "Le liquidazioni dei soci si pagano con la liquidazione della "
                             "cooperativa.", capability="cooperative.settlement", member_settlement_id=settlement_ids[0])
     if entries is None and auto:
         intake_ids = list(OliveIntake.objects.filter(supplier=supplier, kind=OI.KIND_PURCHASE, price_status=OI.PRICE_APPROVED,
