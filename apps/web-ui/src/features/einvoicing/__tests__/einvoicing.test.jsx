@@ -190,7 +190,7 @@ describe('e-invoicing helpers', () => {
   })
 
   it('translate the numbering and replacement refusals, and point a foreign customer to the fiscal documents', () => {
-    expect(codeText('progressive_not_increasing')).toBe("Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.")
+    expect(codeText('progressive_not_increasing', { last_progressive: '00009' })).toBe('Il progressivo di invio non torna indietro: indicane uno dopo 00009.')
     expect(codeText('already_replaced')).toBe("La fattura scartata è già sostituita da un'altra.")
     expect(codeText('foreign_customer_not_supported')).toContain('documento esterno in Documenti fiscali')
     for (const code of ['invalid_year', 'invalid_number', 'start_date_outside_year', 'invalid_progressive', 'replaces_customer_mismatch', 'series_in_use',

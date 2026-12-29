@@ -618,7 +618,7 @@
       "invalid_number": "Invalid number: give a positive whole number.",
       "start_date_outside_year": "The last invoice's date must fall in the numbering's year.",
       "invalid_progressive": "Invalid sending progressive.",
-      "progressive_not_increasing": "The sending progressive never goes back: give one higher than the last used.",
+      "progressive_not_increasing": "The sending progressive never goes back: give one after {{last_progressive}}.",
       "replaces_customer_mismatch": "The invoice to replace is of another customer.",
       "series_in_use": "The series already has invoices issued in the year: its starting point can no longer change.",
       "replaces_not_discarded": "Only an invoice voided after the SdI's rejection can be replaced.",
@@ -626,6 +626,36 @@
     },
     "link": {
       "open": "Open the e-invoice"
+    },
+    "numbering": {
+      "title": "Numbering from another program",
+      "description": "Where the numbers of the invoices and DDTs and the progressive of the SdI files continue from.",
+      "open": "Resume the numbering",
+      "load_failed": "Could not read the numbering.",
+      "save_failed": "Could not save the numbering.",
+      "save": "Save",
+      "ddt": "DDT · Delivery notes",
+      "year": "Year",
+      "progressive_title": "Progressive of the SdI files",
+      "progressive_last": "Last progressive used: {{progressive}}",
+      "progressive_none": "No file sent so far.",
+      "progressive_next": "The next file will be named {{name}}.",
+      "progressive_edit": "Set the last progressive",
+      "progressive_help": "The one of the last file sent with the other program: the progressive only moves forward.",
+      "progressive_field": "Last progressive used",
+      "progressive_saved": "Progressive of the files updated.",
+      "start_title": "Last document of a series",
+      "start_last": "Last document of the other program: no. {{number}} of {{date}}",
+      "start_none": "No document declared: the series starts from 1.",
+      "start_edit": "Give the last document",
+      "start_edit_title": "Last document of the series {{series}} in {{year}}",
+      "start_help": "Given once, before the year's first document: the numbering goes on from the next number.",
+      "start_number": "Last number issued",
+      "start_number_help": "0 to start again from 1.",
+      "start_date": "Date of the last document",
+      "start_locked": "The series {{series}} already has documents in {{year}}: its starting point can no longer change.",
+      "start_saved": "Numbering of the series {{series}} in {{year}} saved.",
+      "reason_given": "Reason: {{reason}}"
     }
   }
 }

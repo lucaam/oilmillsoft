@@ -13,6 +13,11 @@ export const EXPORT_ZIP_PATH = '/einvoices/export-zip/'
 export const RT_DOCUMENTS_PATH = '/rt-documents/'
 export const POLICY_PATH = '/admin-policy/einvoicing/'
 export const CANDIDATES_PATH = '/einvoices/candidates/'
+// where the numbering continues from another program: a series' last document in a year, the SdI files' progressive
+export const NUMBERING_START_PATH = '/numbering/start/'
+export const NUMBERING_PROGRESSIVE_PATH = '/numbering/progressive/'
+// the delivery notes' numbering, declared like a series of the e-invoices
+export const DDT_SERIES = 'DDT'
 // the sources a new draft picks its partite for (GET /einvoices/candidates/)
 export const CANDIDATE_SOURCES = Object.freeze(['partita', 'self_invoice'])
 // the sources whose rows come from the purchases' lists, marked with the live e-invoice the

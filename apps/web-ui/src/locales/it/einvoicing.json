@@ -618,7 +618,7 @@
       "invalid_number": "Numero non valido: indica un numero intero positivo.",
       "start_date_outside_year": "La data dell'ultima fattura deve cadere nell'anno della numerazione.",
       "invalid_progressive": "Progressivo di invio non valido.",
-      "progressive_not_increasing": "Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.",
+      "progressive_not_increasing": "Il progressivo di invio non torna indietro: indicane uno dopo {{last_progressive}}.",
       "replaces_customer_mismatch": "La fattura da sostituire è di un altro cliente.",
       "series_in_use": "La serie ha già fatture emesse nell'anno: il suo punto di partenza non si cambia più.",
       "replaces_not_discarded": "Si sostituisce solo una fattura annullata dopo lo scarto dello SdI.",
@@ -626,6 +626,36 @@
     },
     "link": {
       "open": "Apri la fattura elettronica"
+    },
+    "numbering": {
+      "title": "Numerazione da un altro programma",
+      "description": "Da dove continuano i numeri delle fatture e dei DDT e il progressivo dei file per lo SdI.",
+      "open": "Riprendi la numerazione",
+      "load_failed": "Impossibile leggere la numerazione.",
+      "save_failed": "Impossibile salvare la numerazione.",
+      "save": "Salva",
+      "ddt": "DDT · Documenti di trasporto",
+      "year": "Anno",
+      "progressive_title": "Progressivo dei file per lo SdI",
+      "progressive_last": "Ultimo progressivo usato: {{progressive}}",
+      "progressive_none": "Nessun file inviato finora.",
+      "progressive_next": "Il prossimo file si chiamerà {{name}}.",
+      "progressive_edit": "Imposta l'ultimo progressivo",
+      "progressive_help": "Quello dell'ultimo file inviato con l'altro programma: il progressivo va solo avanti.",
+      "progressive_field": "Ultimo progressivo usato",
+      "progressive_saved": "Progressivo dei file aggiornato.",
+      "start_title": "Ultimo documento di una serie",
+      "start_last": "Ultimo documento dell'altro programma: n. {{number}} del {{date}}",
+      "start_none": "Nessun documento dichiarato: la serie parte da 1.",
+      "start_edit": "Indica l'ultimo documento",
+      "start_edit_title": "Ultimo documento della serie {{series}} nel {{year}}",
+      "start_help": "Si indica una volta, prima del primo documento dell'anno: la numerazione continua dal numero dopo.",
+      "start_number": "Ultimo numero emesso",
+      "start_number_help": "0 per ripartire da 1.",
+      "start_date": "Data dell'ultimo documento",
+      "start_locked": "La serie {{series}} ha già documenti nel {{year}}: il punto di partenza non si cambia più.",
+      "start_saved": "Numerazione della serie {{series}} nel {{year}} salvata.",
+      "reason_given": "Motivo: {{reason}}"
     }
   }
 }
