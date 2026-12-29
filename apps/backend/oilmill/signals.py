@@ -100,7 +100,7 @@ def remember_the_stored_status(sender, instance: QueueTicket, update_fields=None
     None for a new partita or a save that leaves the status out. Read here, not kept from the
     load, so a refreshed, stale or hand-built instance compares with what the row really had."""
     instance._stored_status = None
-    if instance._state.adding or instance.pk is None:
+    if instance._state.adding:
         return
     if update_fields is not None and "status" not in update_fields:
         return
@@ -127,7 +127,6 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
 
     _record_audit(payload, target=instance)
     previous_status = getattr(instance, "_stored_status", None)
-    instance._stored_status = None
     _broadcast_after_commit(("operations",), payload, push_payload={**payload, "previous_status": previous_status})
 
 

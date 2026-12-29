@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from django.apps import apps as django_apps
 
-from oilmill import notification_prefs, push_notifications
+from oilmill import notification_prefs, push_notifications, signals
 from oilmill.models import AppConfiguration, PushSubscription, QueueTicket, UserProfile
 from oilmill.tests import push_helpers
 from oilmill.tests.factories import (
@@ -265,6 +265,26 @@ def test_only_a_real_change_of_state_is_pushed(push, django_capture_on_commit_ca
         ticket.status = QueueTicket.STATUS_COLLECTED
         ticket.save(update_fields=["status", "updated_at"])
     assert _titles(push) == [f"Partita {ticket.queue_number} in molitura", f"Partita {ticket.queue_number} pronta"]
+
+
+def test_every_save_reads_the_stored_status_afresh(push, django_capture_on_commit_callbacks):
+    """pre_save sets ``_stored_status`` at every save, so post_save needs not clear it: a save that
+    leaves the status out after a real change pushes nothing more, and an instance without a row
+    (no pk) reads no status."""
+    subscribed("tablet", R.ROLE_TABLET, ["queue.updated"])
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_REGISTERED)
+    with django_capture_on_commit_callbacks(execute=True):
+        ticket.status = QueueTicket.STATUS_QUEUED
+        ticket.save()
+        assert ticket._stored_status == QueueTicket.STATUS_REGISTERED
+        ticket.save(update_fields=["olives_kg", "updated_at"])
+        assert ticket._stored_status is None
+    assert _titles(push) == [f"Partita {ticket.queue_number} in coda"]
+
+    rowless = QueueTicket(status=QueueTicket.STATUS_QUEUED)
+    rowless._state.adding = False
+    signals.remember_the_stored_status(QueueTicket, rowless)
+    assert rowless._stored_status is None
 
 
 def test_the_state_compared_is_the_row_s_not_the_instance_s(push, django_capture_on_commit_callbacks):
