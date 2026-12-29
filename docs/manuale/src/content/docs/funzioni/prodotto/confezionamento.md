@@ -388,8 +388,10 @@ partita IVA nessun DDT si emette.
   classificazione. Un lotto confezionato prima di un carico successivo resta in attesa: contiene
   olio diverso da quello analizzato. Se alla fine del giorno il cliente non ha più olio nella botte,
   la classificazione è rifiutata con «Il proprietario non ha olio in questa botte in quella data.».
-  Lo storno della classificazione non riporta il lotto in attesa. Negli altri casi, per cambiare la
+  Lo storno della classificazione riporta in attesa i lotti che quella classificazione aveva
+  aggiornato, se non sono stornati e hanno ancora quella categoria. Negli altri casi, per cambiare la
   categoria storna il confezionamento, finché il lotto non è in un DDT emesso, e registralo di nuovo.
+  <!-- DA VERIFICARE: scelta provvisoria (services/bottling.py:1216-1236, restore_pending_lots; services/sian/classifications.py:157-160): i lotti tornano «in attesa» prima delle righe SIAN, e le loro righe TL aperte si risincronizzano. Come classificare i lotti che la classificazione non raggiunge (confezionati prima dell'ultimo carico) è una domanda per il titolare. -->
 - La categoria scelta deve essere quella dell'olio nella botte. Il modulo propone quella del
   registro SIAN, ma non blocca una scelta diversa: lotto ed etichette nascono con la categoria
   scelta, e la differenza emerge solo nel registro SIAN, dove la bozza del TL non supera il
@@ -416,6 +418,12 @@ partita IVA nessun DDT si emette.
   nemmeno quando una di loro è il default delle regole. In quel caso propone la prima delle altre
   origini, e il lotto nasce con quella. Lo stesso vale per i lotti dell'olio del frantoio (vedi
   [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)).
+- Il programma non dà mai in silenzio un'origine DOP/IGP a un lotto di una botte senza
+  certificazione. Se un amministratore cambia l'origine predefinita in una DOP/IGP mentre il
+  modulo è aperto, la registrazione è rifiutata e sotto **Origine dell'olio** compare «Scegli
+  l'origine del lotto: quella di default delle regole (DOP/IGP) non vale per questa botte.».
+  Chiudi il modulo e riaprilo: propone la prima delle altre origini.
+  <!-- DA VERIFICARE: scelta provvisoria (services/bottling.py:824-832, 400 origin_required): l'origine predefinita DOP/IGP su una botte non DOP/IGP non si applica e il lotto chiede l'origine. Il modulo invia l'origine solo se diversa dal default letto all'apertura (RunFlyout.jsx:154, StockTab.jsx:94): per questo serve riaprirlo. Da confermare con il titolare. -->
 - Si può confezionare olio DOP "atto a divenire", mentre la guida SIAN (p. 107) ammette solo
   l'olio certificato: è una decisione del titolare, ancora aperta. L'olio certificato travasato
   in un'altra botte perde la certificazione.
@@ -473,9 +481,9 @@ partita IVA nessun DDT si emette.
 - Se nell'anno hai già emesso DDT con un altro programma, la numerazione può riprendere dal suo
   ultimo numero, che un amministratore indica prima del primo DDT dell'anno (vedi
   [L'ultimo documento di una serie](/manuale/funzioni/vendite/fatture-elettroniche/#lultimo-documento-di-una-serie));
-  poi non si cambia più. Il primo DDT riceve il numero successivo. Del DDT
-  dell'altro programma conta solo il numero: la data del primo DDT non si confronta con la sua,
-  quindi controllala tu.
+  poi non si cambia più. Il primo DDT riceve il numero successivo e non può avere una data
+  precedente a quella dell'ultimo DDT indicato: il messaggio è lo stesso, con il numero e la data
+  del DDT dell'altro programma.
 - La data non è futura, non precede il confezionamento dei lotti né il ritiro dello sfuso.
   Una data passata chiede un motivo e dà l'avviso "DDT con data passata".
 - Tutte le righe sono del cliente del DDT. Le confezioni non superano quelle ancora da
@@ -542,7 +550,8 @@ confezioni di un cliente non ha ancora un'operazione: il codice da usare è una 
 all'ICQRF.
 
 **"Il DDT n. … è del …: la data non può precederlo."** Usa una data uguale o successiva a quella
-del DDT indicato.
+del DDT indicato. Per il primo DDT dell'anno il DDT indicato può essere l'ultimo dell'altro
+programma, dichiarato nelle [Impostazioni](/manuale/amministrazione/impostazioni/#numerazione-da-un-altro-programma).
 
 **"Formato del lotto non valido: deve contenere l'anno e il progressivo."** La regola **Formato
 del lotto** non è valida. Chiedi a un amministratore di correggerla.

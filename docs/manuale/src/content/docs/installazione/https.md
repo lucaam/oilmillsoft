@@ -132,6 +132,7 @@ l'override il compose non conosce più Caddy, che resta acceso come container "o
    curl -sI http://frantoio.example.it/queue | grep -i location                    # https://frantoio.example.it/queue
    curl -sI https://frantoio.example.it/index.html | grep -i cache-control         # no-cache
    curl -sI https://frantoio.example.it/ | grep -i content-security-policy         # default-src 'self'; ...
+   curl -sI https://frantoio.example.it/api/v1/auth/state/ | grep -i content-security-policy   # default-src 'none'; frame-ancestors 'none'
    ```
    In modalità `internal` aggiungi `--cacert oilmill-ca.crt`, oppure prova da un dispositivo che
    ha già installato la radice.
@@ -173,7 +174,10 @@ Il proxy deve:
 - inoltrare a `http://<server>:<OILMILL_HTTP_PORT>`, compresi i websocket su `/ws/` (header
   `Upgrade` e `Connection`);
 - reindirizzare l'HTTP su HTTPS: il backend non lo fa da sé;
-- inviare `X-Forwarded-Proto: https` e aggiungere l'IP del client a `X-Forwarded-For`.
+- inviare `X-Forwarded-Proto: https` e aggiungere l'IP del client a `X-Forwarded-For`;
+- non scrivere nel suo log di accesso le query string e i percorsi pubblici in chiaro: i link
+  delle ricevute, delle partite e delle prenotazioni portano un token
+  ([Log di accesso e token](/manuale/installazione/esercizio/#log-di-accesso-e-token)).
 
 Nel `.env`:
 

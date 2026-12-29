@@ -175,6 +175,12 @@ d'ufficio vede anche l'avviso **Prezzo scritto a mano mantenuto**: **La pesata �
 listino del cliente dice …: correggi il prezzo dal dettaglio se serve.** Il prezzo non cambia da
 solo: se va corretto, segui [Modificare il prezzo](#modificare-il-prezzo).
 
+Se per la pesata era scelta una **Consegna del socio** (**Conferimento** o **Servizio**, anche
+con **Conto terzi** salvato per un socio), il cambio di cliente cancella la scelta. Una pesata con
+**Conferimento** torna **Conto terzi**. Per il nuovo cliente vale il suo impegno o la regola della
+cooperativa: il riquadro **Conto della consegna** dice cosa diventerà la consegna alla validazione
+(vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/#scegliere-conferimento-o-servizio-per-una-pesata)).
+
 Il cliente si cambia solo finché la pesata non è validata e non è in una partita. Per cambiarlo
 dopo, annulla prima la validazione o togli la partita dalla coda.
 
@@ -203,8 +209,8 @@ Si corregge la tara: il netto segue, lordo meno tara. Il lordo è quello pesato 
 
 1. Apri la scheda della pesata.
 2. Nei pesi della scheda premi **Correggi i pesi**.
-3. Scrivi la **Tara (kg)** giusta, fino a tre decimali. **Netto dopo la correzione** mostra il
-   nuovo netto.
+3. Scrivi la **Tara (kg)** giusta, fino a tre decimali e minore del lordo. **Netto dopo la
+   correzione** mostra il nuovo netto.
 4. Premi **Salva i pesi**. Compare **Pesi corretti** e la scheda mostra i nuovi pesi.
 
 Una pesata senza lordo, importata dal vecchio programma, chiede invece il **Netto (kg)**: la tara
@@ -231,7 +237,8 @@ Alla validazione:
 
 - il prezzo preso dal [listino](/manuale/funzioni/clienti-e-pagamenti/listino/) si aggiorna con
   il listino in vigore il giorno della pesata, da socio o da non socio. Un prezzo salvato a mano
-  resta quello (vedi [Regole e controlli](#regole-e-controlli));
+  resta quello: se è diverso dal listino, dopo **Valida** il personale d'ufficio vede l'avviso
+  **Prezzo scritto a mano mantenuto** (vedi [Regole e controlli](#regole-e-controlli));
 - se nelle [Impostazioni](/manuale/amministrazione/impostazioni/) è attiva **Accoda
   automaticamente le pesate validate**, la pesata entra subito in coda, senza domande: nella
   partita che decide **Pesate successive dello stesso cliente**, altrimenti in una partita nuova
@@ -310,6 +317,12 @@ La pesata torna **Da validare**: ora si può correggere il cliente o eliminarla.
 L'**Ufficio** può annullare una validazione entro 15 minuti da quando è stata fatta; dopo serve
 un amministratore. Una pesata la cui partita è già in molitura non si annulla.
 
+Per una pesata del conto proprio l'annullamento storna anche l'assunzione di olive, con i suoi
+limiti: con il prezzo approvato compare "Revoca prima l'approvazione del prezzo.", con dei
+pagamenti "L'assunzione ha pagamenti: storna prima i pagamenti.", e per un conferimento in un piano
+approvato o con acconti "Il conferimento è in un piano approvato o il socio ha acconti: non si storna
+più." (vedi [Acquisti di olive](/manuale/funzioni/conto-proprio/acquisti-di-olive/#stornare-unassunzione)).
+
 ## Modificare il prezzo
 
 Il prezzo al kg della pesata viene dal listino. Si cambia per un accordo particolare con il
@@ -364,7 +377,8 @@ accettato. Come funziona in generale è spiegato in
 | Partita tolta dalla coda | **Rimetti in coda la partita #N** | personale d'ufficio |
 
 Dopo l'annullamento compare **Azione annullata**. Una pesata aggiunta a una partita già in coda
-non si toglie più così quando la partita è già in molitura o ha gli addebiti chiusi.
+non si toglie più così quando la partita è già in molitura o ha gli addebiti chiusi, né quando
+nella partita è rimasta solo lei.
 L'aggiunta si annulla anche dopo, dal
 [Registro attività](/manuale/funzioni/controllo/registro-attivita/#annullare-un-evento-della-coda).
 
@@ -401,9 +415,11 @@ partita nuova** fa una partita a sé.
 
 ## Regole e controlli
 
-**Lordo − tara = netto.** Alla registrazione il netto deve essere maggiore di zero: il programma
-rifiuta una pesata con la tara uguale o superiore al lordo. Nella correzione dei pesi la tara va
-da 0 al lordo. I kg hanno sempre tre decimali (il grammo).
+**Lordo − tara = netto.** Il netto deve essere maggiore di zero, alla registrazione e nella
+correzione dei pesi: il programma rifiuta una tara uguale o superiore al lordo. In **Correggi i
+pesi** una tara oltre il lordo è segnalata sotto il campo con **La tara non può superare il peso
+lordo.**; una tara uguale al lordo è rifiutata al salvataggio con «Il netto deve essere maggiore di
+zero.». I kg hanno sempre tre decimali (il grammo).
 
 **Tara dai cassoni.** Con **Calcola la tara dai cassoni**:
 
@@ -448,9 +464,11 @@ per chi è socio attivo nel libro soci il giorno della pesata.
 
 **Prezzo scritto a mano.** Un prezzo salvato con **Salva prezzo** resta quello: non cambia quando
 associ un altro cliente, né alla validazione, anche se il listino del cliente è diverso. Vale anche
-per un prezzo salvato uguale a quello del listino. Dopo un cambio di cliente il personale d'ufficio
-vede **Prezzo scritto a mano mantenuto**, con il prezzo della pesata e quello del listino del nuovo
-cliente; alla validazione il prezzo resta senza avviso. Nella scheda della pesata un prezzo
+per un prezzo salvato uguale a quello del listino. Quando il prezzo scritto a mano è diverso dal
+listino, il personale d'ufficio vede **Prezzo scritto a mano mantenuto**, con il prezzo della
+pesata e quello del listino del cliente: dopo un cambio di cliente e dopo **Valida**. Con **Valida
+selezionate**, e per le operazioni fatte senza rete e inviate dopo dal dispositivo, l'avviso non
+compare: controlla il prezzo nella scheda della pesata. Nella scheda della pesata un prezzo
 scritto a mano ha sotto **Scritto a mano**, anche se è uguale a quello del listino. Non ancora
 disponibile: riportare al listino un prezzo scritto a mano. Per tornare al prezzo del listino
 scrivilo tu con **Modifica prezzo**: la pesata resta **Scritto a mano**.
@@ -554,13 +572,22 @@ fuori dalla coda: premi di nuovo **Inserisci in coda** e scegli **Crea una parti
 partita è entrata in molitura. La pesata resta nella partita.
 
 **«Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.»** Nel frattempo la
-pesata è uscita dalla partita, per esempio con **Annulla validazione**, oppure ne sono uscite le
-altre pesate e la partita resterebbe vuota. Controlla la partita nella
+pesata è uscita dalla partita, per esempio con **Annulla validazione**. Controlla la partita nella
 [Coda](/manuale/funzioni/conferimento/coda/).
 
-**Dopo il cambio di cliente compare «Prezzo scritto a mano mantenuto».** Il prezzo era stato
-salvato a mano e non segue più il listino. L'avviso riporta il prezzo del listino del nuovo
-cliente: se è quello giusto, scrivilo con **Modifica prezzo**.
+**«La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.»** Nel
+frattempo sono uscite dalla partita le altre pesate, e resta solo quella aggiunta. Se la partita
+non serve, toglila con **Togli dalla coda** (vedi
+[Togliere una partita dalla coda](#togliere-una-partita-dalla-coda)).
+
+**«Il netto deve essere maggiore di zero.»** In **Correggi i pesi** la tara è uguale al lordo.
+Scrivi la tara giusta. Se la pesata non doveva esserci, eliminala (vedi
+[Eliminare una pesata](#eliminare-una-pesata)).
+
+**Dopo il cambio di cliente, o dopo Valida, compare «Prezzo scritto a mano mantenuto».** Il prezzo
+era stato salvato a mano e non segue più il listino. L'avviso riporta il prezzo del listino del
+cliente: se è quello giusto, scrivilo con **Modifica prezzo**. Dopo **Valida** il prezzo lo cambia
+solo un amministratore: l'**Ufficio** annulla prima la validazione, entro 15 minuti.
 
 **Il pulsante è disattivato e dice che manca la rete.** L'operazione richiede il server. Riprova
 quando la rete torna.

@@ -162,9 +162,13 @@ denaro** è 8,00 €.
 ## Annullare una consegna
 
 1. Sulla scheda della partita ritirata premi **Annulla consegna**.
-2. Leggi la conferma **Annullare la consegna della partita #N?**: «I movimenti di botte della
-   consegna vengono stornati, gli addebiti chiusi da questa consegna tornano aperti e la partita
-   torna "pronta".»
+2. Leggi la conferma **Annullare la consegna della partita #N?**. Dice che cosa succede agli
+   addebiti:
+   - se li ha chiusi la consegna: «I movimenti di botte della consegna vengono stornati, gli
+     addebiti riaperti e la partita torna "pronta".»;
+   - se erano già chiusi prima della consegna: «I movimenti di botte della consegna vengono
+     stornati e la partita torna "pronta"; gli addebiti, chiusi prima della consegna, restano
+     chiusi.».
 3. Premi **Annulla consegna**. Compare "Consegna della partita #N annullata" e la partita torna
    **Completato**. Se era già ritirata prima della consegna, compare "Consegna della partita #N
    annullata: la partita era già ritirata e resta ritirata".
@@ -242,9 +246,12 @@ punto "Molitura non certificata" in [Riconciliazione](/manuale/funzioni/clienti-
 
 **Consegna registrata dopo.** **Data della consegna** non può essere nel futuro, né prima della fine
 della molitura, né più vecchia di un anno. Oltre il termine di registrazione SIAN (6 giorni,
-[soglia normativa](/manuale/amministrazione/soglie-normative/) `SIAN_REG_DAYS`) serve il **Motivo
-della registrazione tardiva**, da 10 a 200 caratteri: il campo dice quanti giorni sono passati e il
-termine. Finché il motivo non ha da 10 a 200 caratteri, **Registra la consegna** resta disattivato.
+[soglia normativa](/manuale/amministrazione/soglie-normative/) `SIAN_REG_DAYS`; 7 con la regola
+**Frantoio in zona senza banda larga (7 giorni)**) serve il **Motivo della registrazione tardiva**,
+da 10 a 200 caratteri: il campo dice quanti giorni sono passati e il termine. Finché il motivo non
+ha da 10 a 200 caratteri, **Registra la consegna** resta disattivato. Se il server trova la data
+oltre il termine e il motivo manca, la consegna è rifiutata con «Registrazione oltre il termine di
+… giorni: indica il motivo (da 10 a 200 caratteri).», con il termine in vigore.
 
 **Blocchi.** La consegna è rifiutata anche se:
 

@@ -36,6 +36,9 @@ Nel menu hai tutte le pagine delle sezioni **Lavorazione**, **Clienti e vendite*
    aziendale: vedi [Autoconsumo](/manuale/funzioni/sian/autoconsumo/#compilare-il-profilo-di-conformità-del-cliente).
 2. Le olive vengono pesate dalla bilancia o dal muletto, oppure registri la pesata a mano.
    Assegna ogni pesata al cliente e validala: vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
+   Se dopo **Valida** compare **Prezzo scritto a mano mantenuto**, la pesata ha un prezzo scritto a
+   mano diverso dal listino del cliente. Se è sbagliato, annulla la validazione entro 15 minuti e
+   correggilo, oppure chiedi a un amministratore.
 3. Stampa la ricevuta con il QR: il cliente lo usa per seguire la sua partita. Vedi
    [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
 4. Metti in coda le pesate del cliente con **Inserisci in coda**. Se il cliente ha già in coda una
@@ -91,6 +94,7 @@ Queste operazioni sono degli amministratori. Se ti servono, chiedi a chi ha il r
 - Modificare o cancellare una pesata validata; annullare una validazione dopo 15 minuti.
 - Annullare pagamenti, documenti fiscali, DDT, fatture elettroniche e vendite di sottoprodotti.
 - Unire due schede dello stesso cliente.
+- Vedere nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) gli eventi della cooperativa, delle fatture per conto dei soci e dei pagamenti ai soci.
 - Gestire il libro soci e le liquidazioni della cooperativa. Con le funzioni della cooperativa
   accese è il libro soci a decidere chi è **Socio**: dalla scheda del cliente non si cambia.
 - Cambiare impostazioni del frantoio, regole amministrative, modelli di notifica e utenti.

@@ -116,6 +116,11 @@ Annullare una migrazione elimina le colonne e le tabelle che aveva creato, con i
 dopo l'aggiornamento. I dati delle tabelle che esistevano già restano.
 :::
 
+Una migrazione che aggiunge un vincolo si annulla solo se i dati registrati dopo l'aggiornamento
+entrano nello schema vecchio. Per esempio `0147_spreading_event_live_pomace_movement` non si
+annulla finché un'uscita di sansa umida ha un evento di spandimento annullato e uno valido: il
+passo 2 si ferma con un errore del database. In quel caso ripristina il backup, come sotto.
+
 ### Ripristinando il backup
 
 Se le migrazioni non si annullano, o il database è in uno stato incerto, ripristina il backup fatto
@@ -136,5 +141,11 @@ al passo 1. Tutto quello che è stato registrato dopo il backup va perso.
   Leggi la causa con `docker compose logs --tail 200 backend` e cercala in
   [Risoluzione dei problemi](/manuale/installazione/risoluzione-problemi/#avvio-e-aggiornamenti).
   Se non la risolvi in poco tempo, torna indietro.
+- **Una migrazione si ferma su un controllo dei dati.** Alcune migrazioni controllano i dati prima
+  di cambiare lo schema e si fermano con un messaggio che dice cosa correggere, per esempio
+  `Fatture sostituite da più fatture vive (id …): annulla le copie prima.` Le migrazioni già
+  applicate prima di quella restano: torna indietro come in
+  [Con migrazioni nuove, tenendo i dati](#con-migrazioni-nuove-tenendo-i-dati), correggi i dati
+  con la versione precedente e aggiorna di nuovo.
 - **`up -d` termina con `dependency failed to start`.** Il backend non è diventato sano entro 20
   minuti: stesso controllo del punto sopra.

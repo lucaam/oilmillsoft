@@ -136,12 +136,13 @@ Nella scheda **Vendite** scegli il **Giorno** e, se serve, lo **Stato**: **Bozza
 **Pagamento** diviso tra contanti e POS, il numero del **Documento** e le azioni che il tuo ruolo può
 fare. Se la vendita ha un cliente, compare il suo numero, mai il nome.
 
-Altre pagine aprono questa scheda già sul giorno giusto: **Apri le vendite del banco** nei punti della
-[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) la apre sul giorno della
-vendita, **Annulla dal banco** nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento)
-e **Apri le vendite del banco** nel
-[documento commerciale del registratore](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico)
-sul giorno dello scontrino.
+Altre pagine aprono questa scheda già su un giorno. **Apri le vendite del banco**, nei punti della
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) e nel
+[documento commerciale del registratore](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico),
+la apre sul giorno della vendita. **Annulla dal banco**, nei
+[documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento), la apre sul
+giorno del documento: se il documento è stato registrato dopo la vendita, scegli il **Giorno** della
+vendita.
 
 Dopo un'azione (documento, fattura, reso, annullo) la scheda mostra l'esito e gli avvisi del
 programma. Leggili e premi **Chiudi**.
@@ -329,12 +330,17 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   l'olio per il consumatore in confezioni fino a 5 litri con una chiusura che si perde alla prima
   apertura. Il banco non propone le botti e il programma rifiuta ogni riga di sfuso.
 - L'olio in attesa di classificazione non si vende, nemmeno con una conferma: il lotto non
-  compare e il programma lo rifiuta con «Il lotto è in attesa di classificazione: non si vende finché
-  non è classificato.» (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante non si vende
-  al consumatore: «Questa categoria di olio non si vende al consumatore.». Quando classifichi l'olio
+  compare tra i prodotti in vendita (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Se il lotto
+  torna in attesa dopo che l'hai messo in una bozza, la conferma è rifiutata con «Il lotto … è in
+  attesa di classificazione: non si vende finché non è classificato.». Quando classifichi l'olio
   della botte, il lotto prende la categoria e compare tra i prodotti in vendita, se è stato
-  confezionato dopo l'ultimo carico della botte e non oltre il giorno della classificazione (vedi
+  confezionato dopo l'ultimo carico della botte e non oltre il giorno della classificazione. Se
+  quella classificazione viene stornata, il lotto torna in attesa e non si vende più (vedi
   [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli)).
+- Il lampante non si vende al banco. Un lotto in attesa che la classificazione della botte rende
+  lampante non compare tra i prodotti in vendita; se era già in una bozza, la conferma è rifiutata
+  con «Il lotto … è olio lampante: non si vende né si regala.».
+  <!-- DA VERIFICARE: scelta provvisoria (services/finished_goods.py:193-196, require_classified): il lampante bloccato su vendita con DDT, omaggio e banco; il codice non cita una norma, da confermare con il titolare e con l'esperto di dominio. -->
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
   senza aliquota la vendita è rifiutata. Vale il **Prezzo socio** se la vendita ha un cliente socio,
   il **Prezzo non socio** per gli altri clienti e per la vendita anonima. La scheda **Vendita** mostra
@@ -413,8 +419,9 @@ Le imposta un amministratore nelle
 ## Problemi frequenti
 
 **Un articolo non compare tra i prodotti in vendita.** Manca una delle condizioni di
-[Cosa serve per vendere](#cosa-serve-per-vendere): lotto non etichettato o in attesa di
-classificazione, voce di listino assente o senza aliquota, confezioni finite o impegnate da una bozza.
+[Cosa serve per vendere](#cosa-serve-per-vendere): lotto non etichettato, in attesa di
+classificazione o lampante, voce di listino assente o senza aliquota, confezioni finite o impegnate
+da una bozza.
 Controlla il lotto nel [prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/) e la voce nel
 [listino](/manuale/funzioni/clienti-e-pagamenti/listino/).
 
@@ -440,11 +447,16 @@ stornala con una nota di credito, dalle
 
 **"Il documento è della vendita al banco n. …: annulla la vendita dal Banco, che registra anche il
 documento di annullo."** Hai registrato l'annullo dello scontrino da **Fatture elettroniche**. Premi
-**Apri le vendite del banco** sotto il messaggio: la scheda **Vendite** si apre sul giorno dello
-scontrino. Premi **Annulla** sulla riga della vendita. Se la vendita non è nell'elenco, lo scontrino
-è stato registrato in un giorno successivo alla vendita: scegli il **Giorno** della vendita. Per un
-reso il messaggio è "Il documento è della vendita al banco n. …: registra il reso dal Banco, che
-registra anche il documento di reso.": premi **Reso** sulla riga.
+**Apri le vendite del banco** sotto il messaggio: la scheda **Vendite** si apre sul giorno della
+vendita. Premi **Annulla** sulla riga della vendita. Per un reso il messaggio è "Il documento è della
+vendita al banco n. …: registra il reso dal Banco, che registra anche il documento di reso.": premi
+**Reso** sulla riga.
+
+**«Il lotto … è olio lampante: non si vende né si regala.» alla conferma.** Dopo la prenotazione
+la classificazione della botte ha reso lampante l'olio del lotto. Scarta la bozza con **Scarta la
+bozza** e prepara una nuova vendita senza quel lotto. Con «Il lotto … è in attesa di
+classificazione: non si vende finché non è classificato.» la classificazione del lotto è stata
+stornata: fai lo stesso.
 
 **Un punto di riconciliazione per una vendita con il non riscosso.** Il punto è **Vendita al banco
 non riscossa**: la vendita ha una parte **Non riscosso**. Quando il cliente ha pagato, chiudi il

@@ -204,8 +204,10 @@ T0B o C4, che hanno la botte:
 La T0A non ha la botte, quindi non ha il pulsante.
 
 Se il programma non riesce a leggere le regole della qualità, l'elenco offre tutte le categorie. Una
-categoria che le regole bloccano viene rifiutata al salvataggio, e sotto il campo compare "Senza
-analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.".
+categoria che le regole bloccano si salva solo se c'è un'analisi valida di un campione della
+partita, della molitura, oppure della botte e del proprietario della riga prelevato dal giorno
+dell'operazione in poi. Senza, è rifiutata al salvataggio, e sotto il campo compare "Senza analisi
+l'olio molito resta in attesa: registra la classificazione con l'analisi.".
 
 ### Correggere un valore che viene dal fatto
 

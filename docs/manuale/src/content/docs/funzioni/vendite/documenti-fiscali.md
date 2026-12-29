@@ -289,17 +289,22 @@ originale.
 
 Per questo, nella riga del documento di una vendita al banco confermata, accanto a **Storna** c'è
 **Annulla dal banco**. Il pulsante apre la scheda **Vendite** del Banco sul giorno del documento:
-lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga. Passandoci
-sopra il puntatore compare "Il documento è di una vendita al banco: annullo e reso si registrano dal
-Banco, che riprende anche la merce.".
+lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga. Se il
+documento è stato registrato in un giorno successivo alla vendita, la vendita non è in quell'elenco:
+scegli il **Giorno** della vendita. Passandoci sopra il puntatore compare "Il documento è di una
+vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce.".
 
 **Storna** su quel documento serve solo per un documento registrato male: la finestra offre solo
 **Errore di inserimento** e dice "Solo per un documento registrato male: lo scontrino stampato resta
 valido e la vendita torna «documento da registrare». Per annullare la vendita usa «Annulla dal
-banco».". Dopo lo storno registra il documento giusto dal Banco con **Registra documento** (vedi
-[Banco](/manuale/funzioni/vendite/banco/)).
+banco».". Dopo lo storno la vendita resta confermata, con le sue confezioni scaricate e la sua riga
+S0, e nella scheda **Vendite** del Banco torna ad avere **Registra documento**: registra da lì il
+documento giusto (vedi
+[Registrare il documento emesso dopo](/manuale/funzioni/vendite/banco/#registrare-il-documento-emesso-dopo)).
+Anche il server accetta per quel documento solo l'errore di inserimento: l'annullamento fiscale di
+una vendita al banco si fa dal Banco.
 
-<!-- DA VERIFICARE: «Storna» sugli scontrini del banco solo per un errore di inserimento è una scelta provvisoria dell'integratore (refactor/web-ui-int a01a370f), da confermare con il titolare. -->
+<!-- DA VERIFICARE: scelta provvisoria, del coordinatore e non del titolare: sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento (UI, FiscalDocumentsTab.jsx:395) e il server rifiuta l'annullamento fiscale con 409 use_source_action, mentre l'errore di inserimento rimette la vendita «documento da registrare» (services/credits.py:1507-1544). Da confermare con il titolare. -->
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 

@@ -90,9 +90,11 @@ Se lo stesso proprietario ha nella botte olio di più categorie, per esempio ext
 attesa di classificazione, il cartello riporta ogni categoria su una riga, con i suoi kg. Con una
 sola categoria i kg non si stampano.
 
-Il programma registra cosa è stato stampato: se dopo cambia qualcosa (una classificazione, un
-carico o un ritiro che cambia i kg di una categoria, un carico che cambia la qualifica, un travaso,
-la botte svuotata) il cartello torna **Da aggiornare** finché non lo ristampi.
+Il programma registra cosa è stato stampato: se dopo cambia qualcosa che il cartello riporta (una
+classificazione, un carico che cambia la qualifica, un travaso, la botte svuotata, i kg di una
+categoria di un proprietario che ne ha più d'una) il cartello torna **Da aggiornare** finché non lo
+ristampi. Un carico o un ritiro che cambia solo i kg di un proprietario con una sola categoria non
+cambia il cartello: resta **Aggiornato**.
 
 ## Registrare un campione
 
@@ -175,8 +177,9 @@ una botte. Si registra dal **Registro SIAN**, scheda **Classificazioni**, con **
 
 1. Compila botte, proprietario, data e **Categoria dopo l'analisi**.
 2. In **Analisi** scegli il rapporto di prova: l'elenco mostra le analisi valide dei campioni di quella
-   botte e di quel proprietario e, per un cliente, quelle dei campioni delle sue partite molite in
-   quella botte. Ogni voce riporta la categoria proposta («RdP … del … · campione · proposta …»).
+   botte e di quel proprietario e quelle dei campioni delle partite molite in quella botte: per un
+   cliente le sue partite, per il **Frantoio** le partite del conto proprio. Ogni voce riporta la
+   categoria proposta («RdP … del … · campione · proposta …»).
    Il riferimento dell'analisi diventa il documento della riga T10 o O0.
 3. Se compare **Conferma richiesta**, leggi gli avvisi, spuntali e, quando serve, scrivi il **Motivo
    della conferma** (da 10 a 300 caratteri, senza dati personali: resta nel registro delle attività).
@@ -474,9 +477,9 @@ Un amministratore storna la classificazione dal Registro SIAN, poi puoi stornare
 
 **Nel campo Analisi della classificazione non c'è il rapporto.**
 Il campo elenca solo le analisi valide dei campioni prelevati da quella botte per quel proprietario
-(soggetto **Botte e proprietario**) e dei campioni delle partite del cliente che la molitura ha messo
-in quella botte (soggetto **Partita**). Le analisi di un campione di lotto non compaiono, e nemmeno
-quelle di un campione di partita per l'olio del **Frantoio**: in questi casi preleva il campione
+(soggetto **Botte e proprietario**) e dei campioni delle partite che la molitura ha messo in quella
+botte (soggetto **Partita**): le partite del cliente, o quelle del conto proprio per l'olio del
+**Frantoio**. Le analisi di un campione di lotto non compaiono: in questo caso preleva il campione
 dalla botte.
 
 **«Il rapporto di prova è già allegato.»**

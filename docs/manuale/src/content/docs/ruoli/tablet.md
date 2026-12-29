@@ -30,8 +30,10 @@ nel **Menu** delle viste a schermo intero, come la **Vista tablet**. Vedi
 
 1. All'inizio del turno entra con l'utente del tablet. Se il tablet è condiviso, ognuno usa
    il proprio utente: le operazioni vengono registrate a nome di chi le fa.
-2. Quando arriva un cliente prenotato, fai il check-in: la prenotazione diventa una partita.
-   Vedi [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
+2. Quando arriva un cliente prenotato, premi **Registra arrivo** sulla sua prenotazione: la
+   prenotazione diventa una partita. Il pulsante c'è anche su una prenotazione **In attesa di
+   conferma** trattenuta per l'ufficio con la conferma **Automatica**. Vedi
+   [Registrare l'arrivo](/manuale/funzioni/conferimento/prenotazioni/#registrare-larrivo).
 3. Metti in coda le pesate pronte con **Accoda**: le pesate entrano nella partita del cliente già
    in coda o in una partita nuova, secondo le impostazioni del frantoio. Porta le partite **In
    molitura** quando entrano nelle macchine; il tablet non sceglie la linea, che è quella della
