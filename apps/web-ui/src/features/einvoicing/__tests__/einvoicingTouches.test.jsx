@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -31,9 +31,9 @@ function Location() {
   return <span data-test-subj="location">{`${location.pathname}${location.search}`}</span>
 }
 const wrap = (node, path = '/') => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <MemoryRouter initialEntries={[path]}><Routes><Route path="*" element={<>{node}<Location /></>} /></Routes></MemoryRouter>
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 function server(routes) {

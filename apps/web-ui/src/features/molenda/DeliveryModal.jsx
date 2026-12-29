@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
+import { Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
 import { IconAlertTriangle, IconDatabase, IconLock } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatEuro, formatPercent, formatPricePerKg, millToday, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, ErrorAlert, notify } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, Notice, notify } from '../../ui'
 import DetailList from '../booking/DetailList'
 import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
@@ -261,7 +261,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
               ]}
             />
             {t0b && (
-              <Alert color="blue" icon={<IconDatabase size={18} />} title={t('molenda.deposit_callout', { tank: tankLabel(batchTank) })} data-test-subj="delivery-deposit-callout" />
+              <Notice tone="info" icon={<IconDatabase size={18} />} title={t('molenda.deposit_callout', { tank: tankLabel(batchTank) })} data-test-subj="delivery-deposit-callout" />
             )}
             <Radio.Group
               name={`delivery-payment-${ticket.id}`}
@@ -392,17 +392,17 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
           </>
         )}
         {blockers.length > 0 && (
-          <Alert color="red" icon={<IconLock size={18} />} title={t('molenda.blocked')} data-test-subj="delivery-blockers">
+          <ErrorAlert icon={<IconLock size={18} />} error={t('molenda.blocked')} data-test-subj="delivery-blockers">
             <List size="sm">
               {blockers.map((blocker) => (
                 <List.Item key={blocker.id ?? blocker.code}>{codeText(t, blocker.code, ['molenda.blockers', 'compliance.codes'], blocker) ?? blocker.code}</List.Item>
               ))}
             </List>
-          </Alert>
+          </ErrorAlert>
         )}
         {warnings.length > 0 && (
-          <Alert
-            color={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'yellow' : 'blue'}
+          <Notice
+            tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
             icon={<IconAlertTriangle size={18} />}
             title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
             data-test-subj="delivery-warnings"
@@ -451,7 +451,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                 )
               })}
             </Stack>
-          </Alert>
+          </Notice>
         )}
         {shownError && (
           <ErrorAlert

@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Alert, Stack, Text } from '@mantine/core'
+import { Stack, Text } from '@mantine/core'
 import { IconInfoCircle } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
-import { ConfirmModal } from '../../ui'
+import { ConfirmModal, Notice } from '../../ui'
 
 // The pickup of a partita with an open balance; the queue asks it around every transition to
 // "collected". ({ user }) -> { beforePickup(ticket), afterPickup(ticket, response), element }
@@ -83,7 +83,7 @@ export default function usePickupGuard({ user } = {}) {
     }
     if (callout) {
       return (
-        <Alert color="yellow" variant="light" icon={<IconInfoCircle size={18} />} withCloseButton closeButtonLabel={t('ui.close')} onClose={() => setCallout(null)}
+        <Notice tone="warning" icon={<IconInfoCircle size={18} />} withCloseButton closeButtonLabel={t('ui.close')} onClose={() => setCallout(null)}
           title={t('credits.pickup.tablet_callout', { number: callout.number })} data-test-subj="pickup-open-balance-callout" />
       )
     }

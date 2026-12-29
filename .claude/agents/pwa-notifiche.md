@@ -51,7 +51,7 @@ Implementi le parti PWA e push di OilMillSoft rispettando la specifica e le inva
 6. Test:
    - vitest per `src/pwa` e per i gestori del service worker su un worker finto;
    - pytest per destinatari, allowlist ed endpoint;
-   - E2E nel progetto Playwright `pwa`, quando il flusso UI cambia e il progetto esiste.
+   - E2E nel progetto Playwright `pwa`, quando il flusso UI cambia e il progetto esiste (`tests/e2e/pwa/`: `manifest.spec.js`, `sw.spec.js`, `push.spec.js`). Stack e prerequisiti sono nella skill `/e2e`, "Il progetto `pwa`". Per i push si verifica la consegna su `push-sink` (`GET /log`), mai un servizio push vero.
 
 ## Esecuzione in parallelo
 - Mentre iteri lancia solo i test della pagina o del componente (`npm run -w apps/web-ui test -- --run <file>`).

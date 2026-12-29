@@ -1,12 +1,9 @@
-import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
-
-// the whole page renders: slow in jsdom when the suite runs in parallel (this file only)
-configure({ asyncUtilTimeout: 10_000 })
 
 // the focus target a staff notification sets (staffEvents.queueLink): null unless a test sets it;
 // the toasts are read on screen
@@ -54,12 +51,8 @@ vi.mock('../../features/stock/MillingDestinationField', () => ({
   ),
 }))
 
-// The customer pickers read the customers from the API: a button that picks customer 22 stands
-// for either (the EUI combobox before the migration, ui/CustomerPicker after it).
-vi.mock('../../components/CustomerComboBox', async (importOriginal) => ({
-  ...(await importOriginal()),
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange('22')}>pick</button>,
-}))
+// The customer picker reads the customers from the API: a button that picks customer 22 stands
+// for it.
 vi.mock('../../ui/CustomerPicker', () => ({
   default: ({ onChange, error, 'data-test-subj': subj }) => <><button type="button" data-test-subj={subj} onClick={() => onChange(22)}>pick</button>{error}</>,
 }))
@@ -188,11 +181,11 @@ afterEach(() => {
 
 async function renderQueue(user = USER) {
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <ConnectivityProvider user={user}>
         <QueuePage user={user} />
       </ConnectivityProvider>
-    </EuiProvider>,
+    </UiProvider>,
   )
   await screen.findAllByTestId('queue-ticket-card')
   const lane = (name) => screen.getByTestId(`queue-lane-${name}`)
@@ -200,7 +193,7 @@ async function renderQueue(user = USER) {
   return { lane, card }
 }
 
-describe('QueuePage board', { timeout: 20_000 }, () => {
+describe('QueuePage board', () => {
   it('puts each partita in its lane with the counts and the capacity, one primary action per card', async () => {
     const { lane, card } = await renderQueue()
     const codes = (name) => within(lane(name)).queryAllByTestId('queue-ticket-card').map((item) => item.textContent.match(/C00\d\d/)[0])
@@ -303,7 +296,7 @@ describe('QueuePage board', { timeout: 20_000 }, () => {
 
   it('says the board did not load instead of showing an empty queue', async () => {
     failQueue = true
-    render(<EuiProvider colorMode="light"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></EuiProvider>)
+    render(<UiProvider env="test"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></UiProvider>)
     expect(await screen.findByTestId('queue-error')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-board')).toBeNull()
     failQueue = false
@@ -324,7 +317,7 @@ describe('QueuePage board', { timeout: 20_000 }, () => {
   })
 })
 
-describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, () => {
+describe('QueuePage transitions and the Phase 2 guards', () => {
   it('asks the pickup guard first, then collects and gives it the response', async () => {
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0021')).getByTestId('queue-action-collected'))
@@ -371,7 +364,7 @@ describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, ()
 })
 
 // amministrazione-sian-pacchetti.md §2 E0 and §3.3: the new contract of useMillingStartGuard
-describe('QueuePage milling start refused by the server', { timeout: 20_000 }, () => {
+describe('QueuePage milling start refused by the server', () => {
   const refusal = { detail: 'Fascicolo richiesto prima della molitura', code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '390.00', threshold_kg: '350.00', policy: 'confirm' }
 
   it('asks the guard with the refusal and sends the start again with its body', async () => {
@@ -460,7 +453,7 @@ describe('QueuePage milling start refused by the server', { timeout: 20_000 }, (
   })
 })
 
-describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_000 }, () => {
+describe('QueuePage wave E slots on the cards and in "Completa"', () => {
   it('mounts the oil correction and the destination badge on completed and collected cards only', async () => {
     await renderQueue()
     fireEvent.click(screen.getByTestId('queue-lane-toggle-collected'))
@@ -563,13 +556,13 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
   })
 })
 
-describe('QueuePage opened from a staff notification', { timeout: 20_000 }, () => {
+describe('QueuePage opened from a staff notification', () => {
   const tree = () => (
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <ConnectivityProvider user={USER}>
         <QueuePage user={USER} />
       </ConnectivityProvider>
-    </EuiProvider>
+    </UiProvider>
   )
   const cardOf = (id) => screen.getAllByTestId('queue-ticket-card').find((item) => item.getAttribute('data-ticket-id') === String(id))
   const highlighted = () => screen.getAllByTestId('queue-ticket-card').filter((item) => item.getAttribute('data-highlighted') === 'true')
@@ -615,7 +608,7 @@ describe('QueuePage opened from a staff notification', { timeout: 20_000 }, () =
   })
 })
 
-describe('QueuePage transitions map', { timeout: 20_000 }, () => {
+describe('QueuePage transitions map', () => {
   it('reads the transitions map again after every resync (network or websocket back)', async () => {
     await renderQueue()
     const transitionReads = () => fetch.mock.calls.filter(([url]) => String(url).includes('/queue-tickets/transitions/')).length
@@ -625,7 +618,7 @@ describe('QueuePage transitions map', { timeout: 20_000 }, () => {
   })
 })
 
-describe('QueuePage "Avanza…"', { timeout: 20_000 }, () => {
+describe('QueuePage "Avanza…"', () => {
   const advance = async () => {
     fireEvent.click(screen.getByTestId('queue-advance'))
     return screen.findByTestId('queue-advance-dialog')
@@ -674,7 +667,7 @@ describe('QueuePage "Avanza…"', { timeout: 20_000 }, () => {
 // The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md): the guard's
 // refusal without the legal threshold (A6), the warnings of a start (A1), a completion that is
 // not undoable and the oil locked after it, corrected through the formal correction (A4).
-describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () => {
+describe('QueuePage and the domain review of wave E', () => {
   const ADMIN_USER = { id: 5, role: 'admin', username: 'e2e.admin', policy_roles: { oil_correction_roles: 'admins' } }
 
   it('asks the guard on a 409 threshold_missing too', async () => {
@@ -739,7 +732,7 @@ describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () =>
   })
 })
 
-describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', { timeout: 30_000 }, () => {
+describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () => {
   it('removes a queued partita after a confirmation that starts on "Annulla", then registers its undo', async () => {
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))

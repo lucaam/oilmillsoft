@@ -6,7 +6,6 @@ import { useConnectivity } from './ConnectivityProvider'
 // advance, undo). Without the server it disables its child (same data-test-subj) and writes the
 // reason under it, readable on a touch screen too. `showReason={false}` where the page writes
 // the reason itself; useOnlineOnly() -> { disabled, reason } for menus and custom controls.
-// Works for EUI (isDisabled) and Mantine (disabled) children alike.
 export function useOnlineOnly() {
   const { online } = useConnectivity()
   const { t } = useTranslation()
@@ -20,8 +19,7 @@ export default function OnlineOnly({ children, showReason = true, reason: custom
   if (!isValidElement(child)) return children
   const text = customReason ?? reason
   const subject = child.props['data-test-subj']
-  const mantine = String(child.type?.displayName ?? '').startsWith('@mantine/')
-  const disabledChild = cloneElement(child, { ...(mantine ? {} : { isDisabled: true }), disabled: true, title: text, 'aria-disabled': true })
+  const disabledChild = cloneElement(child, { disabled: true, title: text, 'aria-disabled': true })
   if (!showReason) return disabledChild
   return (
     <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>

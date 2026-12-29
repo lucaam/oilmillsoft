@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconCheck } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ErrorAlert } from '../../ui'
+import { ErrorAlert, Notice } from '../../ui'
 import { paths, sianErrorText } from './sianApi'
 
 const SUBJECT_CODE = /^[A-Za-z0-9]{0,20}$/
@@ -78,7 +78,7 @@ export default function SianSubjectCodeField({ customer, user, hasCode, onChange
       </Group>
       {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
       <ErrorAlert error={error} data-test-subj="sian-subject-code-error" />
-      {done && <Alert color="green" icon={<IconCheck size={18} />} title={t('sian.subject.saved')} data-test-subj="sian-subject-code-saved" />}
+      {done && <Notice tone="success" icon={<IconCheck size={18} />} title={t('sian.subject.saved')} data-test-subj="sian-subject-code-saved" />}
     </Stack>
   )
   if (embedded) return <div data-test-subj="sian-subject-code">{content}</div>

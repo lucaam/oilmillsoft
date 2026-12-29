@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
@@ -13,7 +13,7 @@ import { clearToasts, toastWith } from '../../../pages/queue/__tests__/testToast
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const as = (role) => ({ role, username: `e2e.${role}` })
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => render(<UiProvider env="test">{node}</UiProvider>)
 
 const S1 = { id: 3, code: 'T001', sian_code: 'S1', name: 'Botte Nord', free_liters: '1158.75', retired_at: null, owners: [] }
 const MILL_TANK = { id: 5, code: 'T005', sian_code: '', name: 'Botte del frantoio', free_liters: '400.00', retired_at: null, owners: [] }
@@ -108,19 +108,19 @@ const statText = (modal, subject) => within(modal).getByTestId(subject).textCont
 const radio = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('radio')
 const checkbox = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('checkbox')
 
-describe('DeliveryButton', { timeout: 30_000 }, () => {
+describe('DeliveryButton', () => {
   it('is for the staff on completed partite and collected ones without a delivery', () => {
     const { container, rerender } = wrap(<DeliveryButton ticket={ticket('completed')} user={as('tablet')} />)
     expect(container).toBeEmptyDOMElement()
     for (const role of ['forklift', 'viewer']) {
-      rerender(<EuiProvider colorMode="light"><DeliveryButton ticket={ticket('completed')} user={as(role)} /></EuiProvider>)
+      rerender(<UiProvider env="test"><DeliveryButton ticket={ticket('completed')} user={as(role)} /></UiProvider>)
       expect(container).toBeEmptyDOMElement()
     }
-    rerender(<EuiProvider colorMode="light"><DeliveryButton ticket={ticket('milling')} user={as('office')} /></EuiProvider>)
+    rerender(<UiProvider env="test"><DeliveryButton ticket={ticket('milling')} user={as('office')} /></UiProvider>)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><DeliveryButton ticket={ticket('collected')} user={as('office')} /></EuiProvider>)
+    rerender(<UiProvider env="test"><DeliveryButton ticket={ticket('collected')} user={as('office')} /></UiProvider>)
     expect(screen.getByTestId('delivery-open')).toBeInTheDocument()
-    rerender(<EuiProvider colorMode="light"><DeliveryButton ticket={ticket('collected', { settlement: { payment_mode: 'oil', molenda_kg: '3.78', oil_returned_kg: '34.01', amount_due_cash: '8.00', delivered_at: '2026-11-19T10:00:00+01:00' } })} user={as('admin')} /></EuiProvider>)
+    rerender(<UiProvider env="test"><DeliveryButton ticket={ticket('collected', { settlement: { payment_mode: 'oil', molenda_kg: '3.78', oil_returned_kg: '34.01', amount_due_cash: '8.00', delivered_at: '2026-11-19T10:00:00+01:00' } })} user={as('admin')} /></UiProvider>)
     expect(screen.queryByTestId('delivery-open')).toBeNull()
     expect(screen.getByTestId('delivery-badge')).toHaveTextContent('Molenda 3,78 kg')
     expect(screen.getByTestId('delivery-undo')).toBeInTheDocument()

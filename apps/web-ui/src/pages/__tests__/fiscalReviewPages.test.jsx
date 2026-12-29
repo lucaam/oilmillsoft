@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -18,7 +18,7 @@ import PaymentFlyout from '../../features/credits/PaymentFlyout'
 // of WP-PAG+ADM-5: gross amounts, the amount to certify with the molenda (C1), the VAT mode (C2),
 // "other" documents to confirm (C3), the voids with their kind (C4), the delay (C5), the POS
 // severity (C6), no payment in oil (B2).
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => render(<UiProvider env="test"><MemoryRouter>{node}</MemoryRouter></UiProvider>)
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const office = { role: 'office' }
 const admin = { role: 'admin' }
@@ -213,7 +213,7 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
       [/^GET \/fiscal-documents\//, { count: 0, results: [] }],
       [/^POST \/fiscal-documents\/9\/confirm\/$/, { id: 9 }],
     ])
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/reconciliation?tab=items']}><ReconciliationPage user={admin} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter initialEntries={['/reconciliation?tab=items']}><ReconciliationPage user={admin} /></MemoryRouter></UiProvider>)
     const posRow = await screen.findByTestId('recon-item-row-32')
     expect(within(posRow).getByTestId('recon-severity-32')).toHaveAttribute('data-severity', 'high')
     expect(posRow).toHaveTextContent('documento "altro" da confermare')

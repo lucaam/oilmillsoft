@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Checkbox, Loader, NativeSelect, Stack, Text, Textarea } from '@mantine/core'
-import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react'
+import { Checkbox, Loader, NativeSelect, Stack, Text, Textarea } from '@mantine/core'
 import { fetchAll } from '../../lib/api'
-import { ErrorAlert } from '../../ui'
+import { ErrorAlert, Notice } from '../../ui'
 import { REASON_MAX, REASON_MIN, analysisHint, categoryLabel, codeText, paths, reasonState } from './qualityApi'
 
 export const EMPTY_QUALITY = Object.freeze({ analysisId: '', acknowledge: [], overrideReason: '' })
@@ -89,15 +88,15 @@ export default function ClassificationQualitySection({ tankId, customerId, categ
         <ErrorAlert error={t('quality.classification.above', { category: categoryLabel(proposed, t) })} data-test-subj="sian-classify-analysis-above" />
       )}
       {hint === 'parameters' && (
-        <Alert color="yellow" icon={<IconAlertTriangle size={18} />} data-test-subj="sian-classify-analysis-parameters"
+        <Notice tone="warning" data-test-subj="sian-classify-analysis-parameters"
           title={t('quality.classification.parameters_missing', { category: categoryLabel(categoryTo, t) })} />
       )}
       {hint === 'below' && (
-        <Alert color="blue" icon={<IconInfoCircle size={18} />} data-test-subj="sian-classify-analysis-below"
+        <Notice tone="info" data-test-subj="sian-classify-analysis-below"
           title={t('quality.classification.below', { category: categoryLabel(proposed, t) })} />
       )}
       {confirmation && confirmation.length > 0 && (
-        <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('quality.classification.confirm_title')} data-test-subj="sian-classify-confirmation">
+        <Notice tone="warning" title={t('quality.classification.confirm_title')} data-test-subj="sian-classify-confirmation">
           <Stack gap="xs">
             <Text size="sm">{t('quality.classification.confirm_help')}</Text>
             {confirmation.map((warning) => (
@@ -118,7 +117,7 @@ export default function ClassificationQualitySection({ tankId, customerId, categ
               />
             )}
           </Stack>
-        </Alert>
+        </Notice>
       )}
     </Stack>
   )

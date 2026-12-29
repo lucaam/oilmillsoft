@@ -570,7 +570,7 @@
         "self_invoice_deferred": "Da verificare con il commercialista.",
         "einvoice_ali_comp": "Per il frantoio in regime speciale (Guida FE dell'Agenzia delle Entrate, pp. 41-42): da verificare.",
         "supplier_payment_due_warning_days": "Da 1 a 60 giorni.",
-        "supplier_payment_void_roles": "Amministratori di default."
+        "supplier_payment_void_roles": "Amministratori di default. Vale per i fornitori: i pagamenti ai soci li storna solo un amministratore."
       },
       "choices": {
         "own_milling_pooling": {

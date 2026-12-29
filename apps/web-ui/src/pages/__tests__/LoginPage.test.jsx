@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import LoginPage from '../LoginPage'
@@ -11,13 +11,13 @@ function Location() {
 
 function renderLogin(entry = '/', props = {}) {
   return render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="*" element={<><LoginPage hasUsers oidcEnabled oidcAllowLocalLogin {...props} /><Location /></>} />
         </Routes>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
 }
 

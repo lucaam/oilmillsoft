@@ -4,15 +4,32 @@ import { Loader, Select } from '@mantine/core'
 import { NetworkError, OfflineError, apiFetch } from '../lib/api'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { addToCustomerIndex, loadSnapshot } from '../offline/readCache'
-import { recall, rememberCustomers } from '../offline/sessionCache'
-import { offlineCustomerOptions } from '../components/CustomerComboBox'
+import { recall, rememberCustomers, searchCustomers } from '../offline/sessionCache'
 
 const SEARCH_DELAY_MS = 250
 const RESULTS = 20
 const label = (customer) => (customer.full_name ? `${customer.customer_number} - ${customer.full_name}` : String(customer.customer_number ?? customer.id))
 const option = (customer) => ({ value: customer.id, label: label(customer) })
+const normalize = (text) => String(text ?? '').trim().toLowerCase()
 // the server already filtered: Mantine must not filter again on the label
 const KEEP_ALL = ({ options }) => options
+
+// Without a network: the customers seen in this session (in memory, with their names), then the
+// device's customer index, by number only (ids and numbers: no names on disk).
+async function offlineCustomerOptions(query) {
+  const options = searchCustomers(query, { limit: RESULTS }).map(option)
+  const wanted = normalize(query)
+  if (options.length < RESULTS) {
+    const index = (await loadSnapshot('customer_index', { markStale: false }))?.data || []
+    const known = new Set(options.map((item) => item.value))
+    for (const entry of index) {
+      if (options.length >= RESULTS) break
+      if (known.has(entry.id) || !normalize(entry.customer_number).includes(wanted)) continue
+      options.push({ value: entry.id, label: String(entry.customer_number ?? entry.id) })
+    }
+  }
+  return options
+}
 
 // A customer searched on the server by number or name, as many as there are. Offline: the
 // customers seen in this session and the device's index by number (no names on disk).

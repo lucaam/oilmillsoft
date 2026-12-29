@@ -1,6 +1,6 @@
 ---
 name: ondata
-description: Orchestrazione di un'ondata di lavoro con più agenti in parallelo su OilMillSoft (riscrittura, refactoring, migrazione EUI→Mantine, pacchetti di funzioni) e integrazione dei loro branch. Usala quando devi dividere un lavoro grande in pacchetti affidati ad agenti, scrivere i loro brief, o fondere e verificare i branch che consegnano.
+description: Orchestrazione di un'ondata di lavoro con più agenti in parallelo su OilMillSoft (riscrittura, refactoring, migrazioni di libreria, pacchetti di funzioni) e integrazione dei loro branch. Usala quando devi dividere un lavoro grande in pacchetti affidati ad agenti, scrivere i loro brief, o fondere e verificare i branch che consegnano.
 argument-hint: "[nome-ondata]"
 ---
 
@@ -70,7 +70,7 @@ Condizioni di stop (fermati e scrivimi invece di procedere):
   | Pacchetto | Agente |
   |---|---|
   | backend | `backend-django`, o `refactor-backend` per i refactoring |
-  | frontend | `frontend-mantine`, o `migrazione-pagina` per le migrazioni EUI → Mantine |
+  | frontend | `frontend-mantine`, o `refactor-frontend` per i refactoring (e, dove resta EUI, la migrazione a Mantine) |
   | E2E | `e2e-playwright` |
   | manuale | `redattore-manuale` |
 

@@ -6,12 +6,8 @@ vi.mock('../../../notifications/NotificationProvider', async () => {
   const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
-// The customer pickers read the customers from the API: a button that picks customer 22 (and
-// shows the value it has) stands for either (the EUI combobox, then ui/CustomerPicker).
-vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
-  ...(await importOriginal()),
-  default: ({ value, onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} data-value={value ?? ''} onClick={() => onChange('22')}>pick</button>,
-}))
+// The customer picker reads the customers from the API: a button that picks customer 22 (and
+// shows the value it has) stands for it.
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ value, onChange, error, 'data-test-subj': subj }) => <><button type="button" data-test-subj={subj} data-value={value ?? ''} onClick={() => onChange(22)}>pick</button>{error}</>,
 }))
@@ -184,7 +180,7 @@ describe('BookingPolicyPanel', () => {
   })
 })
 
-describe('BookingsPage', { timeout: 30_000 }, () => {
+describe('BookingsPage', () => {
   const routes = (extra = []) => [
     ...extra,
     ['/booking/overview/', overview()],
@@ -277,7 +273,7 @@ describe('BookingsPage', { timeout: 30_000 }, () => {
   })
 })
 
-describe('BookingFlyout', { timeout: 30_000 }, () => {
+describe('BookingFlyout', () => {
   it('a confirmation beyond the capacity asks for the reason and sends it', async () => {
     let confirmations = 0
     const { writes } = server([
@@ -328,7 +324,7 @@ describe('BookingFlyout', { timeout: 30_000 }, () => {
   })
 })
 
-describe('public booking pages', { timeout: 30_000 }, () => {
+describe('public booking pages', () => {
   const INFO = {
     branding: { mill_name: 'Frantoio Prova', mill_logo_url: '' }, lines: [{ id: 4, code: 'L1', name: 'Linea 1', slot_minutes: 60, min_kg: null, max_kg: null }],
     window_days: 14, cutoff_hours: 12, cancel_cutoff_hours: 6, privacy_notice: { version: 3, title: 'Informativa', body: 'Il testo.' },
@@ -416,7 +412,7 @@ describe('public booking pages', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the office types a booking, closes a line and checks a customer in', { timeout: 30_000 }, () => {
+describe('the office types a booking, closes a line and checks a customer in', () => {
   const base = (extra = []) => [
     ...extra,
     ['/booking/overview/', overview({ enabled: true })],

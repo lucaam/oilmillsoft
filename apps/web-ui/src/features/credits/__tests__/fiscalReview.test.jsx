@@ -142,7 +142,7 @@ describe('PartitaDocumentFlyout', () => {
 
     fireEvent.click(screen.getByLabelText('Documento già registrato'))
     const combo = await screen.findByTestId('recon-partita-existing')
-    fireEvent.click(combo.querySelector('[data-test-subj="comboBoxToggleListButton"]') || combo)
+    fireEvent.click(combo)
     fireEvent.click(await screen.findByText(/FT 9/))
     fireEvent.click(screen.getByTestId('recon-partita-save'))
     await waitFor(() => expect(writes).toHaveLength(1))

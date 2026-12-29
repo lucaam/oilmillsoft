@@ -234,7 +234,8 @@
       "unlink_text": "The document stays recorded; the partita is no longer certified by it.",
       "unlinked": "Document unlinked",
       "unlink_failed": "The document could not be unlinked.",
-      "unallocate_sale_title": "Remove {{amount}} from the bulk oil sale no. {{id}}?"
+      "unallocate_sale_title": "Remove {{amount}} from the bulk oil sale no. {{id}}?",
+      "due_date_required": "Enter the new due date."
     },
     "columns": {
       "partita": "Partita",

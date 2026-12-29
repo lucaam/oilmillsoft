@@ -570,7 +570,7 @@
         "self_invoice_deferred": "To be verified with the accountant.",
         "einvoice_ali_comp": "For a mill in the special regime (Revenue Agency e-invoice guide, pp. 41-42): to be verified.",
         "supplier_payment_due_warning_days": "From 1 to 60 days.",
-        "supplier_payment_void_roles": "Administrators by default."
+        "supplier_payment_void_roles": "Administrators by default. It applies to suppliers: only an administrator voids a payment to a member."
       },
       "choices": {
         "own_milling_pooling": {

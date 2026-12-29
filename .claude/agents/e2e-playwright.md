@@ -25,6 +25,7 @@ Scrivi e ripari i test E2E Playwright di OilMillSoft. Leggi `CLAUDE.md` (invaria
 - Il seed è deterministico (`oilmill_dev/seeding.py`, `seed_e2e`). I dati che servono si aggiungono lì (e in `test_seeding.py`), non con la UI in un `beforeAll` fragile.
 - Il login per ruolo passa dagli `storageState` di `tests/e2e/.auth/<ruolo>.json` (`superuser`, `admin`, `office`, `tablet`, `forklift`, `viewer`), scritti dal progetto `setup`. In un contesto nuovo (`request.newContext()`) passa `storageState` vuoto, altrimenti eredita la sessione dell'admin.
 - La UI degli E2E è in **inglese**: il browser ha `en-US` e nessuna preferenza salvata. Asserisci i testi inglesi, oppure ruolo e `data-test-subj`.
+- **Progetto `pwa`**, se esiste nel checkout (`grep -n "name: 'pwa'" playwright.config.js`): gira solo con `E2E_PROJECTS=pwa` e da solo, su uno stack diverso (build di produzione, Caddy, `push-sink`) con il Chromium completo. Prerequisiti e motivi sono nella skill `/e2e`, "Il progetto `pwa`". Gli spec stanno in `tests/e2e/pwa/`, che i progetti standard ignorano.
 
 ## Regole per i test
 - **Locator**, in quest'ordine:
@@ -33,7 +34,7 @@ Scrivi e ripari i test E2E Playwright di OilMillSoft. Leggi `CLAUDE.md` (invaria
 
   Mai classi CSS, `nth()`/`first()` per posizione di cella, XPath.
 - **Niente selettori interni della libreria UI**. Sono da sostituire con un `data-test-subj` nostro sull'elemento della pagina: `confirmModalConfirmButton`, `confirmModalCancelButton`, `euiFlyoutCloseButton`, `comboBoxSearchInput`, `comboBoxToggleListButton`, `checkboxSelectRow-*`, `euiCollapsedItemActionsButton`, `.euiToast`, e domani gli equivalenti di Mantine.
-  - Se il `data-test-subj` nostro non esiste, chiedilo all'agente frontend (`frontend-mantine` o `migrazione-pagina`), con elemento e valore proposto.
+  - Se il `data-test-subj` nostro non esiste, chiedilo all'agente frontend (`frontend-mantine` o `refactor-frontend`), con elemento e valore proposto.
   - L'elenco aggiornato lo dà `node .claude/skills/caccia-slop/scripts/test_subj.mjs` (colonna "interno della libreria").
 - **Asserzioni web-first**: `await expect(locator).toBeVisible()`, `toHaveText`, `toHaveCount`, `toHaveURL`. Mai `expect(await x.isVisible()).toBe(true)`.
 - **Attese**: mai `page.waitForTimeout()` e mai `waitForLoadState('networkidle')`. La pagina tiene aperto un websocket, quindi la rete non dice quando è pronta. Aspetta un locator o una risposta (`page.waitForResponse`). A `3d385a0` ne restano 3 in `customers.spec.js` e 2 in `branding-qr.spec.js`: se tocchi quei file, toglile.

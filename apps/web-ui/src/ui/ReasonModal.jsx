@@ -6,7 +6,8 @@ import ErrorAlert from './ErrorAlert'
 
 // A confirmation that needs a written reason (voids, cancellations, reversals). The reason is
 // trimmed and between `minLength` and `maxLength` characters. Extra fields (a date) go in
-// `children`, above the reason; `canConfirm` adds their own validity.
+// `children`, above the reason; `canConfirm` adds their own validity. `children` may be a
+// function of { submitted }, so an extra field shows its own error after a confirm attempt.
 // `onConfirm(reason)` returns a promise: a refusal shows in the modal, which stays open.
 // Subjects: <testSubj>-modal, -reason, -confirm, -cancel, -error.
 export default function ReasonModal({
@@ -53,7 +54,7 @@ export default function ReasonModal({
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
           {description && <Text size="sm">{description}</Text>}
-          {children}
+          {typeof children === 'function' ? children({ submitted }) : children}
           <Textarea
             label={label ?? t('ui.reason')}
             description={t('ui.reason_help', { min: minLength, max: maxLength })}

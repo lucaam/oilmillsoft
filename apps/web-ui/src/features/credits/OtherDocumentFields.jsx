@@ -1,5 +1,5 @@
-import { Alert, NativeSelect, Textarea } from '@mantine/core'
-import { IconAlertTriangle } from '@tabler/icons-react'
+import { NativeSelect, Textarea } from '@mantine/core'
+import { Notice } from '../../ui'
 import { useTranslation } from 'react-i18next'
 import { OTHER_KINDS, REASON_MIN } from './creditsApi'
 
@@ -35,7 +35,7 @@ export default function OtherDocumentFields({ otherKind, notes, onChange, testSu
         data-test-subj={`${testSubj}-notes`}
       />
       {otherKind === 'other' && (
-        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('credits.other_document.needs_confirmation')}
+        <Notice tone="warning" title={t('credits.other_document.needs_confirmation')}
           data-test-subj={`${testSubj}-needs-confirmation`} />
       )}
     </>

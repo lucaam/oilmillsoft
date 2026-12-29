@@ -1,19 +1,17 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Alert, Button, Group, Modal, Stack, TextInput } from '@mantine/core'
-import { IconAlertTriangle, IconFileText } from '@tabler/icons-react'
+import { Button, Group, Modal, Stack, TextInput } from '@mantine/core'
+import { IconFileText } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiRequest } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert } from '../../ui'
+import { DateField, ErrorAlert, Notice } from '../../ui'
 import { complianceErrorText } from './complianceModel'
 
 const MAX_NUMBER = 40
 const NO_CREATION_STEP = async () => {}
-// a function component: the Mantine DataTable draws it at its size, and an EUI table still takes it
-const DocumentIcon = (props) => <IconFileText {...props} />
 
 const documentOf = (weighing) => ({
   number: weighing?.customer_document?.number ?? '',
@@ -90,7 +88,7 @@ function CustomerDocumentModal({ weighing, onClose }) {
       <Stack gap="md">
         <ErrorAlert error={error} data-test-subj="custdoc-error" />
         {early && (
-          <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('compliance.document.date_early', { days: early.days })}
+          <Notice tone="warning" title={t('compliance.document.date_early', { days: early.days })}
             data-test-subj="custdoc-warning-early" />
         )}
         <TextInput
@@ -155,7 +153,7 @@ export default function useCustomerDocumentActions({ user, onChanged } = {}) {
       },
       description: t('compliance.document.action_description'),
       type: 'button',
-      icon: DocumentIcon,
+      icon: IconFileText,
       'data-test-subj': 'custdoc-open',
       // the server says when the document can no longer change (customer_document_editable, OPS-B)
       available: (weighing) => Number.isInteger(weighing?.id) && !weighing.provisional && weighing.customer_document_editable !== false,

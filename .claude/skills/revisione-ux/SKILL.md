@@ -51,5 +51,5 @@ Per pagina, una tabella:
 ## Regole
 - La palette del titolare, il motivo delle foglie e la mappa della navigazione sono decisioni prese, non rilievi.
 - Niente gusti personali: ogni rilievo cita un punto della checklist e uno scenario ("l'operatore al tablet non raggiunge Completa senza scorrere").
-- Non modificare codice. Le correzioni le fanno `migrazione-pagina` o `frontend-mantine`.
+- Non modificare codice. Le correzioni le fanno `refactor-frontend` o `frontend-mantine`.
 - Il report non contiene dati personali: le catture usano solo il seed.

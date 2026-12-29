@@ -1,8 +1,6 @@
-import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-configure({ asyncUtilTimeout: 10_000 })
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
@@ -51,7 +49,7 @@ describe('rankCustomers', () => {
   })
 })
 
-describe('TabletCustomersViewPage', { timeout: 20_000 }, () => {
+describe('TabletCustomersViewPage', () => {
   it('opens the manual weighing with the customer set from "New weighing" (forklift)', async () => {
     renderPage('forklift')
     const row = await screen.findByTestId('tablet-customers-row-C0051')

@@ -1,6 +1,6 @@
 # Caratterizzare una pagina della web-ui prima di toccarla
 
-Si caratterizza prima di migrare una pagina da EUI a Mantine, di unificare componenti duplicati o di riscrivere un flusso. Lo scopo è fissare **quello che la pagina fa oggi**, con test che passano prima e dopo senza modifiche. Un test di caratterizzazione registra il comportamento attuale anche quando sembra sbagliato: un bug trovato si annota e si corregge **dopo**, in un commit a parte con il suo test (Feathers, *Working Effectively with Legacy Code*).
+Si caratterizza prima di rifattorizzare una pagina, di unificare componenti duplicati, di aggiornare una libreria (React 19, Mantine 9) o di riscrivere un flusso; nei checkout che hanno ancora EUI, prima di migrare una pagina a Mantine. Lo scopo è fissare **quello che la pagina fa oggi**, con test che passano prima e dopo senza modifiche. Un test di caratterizzazione registra il comportamento attuale anche quando sembra sbagliato: un bug trovato si annota e si corregge **dopo**, in un commit a parte con il suo test (Feathers, *Working Effectively with Legacy Code*).
 
 ## 1. Inventario (prima di scrivere codice)
 1. **File della pagina**: la pagina (`src/pages/<Pagina>.jsx`, `src/pages/<area>/`), le sue feature (`src/features/<area>/`) e i componenti condivisi che usa. Elencali nel report.
@@ -37,13 +37,13 @@ Scrivili solo dove i test esistenti non coprono il comportamento. Copri questi c
 - **Rete**: stub di `fetch` al confine, con una mappa delle route, come in `src/pages/__tests__/WeighingsPage.test.jsx:33-55` (`vi.stubGlobal('fetch', fetchMock)`).
   - Le risposte hanno la **forma reale** dell'API: decimali come stringhe, paginazione `{count, next, results}`.
   - Una richiesta non prevista **fa fallire il test** (`throw new Error(\`richiesta non prevista: ${method} ${path}\`)`). Il default `return answer({})` di `WeighingsPage.test.jsx:52` lascia passare un test che chiama l'endpoint sbagliato.
-- **Provider**: oggi i test avvolgono la pagina in `EuiProvider`, `MemoryRouter` e, dove serve, `ConnectivityProvider`. Dopo la migrazione il provider è quello di Mantine con il tema di `src/ui/theme.js`. Se `src/ui/` o `src/test/` offrono un helper di render, usa quello. Se non c'è, avvolgi a mano e segnala che manca.
+- **Provider**: i test avvolgono la pagina in `UiProvider` di `src/ui/`, `MemoryRouter` e, dove serve, `ConnectivityProvider`. Nei checkout precedenti al pacchetto P10 c'era anche `EuiProvider`. Se `src/ui/` o `src/test/` offrono un helper di render, usa quello. Se non c'è, avvolgi a mano e segnala che manca.
 - **Query**:
   - per i comportamenti visibili: `screen.getByRole('button', { name: '...' })` e `getByLabelText`, con il testo italiano (`src/test/setup.js` imposta `it`);
   - per verificare il contratto dei selettori: `getByTestId`, che legge `data-test-subj` (`src/test/setup.js` imposta `testIdAttribute`);
   - mai classi CSS della libreria, mai `container.querySelector`.
-- **Indipendenti dalla libreria**: un test di caratterizzazione scritto sulla pagina EUI deve passare **identico** sulla pagina Mantine. È questa la prova che la migrazione non ha cambiato il comportamento.
-  - Se un test usa un selettore interno di EUI, sostituiscilo con il nostro `data-test-subj` o con ruolo e nome, **prima** della migrazione e in un commit separato, se la pagina EUI lo permette.
+- **Indipendenti dalla libreria**: un test di caratterizzazione scritto prima del refactoring, o dell'aggiornamento di libreria, deve passare **identico** dopo. È questa la prova che il comportamento non è cambiato.
+  - Se un test usa un selettore interno della libreria, sostituiscilo con il nostro `data-test-subj` o con ruolo e nome, **prima** del refactoring e in un commit separato.
   - Altrimenti cambialo nel commit della migrazione e scrivilo nel messaggio.
 - **Notifiche**: i test esistenti mockano `NotificationProvider` e raccolgono i toast in un array (`WeighingsPage.test.jsx:11-14`). Dopo la migrazione, `notify` di `src/ui/` sostituisce `addToast`. Asserisci il testo del toast, non la chiamata.
 - **Timeout**: non allungarli. Se un `findBy` scade, la causa è un'attesa sbagliata o un render troppo grande.
@@ -71,5 +71,5 @@ Con la skill `cattura-pagine` cattura la pagina sulle tre viewport prima e dopo 
 ## 5. Dopo la migrazione
 - I test di caratterizzazione passano **senza modifiche**, salvo i selettori interni della libreria dichiarati.
 - `node .claude/skills/caccia-slop/scripts/test_subj.mjs --base <commit di partenza>` esce con 0.
-- `grep -rln "from '@elastic/eui'" <file della pagina>` non trova niente.
+- `grep -rlnE "from '(@elastic/eui|@emotion/|moment)" <file della pagina>` non trova niente.
 - Lint, vitest e build sono verdi; gli E2E della linea di base hanno lo stesso esito.

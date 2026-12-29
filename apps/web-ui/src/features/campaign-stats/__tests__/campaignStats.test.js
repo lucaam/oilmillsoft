@@ -90,5 +90,5 @@ describe('fetchCustomers', () => {
     expect(page.results).toHaveLength(501)
     expect(fetchMock.mock.calls.map(([url]) => offsetOf(url))).toEqual(['0', '500'])
     expect(String(fetchMock.mock.calls[1][0])).toContain('compare=4')
-  }, 20_000) // the dynamic import loads the charts: over 5 s when the whole suite runs in parallel
+  })
 })

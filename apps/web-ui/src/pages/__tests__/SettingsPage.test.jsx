@@ -80,7 +80,7 @@ describe('SettingsPage, the mill settings', () => {
     // nothing to save until the stored values are in (the placeholders would reset the prices)
     expect(save).toBeDisabled()
     await waitFor(() => expect(save).toBeEnabled())
-    // the value as the API sent it (an EUI number input and a text input alike)
+    // the value as the API sent it
     expect(screen.getByTestId('settings-member_price_per_kg').value).toBe('0.30')
     expect(screen.getByTestId('settings-oil-density').value).toBe('0.9160')
     expect(screen.getByTestId('settings-expected-yield').value).toBe('')

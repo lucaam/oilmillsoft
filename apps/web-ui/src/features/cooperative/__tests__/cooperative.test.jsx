@@ -121,7 +121,7 @@ describe('cooperative slots and API', () => {
   })
 })
 
-describe('the cooperative policy panel', { timeout: 20_000 }, () => {
+describe('the cooperative policy panel', () => {
   it('saves only the changed fields for an administrator', async () => {
     const { writes } = server([['/admin-policy/cooperative/', POLICY], [/^PATCH \/admin-policy\/cooperative\/$/, { ...POLICY, cooperative_mode: 'on', advance_max_ratio: '0.70' }]])
     const onSaved = vi.fn()
@@ -158,7 +158,7 @@ describe('the cooperative policy panel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the cooperative page', { timeout: 20_000 }, () => {
+describe('the cooperative page', () => {
   it('shows the off state while cooperative_mode is off, with the way to the rules for the administrators', async () => {
     server([['/cooperative/overview/', { ...OVERVIEW, cooperative_mode: 'off', enabled: false }]])
     wrap(<CooperativePage user={admin} />)
@@ -203,7 +203,7 @@ describe('the cooperative page', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the settlements tab', { timeout: 20_000 }, () => {
+describe('the settlements tab', () => {
   const routes = (extra = []) => [
     ...extra,
     ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],

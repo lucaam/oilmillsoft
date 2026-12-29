@@ -12,7 +12,7 @@ Ogni voce ha sei parti:
 
 Le misure complessive le dà `bash .claude/skills/caccia-slop/scripts/misura_frontend.sh [percorsi]`; i comandi qui sotto servono a trovare le righe.
 
-Durante la migrazione EUI → Mantine valgono le regole di `.claude/agents/frontend-mantine.md`:
+Valgono le regole di `.claude/agents/frontend-mantine.md` (Mantine, `src/ui/`; durante la convivenza con EUI, le sue due modalità):
 - design system in `src/ui/`, importato dal barrel `'../ui'`;
 - `ErrorAlert` per gli errori, `notify` per i successi, `ConfirmModal` per le conferme, `ReasonModal` per le motivazioni;
 - `DecimalInput` per le quantità e `DateField` per le date;
@@ -166,12 +166,12 @@ grep -rnE "console\.(log|debug)\(" <percorso>
   Fa eccezione la sostituzione dei selettori **interni della libreria** (`confirmModalConfirmButton`, `euiFlyoutCloseButton`, `comboBoxSearchInput`, `checkboxSelectRow-*`, `.euiToast`): nello stesso commit della migrazione diventano `data-test-subj` nostri. Lo script li elenca come "interno della libreria".
 - **Severità**: sempre ALTO. **Confidenza**: ALTA.
 
-## F10. Pagina migrata che importa ancora EUI
-- **Pattern**: una pagina o feature dichiarata migrata importa `@elastic/eui`, oppure un file mescola EUI e Mantine.
+## F10. EUI, Emotion o moment che rientrano
+- **Pattern**: dopo il pacchetto P10 del redesign (`refactor/web-ui-p10-eui-out`), che toglie EUI, Emotion e `moment` da `package.json`, un file che li importa di nuovo, anche solo in un test. In un checkout precedente a P10: una pagina dichiarata migrata che importa ancora `@elastic/eui`, o un file che mescola EUI e Mantine.
 - **Come trovarlo**: `misura_frontend.sh <percorsi>` (righe "File che importano ..."); `grep -rln "from '@elastic/eui'" <percorsi della pagina>`.
 - **Evidenza necessaria**: l'elenco dei file della pagina (la pagina, i suoi componenti in `src/pages/<pagina>/` e la sua feature in `src/features/<area>/`) e l'import.
-- **Falsi positivi**: un componente condiviso non ancora migrato (`src/components/DataTable.jsx` EUI convive con `src/ui/DataTable/`) usato da una pagina migrata. È un debito noto della convivenza, da segnalare come "dipende da", non come slop della pagina.
-- **Azione**: migra il pezzo rimasto o sostituiscilo con il componente di `src/ui/`.
+- **Falsi positivi**: solo prima di P10, un componente condiviso non ancora migrato (`src/components/DataTable.jsx` EUI conviveva con `src/ui/DataTable/`) usato da una pagina migrata. È un debito della convivenza: segnalalo come "dipende da". Dopo P10 non ci sono falsi positivi: ogni import è un rilievo.
+- **Azione**: sostituisci con il componente di `src/ui/` o con Mantine (date con `dayjs`); dopo P10 l'import fa anche fallire il build, perché il pacchetto non c'è più.
 - **Confidenza**: ALTA.
 
 ## F11. Test vitest che non verificano niente

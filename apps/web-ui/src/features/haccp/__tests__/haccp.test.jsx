@@ -111,7 +111,7 @@ describe('HACCP helpers', () => {
   })
 })
 
-describe('HaccpPage', { timeout: 30_000 }, () => {
+describe('HaccpPage', () => {
   it('shows the registers and records an entry with its structured values, then the KO warning opens the pre-filled non-conformity', async () => {
     const proposal = { description: 'Acqua: esito non conforme (Rubinetto) del 20/11/2026.', opened_at: '2026-11-20T09:00:00+01:00',
       tank_ids: [5], lot_ids: [], entry_ids: [41] }
@@ -242,7 +242,7 @@ describe('HaccpPage', { timeout: 30_000 }, () => {
   })
 })
 
-describe('non-conformities', { timeout: 30_000 }, () => {
+describe('non-conformities', () => {
   it('refuse to close without a corrective action and show the DDT of their lots', async () => {
     const { writes } = server([
       [/^GET \/haccp\/non-conformities\/7\//, NC],
@@ -314,7 +314,7 @@ describe('non-conformities', { timeout: 30_000 }, () => {
   })
 })
 
-describe('documents', { timeout: 30_000 }, () => {
+describe('documents', () => {
   const DOCS = {
     count: 1, warning_days: 30, training: { count: 2, expired: 1, expiring: 0 },
     results: [{ id: 4, kind: 'moca_declaration', register_code: 'moca_suppliers', title: 'Dichiarazione tubazioni', issuer: '', document_number: '',
@@ -421,7 +421,7 @@ describe('documents', { timeout: 30_000 }, () => {
   })
 })
 
-describe('temperatures', { timeout: 30_000 }, () => {
+describe('temperatures', () => {
   it('lists the millings readings read only, with the cold limit, and the storage room', async () => {
     server([
       [/^GET \/haccp\/temperatures\//, { ...page([{ id: 1, line: { id: 1, code: 'L1', name: 'Linea 1' }, milling_batch_id: 3, ticket_id: 4, queue_number: 12,
@@ -443,7 +443,7 @@ describe('temperatures', { timeout: 30_000 }, () => {
   })
 })
 
-describe('HaccpPolicyPanel', { timeout: 30_000 }, () => {
+describe('HaccpPolicyPanel', () => {
   const POLICY = { haccp_retention_years: 5, haccp_expiry_warning_days: 30, haccp_storage_min_celsius: null, haccp_storage_max_celsius: null,
     updated_at: null, updated_by_username: null }
   const RETENTION = { retention_years: 5, cutoff: '2021-11-25', entries: 3, held_by_open_non_conformities: 1, non_conformities: 0, documents: 2,
@@ -558,7 +558,7 @@ async function withDownloads(fn) {
   }
 }
 
-describe('the registers and their entries', { timeout: 30_000 }, () => {
+describe('the registers and their entries', () => {
   it('a failed load of the registers is an error with a retry', async () => {
     let calls = 0
     server([['/haccp/registers/', () => {
@@ -662,7 +662,7 @@ describe('the registers and their entries', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the non-conformities tab and flyout', { timeout: 30_000 }, () => {
+describe('the non-conformities tab and flyout', () => {
   it('filters by state, and a failed load is an error with a retry', async () => {
     let failing = true
     const { fetchMock } = server([[/^GET \/haccp\/non-conformities\//, () => (failing ? [{ detail: 'boom' }, 500] : page([{ ...NC }]))]])
@@ -747,7 +747,7 @@ describe('the non-conformities tab and flyout', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the documents tab, its writes', { timeout: 30_000 }, () => {
+describe('the documents tab, its writes', () => {
   const doc = { id: 4, kind: 'moca_declaration', register_code: 'moca_suppliers', title: 'Dichiarazione tubazioni', issuer: '', document_number: '',
     version: '', valid_from: '2026-01-01', valid_to: '2026-12-05', status: 'expiring', days_left: 10, responsible: '', supplier: 'Inox Puglia',
     material: 'AISI 304', notes: '', file: null, created_by: 'e2e.office', created_at: '', voided_at: null, voided_by: null, void_reason: '' }
@@ -822,7 +822,7 @@ describe('the documents tab, its writes', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the temperatures tab, its reads', { timeout: 30_000 }, () => {
+describe('the temperatures tab, its reads', () => {
   it('asks the period chosen; nothing read is "no readings", a failure an error', async () => {
     let failing = false
     const { fetchMock } = server([
@@ -845,7 +845,7 @@ describe('the temperatures tab, its reads', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the HACCP policy panel, its roles and errors', { timeout: 30_000 }, () => {
+describe('the HACCP policy panel, its roles and errors', () => {
   const POLICY = { haccp_retention_years: 5, haccp_expiry_warning_days: 30, haccp_storage_min_celsius: null, haccp_storage_max_celsius: null,
     updated_at: null, updated_by_username: null }
 
@@ -882,7 +882,7 @@ describe('the HACCP policy panel, its roles and errors', { timeout: 30_000 }, ()
   })
 })
 
-describe('the documents paged on the server', { timeout: 30_000 }, () => {
+describe('the documents paged on the server', () => {
   const doc = (id, fields = {}) => ({ id, kind: 'moca_declaration', register_code: 'moca_suppliers', title: `Dichiarazione ${id}`, issuer: '', document_number: '',
     version: '', valid_from: '2026-01-01', valid_to: null, status: 'no_expiry', days_left: null, responsible: '', supplier: 'Inox Puglia', material: 'AISI 304',
     notes: '', file: null, created_by: 'e2e.office', created_at: '', voided_at: null, voided_by: null, void_reason: '', ...fields })

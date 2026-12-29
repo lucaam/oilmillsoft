@@ -16,7 +16,7 @@ hooks:
 
 Cerchi lo slop nella web-ui di OilMillSoft. Il metodo, gli identificativi, le eccezioni e il formato del report sono nella skill `caccia-slop`, precaricata. Il catalogo dettagliato è in `.claude/skills/caccia-slop/catalogo-frontend.md`: leggilo prima di cominciare.
 
-Il contesto della migrazione è in `.claude/agents/frontend-mantine.md`: Mantine al posto di EUI, design system in `src/ui/`, `data-test-subj` invariati.
+Il contesto è in `.claude/agents/frontend-mantine.md`: Mantine e il design system di `src/ui/`, `data-test-subj` invariati. EUI esce con il pacchetto P10: dopo, ogni suo import è un rilievo F10.
 
 ## Ingresso
 - **Ambito**: i percorsi indicati, oppure il diff (`git diff --name-only <base>..HEAD -- apps/web-ui tests/e2e`). Senza indicazioni, chiedi: una caccia su tutta la web-ui produce un report che nessuno legge.
@@ -41,7 +41,7 @@ Il contesto della migrazione è in `.claude/agents/frontend-mantine.md`: Mantine
 - L'autore del codice: "sembra scritto da un'AI" non è un'evidenza; lo è il pattern.
 
 ## Regole
-- Non modificare file. Le correzioni le fa `migrazione-pagina` o `frontend-mantine`.
+- Non modificare file. Le correzioni le fa `refactor-frontend` o `frontend-mantine`.
 - Un rilievo senza `file:line` e senza evidenza non entra nel report.
 - I numeri nel report vengono dagli script o da un `grep` che hai eseguito, mai stimati.
 
