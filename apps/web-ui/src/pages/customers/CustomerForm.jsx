@@ -141,7 +141,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
 
   // with the cooperative on, the members' book decides who is a member: the server refuses the
   // switch (409 member_book_managed), the form says so before. Without the overview, the server's
-  // refusal still shows under the field. Offline it is not read.
+  // refusal still shows under the field. Offline it is not read, so the switch waits for the network.
   const [memberBook, setMemberBook] = useState(false)
   useEffect(() => {
     if (!online || !can(user, 'customers.manage')) return undefined
@@ -564,8 +564,9 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 data-test-subj={subj('conferitore')}
               />
               <Switch label={t('customers.form.is_member')} checked={form.is_member} onChange={(event) => set('is_member', event.currentTarget.checked)}
-                disabled={memberBook} description={memberBook ? t('customers.form.is_member_book') : undefined} error={err('is_member')}
-                data-test-subj={subj('is_member')} />
+                disabled={memberBook || !online}
+                description={memberBook ? t('customers.form.is_member_book') : !online ? t('customers.form.is_member_offline') : undefined}
+                error={err('is_member')} data-test-subj={subj('is_member')} />
               {staffFlagShown('is_olive_trader') && (
                 <Switch label={t('customers.form.is_olive_trader')} description={t('customers.form.is_olive_trader_help')} checked={form.is_olive_trader}
                   onChange={(event) => set('is_olive_trader', event.currentTarget.checked)} data-test-subj={subj('is_olive_trader')} />

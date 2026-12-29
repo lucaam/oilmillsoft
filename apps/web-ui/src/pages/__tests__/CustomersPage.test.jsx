@@ -413,6 +413,9 @@ describe('offline', () => {
 
     const panel = await openEdit()
     expect(within(panel).getByTestId('customer-form-offline')).toBeInTheDocument()
+    // the members' book may decide it, and offline the form cannot know: the switch waits for the network
+    expect(field(panel, 'is_member')).toBeDisabled()
+    expect(panel).toHaveTextContent('Si cambia con la rete: con la cooperativa attiva lo decide il libro soci.')
     type(field(panel, 'mobile'), '+393339990000')
     fireEvent.click(saveButton(panel))
     await waitFor(() => expect(flyout()).toBeNull())

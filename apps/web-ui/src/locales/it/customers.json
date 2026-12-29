@@ -181,7 +181,8 @@
       "is_olive_trader_help": "Chi compra olive dai produttori e le conferisce: per ogni consegna serve l'ora del primo acquisto (entro sei ore, DM MASAF 18/9/2024).",
       "is_member_book": "Con la cooperativa attiva lo stato di socio si cambia dal libro soci.",
       "is_oil_operator": "Operatore dell'olio",
-      "is_oil_operator_help": "Può comprare olio sfuso anche senza codice SIAN."
+      "is_oil_operator_help": "Può comprare olio sfuso anche senza codice SIAN.",
+      "is_member_offline": "Si cambia con la rete: con la cooperativa attiva lo decide il libro soci."
     },
     "quality": {
       "legend": "Qualità anagrafica",
