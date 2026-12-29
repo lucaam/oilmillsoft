@@ -32,7 +32,7 @@ Si aggiorna da sola: serve a capire a colpo d'occhio come va il lavoro e se un d
 4. Sotto, le scadenze SIAN (in scadenza e scadute), con il collegamento al «Registro SIAN».
 5. Si sceglie il periodo «Giorno», «Settimana» o «Mese» per il grafico delle pesate, con «Totale», «Massimo», «Minimo», «Conteggio».
 6. «Coda per stato» conta le partite in ogni stato.
-7. «Previsioni operative» mostra i tempi medi e, per ogni partita in coda, l'attesa stimata, l'inizio e la fine stimati.
+7. «Previsioni operative» mostra i tempi medi e, per le prime 8 partite in coda, l'attesa stimata, l'inizio e la fine stimati.
 8. «Riempimento botti» elenca le botti con litri e percentuale di riempimento.
 
 ## Regole
@@ -60,7 +60,7 @@ Si aggiorna da sola: serve a capire a colpo d'occhio come va il lavoro e se un d
 | R20 | «Riempimento botti» elenca tutte le botti, anche quelle dismesse, e il totale «N botti» le conta. | Calcolo |
 | R21 | La dashboard si aggiorna da sola un secondo dopo ogni pesata, cambio della coda o di un cliente, e comunque ogni minuto. | Automatico |
 | R22 | Se un aggiornamento non riesce, i numeri restano con la scritta «Dati delle HH:MM, non aggiornati.» | Avviso |
-| R23 | «Kg moliti all'ora» e «Kg moliti al giorno» di «Impostazioni › Molitura e tempi attesi» non cambiano nessun numero né previsione. | Calcolo |
+| R23 | «Kg moliti all'ora» e «Kg moliti al giorno» di «Impostazioni › Molitura e tempi attesi» non cambiano nessun numero né previsione della dashboard: si leggono soltanto in «Statistiche» › «Operatività», accanto ai valori reali ([UC-CTR-02](UC-CTR-02-statistiche-campagna.md) R22). | Calcolo · cambiata il 29/12/2026 |
 
 ## Esempio
 Una linea («Moliture contemporanee» 1), «Durata di una molitura» 50 minuti. Alle 10:00 una partita è in molitura da 20 minuti; in coda ci sono le partite 14, 15 e 16.
@@ -83,7 +83,7 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 | «Durata di una molitura» (Impostazioni › Molitura e tempi attesi) | 50 minuti | Durata di ogni partita nelle previsioni (R14, R15). |
 | «Pesata → coda» (Impostazioni › Molitura e tempi attesi) | 15 minuti | Tempo medio mostrato (R14). |
 | «Coda → molitura» (Impostazioni › Molitura e tempi attesi) | 25 minuti | Tempo medio mostrato (R14). |
-| «Kg moliti all'ora», «Kg moliti al giorno» (Impostazioni › Molitura e tempi attesi) | 0 | Nessuno (R23). |
+| «Kg moliti all'ora», «Kg moliti al giorno» (Impostazioni › Molitura e tempi attesi) | 0 | Nessuno sulla dashboard: si mostrano in «Statistiche» › «Operatività» (R23). |
 
 ## Casi d'uso collegati
 - [UC-ACC-05 · Collegare e controllare i dispositivi](../accesso/UC-ACC-05-dispositivi.md): lo stato di bilancia e muletto.
@@ -101,13 +101,14 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 | D4 | Quante partite molite insieme, cioè quante linee lavorano in parallelo? | Titolare | Oggi il valore è 1 (R15). |
 | D5 | Se la bilancia o il muletto smettono di comunicare, chi deve saperlo e come? | Pesatore, Mulettista, Ufficio | Oggi si vede solo sulla dashboard (R9). |
 | D6 | «Olive oggi» deve contare anche le olive comprate dal frantoio e i conferimenti dei soci? | Titolare | Oggi conta ogni pesata validata (R5). |
+| D7 | Il programma ora mostra «Kg moliti all'ora» e «Kg moliti al giorno» accanto ai valori reali in «Statistiche» › «Operatività», ma non li usa per le previsioni (R23): va bene, o devono servire a stimare la durata delle moliture (D3)? | Titolare | Prima non si vedevano da nessuna parte; le previsioni usano ancora solo «Durata di una molitura». |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Vista: `dashboard_summary` in `apps/backend/oilmill/views/settings_dashboard.py` (`GET /api/v1/dashboard/summary/?period=day|week|month`): `Customer.objects.count()`, `Weighing.objects.filter(is_validated=True).count()`, `MillingBatch.objects.aggregate(Sum("oil_liters"))`, `queue_counts` su tutti i ticket, `StorageTank.objects.all()` (anche con `retired_at`); `device_status` con `DEVICE_STALE_AFTER=12 min` (`device_auth.HEARTBEAT_EVERY=1 min`); serie per giorno da `services/analytics.kg_by_day`.
 - Permessi: `dashboard_summary` e `operations_insights` usano `permissions.IsAuthenticated` e controllano il ruolo dentro il metodo (`_has_any_role`), contro la regola di CLAUDE.md (controlli solo in `permissions.py`); lo stesso schema è in `views/users.py` (`UserManagementViewSet`, `IsAuthenticated` più `_require_user_manager`). UI: route `dashboard` con `roles: STAFF` e `redirectIfDenied`; `landingPathFor` in `routes.jsx`.
-- Previsioni: `services/insights.build_operations_insights` (default reali 15, 25, 50 usati solo se `AppConfiguration.expected_*_minutes` è 0; i default dei campi sono 15, 25, 50, quindi vince sempre la configurazione; previsioni solo per `STATUS_QUEUED`; `milling_capacity` minimo 1; medie su tutti i `MillingBatch`). `expected_kg_per_hour` e `expected_kg_per_day` sono solo restituiti nei `kpis`, nessuna pagina li usa.
-- UI: `apps/web-ui/src/pages/Dashboard.jsx` (`REFRESH_EVENTS = weighing., queue., customer.`, `REFRESH_DELAY_MS=1000`, `FALLBACK_REFRESH_MS=60000`), `features/sian/SianDeadlinesPanel.jsx` (`GET /sian/deadlines/`, capability `sian.read`).
+- Previsioni: `services/insights.build_operations_insights` (default reali 15, 25, 50 usati solo se `AppConfiguration.expected_*_minutes` è 0; i default dei campi sono 15, 25, 50, quindi vince sempre la configurazione; previsioni solo per `STATUS_QUEUED`; `milling_capacity` minimo 1; medie su tutti i `MillingBatch`). `expected_kg_per_hour` e `expected_kg_per_day` sono restituiti nei `kpis` e nessun calcolo li usa; dal commit 89aedbd li mostra `pages/StatsPage.jsx` nella scheda Operatività (`stats.expected_throughput`, `stats.expected_unset` quando sono 0), non la dashboard.
+- UI: `apps/web-ui/src/pages/Dashboard.jsx` (`REFRESH_EVENTS = weighing., queue., customer.`, `REFRESH_DELAY_MS=1000`, `FALLBACK_REFRESH_MS=60000`; la tabella delle previsioni mostra `predictions.slice(0, 8)`), `features/sian/SianDeadlinesPanel.jsx` (`GET /sian/deadlines/`, capability `sian.read`).
 - Test: `apps/backend/oilmill/tests/test_dashboard_summary.py`; E2E `tests/e2e/dashboard.spec.js`.
 - ROADMAP: l'ETA sui kg/ora è rinviata dalla Fase 1 (piano-ripresa §6).
 
@@ -116,7 +117,7 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 |---|---|---|---|
 | X1 | R14, D2 | `insights.py` usa `config.expected_*_minutes or actual`: con i default 15/25/50 i tempi misurati non si usano mai, mentre `dashboard.prediction_desc` dice «sulla base delle operazioni recenti». **In parte risolta in 24b01e21**: il testo ora dice «Stime calcolate dai tempi attesi delle Impostazioni.», coerente con il calcolo (la seconda proposta); resta da decidere con D2 se le previsioni debbano usare i tempi misurati. | Usare la media misurata quando ci sono abbastanza moliture, o cambiare il testo; da decidere con D2. |
 | X2 | R3, R6, R13, D1 | Totali senza filtro di campagna (`views/settings_dashboard.py`, righe dei `totals` e di `queue_counts`). | Filtrare per `Campaign.current()` secondo D1. |
-| X3 | R23 | `expected_kg_per_hour` ed `expected_kg_per_day` si impostano in Impostazioni ma nessun calcolo né pagina li usa. | Usarli per l'ETA sui kg (D3) o toglierli dalla pagina. |
+| X3 | R23 | `expected_kg_per_hour` ed `expected_kg_per_day` si impostano in Impostazioni ma nessun calcolo né pagina li usa. **In parte risolta in 89aedbd il 29/12/2026**: la scheda Operatività delle statistiche li mostra accanto ai «Kg / ora (reale)» («Attesi: …/h, … al giorno», oppure «Valori attesi non impostati nelle Impostazioni»). Scarto: non servono all'ETA sui kg e restano nella pagina delle Impostazioni; nessun calcolo li usa ancora (R23). Da confermare con D7. | Usarli per l'ETA sui kg (D3) o toglierli dalla pagina. |
 | X4 | R20 | Il riempimento delle botti include le botti dismesse (`retired_at`). | Escluderle, come fanno i carichi. |
 | X5 | R1 | Controllo del ruolo dentro il metodo con `IsAuthenticated`, invece di `roles_required(*STAFF)` (e `roles_required(*QUEUE_OPERATORS)` per `operations_insights`). | Portare i controlli in `permission_classes`. |
 | X6 | R9, D5 | Nessun evento all'ufficio per un dispositivo che non si fa sentire. | Un evento del gruppo `staff` (per esempio `device.stale`), secondo D5. |

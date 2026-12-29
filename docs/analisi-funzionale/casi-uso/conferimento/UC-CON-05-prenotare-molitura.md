@@ -5,7 +5,7 @@ area: Conferimento e pesate
 attori: [Ufficio, Molitura, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -31,7 +31,7 @@ Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cli
 1. In «Prenotazioni» › «Calendari» l'ufficio crea il calendario di una linea: orari di ogni giorno, «Durata dello slot (minuti)», «Kg minimi», «Kg massimi», «Aperto dal», «Aperto fino al».
 2. In «Chiusure» indica i periodi senza prenotazioni (una linea o «Tutte le linee»), con un motivo per l'ufficio.
 3. Con «Nuova prenotazione» sceglie linea, giorno e slot (vede i kg «liberi»), scrive i kg stimati, BIO o DOP/IGP, la destinazione dell'olio, il cliente oppure nome e recapito di chi prenota.
-4. Con «Conferma subito» acceso la prenotazione nasce «Confermata»; il link di gestione per il cliente si mostra una sola volta.
+4. Con «Conferma subito» spuntato la prenotazione nasce «Confermata»; il link di gestione per il cliente si mostra una sola volta.
 5. Nella scheda «Giorno» si vedono gli slot («N confermati su M», «N in attesa», «Chiuso») e le prenotazioni del giorno.
 6. All'arrivo si preme «Registra arrivo», si sceglie il cliente e, se lo dà, il consenso agli avvisi.
 7. La prenotazione si collega alla partita del cliente e diventa «Diventata partita».
@@ -62,7 +62,7 @@ Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cli
 | R12 | L'ufficio registra prenotazioni anche con la prenotazione online spenta. | Automatico |
 | R13 | Una prenotazione dell'ufficio indica un cliente in anagrafica oppure almeno un dato di chi prenota: basta il nome, il telefono o l'email. Senza nessuno dei quattro: «Indica il cliente o almeno il nome di chi prenota.» | Blocco |
 | R14 | L'ufficio prenota qualsiasi slot non ancora finito: finestra e preavviso della pagina pubblica non valgono per lui. | Automatico |
-| R15 | «Conferma subito» è acceso all'inizio; spento, la prenotazione resta «In attesa di conferma» e una prenotazione che non entra nello slot è rifiutata. | Automatico |
+| R15 | «Conferma subito» è spuntato all'inizio; senza la spunta la prenotazione resta «In attesa di conferma» e una prenotazione che non entra nello slot è rifiutata. | Automatico |
 | R16 | Oltre la capienza si va solo confermando subito e scrivendo un motivo (al massimo 200 caratteri); la prenotazione resta segnata «Confermata oltre la capienza dello slot, con un motivo.» | Conferma |
 | R17 | «Conferma» di una prenotazione in attesa è rifiutata se lo slot è già finito; con lo slot pieno chiede il motivo. | Blocco |
 | R18 | Una prenotazione «In attesa di conferma» non scade da sola: resta così finché l'ufficio non la conferma o la annulla. | Automatico |
@@ -92,7 +92,7 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 
 ## Che cosa resta registrato
 - Sulla prenotazione: codice (per esempio «PR-7K3Q»), stato, chi l'ha confermata, annullata o registrata all'arrivo e quando, il motivo di annullamento o di superamento, la partita collegata, i messaggi inviati (tipo, canale, esito).
-- Nel «Registro attività»: ogni operazione con codice, stato e kg, mai nome o recapito.
+- Nel «Registro attività»: ogni operazione con codice, stato e kg, mai nome o recapito. Queste voci si cancellano da sole dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
 - Le statistiche per stato con il totale dei kg, anche delle prenotazioni anonimizzate.
 
 ## Impostazioni che cambiano il comportamento
@@ -127,7 +127,8 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 - Agganci della coda: `services/queue.enqueue_weighings`, `enqueue_manual`, `remove`, `_restore_removed`; `services/weighings._leave_partita`.
 - Viste: `views/booking.py` (`booking.manage` STAFF con lettura del tablet, `booking.checkin` QUEUE_OPERATORS, `fields_require(STAFF, "new_customer", "consent")`). Codici: `calendar_exists`, `line_capacity_missing`, `invalid_calendar`, `slot_full` (con `overbookable`), `slot_closed`, `slot_in_past`, `kg_out_of_range`, `booking_not_cancellable`, `booking_invalid_status`.
 - Politica: sezione `booking` di `AdminPolicy` (`booking_capacity_ratio` 0.80, `booking_overbooking_ratio` 1.00, `booking_queue_priority` `none`); `BookingCalendar.slot_minutes` 60. Beat in `config/settings.py`: `booking-no-shows` ogni 30 min, `booking-reminders` alle 17:00, `booking-retention` alle 3:30.
-- UI: `apps/web-ui/src/pages/BookingsPage.jsx`, `features/booking/` (`BookingDayTab`, `BookingListTab`, `CalendarsTab`, `NewBookingFlyout`, `BookingFlyout`, `CheckInModal`, `BookingPolicyPanel`).
+- UI: `apps/web-ui/src/pages/BookingsPage.jsx` (stato della prenotazione online accanto al titolo, 9d9a5b8a), `features/booking/` (`BookingDayTab`, `BookingListTab`, `CalendarsTab`, `NewBookingFlyout` con la casella `booking-new-confirm-now` (537d3c3e), `BookingFlyout`, `CheckInModal`, `BookingPolicyPanel`).
+- Conservazione del registro (ce8cc93b): gli eventi `booking.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `booking_calendar.*`, `booking_closure.*` e `privacy_notice.published` sono regolatori, mai cancellati.
 - Test: `apps/backend/oilmill/tests/test_booking.py`, `test_booking.py`; E2E `tests/e2e/bookings.spec.js`.
 - Specifica: `docs/specs/parere-ondata-h.md` §3 (B-01..B-10); decisione 25 in `docs/piano-ripresa.md` §4 e il punto aperto «Ondata H, prenotazione» del §6.
 

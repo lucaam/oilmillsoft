@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -124,7 +124,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 - Altri rilevatori: `services/byproducts.detect_items`, `services/spreading.detect_items` (`customer_id: None`), `services/retail` (`RETAIL_WITHOUT_RT_DOCUMENT`, `RT_DAILY_TOTAL_MISMATCH`).
 - Viste: `apps/backend/oilmill/views/reconciliation.py` (`PartiteView`, `PartiteExportView` con `EXPORT_MAX_ROWS = 5000`, `ItemsView`, `ItemCloseView` con `policy_roles("reconciliation_close_roles")`, `ScanView` ADMINS). Politica in `views/credits.py` (`_validate_policy`: `reconciliation_item_policies` accetta ogni codice di `CODES`).
 - Blocco alla consegna: `services/molenda.record` (409 `reconciliation_open`). Promemoria: `services/staff_alerts.daily_digest` (07:30, `reconciliation.digest`).
-- UI: `apps/web-ui/src/pages/ReconciliationPage.jsx`, `features/credits/CreditsPolicyPanel.jsx` (elenca tutti gli `item_codes`); capability `reconciliation.read`, `reconciliation.close` (politica), `reconciliation.scan`. Errori di lettura del documento mostrati come vuoto: punto aperto noto (piano-ripresa §6).
+- UI: `apps/web-ui/src/pages/ReconciliationPage.jsx`, `features/credits/CreditsPolicyPanel.jsx` (elenca tutti gli `item_codes`); capability `reconciliation.read`, `reconciliation.close` (politica), `reconciliation.scan`. Una lettura non riuscita delle partite, dei punti o del documento di un punto è un errore con «Riprova», non una lista vuota (c3216bc8, d69d8088): chiude il punto aperto di piano-ripresa §6.
 - Test: `apps/backend/oilmill/tests/test_reconciliation.py`, `test_sian_reconciliation.py`; E2E `tests/e2e/reconciliation.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3 (tabella dei codici, gravità solo `block`/`warning`: il codice aggiunge `high`, revisione C6); decisione del titolare in `docs/piano-ripresa.md` §4 «Amministrazione e SIAN».
 

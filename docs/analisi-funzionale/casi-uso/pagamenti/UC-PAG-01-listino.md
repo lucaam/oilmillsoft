@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PAG-01 · Gestire il listino
@@ -25,6 +25,7 @@ Dal listino vengono il prezzo di molitura delle pesate, le righe degli addebiti 
 ## Prima di iniziare
 - Decidere se i prezzi si scrivono IVA inclusa o IVA esclusa (vedi le impostazioni sotto).
 - Per le voci dei sottoprodotti: gli articoli devono esistere nella pagina «Sottoprodotti» (vedi [UC-SOT-01](../sottoprodotti/UC-SOT-01-nocciolino.md)).
+- Per le voci del prodotto finito: gli articoli delle confezioni devono esistere nella scheda «Articoli».
 - Serve la rete: il listino non si modifica senza collegamento.
 
 ## Come si svolge
@@ -39,10 +40,10 @@ Dal listino vengono il prezzo di molitura delle pesate, le righe degli addebiti 
 | ID | Situazione | Che cosa cambia |
 |---|---|---|
 | V1 | Non esiste nessun listino | Il prezzo di molitura viene da «Impostazioni» › «Prezzi», al kg e senza minimo. La pagina dice «Nessun listino». |
-| V2 | Il listino è già usato da addebiti chiusi | La pagina mostra «Listino in uso: duplicalo» e non permette di cambiare le voci. Per cambiare i prezzi si duplica con una nuova data. |
+| V2 | Il listino è già usato da addebiti chiusi | La pagina mostra «Listino in uso: duplicalo»: molitura e servizi non si cambiano, e per cambiarli si duplica il listino con una nuova data. Le voci dei sottoprodotti e del prodotto finito si aggiungono, si cambiano e si eliminano ancora. |
 | V3 | Listino con data di inizio futura | Si prepara prima; entra in vigore da solo quel giorno. |
 | V4 | Prezzo del nocciolino o di un altro sottoprodotto | Si usa il tipo «Sottoprodotto», si sceglie l'articolo, il prezzo è a sacco. La vendita è in [UC-SOT-01](../sottoprodotti/UC-SOT-01-nocciolino.md). |
-| V5 | Prezzo di una confezione di olio (prodotto finito) | La pagina «Listino» oggi non offre questo tipo di voce (vedi le differenze in fondo). |
+| V5 | Prezzo di una confezione di olio (prodotto finito) | Si usa il tipo «Prodotto finito», si sceglie l'«Articolo del prodotto finito», il prezzo è a confezione. La vendita al banco usa questo prezzo ([UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md)). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -69,7 +70,7 @@ Dal listino vengono il prezzo di molitura delle pesate, le righe degli addebiti 
 | R20 | In un listino c'è al massimo una voce attiva per ciascun articolo di sottoprodotto: «Il listino ha già una voce attiva per questo articolo.» | Blocco |
 | R21 | Sottoprodotti e prodotto finito non diventano mai righe degli addebiti di una partita: si vendono con la loro vendita. | Automatico |
 | R22 | Un listino è «in uso» appena una partita chiude gli addebiti con le sue voci. Da allora le voci di molitura e dei servizi non si aggiungono, non si cambiano e non si eliminano, e la data non si sposta: «Il listino è usato da addebiti chiusi: duplicalo con una nuova data per cambiare i prezzi.» | Blocco |
-| R23 | Su un listino in uso la pagina «Listino» non permette di cambiare nessuna voce, nemmeno quelle dei sottoprodotti. Il sistema le accetterebbe: la scelta provvisoria è che sottoprodotti e prodotto finito restino modificabili anche su un listino in uso. | Blocco |
+| R23 | Su un listino in uso le voci dei sottoprodotti e del prodotto finito si aggiungono, si cambiano e si eliminano ancora: «Nuova voce» offre solo questi due tipi, e «Modifica» compare solo su queste voci. | Permesso · scelta provvisoria · cambiata il 29/12/2026 |
 | R24 | Un listino con righe di addebito registrate (righe aggiunte a mano, oppure addebiti chiusi) non si elimina: «Il listino è usato da addebiti: non si può eliminare.» Un listino che prezza solo partite con addebiti aperti e senza righe a mano si elimina: le pesate tengono il loro prezzo, mentre minimo e servizi automatici passano al listino in vigore prima. Eliminando un listino si eliminano anche le sue voci. | Blocco |
 | R25 | Una voce usata da righe di addebito non si elimina: «La voce è usata da addebiti aperti: eliminali prima, o disattiva la voce.» | Blocco |
 | R26 | Cambiare il prezzo di molitura su un listino non ancora in uso non cambia le pesate già registrate: tengono il prezzo fissato quando sono state registrate. | Calcolo |
@@ -83,6 +84,9 @@ Dal listino vengono il prezzo di molitura delle pesate, le righe degli addebiti 
 | R34 | Solo gli amministratori creano, duplicano, modificano ed eliminano listini e voci; l'ufficio legge «Solo gli amministratori modificano il listino.» | Permesso |
 | R35 | Nel registro attività restano la creazione e l'eliminazione di un listino con tutte le sue voci, e ogni modifica di listino e voci con il prima e il dopo. | Registro |
 | R36 | Un listino si elimina se nessuna riga salvata lo usa. Le partite aperte che lo usavano solo per le righe calcolate (minimo, servizi) passano in silenzio al listino rimasto in vigore in quel giorno, senza avviso. | Automatico |
+| R37 | Una voce «Prodotto finito» deve indicare l'«Articolo del prodotto finito» («Scegli l'articolo del prodotto finito.») e una propria «Aliquota IVA»: quella di default non vale. | Blocco · cambiata il 29/12/2026 |
+| R38 | Una voce «Prodotto finito» si prezza a pezzo (confezione) e non può essere automatica. | Blocco · cambiata il 29/12/2026 |
+| R39 | In un listino c'è al massimo una voce attiva per ciascun articolo del prodotto finito: «L'articolo ha già un prezzo attivo in questo listino.» | Blocco · cambiata il 29/12/2026 |
 
 ## Esempio
 Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
@@ -123,7 +127,7 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 | D1 | I prezzi che comunicate ai clienti sono IVA inclusa o IVA esclusa? | Titolare | Abbiamo scelto IVA inclusa per non cambiare gli importi di oggi (R13). |
 | D2 | Latte, stoccaggio e altri servizi li fate pagare con la stessa aliquota della molitura? Quali voci hanno un'aliquota diversa? | Titolare, Amministrazione | Oggi ogni voce senza aliquota prende il 4 % (R14). |
 | D3 | Se manca il prezzo di molitura (nessun listino, o listino senza molitura), il sistema deve impedire di registrare le pesate invece di usare 0,00 €? | Titolare | Oggi le pesate prendono il prezzo delle Impostazioni, che all'inizio è zero, senza avvisare (R10). |
-| D4 | A campagna iniziata dovete poter aggiungere o cambiare i prezzi di nocciolino e confezioni anche se il listino è già in uso? | Titolare | Avevamo deciso di sì, ma la pagina oggi li blocca (R23). |
+| D4 | Il programma ora fa così: a campagna iniziata, su un listino già in uso, si aggiungono e si cambiano i prezzi di nocciolino e confezioni, mentre molitura e servizi restano fermi (R23). Va bene? | Titolare | Era la scelta provvisoria; prima la pagina bloccava anche questi prezzi. |
 | D5 | Se correggete il prezzo di molitura a campagna iniziata, deve valere anche per le pesate già fatte delle partite ancora aperte? | Titolare | Oggi no (R26), mentre minimi e servizi cambiano subito (R27): nella stessa partita possono convivere due prezzi. |
 | D6 | Cambiare la molenda su un listino in uso deve valere anche per le consegne ancora da fare delle partite di quel listino? | Titolare | Oggi sì (R32, R33). |
 | D7 | Il prezzo da socio vale anche se la cooperativa non è attiva nel gestionale? Chi è «socio» per voi? | Titolare | Oggi basta il segno «socio» in anagrafica (R9). |
@@ -137,18 +141,18 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 - Modelli: `PriceList` (`molenda_mode` percent/value/quintal), `PriceListItem` (vincoli `uq_price_list_item_code`, `uq_price_list_active_milling`), `AppConfiguration.member_price_per_kg`/`non_member_price_per_kg` (default 0, 2 decimali).
 - IVA: `AdminPolicy.price_list_vat_mode` (default `included`, sezione `credits`, validazione in `views/credits._validate_policy`); soglia `DEFAULT_VAT_RATE` 4 % dal 1973 (`migrations/0077_fiscal_review_seed_vat_rate.py`). Scelte provvisorie 1, 9 e 28 di `docs/piano-ripresa.md` §4; l'aliquota è una domanda per il commercialista (piano-ripresa §7).
 - Molenda alla consegna: `services/molenda.py` legge i parametri dal listino di `pricing.summary(ticket)["price_list"]`.
-- UI: `apps/web-ui/src/pages/PriceListPage.jsx` (`ITEM_KINDS` senza `finished_product`, `editable = canWrite && detail && !detail.in_use`, `ListFormModal` solo nuovo/duplica, `MolendaPanel` scrivibile anche in uso); `features/pricing/pricingFormat.js`; capability `price_list.write` (ADMINS).
+- UI: `apps/web-ui/src/pages/PriceListPage.jsx` (`ITEM_KINDS` con `finished_product` e l'articolo da `loadArticles`, 9f94894; `OUTSIDE_CHARGES` e `itemEditable`: su un listino `in_use` «Nuova voce» offre solo sottoprodotto e prodotto finito e «Modifica» solo su quelle voci, cc9af54; `ListFormModal` solo nuovo/duplica, `MolendaPanel` scrivibile anche in uso; testo `price_list.page.vat_mode_help`); `features/pricing/pricingFormat.js`; capability `price_list.write` (ADMINS). Regole del prodotto finito: `pricing._check_article_item` (codici `product_article_*` in `price_list.by_product_errors`).
 - Test: `apps/backend/oilmill/tests/test_pricing.py`, `test_charges.py`; E2E `tests/e2e/price-list.spec.js`, `weighings-price.spec.js`.
 - Specifica: `docs/specs/fase-2-funzioni-competitor.md` F3; `docs/specs/parere-ondata-h.md` §5.2 (H0-10).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R23 | Il server accetta voci di sottoprodotti e prodotto finito su un listino in uso (`frozen_for`, scelta 28), ma la pagina blocca tutte le voci (`PriceListPage.jsx`, `editable`). Già nota in piano-ripresa §5. | Rendere modificabili in UI le voci di quei due tipi anche con il listino in uso; da confermare con D4. |
-| X2 | V5, R21 | La pagina non offre il tipo «Prodotto finito» né il campo dell'articolo (`ITEM_KINDS`), mentre la scheda «Articoli» dice che i prezzi delle confezioni si impostano nel listino. Una voce creata da altre vie mostrerebbe il tipo senza traduzione. | Aggiungere il tipo `finished_product` con la scelta dell'articolo e le sue regole (`check_product_article_item`). |
+| X1 | R23 | Il server accetta voci di sottoprodotti e prodotto finito su un listino in uso (`frozen_for`, scelta 28), ma la pagina blocca tutte le voci (`PriceListPage.jsx`, `editable`). Già nota in piano-ripresa §5. **Risolta in cc9af54 il 29/12/2026.** Da confermare con D4. | Rendere modificabili in UI le voci di quei due tipi anche con il listino in uso; da confermare con D4. |
+| X2 | V5, R21 | La pagina non offre il tipo «Prodotto finito» né il campo dell'articolo (`ITEM_KINDS`), mentre la scheda «Articoli» dice che i prezzi delle confezioni si impostano nel listino. Una voce creata da altre vie mostrerebbe il tipo senza traduzione. **Risolta in 9f94894 il 29/12/2026** (V5, R37-R39). | Aggiungere il tipo `finished_product` con la scelta dell'articolo e le sue regole (`check_product_article_item`). |
 | X3 | R26, R27 | Cambiando il prezzo di molitura di un listino non in uso, le pesate tengono il vecchio prezzo ma l'integrazione al minimo usa subito il nuovo (`_automatic_lines` usa `price_per_kg(mill, customer)`). | Decidere con D5: riprezzare le pesate delle partite aperte, oppure calcolare il minimo con il prezzo delle pesate. |
 | X4 | R10 | Un listino senza voce di molitura attiva fa prendere alle pesate il prezzo delle Impostazioni (0,00 di default) senza alcun avviso. | Avviso nella pagina «Listino» e nella validazione delle pesate a prezzo zero; da decidere con D3. |
 | X5 | R30 | Il server permette di cambiare nome, data e note di un listino non in uso (PATCH), la pagina no. | Aggiungere la modifica in UI, oppure togliere il PATCH di questi campi. |
-| X6 | R13 | Il testo della pagina dice che la modalità IVA «si cambia in Regole amministrative > Crediti», ma la scheda si chiama «Crediti e incassi» (`price_list.page.vat_default_text`). | Correggere il testo. |
+| X6 | R13 | Il testo della pagina dice che la modalità IVA «si cambia in Regole amministrative > Crediti», ma la scheda si chiama «Crediti e incassi» (`price_list.page.vat_default_text`). **Risolta in ef9ee42 il 29/12/2026** (`price_list.page.vat_mode_help`: «… le Regole amministrative, scheda Crediti e incassi.»). | Correggere il testo. |
 
 Nota della verifica del 28/12/2026: R36 viene da `views/pricing.py:258-274` (`price_list_referenced` guarda solo le righe salvate) e dal calcolo delle righe automatiche con `applicable_price_list(day)`.

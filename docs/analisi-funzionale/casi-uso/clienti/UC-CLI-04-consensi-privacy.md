@@ -5,9 +5,9 @@ area: Clienti
 attori: [Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-CLI-04 · Consensi e dati personali del cliente
@@ -61,11 +61,11 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 | R19 | Ogni nome completo mostrato sulla pagina del QR resta nel «Registro attività». | Registro |
 | R20 | Gli aggiornamenti in tempo reale tra le postazioni portano solo numero e codice del cliente, mai il nome o altri dati. | Automatico |
 | R21 | Nel «Registro attività», di una modifica del cliente restano i nomi dei campi cambiati, mai i valori. | Registro |
-| R22 | La ricerca «Cerca indirizzo» manda il testo scritto a un servizio esterno su Internet (OpenStreetMap). Senza Internet non propone nulla e non mostra un messaggio. | Automatico |
+| R22 | La ricerca «Cerca indirizzo» manda il testo scritto a un servizio esterno su Internet (OpenStreetMap). Senza Internet non propone nulla e non mostra un messaggio. Chi installa può spegnerla: allora il testo non esce dal frantoio e il campo sparisce dalla scheda alla prima ricerca. | Automatico · configurabile · cambiata il 29/12/2026 |
 | R23 | Un cliente con pesate, partite o documenti non si può eliminare, e non c'è un modo per cancellare o rendere anonimi i suoi dati personali. | Blocco |
 | R24 | L'anagrafica non ha un termine di conservazione: i clienti restano finché qualcuno non li elimina. Le prenotazioni mai diventate partita invece si rendono anonime da sole (vedi [UC-CON-05](../conferimento/UC-CON-05-prenotare-molitura.md)). | Automatico |
 | R25 | Non c'è un'esportazione di tutti i dati di un cliente. | Blocco |
-| R26 | Il «Registro attività» si cancella da solo dopo il periodo di «Conservazione dello storico azioni» (vedi [UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)). | Automatico · configurabile |
+| R26 | Del «Registro attività» si cancellano da sole, dopo la «Conservazione dello storico azioni» (400 giorni), solo le voci tecniche: tra queste i nomi completi mostrati sulla pagina del QR (R19), le aperture dell'area cliente e le richieste degli avvisi. I cambi di consenso, lingua e opposizione e le modifiche dei clienti non si cancellano mai (vedi [UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md) R45). | Automatico · configurabile · cambiata il 29/12/2026 |
 | R27 | Dal pannello tecnico il superuser può cambiare consenso e opposizione senza passare dai riquadri della scheda: la data «Aggiornato il …» non cambia. | Permesso |
 
 ## Che cosa resta registrato
@@ -77,7 +77,8 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 |---|---|---|
 | «Richiedi il consenso del cliente per i riepiloghi di pagamento» (Regole amministrative › Notifiche) | spento | Acceso, i riepiloghi partono solo sui canali con il consenso (R5). |
 | «Intervallo minimo tra due riepiloghi allo stesso cliente» (Regole amministrative › Notifiche) | 7 giorni | Vedi [UC-PAG-04](../pagamenti/UC-PAG-04-solleciti.md). |
-| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 30 giorni | Dopo, le voci del «Registro attività» si cancellano (R26). |
+| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 400 giorni | Dopo, le voci tecniche del «Registro attività» si cancellano (R26). |
+| Ricerca degli indirizzi (impostazione dell'installazione, la cambia il tecnico) | accesa | Spenta, nulla di quanto scritto in «Cerca indirizzo» esce dal frantoio (R22). |
 
 ## Casi d'uso collegati
 - [UC-CLI-01 · Registrare un cliente](UC-CLI-01-registrare-cliente.md): i dati raccolti.
@@ -96,7 +97,7 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 | D3 | Chi usa il tablet della molitura e il mulettista hanno bisogno di vedere codice fiscale, telefoni e indirizzo dei clienti? | Titolare, Molitura, Mulettista | Oggi li ricevono (R12, R13). |
 | D4 | Registrate la data di nascita dei clienti? Va bene che serva a mostrare il nome completo sulla pagina del QR? | Titolare, Ufficio | È l'unico uso della data di nascita oltre al controllo del codice fiscale (R17). |
 | D5 | Per quanto tempo volete tenere i dati di un cliente che non viene più al frantoio? | Titolare | Oggi restano per sempre (R24). |
-| D6 | Il computer del gestionale è collegato a Internet? Va bene che la ricerca dell'indirizzo usi un servizio esterno? | Titolare, Ufficio | Senza Internet la ricerca non funziona, e con Internet il testo scritto esce dal frantoio (R22). |
+| D6 | Il computer del gestionale è collegato a Internet? Va bene che la ricerca dell'indirizzo usi un servizio esterno? Il programma ora fa così: la ricerca la spegne chi installa, non l'ufficio da «Impostazioni» (R22). Va bene? | Titolare, Ufficio | Senza Internet la ricerca non funziona, e con Internet il testo scritto esce dal frantoio. |
 | D7 | Vi è mai capitato che un cliente chiedesse di vedere o cancellare i suoi dati? | Titolare | Oggi non c'è un'esportazione (R25) né una cancellazione (R23). |
 
 <!-- tecnico -->
@@ -106,8 +107,8 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 - UI: `features/notifications/ConsentPanel.jsx`, `RemindersOptOutPanel.jsx`, `StaffAlertsPolicyPanel.jsx`; chiavi `notices.consent_*`, `notices.opt_out_*`, `staff_alerts.consent_*`.
 - Dati ai ruoli non STAFF: `CustomerViewSet` (`read=(TABLET, FORKLIFT)`), `CustomerSerializer.get_fields` toglie solo `STAFF_ONLY` (codice SIAN, FatturaPA, `is_olive_trader`, `vat_regime`); annidato in `WeighingSerializer` e `QueueTicketSerializer`. `TabletCustomersViewPage.jsx` (colonne `contact` e `tax` `defaultHidden`, punteggio di ricerca su `tax_code`, `vat_number`, `phone`, `mobile`).
 - Pubblico: `public_payloads.py` (`mask_customer_name`, allow-list), `views/profile_public.py` (`public_link_unlock`: data di nascita completa, `UNLOCK_MAX_FAILURES=5`, `UNLOCK_LOCKOUT` 1 h, `UNLOCK_MAX_TOTAL_FAILURES=15`, audit `public.unlock`, contatori condivisi col PIN di `services/portal`). Websocket: `signals.broadcast_customer_created` (`id`, `customer_number`, `actor_id`).
-- Audit: `services/customers` e `CustomerAdmin` (nomi dei campi); pulizia storica nella migrazione `0039_scrub_personal_data_from_audit`; cancellazione dopo `AppConfiguration.audit_history_days` (`tasks.purge_audit_events`).
-- Indirizzi: `views/reference.address_suggestions` (Nominatim `nominatim.openstreetmap.org`, `User-Agent: oilmillsoft/1.0`, timeout 3 s, ogni errore → lista vuota), autorizzato a ogni utente autenticato.
+- Audit: `services/customers` e `CustomerAdmin` (nomi dei campi); pulizia storica nella migrazione `0039_scrub_personal_data_from_audit`; cancellazione dopo `AppConfiguration.audit_history_days` (400, `tasks.purge_audit_events`) dei soli `TECHNICAL_EVENT_TYPES` di `audit_retention.py` (tra cui `public.unlock`, `public.portal_unlocked`, `customer.notification_requested`), commit ce8cc93; `customer.updated`, `customer.reminders_opt_out_changed` e i cambi di consenso sono regolatori.
+- Indirizzi: `views/reference.address_suggestions` (Nominatim `nominatim.openstreetmap.org`, `User-Agent: oilmillsoft/1.0`, timeout 3 s, ogni errore → lista vuota), autorizzato a ogni utente autenticato; `OILMILL_ADDRESS_LOOKUP_ENABLED` (default acceso) spento → 404 `address_lookup_disabled` senza chiamare Nominatim (commit 9c52ba98), e `CustomerForm.jsx` toglie il campo (`addressLookupOff`, d349d0b6).
 - Anonimizzazione: solo per le prenotazioni (`AdminPolicy.booking_retention_days`, `services/booking.py`); nessuna per `Customer`.
 - Domande per i consulenti: base giuridica dei riepiloghi senza consenso (consulente privacy, `docs/piano-ripresa.md` §7, P-6).
 - Test: `apps/backend/oilmill/tests/test_notices.py`, `test_reminders.py`, `test_public_privacy.py`, `test_public_links.py`, `test_audit_scrub.py`, `test_audit_retention.py`; E2E `tests/e2e/notices.spec.js`, `public-unlock.spec.js`, `public-access.spec.js`, `tablet-customers.spec.js`.
@@ -119,6 +120,6 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 | X2 | R23, R24 | Nessuna cancellazione o anonimizzazione dei clienti con storico, né un termine di conservazione: esiste solo per le prenotazioni. | Un'anonimizzazione del cliente che conservi i dati richiesti da fisco e SIAN, con un termine configurabile; da decidere con D5 e il consulente privacy. |
 | X3 | R25 | Nessuna esportazione dei dati di un cliente per una richiesta di accesso. | Un'esportazione (PDF o JSON) della scheda e dei movimenti del cliente, per gli ADMINS, con audit. |
 | X4 | R27 | Il modello dice che consenso e opposizione si scrivono solo dai loro endpoint, che li registrano con data; `CustomerAdmin` li rende modificabili come ogni altro campo, senza aggiornare `consent_updated_at` né `reminders_opt_out_at`. | `readonly_fields` per consenso, opposizione, lingua e date in `CustomerAdmin`. |
-| X5 | R22 | `address_suggestions` invia a Nominatim l'indirizzo digitato dall'ufficio (dato personale) dal server on-prem, e ogni errore diventa una lista vuota senza messaggio (`lookup_failed` della UI non scatta). | Rendere la ricerca disattivabile in «Impostazioni» e restituire un errore riconoscibile quando il servizio non risponde; da decidere con D6. |
-| X6 | R17 | `docs/public-queue-and-privacy.md` descrive ancora lo sblocco del nome con l'anno di nascita (`POST /public-queue/unlock/`) e cita `views.py`; il codice usa la data completa su `POST /public/links/{token}/unlock/`. | Aggiornare il documento. |
+| X5 | R22 | `address_suggestions` invia a Nominatim l'indirizzo digitato dall'ufficio (dato personale) dal server on-prem, e ogni errore diventa una lista vuota senza messaggio (`lookup_failed` della UI non scatta). **In parte risolta in 9c52ba98 e d349d0b6 il 29/12/2026**: la ricerca si spegne con `OILMILL_ADDRESS_LOOKUP_ENABLED`. Scarto: è un'impostazione dell'installazione, non di «Impostazioni». Resta che un errore di Nominatim diventa una lista vuota senza messaggio (`views/reference.py`, `except Exception: return Response([])`). | Rendere la ricerca disattivabile in «Impostazioni» e restituire un errore riconoscibile quando il servizio non risponde; da decidere con D6. |
+| X6 | R17 | `docs/public-queue-and-privacy.md` descrive ancora lo sblocco del nome con l'anno di nascita (`POST /public-queue/unlock/`) e cita `views.py`; il codice usa la data completa su `POST /public/links/{token}/unlock/`. **Risolta in bfb76946 il 29/12/2026**: il documento descrive la data completa, `POST /api/v1/public/links/<token>/unlock/` e i blocchi a 5 e 15 errori. | Aggiornare il documento. |
 | X7 | R5 | I riepiloghi partono senza consenso per scelta in attesa del consulente privacy, ma la regola non è tra i «Default da confermare» di `docs/piano-ripresa.md` §4. | Aggiungerla alle scelte da confermare con il titolare (D2). |

@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Banco]
 revisori: [Ufficio, Banco]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRO-04 · Gestire il magazzino del confezionato
@@ -32,6 +32,7 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 2. Si sceglie la botte (l'elenco mostra solo quelle con olio del frantoio), si scrivono i kg di olio sfuso usati e le confezioni per formato.
 3. Si controllano la categoria, la TMC proposta, la campagna di raccolta (solo se l'olio è tutto di quella raccolta) e «Etichettato (L); spento: L1, da etichettare dopo».
 4. «Registra il lotto»: il sistema assegna il numero di lotto e carica le confezioni in giacenza.
+5. Per un lotto L1, finché le confezioni sono senza etichetta si stampa il «Cartello del lotto»; quando sono etichettate si registra «Etichettato il…» dalla riga del lotto.
 
 **Registrare un movimento**
 1. Sulla riga del lotto si sceglie «Movimento».
@@ -42,10 +43,11 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 ## Varianti
 | ID | Situazione | Che cosa cambia |
 |---|---|---|
-| V1 | Lotto L1 (confezionato senza etichetta) | Non esce verso altri finché non si registra l'etichettatura. |
+| V1 | Lotto L1 (confezionato senza etichetta) | Non esce verso altri finché non si registra l'etichettatura con «Etichettato il…» dalla riga del lotto. |
 | V2 | Svuotamento in una botte con olio di provenienza diversa (biologico, DOP/IGP) | Si chiede «Conferma lo svuotamento»: dopo, la botte non è più biologica o DOP. |
 | V3 | Reso di un cliente all'ingrosso | Si indicano il cliente e il suo DDT; senza documento la registrazione SIAN riporta «vedi note». |
 | V4 | Movimento sbagliato | Si storna con un motivo; nulla si cancella. |
+| V6 | Lotto registrato per errore | Chi può rettificare sceglie «Storna il lotto» con un motivo, se il lotto non ha altri movimenti né DDT: l'olio torna sfuso nella botte. |
 | V5 | Lotto di un cliente | Non è nel magazzino: torna al cliente con un DDT di restituzione ([UC-PRO-02](UC-PRO-02-ddt.md)). |
 
 ## Regole
@@ -60,14 +62,14 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | R7 | Appena registrato il lotto, tutte le sue confezioni entrano in giacenza, per formato. | Automatico |
 | R8 | La giacenza si conta in confezioni per lotto e formato. Litri = confezioni × capacità, al centesimo. | Calcolo |
 | R9 | Disponibili = giacenza − resi in quarantena − confezioni già messe in una vendita al banco non ancora confermata. | Calcolo |
-| R10 | Un'uscita non supera mai le disponibili: «Il lotto … ha N confezioni … disponibili.» Vale anche con due uscite nello stesso momento. | Blocco |
+| R10 | Un'uscita non supera mai le disponibili: «Il lotto ha solo N confezioni disponibili.» Vale anche con due uscite nello stesso momento. | Blocco |
 | R11 | Il formato deve essere uno del lotto; le confezioni sono un numero intero maggiore di zero. | Blocco |
 | R12 | Dal «Magazzino», lotto, movimento e vendita con DDT prendono la data e l'ora del momento: non si può indicare un giorno passato. | Calcolo |
 | R13 | Motivo obbligatorio, da 10 a 200 caratteri, per svuotamento, rottura e reso; facoltativo per omaggio e punto vendita. | Blocco |
 | R14 | Ogni movimento prepara da solo la sua registrazione SIAN: omaggio S6, punto vendita aziendale S9, svuotamento X, reso C8, vendita con DDT S1/S2/S3. | Automatico |
 | R15 | La rottura resta senza codice SIAN: è da scegliere. | Automatico |
 | R16 | Un lotto L1 non esce verso altri (DDT, banco, omaggio, punto vendita) finché non è registrata l'etichettatura: «Le confezioni del lotto non sono etichettate: registra prima l'etichettatura.» Rottura e svuotamento sono ammessi. | Blocco |
-| R17 | Per un lotto del frantoio la pagina non offre l'etichettatura, il cartello del lotto né lo storno del lotto: oggi ci sono solo per i lotti dei clienti, dalla richiesta in «Confezionamento». | Blocco |
+| R17 | Dalla riga di un lotto del frantoio il «Magazzino» offre il «Cartello del lotto» e «Etichettato il…» per un lotto L1 non ancora etichettato, e «Storna il lotto» per un lotto senza DDT emessi. Valgono le regole del confezionamento ([UC-PRO-01](UC-PRO-01-confezionamento.md) R38, R39, R48) e R34. Dopo l'etichettatura la riga mostra «Etichettato il …». | Automatico · cambiata il 29/12/2026 |
 | R18 | Un lotto «in attesa di classificazione» non si vende al banco, ma esce come omaggio, punto vendita o vendita con DDT senza controlli. | Blocco · scelta provvisoria |
 | R19 | Svuotamento: si sceglie la botte di arrivo; i litri tornano sfusi in quella botte. | Calcolo |
 | R20 | Svuotamento: kg = litri × densità del lotto al confezionamento; la categoria resta quella del lotto. Dal modulo non si possono scrivere. | Calcolo |
@@ -131,7 +133,7 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Confezionate olio vostro? In quali formati, e lo etichettate subito (L) o dopo (L1)? | Titolare | Il modulo propone sempre L (R4) e un olio DOP non può essere L1 (R5). |
-| D2 | Quando un lotto L1 del frantoio viene etichettato, dove lo registrate? | Ufficio | Il magazzino non ha il comando (R17), e senza etichettatura le confezioni non escono (R16). |
+| D2 | Il programma ora fa così (R17): dalla riga di un lotto del frantoio si stampano il cartello, si registra l'etichettatura e si storna il lotto. Va bene? | Ufficio | Prima il magazzino non aveva questi comandi e un lotto L1 del frantoio non poteva più uscire verso altri (R16). |
 | D3 | L'olio «in attesa di classificazione» confezionato può uscire come omaggio, al punto vendita o con DDT? | Titolare | Al banco no, con gli altri movimenti sì (R18). |
 | D4 | Che cosa fate di un reso che non si può rivendere (tappo rotto, bottiglia aperta)? | Titolare, Ufficio | Oggi esce dalla quarantena solo rimettendolo in vendita (R24, R27). |
 | D5 | Chi deve poter stornare i movimenti e rimettere in vendita i resi? | Titolare | Oggi solo gli amministratori (R37, R38). |
@@ -149,14 +151,14 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 - Modello: `FinishedGoodsMovement` (`models.py`, tipi `production`, `wholesale`, `gift`, `shop_transfer`, `retail_sale`, `return`, `emptying`, `breakage`, `reversal`, `restock`; immutabile).
 - Codici: `lot_not_of_mill`, `lot_reversed`, `format_not_in_lot`, `lot_stock_negative {available_units}`, `return_exceeds_out {returnable_units}`, `lot_unlabelled`, `tank_required`, `reason_required` (`stock.clean_reason`, 10-200), `invalid_date`, `invalid_customer`, `use_source_action {action}`, `already_reversed`, `not_reversible`, `lot_has_movements`, `stock_negative`, `tank_mixed_origin`.
 - SIAN: `sian_hooks.on_finished_goods_movement` (`fg_movement:<id>`; la rottura `needs_code`, F-ICQRF-3), la vendita con la chiave del DDT, il banco con l'S0 di WH-R.
-- UI: `apps/web-ui/src/features/labels/StockTab.jsx` (`MillLotFlyout` con `labelled: true` fisso e senza lettura di `/admin-policy/bottling/`; `MovementFlyout` senza `kg` né `category_end`; `Movements` con `.catch(() => {})`, che nasconde un errore di lettura). Etichettatura, cartello e storno del lotto solo in `features/bottling/OrderFlyout.jsx`, che serve le richieste dei clienti.
+- UI: `apps/web-ui/src/features/labels/StockTab.jsx` (`MillLotFlyout` con `labelled: true` fisso e senza lettura di `/admin-policy/bottling/`; `MovementFlyout` senza `kg` né `category_end`; `Movements` mostra l'errore di lettura dei movimenti). Etichettatura, cartello e storno del lotto anche dalla riga del lotto (a32d5c13: azioni `fg-lot-sign`, `fg-lot-labelled` con `LabelledModal`, `fg-lot-reverse` con `stock.adjust`; flag `sign_available`, `labellable`, `reversible` di `views/bottling.run_payload`, righe 237-240), oltre che in `features/bottling/OrderFlyout.jsx` per le richieste dei clienti. La vendita con DDT mostra gli avvisi del DDT (512b10a0).
 - Test: `apps/backend/oilmill/tests/test_finished_goods.py` (E-09, E-10, uscite, resi, storni, concorrenza); E2E `tests/e2e/products.spec.js` (WH-E-3).
 - Specifiche: `docs/specs/parere-ondata-h.md` §4.2 punto 8; `docs/specs/revisione-dominio-ondata-h.md` (A-1, M-2, M-5). Domande esterne: codice SIAN della rottura (F-ICQRF-3), rimessa in vendita dei resi (Q-H-ICQRF-7), S1-S3 (Q-H-ICQRF-11), X in botte biologica o DOP (Q-H-ICQRF-13). Scelte provvisorie 7, 10, 22, 26 in `docs/piano-ripresa.md` §4.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R16, R17 | Un L1 del frantoio non esce senza TL2 (`lot_unlabelled`), ma la UI offre `record_labelling`, `sign_pdf` e `reverse_run` solo nell'OrderFlyout delle richieste: per un lotto del frantoio non ci sono, quindi le sue confezioni non escono più verso terzi (DDT di vendita, banco, omaggio, punto vendita: `RETURNABLE_KINDS` in `services/finished_goods.py`); restano solo rottura e svuotamento in botte. L'API `/bottling/runs/{id}/labelled/` accetterebbe anche un lotto del frantoio (`record_labelling` lo gestisce senza richiesta): manca solo la pagina. | Aggiungere al «Magazzino» etichettatura, cartello e storno del lotto; D2. |
+| X1 | R16, R17 | Un L1 del frantoio non esce senza TL2 (`lot_unlabelled`), ma la UI offre `record_labelling`, `sign_pdf` e `reverse_run` solo nell'OrderFlyout delle richieste: per un lotto del frantoio non ci sono, quindi le sue confezioni non escono più verso terzi (DDT di vendita, banco, omaggio, punto vendita: `RETURNABLE_KINDS` in `services/finished_goods.py`); restano solo rottura e svuotamento in botte. L'API `/bottling/runs/{id}/labelled/` accetterebbe anche un lotto del frantoio (`record_labelling` lo gestisce senza richiesta): manca solo la pagina. **Risolta in a32d5c13 il 29/12/2026**: R17, da confermare con D2. | Aggiungere al «Magazzino» etichettatura, cartello e storno del lotto; D2. |
 | X2 | R18 | `retail._check_lot` rifiuta il `pending` (M-5, scelta 22), mentre `issue_product_sale` e `record_movement` (omaggio, punto vendita) non controllano la categoria: l'olio «in attesa» esce come S1-S3, S6 o S9. Nessuna funzione aggiorna poi la categoria del lotto. | Rifiutare il `pending` anche nelle uscite verso terzi; D3. |
 | X3 | R4 | `bottling_default_labelled` vale per il confezionamento dei clienti (RunFlyout), ma il `MillLotFlyout` manda sempre `labelled: true`. | Leggere la regola anche nel lotto del frantoio; D1. |
 | X4 | R24, R27 | `available()` esclude la quarantena: un reso difettoso non va né in rottura né in svuotamento, se prima non lo si rimette in vendita (`retail.restock`, ADMINS, dalla pagina «Banco»). | Permettere rottura e svuotamento dalla quarantena; D4. |

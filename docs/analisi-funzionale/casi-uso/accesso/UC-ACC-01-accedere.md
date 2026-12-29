@@ -5,7 +5,7 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione, Ufficio, Mulettista, Molitura]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -27,7 +27,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 - Alla prima installazione non esiste nessun account: il primo si crea con il codice di configurazione (V4 e [UC-ACC-04](UC-ACC-04-dati-frantoio.md)).
 
 ## Come si svolge
-1. Si apre l'indirizzo del gestionale nel browser: compare la pagina «Accedi» («Accedi con le tue credenziali»).
+1. Si apre l'indirizzo del gestionale nel browser, o l'app installata sul dispositivo (V13): compare la pagina «Accedi» («Accedi con le tue credenziali»), con il nome e il logo del frantoio.
 2. Si scrivono «Username» e «Password» e si preme «Accedi».
 3. Se sono giusti, si apre la pagina iniziale del proprio ruolo: «Dashboard» per ufficio e amministratori, «Coda» per il tablet, «Vista tablet» per il mulettista, «Impostazioni» per il visualizzatore.
 4. Si resta collegati su quel dispositivo anche chiudendo il browser.
@@ -40,7 +40,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | V2 | Troppi tentativi sbagliati | Compare «Troppi tentativi di accesso: riprova tra qualche minuto.» (R4, R5). |
 | V3 | L'account è stato disattivato | Anche con la password giusta compare «Credenziali non valide.» (R3). |
 | V4 | Primo avvio, nessuna persona ha un account | La pagina dice «Primo avvio: crea il primo utente, che sarà il superuser.» e chiede «Codice di configurazione», «Nome», «Cognome», «Username» e «Password (almeno 8 caratteri)»; si preme «Crea il primo utente». |
-| V5 | Il dispositivo si accende senza rete | Se l'ultima persona collegata era entrata nelle ultime 24 ore, il gestionale si apre con lei in attesa di verifica (vedi [UC-ACC-03](UC-ACC-03-lavorare-senza-rete.md)). |
+| V5 | Il dispositivo si accende senza rete | Con il collegamento sicuro (HTTPS, la scelta iniziale dell'installazione) la pagina si apre anche senza rete. Se l'ultima persona collegata era entrata nelle ultime 24 ore, il gestionale si apre con lei in attesa di verifica (vedi [UC-ACC-03](UC-ACC-03-lavorare-senza-rete.md)). Senza HTTPS la pagina senza rete non si apre. |
 | V6 | Si preme «Esci» senza rete | Compare «Uscita non disponibile offline»: per uscire serve il collegamento (R13). |
 | V7 | Si preme «Esci» con operazioni non ancora inviate | Si sceglie tra «Resta», «Esci e conserva» (partono al prossimo accesso della stessa persona, entro 48 ore) ed «Elimina ed esci» (vedi [UC-ACC-03](UC-ACC-03-lavorare-senza-rete.md)). |
 | V8 | Un amministratore disattiva l'account o ne cambia la password mentre la persona lavora | La persona viene fatta uscire subito, su tutti i dispositivi, e rivede la pagina di accesso (R14). |
@@ -48,6 +48,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | V10 | Accesso SSO, prima volta, esiste già un account del gestionale con la stessa email | Si apre «Collega l'account SSO»: si scrive la password dell'account esistente e si preme «Collega e accedi». Da quel momento l'accesso SSO usa quell'account (R25). |
 | V11 | Accesso SSO acceso e accesso con password spento | Si vede solo «Accedi con SSO». Il collegamento «Accedi con credenziali locali» resta per i superuser (R26). |
 | V12 | Pagina di amministrazione tecnica | I superuser possono entrare anche nella pagina tecnica usata dall'installatore: valgono gli stessi limiti di tentativi e la stessa regola dell'accesso SSO (R31). |
+| V13 | Si vuole il gestionale come app sul dispositivo | Con il collegamento sicuro (HTTPS) il menu dell'utente offre «Installa app». Su iPhone e iPad si apre invece «Installa OilMill», con i due passi «Tocca Condividi nella barra di Safari.» e «Scegli Aggiungi alla schermata Home.». Dopo, il gestionale si apre dall'icona, con lo stesso accesso (R32). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -83,6 +84,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R29 | «Esci» non chiude la sessione presso il fornitore dell'account aziendale: premendo di nuovo «Accedi con SSO» sullo stesso dispositivo si può rientrare senza scrivere la password. | Automatico |
 | R30 | Gli accessi con l'SSO, i collegamenti e i rifiuti restano nel «Registro attività». Gli accessi con password, le uscite e i tentativi sbagliati **non** restano registrati. | Registro |
 | R31 | La pagina di amministrazione tecnica conta gli errori insieme alla pagina di accesso e segue le stesse regole R4, R5, R9 e R26. | Blocco |
+| R32 | «Installa app» compare solo dove il browser può installare il gestionale (collegamento sicuro, app non ancora installata). L'app installata usa lo stesso accesso, la stessa sessione e le stesse regole della pagina nel browser. | Automatico |
 
 ## Esempio
 Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 minuti.
@@ -137,7 +139,8 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 - Primo avvio: `bootstrap_first_user` (`POST /api/v1/auth/bootstrap-first-user/`, lock su `AppConfiguration`), codice `services/accounts.first_run_setup_code` (HMAC di `SECRET_KEY`), comando `first_run_setup`; `people()` esclude gli utenti di servizio dei dispositivi.
 - Login dell'admin Django: `apps/backend/oilmill/admin_login.py` (`throttled_admin_login`, `PolicyAwareAdminAuthenticationForm`), montato su `/admin/login/` in `config/urls.py`. Politica solo SSO: `login_policy.py` (`sso_only_active`, `is_break_glass_account`, `spend_password_check_time`).
 - SSO: `services/sso.py` (PKCE, `STATE_TTL_SECONDS=600`, `PENDING_LINK_TTL_SECONDS=600`, `MAX_LINK_ATTEMPTS=5`, `ROLE_PRIORITY`, `role_for_groups`, `_apply_role`, `_finish_login` con `set_expiry` assoluto da `OILMILL_SSO_SESSION_HOURS=12`); viste `views/oidc_views.py` (404 con `OILMILL_OIDC_ENABLED=false`); campi `oidc_*` di `AppConfiguration` (`models.py`: `oidc_enabled=False`, `oidc_allow_local_login=True`, `oidc_auto_create_users=True`, `oidc_default_role=""`, `oidc_role_map={}`); PATCH dei campi `oidc_*` solo superuser in `views/settings_dashboard.AppSettingsView`; `manage.py configure_sso` dalle variabili `OILMILL_OIDC_*`. Audit `sso.login`, `sso.link`, `sso.refused`, `sso.unlinked` (`admin.SSOIdentityAdmin`).
-- UI: `apps/web-ui/src/pages/LoginPage.jsx`, `SSOLinkConfirmPage.jsx`, `hooks/useCurrentUser.js` (snapshot di sessione offline, 24 h), `offline/logoutGuard.js`, `main.jsx` (`landingPathFor`, evento `oilmill:auth-lost`); chiavi `login.*`, `sso_link.*`, `offline.logout.*`.
+- UI: `apps/web-ui/src/pages/LoginPage.jsx` (nome e logo con `components/BrandMark.jsx`, commit 523f52c7), `SSOLinkConfirmPage.jsx`, `hooks/useCurrentUser.js` (snapshot di sessione offline, 24 h), `offline/logoutGuard.js`, `main.jsx` (`landingPathFor`, evento `oilmill:auth-lost`); chiavi `login.*`, `sso_link.*`, `offline.logout.*`.
+- App installabile (V13, R32; commit 79a30bcb, a19e609e): `features/pwa/InstallMenuItem.jsx` nel menu dell'utente di `components/AppShell.jsx`, `pwa/install.js` (`beforeinstallprompt`, iOS senza modalità standalone); chiavi `pwa.install.*`. L'apertura senza rete (V5) richiede il service worker di `src/sw/sw.js` (cd447986), che il browser registra solo con HTTPS (`docs/go-live.md` §2, «Offline con HTTPS»).
 - Test: `apps/backend/oilmill/tests/test_login_protection.py`, `test_first_run.py`, `test_sso.py`, `test_sso_kill_switch.py`, `test_permissions.py` (disattivazione con sessione aperta); E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `sso-login.spec.js`, `sso-link.spec.js`, `roles-and-shell.spec.js`.
 - Stato precedente: `docs/audit/2026-11-stato-progetto.md` §2 («sessioni scorrevoli di 30 giorni»), §5 (S5-S7, S14, corretti).
 
@@ -150,5 +153,5 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 | X4 | R8 | Il login distingue le maiuscole (`ModelBackend`, `username` esatto), mentre il conteggio degli errori le ignora e l'SSO cerca i nomi liberi senza maiuscole. Vedi anche [UC-ACC-02](UC-ACC-02-utenti-ruoli.md) X3. | Login e unicità del nome utente senza distinzione di maiuscole. |
 | X5 | R22 | Un ruolo cambiato a mano in «Utenti» su un account collegato all'SSO viene sovrascritto al login successivo, senza che `UsersPage` lo dica. | Mostrare in «Utenti» che l'account è gestito dall'SSO e avvisare al cambio di ruolo. |
 | X6 | R10 | La sessione scorrevole di 30 giorni era già segnalata come «PARZIALE» nell'audit di novembre e non è cambiata. | Decidere con D1 un tempo massimo o un'uscita per inattività (per esempio per ruolo). |
-| X7 | — | Il commento di `docker-compose.prod.yml` sul servizio `beat` cita una «SSO group sync» che in `tasks.py` non esiste. | Correggere il commento. |
+| X7 | — | Il commento di `docker-compose.prod.yml` sul servizio `beat` cita una «SSO group sync» che in `tasks.py` non esiste. **Risolta in 79206f22 il 29/12/2026**: il commento elenca i compiti che `beat` lancia davvero, senza la sincronizzazione dei gruppi SSO. | Correggere il commento. |
 | X8 | R25 | Scollegare un account dall'SSO (per esempio quando una persona cambia email aziendale) si può fare solo dal pannello tecnico: `SSOIdentityAdmin.delete_model` in `apps/backend/oilmill/admin.py`, con audit `sso.unlinked`. Nessuna pagina del gestionale lo offre, come lo sblocco dopo troppi tentativi (X2). | Un'azione «Scollega SSO» nella pagina «Utenti» per gli ADMINS, con lo stesso audit. |

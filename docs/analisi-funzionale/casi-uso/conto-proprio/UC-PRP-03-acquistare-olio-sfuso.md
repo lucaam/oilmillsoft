@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRP-03 · Comprare olio sfuso
@@ -33,7 +33,7 @@ Il sistema registra il carico nella botte del frantoio, prepara la riga SIAN (C0
    - «Olio in deposito di un cliente»: cliente, «Botte del cliente» e, se diversa, la «Botte del frantoio» (vuota: «La stessa botte»), quantità e prezzo;
    - «Olio di una molitura del cliente»: cliente, la «Partita del cliente» restituita subito, la botte del frantoio, quantità e prezzo.
 3. Se il sistema chiede di confermare degli avvisi, l'ufficio scrive il motivo e preme «Conferma e salva».
-4. L'acquisto compare nell'elenco con botte, kg, categoria, origine, prezzo e importo.
+4. L'acquisto compare nell'elenco con botte, kg, categoria e importo; origine e prezzo si aggiungono da «Colonne». Un acquisto stornato porta «Stornato» accanto al numero.
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
@@ -112,7 +112,7 @@ Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio n
 - Viste: `views/purchases.py` `purchases/oil-purchases/` GET/POST, `{id}/void/` (`purchases.write`). Il servizio accetta `purchased_at` (mai futuro oltre 2 minuti), che `OilPurchasesTab.jsx` non invia.
 - SIAN: `services/sian/sources.py` `purchase_load_spec` (`PURCHASE_CODES`), `sold_to_mill_spec` (T6, `PURCHASE_T6_NOTE`, `INVOICE_PLACEHOLDER`).
 - Scadenza: `services/purchases.py` `payable_of` (olio: `AGRI_PAYMENT_DAYS_NON_PERISHABLE` = 60).
-- UI: `features/purchases/OilPurchasesTab.jsx`; etichette `purchases.oil.*`.
+- UI: `features/purchases/OilPurchasesTab.jsx` (da 2a1e9b4 `source`, `origin_code` e `unit_price` hanno `defaultHidden`, lo stato stornato sta accanto al numero, `VoidedNumber`); etichette `purchases.oil.*`.
 - Test: `apps/backend/oilmill/tests/test_wave_h_bulk_oil.py` (P-08, P-15), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 6-7, P-08, P-15. Domanda esterna Q-H-ICQRF-4 (T6 più C0 nella stessa botte).
 

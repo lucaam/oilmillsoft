@@ -5,7 +5,7 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -25,7 +25,7 @@ Le registrazioni confermate partono verso il SIAN in un file. Oggi il gestionale
 - L'accesso al portale SIAN del frantoio.
 
 ## Come si svolge
-1. In «Confermate» si selezionano le righe e si preme «Genera file»; il sistema chiede conferma («Le righe passano a «Esportata» e da quel momento si correggono solo con una rettifica»).
+1. In «Confermate» si selezionano le righe e si preme «Genera file»; il sistema chiede conferma («Generare il file con le righe selezionate (N)? Dopo l'esportazione si correggono solo con una rettifica.»).
 2. In «Invii ed esiti» compare l'invio, «Generato»: si preme «Scarica» e si ottiene il file.
 3. Si inseriscono le operazioni sul portale SIAN, poi si preme «Caricato sul portale».
 4. Quando il SIAN risponde, «Importa esito»: riga per riga («Acquisita», «Acquisita con errori», «Respinta», «In lavorazione», con il «Numero SIAN» e il messaggio) oppure caricando il file degli esiti.
@@ -45,7 +45,7 @@ Le registrazioni confermate partono verso il SIAN in un file. Oggi il gestionale
 | ID | Regola | Tipo |
 |---|---|---|
 | R1 | Nel file vanno solo righe «Confermata», fino a 500 per volta: «Si esportano solo righe confermate». | Blocco |
-| R2 | Al momento del file i controlli dell'invio si ripetono ([UC-SIA-06](UC-SIA-06-controlli.md) R8, R9, R31): se una riga non li supera non nasce nessun file. | Blocco |
+| R2 | Al momento del file i controlli dell'invio si ripetono ([UC-SIA-06](UC-SIA-06-controlli.md) R8, R9, R31, R33): se una riga non supera uno di quelli che sono un blocco, non nasce nessun file. | Blocco · cambiata il 29/12/2026 |
 | R3 | Le righe del file passano a «Esportata» e non si modificano più. | Automatico |
 | R4 | Il file è nel «Formato provvisorio, non ufficiale»: uno ZIP con un file di istruzioni, le operazioni, i soggetti e i recipienti. Non è il tracciato ufficiale del SIAN. | Automatico · configurabile |
 | R5 | Il nome del file contiene il codice dello stabilimento, data, ora e numero dell'invio, mai dati dei clienti. | Automatico |

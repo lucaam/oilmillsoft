@@ -5,7 +5,7 @@ area: Conferimento e pesate
 attori: [Cliente, Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: 0e683540
 ---
@@ -87,7 +87,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 ## Che cosa resta registrato
 - La prenotazione con la versione dell'informativa letta e il momento della presa visione.
 - I messaggi inviati (tipo, canale, esito), mai il testo o il recapito; i codici solo come impronta non leggibile.
-- Nel «Registro attività»: richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg.
+- Nel «Registro attività»: richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg. Queste voci si cancellano da sole dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -124,6 +124,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 - Viste e payload: `views/booking.py` (`PublicBookingView`, `PublicAvailabilityView`, `PublicBookingDetailView`, `PublicBookingVerifyView`, `PublicBookingResendView`, `PublicBookingCancelView`; `BookingEnabled`, `BookingTokenRequired`); `public_payloads.booking_info`, `booking_created`, `booking_public`, `booking_awaiting`.
 - Limiti: `config/settings.py` (`public_booking` 10/hour per IP del client, `PublicBookingRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:54`; `public_booking_read` 120/min, `public_unlock` 10/min, `BOOKING_VERIFICATIONS_PER_DAY=300`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY=6`); controllo dell'informativa in `services/policy_sections._booking_checks`.
 - Politica: sezione `booking` di `AdminPolicy` (default in `models.py`), vincolo `admin_policy_booking_limits`.
+- Conservazione del registro (ce8cc93b): gli eventi `booking.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `booking_calendar.*`, `booking_closure.*` e `privacy_notice.published` sono regolatori, mai cancellati.
 - UI: `apps/web-ui/src/features/booking/PublicBookingPage.jsx`, `PublicBookingManagePage.jsx`, `PrivacyNoticesTab.jsx`, `BookingPolicyPanel.jsx`.
 - Test: `apps/backend/oilmill/tests/test_booking.py` (`test_a_held_booking_gets_the_confirmation_and_the_reminder_of_any_other_contact_once`, `test_a_held_booking_nobody_arrives_for_becomes_absent`), `test_booking.py`; E2E `tests/e2e/bookings.spec.js`.
 - Specifica: `docs/specs/parere-ondata-h.md` §3; decisione 25 in `docs/piano-ripresa.md` §4. Domande per il consulente privacy (base giuridica dei messaggi, testo dell'informativa, 90 giorni, conteggio delle assenze via HMAC) in `parere-ondata-h.md` §3.6 e `piano-ripresa.md` §7.

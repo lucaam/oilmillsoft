@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRP-04 · Vendere olio sfuso
@@ -113,11 +113,11 @@ Vendita di 5.000,00 kg di extra vergine dalla botte P1 a una società italiana, 
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/bulk_oil.py` `record_bulk_sale`, `_sale_lines`, `register_category`, `invoice_suggestion` (`INVOICE_ISSUE_DAYS`=12, `DEFERRED_INVOICE_DAY`=15), `void_bulk_sale` (409 `sale_in_ddt`, `sale_invoiced`, `sale_paid`), `issue_sale_note` (`DeliveryNote.KIND_OIL_SALE`, `ddt_before_delivery`, `ddt_date_before_previous`, `mill_data_missing`).
 - Fattura: `services/einvoicing/drafts.py` `bulk_sale_document_type` (400 `document_type_required`), `_bulk_sale_lines` (`customer_mismatch`, `not_a_sale`, `ddt_required`, `price_missing`, `already_invoiced`, ALI-COMP con `compensation_rate`).
-- Incassi: `services/credits.py` `allocate` con `{bulk_sale_id, amount}`, `bulk_sale_allocated` (solo API: `CustomerAccountPanel.jsx` invia `{auto: true}`, che imputa ai crediti delle partite).
+- Incassi: `services/credits.py` `allocate` con `{bulk_sale_id, amount}`, `bulk_sale_allocated` (solo API: `PaymentFlyout.jsx` invia `auto_allocate` o `allocations` con `credit_id`, `AllocateModal.jsx` `{credit_id, amount}`: le pagine imputano solo ai crediti delle partite). Da 99066265 il conto del cliente mostra un'imputazione a una vendita («Vendita di sfuso · …», `credits.account.allocation_bulk_sale`) e la toglie (`DELETE /payments/{id}/allocations/{id}/`), ma non la crea.
 - Banco: `services/retail.py` `_parse_lines` (409 `bulk_to_consumer_forbidden`).
 - SIAN: `services/sian/sources.py` `sale_spec` (`SALE_CODES`, `principal_customer_id`).
 - Politiche: `bulk_sale_unclassified` (solo `block`, migrazione `0132`), `bulk_sale_invoice_mode` (`ask`), `einvoice_ali_comp` (`off`).
-- UI: `features/purchases/BulkSalesTab.jsx` (il commento di testa cita ancora una conferma per l'olio in attesa, che non esiste più); etichetta `purchases.errors.sale_paid` assente, ma il codice c'è in `offline.codes` e il dettaglio del server è in italiano.
+- UI: `features/purchases/BulkSalesTab.jsx` (il commento di testa cita ancora una conferma per l'olio in attesa, che non esiste più); da 50fe5f0 `purchases.errors.sale_paid` ha il testo «La vendita ha incassi imputati: togli prima le imputazioni.» in italiano e in inglese.
 - Test: `apps/backend/oilmill/tests/test_wave_h_bulk_oil.py` (P-09), `test_wave_h_fix_round.py` (tipi di fattura, vendite accreditate, `PaymentAllocation.bulk_sale`); E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punto 9, P-09; `revisione-dominio-ondata-h.md` M-5 (in attesa mai in vendita), B-7 (area nella triangolazione, Q-H-ICQRF-17), deviazione WH-R sullo sfuso al consumatore. Scelte provvisorie 22 e 23.
 
