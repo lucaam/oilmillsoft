@@ -684,7 +684,8 @@
       "invalid_value": "Valore non valido.",
       "invalid_decimal": "Numero non valido.",
       "invalid_date": "Data non valida.",
-      "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."
+      "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
+      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",

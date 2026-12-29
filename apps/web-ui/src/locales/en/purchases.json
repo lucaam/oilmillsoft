@@ -684,7 +684,8 @@
       "invalid_value": "Invalid value.",
       "invalid_decimal": "Invalid number.",
       "invalid_date": "Invalid date.",
-      "permission_denied": "The members' settlements are paid from the Cooperative (administrators)."
+      "permission_denied": "The members' settlements are paid from the Cooperative (administrators).",
+      "sale_paid": "The sale has payments allocated to it: remove the allocations first."
     },
     "warnings": {
       "generic": "Warning ({{code}})",

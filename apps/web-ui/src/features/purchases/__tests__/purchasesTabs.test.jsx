@@ -6,6 +6,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
+import i18n from '../../../i18n'
 import PurchasesPage from '../../../pages/PurchasesPage'
 import BulkSalesTab from '../BulkSalesTab'
 import ContractsTab from '../ContractsTab'
@@ -250,6 +251,24 @@ describe('the voids of the bulk oil and of the documents', () => {
     fireEvent.change(within(modal).getByTestId('bulk-sale-void-reason'), { target: { value: REASON } })
     fireEvent.click(within(modal).getByTestId('bulk-sale-void-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/purchases/bulk-sales/8/void/', body: { reason: REASON } }]))
+  })
+
+  it('says in the user\'s language why a sale with payments allocated is not voided', async () => {
+    server([
+      [/^POST \/purchases\/bulk-sales\/8\/void\/$/, [{ code: 'sale_paid', detail: 'La vendita ha incassi imputati: togli prima le imputazioni.' }, 409]],
+      ['/purchases/bulk-sales/', page([SALE])],
+    ])
+    await i18n.changeLanguage('en')
+    try {
+      wrap(<BulkSalesTab user={office} />)
+      fireEvent.click(await screen.findByTestId('bulk-sale-void-8'))
+      const modal = await screen.findByTestId('bulk-sale-void-modal')
+      fireEvent.change(within(modal).getByTestId('bulk-sale-void-reason'), { target: { value: REASON } })
+      fireEvent.click(within(modal).getByTestId('bulk-sale-void-confirm'))
+      expect(await within(modal).findByTestId('bulk-sale-void-error')).toHaveTextContent('The sale has payments allocated to it: remove the allocations first.')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 
   it('voids a supplier\'s document with a reason of three characters', async () => {
