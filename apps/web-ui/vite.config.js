@@ -6,8 +6,8 @@ import navIt from './src/locales/it/nav.json'
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
 const BRAND = { primary: '#a95a18', background: '#f8edd8' }
-// Just above the biggest chunk of the build (index-*.js, 2.8 MB with EUI still in the bundle).
-const MAX_PRECACHED_FILE_BYTES = 3 * 1024 * 1024
+// Just above the biggest chunk of the build (index-*.js, 1.6 MB).
+const MAX_PRECACHED_FILE_BYTES = 2 * 1024 * 1024
 const PRECACHE_BUDGET_BYTES = 15 * 1000 * 1000
 
 // Fails the build when the app shell would make the device download more than the budget.
@@ -47,7 +47,7 @@ const manifestIcons = [
 
 export default defineConfig({
   plugins: [
-    react({ jsxImportSource: '@emotion/react' }),
+    react(),
     VitePWA({
       // vitest imports the service worker and its virtual modules as they are, with no icons to draw
       disable: Boolean(process.env.VITEST),

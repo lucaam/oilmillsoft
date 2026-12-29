@@ -253,7 +253,7 @@ describe('the quality policy panel', () => {
   })
 })
 
-describe('the quality page', { timeout: 20_000 }, () => {
+describe('the quality page', () => {
   const renderPage = (user, path = '/quality') => renderUi(<QualityPage user={user} />, { route: path })
 
   it('opens on the tanks with their deadline and sign, and prints a sign', async () => {

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import QueueBoard from '../QueueBoard'
 import { groupByLane } from '../queueModel'
@@ -19,9 +19,9 @@ const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { config
 
 function renderBoard(props = {}) {
   return render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <QueueBoard lanes={LANES} capacity={{ used: 1, total: 2, full: false }} cardProps={() => ({ user: office, onAction: vi.fn() })} {...props} />
-    </EuiProvider>,
+    </UiProvider>,
   )
 }
 const codes = () => screen.getAllByTestId('queue-ticket-card').map((card) => card.textContent.match(/C000\d/)[0])
@@ -63,9 +63,9 @@ describe('QueueBoard', () => {
     setWidth(800)
     const { rerender } = renderBoard()
     rerender(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <QueueBoard lanes={LANES} capacity={{ used: 1, total: 2, full: false }} cardProps={() => ({ user: office, onAction: vi.fn() })} focusId={4} />
-      </EuiProvider>,
+      </UiProvider>,
     )
     expect(codes()).toEqual(['C0004'])
   })

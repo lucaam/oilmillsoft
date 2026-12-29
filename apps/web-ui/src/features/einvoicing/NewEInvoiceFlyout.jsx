@@ -1,13 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Anchor, Box, Button, Checkbox, Group, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
+import { Anchor, Box, Button, Checkbox, Group, List, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
-// ui/CustomerPicker replaces it once purchasesSlots.test.jsx mocks the picker of src/ui
-import CustomerComboBox from '../../components/CustomerComboBox'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro, formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
 import {
@@ -348,7 +346,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
           const billedValues = { number: row.einvoice_number_text, id: row.einvoice_id, type: row.einvoice_document_type ?? '', status: statusText(row.einvoice_status) }
           return (
             <Box key={id} data-test-subj={`einvoice-new-candidate-${id}`}>
-              {/* as EUI: a radio's subject on its root, a checkbox's on its input */}
+              {/* as the E2E read them: a radio's subject on its root, a checkbox's on its input */}
               <Control checked={ticketIds.includes(id)} disabled={blocked} onChange={() => toggleTicket(id)} label={`${label}${molenda}`}
                 {...(selfInvoice ? { wrapperProps: { 'data-test-subj': `einvoice-new-ticket-${id}` } } : { 'data-test-subj': `einvoice-new-ticket-${id}` })} />
               {(billed || certified) && (
@@ -404,10 +402,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
         </Group>
         <Text size="xs" c="dimmed">{t(`einvoicing.new.source_help.${source}`)}</Text>
       </Stack>
-      <Box>
-        <Text component="label" size="sm" fw={500}>{t('einvoicing.columns.customer')}</Text>
-        <CustomerComboBox value={customerId} onChange={(id) => setCustomerId(id ? String(id) : '')} data-test-subj="einvoice-new-customer" />
-      </Box>
+      <CustomerPicker label={t('einvoicing.columns.customer')} value={customerId} onChange={(id) => setCustomerId(id ? String(id) : '')} data-test-subj="einvoice-new-customer" />
       {candidatesList()}
       {selfInvoice && ticketIds.length > 0 && (
         <DecimalInput label={t('einvoicing.new.unit_price')} description={t('einvoicing.new.unit_price_help')} unit="€/kg" value={unitPrice}
@@ -447,7 +442,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
       )}
       {failure && (
         <ErrorAlert error={failure.text} data-test-subj="einvoice-new-error">
-          {failure.details?.length > 0 && <ul>{failure.details.map((text, index) => <li key={index}>{text}</li>)}</ul>}
+          {failure.details?.length > 0 && <List size="sm" listStyleType="none">{failure.details.map((text, index) => <List.Item key={index}>{text}</List.Item>)}</List>}
           {failure.code === 'already_certified' && !canOverride && <Text size="sm">{t('einvoicing.new.override_admins')}</Text>}
           {failure.einvoiceId && onOpen && (
             <Button variant="subtle" size="compact-sm" mt={4} onClick={() => onOpen(failure.einvoiceId)} data-test-subj="einvoice-new-open-other">

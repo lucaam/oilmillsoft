@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import i18n from '../../i18n'
@@ -25,7 +25,7 @@ const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { config
 const initialWidth = window.innerWidth
 
 function renderButton(currentPage = 'customers') {
-  return render(<EuiProvider colorMode="light"><UndoButton currentPage={currentPage} /></EuiProvider>)
+  return render(<UiProvider env="test"><UndoButton currentPage={currentPage} /></UiProvider>)
 }
 
 const okResponse = () => ({ ok: true, status: 200, json: async () => ({}) })

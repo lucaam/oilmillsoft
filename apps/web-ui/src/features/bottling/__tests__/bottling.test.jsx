@@ -52,7 +52,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('StockBottlingAction (the request from the deposit)', { timeout: 20_000 }, () => {
+describe('StockBottlingAction (the request from the deposit)', () => {
   it.each(['tablet', 'forklift', 'viewer'])('is not offered to the %s', (role) => {
     stub({})
     const { container } = wrap(<StockBottlingAction customer={customer} user={{ role }} balances={balances} onChanged={vi.fn()} />)
@@ -99,7 +99,7 @@ describe('StockBottlingAction (the request from the deposit)', { timeout: 20_000
   })
 })
 
-describe('OrderFormFlyout (edit of the lines)', { timeout: 20_000 }, () => {
+describe('OrderFormFlyout (edit of the lines)', () => {
   it('saves the lines of a request without TL and registers the undo only after the ok', async () => {
     const order = {
       id: 41, customer, preferred_tank: null, notes: '', status: 'open', can_edit_lines: true,
@@ -127,7 +127,7 @@ describe('OrderFormFlyout (edit of the lines)', { timeout: 20_000 }, () => {
   })
 })
 
-describe('BottlingPolicyPanel', { timeout: 20_000 }, () => {
+describe('BottlingPolicyPanel', () => {
   it('shows the next lot, refuses a format without the year and sends only what changed', async () => {
     stub({
       'GET /admin-policy/bottling/': [200, POLICY],
@@ -179,7 +179,7 @@ describe('BottlingPolicyPanel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('MillLegalDataPanel (the sender of the DDT)', { timeout: 20_000 }, () => {
+describe('MillLegalDataPanel (the sender of the DDT)', () => {
   const SETTINGS = { mill_name: 'OilMill', legal_name: '', registered_office: '', plant_address: '', vat_number: '', tax_code: '' }
 
   it('is for the administrators only', () => {

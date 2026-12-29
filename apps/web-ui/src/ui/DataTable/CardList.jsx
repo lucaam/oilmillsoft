@@ -54,7 +54,7 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
         {actions?.length > 0 && <Box mt={-6} mr={-6}><RowActions actions={actions} row={row} touch={touch} /></Box>}
       </Group>
       {pairs.length > 0 && (
-        <SimpleGrid cols={2} spacing="xs" verticalSpacing={2} mt={4} renderRoot={renderList}>
+        <SimpleGrid cols={2} spacing="xs" verticalSpacing={2} mt={4} mb={0} renderRoot={renderList}>
           {pairs.map(({ column, content }, index) => (
             <Group key={`${index}-${columnKey(column)}`} gap={4} wrap="nowrap" align="baseline" miw={0}>
               <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>

@@ -42,7 +42,7 @@ afterEach(() => {
   notifications.clean()
 })
 
-describe('CustomerMergeModal', { timeout: 30_000 }, () => {
+describe('CustomerMergeModal', () => {
   it('says what moves and what only the duplicate has, then merges with the duplicate only', async () => {
     server()
     const onMerged = vi.fn()

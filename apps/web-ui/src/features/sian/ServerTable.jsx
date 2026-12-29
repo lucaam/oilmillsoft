@@ -88,7 +88,7 @@ export default function ServerTable({
       const checked = selection?.selected.has(row.id) ?? false
       const allowed = selection ? selectable(row) : false
       const box = selection && (
-        // on the input, as EUI and the shared DataTable put it: the E2E check() it
+        // on the input, as the shared DataTable puts it: the E2E check() it
         <Checkbox
           aria-label={t('table.select_row')}
           checked={checked}

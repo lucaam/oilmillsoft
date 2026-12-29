@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Box, Button, Checkbox, Fieldset, Group, List, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
+import { Box, Button, Checkbox, Fieldset, Group, List, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
 import { IconWifiOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
@@ -363,8 +363,9 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       )}
       {activeTab && <activeTab.Panel customer={slotCustomer} user={user} onChanged={onChanged} />}
       {!activeTab && !online && (
-        <Alert color={saveBlocked ? 'red' : 'yellow'} variant="light" icon={<IconWifiOff size={18} />}
-          title={saveBlocked ? t('customers.form.offline_blocked') : t('customers.form.offline_notice')} data-test-subj="customer-form-offline" />
+        saveBlocked
+          ? <ErrorAlert error={t('customers.form.offline_blocked')} icon={<IconWifiOff size={18} />} data-test-subj="customer-form-offline" />
+          : <Notice tone="warning" icon={<IconWifiOff size={18} />} title={t('customers.form.offline_notice')} data-test-subj="customer-form-offline" />
       )}
       {(quality.corrections.length > 0 || quality.warnings.length > 0) && !activeTab && (
         <Stack gap="xs" data-test-subj="customer-form-quality">

@@ -66,7 +66,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('CreditsPage', { timeout: 30_000 }, () => {
+describe('CreditsPage', () => {
   it('lists one row per customer with its residual, the overdue days and the totals', async () => {
     server()
     renderPage()

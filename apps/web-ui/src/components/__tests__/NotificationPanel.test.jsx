@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import NotificationPanel from '../NotificationPanel'
@@ -11,7 +11,7 @@ const SUMMARY = { overdue_credits: 3, pending_corrections: 1, open_items: 2, sia
 
 function renderPanel({ role = 'office', notifications = [], types = { 'queue.updated': 'queue.updated', 'credit.overdue': 'credit.overdue' }, ...props } = {}) {
   return render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <NotificationPanel
         open
         user={role ? { id: 3, role } : null}
@@ -26,7 +26,7 @@ function renderPanel({ role = 'office', notifications = [], types = { 'queue.upd
         onClose={vi.fn()}
         {...props}
       />
-    </EuiProvider>,
+    </UiProvider>,
   )
 }
 

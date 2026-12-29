@@ -388,7 +388,7 @@ describe('the new fields of a line', () => {
   const DOP = { harvest_date: '2026-11-20', harvest_time: '07:30', milling_date: '2026-11-21', milling_time: null, vintage: 2026,
     collar_series_from: '', collar_series_to: '', package_capacity_liters: null, certificate_date: null, certificate_number: '' }
 
-  it('edits the DOP/IGP fields of a draft, checking the litres before the PATCH', { timeout: 20_000 }, async () => {
+  it('edits the DOP/IGP fields of a draft, checking the litres before the PATCH', async () => {
     const { writes } = server([
       [/^GET \/sian\/operations\/11\//, detail({ certification: 'dop', origin_code: '13', origin_specific: 'Terra di Bari', dop: DOP,
         editable_fields: ['document_type', 'document_number', 'document_date', 'notes', 'harvest_date', 'harvest_time', 'milling_date', 'milling_time',
@@ -417,7 +417,7 @@ describe('the new fields of a line', () => {
     })
   })
 
-  it('shows the DOP/IGP fields, the category at the end and the origin at the end of a line sent, read-only', { timeout: 20_000 }, async () => {
+  it('shows the DOP/IGP fields, the category at the end and the origin at the end of a line sent, read-only', async () => {
     server([
       [/^GET \/sian\/operations\/11\//, detail({ status: 'accepted', certification: 'dop', dop: { ...DOP, package_capacity_liters: '0.750' }, editable_fields: [],
         actions: ['rettifica'], code: { ...T0A, code: 'T11' }, category: 'evo', category_end: 'virgin', origin_code_end: '1', origin_specific_end: '',
@@ -435,7 +435,7 @@ describe('the new fields of a line', () => {
   })
 
   // the "committente" of a triangulation of the own account, by its customer number (never a name)
-  it('names the principal customer of a line by its number, or by its id from a backend that sends only that', { timeout: 20_000 }, async () => {
+  it('names the principal customer of a line by its number, or by its id from a backend that sends only that', async () => {
     server([
       [/^GET \/sian\/operations\/11\//, detail({ principal_customer_id: 9, principal_customer: { id: 9, customer_number: 'C0009' } })],
       [/^GET \/sian\/operations\/12\//, detail({ id: 12, principal_customer_id: 9 })],

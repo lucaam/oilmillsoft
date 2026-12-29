@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Divider, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
-import { IconAlertTriangle } from '@tabler/icons-react'
+import { Box, Button, Divider, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import { formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { FormDrawer, iconNode } from '../../ui'
+import { FormDrawer, Notice, iconNode } from '../../ui'
 import PriceEditor from './PriceEditor'
 import WeightsEditor from './WeightsEditor'
 import { canEditPrice, canEditWeights } from './weighingModel'
@@ -122,17 +121,15 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
           <Divider />
           <Title order={4}>{t('weighings.price_column')}</Title>
           {priceConflict && (
-            <Alert
-              color="yellow"
-              variant="light"
-              icon={<IconAlertTriangle size={18} />}
+            <Notice
+              tone="warning"
               title={priceConflict}
               withCloseButton
               onClose={() => setPriceConflict(null)}
               data-test-subj="weighing-price-conflict"
             >
               {t('weighings_lifecycle.price_conflict_hint')}
-            </Alert>
+            </Notice>
           )}
           {editablePrice ? (
             // one editor per weighing: it follows the server's new versions without throwing an

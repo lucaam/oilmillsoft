@@ -74,7 +74,7 @@ describe('ComplianceBadges', () => {
   })
 })
 
-describe('useMillingStartGuard', { timeout: 20_000 }, () => {
+describe('useMillingStartGuard', () => {
   const refusal = { code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '390.00', forecast_kg: '90.00',
     loaded_kg: '300.00', external_kg: '0.00', threshold_kg: '350.00', policy: 'confirm', reason_code: 'threshold' }
   const ticket = { id: 4, queue_number: 12, status: 'queued', customer: { customer_number: 'F2ADM101' } }
@@ -124,7 +124,7 @@ describe('useMillingStartGuard', { timeout: 20_000 }, () => {
   })
 })
 
-describe('CustomerCompliancePanel', { timeout: 20_000 }, () => {
+describe('CustomerCompliancePanel', () => {
   const compliance = (profile = {}, evaluation = {}) => ({
     customer_id: 9, customer_number: 'F2ADM101', cuaa: '', cuaa_source: 'tax_code',
     campaign: { id: 3, label: '2026/27', is_current: true },
@@ -186,7 +186,7 @@ describe('CustomerCompliancePanel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('OilCorrectionAction', { timeout: 20_000 }, () => {
+describe('OilCorrectionAction', () => {
   const ticket = { id: 11, queue_number: 7, status: 'completed', customer: { customer_number: 'F2ADM101' },
     batch: { id: 31, oil_liters: '41.25', oil_kg: '37.79', oil_density_kg_per_l: '0.9160', oil_measured_unit: 'l' } }
   const pending = { id: 5, batch_id: 31, ticket_id: 11, status: 'pending', before_kg: '37.79', before_liters: '41.25', after_kg: '36.46',
@@ -255,7 +255,7 @@ describe('OilCorrectionAction', { timeout: 20_000 }, () => {
   })
 })
 
-describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
+describe('useCustomerDocumentActions', () => {
   it('offers the row action to intake and saves with If-Match, the undo after ok', async () => {
     stubApi([[(path, method) => path.includes('/weighings/5/customer-document/') && method === 'PUT', (_path, init) => respond({
       weighing_id: 5, version: 4, customer_document: JSON.parse(init.body), changed: true,
@@ -283,7 +283,7 @@ describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the administrative panels', { timeout: 20_000 }, () => {
+describe('the administrative panels', () => {
   const policy = {
     self_use_cap_kg: null, self_use_prewarning_ratio: '0.80', self_use_policy: 'confirm', forecast_yield_mode: 'history',
     forecast_yield_percent: null, forecast_yield_fallback_percent: '20.00', oil_correction_roles: 'admins',
@@ -355,7 +355,7 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the correction of a threshold by the superuser', { timeout: 20_000 }, () => {
+describe('the correction of a threshold by the superuser', () => {
   const rows = { results: [
     { id: 1, code: 'CASH_LIMIT', value: '5000.0000', unit: 'EUR', period: 'operation', valid_from: '2023-01-01', valid_to: null,
       source_title: 'D.Lgs. 231/2007', source_url: '', notes: '', in_force: true, editable_value: false },

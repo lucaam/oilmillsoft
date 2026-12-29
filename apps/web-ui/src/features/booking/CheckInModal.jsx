@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, Input, Modal, Stack, Switch, Text } from '@mantine/core'
+import { Button, Group, Input, Modal, Stack, Switch, Text } from '@mantine/core'
 import { IconUser } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, ErrorAlert } from '../../ui'
+import { CustomerPicker, ErrorAlert, Notice } from '../../ui'
 import { checkInBooking, errorText, millDate, slotLabel } from './bookingApi'
 
 // The arrival of a booking (the office and the tablet). The customer is one of the existing ones
@@ -63,7 +63,7 @@ export default function CheckInModal({ booking, user, onDone, onClose }) {
             </Input.Wrapper>
           )}
           {!customerId && (
-            <Alert color="yellow" icon={<IconUser size={18} />} title={t('booking.warnings.booking_unmatched_customer')} data-test-subj="booking-checkin-unmatched" />
+            <Notice tone="warning" icon={<IconUser size={18} />} title={t('booking.warnings.booking_unmatched_customer')} data-test-subj="booking-checkin-unmatched" />
           )}
           <ErrorAlert error={error} data-test-subj="booking-checkin-error" />
           <Group justify="flex-end" gap="sm">

@@ -6,13 +6,12 @@ import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ConfirmModal, DataTable, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { ConfirmModal, DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import PaymentReminderAction from '../notifications/PaymentReminderAction'
 import AllocateModal from './AllocateModal'
 import LinkCreditDocumentModal from './LinkCreditDocumentModal'
 import LinkDocumentFlyout from './LinkDocumentFlyout'
 import PaymentFlyout from './PaymentFlyout'
-import ReasonModal from './ReasonModal'
 import ReminderHistoryModal from './ReminderHistoryModal'
 import { VAT_REGIMES, VOID_REASON_MIN, documentLabel, errorText, loadAccount, useSubmissionKeys } from './creditsApi'
 import VoidModal from './VoidModal'
@@ -29,6 +28,27 @@ const TOTALS = [['charged', 'credits-account-charged'], ['paid', 'credits-accoun
 export function customerAccountTab({ user, customer } = {}) {
   if (!customer?.id || !can(user, 'credits.read')) return null
   return { id: 'account', labelKey: 'credits.account_tab', 'data-test-subj': 'credits-account-tab' }
+}
+
+// The agreed due date of a credit: the new date and the note of the agreement.
+function AgreeDueModal({ credit, onConfirm, onClose }) {
+  const { t } = useTranslation()
+  const [date, setDate] = useState(credit.due_date || '')
+  return (
+    <ReasonModal
+      title={t('credits.account.agree_due_title', { number: credit.queue_number })}
+      label={t('credits.account.agreement_note')}
+      minLength={VOID_REASON_MIN}
+      confirmLabel={t('credits.account.agree_due')}
+      danger={false}
+      canConfirm={Boolean(date)}
+      testSubj="credits-due"
+      onConfirm={(reason) => onConfirm({ reason, date })}
+      onClose={onClose}
+    >
+      <DateField label={t('credits.columns.due_date')} value={date} onChange={setDate} required data-test-subj="credits-due-date" />
+    </ReasonModal>
+  )
 }
 
 function TermsForm({ customer, terms, onSaved }) {
@@ -137,7 +157,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         method: 'PATCH', body: { due_date: date, agreement_note: reason }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(errorText(err, 'credits.account.due_failed'))
+      throw errorText(err, 'credits.account.due_failed')
     }
     notify.success(t('credits.account.due_saved'))
     setAgreeing(null)
@@ -453,18 +473,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
       )}
       {reminders && <ReminderHistoryModal credit={reminders} onClose={() => setReminders(null)} />}
       {agreeing && (
-        <ReasonModal
-          title={t('credits.account.agree_due_title', { number: agreeing.queue_number })}
-          label={t('credits.account.agreement_note')}
-          minLength={VOID_REASON_MIN}
-          confirmText={t('credits.account.agree_due')}
-          withDate
-          dateLabel={t('credits.columns.due_date')}
-          initialDate={agreeing.due_date || ''}
-          testSubj="credits-due"
-          onConfirm={agreeDue}
-          onCancel={() => setAgreeing(null)}
-        />
+        <AgreeDueModal credit={agreeing} onConfirm={agreeDue} onClose={() => setAgreeing(null)} />
       )}
     </Stack>
   )

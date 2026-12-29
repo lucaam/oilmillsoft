@@ -9,7 +9,7 @@ import NcFlyout from '../../haccp/NcFlyout'
 
 // Where each subject the E2E read lands in the DOM: a radio on its root (`... label` is clicked),
 // a checkbox and a file on their input (check(), setInputFiles()), a picker on its wrapper with the
-// combobox inside (as EuiComboBox put it).
+// combobox inside.
 const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
 const pit = { id: 3, code: 'NOC20', name: 'Nocciolino', kind: 'nocciolino', unit_weight_kg: '20.000', is_active: true, classification: 'by_product', stock_units: 5, stock_kg: '100.00' }
 
@@ -23,7 +23,7 @@ function server(routes) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('the subjects of the migrated forms', { timeout: 20_000 }, () => {
+describe('the subjects of the migrated forms', () => {
   it('the sale: the customer picker on its wrapper, the document modes on their root', async () => {
     server({ '/admin-policy/credits/': { payment_document_policy: 'require' }, '/byproducts/price/': {}, '/fiscal-documents/': { results: [], count: 0 } })
     renderUi(<SaleFlyout products={[pit]} onClose={vi.fn()} onSaved={vi.fn()} />)

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Group, Stack, Text } from '@mantine/core'
+import { Box, Button, Group, Stack, Text } from '@mantine/core'
 import { IconAlertOctagon, IconAlertTriangle, IconServerOff, IconWifiOff } from '@tabler/icons-react'
 import { formatTime } from '../lib/format'
+import { ErrorAlert, Notice } from '../ui'
 import { useConnectivity } from './ConnectivityProvider'
 
 // Under the header: offline or server unreachable, session to verify, operations to resolve or
@@ -37,27 +38,32 @@ export default function SyncBanner() {
   const waiting = pending + conflicts + failed
   const firstConflict = (items || []).find((item) => item.state === 'conflict')
 
+  const body = (
+    <Stack gap={4}>
+      {lines.map((line) => <Text size="sm" key={line}>{line}</Text>)}
+      {(waiting > 0 || firstConflict) && (
+        <Group gap="xs" mt={4}>
+          {firstConflict && (
+            <Button size="xs" color="red" data-test-subj="sync-banner-resolve" onClick={() => resolveConflict(firstConflict.id)}>
+              {t('offline.banner.resolve')}
+            </Button>
+          )}
+          {waiting > 0 && (
+            <Button size="xs" variant="light" color={color} data-test-subj="sync-banner-open-outbox" onClick={openOutbox}>
+              {t('offline.banner.open_outbox', { count: waiting })}
+            </Button>
+          )}
+        </Group>
+      )}
+    </Stack>
+  )
+  const banner = { icon: <Icon size={18} />, 'data-test-subj': 'sync-banner', 'data-status': status }
+
   return (
     <Box px={{ base: 'md', md: 'xl' }} pt="md" data-test-subj="sync-banner-section">
-      <Alert data-test-subj="sync-banner" data-status={status} color={color} icon={<Icon size={18} />} title={title} variant="light">
-        <Stack gap={4}>
-          {lines.map((line) => <Text size="sm" key={line}>{line}</Text>)}
-          {(waiting > 0 || firstConflict) && (
-            <Group gap="xs" mt={4}>
-              {firstConflict && (
-                <Button size="xs" color="red" data-test-subj="sync-banner-resolve" onClick={() => resolveConflict(firstConflict.id)}>
-                  {t('offline.banner.resolve')}
-                </Button>
-              )}
-              {waiting > 0 && (
-                <Button size="xs" variant="light" color={color} data-test-subj="sync-banner-open-outbox" onClick={openOutbox}>
-                  {t('offline.banner.open_outbox', { count: waiting })}
-                </Button>
-              )}
-            </Group>
-          )}
-        </Stack>
-      </Alert>
+      {conflicts > 0
+        ? <ErrorAlert error={title} {...banner}>{body}</ErrorAlert>
+        : <Notice tone="warning" title={title} {...banner}>{body}</Notice>}
     </Box>
   )
 }

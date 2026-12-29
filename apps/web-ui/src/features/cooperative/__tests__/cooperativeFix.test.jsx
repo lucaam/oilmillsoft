@@ -63,7 +63,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the payment of a settlement', { timeout: 20_000 }, () => {
+describe('the payment of a settlement', () => {
   const routes = (extra = []) => [...extra, ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
     ['/cooperative/settlements/', page([BALANCE, PAID])], ['/cooperative/members/', page([])]]
 
@@ -146,7 +146,7 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the member flyout', { timeout: 20_000 }, () => {
+describe('the member flyout', () => {
   const MEMBER = { id: 9, number: 1, category: 'cooperator', status: 'active', customer: { id: 30, customer_number: 'C0030', full_name: 'Socio Uno' },
     admission_date: '2026-05-01', exit_date: null, admission_resolution: 'Delibera n. 1', shares: { subscribed: '0.00', paid: '0.00' },
     files: { application: { id: 4, filename: 'domanda.pdf' }, admission: null, exit: null }, share_movements: [], commitments: [],
@@ -184,7 +184,7 @@ describe('the withholding proposal of a member', () => {
   })
 })
 
-describe('the policy and the contributions', { timeout: 20_000 }, () => {
+describe('the policy and the contributions', () => {
   const POLICY = { cooperative_mode: 'on', member_delivery_default: 'contribution', share_nominal_value: null, share_value_min: null, share_value_max: null,
     advance_max_ratio: '0.80', member_invoice_mode: 'cooperative_issues', ristorno_withholding: 'off', prevalence_warning_ratio: '0.50',
     member_price_vat_mode: 'net', cooperative_vat_regime: 'unknown', social_year_start_month: 7, updated_at: null, updated_by_username: null }

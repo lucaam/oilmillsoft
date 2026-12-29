@@ -80,7 +80,7 @@ describe('revenue rows and periods', () => {
   })
 })
 
-describe('RevenueTodayPage', { timeout: 20_000 }, () => {
+describe('RevenueTodayPage', () => {
   it('asks the server for the period in the address and formats the API strings', async () => {
     renderPage()
     const row = await screen.findByTestId('revenue-row-C0001')

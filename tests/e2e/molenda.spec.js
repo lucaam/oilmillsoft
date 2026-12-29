@@ -21,7 +21,7 @@ async function openDelivery(page, ticket) {
   await expect(modal(page).locator('[data-test-subj="delivery-oil"]')).toContainText(kgPattern('37.79'))
 }
 
-// the radio of an EuiRadioGroup: the subject is on its wrapper
+// a radio's subject is on its wrapper
 async function choosePayment(page, mode) {
   await modal(page).locator(`[data-test-subj="delivery-payment-${mode}"] input`).check()
 }

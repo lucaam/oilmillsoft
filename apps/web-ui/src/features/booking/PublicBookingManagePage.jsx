@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Container, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconCheck, IconClock, IconInfoCircle } from '@tabler/icons-react'
+import { Box, Button, Container, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconCheck, IconClock } from '@tabler/icons-react'
 import { formatDateTime, formatKg } from '../../lib/format'
-import { ConfirmModal, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { ConfirmModal, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import DetailList from './DetailList'
 import {
   STATUS_TONES,
@@ -114,14 +114,14 @@ export default function PublicBookingManagePage() {
               </Paper>
             </SimpleGrid>
             {booking.partita && (
-              <Alert color="green" icon={<IconCheck size={18} />} data-test-subj="public-manage-partita"
+              <Notice tone="success" icon={<IconCheck size={18} />} data-test-subj="public-manage-partita"
                 title={t('booking.manage.partita', { number: booking.partita.queue_number, status: t(`booking.queue_status.${booking.partita.status}`, { defaultValue: booking.partita.status }) })} />
             )}
             {booking.awaiting === 'office' && (
-              <Alert color="blue" icon={<IconClock size={18} />} title={t('booking.manage.awaiting_office')} data-test-subj="public-manage-awaiting-office" />
+              <Notice tone="info" icon={<IconClock size={18} />} title={t('booking.manage.awaiting_office')} data-test-subj="public-manage-awaiting-office" />
             )}
             {booking.notices?.includes('fascicolo_may_be_required') && (
-              <Alert color="blue" icon={<IconInfoCircle size={18} />} title={t('booking.public.fascicolo')} data-test-subj="public-manage-fascicolo" />
+              <Notice tone="info" title={t('booking.public.fascicolo')} data-test-subj="public-manage-fascicolo" />
             )}
             {booking.awaiting === 'code' && (
               <Paper withBorder p="lg" data-test-subj="public-manage-verify">

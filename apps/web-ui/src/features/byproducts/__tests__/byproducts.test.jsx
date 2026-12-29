@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // the price list (another area) still toasts through the notification context
@@ -7,11 +7,7 @@ vi.mock('../../../notifications/NotificationProvider', async () => {
   const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
-// the customer pickers search the API: a button that picks customer 22 stands for either
-vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
-  ...(await importOriginal()),
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange('22')}>pick</button>,
-}))
+// the customer picker searches the API: a button that picks customer 22 stands for it
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj, wrapperProps }) => (
     <button type="button" data-test-subj={subj ?? wrapperProps?.['data-test-subj']} onClick={() => onChange(22)}>pick</button>
@@ -93,7 +89,7 @@ describe('by-product helpers', () => {
   })
 })
 
-describe('SaleFlyout', { timeout: 20_000 }, () => {
+describe('SaleFlyout', () => {
   const routes = (saleAnswer, extra = []) => [
     ['/admin-policy/credits/', { payment_document_policy: 'require' }],
     ['/byproducts/price/', quote],
@@ -242,7 +238,7 @@ describe('MovementModal', () => {
   })
 })
 
-describe('ByProductsPage', { timeout: 20_000 }, () => {
+describe('ByProductsPage', () => {
   const routes = (products = [pit()]) => [
     [/^GET \/byproducts\/$/, products],
     [/^GET \/byproducts\/3\/movements\//, { count: 1, page: 1, page_size: 25, results: [
@@ -321,7 +317,7 @@ describe('ByProductsPage', { timeout: 20_000 }, () => {
   })
 })
 
-describe('ProductFlyout', { timeout: 20_000 }, () => {
+describe('ProductFlyout', () => {
   it('explains why an "other" article cannot be sansa or vegetation water', async () => {
     const { writes } = server([[/^POST \/byproducts\/$/, [{ detail: 'Sansa', code: 'kind_not_solid_byproduct', field: 'name' }, 400]]])
     const onSaved = vi.fn()
@@ -359,7 +355,7 @@ describe('ByProductsPolicyPanel', () => {
   })
 })
 
-describe('PriceListPage, the by-product kind', { timeout: 20_000 }, () => {
+describe('PriceListPage, the by-product kind', () => {
   it('chooses the article, forces the piece and requires the item its own VAT rate', async () => {
     const detail = {
       id: 4, name: 'Listino 2026', valid_from: '2026-07-01', notes: '', molenda_mode: '', molenda_percent: null, oil_value_per_kg: null,
@@ -371,7 +367,7 @@ describe('PriceListPage, the by-product kind', { timeout: 20_000 }, () => {
       [/^GET \/price-lists\/4\/$/, detail],
       [/^POST \/price-lists\/4\/items\/$/, [{ id: 9, kind: 'by_product', code: 'NOC20', by_product: 3 }, 201]],
     ])
-    render(<EuiProvider colorMode="light"><PriceListPage user={admin} /></EuiProvider>)
+    render(<UiProvider env="test"><PriceListPage user={admin} /></UiProvider>)
     fireEvent.click(await screen.findByTestId('price-item-new'))
     const flyout = await screen.findByTestId('price-item-flyout')
     fireEvent.change(within(flyout).getByTestId('price-item-kind'), { target: { value: 'by_product' } })
@@ -400,7 +396,7 @@ function deferred() {
   return { promise, release }
 }
 
-describe('the stock tab', { timeout: 20_000 }, () => {
+describe('the stock tab', () => {
   const movementsPage = { count: 0, page: 1, page_size: 25, results: [] }
 
   it('says so when there are no articles', async () => {
@@ -484,7 +480,7 @@ describe('the movement modal', () => {
   })
 })
 
-describe('the sales tab', { timeout: 20_000 }, () => {
+describe('the sales tab', () => {
   const routes = (sales = [sale()]) => [
     [/^GET \/byproducts\/$/, [pit()]],
     [/^GET \/byproducts\/sales\//, { count: sales.length, page: 1, page_size: 25, results: sales }],
@@ -567,7 +563,7 @@ describe('the sales tab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the sale of a customer', { timeout: 20_000 }, () => {
+describe('the sale of a customer', () => {
   it('prices the sale for the customer and sends the customer with the invoice', async () => {
     const { fetchMock, writes } = server([
       ['/admin-policy/credits/', { payment_document_policy: 'require' }],
@@ -628,7 +624,7 @@ function fetchCount(pattern) {
   return globalThis.fetch.mock.calls.filter(([url]) => pattern.test(String(url))).length
 }
 
-describe('the summary tab', { timeout: 20_000 }, () => {
+describe('the summary tab', () => {
   it('asks the period, the grouping and the kind chosen, and shows the rows', async () => {
     const report = { date_from: '2026-07-01', date_to: '2026-11-25', group: 'day', kind: 'all',
       rows: [{ period: '2026-11-25', product_id: 3, code: 'NOC20', name: 'Nocciolino', sales_count: 2, units: 12, kg: '240.00', amount_gross: '48.00' }],
@@ -663,7 +659,7 @@ describe('the summary tab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the article flyout', { timeout: 20_000 }, () => {
+describe('the article flyout', () => {
   it('sends only what changed, and nothing without a change', async () => {
     const { writes } = server([[/^PATCH \/byproducts\/3\/$/, pit({ name: 'Nocciolino sacco da 20 kg' })]])
     const onSaved = vi.fn()
@@ -735,7 +731,7 @@ describe('the policy panel of the by-products', () => {
   })
 })
 
-describe('the server-paged lists of the by-products', { timeout: 20_000 }, () => {
+describe('the server-paged lists of the by-products', () => {
   it('a page gone since the list shrank brings back the first, never an error', async () => {
     const asked = []
     server([

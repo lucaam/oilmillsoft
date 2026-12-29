@@ -20,7 +20,7 @@ const page = (results) => ({
   threshold_kg: '350.00', legal_threshold_kg: '350.00', prewarning_kg: '280.00', monthly_reg_max_kg: '700.00', stats: { red: 1, yellow: 0, green: 1 },
 })
 
-describe('SelfUsePage', { timeout: 20_000 }, () => {
+describe('SelfUsePage', () => {
   it('lists the customers, filters on the server and opens a customer', async () => {
     const calls = []
     vi.stubGlobal('fetch', vi.fn((url) => {
@@ -65,7 +65,7 @@ describe('SelfUsePage', { timeout: 20_000 }, () => {
   })
 })
 
-describe('SelfUsePage: what fails', { timeout: 20_000 }, () => {
+describe('SelfUsePage: what fails', () => {
   it('tells a failed read from "no customer", and reloads with "Riprova"', async () => {
     let fail = true
     vi.stubGlobal('fetch', vi.fn(() => (fail ? respond({ detail: 'Servizio non disponibile' }, 503) : respond(page([])))))

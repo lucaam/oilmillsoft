@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../ui/UiProvider'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { CAPABILITIES, ROUTES, SECTIONS, can, canAccess, landingPathFor } from '../routes'
@@ -155,7 +155,7 @@ describe('the purchases route', () => {
     const fetchMock = vi.fn(async () => json({ count: 0, next: null, previous: null, results: [] }))
     vi.stubGlobal('fetch', fetchMock)
     const Component = await pageOf('purchases')
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/purchases']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter initialEntries={['/purchases']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></UiProvider>)
     expect(within(screen.getByTestId('purchases-page')).getByRole('heading', { name: 'Acquisti', level: 1 })).toBeInTheDocument()
     expect(screen.getAllByTestId(/^purchases-tab-/).map((tab) => tab.getAttribute('data-test-subj')))
       .toEqual(['intakes', 'partite', 'contracts', 'oil', 'sales', 'documents', 'payments'].map((id) => `purchases-tab-${id}`))
@@ -175,7 +175,7 @@ describe('the cooperative route', () => {
       campaigns: [{ id: 1, label: '2026/27' }] }))
     vi.stubGlobal('fetch', fetchMock)
     const Component = await pageOf('cooperative')
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/cooperative']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter initialEntries={['/cooperative']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></UiProvider>)
     expect(within(screen.getByTestId('cooperative-page')).getByRole('heading', { name: 'Soci', level: 1 })).toBeInTheDocument()
     expect(await screen.findByTestId('cooperative-off')).toBeInTheDocument()
     expect(screen.queryAllByTestId(/^cooperative-tab-/)).toHaveLength(0)
@@ -204,7 +204,7 @@ describe('the bookings route', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const Component = await pageOf('bookings')
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/bookings']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter initialEntries={['/bookings']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></UiProvider>)
     expect(within(screen.getByTestId('bookings-page')).getByRole('heading', { name: 'Prenotazioni', level: 1 })).toBeInTheDocument()
     expect(await screen.findByTestId('bookings-off')).toBeInTheDocument()
     expect(await screen.findByTestId('bookings-day-empty')).toBeInTheDocument()
@@ -227,7 +227,7 @@ describe('the quality route', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const Component = await pageOf('quality')
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/quality']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter initialEntries={['/quality']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></UiProvider>)
     expect(within(screen.getByTestId('quality-page')).getByRole('heading', { name: 'Qualità', level: 1 })).toBeInTheDocument()
     expect(['tanks', 'samples', 'analyses', 'millings', 'registries', 'lines'].map((id) => screen.getByTestId(`quality-tab-${id}`).textContent))
       .toEqual(['Botti', 'Campioni', 'Analisi', 'Moliture e temperature', 'Laboratori e panel', 'Linee'])
@@ -252,7 +252,7 @@ describe('the SIAN registry route', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const Component = await pageOf('sian_registry')
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/sian_registry']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter initialEntries={['/sian_registry']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></UiProvider>)
     expect(within(screen.getByTestId('sian-page')).getByRole('heading', { name: 'Registro SIAN', level: 1 })).toBeInTheDocument()
     expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('Il file d\'invio è in formato provvisorio')
     expect(screen.getByTestId('sian-provisional-help')).toHaveAttribute('href', expect.stringContaining('funzioni/sian/invio/'))
@@ -278,7 +278,7 @@ describe('the SIAN registry route', () => {
 // section, the registers and the retention report. The wave H sections: cooperative holds the H0
 // placeholder (no request until WH-C); own_account (WH-P), booking (WH-B), labels (WH-E) and retail
 // (WH-R) read their sections.
-describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
+describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
     '/admin-policy/compliance/': {
@@ -383,7 +383,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     })
     vi.stubGlobal('fetch', fetchMock)
     const Component = await pageOf('admin_policies')
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/admin_policies']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter initialEntries={['/admin_policies']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></UiProvider>)
     return () => fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${pathOf(url)}`)
   }
   const open = (id) => {
