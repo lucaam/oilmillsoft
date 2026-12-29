@@ -51,7 +51,7 @@ test.describe('Branding and QR flows', () => {
       await page.goto('/#/public_queue')
       await expect(page.locator('body')).toContainText(millName)
       // The E2E seed always contains a ticket ready for pickup (Zoë Ünal, #3).
-      const qrImage = page.locator('img[alt*="QR ticket"]').first()
+      const qrImage = page.locator('[data-test-subj="public-ticket-qr"]').first()
       await expect(qrImage).toBeVisible()
       await expect(qrImage).toHaveAttribute('src', /\/api\/v1\/public\/links\/[\w-]{20,}\/qr\//)
     })

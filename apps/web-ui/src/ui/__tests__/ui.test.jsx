@@ -6,6 +6,7 @@ import { ApiError } from '../../lib/api'
 import { contrastRatio, readableShade, scale } from '../color'
 import { brandColors, buildTheme, DEFAULT_BRAND_COLORS } from '../theme'
 import { helpUrlFor, manualUrl } from '../../helpLinks'
+import ConfirmModal from '../ConfirmModal'
 import DecimalInput from '../DecimalInput'
 import ErrorAlert from '../ErrorAlert'
 import FormDrawer from '../FormDrawer'
@@ -73,6 +74,16 @@ describe('Notice', () => {
     renderUi(<Notice title="Versione cambiata" data-test-subj="conflict-notice">Ricarica prima di salvare.</Notice>)
     expect(screen.getByTestId('conflict-notice')).toHaveTextContent('Versione cambiata')
     expect(screen.getByTestId('conflict-notice')).toHaveTextContent('Ricarica prima di salvare.')
+  })
+})
+
+describe('ConfirmModal', () => {
+  it('a dangerous action opens with the focus on Cancel, the subject on the visible dialog', async () => {
+    renderUi(<ConfirmModal title="Elimina" danger onConfirm={() => {}} onClose={() => {}}>Elimina C0067?</ConfirmModal>)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('data-test-subj', 'confirm-modal')
+    expect(dialog).toHaveTextContent('C0067')
+    await waitFor(() => expect(screen.getByTestId('confirmModalCancelButton')).toHaveFocus())
   })
 })
 
