@@ -7,6 +7,7 @@ import { formatNumber } from '../../lib/format'
 
 export const paths = Object.freeze({
   policy: '/admin-policy/quality/',
+  retention: '/quality/retention/',
   lines: '/processing-lines/',
   line: (id) => `/processing-lines/${id}/`,
   limits: '/quality/limits/',

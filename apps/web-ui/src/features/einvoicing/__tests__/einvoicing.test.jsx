@@ -925,6 +925,142 @@ describe('a new draft', () => {
     expect(writes[0].body).toEqual({ source: 'byproduct_sale', document_type: 'TD01', sale_id: 61 })
   })
 
+  // the customer's discarded invoices (GET /einvoices/?status=discarded&customer_id=7) and their details
+  const discarded = (fields) => detail({
+    status: 'discarded', source: 'free', year: 2026, number: 1, number_text: 'A/1', issued_on: '2026-11-20', total_amount: '21.63', actions: ['download', 'pdf'],
+    checks: undefined, discarded_at: '2026-11-24T10:00:00+01:00', discard_reason: 'Partita IVA del cliente da correggere', ...fields,
+  })
+  const brief = ({ id, document_type, source, status, self_invoice, number_text, issued_on, total_amount }) => ({
+    ...BRIEF, id, document_type, source, status, self_invoice, number_text, issued_on, total_amount,
+  })
+  const DISCARDED = [
+    discarded({ id: 20, replaced_by: [{ id: 30, document_type: 'TD01', status: 'discarded', number_text: 'A/4', issued_on: '2026-11-22' }] }),
+    discarded({ id: 21, number_text: 'A/2', replaced_by: [{ id: 31, document_type: 'TD01', status: 'draft', number_text: null, issued_on: null }] }),
+    discarded({ id: 22, document_type: 'TD04', source: 'credit_note', number_text: 'A/3' }),
+    discarded({ id: 23, source: 'self_invoice', self_invoice: true, series: 'AF', number_text: 'AF/1', total_amount: '50.00' }),
+  ]
+  const discardedRoutes = DISCARDED.map((row) => [new RegExp(`^GET /einvoices/${row.id}/$`), row])
+  const replaceableRoutes = [
+    [/^GET \/einvoices\/\?status=discarded&customer_id=7&page_size=200$/, page(DISCARDED.map(brief))],
+    ...discardedRoutes,
+  ]
+  const optionsOf = (select) => within(select).getAllByRole('option').map((option) => [option.value, option.textContent.replace(/\s/g, ' ')])
+
+  it('offers only the discarded invoices of the customer the server accepts as replaced, and sends the one chosen', async () => {
+    const { reads, writes } = server(routes([...replaceableRoutes, [/^POST \/einvoices\/$/, [{ ...detail(), warnings: [] }, 201]]]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    expect(within(flyout).queryByTestId('einvoice-new-replaces')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    const select = await within(flyout).findByTestId('einvoice-new-replaces')
+    expect(select).toBe(within(flyout).getByLabelText('Sostituisce la fattura annullata'))
+    // 21 is replaced by a live draft, 22 is a credit note, 23 a self-invoice: an invoice of partite replaces neither
+    expect(optionsOf(select)).toEqual([['', 'Nessuna'], ['20', 'TD01 A/1 del 20/11/26 · 21,63 €']])
+    expect(select).toHaveValue('')
+    expect(reads()).not.toContain('/einvoices/22/')
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.change(select, { target: { value: '20' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ source: 'partita', document_type: 'TD01', ticket_ids: [31], replaces_id: 20 })
+
+    // a self-invoice replaces a self-invoice: the choice of another kind is never sent
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const again = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(again).getByTestId('einvoice-new-source-self_invoice'))
+    fireEvent.click(within(again).getByTestId('einvoice-new-customer'))
+    expect(optionsOf(await within(again).findByTestId('einvoice-new-replaces'))).toEqual([['', 'Nessuna'], ['23', 'TD01 AF/1 del 20/11/26 · 50,00 €']])
+  })
+
+  it('leaves the choice to the server when the office makes none', async () => {
+    const { writes } = server(routes([...replaceableRoutes, [/^POST \/einvoices\/$/, [{ ...detail(), warnings: [] }, 201]]]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-replaces')).toHaveAccessibleDescription(/si collega da sola la fattura annullata/)
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).not.toHaveProperty('replaces_id')
+  })
+
+  it('shows the server\'s refusal of the replaced invoice under its field, with the invoice that replaces it', async () => {
+    server(routes([...replaceableRoutes, [/^POST \/einvoices\/$/, [{
+      detail: 'La fattura scartata ha già una fattura che la sostituisce.', code: 'already_replaced', field: 'replaces_id', einvoice_id: 31,
+    }, 409]]]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    const select = await within(flyout).findByTestId('einvoice-new-replaces')
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.change(select, { target: { value: '20' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(select).toHaveAttribute('aria-invalid', 'true'))
+    // Mantine names the error in the field's description
+    expect(select).toHaveAccessibleDescription(expect.stringContaining("La fattura scartata è già sostituita da un'altra."))
+    expect(within(flyout).queryByTestId('einvoice-new-error')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-replaces-open'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/einvoices?tab=all&einvoice=31'))
+  })
+
+  it('says when the customer\'s voided invoices cannot be read, and reads them again', async () => {
+    let attempts = 0
+    const { reads } = server(routes([
+      [/^GET \/einvoices\/\?status=discarded/, () => {
+        attempts += 1
+        return attempts === 1 ? [{ detail: 'Errore interno.' }, 500] : page(DISCARDED.slice(0, 1).map(brief))
+      }],
+      ...discardedRoutes,
+    ]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-replaces-error')).toHaveTextContent('Errore interno.')
+    expect(within(flyout).queryByTestId('einvoice-new-replaces')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-replaces-error-retry'))
+    expect(optionsOf(await within(flyout).findByTestId('einvoice-new-replaces')).map(([value]) => value)).toEqual(['', '20'])
+    expect(reads().filter((path) => path.startsWith('/einvoices/?status=discarded'))).toHaveLength(2)
+  })
+
+  it('opens the replacement of a discarded invoice with its source, its customer and the invoice it replaces', async () => {
+    const { writes } = server(routes([
+      ...replaceableRoutes,
+      [/^GET \/delivery-notes\//, page([])],
+      [/^POST \/einvoices\/$/, [{ ...detail({ id: 40, source: 'free', replaces: { id: 20, document_type: 'TD01', status: 'discarded', number_text: 'A/1', issued_on: '2026-11-20' } }), warnings: [] }, 201]],
+      [/^GET \/einvoices\/40\/$/, detail({ id: 40, source: 'free' })],
+    ]))
+    wrap(<EInvoicesPage user={office} />, '/einvoices?tab=rejected&einvoice=20')
+    const drawer = await screen.findByTestId('einvoice-flyout')
+    fireEvent.click(await within(drawer).findByTestId('einvoice-replace'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    await waitFor(() => expect(screen.queryByTestId('einvoice-flyout')).toBeNull())
+    expect(within(flyout).getByTestId('einvoice-new-source-free')).toHaveAttribute('aria-pressed', 'true')
+    expect(await within(flyout).findByTestId('einvoice-new-replaces')).toHaveValue('20')
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-description'), { target: { value: 'Lavaggio olive' } })
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-quantity'), { target: { value: '1' } })
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-price'), { target: { value: '21,63' } })
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-rate'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ source: 'free', customer_id: 7, replaces_id: 20 })
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('einvoice=40'))
+  })
+
+  it('offers the replacement only for a discarded invoice no live invoice replaces, of a source a new draft makes', async () => {
+    for (const id of [21, 22]) {
+      cleanup()
+      server(routes(replaceableRoutes))
+      wrap(<EInvoicesPage user={office} />, `/einvoices?tab=rejected&einvoice=${id}`)
+      const drawer = await screen.findByTestId('einvoice-flyout')
+      await within(drawer).findByTestId('einvoice-download-xml')
+      expect(within(drawer).queryByTestId('einvoice-replace')).toBeNull()
+    }
+  })
+
   it('takes free lines, gross by default, with the nature of a zero rate', async () => {
     const { writes } = server(routes([[/^POST \/einvoices\/$/, [{ ...detail({ source: 'free' }), warnings: [] }, 201]], [/^GET \/delivery-notes\//, page([])]]))
     wrap(<EInvoicesPage user={office} />)
