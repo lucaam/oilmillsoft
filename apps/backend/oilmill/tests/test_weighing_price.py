@@ -135,7 +135,7 @@ from datetime import timedelta  # noqa: E402
 
 from django.utils import timezone  # noqa: E402
 
-from oilmill.models import AuditEvent, Weighing  # noqa: E402
+from oilmill.models import AuditEvent, Campaign, Weighing  # noqa: E402
 from oilmill.services.ingest import ingest  # noqa: E402
 from oilmill.tests import whc_helpers  # noqa: E402
 from oilmill.tests.factories import CustomerFactory, PriceListFactory, PriceListItemFactory, UserFactory  # noqa: E402
@@ -145,7 +145,8 @@ MEMBER_PRICE, NON_MEMBER_PRICE = "0.1200", "0.1500"
 
 def _milling_list(valid_from=None):
     """The list in force (milling 0.1200 €/kg for members, 0.1500 for the others); its milling item."""
-    price_list = PriceListFactory(**({"valid_from": valid_from} if valid_from else {}))
+    # from the campaign's start: the factory's dates follow its sequence and in a long session pass today
+    price_list = PriceListFactory(valid_from=valid_from or Campaign.bounds_for(timezone.localdate())[1])
     return PriceListItemFactory(price_list=price_list, price_member=Decimal(MEMBER_PRICE),
                                 price_non_member=Decimal(NON_MEMBER_PRICE))
 
