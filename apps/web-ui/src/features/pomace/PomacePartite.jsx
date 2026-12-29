@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Radio, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
 import { IconInfoCircle, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatEuro, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
-import { POMACE, errorText } from './pomaceApi'
+import { PAGE_SIZE, POMACE, errorText } from './pomaceApi'
 
 // The values of customer_keeps_pomace: the customer, the mill, or the rule of the administrative
 // rules (null)
@@ -22,23 +22,43 @@ const choiceOf = (value) => Object.keys(CHOICES).find((key) => CHOICES[key] === 
 export default function PomacePartite({ user, defaultOwner, onChanged }) {
   const { t } = useTranslation()
   const submissions = useSubmissionKeys()
-  const [partite, setPartite] = useState(null)
+  const [paging, setPaging] = useState({ pageIndex: 0, pageSize: PAGE_SIZE })
+  const [data, setData] = useState(null) // a page: { count, results }
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null) // { partita, choice }
   const canWrite = can(user, 'byproducts.pomace')
+  const partite = data?.results ?? null
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal) => {
+    setLoading(true)
     try {
-      const data = await apiFetch(`${POMACE.partite}?page_size=100`)
-      setPartite(data.results ?? [])
+      const answer = await fetchPage(POMACE.partite, { page: paging.pageIndex + 1, pageSize: paging.pageSize, signal })
+      setData(answer)
       setError('')
+      if (answer.page !== paging.pageIndex + 1) setPaging((previous) => ({ ...previous, pageIndex: answer.page - 1 })) // the page asked is gone
     } catch (err) {
+      if (err?.name === 'AbortError') return
       setError(errorText(err, 'pomace.partite.load_failed'))
+    } finally {
+      if (!signal?.aborted) setLoading(false)
     }
-  }, [])
+  }, [paging])
 
-  useEffect(() => { load() }, [load])
-  useEffect(() => onDataChanged(['pomace.'], load), [load])
+  // one read at a time: a newer one (another page, a data change) aborts the one before, whose late
+  // answer would show the page left
+  const current = useRef(null)
+  const read = useCallback(() => {
+    current.current?.abort()
+    const request = new AbortController()
+    current.current = request
+    load(request.signal)
+  }, [load])
+  useEffect(() => {
+    read()
+    return () => current.current?.abort()
+  }, [read])
+  useEffect(() => onDataChanged(['pomace.'], read), [read])
 
   const save = async () => {
     const { partita, choice } = editing
@@ -56,7 +76,7 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     }
     setEditing(null)
     notify.success(t('pomace.partite.saved', { number: partita.queue_number }))
-    load()
+    read()
     onChanged?.()
   }
 
@@ -110,13 +130,15 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
       <Title order={3} size="h4">{t('pomace.partite.title')}</Title>
       {error && !partite ? (
         <ErrorAlert error={error} data-test-subj="pomace-partite-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="pomace-partite-retry">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={read} data-test-subj="pomace-partite-retry">
             {t('pomace.retry')}
           </Button>
         </ErrorAlert>
       ) : (
         <Box data-test-subj="pomace-partite">
-          <DataTable items={partite ?? []} columns={columns} actions={actions} itemId="ticket_id" loading={partite === null} searchable={false}
+          <DataTable items={partite ?? []} columns={columns} actions={actions} itemId="ticket_id" loading={loading} searchable={false}
+            error={error || undefined} onRetry={read}
+            pagination={{ total: data?.count ?? 0, pageIndex: paging.pageIndex, pageSize: paging.pageSize, onChange: setPaging }}
             stickyHeader={false} caption={t('pomace.partite.title')} noItemsMessage={t('pomace.partite.empty')}
             rowProps={(row) => ({ 'data-test-subj': `pomace-partita-row-${row.ticket_id}` })} />
         </Box>

@@ -4,9 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 // the customer pickers search the server: a button that picks the customer 7 is enough here
-vi.mock('../../../components/CustomerComboBox', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
-}))
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
@@ -79,7 +76,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('BottlingPage: the lists', { timeout: 30_000 }, () => {
+describe('BottlingPage: the lists', () => {
   it('an empty list of requests says so, never an error', async () => {
     serve({ 'GET /bottling/orders/': page([]) })
     show('office')
@@ -135,7 +132,7 @@ describe('BottlingPage: the lists', { timeout: 30_000 }, () => {
     show('admin')
     fireEvent.click(screen.getByTestId('bottling-tab-formats'))
     fireEvent.click(within(await screen.findByTestId('format-row-BOT025')).getByTestId('format-delete'))
-    // the confirmation's buttons keep the subjects of EUI's confirm modal in the shared ConfirmModal
+    // the shared ConfirmModal's buttons: confirmModalConfirmButton and confirmModalCancelButton
     expect(await screen.findByText('Eliminare il formato BOT025? Non è mai stato usato.')).toBeInTheDocument()
     expect(screen.getByTestId('confirmModalConfirmButton')).toHaveTextContent('Elimina')
     fireEvent.click(screen.getByTestId('confirmModalCancelButton'))
@@ -172,7 +169,7 @@ describe('BottlingPage: the lists', { timeout: 30_000 }, () => {
   })
 })
 
-describe('OrderFlyout: the actions on a request', { timeout: 30_000 }, () => {
+describe('OrderFlyout: the actions on a request', () => {
   it('cancels a request without lots with its reason, never with a short one', async () => {
     serve({
       'GET /bottling/orders/41/': [200, ORDER],
@@ -252,7 +249,7 @@ describe('OrderFlyout: the actions on a request', { timeout: 30_000 }, () => {
   })
 })
 
-describe('RunFlyout: a double click', { timeout: 30_000 }, () => {
+describe('RunFlyout: a double click', () => {
   it('sends the TL once', async () => {
     let release
     serve({

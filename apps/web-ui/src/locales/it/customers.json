@@ -178,7 +178,8 @@
       "postal_code": "CAP",
       "postal_code_hint": "5 cifre",
       "is_olive_trader": "Commerciante di olive",
-      "is_olive_trader_help": "Chi compra olive dai produttori e le conferisce: per ogni consegna serve l'ora del primo acquisto (entro sei ore, DM MASAF 18/9/2024)."
+      "is_olive_trader_help": "Chi compra olive dai produttori e le conferisce: per ogni consegna serve l'ora del primo acquisto (entro sei ore, DM MASAF 18/9/2024).",
+      "is_member_book": "Con la cooperativa attiva lo stato di socio si cambia dal libro soci."
     },
     "quality": {
       "legend": "Qualità anagrafica",
@@ -189,7 +190,6 @@
       "needs_correction": "Da correggere",
       "next_number_hint": "Vuoto = assegnato automaticamente (il prossimo è {{number}})",
       "auto_number_hint": "Vuoto = assegnato automaticamente",
-      "issues_title": "Da completare o correggere",
       "issues": {
         "missing_fiscal": "codice fiscale o partita IVA",
         "missing_address": "indirizzo",
@@ -204,7 +204,9 @@
         "missing_last_name": "cognome",
         "name_surname_mismatch": "nome e cognome non corrispondono al codice fiscale",
         "invalid_phone": "telefono non valido"
-      }
+      },
+      "corrections_title": "Da correggere",
+      "warnings_title": "Da completare"
     },
     "load_error": "Impossibile caricare i clienti.",
     "filters": {
@@ -231,6 +233,82 @@
     "none": "Nessun cliente",
     "inline_save": "Salva il campo",
     "inline_cancel": "Annulla la modifica",
-    "form_tab": "Anagrafica"
+    "form_tab": "Anagrafica",
+    "errors": {
+      "member_book_managed": "Con la cooperativa attiva lo stato di socio si cambia dal libro soci.",
+      "customer_in_use": "Il cliente ha registrazioni collegate e non si può eliminare: {{related}}.",
+      "merge_blocked": "Il doppione non si può unire, perché ha a suo nome: {{blockers}}.",
+      "merge_same_customer": "Scegli un cliente diverso da questo.",
+      "address_lookup_busy": "Troppe ricerche di indirizzi: riprova tra un secondo.",
+      "address_lookup_failed": "Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.",
+      "superuser_required": "Solo un superuser gestisce gli account superuser e il loro ruolo."
+    },
+    "relations": {
+      "queue_tickets": "partite",
+      "tank_movements": "movimenti di botte",
+      "weighings": "pesate",
+      "campaign_profiles": "profili di conformità",
+      "credits": "crediti",
+      "fiscal_documents": "documenti fiscali",
+      "payments": "incassi",
+      "olive_intakes": "conferimenti di olive",
+      "supplier_payments": "pagamenti al fornitore",
+      "purchase_contracts": "contratti di acquisto",
+      "oil_sales_to_mill": "acquisti di olio",
+      "bulk_oil_purchases": "vendite di sfuso",
+      "bulk_oil_receptions": "consegne di sfuso",
+      "purchase_documents": "documenti di acquisto",
+      "member": "libro soci",
+      "reconciliation_items": "punti di riconciliazione",
+      "bottling_orders": "ordini di confezionamento",
+      "bottling_runs": "confezionamenti",
+      "finished_goods_returns": "resi di prodotto finito",
+      "delivery_notes": "DDT",
+      "sian_operations": "operazioni SIAN",
+      "principal_sian_operations": "operazioni SIAN per conto",
+      "oil_classifications": "classificazioni dell'olio",
+      "byproduct_sales": "vendite di sottoprodotti",
+      "retail_sales": "vendite al banco",
+      "oil_samples": "campioni di olio",
+      "pomace_movements": "movimenti di sansa",
+      "pomace_received": "sansa ricevuta",
+      "spreading_parcels": "particelle di spandimento",
+      "einvoices": "fatture elettroniche",
+      "bookings": "prenotazioni"
+    },
+    "merge": {
+      "open": "Unisci un doppione…",
+      "title": "Unisci un doppione a {{number}}",
+      "help": "Le pesate, le partite, i crediti aperti, i profili di conformità e le prenotazioni del doppione passano a {{number}}; poi il doppione viene eliminato.",
+      "duplicate": "Doppione da unire",
+      "moves": "Da {{duplicate}} passano a {{number}}:",
+      "moved": {
+        "weighings_one": "{{count}} pesata",
+        "weighings_other": "{{count}} pesate",
+        "partite_one": "{{count}} partita",
+        "partite_other": "{{count}} partite",
+        "credits_one": "{{count}} credito",
+        "credits_other": "{{count}} crediti",
+        "campaign_profiles_one": "{{count}} profilo di conformità",
+        "campaign_profiles_other": "{{count}} profili di conformità",
+        "bookings_one": "{{count}} prenotazione",
+        "bookings_other": "{{count}} prenotazioni"
+      },
+      "nothing_moves": "nessuna pesata, partita, credito, profilo o prenotazione.",
+      "blocked_title": "Non si può unire",
+      "fields_title": "Dati solo nel doppione",
+      "fields_help": "{{fields}}: copiali in questo cliente prima di unire, perché il doppione viene eliminato.",
+      "fields": {
+        "cuaa": "CUAA",
+        "pec": "PEC",
+        "sdi_recipient_code": "Codice destinatario SdI",
+        "sian_subject_code": "Codice soggetto SIAN"
+      },
+      "confirm": "Unisci ed elimina {{duplicate}}",
+      "confirm_empty": "Unisci",
+      "done": "{{duplicate}} unito a {{number}}",
+      "check_failed": "Impossibile controllare il doppione.",
+      "failed": "Unione non riuscita."
+    }
   }
 }

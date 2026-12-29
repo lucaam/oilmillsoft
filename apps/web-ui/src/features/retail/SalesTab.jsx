@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
-import { IconCircleCheck } from '@tabler/icons-react'
+import { Box, Button, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
 import { formatEuro, formatTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ConfirmModal, CustomerPicker, DataTable, DateField, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
+import { ConfirmModal, CustomerPicker, DataTable, DateField, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { cancelSale, loadSales, recordDocument, requestInvoice, returnSale, voidSale } from './retailApi'
 import { REASON_MAX, SALE_STATUSES, lineLabel, parseUnits, reasonValid, retailErrorText } from './retailModel'
@@ -212,14 +211,14 @@ export default function SalesTab({ user }) {
           data={[{ value: '', label: t('retail.sales.all_statuses') }, ...SALE_STATUSES.map((value) => ({ value, label: t(`retail.statuses.${value}`) }))]} />
       </Group>
       {result && (
-        <Alert color="green" variant="light" icon={<IconCircleCheck size={18} />} title={t(`retail.sales.${result.action}_done`, { id: result.id })} data-test-subj="retail-sales-done">
+        <Notice tone="success" title={t(`retail.sales.${result.action}_done`, { id: result.id })} data-test-subj="retail-sales-done">
           <Stack gap="xs">
             <Warnings warnings={result.warnings} testSubj="retail-sales-done-warnings" />
             <Group>
               <Button variant="subtle" size="compact-sm" onClick={() => setResult(null)} data-test-subj="retail-sales-done-close">{t('ui.close')}</Button>
             </Group>
           </Stack>
-        </Alert>
+        </Notice>
       )}
       <ErrorAlert error={error} data-test-subj="retail-sales-error" />
       {/* a failed read is never "no sales": without an answer the list is not drawn */}

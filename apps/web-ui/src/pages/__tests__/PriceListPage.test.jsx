@@ -35,7 +35,7 @@ function server(detail) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('PriceListPage, VAT', { timeout: 20_000 }, () => {
+describe('PriceListPage, VAT', () => {
   it('says the prices include VAT and shows each item rate or the default', async () => {
     server(list())
     render(<UiProvider env="test"><PriceListPage user={{ role: 'office' }} /></UiProvider>)

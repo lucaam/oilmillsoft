@@ -54,7 +54,7 @@
       "no_template": "Nessun template attivo per questo canale",
       "no_consent": "Il cliente non ha dato il consenso per questo canale",
       "no_contact": "Manca il recapito del cliente per questo canale",
-      "channel_disabled": "Canale non abilitato in Amministrazione",
+      "channel_disabled": "Canale non abilitato in $t(nav.admin)",
       "ticket_not_ready": "Disponibile solo per moliture completate",
       "broker_unavailable": "Coda di invio non raggiungibile",
       "smtp_error": "Server email non raggiungibile o invio rifiutato",
@@ -63,7 +63,8 @@
       "template_invalid": "Il template contiene segnaposto non validi",
       "unknown": "Invio non riuscito ({{code}})",
       "reminders_opt_out": "Il cliente si è opposto ai riepiloghi di pagamento",
-      "cash_not_allowed": "Il testo propone il contante oltre la soglia di legge"
+      "cash_not_allowed": "Il testo propone il contante oltre la soglia di legge",
+      "advances_cover_the_debt": "Gli acconti del cliente coprono il debito: imputali alle partite invece di inviare il riepilogo"
     },
     "bulk_button": "Avvisa i pronti",
     "bulk_title": "Avvisa tutti i clienti con olio pronto",
@@ -122,7 +123,7 @@
     "preview_ticket": "Partita n. {{number}} · {{customer}}",
     "preview_error": "Anteprima non disponibile",
     "preview_failed": "Anteprima non riuscita",
-    "channel_not_configured": "Il canale non è configurato in Amministrazione: gli avvisi verranno saltati.",
+    "channel_not_configured": "Il canale non è abilitato in $t(nav.admin): gli avvisi verranno saltati.",
     "template_saved": "Template salvato",
     "template_save_failed": "Template non salvato",
     "opt_out_title": "Riepiloghi di pagamento",

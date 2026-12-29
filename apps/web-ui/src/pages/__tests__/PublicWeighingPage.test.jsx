@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
+import i18n from '../../i18n'
 import PublicWeighingPage from '../PublicWeighingPage'
 
 const link = {
@@ -52,6 +53,17 @@ describe('PublicWeighingPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => { throw new SyntaxError('not JSON') } }))
     renderPage()
     expect(await screen.findByText('Impossibile caricare la pesata. (HTTP 502)')).toBeInTheDocument()
+  })
+
+  it('tells an expired or revoked link (410 link_gone) in the language of the page', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 410, json: async () => ({ detail: 'Link scaduto o revocato.', code: 'link_gone' }) }))
+    try {
+      await i18n.changeLanguage('en')
+      renderPage()
+      expect(await screen.findByText('Link expired or revoked: ask the office for a new receipt.')).toBeInTheDocument()
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 
   it('offers the PIN of the receipt under the masked page, and opens the portal with it', async () => {

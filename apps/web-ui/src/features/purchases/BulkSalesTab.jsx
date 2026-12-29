@@ -51,10 +51,13 @@ function BulkSaleFlyout({ onClose, onSaved }) {
   const [error, setError] = useState(null)
   const [confirm, setConfirm] = useState(null)
   const [reason, setReason] = useState('')
+  // a refusal about the buyer or the recipient, under its field ({ buyer_id | recipient_id: text })
+  const [partyErrors, setPartyErrors] = useState({})
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     setError(null)
     setConfirm(null)
+    setPartyErrors((previous) => ({ ...previous, [key]: null }))
   }
   const setLine = (index, key) => (value) => {
     setLines((previous) => previous.map((line, at) => (at === index ? { ...line, [key]: value } : line)))
@@ -101,7 +104,9 @@ function BulkSaleFlyout({ onClose, onSaved }) {
         setConfirm(result.error.data?.warnings ?? [])
         return
       }
-      setError(errorText(result.error, 'purchases.sales.failed'))
+      const field = result.error?.data?.field
+      if (['buyer_id', 'recipient_id'].includes(field)) setPartyErrors({ [field]: errorText(result.error, 'purchases.sales.failed') })
+      else setError(errorText(result.error, 'purchases.sales.failed'))
       return
     }
     onSaved(result.data)
@@ -137,11 +142,11 @@ function BulkSaleFlyout({ onClose, onSaved }) {
           </Input.Wrapper>
           {!ownSite && (
             <CustomerPicker label={sale ? t('purchases.common.buyer') : t('purchases.sales.depositary')} withAsterisk value={form.buyer_id}
-              onChange={(id) => set('buyer_id')(id ? String(id) : '')} data-test-subj="bulk-sale-buyer" />
+              error={partyErrors.buyer_id ?? null} onChange={(id) => set('buyer_id')(id ? String(id) : '')} data-test-subj="bulk-sale-buyer" />
           )}
           {sale && (
             <CustomerPicker label={t('purchases.sales.recipient')} description={t('purchases.sales.recipient_help')} value={form.recipient_id}
-              onChange={(id) => set('recipient_id')(id ? String(id) : '')} data-test-subj="bulk-sale-recipient" />
+              error={partyErrors.recipient_id ?? null} onChange={(id) => set('recipient_id')(id ? String(id) : '')} data-test-subj="bulk-sale-recipient" />
           )}
           <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">
             {contracts.length > 0 && (
@@ -262,6 +267,8 @@ function SaleNoteModal({ sale, onClose, onIssued }) {
   )
 }
 
+// an invoice the mill does not issue here (a buyer abroad): the accountant's program issues it
+const EXTERNAL_INVOICE = 'external_invoice'
 const suggestionOf = (warnings) => (warnings || []).find((warning) => warning?.code === 'invoice_suggestion') ?? null
 
 // "Vendite di sfuso": the bulk oil sold with destination, buyer and recipient, tanks and kg, amounts
@@ -367,9 +374,12 @@ export default function BulkSalesTab({ user }) {
         <Notice tone="info" title={t('purchases.sales.suggestion_title', { id: result.id })} withCloseButton onClose={() => setResult(null)}
           data-test-subj="bulk-sale-suggestion">
           <Text size="sm" data-test-subj="bulk-sale-suggestion-type">
-            {suggestion.document_type ? t('purchases.sales.suggestion_type', { type: suggestion.document_type }) : t('purchases.sales.suggestion_ask')}
+            {suggestion.document_type === EXTERNAL_INVOICE ? t('purchases.sales.suggestion_external')
+              : suggestion.document_type ? t('purchases.sales.suggestion_type', { type: suggestion.document_type }) : t('purchases.sales.suggestion_ask')}
           </Text>
-          <Text size="sm">{t('purchases.sales.suggestion_due', { td01: dayText(suggestion.td01_due), td24: dayText(suggestion.td24_due) })}</Text>
+          {suggestion.document_type === EXTERNAL_INVOICE
+            ? <Text size="sm" data-test-subj="bulk-sale-suggestion-external">{t('purchases.sales.suggestion_external_help')}</Text>
+            : <Text size="sm">{t('purchases.sales.suggestion_due', { td01: dayText(suggestion.td01_due), td24: dayText(suggestion.td24_due) })}</Text>}
         </Notice>
       )}
       <WarningsCallout warnings={otherWarnings} testSubj="bulk-sale-warnings" />

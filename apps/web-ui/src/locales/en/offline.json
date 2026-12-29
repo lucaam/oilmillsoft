@@ -169,7 +169,24 @@
       "method_not_allowed": "This operation is not available.",
       "throttled": "Too many requests: try again shortly.",
       "parse_error": "The request is not valid.",
-      "unsupported_media_type": "File format not accepted."
+      "unsupported_media_type": "File format not accepted.",
+      "username_taken": "Username already in use.",
+      "invalid_role": "Invalid role.",
+      "own_account": "You cannot change the role of, disable or delete your own account.",
+      "last_superuser": "This is the last superuser: at least one must stay active.",
+      "invalid_password": "The password is too weak or not valid.",
+      "user_in_use": "The user is linked to data that cannot be deleted: disable it instead.",
+      "superuser_required": "Only a superuser can grant or change the superuser role.",
+      "credentials_required": "Enter a username and a password.",
+      "invalid_credentials": "Wrong username or password.",
+      "too_many_attempts": "Too many attempts: try again later.",
+      "sso_only": "This account signs in with SSO only.",
+      "bootstrap_closed": "The first account already exists: sign in with an existing account.",
+      "invalid_setup_code": "Invalid setup code: it is in the backend log at startup.",
+      "bootstrap_failed": "The first account could not be created: try again.",
+      "credit_has_payments": "The partita has payments allocated: the office removes the allocations first.",
+      "link_gone": "Link expired or revoked: ask the office for a new receipt.",
+      "idempotency_in_progress": "The same request is still being processed: try again in a few seconds."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",
@@ -195,6 +212,12 @@
       "stay": "Stay",
       "keep": "Log out and keep",
       "discard": "Delete and log out"
+    },
+    "throttled": {
+      "seconds_one": "Too many requests: try again in {{count}} second.",
+      "seconds_other": "Too many requests: try again in {{count}} seconds.",
+      "minutes_one": "Too many requests: try again in {{count}} minute.",
+      "minutes_other": "Too many requests: try again in {{count}} minutes."
     }
   }
 }

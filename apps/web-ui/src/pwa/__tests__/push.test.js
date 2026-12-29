@@ -87,11 +87,16 @@ describe('pushSupport', () => {
 })
 
 describe('getPushConfig', () => {
-  it('is enabled only with a key and the server saying so', async () => {
+  it('is enabled only with a key and the server saying so, with the events it pushes', async () => {
     browser()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ public_key: KEY, enabled: true })).mockResolvedValueOnce(json({ public_key: '', enabled: true })))
-    expect(await getPushConfig()).toEqual({ publicKey: KEY, enabled: true })
-    expect(await getPushConfig()).toEqual({ publicKey: '', enabled: false })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json({ public_key: KEY, enabled: true, push_events: ['weighing.created', 42, 'queue.updated'] }))
+      .mockResolvedValueOnce(json({ public_key: '', enabled: true, push_events: ['weighing.created'] }))
+      .mockResolvedValueOnce(json({ public_key: KEY, enabled: true })))
+    expect(await getPushConfig()).toEqual({ publicKey: KEY, enabled: true, pushEvents: ['weighing.created', 'queue.updated'] })
+    expect(await getPushConfig()).toEqual({ publicKey: '', enabled: false, pushEvents: [] })
+    // a server that does not name them pushes none we can count on
+    expect(await getPushConfig()).toEqual({ publicKey: KEY, enabled: true, pushEvents: [] })
   })
 })
 
@@ -143,6 +148,17 @@ describe('enablePush', () => {
     expect(pushErrorReason(failure)).toBe('push_endpoint_not_allowed')
     expect(calls).toEqual(['subscribe', 'unsubscribe https://fcm.googleapis.com/fcm/send/new'])
     expect(await registration.pushManager.getSubscription()).toBeNull()
+  })
+
+  it('undoes the browser subscription when the endpoint belongs to another user (409), then names the conflict', async () => {
+    const calls = []
+    const registration = fakeRegistration({ calls })
+    browser({ registration })
+    window.Notification.requestPermission = vi.fn(async () => 'granted')
+    vi.stubGlobal('fetch', vi.fn(async () => json({ detail: "L'endpoint è di un altro utente.", code: 'push_subscription_conflict' }, 409)))
+    const failure = await enablePush({ publicKey: KEY, registration }).catch((error) => error)
+    expect(pushErrorReason(failure)).toBe('push_subscription_conflict')
+    expect(calls).toEqual(['subscribe', 'unsubscribe https://fcm.googleapis.com/fcm/send/new'])
   })
 
   it('replaces a subscription made with a previous server key', async () => {
@@ -234,6 +250,7 @@ describe('disablePush and sendTestPush', () => {
     [new ApiError('x', 404, { code: 'push_no_subscription' }), 'push_no_subscription'],
     [new ApiError('x', 409, { code: 'push_not_configured' }), 'push_not_configured'],
     [new ApiError('x', 400, { code: 'push_subscription_invalid' }), 'push_subscription_invalid'],
+    [new ApiError('x', 409, { code: 'push_subscription_conflict' }), 'push_subscription_conflict'],
     [new ApiError('x', 403, { detail: 'no' }), 'forbidden'],
     [new ApiError('x', 429, { detail: 'slow down' }), 'throttled'],
     [new ApiError('x', 500, null), null],

@@ -696,8 +696,9 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
     const request = new AbortController()
     loadDocuments({ supplier_id: customerId }, { signal: request.signal })
       .then((rows) => {
-        setDocuments(rows)
-        setDocumentId((previous) => previous || String(rows[0]?.id ?? ''))
+        const live = rows.filter((item) => !item.voided_at)
+        setDocuments(live)
+        setDocumentId((previous) => previous || String(live[0]?.id ?? ''))
       })
       .catch((failure) => {
         if (failure?.name === 'AbortError') return
@@ -730,7 +731,7 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
         )}
         {documents && documents.length > 0 && (
           <NativeSelect label={t('cooperative.settlements.link_document')} value={documentId} onChange={(event) => setDocumentId(event.currentTarget.value)}
-            data={documents.filter((item) => !item.voided_at).map((item) => ({
+            data={documents.map((item) => ({
               value: String(item.id), label: `${item.document_type} ${item.number} · ${dayText(item.issued_on)} · ${euro(item.total_amount)}`,
             }))}
             data-test-subj="cooperative-link-invoice-document" />

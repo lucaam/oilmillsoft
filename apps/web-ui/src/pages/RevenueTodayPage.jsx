@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text } from '@mantine/core'
-import { IconCalendarExclamation, IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
+import { Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text } from '@mantine/core'
+import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
@@ -21,7 +21,7 @@ import {
   toNumber,
 } from '../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Page, notify } from '../ui'
+import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, notify } from '../ui'
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const MAX_RANGE_DAYS = 366 // the server's limit (views/settings_dashboard.py _revenue_range)
@@ -386,7 +386,7 @@ export default function RevenueTodayPage({ user }) {
         {stat('avg_price', noData || averagePrice === null ? '—' : formatPricePerKg(averagePrice), t('revenue_today.stats.avg_price'))}
       </SimpleGrid>
       {rangeInvalid && (
-        <Alert color="yellow" variant="light" icon={<IconCalendarExclamation size={18} />} title={t('revenue_today.range_invalid', { days: MAX_RANGE_DAYS })}
+        <Notice tone="warning" title={t('revenue_today.range_invalid', { days: MAX_RANGE_DAYS })}
           data-test-subj="revenue-range-invalid" />
       )}
       <DataTable

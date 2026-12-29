@@ -5,6 +5,7 @@ const { REASON, kgPattern, millDay, sianApi } = require('./helpers/sian')
 const { qualityApi } = require('./helpers/quality')
 const { stockApi } = require('./helpers/stock')
 const { api } = require('./helpers/fase2')
+const { ticketCard } = require('./helpers/queue')
 
 // ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5; domain opinion of
 // wave F §2): every fact that goes in the SIAN register is a draft that an administrator
@@ -217,6 +218,37 @@ test.describe.serial('Registro SIAN', () => {
     expect((await refused.json()).code).toBe('line_immutable')
   })
 
+  test('ADM4-3b: an oil correction waiting for its second approval keeps a confirmed line from the export, and the registry points at the queue', async ({ page }) => {
+    await loginAs(page, 'admin')
+    const adm4 = sianApi(page)
+    const { ticket, line } = await adm4.milledT0A({ oilKg: '48.00' })
+    await adm4.confirm([line.id])
+    // 25 % above the measure: beyond the four eyes of the correction
+    const requested = await adm4.correctOil(ticket, '60.00')
+    expect(requested.applied).toBe(false)
+    try {
+      await page.goto(registry({ tab: 'confirmed', ticket_id: ticket.id }))
+      await page.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`).check()
+      await page.locator('[data-test-subj="sian-export"]').click()
+      const refused = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/submissions/') && response.request().method() === 'POST')
+      await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+      const answer = await refused
+      expect(answer.status()).toBe(409)
+      const body = await answer.json()
+      expect(body.code).toBe('export_check_failed')
+      expect(body.failures.find((item) => item.id === line.id).checks.map((check) => check.code)).toContain('pending_correction')
+      const failure = page.locator(`[data-test-subj="sian-export-failures"] [data-test-subj="sian-export-failure-${line.id}"]`)
+      await expect(failure.locator('[data-test-subj="sian-export-check-pending_correction"]')).toContainText(/Correzioni dell'olio della partita|Oil corrections of the partita/)
+      expect((await adm4.line(line.id)).status).toBe('confirmed')
+      // where the correction is approved: the partita's card on the queue
+      await failure.locator('[data-test-subj="sian-open-queue"]').click()
+      await expect(page).toHaveURL(/\/queue$/)
+      await expect(ticketCard(page, ticket).locator('[data-test-subj="oilcorr-badge-pending"]')).toBeVisible()
+    } finally {
+      await adm4.client.post(`/oil-corrections/${requested.correction.id}/cancel/`, {})
+    }
+  })
+
   test('ADM4-4: the oil correction of a partita already sent creates the linked revision in draft, with its reason', async ({ page }) => {
     await loginAs(page, 'admin')
     const adm4 = sianApi(page)
@@ -245,6 +277,38 @@ test.describe.serial('Registro SIAN', () => {
     await expect(page).toHaveURL(new RegExp(`operation=${line.id}`))
     await expect(flyout.locator('[data-test-subj="sian-op-immutable"]')).toBeVisible()
     await expect(flyout.locator('[data-test-subj="sian-op-rettifica"]')).toHaveCount(0) // a revision is already open
+  })
+
+  test('ADM4-4c: a corrected milling shows the oil measured on its line, and «misurato ≠ registrato» beyond the tolerance of the SIAN rules', async ({ page }) => {
+    await loginAs(page, 'admin')
+    const adm4 = sianApi(page)
+    await adm4.withPolicy({ sian_measured_tolerance_percent: '5.00' }, async () => {
+      const { ticket } = await adm4.milledT0A({ oilKg: '48.00' })
+      // 1.04 % above the measure: applied at once
+      expect((await adm4.correctOil(ticket, '48.50')).applied).toBe(true)
+      const [line] = await adm4.lines(`ticket_id=${ticket.id}&heads=true`)
+      expect(line).toMatchObject({ status: 'draft', oil_kg: '48.50', measured: { oil_kg: '48.00', deviation_kg: '0.50', deviation_percent: '1.04', beyond_tolerance: false } })
+
+      await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id }))
+      const row = page.locator(`[data-test-subj="sian-op-row-${line.id}"]`)
+      await expect(row.locator(`[data-test-subj="sian-oil-${line.id}"]`)).toContainText(kgPattern('48.50'))
+      await expect(row.locator(`[data-test-subj="sian-measured-${line.id}"]`)).toHaveCount(0)
+
+      // the administrator lowers the tolerance under this correction
+      await page.goto('/admin_policies?tab=sian')
+      await page.locator('[data-test-subj="policy-sian-measured-tolerance"]').fill('0,5')
+      const saved = page.waitForResponse((response) => response.url().endsWith('/api/v1/admin-policy/sian/') && response.request().method() === 'PATCH')
+      await page.locator('[data-test-subj="policy-sian-save"]').click()
+      expect((await saved).status()).toBe(200)
+      expect((await adm4.policy()).sian_measured_tolerance_percent).toBe('0.50')
+
+      await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id }))
+      await expect(row.locator(`[data-test-subj="sian-measured-${line.id}"]`)).toBeVisible()
+      await row.locator('[data-test-subj="sian-op-open"]').click()
+      const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+      await expect(flyout.locator('[data-test-subj="sian-op-measured"]')).toContainText(kgPattern('48.00'))
+      await expect(flyout.locator(`[data-test-subj="sian-measured-${line.id}"]`)).toBeVisible()
+    })
   })
 
   test('ADM4-4b: a line sent whose fact is still there takes only an update; once the milling moves to a tank its cancellation is born by itself', async ({ page }) => {
@@ -415,6 +479,31 @@ test.describe.serial('Registro SIAN', () => {
       await admin.dispose()
     }
   })
+})
+
+test('ADM4-7b: the draft of a T0B keeps its oil "in attesa" without the analysis and points at the classifications of its tank', async ({ page }) => {
+  const admin = await apiAs('admin')
+  try {
+    const adm4 = sianApi(admin.request)
+    const { tank, line } = await adm4.pendingT0B()
+    // the default rules of the quality: extra vergine and vergine only with the analysis
+    const refused = await adm4.client.patch(`/sian/operations/${line.id}/`, { category: 'evo', reason: REASON })
+    expect(refused.status()).toBe(409)
+    expect(await refused.json()).toMatchObject({ code: 'category_requires_classification', field: 'category' })
+
+    await loginAs(page, 'office')
+    await page.goto(registry({ tab: 'drafts', operation: line.id }))
+    const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+    const category = flyout.locator('[data-test-subj="sian-op-category"]')
+    await expect(category).toHaveValue('pending')
+    await expect(category.locator('option[value="evo"]')).toHaveCount(0)
+    await expect(category.locator('option[value="virgin"]')).toHaveCount(0)
+    await flyout.locator('[data-test-subj="sian-op-category-classify"]').click()
+    await expect(page).toHaveURL(new RegExp(`/sian_registry\\?tab=classifications&tank_id=${tank.id}$`))
+    await expect(page.locator('[data-test-subj="sian-classify-open"]')).toBeVisible()
+  } finally {
+    await admin.dispose()
+  }
 })
 
 test('HFD-1: the office records the certification of the mill\'s DOP oil, a C9 of origin 12 in the registry', async ({ page }) => {

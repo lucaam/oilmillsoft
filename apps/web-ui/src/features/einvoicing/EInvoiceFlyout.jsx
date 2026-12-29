@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, CloseButton, Group, NativeSelect, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconCircleCheck, IconDownload, IconFileImport, IconFileText, IconRefresh } from '@tabler/icons-react'
+import { Button, CloseButton, Group, List, NativeSelect, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconCircleCheck, IconDownload, IconFileImport, IconFileText, IconRefresh, IconReplace } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
@@ -14,8 +14,8 @@ import {
 import FreeLinesEditor, { linesFromDraft, validateLines } from './FreeLinesEditor'
 import ReceiptsUploadModal from './ReceiptsUploadModal'
 import {
-  INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails, errorText,
-  formatDay, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, transmissionXmlPath, xmlPath,
+  INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SOURCES, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails,
+  errorText, formatDay, isReplaceable, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, transmissionXmlPath, xmlPath,
 } from './einvoicingApi'
 import RetryButton from './RetryButton'
 
@@ -76,13 +76,14 @@ const linesWith = (checks, code) => new Set((checks?.errors ?? []).filter((item)
 //   confirmation (the series' number is taken then and the draft becomes immutable);
 // - a generated one: the XML, sent by hand with the SdI id, its receipts, the courtesy copy;
 // - a rejected one: generated again with its number and date, or discarded by an administrator;
+// - a discarded one not replaced yet: a new draft of its source and customer that replaces it;
 // - an issued one: the administrators' credit note TD04, opened as a new draft; one that
 //   certifies reverses the invoice (`credited`): its partite and sale can be billed again.
 // Every write: Idempotency-Key, online only, busy against the double click. The outcome stays
 // in the drawer (a toast would cover its buttons). No undo: a generated invoice is corrected by
 // a credit note, a draft is deleted.
-// Props: { id, user, initialWarnings?, onClose, onOpen(id), onChanged() }
-export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose, onOpen, onChanged }) {
+// Props: { id, user, initialWarnings?, onClose, onOpen(id), onChanged(), onReplace?(einvoice) }
+export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose, onOpen, onChanged, onReplace }) {
   const { t } = useTranslation()
   const submissions = useSubmissionKeys()
   const [einvoice, setEinvoice] = useState(null)
@@ -168,6 +169,8 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
 
   const actions = useMemo(() => new Set(einvoice?.actions ?? []), [einvoice])
   const allowed = (name) => actions.has(name) && (['credit_note', 'discard'].includes(name) ? canVoid : canIssue)
+  // a source the new draft's drawer makes: a credit note, a counter sale's or a member's invoice are made elsewhere
+  const replaceable = Boolean(onReplace) && canIssue && isReplaceable(einvoice) && SOURCES.includes(einvoice.source)
 
   // --- the writes ------------------------------------------------------------------------------
 
@@ -473,7 +476,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
         {badges()}
         {failure && (
           <ErrorAlert error={failure.text} data-test-subj="einvoice-action-error">
-            {failure.details?.length > 0 && <ul>{failure.details.map((text, index) => <li key={index}>{text}</li>)}</ul>}
+            {failure.details?.length > 0 && <List size="sm" listStyleType="none">{failure.details.map((text, index) => <List.Item key={index}>{text}</List.Item>)}</List>}
             {failure.data?.einvoice_id && failure.data.einvoice_id !== id && (
               <Button variant="subtle" size="compact-sm" mt={4} onClick={() => onOpen?.(failure.data.einvoice_id)} data-test-subj="einvoice-open-other">
                 {t('einvoicing.detail.open_other')}
@@ -590,6 +593,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
             setCreditDate(millToday())
             setModal('credit_note')
           }, { color: 'yellow' })}
+          {replaceable && button('replace', t('einvoicing.detail.replace'), () => onReplace(einvoice), { primary: true, icon: <IconReplace size={16} /> })}
           {allowed('generate') && button('generate', t('einvoicing.detail.generate'), askGenerate, {
             primary: true, disabled: errors > 0 || dirty || (Boolean(busy) && busy !== 'generate'), title: errors > 0 ? t('einvoicing.detail.generate_blocked') : undefined,
           })}

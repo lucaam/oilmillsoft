@@ -102,9 +102,12 @@ describe('the refusal of a member settlement to the office', () => {
     const expected = 'Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).'
     for (const code of ['permission_denied', 'member_settlement_admins_only']) {
       expect(errorText(new ApiError('x', 403, { code, detail: 'Non consentito.' }), 'purchases.payments.failed')).toBe(expected)
-      expect(cooperativeErrorText(t, new ApiError('x', 403, { code, detail: 'Non consentito.' }), 'cooperative.request_failed'))
-        .toBe('Le liquidazioni dei soci sono degli amministratori.')
     }
+    expect(cooperativeErrorText(t, new ApiError('x', 403, { code: 'member_settlement_admins_only', detail: 'Non consentito.' }), 'cooperative.request_failed'))
+      .toBe('Le liquidazioni dei soci sono degli amministratori.')
+    // in the cooperative the refusal has its own code: a role refusal is any other one
+    expect(cooperativeErrorText(t, new ApiError('Permessi insufficienti.', 403, { code: 'permission_denied', detail: 'Permessi insufficienti.' }), 'cooperative.request_failed'))
+      .toBe('Permessi insufficienti.')
   })
 })
 
@@ -132,6 +135,32 @@ describe('the delivery of a member weighing, before its validation', () => {
     expect(screen.getByTestId('weighing-account-save')).toBeDisabled()
   })
 
+
+  it('chooses on the weighing a member\'s delivery as a service, outside the read-only note', async () => {
+    let chosen = null
+    const preview = (mode, source, sian) => ({ member_number: 4, member_active: true, mode, source, sian })
+    const { writes } = server([
+      [/^POST \/cooperative\/weighings\/101\/delivery\/$/, () => {
+        chosen = 'service'
+        return { id: 101, account: 'third_party', member_delivery: 'service', version: 2 }
+      }],
+      ['/purchases/weighings/101/checks/', () => ({ weighing_id: 101, warnings: [],
+        member_delivery: chosen ? preview('service', 'chosen', 'T0A/T0B') : preview('contribution', 'policy', 'A1') })],
+    ])
+    const onChanged = vi.fn()
+    wrap(<WeighingAccountPanel weighing={{ id: 101, account: 'third_party', is_validated: false, queue_ticket_id: null, version: 1 }}
+      user={admin} onChanged={onChanged} />)
+    const note = await screen.findByTestId('weighing-member-delivery')
+    expect(within(note).queryByRole('button')).toBeNull()
+    expect(screen.getByTestId('weighing-member-delivery-contribution')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('weighing-member-delivery-service'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/cooperative/weighings/101/delivery/', body: { mode: 'service' } })
+    expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
+    await waitFor(() => expect(screen.getByTestId('weighing-member-delivery')).toHaveAttribute('data-mode', 'service'))
+    expect(screen.getByTestId('weighing-member-delivery-service')).toBeDisabled()
+    expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ member_delivery: 'service' }))
+  })
 
   it('says read only that the validation makes it a contribution with its A1', async () => {
     server([['/purchases/weighings/101/checks/', { weighing_id: 101, warnings: [],

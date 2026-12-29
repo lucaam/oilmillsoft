@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Box, Button, Checkbox, Fieldset, Group, List, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
-import { IconAlertTriangle, IconWifiOff } from '@tabler/icons-react'
+import { Box, Button, Checkbox, Fieldset, Group, List, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
+import { IconWifiOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { getCountryOptions } from '../../lib/countries'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
+import OnlineOnly from '../../offline/OnlineOnly'
 import { getOutbox } from '../../offline/runtime'
-import { DateField, ErrorAlert, FormDrawer } from '../../ui'
+import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
 import ConsentPanel from '../../features/notifications/ConsentPanel'
 import CreditBadge from '../../features/credits/CreditBadge'
 import CustomerAccountPanel, { customerAccountTab } from '../../features/credits/CustomerAccountPanel'
@@ -27,13 +28,27 @@ import {
   parseServerError,
   validateCustomer,
 } from './customerValidation'
+import { qualityIssues } from './customerQuality'
+import CustomerMergeModal from './CustomerMergeModal'
 import useCustomerSave from './useCustomerSave'
+import { FIELD_CODES, customerErrorText } from './customerErrors'
+import { loadOverview } from '../../features/cooperative/cooperativeApi'
 
 const FORM_ID = 'customer-form'
 const FORM_TAB = 'form'
 // the server already filtered the suggestions: the select must not filter them again
 const KEEP_ALL = ({ options }) => options
 const CURRENT_COMMUNE = '__current'
+// the address search waits for the typing to pause: the server allows one search a second
+const ADDRESS_DELAY_MS = 1000
+const retryAfterMs = (error) => (Number(error.headers?.get?.('Retry-After')) || 1) * 1000
+const pause = (ms, signal) => new Promise((resolve, reject) => {
+  const timer = setTimeout(resolve, ms)
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer)
+    reject(new DOMException('Aborted', 'AbortError'))
+  }, { once: true })
+})
 
 // The flyout of a new or an existing customer.
 //   mode          'create' | 'edit'
@@ -93,8 +108,11 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
         { tab: customerEInvoiceTab({ user, customer: slotCustomer }), Panel: CustomerEInvoicePanel },
       ].filter((entry) => entry.tab)
     : []
-  // what the server finds incomplete or wrong in the record (data_quality.issues)
-  const qualityIssues = editing ? (slotCustomer?.data_quality?.issues ?? []) : []
+  // what the server finds wrong in the record, and what is only missing (data_quality.issues)
+  const quality = editing ? qualityIssues(slotCustomer) : { corrections: [], warnings: [] }
+  const issueText = (codes) => codes.map((code) => t(`customers.quality.issues.${code}`, { defaultValue: code })).join(', ')
+  const [merging, setMerging] = useState(false)
+  const canMerge = editing && Boolean(original?.id) && can(user, 'customers.merge')
   const [tabId, setTabId] = useState(FORM_TAB)
   const activeTab = customerTabs.find((entry) => entry.tab.id === tabId)
 
@@ -121,6 +139,17 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
 
   useEffect(() => () => clearTimeout(communeTimer.current), [])
 
+  // with the cooperative on, the members' book decides who is a member: the server refuses the
+  // switch (409 member_book_managed), the form says so before. Without the overview, the server's
+  // refusal still shows under the field. Offline it is not read.
+  const [memberBook, setMemberBook] = useState(false)
+  useEffect(() => {
+    if (!online || !can(user, 'customers.manage')) return undefined
+    const controller = new AbortController()
+    loadOverview({ signal: controller.signal }).then((overview) => setMemberBook(overview?.enabled === true)).catch(() => {})
+    return () => controller.abort()
+  }, [online, user])
+
   useEffect(() => {
     const query = addressQuery.trim()
     if (!italian || addressLookupOff || query.length < 5) {
@@ -128,21 +157,35 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       return undefined
     }
     const controller = new AbortController()
+    const path = `/address/suggestions/?q=${encodeURIComponent(query)}`
     const handle = setTimeout(async () => {
       setAddressSearching(true)
       try {
-        const data = await apiFetch(`/address/suggestions/?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        let data
+        try {
+          data = await apiFetch(path, { signal: controller.signal })
+        } catch (error) {
+          // the installation's one search a second (Nominatim's policy): once more after Retry-After
+          if (!(error instanceof ApiError && error.code === 'address_lookup_busy')) throw error
+          await pause(retryAfterMs(error), controller.signal)
+          data = await apiFetch(path, { signal: controller.signal })
+        }
         setAddressSuggestions(Array.isArray(data) ? data : [])
         setLookupError((previous) => ({ ...previous, address: null }))
       } catch (error) {
         if (error?.name === 'AbortError') return
         setAddressSuggestions([])
+        if (error instanceof ApiError && error.code === 'address_lookup_busy') return // still busy: the next keystroke searches again
+        if (error instanceof ApiError && error.code === 'address_lookup_failed') {
+          setLookupError((previous) => ({ ...previous, address: customerErrorText(error, 'customers.form.lookup_failed') }))
+          return
+        }
         if (error instanceof ApiError && error.code === 'address_lookup_disabled') setAddressLookupOff(true)
         else setLookupError((previous) => ({ ...previous, address: describeError(error, t('customers.form.lookup_failed')) }))
       } finally {
         setAddressSearching(false)
       }
-    }, 400)
+    }, ADDRESS_DELAY_MS)
     return () => {
       clearTimeout(handle)
       controller.abort()
@@ -233,7 +276,13 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       if (replacesOpId) await getOutbox().discard(replacesOpId)
       onSaved(result)
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400 && error.data && typeof error.data === 'object') {
+      if (error instanceof ApiError && FIELD_CODES[error.code]) {
+        const field = error.data?.field || FIELD_CODES[error.code]
+        const text = customerErrorText(error, 'customers.validation.server_generic')
+        setServerErrors({ [field]: text })
+        setIssues([{ key: field, label: label(field), text }])
+        setFormError(t('customers.validation.server_fields'))
+      } else if (error instanceof ApiError && error.status === 400 && error.data && typeof error.data === 'object') {
         const parsed = parseServerError(error.data, label)
         setServerErrors(parsed.fields)
         setIssues(parsed.issues)
@@ -285,7 +334,14 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       busy={saving}
       footer={(
         <Group justify="space-between">
-          <Button variant="default" onClick={close} disabled={saving} data-test-subj="customer-form-cancel">{t('customers.form.cancel')}</Button>
+          <Group gap="sm">
+            <Button variant="default" onClick={close} disabled={saving} data-test-subj="customer-form-cancel">{t('customers.form.cancel')}</Button>
+            {canMerge && !activeTab && (
+              <OnlineOnly showReason={false}>
+                <Button variant="subtle" onClick={() => setMerging(true)} disabled={saving} data-test-subj="customer-form-merge-open">{t('customers.merge.open')}</Button>
+              </OnlineOnly>
+            )}
+          </Group>
           {!activeTab && (
             <Button type="submit" form={FORM_ID} loading={saving} disabled={saveBlocked} data-test-subj="customer-form-save">
               {t('customers.form.save')}
@@ -307,13 +363,23 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       )}
       {activeTab && <activeTab.Panel customer={slotCustomer} user={user} onChanged={onChanged} />}
       {!activeTab && !online && (
-        <Alert color={saveBlocked ? 'red' : 'yellow'} variant="light" icon={<IconWifiOff size={18} />}
-          title={saveBlocked ? t('customers.form.offline_blocked') : t('customers.form.offline_notice')} data-test-subj="customer-form-offline" />
+        saveBlocked
+          ? <ErrorAlert error={t('customers.form.offline_blocked')} icon={<IconWifiOff size={18} />} data-test-subj="customer-form-offline" />
+          : <Notice tone="warning" icon={<IconWifiOff size={18} />} title={t('customers.form.offline_notice')} data-test-subj="customer-form-offline" />
       )}
-      {qualityIssues.length > 0 && !activeTab && (
-        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('customers.quality.issues_title')} data-test-subj="customer-form-quality">
-          {qualityIssues.map((issue) => t(`customers.quality.issues.${issue}`, { defaultValue: issue })).join(', ')}
-        </Alert>
+      {(quality.corrections.length > 0 || quality.warnings.length > 0) && !activeTab && (
+        <Stack gap="xs" data-test-subj="customer-form-quality">
+          {quality.corrections.length > 0 && (
+            <Notice tone="warning" title={t('customers.quality.corrections_title')} data-test-subj="customer-form-quality-corrections">
+              {issueText(quality.corrections)}
+            </Notice>
+          )}
+          {quality.warnings.length > 0 && (
+            <Notice tone="info" title={t('customers.quality.warnings_title')} data-test-subj="customer-form-quality-warnings">
+              {issueText(quality.warnings)}
+            </Notice>
+          )}
+        </Stack>
       )}
       {formError && !activeTab && (
         <ErrorAlert error={formError} data-test-subj="customer-form-error">
@@ -498,6 +564,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 data-test-subj={subj('conferitore')}
               />
               <Switch label={t('customers.form.is_member')} checked={form.is_member} onChange={(event) => set('is_member', event.currentTarget.checked)}
+                disabled={memberBook} description={memberBook ? t('customers.form.is_member_book') : undefined} error={err('is_member')}
                 data-test-subj={subj('is_member')} />
               {traderShown && (
                 <Switch label={t('customers.form.is_olive_trader')} description={t('customers.form.is_olive_trader_help')} checked={form.is_olive_trader}
@@ -507,6 +574,17 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
           </Fieldset>
         </Stack>
       </Box>
+      {merging && (
+        <CustomerMergeModal
+          customer={original}
+          onClose={() => setMerging(false)}
+          onMerged={() => {
+            setMerging(false)
+            onChanged?.()
+            onClose()
+          }}
+        />
+      )}
       {/* outside the form: their own saves must not submit the customer */}
       {editing && slotCustomer && !activeTab && <ConsentPanel customer={slotCustomer} user={user} onChanged={onChanged} />}
       {editing && slotCustomer && !activeTab && <SianSubjectCodeField customer={slotCustomer} user={user} />}

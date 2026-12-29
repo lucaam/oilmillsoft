@@ -103,7 +103,7 @@ describe('StatsPage', () => {
     expect(await within(screen.getByTestId('cstats-customers')).findByText('C0101')).toBeInTheDocument()
     expect(await within(screen.getByTestId('cstats-zones')).findByText(/Non indicato|Not indicated/)).toBeInTheDocument()
     expect(await within(screen.getByTestId('cstats-cultivars')).findByText(/Miscela|Blend/)).toBeInTheDocument()
-  }, 15000)
+  })
 
   it('says when there is no campaign yet', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url) => ({ ok: true, status: 200, headers: new Headers(), json: async () => (String(url).endsWith('/campaigns/') ? { results: [] } : insights) })))

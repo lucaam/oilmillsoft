@@ -267,7 +267,8 @@
       "series_auto": "Predefinita del tipo, scelta al salvataggio",
       "series_auto_code": "Predefinita del tipo ({{code}}), scelta al salvataggio",
       "date_auto": "Se non ne scrivi una, al salvataggio prende la data del nuovo tipo.",
-      "date_help_partita": "Predefinita: il giorno dell'effettuazione delle partite."
+      "date_help_partita": "Predefinita: il giorno dell'effettuazione delle partite.",
+      "replace": "Emetti la fattura sostitutiva"
     },
     "transmissions": {
       "title": "File generati",
@@ -362,7 +363,12 @@
       "bulk_sale_ddt": "DDT {{number}}/{{year}}",
       "bulk_sale_no_ddt": "senza DDT",
       "intake_label": "Olive · assunzione #{{id}} del {{date}} · {{kg}} · {{amount}}",
-      "oil_purchase_label": "Olio · acquisto #{{id}} del {{date}} · {{kg}} · {{amount}}"
+      "oil_purchase_label": "Olio · acquisto #{{id}} del {{date}} · {{kg}} · {{amount}}",
+      "replaces": "Sostituisce la fattura annullata",
+      "replaces_none": "Nessuna",
+      "replaces_help": "Se resta vuoto, si collega da sola la fattura annullata che fatturava le stesse operazioni, se è una sola.",
+      "replaces_option": "{{type}} {{number}} · {{amount}}",
+      "replaces_failed": "Impossibile caricare le fatture annullate del cliente."
     },
     "rt": {
       "title": "Documento commerciale del registratore telematico",
@@ -399,7 +405,8 @@
       "fix_fields": "Correggi i campi evidenziati.",
       "date_from_original": "Non prima del {{date}}, la data del documento originale.",
       "customer_help_original": "Il cliente del documento originale: vuoto, lo prende da lì.",
-      "originals_none": "Nessun documento commerciale trovato"
+      "originals_none": "Nessun documento commerciale trovato",
+      "date": "Data del documento"
     },
     "customer": {
       "tab": "Fattura elettronica",
@@ -510,7 +517,7 @@
       "date_before_previous": "La data precede quella dell'ultima fattura della serie ({{previous_number}} del {{previous_date}}): scegli una data da quel giorno in poi, o un'altra serie.",
       "date_after_effettuazione": "Datata come l'ultima fattura della serie ({{previous_number}} del {{previous_date}}), dopo l'effettuazione del {{effettuazione}}: il file indica la data di effettuazione nella causale, e il termine di emissione decorre da quella.",
       "self_invoice_not_exempt": "L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).",
-      "compensation_rate_missing": "Percentuale di compensazione dell'olio non definita: si chiede al commercialista.",
+      "compensation_rate_missing": "Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).",
       "already_certified": "La partita è già certificata da un altro documento fiscale.",
       "already_invoiced": "È già in una fattura elettronica ({{status}}).",
       "schema_invalid": "Il file della fattura non supera la validazione dello schema {{schema_version}}.",
@@ -554,7 +561,7 @@
       "adapter_missing": "Adattatore non disponibile: controlla le regole della fatturazione elettronica.",
       "file_name_taken": "Nome del file già usato: riprova.",
       "reason_required": "Scrivi un motivo di almeno 10 caratteri.",
-      "reason_too_long": "Il motivo supera i 200 caratteri.",
+      "reason_too_long": "Il motivo è troppo lungo.",
       "ids_required": "Scegli le fatture da scaricare.",
       "too_many_ids": "Al massimo 500 fatture per archivio.",
       "file_required": "Allega almeno un file di ricevuta.",
@@ -618,14 +625,44 @@
       "invalid_number": "Numero non valido: indica un numero intero positivo.",
       "start_date_outside_year": "La data dell'ultima fattura deve cadere nell'anno della numerazione.",
       "invalid_progressive": "Progressivo di invio non valido.",
-      "progressive_not_increasing": "Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.",
+      "progressive_not_increasing": "Il progressivo di invio non torna indietro: indicane uno dopo {{last_progressive}}.",
       "replaces_customer_mismatch": "La fattura da sostituire è di un altro cliente.",
-      "series_in_use": "La serie ha già fatture emesse nell'anno: il suo punto di partenza non si cambia più.",
+      "series_in_use": "La serie ha già documenti nell'anno: il suo punto di partenza non si cambia più.",
       "replaces_not_discarded": "Si sostituisce solo una fattura annullata dopo lo scarto dello SdI.",
       "already_replaced": "La fattura scartata è già sostituita da un'altra."
     },
     "link": {
       "open": "Apri la fattura elettronica"
+    },
+    "numbering": {
+      "title": "Numerazione da un altro programma",
+      "description": "Da dove continuano i numeri delle fatture e dei DDT e il progressivo dei file per lo SdI.",
+      "open": "Riprendi la numerazione",
+      "load_failed": "Impossibile leggere la numerazione.",
+      "save_failed": "Impossibile salvare la numerazione.",
+      "save": "Salva",
+      "ddt": "DDT · Documenti di trasporto",
+      "year": "Anno",
+      "progressive_title": "Progressivo dei file per lo SdI",
+      "progressive_last": "Ultimo progressivo usato: {{progressive}}",
+      "progressive_none": "Nessun progressivo usato finora.",
+      "progressive_next": "Il prossimo file si chiamerà {{name}}.",
+      "progressive_edit": "Imposta l'ultimo progressivo",
+      "progressive_help": "Quello dell'ultimo file inviato con l'altro programma: il progressivo va solo avanti.",
+      "progressive_field": "Ultimo progressivo usato",
+      "progressive_saved": "Progressivo dei file aggiornato.",
+      "start_title": "Ultimo documento di una serie",
+      "start_last": "Ultimo documento dell'altro programma: n. {{number}} del {{date}}",
+      "start_none": "Nessun documento dichiarato: la serie parte da 1.",
+      "start_edit": "Indica l'ultimo documento",
+      "start_edit_title": "Ultimo documento della serie {{series}} nel {{year}}",
+      "start_help": "Si indica una volta, prima del primo documento dell'anno: la numerazione continua dal numero dopo.",
+      "start_number": "Ultimo numero emesso",
+      "start_number_help": "0 per ripartire da 1.",
+      "start_date": "Data dell'ultimo documento",
+      "start_locked": "La serie {{series}} ha già documenti nel {{year}}: il punto di partenza non si cambia più.",
+      "start_saved": "Numerazione della serie {{series}} nel {{year}} salvata.",
+      "reason_given": "Motivo: {{reason}}"
     }
   }
 }

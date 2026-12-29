@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Alert, Anchor, Box, Button, Group, List, Stack, Table, Text, TextInput, Title } from '@mantine/core'
-import { IconAlertTriangle, IconCircleCheck, IconDownload } from '@tabler/icons-react'
+import { Anchor, Box, Button, Group, List, Stack, Table, Text, TextInput, Title } from '@mantine/core'
+import { IconCircleCheck, IconDownload } from '@tabler/icons-react'
 import { formatDateTime, formatEuro } from '../../lib/format'
-import { ErrorAlert, StatusBadge as Badge } from '../../ui'
+import { ErrorAlert, Notice, StatusBadge as Badge } from '../../ui'
 import { RECEIPT_TONES, STATUS_TONES, einvoiceLabel, formatDay, itemText, statusText, trimDecimal } from './einvoicingApi'
 
 // The read-only parts of the e-invoice's drawer: the checks, the lines, the VAT summary, the
@@ -43,10 +43,10 @@ function ItemsList({ items, einvoice, itemSubj }) {
 // warnings the office has to read before going on: they stay until closed
 function WarningsAlert({ title, items, einvoice, testSubj, itemSubj, onClose }) {
   return (
-    <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={title} withCloseButton={Boolean(onClose)} onClose={onClose}
+    <Notice tone="warning" title={title} withCloseButton={Boolean(onClose)} onClose={onClose}
       data-test-subj={testSubj}>
       <ItemsList items={items} einvoice={einvoice} itemSubj={itemSubj} />
-    </Alert>
+    </Notice>
   )
 }
 

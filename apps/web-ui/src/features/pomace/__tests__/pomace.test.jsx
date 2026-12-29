@@ -2,11 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// the customer pickers search the API: a button that picks customer 22 stands for either
-vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
-  ...(await importOriginal()),
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange('22')}>pick</button>,
-}))
+// the customer picker searches the API: a button that picks customer 22 stands for it
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj, wrapperProps }) => (
     <button type="button" data-test-subj={subj ?? wrapperProps?.['data-test-subj']} onClick={() => onChange(22)}>pick</button>
@@ -74,7 +70,7 @@ function server(routes) {
     calls.push({ method, path, url: String(url), body, headers: init.headers })
     const answer = routes[`${method} ${path}`]
     if (answer === undefined) return json({ results: [], count: 0 })
-    const value = typeof answer === 'function' ? answer({ method, path, body }) : answer
+    const value = typeof answer === 'function' ? answer({ method, path, body, url: String(url) }) : answer
     if (value?.__raw) return value.__raw // a file: its own headers and blob
     return Array.isArray(value) && typeof value[1] === 'number' ? json(value[0], value[1]) : json(value)
   }))
@@ -101,7 +97,7 @@ describe('pomaceApi', () => {
   })
 })
 
-describe('ByProductsPage with the pomace tabs', { timeout: 20_000 }, () => {
+describe('ByProductsPage with the pomace tabs', () => {
   it('puts the three tabs after the pit\'s and opens each in place of the pit', async () => {
     server({
       'GET /byproducts/': [pit],
@@ -125,7 +121,7 @@ describe('ByProductsPage with the pomace tabs', { timeout: 20_000 }, () => {
   })
 })
 
-describe('PomaceTab', { timeout: 20_000 }, () => {
+describe('PomaceTab', () => {
   it('without the SIAN percentage says so and disables the writes', async () => {
     server({ 'GET /pomace/summary/': summary({ percent_configured: false, sian_pomace_percent: null }), 'GET /pomace/movements/': { results: [], count: 0 } })
     wrap(<PomaceTab user={office} />)
@@ -219,7 +215,7 @@ describe('PomaceTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('VegetationWaterTab', { timeout: 20_000 }, () => {
+describe('VegetationWaterTab', () => {
   it('shows the age of the oldest water and the callout beyond the storage limit', async () => {
     server({ 'GET /vegetation-water/containers/': [container({ age_days: 31, age_state: 'over' })], 'GET /vegetation-water/movements/': { results: [], count: 0 } })
     wrap(<VegetationWaterTab user={office} />)
@@ -250,7 +246,7 @@ describe('VegetationWaterTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('SpreadingTab', { timeout: 20_000 }, () => {
+describe('SpreadingTab', () => {
   it('says the spreading is off without a region and asks nothing else', async () => {
     const calls = server({ 'GET /spreading/status/': status({ enabled: false, rule_set: null, region: null }) })
     wrap(<SpreadingTab user={office} />)
@@ -360,7 +356,7 @@ describe('SpreadingTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the storage notice and the DDT to the own site', { timeout: 20_000 }, () => {
+describe('the storage notice and the DDT to the own site', () => {
   it('marks a container without the storage notice to the mayor (art. 6)', async () => {
     server({ 'GET /vegetation-water/containers/': [container(), container({ id: 3, code: 'V2', storage_notice_ref: 'Prot. 1', storage_notice_missing: false })]
       .map((row) => ({ storage_notice_missing: !row.storage_notice_ref, ...row })), 'GET /vegetation-water/movements/': { results: [], count: 0 } })
@@ -384,7 +380,7 @@ describe('the storage notice and the DDT to the own site', { timeout: 20_000 }, 
   })
 })
 
-describe('the policy panels', { timeout: 20_000 }, () => {
+describe('the policy panels', () => {
   const policy = { sian_pomace_percent: null, pomace_ownership_default: 'mill', pomace_value_per_tonne: null, byproduct_unverified_sale: 'confirm',
     updated_at: null, updated_by_username: null }
 
@@ -440,7 +436,7 @@ const posts = (calls) => calls.filter((call) => call.method !== 'GET')
 const inventory = (fields = {}) => ({ id: 1, counted_on: '2026-11-20', theoretical_kg: '5000.00', physical_kg: '4700.00', difference_kg: '-300.00',
   code: 'G6', has_report: false, voided_at: null, ...fields })
 
-describe('the pomace tab, its writes', { timeout: 20_000 }, () => {
+describe('the pomace tab, its writes', () => {
   const base = (extra = {}) => ({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [movement()], count: 1 },
     'GET /pomace/inventories/': { results: [inventory()], count: 1 }, ...extra })
 
@@ -496,12 +492,31 @@ describe('the pomace tab, its writes', { timeout: 20_000 }, () => {
     const modal = await screen.findByTestId('pomace-return-modal')
     await waitFor(() => expect(within(modal).getByTestId('pomace-return-partita')).toHaveTextContent('Partita 12 · C0012 Mario Bianchi'))
     expect(modal).toHaveTextContent('Prodotta 400 kg, già ritirata 50 kg.')
-    expect(calls.some((call) => call.url.includes('/pomace/partite/?customer_keeps=true&page_size=100'))).toBe(true)
+    expect(calls.some((call) => call.url.includes('/pomace/partite/?customer_keeps=true&page_size=200'))).toBe(true)
     fireEvent.change(within(modal).getByTestId('pomace-return-kg'), { target: { value: '100,5' } })
     fireEvent.click(within(modal).getByTestId('pomace-return-save'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/customer-returns/', body: { ticket_id: 11, kg: '100.5' } })
     expect(await toastWith('Ritiro registrato')).toBeInTheDocument()
+  })
+
+  it('offers every partita whose customer keeps the pomace, following the pages of the server', async () => {
+    const partita = (ticketId, number) => ({ ticket_id: ticketId, queue_number: number, campaign: '2026/27',
+      customer: { id: 22, customer_number: 'C0012', full_name: 'Mario Bianchi' }, production_kg: '400.00', returned_kg: '0.00' })
+    const calls = server(base({ 'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('page') === '2'
+      ? { count: 2, next: null, previous: 'http://localhost/api/v1/pomace/partite/?customer_keeps=true&page_size=200', results: [partita(5, 6)] }
+      : { count: 2, next: 'http://localhost/api/v1/pomace/partite/?customer_keeps=true&page=2&page_size=200', previous: null, results: [partita(11, 12)] }),
+    'POST /pomace/customer-returns/': [movement({ id: 9, kind: 'customer_return', warnings: [] }), 201] }))
+    wrap(<PomaceTab user={office} />)
+    fireEvent.click(await screen.findByTestId('pomace-return-new'))
+    const modal = await screen.findByTestId('pomace-return-modal')
+    const select = within(modal).getByTestId('pomace-return-partita')
+    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['11', '5']))
+    fireEvent.change(select, { target: { value: '5' } })
+    fireEvent.change(within(modal).getByTestId('pomace-return-kg'), { target: { value: '10' } })
+    fireEvent.click(within(modal).getByTestId('pomace-return-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ path: '/pomace/customer-returns/', body: { ticket_id: 5, kg: '10' } })
   })
 
   it('without a partita of the customer says so and records nothing', async () => {
@@ -576,7 +591,7 @@ describe('the pomace tab, its writes', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the vegetation water tab, its writes', { timeout: 20_000 }, () => {
+describe('the vegetation water tab, its writes', () => {
   const water = (fields = {}) => ({ id: 9, container: { id: 2, code: 'V1' }, kind: 'opening_balance', direction: 1, m3: '5.000', signed_m3: '5.000',
     measured: false, occurred_at: '2026-11-01T10:00:00+01:00', campaign: '2026/27', milling_batch_id: null, ticket: null, counterparty: null,
     eer_code: '', fir_number: '', has_fir: false, carrier_text: '', transport_document: '', pair_id: null, reverses_id: null, reversed_by_id: null,
@@ -678,7 +693,7 @@ describe('the vegetation water tab, its writes', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the spreading tab, its writes', { timeout: 20_000 }, () => {
+describe('the spreading tab, its writes', () => {
   const draft = { id: 9, comune_code: '072006', recipient: 'Sindaco di Bari', status: 'draft', sent_on: null, protocol_number: '', form: 'AVS',
     period_from: '2026-12-01', period_to: '2027-03-31', year_from: null, year_to: null, notes: '', planned_m3: { vegetation_water: '10.000', wet_pomace: '0.000' },
     has_report: false, plots: [{ id: 1, parcel_id: 5, material: 'vegetation_water', planned_m3: '10.000' }] }
@@ -853,7 +868,7 @@ describe('the spreading tab, its writes', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the policy panels, their checks', { timeout: 20_000 }, () => {
+describe('the policy panels, their checks', () => {
   const policy = { sian_pomace_percent: '40.00', pomace_ownership_default: 'mill', pomace_value_per_tonne: null, byproduct_unverified_sale: 'confirm',
     updated_at: '2026-11-20T10:00:00+01:00', updated_by_username: 'e2e.admin' }
 
@@ -911,7 +926,7 @@ describe('the policy panels, their checks', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the forms that read before they write', { timeout: 20_000 }, () => {
+describe('the forms that read before they write', () => {
   const base = (extra = {}) => ({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 }, ...extra })
 
   it('a failed read of the partite is an error, never "no partita of the customer"', async () => {
@@ -957,7 +972,7 @@ async function withDownloads(fn) {
 const archived = (name) => ({ __raw: { ok: true, status: 200, json: async () => null, blob: async () => new Blob(['%PDF'], { type: 'application/pdf' }),
   headers: new Headers({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${name}"` }) } })
 
-describe('the files uploaded with the pomace, the water and the notices', { timeout: 20_000 }, () => {
+describe('the files uploaded with the pomace, the water and the notices', () => {
   it('downloads the FIR of a waste exit and the report of an inventory, to disk', async () => {
     const waste = movement({ destination: 'waste', code: null, fir_number: 'FIR 1', eer_code: '020301', has_fir: true, ddt_allowed: false, counterparty: null })
     const calls = server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [waste], count: 1 },
@@ -1014,7 +1029,7 @@ describe('the files uploaded with the pomace, the water and the notices', { time
   })
 })
 
-describe('who keeps the pomace of a partita', { timeout: 20_000 }, () => {
+describe('who keeps the pomace of a partita', () => {
   const partita = (fields = {}) => ({ ticket_id: 11, queue_number: 12, campaign: '2026/27', status: 'completed',
     customer: { id: 22, customer_number: 'C0012', full_name: 'Mario Bianchi' }, olives_kg: '1000.00', customer_keeps_pomace: null, customer_keeps: false,
     production_kg: '400.00', returned_kg: '0.00', kinds: {}, warnings: [], ...fields })
@@ -1036,7 +1051,7 @@ describe('who keeps the pomace of a partita', { timeout: 20_000 }, () => {
     expect(row).toHaveTextContent('C0012 · Mario Bianchi')
     expect(row).toHaveTextContent('400 kg')
     expect(within(row).getByTestId('pomace-partita-owner-11')).toHaveTextContent('Frantoio · come da regola')
-    expect(calls.some((call) => call.url.endsWith('/pomace/partite/?page_size=100'))).toBe(true)
+    expect(calls.some((call) => call.url.endsWith('/pomace/partite/?page=1&page_size=25'))).toBe(true)
     fireEvent.click(within(row).getByTestId('pomace-partita-owner-edit-11'))
     const modal = await screen.findByTestId('pomace-partita-owner-modal')
     expect(within(screen.getByTestId('pomace-partita-owner-choice-policy')).getByRole('radio')).toBeChecked()
@@ -1065,6 +1080,51 @@ describe('who keeps the pomace of a partita', { timeout: 20_000 }, () => {
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/partite/11/', body: { customer_keeps_pomace: null } })
   })
 
+  it('pages the partite on the server, so an older partita shows its warning and changes owner', async () => {
+    const newest = Array.from({ length: 25 }, (_, index) => partita({ ticket_id: 100 + index, queue_number: 200 - index }))
+    const older = partita({ ticket_id: 5, queue_number: 6,
+      warnings: [{ code: 'pomace_value_over_5pct', severity: 'info', ticket_id: 5, pomace_value: '40.00', cash_amount: '600.00' }] })
+    const calls = server(base({
+      'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('page') === '2'
+        ? { count: 26, next: null, previous: 'http://localhost/api/v1/pomace/partite/?page_size=25', results: [older] }
+        : { count: 26, next: 'http://localhost/api/v1/pomace/partite/?page=2&page_size=25', previous: null, results: newest }),
+      'PATCH /pomace/partite/5/': partita({ ticket_id: 5, queue_number: 6, customer_keeps_pomace: true, customer_keeps: true }),
+    }))
+    wrap(<PomaceTab user={office} />)
+    const table = await screen.findByTestId('pomace-partite')
+    await within(table).findByTestId('pomace-partita-row-100')
+    fireEvent.click(within(table).getByTestId('data-table-page-2'))
+    const row = await within(table).findByTestId('pomace-partita-row-5')
+    expect(within(row).getByTestId('pomace-partita-value-5')).toHaveAccessibleName(/oltre il 5 %/)
+    fireEvent.click(within(row).getByTestId('pomace-partita-owner-edit-5'))
+    const modal = await screen.findByTestId('pomace-partita-owner-modal')
+    fireEvent.click(within(screen.getByTestId('pomace-partita-owner-choice-customer')).getByRole('radio'))
+    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ method: 'PATCH', path: '/pomace/partite/5/', body: { customer_keeps_pomace: true } })
+    // the reload after the change stays on the page of the partita
+    await waitFor(() => expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toContain('page=2'))
+  })
+
+  it('a failed page change keeps the rows and says it; a page gone past the last reads the first', async () => {
+    const newest = Array.from({ length: 25 }, (_, index) => partita({ ticket_id: 100 + index, queue_number: 200 - index }))
+    const first = { count: 26, next: 'http://localhost/api/v1/pomace/partite/?page=2&page_size=25', previous: null, results: newest }
+    let second = [{ detail: 'boom' }, 500]
+    const calls = server(base({ 'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('page') === '2' ? second : first) }))
+    wrap(<PomaceTab user={office} />)
+    const table = await screen.findByTestId('pomace-partite')
+    await within(table).findByTestId('pomace-partita-row-100')
+    fireEvent.click(within(table).getByTestId('data-table-page-2'))
+    expect(await within(table).findByTestId('data-table-error')).toHaveTextContent('boom')
+    // the page asked is gone (a partita deleted meanwhile): the first page, and the pager follows
+    second = [{ detail: 'Pagina non valida.' }, 404]
+    fireEvent.click(within(table).getByTestId('data-table-retry'))
+    await waitFor(() => expect(within(table).queryByTestId('data-table-error')).toBeNull())
+    expect(within(table).getByTestId('pomace-partita-row-100')).toBeInTheDocument()
+    await waitFor(() => expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toContain('page=1'))
+    await waitFor(() => expect(within(table).getByTestId('data-table-page-1')).toHaveAttribute('aria-current', 'page'))
+  })
+
   it('a failed read of the partite is an error with a retry, and the register still loads', async () => {
     let reads = 0
     server(base({ 'GET /pomace/partite/': () => {
@@ -1079,7 +1139,7 @@ describe('who keeps the pomace of a partita', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the opening balance of the water', { timeout: 20_000 }, () => {
+describe('the opening balance of the water', () => {
   it('is offered to stock.adjust only, as the pomace opening', async () => {
     const kinds = () => [...screen.getByTestId('vegwater-movement-kind').querySelectorAll('option')].map((option) => option.value)
     server({ 'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [], count: 0 } })
@@ -1095,7 +1155,7 @@ describe('the opening balance of the water', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the millings completed without their pomace', { timeout: 20_000 }, () => {
+describe('the millings completed without their pomace', () => {
   const batch = { milling_batch_id: 31, ticket_id: 11, queue_number: 12, completed_at: '2026-11-20T10:00:00+01:00', olives_kg: '1000.00', theoretical_kg: '400.00' }
   const base = (extra = {}) => ({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
     'GET /pomace/missing-productions/': { count: 1, next: null, previous: null, results: [batch] }, ...extra })
@@ -1160,7 +1220,7 @@ describe('the millings completed without their pomace', { timeout: 20_000 }, () 
   })
 })
 
-describe('the value of the pomace left to the mill', { timeout: 20_000 }, () => {
+describe('the value of the pomace left to the mill', () => {
   it('marks the partita whose pomace is worth more than 5 % of the price', async () => {
     const partita = (fields) => ({ ticket_id: 11, queue_number: 12, campaign: '2026/27', status: 'completed', customer: { id: 22, customer_number: 'C0012', full_name: 'Mario' },
       olives_kg: '1000.00', customer_keeps_pomace: null, customer_keeps: false, production_kg: '400.00', returned_kg: '0.00', kinds: {}, warnings: [], ...fields })
@@ -1175,7 +1235,7 @@ describe('the value of the pomace left to the mill', { timeout: 20_000 }, () => 
   })
 })
 
-describe('a spreading of wet pomace and its exit', { timeout: 20_000 }, () => {
+describe('a spreading of wet pomace and its exit', () => {
   const sent = { id: 8, comune_code: '072006', status: 'sent', sent_on: '2026-11-01', protocol_number: 'PG 1', form: 'AVS', period_from: '2026-12-01',
     period_to: '2027-03-31', year_from: null, year_to: null, planned_m3: { vegetation_water: '0.000', wet_pomace: '50.000' }, has_report: true,
     plots: [{ id: 1, parcel_id: 5, material: 'wet_pomace', planned_m3: '50.000' }] }
@@ -1238,7 +1298,7 @@ describe('a spreading of wet pomace and its exit', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the measure of a milling without an estimate', { timeout: 20_000 }, () => {
+describe('the measure of a milling without an estimate', () => {
   it('records the water measured for a milling chosen in the form, dated by the milling', async () => {
     const calls = server({
       'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [], count: 0 },
@@ -1266,7 +1326,7 @@ describe('the measure of a milling without an estimate', { timeout: 20_000 }, ()
   })
 })
 
-describe('a new version of the spreading rules', { timeout: 20_000 }, () => {
+describe('a new version of the spreading rules', () => {
   const national = { id: 1, region: 'national', name: 'Nazionale L. 574/1996', valid_from: '1996-11-27', valid_to: null, av_traditional_m3_ha: '50.000',
     av_continuous_m3_ha: '80.000', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null, wet_pomace_continuous_m3_ha: null, notice_lead_days: 30,
     storage_max_days: 30, year_mode: 'rolling_365', year_start_month: null, year_start_day: null, source_title: 'L. 574/1996',

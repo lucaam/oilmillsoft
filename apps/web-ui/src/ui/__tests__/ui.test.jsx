@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { DEFAULT_THEME, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
@@ -42,8 +43,8 @@ describe('theme', () => {
     expect(buildTheme().components.Tooltip.defaultProps.events).toEqual({ hover: true, focus: true, touch: true })
   })
 
-  it('cancels the 14 px root font size EUI sets, so rem sizes keep their pixels', () => {
-    expect(buildTheme().scale * 14).toBe(16)
+  it("keeps the browser's 16 px root font size: no scale on Mantine's rem sizes", () => {
+    expect(mergeMantineTheme(DEFAULT_THEME, buildTheme()).scale).toBe(1)
   })
 
   it('sizes inputs and buttons for touch', () => {

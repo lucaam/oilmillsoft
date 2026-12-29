@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
+import { Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
 import { IconAlertTriangle, IconDatabase, IconLock } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatEuro, formatPercent, formatPricePerKg, millToday, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, ErrorAlert, notify } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, Notice, notify } from '../../ui'
 import DetailList from '../booking/DetailList'
 import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
@@ -24,6 +24,10 @@ const CONFIRM_REASON = Object.freeze({ min: 10, max: 200 })
 // The text of a refused delivery or preview: its code (molenda, stock, compliance), else
 // describeError.
 export function deliveryErrorText(t, error, fallbackKey) {
+  // a late registration names the SIAN term it passed, when the refusal says it
+  if (error?.code === 'late_reason_required' && Number.isInteger(error.data?.term_days)) {
+    return t('molenda.errors.late_reason_required_term', { term: error.data.term_days })
+  }
   return codeText(t, error?.code, ERROR_NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
 }
 
@@ -158,6 +162,9 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   }
 
   const lines = preview?.lines || []
+  // only the molenda at a value per kg lets the office choose the lines: a percent or a quintal
+  // pays the milling lines, whatever is chosen
+  const coverageFixed = preview?.covered_selectable !== true
   const coveredKeys = covered ?? lines.filter((line) => line.covered).map((line) => line.key)
   const toggleCovered = changed((key) => {
     setCovered(coveredKeys.includes(key) ? coveredKeys.filter((item) => item !== key) : [...coveredKeys, key])
@@ -258,7 +265,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
               ]}
             />
             {t0b && (
-              <Alert color="blue" icon={<IconDatabase size={18} />} title={t('molenda.deposit_callout', { tank: tankLabel(batchTank) })} data-test-subj="delivery-deposit-callout" />
+              <Notice tone="info" icon={<IconDatabase size={18} />} title={t('molenda.deposit_callout', { tank: tankLabel(batchTank) })} data-test-subj="delivery-deposit-callout" />
             )}
             <Radio.Group
               name={`delivery-payment-${ticket.id}`}
@@ -276,7 +283,8 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
               <Text size="xs" c="dimmed" data-test-subj="delivery-payment-help">{!(oilKg > 0) ? t('molenda.oil_needs_oil') : t('molenda.oil_needs_mode')}</Text>
             )}
             {oilPreview && lines.length > 0 && (
-              <Checkbox.Group label={t('molenda.covered')} value={coveredKeys} data-test-subj="delivery-covered">
+              <Checkbox.Group label={t('molenda.covered')} description={coverageFixed ? t('molenda.covered_fixed') : undefined}
+                value={coveredKeys} data-test-subj="delivery-covered">
                 <Stack gap="xs" mt="xs">
                   {lines.map((line) => (
                     <Checkbox
@@ -284,7 +292,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                       value={line.key}
                       label={`${line.description} · ${formatEuro(line.amount)}`}
                       // a toggle starts from the coverage on screen: never from a stale preview
-                      disabled={busy || previewLoading}
+                      disabled={coverageFixed || busy || previewLoading}
                       onChange={() => toggleCovered(line.key)}
                       wrapperProps={{ 'data-test-subj': `delivery-covered-${line.key}` }}
                     />
@@ -388,17 +396,17 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
           </>
         )}
         {blockers.length > 0 && (
-          <Alert color="red" icon={<IconLock size={18} />} title={t('molenda.blocked')} data-test-subj="delivery-blockers">
+          <ErrorAlert icon={<IconLock size={18} />} error={t('molenda.blocked')} data-test-subj="delivery-blockers">
             <List size="sm">
               {blockers.map((blocker) => (
                 <List.Item key={blocker.id ?? blocker.code}>{codeText(t, blocker.code, ['molenda.blockers', 'compliance.codes'], blocker) ?? blocker.code}</List.Item>
               ))}
             </List>
-          </Alert>
+          </ErrorAlert>
         )}
         {warnings.length > 0 && (
-          <Alert
-            color={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'yellow' : 'blue'}
+          <Notice
+            tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
             icon={<IconAlertTriangle size={18} />}
             title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
             data-test-subj="delivery-warnings"
@@ -447,7 +455,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                 )
               })}
             </Stack>
-          </Alert>
+          </Notice>
         )}
         {shownError && (
           <ErrorAlert

@@ -1,13 +1,10 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import UiProvider from '../../ui/UiProvider'
 import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
-
-// the whole page renders (table, flyouts): slow in jsdom when the suite runs in parallel
-configure({ asyncUtilTimeout: 10_000 })
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
@@ -68,14 +65,14 @@ function Address() {
 
 function renderPage({ user = OFFICE, url = '/weighings' } = {}) {
   return render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[url]}>
         <ConnectivityProvider user={user}>
           <WeighingsPage user={user} />
           <Address />
         </ConnectivityProvider>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
 }
 
@@ -88,7 +85,7 @@ const toastTitles = () => {
 // the customer the picker of the manual weighing shows
 const pickedCustomer = (flyout) => within(flyout).getByDisplayValue('C0041 - Cliente E2E 41')
 
-describe('WeighingsPage', { timeout: 30_000 }, () => {
+describe('WeighingsPage', () => {
   it('reads today on the server and counts the chips on what it shows (no header badges)', async () => {
     renderPage()
     await row('e2e-W9')
@@ -150,6 +147,22 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
     expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Impossibile validare')
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('hides the earlier undo while a validation is on its way, and gives it back when it is refused', async () => {
+    const earlier = { type: 'weighing_enqueue', page: 'weighings', description: 'Annulla', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } }
+    undoStore.setLastAction(earlier)
+    let release
+    routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+      release = () => resolve(answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400))
+    })
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(undoStore.getLastAction()).toBeNull()
+    release()
+    expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Impossibile validare')
+    expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } })
   })
 
   it('keeps the rows when a reload fails, with the error and a retry: never "no weighings"', async () => {
@@ -391,6 +404,24 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     await waitFor(() => expect(requests().filter((request) => request.method === 'DELETE').map((request) => request.url)).toEqual(['/api/v1/weighings/10/']))
     await waitFor(() => expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument())
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('reissues the public link only after a confirmation that says the old QR and the PIN stop working', async () => {
+    routes['POST /weighings/10/reissue-public-link/'] = { public_weighing_url: 'http://localhost/public/weighing?t=new' }
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-detail-reissue-public-link'))
+    expect(await screen.findByTestId('confirm-modal')).toHaveTextContent(
+      'Nuovo QR: il vecchio smette di funzionare e il PIN viene cancellato. Ristampa la copia per il cliente per darne uno nuovo.')
+    fireEvent.click(screen.getByTestId('confirmModalCancelButton'))
+    await waitFor(() => expect(screen.queryByTestId('confirm-modal')).not.toBeInTheDocument())
+    expect(requests().some((request) => request.url.endsWith('/reissue-public-link/'))).toBe(false)
+
+    fireEvent.click(within(screen.getByTestId('weighing-detail-flyout')).getByTestId('weighing-detail-reissue-public-link'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(requests().filter((request) => request.url.endsWith('/reissue-public-link/')).map((request) => request.method)).toEqual(['POST']))
+    await waitFor(() => expect(toastTitles()).toContain('Link pubblico rigenerato'))
   })
 
   it('puts a validated weighing in the queue for its customer, with the undo of the server', async () => {

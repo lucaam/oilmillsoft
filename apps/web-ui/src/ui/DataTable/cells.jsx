@@ -1,20 +1,16 @@
 import { Text } from '@mantine/core'
 import { fieldValue } from './query'
 
-const EUI_ROW_PROPS = ['isSelected', 'isSelectable', 'isExpandable', 'isExpanded', 'hasActions']
-
 // The attributes a page puts on a row (or on its card): data-test-subj, onClick, style...
 export function rowAttributes(rowProps, row) {
   const given = typeof rowProps === 'function' ? rowProps(row) : rowProps
   if (!given || typeof given !== 'object') return {}
-  const attributes = { ...given }
-  EUI_ROW_PROPS.forEach((key) => delete attributes[key])
-  return attributes
+  return { ...given }
 }
 
 const hasField = (column) => typeof column.field === 'string' && column.field !== ''
 
-// EUI's semantics: a column with a field renders render(value, row), one without render(row).
+// A column with a field renders render(value, row), one without render(row).
 export function cellContent(column, row) {
   if (typeof column.render === 'function') {
     return hasField(column) ? column.render(fieldValue(row, column.field), row) : column.render(row)

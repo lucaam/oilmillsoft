@@ -19,6 +19,7 @@
       "queued": "Queued",
       "milling": "Milling",
       "completed": "Ready"
-    }
+    },
+    "stale": "Data not up to date: last read at {{time}}."
   }
 }

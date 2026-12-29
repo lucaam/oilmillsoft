@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Alert, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconCircleCheck, IconPlus, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge } from '../../ui'
+import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { cancelSale, confirmSale, createSale, loadCatalogue, loadRtStatus } from './retailApi'
 import {
@@ -26,16 +26,19 @@ import {
 } from './retailModel'
 import RetryButton from '../einvoicing/RetryButton'
 
+// the price of a line as the server computes it (lineCents): unit price, rate, VAT included
+const priceOf = (row) => ({ unit_gross: row.unit_gross, unit_price: row.unit_price, vat_rate: row.vat_rate, vat_included: row.vat_included })
+
 // The warnings of an answer of the counter, to read before going on: they stay until the next step.
 export function Warnings({ warnings, testSubj, title }) {
   const { t } = useTranslation()
   if (!warnings?.length) return null
   return (
-    <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
+    <Notice tone="warning" title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
       <List size="sm" spacing={2}>
         {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{retailWarningText(t, warning)}</List.Item>)}
       </List>
-    </Alert>
+    </Notice>
   )
 }
 
@@ -97,12 +100,13 @@ export default function SaleTab({ user }) {
   const load = useCallback(async (signal) => {
     setLoadError('')
     try {
-      const data = await loadCatalogue({ signal })
-      setCatalogue(data)
+      const data = await loadCatalogue(customerId ?? undefined, { signal })
+      // the customer it is priced for: a sale is booked only at the prices of its own customer
+      setCatalogue({ ...data, customerId })
     } catch (failure) {
       if (failure.name !== 'AbortError') setLoadError(retailErrorText(t, failure, 'retail.sale.load_failed'))
     }
-  }, [t])
+  }, [customerId, t])
 
   const loadSerial = useCallback(async (signal) => {
     try {
@@ -116,32 +120,43 @@ export default function SaleTab({ user }) {
 
   useEffect(() => {
     const request = new AbortController()
-    load(request.signal)
     loadSerial(request.signal)
+    return () => request.abort()
+  }, [loadSerial])
+
+  useEffect(() => {
+    const request = new AbortController()
+    load(request.signal)
     const stop = onDataChanged(['finished_goods.', 'retail.'], () => { if (!draft) load() })
     return () => {
       request.abort()
       stop?.()
     }
-  }, [load, loadSerial, draft])
+  }, [load, draft])
 
-  const totalCents = cartCents(cart)
+  const products = useMemo(() => (catalogue?.products || []).map((row) => ({ ...row, key: `${row.article.id}-${row.run.id}` })), [catalogue])
+  const byproducts = useMemo(() => (catalogue?.byproducts || []).map((row) => ({ ...row, key: `bp-${row.byproduct.id}` })), [catalogue])
+  // the cart at the prices of the catalogue on screen: a new customer reprices its lines
+  const rowsByKey = new Map([...products, ...byproducts].map((row) => [row.key, row]))
+  const lines = cart.map((line) => {
+    const row = rowsByKey.get(line.key)
+    return row ? { ...line, ...priceOf(row) } : line
+  })
+  const pricesReady = catalogue !== null && catalogue.customerId === customerId
+
+  const totalCents = cartCents(lines)
   const total = fromCents(totalCents)
   const cash = payment.auto ? total : payment.cash
   const electronic = payment.auto ? '0.00' : payment.electronic
   const split = splitOf(totalCents, { cash, electronic, notCollected: payment.notCollected })
-  const cartValid = cart.length > 0 && cart.every((line) => {
+  const cartValid = pricesReady && cart.length > 0 && cart.every((line) => {
     const units = parseUnits(line.units)
     return units !== null && units <= line.available
   })
   const needsNote = toConfirm.some((warning) => warning.code === 'cash_split_suspect')
 
-  const products = useMemo(() => (catalogue?.products || []).map((row) => ({ ...row, key: `${row.article.id}-${row.run.id}` })), [catalogue])
-  const byproducts = useMemo(() => (catalogue?.byproducts || []).map((row) => ({ ...row, key: `bp-${row.byproduct.id}` })), [catalogue])
-
   const add = (row) => {
-    // the price of the line as the server computes it (lineCents): unit price, rate, VAT included
-    const price = { unit_gross: row.unit_gross, unit_price: row.unit_price, vat_rate: row.vat_rate, vat_included: row.vat_included }
+    const price = priceOf(row)
     const entry = row.byproduct
       ? { byproduct_id: row.byproduct.id, label: row.byproduct.name, ...price, available: row.available_units }
       : { article_id: row.article.id, run_id: row.run.id, label: `${row.article.name} · ${row.run.lot_code}`, ...price,
@@ -244,7 +259,7 @@ export default function SaleTab({ user }) {
   )
   const productColumns = [
     { field: 'article', name: t('retail.sale.article'), render: (article, row) => (
-      <Group gap={6} wrap="nowrap" data-test-subj={`retail-product-${row.key}`}>
+      <Group gap={6} wrap="wrap" data-test-subj={`retail-product-${row.key}`}>
         <Text size="sm" fw={700}>{article.name}</Text>
         {article.format?.code && <StatusBadge variant="outline" size="sm">{article.format.code}</StatusBadge>}
       </Group>
@@ -265,7 +280,7 @@ export default function SaleTab({ user }) {
   return (
     <Stack gap="md" data-test-subj="retail-sale-tab">
       {done && (
-        <Alert color="green" variant="light" icon={<IconCircleCheck size={18} />} data-test-subj="retail-sale-done"
+        <Notice tone="success" data-test-subj="retail-sale-done"
           title={done.sale.fiscal_document
             ? t('retail.sale.done', { id: done.sale.id, number: done.sale.fiscal_document.number, amount: formatEuro(done.sale.total_amount) })
             : t('retail.sale.done_pending', { id: done.sale.id, amount: formatEuro(done.sale.total_amount) })}>
@@ -275,7 +290,7 @@ export default function SaleTab({ user }) {
               <Button variant="subtle" size="compact-sm" onClick={() => setDone(null)} data-test-subj="retail-sale-done-close">{t('retail.sale.new_sale')}</Button>
             </Group>
           </Stack>
-        </Alert>
+        </Notice>
       )}
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
         <Paper withBorder p="md">
@@ -315,10 +330,10 @@ export default function SaleTab({ user }) {
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {cart.length === 0 && (
+                {lines.length === 0 && (
                   <Table.Tr><Table.Td colSpan={4}><Text size="sm" c="dimmed">{t('retail.sale.cart_empty')}</Text></Table.Td></Table.Tr>
                 )}
-                {cart.map((line) => {
+                {lines.map((line) => {
                   const units = parseUnits(line.units)
                   const cents = units ? lineCents(line, units) : null
                   return (
@@ -371,6 +386,8 @@ export default function SaleTab({ user }) {
                     const id = value === '' || value == null ? null : Number(value)
                     setCustomerId(id)
                     if (id === null) setInvoice(false)
+                    // the customer's prices change the total: the payment is proposed again, all in cash
+                    setPayment({ cash: '', electronic: '', notCollected: '', auto: true })
                   }} data-test-subj="retail-customer" />
                 <Switch label={t('retail.sale.invoice')} checked={invoice} disabled={customerId === null || locked} onChange={(event) => setInvoice(event.currentTarget.checked)}
                   data-test-subj="retail-invoice" />

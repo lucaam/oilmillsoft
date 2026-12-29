@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Alert, Button, Group, Input, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
-import { IconAlertTriangle, IconPencil, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Button, Group, Input, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconPencil, IconTrash } from '@tabler/icons-react'
 import { apiDecimal, formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
 import {
   WEEKDAYS,
   createCalendar,
@@ -149,7 +149,7 @@ function CalendarFlyout({ line, calendar, onClose, onSaved }) {
       <form id={CALENDAR_FORM} onSubmit={submit} noValidate>
         <Stack gap="md">
           {!line.capacity_t_per_8h && (
-            <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('booking.errors.line_capacity_missing')} data-test-subj="bookings-calendar-no-capacity" />
+            <Notice tone="warning" title={t('booking.errors.line_capacity_missing')} data-test-subj="bookings-calendar-no-capacity" />
           )}
           <Switch label={t('booking.calendars.active')} checked={active} onChange={(event) => setActive(event.currentTarget.checked)} data-test-subj="bookings-calendar-active" />
           <TextInput
@@ -278,7 +278,7 @@ function Closures({ calendars, closures, onChanged }) {
           </OnlineOnly>
         </Group>
       </form>
-      {warning && <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('booking.warnings.closure_has_bookings', { count: warning.count })} data-test-subj="bookings-closure-warning" />}
+      {warning && <Notice tone="warning" title={t('booking.warnings.closure_has_bookings', { count: warning.count })} data-test-subj="bookings-closure-warning" />}
       <ErrorAlert error={error} data-test-subj="bookings-closure-error" />
       <DataTable items={closures} columns={columns} searchable={false} noItemsMessage={t('booking.closures.empty')} rowProps={(row) => ({ 'data-test-subj': `bookings-closure-row-${row.id}` })} />
     </Stack>

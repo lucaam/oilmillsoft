@@ -4,20 +4,22 @@ import { Button, Fieldset, Group, Input, NativeSelect, Paper, Skeleton, Stack, S
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { apiDecimal, formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { paths, sianErrorText } from './sianApi'
 
 // The `sian` section of the administrative rules: who confirms the registrations, the four eyes
 // on every line and on the revisions of lines already sent, the warning days before a deadline,
 // the severity of each configurable check (the fixed integrity checks read-only), the export
 // adapter, the establishment code, the operator's CUAA, the start date of the registry, the
-// default origin. It reads GET /admin-policy/sian/ (STAFF) and saves with PATCH (can(user,
-// 'sian.policy'), ADMINS; read-only otherwise) only the fields that changed; onSaved() after a
-// PATCH the server accepted (the page reloads the user, whose policy_roles may have changed).
+// default origin, the tolerance of the oil measured. It reads GET /admin-policy/sian/ (STAFF) and
+// saves with PATCH (can(user, 'sian.policy'), ADMINS; read-only otherwise) only the fields that
+// changed; onSaved() after a PATCH the server accepted (the page reloads the user, whose
+// policy_roles may have changed).
 const FIELDS = ['sian_confirm_roles', 'sian_four_eyes', 'sian_rettifica_four_eyes', 'sian_due_warning_days', 'sian_check_policies',
-  'sian_export_adapter', 'sian_establishment_code', 'sian_operator_cuaa', 'sian_registry_start_date', 'sian_default_origin_code']
+  'sian_export_adapter', 'sian_establishment_code', 'sian_operator_cuaa', 'sian_registry_start_date', 'sian_default_origin_code',
+  'sian_measured_tolerance_percent']
 
 const pick = (policy) => ({
   sian_confirm_roles: policy.sian_confirm_roles ?? 'admins',
@@ -30,6 +32,7 @@ const pick = (policy) => ({
   sian_operator_cuaa: policy.sian_operator_cuaa ?? '',
   sian_registry_start_date: policy.sian_registry_start_date ?? '',
   sian_default_origin_code: policy.sian_default_origin_code ?? '1',
+  sian_measured_tolerance_percent: policy.sian_measured_tolerance_percent ?? '',
 })
 
 const sameChecks = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
@@ -44,6 +47,7 @@ export function policyChanges(policy, form) {
     } else if (form[field] !== before[field]) {
       if (field === 'sian_due_warning_days') changes[field] = form[field] === '' ? form[field] : Number(form[field])
       else if (field === 'sian_registry_start_date') changes[field] = form[field] || null
+      else if (field === 'sian_measured_tolerance_percent') changes[field] = apiDecimal(form[field])
       else changes[field] = form[field]
     }
   }
@@ -184,6 +188,11 @@ export default function SianPolicyPanel({ user, onSaved }) {
                 <DateField label={t('sian.policy.start_date')} description={t('sian.policy.start_date_help')} value={form.sian_registry_start_date} disabled={disabled}
                   error={errorOf('sian_registry_start_date')} onChange={set('sian_registry_start_date')} data-test-subj="policy-sian-start-date" />
               </>
+            ))}
+            {group(t('sian.policy.measured_title'), t('sian.policy.measured_help'), (
+              <DecimalInput label={t('sian.policy.measured_tolerance')} description={t('sian.policy.measured_tolerance_help')} unit="%" maw={240}
+                value={form.sian_measured_tolerance_percent} disabled={disabled} error={errorOf('sian_measured_tolerance_percent')}
+                onChange={set('sian_measured_tolerance_percent')} data-test-subj="policy-sian-measured-tolerance" />
             ))}
             {group(t('sian.policy.checks_title'), t('sian.policy.checks_help'), (
               <Stack gap="sm" data-test-subj="policy-sian-checks">

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Group, List, Paper, Stack, Text, Tooltip } from '@mantine/core'
-import { IconCheck, IconFlask, IconInfoCircle, IconPencil } from '@tabler/icons-react'
+import { IconCheck, IconFlask, IconInfoCircle, IconListNumbers, IconPencil } from '@tabler/icons-react'
 import { StatusBadge } from '../../ui'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { HEALTH_TONES, failedChecks, kgText, litersText } from './sianApi'
@@ -70,12 +70,28 @@ export function checkDetail(t, result) {
       return result.document_type === 'see_notes' ? t('sian.check_details.see_notes') : ''
     case 'fascicolo':
       return result.threshold_missing ? t('sian.check_details.fascicolo_threshold') : ''
+    case 'pending_correction':
+      return t('sian.check_details.pending_correction')
     default:
       return ''
   }
 }
 
 export const checkLabel = (t, code) => t(`sian.checks.${code}`, { defaultValue: code })
+
+// The queue, where the partita's card approves or cancels its oil correction (a literal path, as
+// the registry's in SianDeadlinesPanel).
+export const QUEUE_PATH = '/queue'
+
+// "Apri la coda" (`sian-open-queue`) beside a failed pending_correction.
+export function OpenQueueButton({ onClick }) {
+  const { t } = useTranslation()
+  return (
+    <Button variant="subtle" size="xs" mt={4} leftSection={<IconListNumbers size={14} />} onClick={onClick} data-test-subj="sian-open-queue">
+      {t('sian.actions.open_queue')}
+    </Button>
+  )
+}
 
 // What a check verifies, in a tooltip beside its label (the regulatory detail is in the manual).
 export function CheckInfo({ code }) {
@@ -159,6 +175,7 @@ export function ChecksList({ results, onAction, canFix = {} }) {
                 {t('sian.actions.open_tanks')}
               </Button>
             )}
+            {result.code === 'pending_correction' && <OpenQueueButton onClick={() => onAction?.('queue', result)} />}
           </Paper>
         )
       })}

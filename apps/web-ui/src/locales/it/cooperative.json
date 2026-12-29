@@ -223,7 +223,9 @@
       "delivery_mode": "Consegna",
       "obligation": "Obbligo",
       "load_failed": "Impossibile caricare gli impegni.",
-      "save_failed": "Impegno non salvato."
+      "save_failed": "Impegno non salvato.",
+      "edit": "Modifica",
+      "edit_title": "Impegno del socio n. {{number}}"
     },
     "obligations": {
       "all_production": "Tutta la produzione",
@@ -445,7 +447,7 @@
       "settlement_voided": "La liquidazione è stornata.",
       "settlement_negative": "Il saldo è a debito del socio: non si paga.",
       "cash_limit": "Contanti non ammessi da {{limit}} € in su.",
-      "compensation_rate_missing": "Manca la percentuale di compensazione delle olive: la indica il commercialista.",
+      "compensation_rate_missing": "Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).",
       "vat_rate_required": "Socio in regime ordinario: indica l'aliquota.",
       "member_vat_regime_unknown": "Indica il regime IVA del socio (anagrafica cliente).",
       "payment_invoiced": "Il pagamento è in una fattura già generata: prima la nota di credito.",
@@ -465,7 +467,6 @@
       "member_invoice_mode_member": "Con la politica «il socio fattura» la fattura è del socio.",
       "already_invoiced": "Il pagamento ha già la sua fattura per conto del socio.",
       "payment_voided": "Il pagamento è stornato.",
-      "permission_denied": "Le liquidazioni dei soci sono degli amministratori.",
       "invalid_plan": "Il piano non è quello della campagna.",
       "lines_required": "Il pagamento non paga liquidazioni di conferimenti.",
       "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto.",

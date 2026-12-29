@@ -263,7 +263,13 @@ test.describe.serial('Qualità', () => {
       await test.step('The administrator sets the points that count and the representativeness in the quality rules', async () => {
         await loginAs(page, 'admin')
         await page.goto('/admin_policies')
+        const report = page.waitForResponse((response) => response.url().endsWith('/api/v1/quality/retention/'))
         await page.locator(POLICY_TAB).click()
+        expect((await report).status()).toBe(200)
+        // what is past the retention years, counts only: some documents or none
+        const retention = page.locator('[data-test-subj="policy-quality-retention"]')
+        await expect(retention.locator('[data-test-subj="policy-quality-retention-cutoff"]')).toContainText(String(policy.quality_document_retention_years))
+        await expect(retention.locator('[data-test-subj="policy-quality-retention-counts"], [data-test-subj="policy-quality-retention-none"]')).toHaveCount(1)
         const panel = page.locator('[data-test-subj="policy-quality"]')
         await expect(panel.locator('[data-test-subj="policy-quality-analysis-parameters-required"]')).toHaveValue(policy.analysis_parameters_required)
         await panel.locator('[data-test-subj="policy-quality-analysis-representativeness"]').selectOption('block')
@@ -271,6 +277,8 @@ test.describe.serial('Qualità', () => {
         await points.getByLabel(/Pasta in gramola|Paste in the malaxer/).check()
         await points.getByLabel(/Ingresso decanter|Decanter inlet/).check()
         const saved = page.waitForResponse((response) => response.url().endsWith('/api/v1/admin-policy/quality/') && response.request().method() === 'PATCH')
+        // read again after the save: the years may have changed
+        const reread = page.waitForResponse((response) => response.url().endsWith('/api/v1/quality/retention/'))
         await panel.locator('[data-test-subj="policy-quality-save"]').click()
         const answer = await saved
         expect(answer.status()).toBe(200)
@@ -278,6 +286,7 @@ test.describe.serial('Qualità', () => {
           cold_temperature_points: ['malaxer_paste', 'decanter_inlet'] })
         expect(await answer.json()).toMatchObject({ analysis_representativeness: 'block', cold_temperature_points: ['malaxer_paste', 'decanter_inlet'] })
         await expect(page.locator('[data-test-subj="policy-quality-saved"]')).toBeVisible()
+        expect((await reread).status()).toBe(200)
       })
 
       await test.step('An analysis without the ethyl esters: extra vergine with a confirmation and its reason (Q-2)', async () => {

@@ -164,7 +164,7 @@
       "certified": "{{certification}} {{name}}",
       "labelled_on": "Etichettato il {{date}}",
       "label": "Etichettato il…",
-      "label_title": "Etichettatura del lotto {{lot}} (TL2)",
+      "label_title": "Etichettatura del lotto {{lot}} ({{code}})",
       "label_text": "Registra il giorno in cui hai etichettato le confezioni: il cartello del lotto non servirà più.",
       "label_date": "Data dell'etichettatura",
       "label_date_help": "Mai futura né prima del confezionamento.",
@@ -385,7 +385,9 @@
       "already_labelled": "Le confezioni del lotto sono già etichettate.",
       "lot_delivered": "Il lotto è già stato restituito per intero: non resta nulla da etichettare.",
       "ddt_before_withdrawal": "Il DDT non può precedere il ritiro dello sfuso ({{not_before}}).",
-      "tmc_before_bottling": "Il termine minimo di conservazione non può precedere il confezionamento."
+      "tmc_before_bottling": "Il termine minimo di conservazione non può precedere il confezionamento.",
+      "ddt_invoiced": "Il DDT è in una fattura elettronica: elimina la bozza o stornala con una nota di credito, poi annulla il DDT.",
+      "origin_required": "Scegli l'origine del lotto: quella di default delle regole (DOP/IGP) non vale per questa botte."
     },
     "warnings": {
       "density_out_of_range": "Densità {{density}} fuori dall'intervallo {{min}}-{{max}}.",

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react'
+import { Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro, millToday } from '../../lib/format'
+import { formatDateTime, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, notify } from '../../ui'
 import {
   PAYMENT_METHODS,
   REASON_MIN,
@@ -32,6 +31,7 @@ import {
 const DOCUMENT_MODES = ['commercial', 'invoice', 'existing', 'pending']
 const CASH_LIMIT_CODES = new Set(['cash_limit'])
 const DOCUMENT_ERROR_CODES = new Set(['fiscal_document_required', 'document_reason_required', 'document_amount_required', 'invalid_document', 'document_not_found'])
+const dayText = (day) => (day ? formatDateTime(`${day}T12:00:00`, { dateStyle: 'short' }) : '—')
 
 export default function PaymentFlyout({ customer, presetCreditId = null, presetTicketId = null, onClose, onSaved }) {
   const { t } = useTranslation()
@@ -275,7 +275,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
           <Divider />
           <Title order={3} size="h5">{t('credits.payment.document')}</Title>
           {Number(molendaToCertify) > 0 && (
-            <Alert color="blue" variant="light" icon={<IconInfoCircle size={18} />} data-test-subj="payment-document-molenda-hint"
+            <Notice tone="info" data-test-subj="payment-document-molenda-hint"
               title={t('credits.payment.molenda_hint', { amount: formatEuro(molendaToCertify) })} />
           )}
           <Radio.Group
@@ -310,7 +310,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
           )}
           {documentMode === 'pending' && (
             <>
-              <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('credits.payment.pending_callout')}
+              <Notice tone="warning" title={t('credits.payment.pending_callout')}
                 data-test-subj="payment-document-pending-callout" />
               <Textarea label={t('credits.payment.pending_reason')} description={t('credits.no_personal_data')} autosize minRows={2} maxLength={200}
                 value={pendingReason} onChange={(event) => setPendingReason(event.currentTarget.value)} data-test-subj="payment-document-pending-reason" />
@@ -323,12 +323,12 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
             onChange={(event) => setNotes(event.currentTarget.value)} data-test-subj="payment-notes" />
           <ErrorAlert error={cashLimitError} data-test-subj="payment-cash-limit-error" />
           {confirmation && (
-            <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('credits.payment.confirm_title')} data-test-subj="payment-confirm-callout">
+            <Notice tone="warning" title={t('credits.payment.confirm_title')} data-test-subj="payment-confirm-callout">
               <Stack gap="xs">
                 {confirmation.map((warning) => (
                   <Text key={warning.code} size="sm">
                     {t(`credits.warnings.${warning.code}`, {
-                      total: formatEuro(warning.total), limit: formatEuro(warning.limit), days: warning.window_days,
+                      total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: dayText(warning.window_from), to: dayText(warning.window_to),
                       defaultValue: warning.code,
                     })}
                   </Text>
@@ -342,7 +342,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
                   </OnlineOnly>
                 </Group>
               </Stack>
-            </Alert>
+            </Notice>
           )}
           <ErrorAlert error={error} data-test-subj="payment-error" />
         </>

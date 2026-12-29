@@ -28,9 +28,9 @@ async function deleteWeighing(request, id) {
   expect([204, 404], `delete weighing ${id}`).toContain(response.status())
 }
 
-// The ⋯ menu of a row: the shared DataTable's, or EUI's on the lists not migrated yet.
+// The ⋯ menu of a row of the shared DataTable.
 async function openRowMenu(row) {
-  await row.locator('[data-test-subj="data-table-row-menu"], [data-test-subj="euiCollapsedItemActionsButton"]').first().click()
+  await row.locator('[data-test-subj="data-table-row-menu"]').first().click()
 }
 
 // The single "Annulla ultima azione" of the header (desktop: one click undoes).

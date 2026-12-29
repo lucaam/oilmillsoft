@@ -150,13 +150,20 @@ export function NotificationProvider({ children, user, enabled = true }) {
   }, [enabled])
 
   // After the login and at start-up with a valid session: this device's push subscription goes to
-  // the user signed in now.
+  // the user signed in now, and the session keeps the events the server pushes to this user.
   const pushSession = enabled && can(user, 'notifications.push') && Boolean(user?.id) && !user?.session_unverified
+  const pushConfigRef = useRef(null)
   useEffect(() => {
-    if (!pushSession) return
+    pushConfigRef.current = null
+    if (!pushSession) return undefined
+    let current = true
     getPushConfig()
-      .then(({ enabled: pushEnabled, publicKey }) => (pushEnabled ? resyncPush(publicKey) : null))
+      .then((config) => {
+        if (current) pushConfigRef.current = config
+        return config.enabled ? resyncPush(config.publicKey) : null
+      })
       .catch((error) => console.warn('[NotificationProvider] push resync failed', error))
+    return () => { current = false }
   }, [pushSession, user?.id])
 
   useEffect(() => {
@@ -338,12 +345,14 @@ export function NotificationProvider({ children, user, enabled = true }) {
         .slice(0, MAX_STORED_NOTIFICATIONS)
     })
 
-    // with a push subscription on this device the push brings the system notification
+    // the push brings the system notification only for an event the server pushes to this
+    // subscribed device (the office's events wait for AdminPolicy.push_staff_events)
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      const pushConfig = pushConfigRef.current
       currentSubscription()
         .catch(() => null) // unknown: the socket's notification shows
         .then((subscription) => {
-          if (subscription) return
+          if (subscription && pushConfig?.enabled && pushConfig.pushEvents.includes(eventType)) return
           return navigator.serviceWorker?.ready.then((registration) => registration.showNotification(title, {
             body: message,
             tag: id,

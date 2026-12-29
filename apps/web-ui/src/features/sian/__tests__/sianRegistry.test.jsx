@@ -44,6 +44,8 @@ const detail = (fields = {}) => ({
 })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
 const POLICY = { sian_confirm_roles: 'admins', sian_four_eyes: false, sian_rettifica_four_eyes: true, sian_due_warning_days: 2 }
+// the quality section's defaults: extra vergine and vergine need the analysis, the lampante a reason
+const QUALITY_POLICY = { classification_analysis_required: 'block', classification_analysis_required_lampante: 'confirm' }
 
 // a fetch that answers by "METHOD path" (regex) or path prefix; `writes` collects the writes
 function server(routes) {
@@ -68,6 +70,7 @@ function server(routes) {
 const COMMON = [
   [/^GET \/sian\/codes\//, { results: [T0A, { ...T0A, id: 2, code: 'T0B', description: 'Carico in botte' }] }],
   [/^GET \/admin-policy\/sian\//, POLICY],
+  [/^GET \/admin-policy\/quality\//, QUALITY_POLICY],
   [/^GET \/campaigns\//, { results: [{ id: 3, label: '2026/27' }] }],
 ]
 
@@ -406,9 +409,159 @@ describe('SianRegistryPage: the export', () => {
     selectRow(11)
     fireEvent.click(screen.getByTestId('sian-export'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    const failures = await screen.findByTestId('sian-export-failures')
-    expect(failures).toHaveTextContent('#11: Sorgente invariata')
+    const failure = within(await screen.findByTestId('sian-export-failures')).getByTestId('sian-export-failure-11')
+    expect(failure).toHaveTextContent('T0A · F2ADM401 · Fase Collaudo A · 2026-11-24 · partita 12')
+    expect(within(failure).getByTestId('sian-export-check-source_unchanged')).toHaveTextContent('Sorgente invariata')
     expect(screen.getByTestId('where')).toHaveTextContent('tab=confirmed')
+    fireEvent.click(within(failure).getByTestId('sian-export-open-line'))
+    expect(await screen.findByTestId('sian-op-flyout')).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('operation=11')
+  })
+
+  it('names the oil correction waiting for its second approval that keeps a line from the export, and points at the queue', async () => {
+    const confirmed = line({ id: 11, status: 'confirmed', actions: ['export', 'unconfirm', 'manual'], editable_fields: [] })
+    server([
+      [/^GET \/sian\/operations\/\?status=confirmed/, page([confirmed])],
+      [/^POST \/sian\/submissions\//, [{ detail: 'Alcune righe non superano i controlli dell\'esportazione.', code: 'export_check_failed',
+        failures: [{ id: 11, checks: [{ code: 'pending_correction', severity: 'block', passed: false,
+          message: 'Una correzione dell\'olio della partita è in attesa di approvazione.', ticket_id: 40 }] }] }, 409]],
+      ...COMMON,
+    ])
+    renderPage(admin, '/sian_registry?tab=confirmed')
+    await screen.findByTestId('sian-op-row-11')
+    selectRow(11)
+    fireEvent.click(screen.getByTestId('sian-export'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    const check = within(await screen.findByTestId('sian-export-failure-11')).getByTestId('sian-export-check-pending_correction')
+    expect(check).toHaveTextContent('Correzioni dell\'olio della partita')
+    expect(check).toHaveTextContent('Una correzione dell\'olio della partita è in attesa di approvazione.')
+    expect(check).toHaveTextContent('Si conferma o si annulla dalla partita nella coda.')
+    fireEvent.click(within(check).getByTestId('sian-open-queue'))
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/queue$/)
+  })
+})
+
+describe('SianRegistryPage: the category of a milling\'s oil', () => {
+  const T0B = { ...T0A, id: 2, code: 'T0B', description: 'Carico in botte' }
+  const t0b = (fields = {}) => detail({ source_key: 'batch:5:T0B', code: T0B, tank: { id: 4, code: 'S1', name: 'Botte 1', sian_code: 'B001' },
+    source: { kind: 'batch', batch_id: 5, mode: 'T0B', ticket_id: 40 }, ...fields })
+  const optionValues = (select) => [...select.querySelectorAll('option')].map((option) => option.value)
+
+  it('offers only the categories the quality policy allows without the analysis, and the classifications of the tank', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b()],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    const select = await within(flyout).findByTestId('sian-op-category')
+    await waitFor(() => expect(optionValues(select)).toEqual(['lampante', 'pending']))
+    expect(within(flyout).getByText('Senza analisi l\'olio molito resta in attesa di classificazione.')).toBeInTheDocument()
+    fireEvent.click(within(flyout).getByTestId('sian-op-category-classify'))
+    expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=classifications&tank_id=4')
+  })
+
+  it('keeps every category of a load that is not a milling\'s', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b({ code: { ...T0A, id: 3, code: 'SS', description: 'Saldo iniziale' }, source_key: 'opening:4' })],
+      [/^GET \/admin-policy\/quality\//, { classification_analysis_required: 'block', classification_analysis_required_lampante: 'block' }],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const select = await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-category')
+    expect(optionValues(select)).toEqual(['evo', 'virgin', 'lampante', 'pending'])
+    expect(screen.queryByTestId('sian-op-category-classify')).toBeNull()
+  })
+
+  it('says under the category why the server refuses it without the analysis', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b()],
+      [/^PATCH \/sian\/operations\/11\//, [{ code: 'category_requires_classification', field: 'category', category: 'evo' }, 409]],
+      [/^GET \/admin-policy\/quality\//, [{ detail: 'Errore interno' }, 500]],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    // the quality policy unread: every category offered, the server decides
+    fireEvent.change(await within(flyout).findByTestId('sian-op-category'), { target: { value: 'evo' } })
+    fireEvent.change(within(flyout).getByTestId('sian-op-reason'), { target: { value: 'Olio limpido e profumato' } })
+    fireEvent.click(within(flyout).getByTestId('sian-op-save'))
+    expect(await within(flyout).findByText('Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('sian-op-saved')).toBeNull()
+  })
+})
+
+describe('SianRegistryPage: an oil correction waiting for its second approval', () => {
+  it('points a line whose oil correction waits for the second approval at the queue', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ checks_summary: { state: 'block', blocks: 1, warnings: 0 }, check_results: [
+        { code: 'pending_correction', severity: 'block', passed: false, message: 'Una correzione dell\'olio della partita è in attesa di approvazione.', ticket_id: 40 },
+      ] })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const check = await screen.findByTestId('sian-op-check-pending_correction')
+    expect(within(check).getByTestId('sian-op-check-pending_correction-detail')).toHaveTextContent('Si conferma o si annulla dalla partita nella coda.')
+    fireEvent.click(within(check).getByTestId('sian-open-queue'))
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/queue$/)
+  })
+})
+
+describe('SianRegistryPage: the oil measured next to the registered one', () => {
+  const MEASURED = { oil_kg: '37.79', deviation_kg: '-1.33', deviation_percent: '-3.52', tolerance_percent: '0.00', beyond_tolerance: true }
+
+  it('marks the lines whose oil differs from the measured one beyond the tolerance, with the values', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ oil_kg: '36.46', measured: MEASURED })],
+      [/^GET \/sian\/operations\/\?/, page([
+        line({ id: 11, oil_kg: '36.46', measured: MEASURED }),
+        line({ id: 12, measured: { ...MEASURED, oil_kg: '48.00', deviation_kg: '0.00', deviation_percent: '0.00', beyond_tolerance: false } }),
+        line({ id: 13, measured: null }),
+      ])],
+      ...COMMON,
+    ])
+    renderPage(office)
+    const badge = await within(await screen.findByTestId('sian-op-row-11')).findByTestId('sian-measured-11')
+    expect(badge).toHaveTextContent('misurato ≠ registrato')
+    expect(within(screen.getByTestId('sian-op-row-12')).queryByTestId('sian-measured-12')).toBeNull()
+    expect(within(screen.getByTestId('sian-op-row-13')).queryByTestId('sian-measured-13')).toBeNull()
+    fireEvent.mouseEnter(badge)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Misurato 37,79 kg, registrato 36,46 kg: scostamento -1,33 kg (-3,52%). Tolleranza: 0,00%.')
+    fireEvent.click(within(screen.getByTestId('sian-op-row-11')).getByTestId('sian-op-open'))
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByTestId('sian-op-measured')).toHaveTextContent('37,79 kg · scostamento -1,33 kg (-3,52%)')
+    expect(within(flyout).getByTestId('sian-measured-11')).toBeInTheDocument()
+  })
+
+  it('shows the oil measured without the badge within the tolerance', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ oil_kg: '36.46', measured: { ...MEASURED, tolerance_percent: '5.00', beyond_tolerance: false } })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByTestId('sian-op-measured')).toHaveTextContent('37,79 kg')
+    expect(within(flyout).queryByTestId('sian-measured-11')).toBeNull()
+  })
+})
+
+describe('SianRegistryPage: the deadline of a line exported and not uploaded', () => {
+  it('says on the deadline of a line exported and not uploaded that its file waits for the upload', async () => {
+    server([
+      [/^GET \/sian\/operations\/\?/, page([line({ status: 'exported', due_state: 'soon', submission: { id: 3, status: 'generated', uploaded_at: null }, actions: [] })])],
+      ...COMMON,
+    ])
+    renderPage(admin, '/sian_registry?tab=sent')
+    const badge = await within(await screen.findByTestId('sian-op-row-11')).findByTestId('sian-due-badge')
+    expect(badge).toHaveAttribute('data-due-state', 'soon')
+    // the tooltip's target is the focusable span around the badge
+    fireEvent.mouseEnter(badge.parentElement)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('In scadenza: il file è esportato ma non ancora caricato sul portale.')
   })
 })
 

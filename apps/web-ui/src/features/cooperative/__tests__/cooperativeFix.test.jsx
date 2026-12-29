@@ -63,7 +63,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the payment of a settlement', { timeout: 20_000 }, () => {
+describe('the payment of a settlement', () => {
   const routes = (extra = []) => [...extra, ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
     ['/cooperative/settlements/', page([BALANCE, PAID])], ['/cooperative/members/', page([])]]
 
@@ -99,7 +99,7 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual(expect.objectContaining({ member_vat_rate: '4' }))
     expect(writes[0].body).not.toHaveProperty('amount')
-    await findToast('Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la indica il commercialista. Creala dopo dalla liquidazione.', 'yellow')
+    await findToast('Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge). Creala dopo dalla liquidazione.', 'yellow')
   })
 
   it('creates later the invoice of a payment recorded without it', async () => {
@@ -137,6 +137,37 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
     await findToast('Fattura del socio collegata al pagamento.', 'green')
   })
 
+  const VOIDED_DOCUMENT = { id: 4, supplier: { id: 30 }, document_type: 'TD01', number: 'F-6', issued_on: '2026-11-21', total_amount: '500.00',
+    voided_at: '2026-11-21T10:00:00+01:00' }
+  const linkRoutes = (documents) => [
+    [/^POST \/cooperative\/settlements\/16\/member-invoice\/$/, { ...PAID, member_document_id: 5 }],
+    ['/purchases/documents/', page(documents)],
+    ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+    ['/cooperative/settlements/', page([PAID])], ['/cooperative/members/', page([])],
+  ]
+
+  it('preselects the first live document of the member, skipping a voided one listed first', async () => {
+    const { writes } = server(linkRoutes([VOIDED_DOCUMENT,
+      { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null }]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
+    const modal = await screen.findByTestId('cooperative-link-invoice-modal')
+    await waitFor(() => expect(within(modal).getByTestId('cooperative-link-invoice-document')).toHaveValue('5'))
+    fireEvent.click(within(modal).getByTestId('cooperative-link-invoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ document_id: 5, supplier_payment_id: 31 })
+  })
+
+  it('says the member has no document to link when every one is voided, and keeps the link disabled', async () => {
+    server(linkRoutes([VOIDED_DOCUMENT]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
+    const modal = await screen.findByTestId('cooperative-link-invoice-modal')
+    expect(await within(modal).findByTestId('cooperative-link-invoice-none')).toHaveTextContent(t('cooperative.settlements.link_none'))
+    expect(within(modal).queryByTestId('cooperative-link-invoice-document')).toBeNull()
+    expect(within(modal).getByTestId('cooperative-link-invoice-save')).toBeDisabled()
+  })
+
   it('downloads the statement through lib/download.js, never opening it', async () => {
     server(routes())
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
@@ -146,7 +177,7 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the member flyout', { timeout: 20_000 }, () => {
+describe('the member flyout', () => {
   const MEMBER = { id: 9, number: 1, category: 'cooperator', status: 'active', customer: { id: 30, customer_number: 'C0030', full_name: 'Socio Uno' },
     admission_date: '2026-05-01', exit_date: null, admission_resolution: 'Delibera n. 1', shares: { subscribed: '0.00', paid: '0.00' },
     files: { application: { id: 4, filename: 'domanda.pdf' }, admission: null, exit: null }, share_movements: [], commitments: [],
@@ -184,7 +215,7 @@ describe('the withholding proposal of a member', () => {
   })
 })
 
-describe('the policy and the contributions', { timeout: 20_000 }, () => {
+describe('the policy and the contributions', () => {
   const POLICY = { cooperative_mode: 'on', member_delivery_default: 'contribution', share_nominal_value: null, share_value_min: null, share_value_max: null,
     advance_max_ratio: '0.80', member_invoice_mode: 'cooperative_issues', ristorno_withholding: 'off', prevalence_warning_ratio: '0.50',
     member_price_vat_mode: 'net', cooperative_vat_regime: 'unknown', social_year_start_month: 7, updated_at: null, updated_by_username: null }
@@ -226,6 +257,39 @@ describe('the policy and the contributions', { timeout: 20_000 }, () => {
     server([['/admin-policy/cooperative/', { ...POLICY, ristorno_withholding: 'on' }], ['/cooperative/overview/', answer(null)]])
     wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
     expect(await screen.findByText("L'aliquota della ritenuta non è nelle soglie normative.")).toBeInTheDocument()
+  })
+
+  it('reads the rate again after a failed read, on request or when the withholding is switched on again', async () => {
+    let calls = 0
+    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', () => {
+      calls += 1
+      return calls === 2 ? { ...OVERVIEW, ristorno_withholding_reference: { source_title: 'TUIR art. 266', source_url: '', rate: '12.50',
+        valid_from: '2027-01-01', valid_to: null } } : [{ detail: 'Errore interno.' }, 500]
+    }]])
+    wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    const select = await screen.findByTestId('policy-cooperative-ristorno_withholding')
+    fireEvent.change(select, { target: { value: 'on' } })
+    expect(await screen.findByTestId('policy-cooperative-withholding-reference-error')).toHaveTextContent("Impossibile leggere l'aliquota della ritenuta in vigore.")
+    fireEvent.click(screen.getByTestId('policy-cooperative-withholding-reference-error-retry'))
+    expect(await screen.findByTestId('policy-cooperative-withholding-reference')).toHaveTextContent('Aliquota 12,50% dal 01/01/2027')
+    expect(calls).toBe(2)
+    expect(screen.queryByTestId('policy-cooperative-withholding-reference-error')).toBeNull()
+  })
+
+  it('reads the rate again when the withholding is switched off and on after a failed read', async () => {
+    let calls = 0
+    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', () => {
+      calls += 1
+      return calls === 2 ? { ...OVERVIEW, ristorno_withholding_reference: null } : [{ detail: 'Errore interno.' }, 500]
+    }]])
+    wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    const select = await screen.findByTestId('policy-cooperative-ristorno_withholding')
+    fireEvent.change(select, { target: { value: 'on' } })
+    expect(await screen.findByTestId('policy-cooperative-withholding-reference-error')).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: 'off' } })
+    fireEvent.change(select, { target: { value: 'on' } })
+    expect(await screen.findByText("L'aliquota della ritenuta non è nelle soglie normative.")).toBeInTheDocument()
+    expect(calls).toBe(2)
   })
 
   it('shows the settled value of a contribution to the settlement only', async () => {

@@ -103,7 +103,9 @@
       "credits": "Crediti",
       "credit": "Partita {{number}}: {{amount}}",
       "load_failed": "Impossibile caricare il documento.",
-      "title": "Documento"
+      "title": "Documento",
+      "retail_sales": "Vendite al banco",
+      "retail_sale": "Vendita n. {{id}} · {{date}} · {{amount}}"
     },
     "link": {
       "load_failed": "Impossibile leggere crediti e incassi del cliente.",
@@ -126,7 +128,8 @@
       "invalid_parameter": "Filtro non valido.",
       "invalid_campaign": "Campagna non trovata.",
       "reason_too_long": "Il motivo supera i 200 caratteri.",
-      "not_found": "Punto non trovato."
+      "not_found": "Punto non trovato.",
+      "item_not_closable": "Questo punto si chiude solo risolvendolo: collega o registra il documento dell'incasso, oppure annulla l'incasso."
     },
     "severities": {
       "warning": "Avviso",

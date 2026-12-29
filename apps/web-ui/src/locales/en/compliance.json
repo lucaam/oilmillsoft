@@ -313,7 +313,9 @@
       "edit_title": "Correct the threshold: {{code}}",
       "value_locked": "Already in force: for a new value create a new version.",
       "edited": "Threshold corrected",
-      "edit_failed": "The threshold could not be corrected."
+      "edit_failed": "The threshold could not be corrected.",
+      "to_set": "To set",
+      "set": "Set the value"
     },
     "selfuse": {
       "description": "Oil per producer and campaign toward the fascicolo threshold ({{threshold}}): loaded at this mill, milled elsewhere and forecast.",

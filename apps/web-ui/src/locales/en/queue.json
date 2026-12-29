@@ -127,7 +127,7 @@
       "started_warnings": "Batch {{number}} started with warnings",
       "filters": "Board filters",
       "lanes": "Board lanes",
-      "capacity_full_hint": "Batches start when a line frees up."
+      "capacity_full_hint": "Queued batches can start when a milling ends."
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

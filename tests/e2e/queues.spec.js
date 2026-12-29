@@ -74,7 +74,9 @@ test.describe('Coda molitura', () => {
     const headers = await csrfHeaders(page.request)
     const setCapacity = (value) => page.request.patch('/api/v1/app-settings/', { data: { milling_capacity: value }, headers })
     for (const gross of ['200', '150']) await q.validatedWeighing('C0014', gross)
-    expect((await setCapacity(3)).ok()).toBeTruthy()
+    // room for two more in milling whatever the other tests left there; the mill's value comes back
+    const capacity = (await (await page.request.get('/api/v1/app-settings/')).json()).milling_capacity
+    expect((await setCapacity(50)).ok()).toBeTruthy()
     try {
       await page.goto('/queue')
       const flyout = await openAddFlyout(page)
@@ -161,7 +163,7 @@ test.describe('Coda molitura', () => {
       await q.setStatus(second, 'milling')
       await q.setStatus(first, 'milling')
       await page.goto('/public_queue')
-      const millingRows = page.locator('h4').filter({ hasText: /C001[12]/ })
+      const millingRows = page.locator('[data-test-subj="public-milling-item"]').filter({ hasText: /C001[12]/ })
       await expect(millingRows).toHaveCount(2)
       const [secondRow, firstRow] = order(await millingRows.allInnerTexts(), 'C0012', 'C0011')
       expect(secondRow).toBe(0)
@@ -173,7 +175,7 @@ test.describe('Coda molitura', () => {
         await q.setStatus(ticket, 'queued').catch(() => {})
         expect((await page.request.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers })).status()).toBe(200)
       }
-      expect((await setCapacity(1)).ok()).toBeTruthy()
+      expect((await setCapacity(capacity)).ok()).toBeTruthy()
     }
   })
 })

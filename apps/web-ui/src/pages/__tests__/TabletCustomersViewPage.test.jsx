@@ -1,8 +1,6 @@
-import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-configure({ asyncUtilTimeout: 10_000 })
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
@@ -44,11 +42,14 @@ describe('rankCustomers', () => {
     expect(rankCustomers(CUSTOMERS, '').map((item) => item.customer_number)).toEqual(['C0002', 'C0010', 'C0051'])
     expect(rankCustomers(CUSTOMERS, 'c0051')[0].customer_number).toBe('C0051')
     expect(rankCustomers(CUSTOMERS, 'de luca').map((item) => item.customer_number)).toEqual(['C0002'])
-    expect(rankCustomers(CUSTOMERS, 'RSSMRA80').map((item) => item.customer_number)).toEqual(['C0051']) // tax code, even hidden
+    // the tablet and the forklift receive no tax code nor phone: they do not find a customer
+    expect(rankCustomers(CUSTOMERS, 'RSSMRA80')).toEqual([])
+    expect(rankCustomers(CUSTOMERS, '3331112222')).toEqual([])
+    expect(rankCustomers(CUSTOMERS, 'lecce').map((item) => item.customer_number)).toEqual(['C0051'])
   })
 })
 
-describe('TabletCustomersViewPage', { timeout: 20_000 }, () => {
+describe('TabletCustomersViewPage', () => {
   it('opens the manual weighing with the customer set from "New weighing" (forklift)', async () => {
     renderPage('forklift')
     const row = await screen.findByTestId('tablet-customers-row-C0051')
@@ -62,7 +63,7 @@ describe('TabletCustomersViewPage', { timeout: 20_000 }, () => {
     expect(screen.queryByTestId('tablet-customers-new-weighing')).toBeNull()
   })
 
-  it('searches by relevance inside the list and hides contacts and tax data by default', async () => {
+  it('searches by relevance inside the list and never shows contacts or tax data', async () => {
     renderPage('forklift')
     await screen.findByTestId('tablet-customers-row-C0010')
     expect(screen.queryByText('+393331112222')).toBeNull()

@@ -1,12 +1,11 @@
 import { createElement, isValidElement } from 'react'
 
-// EUI's colour names (danger, success...) as Mantine colours.
+// The tones the pages give an action (danger, success...) as Mantine colours.
 const COLORS = { primary: undefined, danger: 'red', success: 'green', warning: 'yellow', accent: 'highlight', text: 'gray', subdued: 'gray' }
 
 export const mantineColor = (color) => (Object.hasOwn(COLORS, color ?? '') ? COLORS[color] : color)
 
-// A React node as it is, a component (a Tabler icon) drawn at `size`; anything else (an EUI
-// icon name) draws nothing.
+// A React node as it is, a component (a Tabler icon) drawn at `size`; anything else draws nothing.
 export function iconNode(icon, size = 16) {
   if (!icon) return null
   if (isValidElement(icon)) return icon

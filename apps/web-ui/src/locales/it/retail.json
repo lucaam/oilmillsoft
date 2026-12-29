@@ -228,7 +228,7 @@
       "article_format_mismatch": "Il lotto non ha confezioni del formato dell'articolo.",
       "article_category_mismatch": "Il lotto non è della categoria dell'articolo.",
       "article_inactive": "L'articolo non è attivo.",
-      "sale_category_not_retail": "Il lotto non si vende al consumatore (categoria).",
+      "sale_category_not_retail": "Questa categoria di olio non si vende al consumatore.",
       "price_missing": "L'articolo non ha un prezzo nel listino in vigore.",
       "vat_rate_required": "La voce di listino non ha la sua aliquota IVA.",
       "cash_limit": "Contanti non ammessi da {{limit}} in su.",
@@ -263,7 +263,9 @@
       "product_is_waste": "Il sottoprodotto è classificato come rifiuto.",
       "product_unverified": "Il sottoprodotto non è verificato (art. 184-bis).",
       "sale_invoiced": "La vendita ha una fattura elettronica: eliminala (bozza) o stornala con una nota di credito prima.",
-      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4)."
+      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
+      "category_unclassified_sale": "Il lotto {{lot_code}} è in attesa di classificazione: non si vende finché non è classificato.",
+      "sale_category_pending": "Il lotto è in attesa di classificazione: non si vende finché non è classificato."
     },
     "warnings": {
       "RETAIL_WITHOUT_RT_DOCUMENT": "Vendita senza documento commerciale: registralo appena emesso.",

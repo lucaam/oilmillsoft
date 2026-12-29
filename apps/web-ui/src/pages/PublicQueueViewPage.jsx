@@ -464,7 +464,7 @@ export default function PublicQueueViewPage() {
                       const pct = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
                       const code = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
                       return (
-                        <Stack key={`m-${m.id}`} gap={4}>
+                        <Stack key={`m-${m.id}`} gap={4} data-test-subj="public-milling-item">
                           <Text fz="lg" fw={700}>{`#${m.queue_number} - ${nameOf(m)}${code}`}</Text>
                           <Group justify="space-between" gap="xs">
                             <Text size="md">{t('public_queue.olives_kg', { kg: formatKg(m.olives_kg) })}</Text>

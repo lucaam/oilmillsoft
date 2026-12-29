@@ -7,7 +7,7 @@ import { ROUTES, canAccess, routeForPath } from '../routes'
 import { isCompact, useBreakpoint } from '../hooks/useLayoutMode'
 import UndoButton from './UndoButton'
 import BrandMark from './BrandMark'
-import LegacyPage, { HEADER_HEIGHT } from './LegacyPage'
+import { HEADER_HEIGHT } from './headerHeight'
 import SyncBanner from '../offline/SyncBanner'
 import SyncIndicator from '../offline/SyncIndicator'
 import PushPrompt from '../features/pwa/PushPrompt'
@@ -112,7 +112,7 @@ export default function FullscreenLayout({ branding, landingPath, user, onLogout
         <UpdateBanner />
         <PushPrompt user={user} />
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>
-          <LegacyPage><Outlet /></LegacyPage>
+          <Outlet />
         </Suspense>
       </Box>
     </Box>

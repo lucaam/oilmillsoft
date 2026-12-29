@@ -1,7 +1,7 @@
 // The e-invoices' API paths and closed lists, the texts of their codes, the decimal strings of
 // the forms (never floats: unit prices 8 decimals, quantities 3, rates 2, amounts 2).
 import i18n from '../../i18n'
-import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { apiDecimal, formatDateTime, formatEuro } from '../../lib/format'
 
@@ -13,6 +13,11 @@ export const EXPORT_ZIP_PATH = '/einvoices/export-zip/'
 export const RT_DOCUMENTS_PATH = '/rt-documents/'
 export const POLICY_PATH = '/admin-policy/einvoicing/'
 export const CANDIDATES_PATH = '/einvoices/candidates/'
+// where the numbering continues from another program: a series' last document in a year, the SdI files' progressive
+export const NUMBERING_START_PATH = '/numbering/start/'
+export const NUMBERING_PROGRESSIVE_PATH = '/numbering/progressive/'
+// the delivery notes' numbering, declared like a series of the e-invoices
+export const DDT_SERIES = 'DDT'
 // the sources a new draft picks its partite for (GET /einvoices/candidates/)
 export const CANDIDATE_SOURCES = Object.freeze(['partita', 'self_invoice'])
 // the sources whose rows come from the purchases' lists, marked with the live e-invoice the
@@ -53,8 +58,10 @@ export const SOURCES = Object.freeze(['partita', 'byproduct_sale', 'free', 'self
 // the sources billed by the mill for its supplier (always a TD01 in a self-invoice series)
 export const SELF_BILLED_SOURCES = Object.freeze(['self_invoice', 'purchase'])
 // the invoice the cooperative issues on a member's behalf at a payment: made by the payment,
-// never from the new draft's flyout (the list's filter only)
+// never from the new draft's flyout; the list's filter only, for can(user, 'cooperative.settlement')
 export const MEMBER_SOURCES = Object.freeze(['member_settlement'])
+// their series, by its code as the server knows it (services/cooperative_settlement.MEMBER_SERIES)
+export const MEMBER_SERIES = 'AS'
 // the invoice a customer asks for a sale of the counter: made from the sale, never from the new draft's flyout
 export const RETAIL_SOURCES = Object.freeze(['retail_sale'])
 export const LIST_SOURCES = Object.freeze([...SOURCES, ...MEMBER_SOURCES, ...RETAIL_SOURCES, 'credit_note'])
@@ -126,6 +133,20 @@ export async function loadBilledMarks(customerId, source, options) {
     if (error instanceof ApiError && error.status === 400 && error.code === 'invalid_source') return null
     throw error
   }
+}
+
+// A discarded invoice no live invoice replaces yet: a new draft may name it as `replaces_id` (the
+// server refuses the others: replaces_not_discarded, already_replaced)
+export const isReplaceable = (einvoice) => einvoice?.status === 'discarded'
+  && !(einvoice.replaced_by ?? []).some((row) => row.status !== 'discarded')
+
+// The customer's discarded invoices a new draft may replace, never a credit note (a new draft is
+// not one). The list does not name the replacements, so each invoice is read.
+export async function loadReplaceable(customerId, { signal } = {}) {
+  const query = new URLSearchParams({ status: 'discarded', customer_id: String(customerId) })
+  const rows = (await fetchAll(`${EINVOICES_PATH}?${query}`, { signal })).filter((row) => row.document_type !== 'TD04')
+  const details = await Promise.all(rows.map((row) => apiFetch(einvoicePath(row.id), { signal })))
+  return details.filter(isReplaceable)
 }
 
 // "0.00" and "" are not positive, "0.01" is: a decimal string compared without floats

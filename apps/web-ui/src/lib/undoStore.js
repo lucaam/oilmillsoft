@@ -41,6 +41,20 @@ const undoStore = {
     emit()
   },
 
+  // A new action is on its way: its undo comes with the answer, and until then "Annulla" must not
+  // undo the action before. The returned restore() puts that one back if no new undo came (the
+  // action was cancelled, refused or has no undo of its own); call it when the action ends.
+  suspend() {
+    const previous = lastAction
+    undoStore.clearLastAction()
+    return () => {
+      if (lastAction === null && previous) {
+        lastAction = previous
+        emit()
+      }
+    }
+  },
+
   // Called by the app root with a stable user key (e.g. username); any change
   // (login as someone else, logout) discards the pending action.
   bindUser(userKey) {

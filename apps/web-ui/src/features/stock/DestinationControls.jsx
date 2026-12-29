@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Combobox, Input, InputBase, Loader, ScrollArea, Stack, Text, useCombobox } from '@mantine/core'
-import { IconAlertTriangle } from '@tabler/icons-react'
+import { Box, Button, Combobox, Input, InputBase, Loader, ScrollArea, Stack, Text, useCombobox } from '@mantine/core'
+import { Notice } from '../../ui'
 import { describeError } from '../../lib/api'
 import { litersText, mixedOrigin, tankLabel } from './stockFormat'
 
@@ -10,7 +10,6 @@ import { litersText, mixedOrigin, tankLabel } from './stockFormat'
 // tank is invalid. `error`: a refusal of the server, shown on the last field. The mixed-origin
 // warning comes before the server's refusal: the oil of this partita and the oil in the chosen
 // tank have a different provenance (BIO, DOP/IGP). The tablet sees no owner of a tank here.
-// The tank's list opens in place, not in a portal: the controls also sit in dialogs still on EUI.
 export default function DestinationControls({
   ticket,
   value,
@@ -107,9 +106,9 @@ export default function DestinationControls({
         </Combobox>
       )}
       {mixed && (
-        <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('stock.destination.mixed_origin', { tank: tankLabel(tank) })} data-test-subj="stock-destination-mixed-origin">
+        <Notice tone="warning" title={t('stock.destination.mixed_origin', { tank: tankLabel(tank) })} data-test-subj="stock-destination-mixed-origin">
           {mixedHint ?? t('stock.destination.mixed_origin_hint')}
-        </Alert>
+        </Notice>
       )}
     </Stack>
   )

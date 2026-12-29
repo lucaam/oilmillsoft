@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Checkbox, Group, NativeSelect, Paper, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Checkbox, Group, List, NativeSelect, Paper, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
@@ -19,6 +19,8 @@ import { POINTS, paths, qualityErrorText } from './qualityApi'
 // Read by GET /admin-policy/quality/ (STAFF), saved with a PATCH of the fields that changed by
 // can(user, 'quality.policy') (ADMINS); read-only otherwise. 400 `invalid_policy` with
 // `errors: {field: message}` shows each message on its field. onSaved() after a saved PATCH.
+// The ADMINS also see what is past the retention years (GET /quality/retention/), read again after
+// every save.
 const SELECTS = Object.freeze({
   classification_analysis_required: ['block', 'confirm'],
   classification_analysis_required_lampante: ['block', 'confirm'],
@@ -91,6 +93,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [saveError, setSaveError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
+  const [reportKey, setReportKey] = useState(0)
   const busyRef = useRef(false)
 
   const load = useCallback(async (signal) => {
@@ -132,6 +135,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
       setPolicy(data)
       setForm(pick(data))
       notify.success(t('quality.policy.saved'), null, { 'data-test-subj': 'policy-quality-saved' })
+      setReportKey((value) => value + 1)
       onSaved?.()
     } catch (failure) {
       const errors = failure?.data?.errors
@@ -174,68 +178,119 @@ export default function QualityPolicyPanel({ user, onSaved }) {
   }
 
   return (
-    <Paper withBorder p="lg" data-test-subj="policy-quality">
+    <Stack gap="lg">
+      <Paper withBorder p="lg" data-test-subj="policy-quality">
+        <Stack gap="md">
+          <div>
+            <Title order={2} size="h4">{t('quality.policy.title')}</Title>
+            <Text size="sm" c="dimmed">{t('quality.policy.description')}</Text>
+          </div>
+          {loadError && (
+            <ErrorAlert error={loadError} data-test-subj="policy-quality-error">
+              <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-quality-retry">
+                {t('quality.retry')}
+              </Button>
+            </ErrorAlert>
+          )}
+          {!form && !loadError && <Skeleton height={160} data-test-subj="policy-quality-loading" />}
+          {form && (
+            <form onSubmit={save} noValidate>
+              <Stack gap="lg">
+                {!editable && (
+                  <Group gap="xs" data-test-subj="policy-quality-readonly">
+                    <IconLock size={16} aria-hidden />
+                    <Text size="sm">{t('quality.policy.read_only')}</Text>
+                  </Group>
+                )}
+                <Section title={t('quality.policy.analysis_title')} description={t('quality.policy.analysis_help')}>
+                  {select('classification_analysis_required')}
+                  {select('classification_analysis_required_lampante')}
+                  {select('analysis_sample_after_last_load')}
+                  {select('analysis_representativeness')}
+                  {select('analysis_parameters_required')}
+                  {number('analysis_max_age_days', 1, 730)}
+                </Section>
+                <Section title={t('quality.policy.checks_title')} description={t('quality.policy.checks_help')}>
+                  {select('lab_accreditation_check')}
+                  {select('panel_recognition_check')}
+                </Section>
+                <Section title={t('quality.policy.cold_title')} description={t('quality.policy.cold_help')}>
+                  {select('cold_flag_mode')}
+                  {list('cold_temperature_points', 'quality.points')}
+                  {day('cold_declaration_submitted_on')}
+                  <TextInput {...field('cold_declaration_ref')} maxLength={60} value={form.cold_declaration_ref}
+                    onChange={(event) => set('cold_declaration_ref')(event.currentTarget.value)} />
+                  {day('cold_declaration_withdrawn_on')}
+                </Section>
+                <Section title={t('quality.policy.retention_title')} description={t('quality.policy.retention_help')}>
+                  {number('quality_document_retention_years', 1, 30)}
+                </Section>
+                <ErrorAlert error={saveError} data-test-subj="policy-quality-save-error" />
+                {policy?.updated_at && (
+                  <Text size="xs" c="dimmed" data-test-subj="policy-quality-updated">
+                    {t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username || '—' })}
+                  </Text>
+                )}
+                {editable && (
+                  <Stack gap={4} align="flex-start">
+                    <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-quality-save">
+                      {t('quality.policy.save')}
+                    </Button>
+                    {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
+                  </Stack>
+                )}
+              </Stack>
+            </form>
+          )}
+        </Stack>
+      </Paper>
+      {editable && <Retention reloadKey={reportKey} />}
+    </Stack>
+  )
+}
+
+// Counts only: the server never deletes a quality document by itself (`automatic_purge`)
+function Retention({ reloadKey }) {
+  const { t } = useTranslation()
+  const [report, setReport] = useState(null)
+  const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setError(null)
+    apiFetch(paths.retention, { signal: controller.signal }).then(setReport).catch((failure) => {
+      if (failure?.name !== 'AbortError') setError(qualityErrorText(failure, 'quality.policy.retention_failed'))
+    })
+    return () => controller.abort()
+  }, [reloadKey, attempt])
+
+  const none = report && !report.samples && !report.analyses && !report.certificates
+  return (
+    <Paper withBorder p="lg" data-test-subj="policy-quality-retention">
       <Stack gap="md">
         <div>
-          <Title order={2} size="h4">{t('quality.policy.title')}</Title>
-          <Text size="sm" c="dimmed">{t('quality.policy.description')}</Text>
+          <Title order={2} size="h4">{t('quality.policy.retention_report_title')}</Title>
+          <Text size="sm" c="dimmed">{t('quality.policy.retention_report_help')}</Text>
         </div>
-        {loadError && (
-          <ErrorAlert error={loadError} data-test-subj="policy-quality-error">
-            <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-quality-retry">
-              {t('quality.retry')}
-            </Button>
-          </ErrorAlert>
-        )}
-        {!form && !loadError && <Skeleton height={160} data-test-subj="policy-quality-loading" />}
-        {form && (
-          <form onSubmit={save} noValidate>
-            <Stack gap="lg">
-              {!editable && (
-                <Group gap="xs" data-test-subj="policy-quality-readonly">
-                  <IconLock size={16} aria-hidden />
-                  <Text size="sm">{t('quality.policy.read_only')}</Text>
-                </Group>
-              )}
-              <Section title={t('quality.policy.analysis_title')} description={t('quality.policy.analysis_help')}>
-                {select('classification_analysis_required')}
-                {select('classification_analysis_required_lampante')}
-                {select('analysis_sample_after_last_load')}
-                {select('analysis_representativeness')}
-                {select('analysis_parameters_required')}
-                {number('analysis_max_age_days', 1, 730)}
-              </Section>
-              <Section title={t('quality.policy.checks_title')} description={t('quality.policy.checks_help')}>
-                {select('lab_accreditation_check')}
-                {select('panel_recognition_check')}
-              </Section>
-              <Section title={t('quality.policy.cold_title')} description={t('quality.policy.cold_help')}>
-                {select('cold_flag_mode')}
-                {list('cold_temperature_points', 'quality.points')}
-                {day('cold_declaration_submitted_on')}
-                <TextInput {...field('cold_declaration_ref')} maxLength={60} value={form.cold_declaration_ref}
-                  onChange={(event) => set('cold_declaration_ref')(event.currentTarget.value)} />
-                {day('cold_declaration_withdrawn_on')}
-              </Section>
-              <Section title={t('quality.policy.retention_title')} description={t('quality.policy.retention_help')}>
-                {number('quality_document_retention_years', 1, 30)}
-              </Section>
-              <ErrorAlert error={saveError} data-test-subj="policy-quality-save-error" />
-              {policy?.updated_at && (
-                <Text size="xs" c="dimmed" data-test-subj="policy-quality-updated">
-                  {t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username || '—' })}
-                </Text>
-              )}
-              {editable && (
-                <Stack gap={4} align="flex-start">
-                  <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-quality-save">
-                    {t('quality.policy.save')}
-                  </Button>
-                  {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
-                </Stack>
-              )}
-            </Stack>
-          </form>
+        <ErrorAlert error={error} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="policy-quality-retention-error" />
+        {!report && !error && <Skeleton height={60} data-test-subj="policy-quality-retention-loading" />}
+        {report && !error && (
+          <Stack gap="xs">
+            <Text size="sm" data-test-subj="policy-quality-retention-cutoff">
+              {t('quality.policy.retention_cutoff', { count: report.retention_years, date: formatDateTime(`${report.cutoff}T12:00:00`, { dateStyle: 'short' }) })}
+            </Text>
+            {none ? (
+              <Text size="sm" c="dimmed" data-test-subj="policy-quality-retention-none">{t('quality.policy.retention_none')}</Text>
+            ) : (
+              <List size="sm" data-test-subj="policy-quality-retention-counts">
+                <List.Item>{t('quality.policy.retention_samples', { count: report.samples })}</List.Item>
+                <List.Item>{t('quality.policy.retention_analyses', { count: report.analyses })}</List.Item>
+                <List.Item>{t('quality.policy.retention_certificates', { count: report.certificates })}</List.Item>
+              </List>
+            )}
+            {!report.automatic_purge && <Text size="xs" c="dimmed">{t('quality.policy.retention_no_purge')}</Text>}
+          </Stack>
         )}
       </Stack>
     </Paper>

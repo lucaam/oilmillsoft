@@ -15,7 +15,7 @@ Documenti di riferimento:
   - `oilmill_dev/`: **solo sviluppo ed E2E**. Endpoint di debug (`/api/v1/debug/`), `seeding.py`, `manage.py seed_e2e`. Installata solo con `OILMILL_ENABLE_DEBUG_ENDPOINTS=true`, che richiede `OILMILL_DEBUG`; i test la installano sempre; l'immagine di produzione non la contiene (`apps/backend/.dockerignore`). Mai importarla da `oilmill/` (i test esclusi).
   - `oilmill/views/<funzione>.py` (Fase 2: `provenance`, `pricing`, `receipts`, `portal`, `molenda`, `campaign_stats`, `notices`): ognuno con i propri `urlpatterns`, relativi a `/api/v1/` e inclusi da `config/urls.py` prima del router.
   - Logica di business in `oilmill/services/` (tra gli altri `queue`, `partita`, `weighings`, `oil`, `pricing`, `pins`, `notices`), permessi in `oilmill/permissions.py` (anche `PortalKeyRequired` per il portale), websocket con `oilmill/realtime.publish_after_commit`.
-- `apps/web-ui/` — React 18 + Vite 7 + Mantine 8 + react-router 7 + i18next. Migrazione da Elastic UI (EUI) in corso, area per area: le pagine non ancora migrate girano in una cornice EUI.
+- `apps/web-ui/` — React 18 + Vite 7 + Mantine 8 + react-router 7 + i18next. Design system in `src/ui/` (tema dai colori del frantoio, DataTable, Page, Notice, ErrorAlert, modali, FormDrawer, CustomerPicker).
   - `src/pages/`, `src/components/` (shell), `src/ui/` (design system: tema, Page, DataTable, FormDrawer, ConfirmModal, ReasonModal, ErrorAlert, notify, DecimalInput, DateField), `src/lib/` (helper condivisi), `src/notifications/`, `src/locales/{it,en}/translation.json`.
   - `src/features/<pacchetto>/`: slot e hook delle funzioni di Fase 2, uno per pacchetto, montati nelle pagine.
   - `src/capabilities.js`: `CAPABILITIES` e `can(user, capability)`, lo specchio di `permissions.py` (`routes.jsx` li riesporta).
@@ -64,7 +64,7 @@ Documenti di riferimento:
 - **Dati personali**: mai CF, P.IVA, telefono, indirizzo o nome completo in endpoint pubblici o anonimi, payload websocket o push, audit, localStorage.
 - **Migrazioni**: reversibili; nuove colonne nullable o con `db_default`; data migration separate dallo schema; non modificare migrazioni già committate su `main`.
 - **Frontend**:
-  - solo componenti Mantine e quelli di `src/ui/`; niente EUI nel codice nuovo; stili dal tema, non per componente; la modalità touch è un tema;
+  - solo componenti Mantine e quelli di `src/ui/` (Elastic UI, Emotion e moment non sono più dipendenze); stili dal tema, non per componente; la modalità touch è un tema;
   - kg, litri ed euro si digitano con `DecimalInput` (stringhe, mai `NumberInput`); errori con `ErrorAlert`, conferme di successo con `notify`;
   - testi brevi: titolo e al massimo una riga di descrizione per pagina; le spiegazioni normative stanno nel manuale (link "Guida"), non nella pagina;
   - ogni stringa con `t()` e chiave sia in `it` sia in `en`;

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Fieldset, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Divider, Fieldset, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconAlertTriangle } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError } from '../../lib/api'
 import { millToday } from '../../lib/format'
-import { useOnlineOnly } from '../../offline/OnlineOnly'
+import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
+import NumberingDrawer from './NumberingDrawer'
 import { FISCAL_REGIME_RE, SDI_CODE_RE, decimalText, isEmail, loadCodeTables } from './einvoicingApi'
 
 // The mill's FatturaPA data (CedentePrestatore) in the settings, next to its legal data: the
@@ -49,6 +50,9 @@ export default function MillEInvoiceDataPanel({ user }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
   const allowed = can(user, 'settings.operational')
+  // changing where the numbering continues is a rule of the e-invoicing (the ADMINS)
+  const canNumber = can(user, 'einvoicing.policy')
+  const [numbering, setNumbering] = useState(false)
   const [saved, setSaved] = useState(null)
   const [form, setForm] = useState(null)
   const [regimes, setRegimes] = useState([])
@@ -209,6 +213,19 @@ export default function MillEInvoiceDataPanel({ user }) {
           </Stack>
         </form>
       )}
+      {canNumber && <Divider my="lg" />}
+      {canNumber && (
+        <Group justify="space-between" align="center" wrap="wrap" data-test-subj="settings-einvoice-numbering">
+          <div>
+            <Title order={3} size="h5">{t('einvoicing.numbering.title')}</Title>
+            <Text size="sm" c="dimmed">{t('einvoicing.numbering.description')}</Text>
+          </div>
+          <OnlineOnly>
+            <Button variant="default" onClick={() => setNumbering(true)} data-test-subj="settings-einvoice-numbering-open">{t('einvoicing.numbering.open')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+      {numbering && <NumberingDrawer onClose={() => setNumbering(false)} />}
     </Paper>
   )
 }

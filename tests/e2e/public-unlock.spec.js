@@ -3,7 +3,8 @@
 // weighing e2e-WG4, ticket queue_number=6.  This fixture is NOT shared with other specs,
 // because G4 mutates unlock_failures and replaces the public_token via reissue.
 const { test, expect } = require('@playwright/test')
-const { loginAs, csrfHeaders } = require('./authHelper')
+const { apiAs, loginAs, csrfHeaders } = require('./authHelper')
+const { api } = require('./helpers/fase2')
 
 // Throttle is raised to 1000/min in dev/e2e/compose.yml; UNLOCK_MAX_FAILURES=5 triggers
 // after 5 bad attempts and UNLOCK_MAX_TOTAL_FAILURES=15 disables the link permanently.
@@ -16,12 +17,19 @@ test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {
     // 6 lockout attempts + reissue step + old-token step + new-token step can exceed 30 s under load.
     test.setTimeout(60_000)
 
-    // Find the public token for ticket #6 (Giovanna Quarti, G4 fixture).
-    const queue = await (await page.request.get('/api/v1/public-queue/')).json()
-    const ticket = queue.queue.find((item) => item.queue_number === 6)
-    expect(ticket, 'G4 fixture ticket #6 in queue').toBeTruthy()
-    const token = ticket.public_token
-    expect(token, 'public_token present').toBeTruthy()
+    // The receipt's link of the G4 weighing (ticket #6, Giovanna Quarti), as the office gives it
+    // ("Rigenera link pubblico"): the TV's QR of the partita is another token, which unlocks nothing.
+    const office = await apiAs('office')
+    let token
+    try {
+      const client = api(office.request)
+      const weighings = await client.getJson('/weighings/?customer__customer_number=C0009&page_size=50')
+      const weighing = (weighings.results ?? weighings).find((item) => item.source_ref === 'e2e-WG4')
+      expect(weighing, 'weighing e2e-WG4').toBeTruthy()
+      token = await client.reissuePublicToken(weighing)
+    } finally {
+      await office.dispose()
+    }
 
     const unlockUrl = `/public/unlock?t=${token}`
 

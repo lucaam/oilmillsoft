@@ -3,9 +3,6 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // the pickers search the customers on the server: a button that picks C0007 is enough here
-vi.mock('../../../components/CustomerComboBox', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
-}))
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, error, 'data-test-subj': subj }) => (
     <><button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>{error && <span>{error}</span>}</>
@@ -164,6 +161,9 @@ describe('e-invoicing helpers', () => {
     expect(itemText(late)).toBe('Fattura in ritardo: 14 giorni dall\'effettuazione del 10/11/26, il termine è 12.')
     expect(codeText('resend_after_5_days', { days: 7, notified_on: '2026-11-18' })).toBe('Reinvio dopo 7 giorni dallo scarto notificato il 18/11/26: oltre 5 giorni verifica con il commercialista.')
     expect(codeText('deferred_requires_ddt', { line_number: 2 })).toContain('la riga 2 non ce l\'ha')
+    // the compensation rates are set by the mill's administrators, among the legal thresholds
+    expect(codeText('compensation_rate_missing', { threshold: 'AGRI_COMPENSATION_OLIVE_OIL' }))
+      .toBe('Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).')
     // receipt_invalid: a text per reason, the generic one without
     expect(codeText('receipt_invalid', { reason: 'doctype' })).toContain('DOCTYPE')
     expect(codeText('receipt_invalid', { reason: 'encoding' })).toContain('UTF-8')
@@ -190,7 +190,7 @@ describe('e-invoicing helpers', () => {
   })
 
   it('translate the numbering and replacement refusals, and point a foreign customer to the fiscal documents', () => {
-    expect(codeText('progressive_not_increasing')).toBe("Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.")
+    expect(codeText('progressive_not_increasing', { last_progressive: '00009' })).toBe('Il progressivo di invio non torna indietro: indicane uno dopo 00009.')
     expect(codeText('already_replaced')).toBe("La fattura scartata è già sostituita da un'altra.")
     expect(codeText('foreign_customer_not_supported')).toContain('documento esterno in Documenti fiscali')
     for (const code of ['invalid_year', 'invalid_number', 'start_date_outside_year', 'invalid_progressive', 'replaces_customer_mismatch', 'series_in_use',
@@ -219,7 +219,7 @@ describe('e-invoicing helpers', () => {
   })
 })
 
-describe('EInvoicesPage', { timeout: 30_000 }, () => {
+describe('EInvoicesPage', () => {
   it('is the route of the staff, with its tabs, the manual notice and the drafts first', async () => {
     const route = ROUTES.find((item) => item.id === 'einvoices')
     expect((await route.Component.load()).default).toBe(EInvoicesPage)
@@ -315,7 +315,7 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the draft flyout', { timeout: 30_000 }, () => {
+describe('the draft flyout', () => {
   it('shows the checks that block the generation, saves the header and generates after a confirmation', async () => {
     let current = detail({ checks: { errors: [{ status: 400, code: 'customer_data_incomplete', detail: 'Dati del cliente incompleti.', fields: ['postal_code'], customer_id: 7 }],
       warnings: [{ code: 'courtesy_copy_required', severity: 'warning' }], schema_version: '1.2.3' } })
@@ -573,7 +573,7 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
   })
 })
 
-describe('a generated e-invoice', { timeout: 30_000 }, () => {
+describe('a generated e-invoice', () => {
   it('downloads its XML, is marked sent with the SdI id and takes its receipt', async () => {
     const createObjectURL = vi.fn(() => 'blob:xml')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
@@ -691,7 +691,7 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
   })
 })
 
-describe('a new draft', { timeout: 30_000 }, () => {
+describe('a new draft', () => {
   // GET /einvoices/candidates/: what the server says the customer can be billed for
   // each with its olives' kg and the gross of its charges (computed so far while open)
   const candidate = (fields) => ({
@@ -830,6 +830,21 @@ describe('a new draft', { timeout: 30_000 }, () => {
     expect(writes[0].body).toEqual({ source: 'self_invoice', ticket_id: 41 })
   })
 
+  it('lists the details of a refused draft under its error', async () => {
+    server(routes([[/^POST \/einvoices\/$/, [{ code: 'schema_invalid', detail: 'XML non valido.', schema_version: '1.2.2', errors: [
+      { path: 'DatiGenerali', message: 'Manca Numero.' }, { path: 'DatiPagamento', message: 'Manca Importo.' },
+    ] }, 400]]]))
+    wrap(<EInvoicesPage user={admin} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    const error = await within(flyout).findByTestId('einvoice-new-error')
+    expect(error).toHaveTextContent('Il file della fattura non supera la validazione dello schema 1.2.2.')
+    expect(within(error).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['DatiGenerali: Manca Numero.', 'DatiPagamento: Manca Importo.'])
+  })
+
   it('bills the closed partite of a customer, and asks an administrator a reason for one already certified', async () => {
     let attempts = 0
     const { writes } = server(routes([
@@ -904,13 +919,151 @@ describe('a new draft', { timeout: 30_000 }, () => {
     fireEvent.click(source)
     expect(source).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
-    // the radio's subject on its root, as EUI's: the input and the label inside it
+    // the radio's subject on its root: the input and the label inside it
     const sale = await within(flyout).findByTestId('einvoice-new-sale-61')
     expect(sale.tagName).toBe('DIV')
     fireEvent.click(within(sale).getByRole('radio'))
     fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual({ source: 'byproduct_sale', document_type: 'TD01', sale_id: 61 })
+  })
+
+  // the customer's discarded invoices (GET /einvoices/?status=discarded&customer_id=7) and their details
+  const discarded = (fields) => detail({
+    status: 'discarded', source: 'free', year: 2026, number: 1, number_text: 'A/1', issued_on: '2026-11-20', total_amount: '21.63', actions: ['download', 'pdf'],
+    checks: undefined, discarded_at: '2026-11-24T10:00:00+01:00', discard_reason: 'Partita IVA del cliente da correggere', ...fields,
+  })
+  const brief = ({ id, document_type, source, status, self_invoice, number_text, issued_on, total_amount }) => ({
+    ...BRIEF, id, document_type, source, status, self_invoice, number_text, issued_on, total_amount,
+  })
+  const DISCARDED = [
+    discarded({ id: 20, replaced_by: [{ id: 30, document_type: 'TD01', status: 'discarded', number_text: 'A/4', issued_on: '2026-11-22' }] }),
+    discarded({ id: 21, number_text: 'A/2', replaced_by: [{ id: 31, document_type: 'TD01', status: 'draft', number_text: null, issued_on: null }] }),
+    discarded({ id: 22, document_type: 'TD04', source: 'credit_note', number_text: 'A/3' }),
+    discarded({ id: 23, source: 'self_invoice', self_invoice: true, series: 'AF', number_text: 'AF/1', total_amount: '50.00' }),
+    // the members' settlement: a self-invoice too, but only its own source replaces it
+    discarded({ id: 24, source: 'member_settlement', self_invoice: true, series: 'AS', number_text: 'AS/1', total_amount: '80.00' }),
+  ]
+  const discardedRoutes = DISCARDED.map((row) => [new RegExp(`^GET /einvoices/${row.id}/$`), row])
+  const replaceableRoutes = [
+    [/^GET \/einvoices\/\?status=discarded&customer_id=7&page_size=200$/, page(DISCARDED.map(brief))],
+    ...discardedRoutes,
+  ]
+  const optionsOf = (select) => within(select).getAllByRole('option').map((option) => [option.value, option.textContent.replace(/\s/g, ' ')])
+
+  it('offers only the discarded invoices of the customer the server accepts as replaced, and sends the one chosen', async () => {
+    const { reads, writes } = server(routes([...replaceableRoutes, [/^POST \/einvoices\/$/, [{ ...detail(), warnings: [] }, 201]]]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    expect(within(flyout).queryByTestId('einvoice-new-replaces')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    const select = await within(flyout).findByTestId('einvoice-new-replaces')
+    expect(select).toBe(within(flyout).getByLabelText('Sostituisce la fattura annullata'))
+    // 21 is replaced by a live draft, 22 is a credit note, 23 a self-invoice: an invoice of partite replaces neither
+    expect(optionsOf(select)).toEqual([['', 'Nessuna'], ['20', 'TD01 A/1 del 20/11/26 · 21,63 €']])
+    expect(select).toHaveValue('')
+    expect(reads()).not.toContain('/einvoices/22/')
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.change(select, { target: { value: '20' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ source: 'partita', document_type: 'TD01', ticket_ids: [31], replaces_id: 20 })
+
+    // a self-invoice replaces a self-invoice: the choice of another kind is never sent
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const again = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(again).getByTestId('einvoice-new-source-self_invoice'))
+    fireEvent.click(within(again).getByTestId('einvoice-new-customer'))
+    expect(optionsOf(await within(again).findByTestId('einvoice-new-replaces'))).toEqual([['', 'Nessuna'], ['23', 'TD01 AF/1 del 20/11/26 · 50,00 €']])
+  })
+
+  it('leaves the choice to the server when the office makes none', async () => {
+    const { writes } = server(routes([...replaceableRoutes, [/^POST \/einvoices\/$/, [{ ...detail(), warnings: [] }, 201]]]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-replaces')).toHaveAccessibleDescription(/si collega da sola la fattura annullata/)
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).not.toHaveProperty('replaces_id')
+  })
+
+  it('shows the server\'s refusal of the replaced invoice under its field, with the invoice that replaces it', async () => {
+    server(routes([...replaceableRoutes, [/^POST \/einvoices\/$/, [{
+      detail: 'La fattura scartata ha già una fattura che la sostituisce.', code: 'already_replaced', field: 'replaces_id', einvoice_id: 31,
+    }, 409]]]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    const select = await within(flyout).findByTestId('einvoice-new-replaces')
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.change(select, { target: { value: '20' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(select).toHaveAttribute('aria-invalid', 'true'))
+    // Mantine names the error in the field's description
+    expect(select).toHaveAccessibleDescription(expect.stringContaining("La fattura scartata è già sostituita da un'altra."))
+    expect(within(flyout).queryByTestId('einvoice-new-error')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-replaces-open'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/einvoices?tab=all&einvoice=31'))
+  })
+
+  it('says when the customer\'s voided invoices cannot be read, and reads them again', async () => {
+    let attempts = 0
+    const { reads } = server(routes([
+      [/^GET \/einvoices\/\?status=discarded/, () => {
+        attempts += 1
+        return attempts === 1 ? [{ detail: 'Errore interno.' }, 500] : page(DISCARDED.slice(0, 1).map(brief))
+      }],
+      ...discardedRoutes,
+    ]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-replaces-error')).toHaveTextContent('Errore interno.')
+    expect(within(flyout).queryByTestId('einvoice-new-replaces')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-replaces-error-retry'))
+    expect(optionsOf(await within(flyout).findByTestId('einvoice-new-replaces')).map(([value]) => value)).toEqual(['', '20'])
+    expect(reads().filter((path) => path.startsWith('/einvoices/?status=discarded'))).toHaveLength(2)
+  })
+
+  it('opens the replacement of a discarded invoice with its source, its customer and the invoice it replaces', async () => {
+    const { writes } = server(routes([
+      ...replaceableRoutes,
+      [/^GET \/delivery-notes\//, page([])],
+      [/^POST \/einvoices\/$/, [{ ...detail({ id: 40, source: 'free', replaces: { id: 20, document_type: 'TD01', status: 'discarded', number_text: 'A/1', issued_on: '2026-11-20' } }), warnings: [] }, 201]],
+      [/^GET \/einvoices\/40\/$/, detail({ id: 40, source: 'free' })],
+    ]))
+    wrap(<EInvoicesPage user={office} />, '/einvoices?tab=rejected&einvoice=20')
+    const drawer = await screen.findByTestId('einvoice-flyout')
+    fireEvent.click(await within(drawer).findByTestId('einvoice-replace'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    await waitFor(() => expect(screen.queryByTestId('einvoice-flyout')).toBeNull())
+    expect(within(flyout).getByTestId('einvoice-new-source-free')).toHaveAttribute('aria-pressed', 'true')
+    expect(await within(flyout).findByTestId('einvoice-new-replaces')).toHaveValue('20')
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-description'), { target: { value: 'Lavaggio olive' } })
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-quantity'), { target: { value: '1' } })
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-price'), { target: { value: '21,63' } })
+    fireEvent.change(within(flyout).getByTestId('einvoice-line-0-rate'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ source: 'free', customer_id: 7, replaces_id: 20 })
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('einvoice=40'))
+  })
+
+  it('offers the replacement only for a discarded invoice no live invoice replaces, of a source a new draft makes', async () => {
+    for (const id of [21, 22]) {
+      cleanup()
+      server(routes(replaceableRoutes))
+      wrap(<EInvoicesPage user={office} />, `/einvoices?tab=rejected&einvoice=${id}`)
+      const drawer = await screen.findByTestId('einvoice-flyout')
+      await within(drawer).findByTestId('einvoice-download-xml')
+      expect(within(drawer).queryByTestId('einvoice-replace')).toBeNull()
+    }
   })
 
   it('takes free lines, gross by default, with the nature of a zero rate', async () => {
@@ -941,7 +1094,7 @@ describe('a new draft', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the lists that only fill a select', { timeout: 30_000 }, () => {
+describe('the lists that only fill a select', () => {
   // the answers without a detail: the text is the page's, with the HTTP status for support
   it('say when they cannot be read: the DDT, the VAT natures, the RT originals', async () => {
     server([
@@ -969,7 +1122,7 @@ describe('the lists that only fill a select', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
+describe('the SdI receipts from the page', () => {
   it('shows the refusal of each file when none is imported', async () => {
     const { writes } = server([
       [/^GET \/einvoices\/series\//, SERIES],
@@ -1030,7 +1183,7 @@ describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the commercial document of the RT', { timeout: 30_000 }, () => {
+describe('the commercial document of the RT', () => {
   it('records a sale with its payments split, and the void only for the administrators', async () => {
     const { writes } = server([
       [/^POST \/rt-documents\//, [{ id: 90, kind: 'commercial', number: '0012-0034', rt_document_kind: 'sale', warnings: [] }, 201]],
@@ -1067,6 +1220,14 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
     fireEvent.change(within(second).getByTestId('einvoice-rt-cash'), { target: { value: '50' } })
     fireEvent.click(within(second).getByTestId('einvoice-rt-save'))
     expect(await within(second).findByTestId('einvoice-rt-error')).toHaveTextContent('Annullo e reso indicano il documento originale.')
+  })
+
+  it('names its date the document\'s, not an invoice\'s', async () => {
+    server([])
+    wrap(<RtDocumentFlyout user={office} onClose={vi.fn()} />)
+    const rt = await screen.findByTestId('einvoice-rt')
+    expect(within(rt).getByLabelText('Data del documento')).toBe(within(rt).getByTestId('einvoice-rt-date'))
+    expect(within(rt).queryByLabelText('Data della fattura')).toBeNull()
   })
 
   const SALE_DOCUMENT = {
@@ -1131,7 +1292,7 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the customer\'s FatturaPA data', { timeout: 30_000 }, () => {
+describe('the customer\'s FatturaPA data', () => {
   const CUSTOMER = { id: 7, version: 3, customer_number: 'C0007', sdi_recipient_code: '', pec: '', fiscal_regime_code: '' }
   const CHECK = {
     customer_id: 7, customer_number: 'C0007', buyer: { missing: ['postal_code'], warnings: [{ code: 'tax_code_checksum', severity: 'warning', field: 'tax_code' }] },
@@ -1195,7 +1356,7 @@ describe('the customer\'s FatturaPA data', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the mill\'s FatturaPA data and the e-invoicing policy', { timeout: 30_000 }, () => {
+describe('the mill\'s FatturaPA data and the e-invoicing policy', () => {
   it('saves only the mill fields that changed, checked as the server does', async () => {
     const SETTINGS = {
       legal_name: 'Frantoio', vat_number: '01234567897', fiscal_regime_code: '', seat_address: '', seat_street_number: '', seat_postal_code: '', seat_city: '',

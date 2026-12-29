@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Alert, Box, Button, Group, Loader, Modal, NativeSelect, Paper, Radio, Skeleton, Stack, Switch, Text, TextInput, Title, Tooltip } from '@mantine/core'
-import { IconCopy, IconInfoCircle, IconLock, IconPencil, IconPlus, IconTag, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Group, Loader, Modal, NativeSelect, Paper, Radio, Skeleton, Stack, Switch, Text, TextInput, Title, Tooltip } from '@mantine/core'
+import { IconCopy, IconInfoCircle, IconPencil, IconPlus, IconTag, IconTrash } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import { loadArticles } from '../features/labels/labelsApi'
 import { AUTO_UNITS, KINDS, MILLING_UNITS, UNITS, parsePrice, unitPriceText } from '../features/pricing/pricingFormat'
 import { apiFetch, describeError } from '../lib/api'
 import { apiDecimal, formatDateTime, formatNumber, millToday } from '../lib/format'
 import { useOnlineOnly } from '../offline/OnlineOnly'
-import { ConfirmModal, DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, StatusBadge, notify } from '../ui'
+import { ConfirmModal, DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } from '../ui'
 
 // The services price list: dated lists of the milling (per kg or per quintal, member and
 // non-member, with a minimum), the services, the by-products, plus the molenda parameters used at
@@ -526,9 +526,9 @@ export default function PriceListPage({ user }) {
             )}
           </Group>
           {detail?.in_use && (
-            <Alert color="yellow" variant="light" icon={<IconLock size={18} />} title={t('price_list.page.in_use_title')} data-test-subj="price-in-use-callout">
+            <Notice tone="warning" title={t('price_list.page.in_use_title')} data-test-subj="price-in-use-callout">
               {t('price_list.page.in_use_text')}
-            </Alert>
+            </Notice>
           )}
           {detail && (
             <>

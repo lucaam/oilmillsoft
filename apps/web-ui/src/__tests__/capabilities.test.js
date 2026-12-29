@@ -18,6 +18,7 @@ const EXPECTED = {
   'weighings.edit_validated': ADMINS,
   'weighings.invalidate': STAFF,
   'customers.manage': STAFF,
+  'customers.merge': ADMINS,
   'revenue.reprice': ADMINS,
   'users.manage_superusers': ['superuser'],
   'settings.operational': ADMINS,

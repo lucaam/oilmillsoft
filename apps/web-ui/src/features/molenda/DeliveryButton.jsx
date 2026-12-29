@@ -4,7 +4,7 @@ import { Button, Group } from '@mantine/core'
 import { IconArrowBackUp, IconCheck, IconPackageExport } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatEuro } from '../../lib/format'
+import { formatDateTime, formatEuro } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ConfirmModal, StatusBadge } from '../../ui'
@@ -12,6 +12,28 @@ import EInvoiceLink from '../einvoicing/EInvoiceLink'
 import { codeText, invoicedCharges } from '../einvoicing/einvoicingApi'
 import { kgText } from '../stock/stockFormat'
 import DeliveryModal, { deliveryErrorText } from './DeliveryModal'
+
+// The undo reopens the charges only when the delivery closed them (charges_closed_by_delivery);
+// without the field the text promises nothing.
+const UNDO_CONFIRM = Object.freeze({ true: 'molenda.undo_confirm_reopen', false: 'molenda.undo_confirm_keep' })
+
+// What refuses an undo, named: the payments allocated to the delivery's credit (an advance is
+// allocated at the delivery), the DDT that carries the withdrawal (its number read from the DDT),
+// else the refusal's own text.
+async function undoRefusalText(t, failure) {
+  if (failure?.code === 'credit_has_payments') {
+    return t('molenda.undo_refused.credit_has_payments', { amount: formatEuro(failure.data?.allocated) })
+  }
+  if (failure?.code === 'movement_in_ddt' && failure.data?.note_id) {
+    try {
+      const note = await apiFetch(`/delivery-notes/${failure.data.note_id}/`)
+      return t('molenda.undo_refused.movement_in_ddt', { ddt: note.label, date: formatDateTime(`${note.issued_on}T12:00:00`, { dateStyle: 'short' }) })
+    } catch {
+      // without the DDT's number the refusal still says to void the DDT first
+    }
+  }
+  return deliveryErrorText(t, failure, 'molenda.undo_failed')
+}
 
 // The delivery of the oil and the molenda on a queue card, for the staff: "Consegna" on a
 // completed partita (or a collected one without a delivery); on a collected one with its
@@ -49,7 +71,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
         title: codeText('charges_invoiced', { einvoice_status: billed.status }),
         text: billed.einvoiceId ? <EInvoiceLink id={billed.einvoiceId} data-test-subj="delivery-undo-einvoice">{t('einvoicing.link.open')}</EInvoiceLink> : undefined,
         color: 'danger',
-      } : { title: deliveryErrorText(t, failure, 'molenda.undo_failed'), color: 'danger' })
+      } : { title: await undoRefusalText(t, failure), color: 'danger' })
     } finally {
       undoingRef.current = false
       setUndoing(false)
@@ -93,7 +115,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
             }}
             onClose={() => setConfirming(false)}
           >
-            {t('molenda.undo_confirm', { number })}
+            {t(UNDO_CONFIRM[String(settlement.charges_closed_by_delivery)] ?? 'molenda.undo_confirm', { number })}
           </ConfirmModal>
         )}
       </Group>

@@ -6,8 +6,8 @@ import navIt from './src/locales/it/nav.json'
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
 const BRAND = { primary: '#a95a18', background: '#f8edd8' }
-// Just above the biggest chunk of the build (index-*.js, 2.8 MB with EUI still in the bundle).
-const MAX_PRECACHED_FILE_BYTES = 3 * 1024 * 1024
+// Just above the biggest chunk of the build (index-*.js, 1.6 MB).
+const MAX_PRECACHED_FILE_BYTES = 2 * 1024 * 1024
 const PRECACHE_BUDGET_BYTES = 15 * 1000 * 1000
 
 // Fails the build when the app shell would make the device download more than the budget.
@@ -47,7 +47,7 @@ const manifestIcons = [
 
 export default defineConfig({
   plugins: [
-    react({ jsxImportSource: '@emotion/react' }),
+    react(),
     VitePWA({
       // vitest imports the service worker and its virtual modules as they are, with no icons to draw
       disable: Boolean(process.env.VITEST),
@@ -96,6 +96,15 @@ export default defineConfig({
     // jsdom workers are heavy: one per core loaded the machine past its cores and made the
     // tests that wait for the screen (findBy, waitFor) time out at random. Half the cores.
     maxWorkers: '50%',
+  },
+  // the dev server scans every page at start: the lazy routes no longer bring new dependencies
+  // after the first load, whose re-optimization left two copies of React in an open page
+  // (the first E2E test on a fresh stack, "Invalid hook call"). The service worker (workbox-*,
+  // built by injectManifest) and the tests stay out; workbox-window comes from the plugin's virtual
+// register module, which the scan does not read.
+  optimizeDeps: {
+    entries: ['index.html', 'src/**/*.{js,jsx}', '!src/sw/**', '!src/test/**', '!src/**/__tests__/**'],
+    include: ['workbox-window'],
   },
   server: {
     port: 5176,

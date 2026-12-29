@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, List, Modal, Stack, Text } from '@mantine/core'
-import { IconAlertTriangle, IconClock, IconInfoCircle, IconPlayerPlay } from '@tabler/icons-react'
-import { ErrorAlert } from '../../ui'
+import { Button, Group, List, Modal, Stack, Text } from '@mantine/core'
+import { IconClock, IconPlayerPlay } from '@tabler/icons-react'
+import { ErrorAlert, Notice } from '../../ui'
 import { errorCodeMessage } from '../../lib/api'
 import { warningText } from '../../features/stock/stockFormat'
 import OilQuantityField from '../../features/oil/OilQuantityField'
@@ -80,7 +80,7 @@ export default function AdvanceDialog({
         <Stack gap="md">
           <Text size="sm" data-test-subj="queue-advance-result">{done}</Text>
           {(result.skipped || []).length > 0 && (
-            <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('stock.advance.skipped_title')} data-test-subj="queue-advance-skipped">
+            <Notice tone="warning" title={t('stock.advance.skipped_title')} data-test-subj="queue-advance-skipped">
               <List size="sm">
                 {result.skipped.map((item) => (
                   <List.Item key={item.ticket_id} data-test-subj={`queue-advance-skipped-${item.ticket_id}`}>
@@ -88,10 +88,10 @@ export default function AdvanceDialog({
                   </List.Item>
                 ))}
               </List>
-            </Alert>
+            </Notice>
           )}
           {(result.warnings || []).length > 0 && (
-            <Alert color="blue" icon={<IconInfoCircle size={18} />} title={t('stock.advance.warnings_title')} data-test-subj="queue-advance-warnings">
+            <Notice tone="info" title={t('stock.advance.warnings_title')} data-test-subj="queue-advance-warnings">
               <List size="sm">
                 {result.warnings.map((item, index) => (
                   <List.Item key={`${item.ticket_id}-${item.code}-${index}`} data-test-subj={`queue-advance-warning-${item.ticket_id}-${item.code}`}>
@@ -99,7 +99,7 @@ export default function AdvanceDialog({
                   </List.Item>
                 ))}
               </List>
-            </Alert>
+            </Notice>
           )}
           <Group justify="flex-end">
             <Button onClick={onClose} data-test-subj="queue-advance-close">{t('stock.advance.close')}</Button>
@@ -114,7 +114,7 @@ export default function AdvanceDialog({
       <Stack gap="md">
         <Text size="sm" data-test-subj="queue-advance-preview">{summary}</Text>
         {operationsWaiting && (
-          <Alert color="yellow" icon={<IconClock size={18} />} title={t('queue.board.advance_operations_waiting')} data-test-subj="queue-advance-waiting" />
+          <Notice tone="warning" icon={<IconClock size={18} />} title={t('queue.board.advance_operations_waiting')} data-test-subj="queue-advance-waiting" />
         )}
         {completed && (
           <>

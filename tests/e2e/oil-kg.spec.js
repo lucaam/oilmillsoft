@@ -110,7 +110,8 @@ test.describe('Olio in kg, densità e resa', () => {
       await expect(page.locator('[data-test-subj="settings-operational-save"]')).toBeEnabled()
       const density = page.locator('[data-test-subj="settings-oil-density"]')
       await expect(density).toHaveValue('0.9160')
-      await expect(density).toHaveAttribute('step', '0.0001')
+      // a decimal text field (four decimals kept as typed), not a number input with a step
+      await expect(density).toHaveAttribute('inputmode', 'decimal')
       await density.fill('0.9200')
       await page.locator('[data-test-subj="settings-expected-yield"]').fill('16')
       const saved = page.waitForResponse((response) => response.url().includes('/api/v1/app-settings/') && response.request().method() === 'PATCH')

@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Alert, Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTrash, IconUsers } from '@tabler/icons-react'
+import { Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTag, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDateTime, formatPercent, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert, FormDrawer, ReasonModal } from '../../ui'
+import { DateField, ErrorAlert, FormDrawer, Notice, ReasonModal } from '../../ui'
+import { paths as qualityPaths } from '../quality/qualityApi'
 import FieldList from './FieldList'
-import { ChecksList } from './SianChecks'
+import { ChecksList, QUEUE_PATH } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianDopSection, { dopFormOf, dopValue, invalidDopField } from './SianDopSection'
 import SianManualModal from './SianManualModal'
-import { DueBadge, StatusBadges } from './SianOperationsTable'
+import { DueBadge, MeasuredBadge, StatusBadges } from './SianOperationsTable'
 import SianSubjectCodeField from './SianSubjectCodeField'
+import { tankClassificationsLink } from './SianTankClassificationsLink'
 import {
-  DOCUMENT_TYPES, DOP_FIELD_NAMES, NOTES_MAX, REASON_MAX, REASON_MIN, RETTIFICA_ACTIONS, categoryCodes, categoryText, codeLabel, documentLabel,
-  errorField, kgText, litersText, paths, reasonState, sianErrorText, subjectLabel, tankText, useIdempotentSend,
+  DOCUMENT_TYPES, DOP_FIELD_NAMES, MILLED_OIL_CODES, NOTES_MAX, REASON_MAX, REASON_MIN, RETTIFICA_ACTIONS, analysisBlockedCategories, categoryCodes,
+  categoryText, codeLabel, documentLabel, errorField, kgText, litersText, paths, reasonState, sianErrorText, subjectLabel, tankText, useIdempotentSend,
 } from './sianApi'
 
 const NO_FIELDS = new Set()
@@ -148,6 +150,19 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const body = line && form ? patchBody({ ...line, editable_fields: [...editable] }, form, reason) : null
   const reasonOk = reasonState(reason) === 'ok'
 
+  // the category of a milling's oil follows the classification's analysis policy (the quality's)
+  const milledCategory = editable.has('category') && MILLED_OIL_CODES.includes(line?.code?.code)
+  const [qualityPolicy, setQualityPolicy] = useState(null)
+  useEffect(() => {
+    if (!milledCategory) return undefined
+    const controller = new AbortController()
+    apiFetch(qualityPaths.policy, { signal: controller.signal }).then(setQualityPolicy).catch((err) => {
+      // without it every category is offered and the server refuses the ones that need the analysis
+      if (err?.name !== 'AbortError') console.warn('[SianOperationFlyout] quality policy not loaded', err)
+    })
+    return () => controller.abort()
+  }, [milledCategory])
+
   const save = async (event) => {
     event?.preventDefault?.()
     if (savingRef.current || !body) return
@@ -223,6 +238,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     if (name === 'subject_code') setModal('subject')
     if (name === 'suggested_code' && result?.suggested_code) set('code')(result.suggested_code)
     if (name === 'tank') navigate('/tanks')
+    if (name === 'queue') navigate(QUEUE_PATH)
   }
 
   const codeOptions = useMemo(() => {
@@ -251,7 +267,10 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const sourcePath = (source) => {
     if (!source) return null
     if (source.kind === 'movement' || source.kind === 'mix' || source.kind === 'declass') return '/tanks'
-    if (source.kind === 'run' || source.kind === 'ddt') return '/bottling'
+    // a customer's lot (TL, TL1, TL2) is in the bottling; the mill's (L, L1, L2) and the DDT of its
+    // sales (S1-S3) in the finished goods' stock
+    if (source.kind === 'ddt') return '/products?tab=stock'
+    if (source.kind === 'run') return line?.code?.code?.startsWith('T') ? '/bottling' : '/products?tab=stock'
     // the classifications of the tank, in the registry
     if (source.kind === 'classification') return `/sian_registry?${new URLSearchParams({ tab: 'classifications', ...(source.tank_id ? { tank_id: String(source.tank_id) } : {}) })}`
     return null
@@ -279,6 +298,17 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     { title: t('sian.fields.delivery_note'), description: line.delivery_note ? `${line.delivery_note.number}/${line.delivery_note.year} · ${line.delivery_note.issued_on ?? ''}` : '—' },
     { title: t('sian.fields.olives_kg'), description: kgText(line.olives_kg) },
     { title: t('sian.fields.oil_kg'), description: <span data-test-subj="sian-op-oil-kg">{kgText(line.oil_kg)}</span> },
+    ...(line.measured ? [{
+      title: t('sian.fields.measured'),
+      description: (
+        <Group gap="xs" wrap="wrap" data-test-subj="sian-op-measured">
+          <span>
+            {t('sian.measured.value', { kg: kgText(line.measured.oil_kg), deviation: kgText(line.measured.deviation_kg), percent: formatPercent(line.measured.deviation_percent, 2) })}
+          </span>
+          <MeasuredBadge line={line} />
+        </Group>
+      ),
+    }] : []),
     ...(line.is_pomace ? [{ title: t('sian.fields.pomace_kg'), description: <span data-test-subj="sian-op-pomace-kg">{kgText(line.pomace_kg)}</span> }] : []),
     { title: t('sian.fields.oil_liters'), description: litersText(line.oil_liters) },
     { title: t('sian.fields.category'), description: <span data-test-subj="sian-op-category-value">{categoryText(line.category, policy, t)}</span> },
@@ -302,10 +332,10 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const today = millToday()
   const dateBounds = line?.date_bounds ?? null
 
-  // the categories of the vocabulary (the policy's, with the guide's labels), the current one kept
-  // when it is not among them
-  const categorySelect = (current) => {
-    const codes = categoryCodes(policy)
+  // the categories of the vocabulary (the policy's, with the guide's labels) but `excluded`, the
+  // current and the saved one kept
+  const categorySelect = (current, saved = current, excluded = []) => {
+    const codes = categoryCodes(policy).filter((code) => code === current || code === saved || !excluded.includes(code))
     return [
       ...(current && !codes.includes(current) ? [{ value: current, label: current }] : []),
       ...(current ? [] : [{ value: '', label: '—' }]),
@@ -320,8 +350,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
 
   const fieldError = (name) => (errorOn === name ? saveError : undefined)
   const onText = (name) => (event) => set(name)(event.currentTarget.value)
-  const notice = (color, icon, title, testSubj, children) => (
-    <Alert color={color} icon={icon} title={title} data-test-subj={testSubj}>{children}</Alert>
+  const notice = (tone, icon, title, testSubj, children) => (
+    <Notice tone={tone} icon={icon} title={title} data-test-subj={testSubj}>{children}</Notice>
   )
 
   const footer = line ? (
@@ -376,22 +406,24 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
       {line && (
         <>
           <StatusBadges line={line} />
-          {actionNotice && notice('green', <IconCheck size={18} />, actionNotice, 'sian-op-notice')}
-          {line.needs_review && notice('yellow', <IconEye size={18} />, t('sian.flyout.needs_review'), 'sian-op-needs-review')}
-          {line.status === 'awaiting_second' && notice('yellow', <IconUsers size={18} />,
+          {actionNotice && notice('success', <IconCheck size={18} />, actionNotice, 'sian-op-notice')}
+          {line.needs_review && notice('warning', <IconEye size={18} />, t('sian.flyout.needs_review'), 'sian-op-needs-review')}
+          {line.status === 'awaiting_second' && notice('warning', <IconUsers size={18} />,
             line.confirmed_by && line.confirmed_by === user?.username ? t('sian.flyout.awaiting_you', { user: line.confirmed_by }) : t('sian.flyout.awaiting', { user: line.confirmed_by ?? '—' }),
             'sian-op-awaiting')}
-          {line.corrects_id && notice('blue', <IconArrowBackUp size={18} />, t(line.action === 'cancel' ? 'sian.flyout.cancels' : 'sian.flyout.corrects', { id: line.corrects_id }), 'sian-op-corrects', (
+          {line.corrects_id && notice('info', <IconArrowBackUp size={18} />, t(line.action === 'cancel' ? 'sian.flyout.cancels' : 'sian.flyout.corrects', { id: line.corrects_id }), 'sian-op-corrects', (
             <Stack gap={4} align="flex-start">
               {line.correction_reason && <Text size="sm" data-test-subj="sian-op-correction-reason">{line.correction_reason}</Text>}
               <Button variant="subtle" size="xs" px={0} onClick={() => onOpenOperation?.(line.corrects_id)} data-test-subj="sian-op-open-corrected">{t('sian.flyout.open_corrected')}</Button>
             </Stack>
           ))}
-          {line.status === 'rejected' && notice('red', undefined, t('sian.flyout.rejected'), 'sian-op-rejected', <Text size="sm">{line.outcome_message}</Text>)}
-          {line.status === 'cancelled' && notice('gray', <IconTrash size={18} />,
+          {line.status === 'rejected' && (
+            <ErrorAlert error={t('sian.flyout.rejected')} icon={null} data-test-subj="sian-op-rejected"><Text size="sm">{line.outcome_message}</Text></ErrorAlert>
+          )}
+          {line.status === 'cancelled' && notice('info', <IconTrash size={18} />,
             line.discarded ? t('sian.flyout.discarded', { user: line.discarded.username ?? '—', date: formatDateTime(line.discarded.at) }) : t('sian.flyout.source_removed'),
             'sian-op-cancelled', line.discarded?.reason ? <Text size="sm">{line.discarded.reason}</Text> : null)}
-          {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && notice('blue', <IconLock size={18} />, t('sian.flyout.immutable'), 'sian-op-immutable')}
+          {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && notice('info', <IconLock size={18} />, t('sian.flyout.immutable'), 'sian-op-immutable')}
 
           <FieldList items={derived} data-test-subj="sian-op-derived" />
           <Text size="xs" c="dimmed" data-test-subj="sian-op-derived-help">{t('sian.flyout.derived_help')}</Text>
@@ -412,7 +444,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
             <>
               <Divider />
               <Title order={3} size="h5">{t('sian.flyout.edit_title')}</Title>
-              {stale && notice('yellow', undefined, t('sian.flyout.stale'), 'sian-op-stale', (
+              {stale && notice('warning', null, t('sian.flyout.stale'), 'sian-op-stale', (
                 <Button variant="subtle" size="xs" px={0} onClick={() => { dirtyRef.current = false; setForm(formOf(line)); setStale(false) }} data-test-subj="sian-op-stale-reload">
                   {t('sian.flyout.reload')}
                 </Button>
@@ -429,8 +461,18 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                       description={dateBounds ? t('sian.flyout.date_bounds', { min: dateBounds[0], max: dateBounds[1] }) : undefined} data-test-subj="sian-op-date" />
                   )}
                   {editable.has('category') && (
-                    <NativeSelect label={t('sian.fields.category')} data={categorySelect(form.category)} value={form.category} onChange={onText('category')}
-                      error={fieldError('category')} data-test-subj="sian-op-category" />
+                    <div>
+                      <NativeSelect label={t('sian.fields.category')} value={form.category} onChange={onText('category')}
+                        data={categorySelect(form.category, line.category, milledCategory ? analysisBlockedCategories(qualityPolicy) : [])}
+                        description={milledCategory ? t('sian.flyout.category_milled_help') : undefined}
+                        error={fieldError('category')} data-test-subj="sian-op-category" />
+                      {milledCategory && line.tank?.id && (
+                        <Button variant="subtle" size="xs" px={0} mt={4} leftSection={<IconTag size={14} />}
+                          onClick={() => navigate(tankClassificationsLink(line.tank.id))} data-test-subj="sian-op-category-classify">
+                          {t('sian.flyout.category_classify')}
+                        </Button>
+                      )}
+                    </div>
                   )}
                   {editable.has('category_end') && (
                     <NativeSelect label={t('sian.fields.category_end')} data={categorySelect(form.category_end)} value={form.category_end} onChange={onText('category_end')}
@@ -468,7 +510,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                     onChange={(event) => { setReason(event.currentTarget.value); setErrorOn(null) }}
                     error={errorOn === 'reason'} data-test-subj="sian-op-reason" />
                   {saveError && !FORM_FIELDS.includes(errorOn) && <ErrorAlert error={saveError} data-test-subj="sian-op-save-error" />}
-                  {saved && notice('green', <IconCheck size={18} />, t('sian.flyout.saved'), 'sian-op-saved')}
+                  {saved && notice('success', <IconCheck size={18} />, t('sian.flyout.saved'), 'sian-op-saved')}
                   <Group>
                     <OnlineOnly>
                       <Button type="submit" loading={saving} disabled={saving || !body} data-test-subj="sian-op-save">{t('sian.flyout.save')}</Button>

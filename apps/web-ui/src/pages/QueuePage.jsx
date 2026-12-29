@@ -219,7 +219,10 @@ export default function QueuePage({ user }) {
     return next
   })
 
-  // The undo of the header, only after the server accepted (and applied) the operation.
+  // The undo of the header, only after the server accepted (and applied) the operation. A new
+  // operation drops the undo of the one before as it starts: while it is on its way "Annulla"
+  // would undo the older action, not this one.
+  const startUndoable = () => undoStore.suspend()
   const registerUndo = (type, eventId, description) => {
     if (!eventId) return
     undoStore.setLastAction({ type, page: 'queue', description, undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: Number(eventId) } } })
@@ -229,11 +232,13 @@ export default function QueuePage({ user }) {
   const runOnCard = async (ticket, operation) => {
     if (inFlight.current) return null
     inFlight.current = true
+    const restoreUndo = startUndoable()
     setBusyId(ticket.id)
     setError(ticket.id, null)
     try {
       return await operation()
     } finally {
+      restoreUndo()
       inFlight.current = false
       setBusyId(null)
     }
@@ -470,6 +475,7 @@ export default function QueuePage({ user }) {
     if (suggestionBusy) return
     setSuggestionBusy(key)
     setSuggestionErrors((previous) => ({ ...previous, [key]: null }))
+    const restoreUndo = startUndoable()
     try {
       const result = await submit('queue.enqueue_weighings', {
         customerId: Number(suggestion.customer_id),
@@ -488,6 +494,7 @@ export default function QueuePage({ user }) {
     } catch (err) {
       setSuggestionErrors((previous) => ({ ...previous, [key]: errorText(err, 'queue.enqueue_failed') }))
     } finally {
+      restoreUndo()
       setSuggestionBusy(null)
     }
   }
@@ -500,6 +507,7 @@ export default function QueuePage({ user }) {
     }
     setManualBusy(true)
     setManualError(null)
+    const restoreUndo = startUndoable()
     try {
       const result = await submit('queue.enqueue_manual', {
         customerId,
@@ -514,6 +522,7 @@ export default function QueuePage({ user }) {
       setManualError(errorText(err, 'queue.enqueue_failed'))
       return false
     } finally {
+      restoreUndo()
       setManualBusy(false)
     }
   }

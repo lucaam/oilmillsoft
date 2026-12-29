@@ -227,7 +227,20 @@
         "warn": "Solo avviso",
         "suggest": "Suggerita",
         "off": "Mai dal sistema"
-      }
+      },
+      "retention_report_title": "Documenti oltre la conservazione",
+      "retention_report_help": "Quanto è oltre il periodo di conservazione, solo conteggi.",
+      "retention_failed": "Impossibile leggere il riepilogo della conservazione.",
+      "retention_cutoff_one": "Campagne finite da oltre {{count}} anno (prima del {{date}}):",
+      "retention_cutoff_other": "Campagne finite da oltre {{count}} anni (prima del {{date}}):",
+      "retention_samples_one": "{{count}} campione",
+      "retention_samples_other": "{{count}} campioni",
+      "retention_analyses_one": "{{count}} analisi",
+      "retention_analyses_other": "{{count}} analisi",
+      "retention_certificates_one": "{{count}} rapporto di prova allegato",
+      "retention_certificates_other": "{{count}} rapporti di prova allegati",
+      "retention_none": "Nessun campione né analisi oltre il periodo di conservazione.",
+      "retention_no_purge": "Il gestionale non cancella nulla in automatico."
     },
     "tanks": {
       "tank": "Botte",

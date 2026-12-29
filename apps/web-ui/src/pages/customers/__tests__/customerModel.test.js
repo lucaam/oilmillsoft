@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { qualityIssues } from '../customerQuality'
+import { FIELD_CODES, customerErrorText } from '../customerErrors'
+import { ApiError } from '../../../lib/api'
 import i18n from '../../../i18n'
 import { DERIVED_FIELDS, EDIT_FIELDS, customerChanges, fieldChange, outboxCustomers, withPendingChanges } from '../customerConflictFields'
 import {
@@ -167,5 +170,29 @@ describe('parseServerError', () => {
       { key: 'address', label: 'L:address', text: 'Indirizzo mancante.' },
     ])
     expect(parsed.message).toBe('Nome obbligatorio.')
+  })
+})
+
+describe('qualityIssues: what is wrong, apart from what is only missing', () => {
+  it('reads the codes of today and the objects with a severity alike', () => {
+    expect(qualityIssues({ data_quality: { issues: ['invalid_tax_code', 'missing_email', 'missing_mobile'] } }))
+      .toEqual({ corrections: ['invalid_tax_code'], warnings: ['missing_email', 'missing_mobile'] })
+    expect(qualityIssues({ data_quality: { issues: [{ code: 'missing_address', severity: 'correction' }, { code: 'missing_email', severity: 'warning' }] } }))
+      .toEqual({ corrections: ['missing_address'], warnings: ['missing_email'] })
+    expect(qualityIssues({})).toEqual({ corrections: [], warnings: [] })
+  })
+})
+
+describe('customerErrorText: the refusals about a customer', () => {
+  const refusal = (code, extra = {}) => new ApiError('x', 409, { detail: 'testo del server', code, ...extra })
+  it('translates the codes and their lists of records', () => {
+    expect(customerErrorText(refusal('member_book_managed', { field: 'is_member' }), 'customers.delete_failed'))
+      .toBe('Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
+    expect(FIELD_CODES.member_book_managed).toBe('is_member')
+    expect(customerErrorText(new ApiError('x', 400, { detail: '', code: 'customer_in_use', related: ['weighings', 'payments'] }), 'customers.delete_failed'))
+      .toBe('Il cliente ha registrazioni collegate e non si può eliminare: pesate, incassi.')
+    expect(customerErrorText(refusal('merge_blocked', { blockers: ['sian_operations', 'member', 'nuova_relazione'] }), 'customers.delete_failed'))
+      .toBe('Il doppione non si può unire, perché ha a suo nome: operazioni SIAN, libro soci, nuova relazione.')
+    expect(customerErrorText(new ApiError('Errore del server', 500, { detail: 'Errore del server' }), 'customers.delete_failed')).toBe('Errore del server')
   })
 })

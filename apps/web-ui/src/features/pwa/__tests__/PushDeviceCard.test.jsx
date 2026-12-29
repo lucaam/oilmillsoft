@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 import PushDeviceCard from '../PushDeviceCard'
 import { ENABLED, ENDPOINT, IPHONE, KEY, json, pushBrowser, server } from './pushBrowser'
@@ -33,6 +33,31 @@ describe('PushDeviceCard', () => {
     expect(screen.queryByTestId('pwa-push-enable')).toBeNull()
   })
 
+  describe('on a first visit, while the service worker fetches the app', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('waits for the worker instead of calling the browser unsupported', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const registration = pushBrowser({ worker: 'installing' })
+      server(ENABLED)
+      renderUi(<PushDeviceCard />)
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(await status()).toHaveAttribute('data-state', 'loading')
+      registration.activate()
+      await waitFor(async () => expect(await status()).toHaveAttribute('data-state', 'off'))
+      expect(screen.getByTestId('pwa-push-enable')).toBeInTheDocument()
+    })
+
+    it('calls it unsupported when no worker was registered', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      pushBrowser({ worker: 'none' })
+      server(ENABLED)
+      renderUi(<PushDeviceCard />)
+      await vi.advanceTimersByTimeAsync(6000)
+      await waitFor(async () => expect(await status()).toHaveAttribute('data-state', 'unsupported'))
+    })
+  })
+
   it('turns push on: permission, subscription, saved on the server', async () => {
     const registration = pushBrowser()
     const saved = []
@@ -54,6 +79,20 @@ describe('PushDeviceCard', () => {
     fireEvent.click(await screen.findByTestId('pwa-push-enable'))
     expect(await screen.findByTestId('pwa-push-error')).toHaveTextContent('Il servizio push di questo browser non è tra quelli ammessi dal server.')
     expect(await status()).toHaveAttribute('data-state', 'off')
+  })
+
+  it.each([
+    ['push_subscription_conflict', 409, { detail: "L'endpoint è di un altro utente.", code: 'push_subscription_conflict' }, 'Questo dispositivo è registrato da un altro utente: attiva di nuovo le notifiche.'],
+    ['throttled', 429, { detail: 'Request was throttled.' }, 'Troppe richieste ravvicinate. Riprova tra un minuto.'],
+  ])('stays off and explains a refused subscription (%s), the browser subscription undone', async (_reason, httpStatus, body, text) => {
+    const registration = pushBrowser()
+    server({ ...ENABLED, 'POST /notifications/push/': () => json(body, httpStatus) })
+    renderUi(<PushDeviceCard />)
+    fireEvent.click(await screen.findByTestId('pwa-push-enable'))
+    expect(await screen.findByTestId('pwa-push-error')).toHaveTextContent(text)
+    expect(await status()).toHaveAttribute('data-state', 'off')
+    expect(registration.pushManager.subscribe).toHaveBeenCalledTimes(1)
+    expect(registration.current).toBeNull()
   })
 
   it('sends a test and turns push off', async () => {
@@ -79,7 +118,16 @@ describe('PushDeviceCard', () => {
     server({ ...ENABLED, 'POST /notifications/push/test/': () => json({ detail: 'Request was throttled.' }, 429) })
     renderUi(<PushDeviceCard />)
     fireEvent.click(await screen.findByTestId('pwa-push-test'))
-    const toast = await screen.findByText('Troppe prove ravvicinate. Riprova tra un minuto.')
+    const toast = await screen.findByText('Troppe richieste ravvicinate. Riprova tra un minuto.')
+    expect(toast.closest('[data-test-subj="toast"]')).toHaveAttribute('data-toast-color', 'red')
+  })
+
+  it('says how long to wait after a throttled test, from Retry-After', async () => {
+    pushBrowser({ permission: 'granted', subscribed: true })
+    server({ ...ENABLED, 'POST /notifications/push/test/': () => ({ ...json({ detail: 'Troppe richieste: riprova tra 8 secondi.', code: 'throttled' }, 429), headers: new Headers({ 'Retry-After': '8' }) }) })
+    renderUi(<PushDeviceCard />)
+    fireEvent.click(await screen.findByTestId('pwa-push-test'))
+    const toast = await screen.findByText('Troppe richieste: riprova tra 8 secondi.')
     expect(toast.closest('[data-test-subj="toast"]')).toHaveAttribute('data-toast-color', 'red')
   })
 

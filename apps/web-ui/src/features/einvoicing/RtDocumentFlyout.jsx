@@ -250,7 +250,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
           onChange={(event) => setSerial(event.currentTarget.value.toUpperCase())} data-test-subj="einvoice-rt-serial" />
         <TextInput miw={140} label={t('einvoicing.rt.number')} description={t('einvoicing.rt.number_help')} maxLength={9} placeholder="0001-0001" value={number}
           onChange={(event) => setNumber(event.currentTarget.value)} data-test-subj="einvoice-rt-number" />
-        <DateField miw={150} label={t('einvoicing.fields.issued_on')} error={fieldErrors.issued_on || null}
+        <DateField miw={150} label={t('einvoicing.rt.date')} error={fieldErrors.issued_on || null}
           description={originalRow ? t('einvoicing.rt.date_from_original', { date: formatDay(originalRow.issued_on) }) : undefined}
           min={originalRow?.issued_on || undefined} max={millToday()} value={issuedOn}
           onChange={(value) => { setIssuedOn(value); clearField('issued_on') }} data-test-subj="einvoice-rt-date" />

@@ -48,7 +48,7 @@
       "residual": "Residual to collect: {{amount}}"
     },
     "warnings": {
-      "cash_split_suspect": "Cash of the same customer in the last {{days}} days: {{total}}, the limit is {{limit}}. An artificially split payment is still forbidden.",
+      "cash_split_suspect": "Cash of the same customer from {{from}} to {{to}}: {{total}}, the limit is {{limit}}. An artificially split payment is still forbidden.",
       "PAYMENT_WITHOUT_DOCUMENT": "Without document ({{count}})",
       "FASCICOLO_REQUIRED": "Farm file to check",
       "FASCICOLO_NEAR_LIMIT": "Close to the self-use threshold",
@@ -233,7 +233,9 @@
       "unlink_title": "Unlink {{document}} from partita {{number}}?",
       "unlink_text": "The document stays recorded; the partita is no longer certified by it.",
       "unlinked": "Document unlinked",
-      "unlink_failed": "The document could not be unlinked."
+      "unlink_failed": "The document could not be unlinked.",
+      "unallocate_sale_title": "Remove {{amount}} from the bulk oil sale no. {{id}}?",
+      "due_date_required": "Enter the new due date."
     },
     "columns": {
       "partita": "Partita",
@@ -371,7 +373,7 @@
       "agreement_note_required": "Write the note of the agreement.",
       "reason_required": "Write the reason.",
       "reason_too_long": "The text exceeds 200 characters.",
-      "credit_has_payments": "The partita has payments allocated: void them first.",
+      "credit_has_payments": "The partita has payments allocated: remove the allocations from the customer's account, or void the payments, then try again.",
       "open_balance": "Balance to settle at the office before the pickup.",
       "threshold_missing": "A legal threshold is missing: tell the administrator.",
       "invalid_customer": "Customer not found.",
@@ -459,7 +461,15 @@
       "credit_option": "Partita {{number}} · {{campaign}} · residual {{residual}} · due {{due}}",
       "amount": "Amount to allocate",
       "invalid": "Choose the partita and type an amount above zero.",
-      "too_much": "At most {{available}}: what is left of the payment and of the partita's residual."
+      "too_much": "At most {{available}}: what is left of the payment and of the partita's residual.",
+      "sale_option": "Bulk sale #{{id}} · {{day}} · residual {{residual}}",
+      "group_credits": "Partite",
+      "group_sales": "Bulk oil sales",
+      "target": "Partita or bulk oil sale",
+      "help_sales": "The partita due the longest is proposed: choose another one or a bulk oil sale, or change the amount.",
+      "too_much_sale": "At most {{available}}: what is left of the payment and of the sale's residual.",
+      "sales_failed": "The customer's bulk oil sales could not be read: only the partite can be chosen.",
+      "nothing": "No open partita and no bulk oil sale to collect."
     },
     "link_existing": {
       "open": "Link a document",

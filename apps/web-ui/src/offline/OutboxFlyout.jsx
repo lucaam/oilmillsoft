@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, Paper, Stack, Text } from '@mantine/core'
+import { Button, Group, Paper, Stack, Text } from '@mantine/core'
 import { IconArrowBackUp, IconUsers } from '@tabler/icons-react'
+import { Notice } from '../ui'
 import { apiFetch, describeError, errorCodeMessage } from '../lib/api'
 import { formatTime } from '../lib/format'
 import ConfirmModal from '../ui/ConfirmModal'
@@ -122,7 +123,7 @@ export default function OutboxFlyout({ onClose, onResolve }) {
     >
       <ErrorAlert error={error} data-test-subj="outbox-error" />
       {otherUsers > 0 && (
-        <Alert color="blue" variant="light" icon={<IconUsers size={18} />} title={t('offline.indicator.other_users', { count: otherUsers })} data-test-subj="outbox-other-users" />
+        <Notice tone="info" icon={<IconUsers size={18} />} title={t('offline.indicator.other_users', { count: otherUsers })} data-test-subj="outbox-other-users" />
       )}
       {rows.length === 0 ? (
         <EmptyState compact title={t('offline.outbox.empty')} />

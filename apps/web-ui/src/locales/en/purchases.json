@@ -266,7 +266,9 @@
       "void_failed": "Intake not voided",
       "record": "Record intake",
       "recorded": "Intake #{{id}} recorded",
-      "record_failed": "Intake not recorded"
+      "record_failed": "Intake not recorded",
+      "not_valued_contribution": "A member's contribution is valued and paid by the Cooperative's settlement.",
+      "not_valued_own_harvest": "The mill's own olives are neither valued nor paid."
     },
     "partite": {
       "own_title": "Active own partite",
@@ -344,7 +346,9 @@
       "void_help": "The tank movements are reversed. A paid or invoiced purchase cannot be voided.",
       "void_failed": "Purchase not voided",
       "voided": "Purchase #{{id}} voided",
-      "tanks_failed": "Could not load the tanks."
+      "tanks_failed": "Could not load the tanks.",
+      "purchased_at_field": "Day and time of the purchase",
+      "purchased_at_help": "Empty: now."
     },
     "sales": {
       "new": "New sale",
@@ -401,7 +405,9 @@
       "void_title": "Void sale #{{id}}",
       "void_help": "The tank movements are reversed. A sale with an issued DDT or in an invoice cannot be voided.",
       "void_failed": "Sale not voided",
-      "voided": "Sale #{{id}} voided"
+      "voided": "Sale #{{id}} voided",
+      "suggestion_external": "External invoice (issued outside the management system)",
+      "suggestion_external_help": "Once issued, record it in Fiscal documents › New document."
     },
     "documents": {
       "new": "New document",
@@ -519,7 +525,14 @@
       "member_delivery_source_commitment": "From the member's commitment of the campaign.",
       "member_delivery_source_policy": "From the cooperative's rule: it changes the SIAN code.",
       "member_delivery_inactive": "The member is not active on the weighing's day.",
-      "member_account_help": "For a member, third party saved before the validation makes the delivery a service."
+      "member_account_help": "For a member, third party saved before the validation makes the delivery a service.",
+      "member_delivery": "Member's delivery",
+      "member_delivery_help": "Chosen for this weighing, before the validation: the account follows.",
+      "member_delivery_mode_contribution": "Contribution",
+      "member_delivery_mode_service": "Service",
+      "delivery_saved_contribution": "Weighing #{{id}}: a contribution to the cooperative",
+      "delivery_saved_service": "Weighing #{{id}}: a third-party service",
+      "delivery_failed": "The member's delivery was not saved."
     },
     "policy": {
       "title": "Own account",
@@ -557,7 +570,7 @@
         "self_invoice_deferred": "To be verified with the accountant.",
         "einvoice_ali_comp": "For a mill in the special regime (Revenue Agency e-invoice guide, pp. 41-42): to be verified.",
         "supplier_payment_due_warning_days": "From 1 to 60 days.",
-        "supplier_payment_void_roles": "Administrators by default."
+        "supplier_payment_void_roles": "Administrators by default. It applies to suppliers: only an administrator voids a payment to a member."
       },
       "choices": {
         "own_milling_pooling": {
@@ -597,7 +610,8 @@
           "admins": "Administrators",
           "staff": "Office and administrators"
         }
-      }
+      },
+      "not_available": "Not available yet."
     },
     "errors": {
       "confirmation_required": "Confirm the warnings to go on.",
@@ -621,7 +635,7 @@
       "intake_in_partita": "The olives are in a queued partita: take them out of the partita first.",
       "intake_in_use": "The olives are already milled (B3): the intake cannot be voided.",
       "intake_paid": "The intake has payments: void the payments first.",
-      "intake_invoiced": "The intake is in an invoice or self-invoice.",
+      "intake_invoiced": "The intake is in an invoice, a self-invoice or a supplier's document: void them first.",
       "intake_voided": "The intake is voided.",
       "intake_not_priced": "Value the intake first.",
       "intake_not_approved": "Only an intake with an approved price is paid or self-invoiced.",
@@ -684,7 +698,9 @@
       "invalid_date": "Invalid date.",
       "permission_denied": "The members' settlements are paid from the Cooperative (administrators).",
       "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
-      "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators)."
+      "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators).",
+      "intake_not_purchase": "Only the olives bought are valued and paid.",
+      "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them."
     },
     "warnings": {
       "generic": "Warning ({{code}})",
@@ -724,7 +740,8 @@
       "cooperative_vat_regime_unknown": "The cooperative's VAT regime is not stated.",
       "ristorno_service_credit_note": "Ristorno of the services: a TD04 credit note by hand (to be verified).",
       "ristorno_vat_unverified": "VAT treatment of the ristorno to be verified.",
-      "investor_contribution": "Contribution of an investor member: to be verified."
+      "investor_contribution": "Contribution of an investor member: to be verified.",
+      "bulk_buyer_not_oil_operator": "The buyer is not an oil operator: confirm that it resells or bottles the oil."
     },
     "tanks": {
       "reserved_third_party": "reserved for customers' oil",

@@ -267,3 +267,86 @@ describe('ReconciliationPage: a failed read never looks like "nothing"', () => {
     expect(within(flyout).queryByTestId('recon-document-error')).toBeNull()
   })
 })
+
+describe('ReconciliationPage: the standard pagination and the items closed only by resolving them', () => {
+  const pageOf = (path) => queryOf(path).page
+  const notFound = [{ detail: 'Pagina non valida.', code: 'not_found' }, 404]
+
+  it('shows the first page when the page asked is past the end of a list that shrank (404)', async () => {
+    let shrunk = false
+    const { reads } = routes([[/^GET \/reconciliation\/items\//, (path) => {
+      if (pageOf(path) === '2') return notFound
+      return shrunk ? items([item(['link_document'])]) : { ...items([item(['link_document'])]), count: 30, next: 'http://web-ui:5176/api/v1/reconciliation/items/?page=2&page_size=25' }
+    }]])
+    page({ role: 'office' }, '/reconciliation?tab=items')
+    await screen.findByTestId('recon-item-row-21')
+    shrunk = true
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    await waitFor(() => expect(reads.filter((path) => pageOf(path) === '1')).toHaveLength(3))
+    expect(screen.getByTestId('recon-item-row-21')).toBeInTheDocument()
+    expect(screen.queryByTestId('recon-items-error')).toBeNull()
+    // the page shown is the first again: the next reload asks for it, not for the missing one
+    const asked = reads.length
+    window.dispatchEvent(new CustomEvent('oilmill:data-changed', { detail: { event: 'reconciliation.updated' } }))
+    await waitFor(() => expect(reads.length).toBeGreaterThan(asked))
+    expect(reads.slice(reads.findIndex((path) => pageOf(path) === '2') + 1).map(pageOf).every((number) => number === '1')).toBe(true)
+  })
+
+  it('shows the first page of the partite too when the page asked is past the end', async () => {
+    let shrunk = false
+    const { reads } = routes([[/^GET \/reconciliation\/partite\//, (path) => {
+      if (pageOf(path) === '2') return notFound
+      return shrunk ? partite() : { ...partite(), count: 30 }
+    }]])
+    page({ role: 'office' })
+    await screen.findByTestId('recon-partita-row-3')
+    shrunk = true
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    await waitFor(() => expect(reads.map(pageOf)).toEqual(['1', '2', '1', '1']))
+    expect(screen.getByTestId('recon-partita-row-3')).toBeInTheDocument()
+    expect(screen.queryByTestId('recon-partite-error')).toBeNull()
+    expect(reads[0]).toBe('/reconciliation/partite/?page=1&page_size=25')
+  })
+
+  it('says that a payment without its document is closed only by resolving it, and the row loses "Chiudi" (409 item_not_closable)', async () => {
+    let closable = true
+    const { writes } = routes([
+      [/^POST \/reconciliation\/items\/21\/close\//, [{ detail: 'Questo punto si chiude solo risolvendolo.', code: 'item_not_closable', item_code: 'PAYMENT_WITHOUT_DOCUMENT' }, 409]],
+      // a list read before the rule offered "Chiudi"; the server's answer now leaves it out
+      [/^GET \/reconciliation\/items\//, () => items([item(closable ? ['link_document', 'create_document', 'void_payment', 'close'] : ['link_document', 'create_document', 'void_payment'])])],
+    ])
+    page({ role: 'admin' }, '/reconciliation?tab=items')
+    fireEvent.click(await screen.findByTestId('recon-close'))
+    closable = false
+    fireEvent.change(screen.getByTestId('recon-close-reason'), { target: { value: 'Scontrino emesso a mano, verificato' } })
+    fireEvent.click(screen.getByTestId('recon-close-confirm'))
+    expect(await screen.findByTestId('recon-close-error'))
+      .toHaveTextContent("Questo punto si chiude solo risolvendolo: collega o registra il documento dell'incasso, oppure annulla l'incasso.")
+    expect(writes.map((write) => write.path)).toEqual(['/reconciliation/items/21/close/'])
+    await waitFor(() => expect(within(screen.getByTestId('recon-item-row-21')).queryByTestId('recon-close')).toBeNull())
+    expect(within(screen.getByTestId('recon-item-row-21')).getByTestId('recon-action-link_document')).toBeInTheDocument()
+  })
+
+  it('lists the counter sales a document pays apart from the by-product ones', async () => {
+    const documentItem = { ...item(['open_document', 'close']), code: 'DOCUMENT_AMOUNT_MISMATCH', subject_key: 'document:41', payment: null,
+      document: { id: 41, kind: 'commercial', number: '0012-0003', issued_on: '2026-11-18', amount: '30.00', voided: false, source: 'manual', linkable: true, einvoice_id: null } }
+    routes([
+      [/^GET \/fiscal-documents\/41\//, {
+        id: 41, kind: 'commercial', number: '0012-0003', issued_on: '2026-11-18', amount: '30.00', paid_amount: '34.40', linked_amount: '0.00',
+        sales_amount: '10.00', sales_count: 1, retail_sales_amount: '24.40', retail_sales_count: 1, payments: [],
+        sales: [{ id: 7, sold_on: '2026-11-18', amount: '10.00', method: 'cash', voided: false }],
+        retail_sales: [{ id: 31, sold_on: '2026-11-18', amount: '24.40', status: 'confirmed' }, { id: 32, sold_on: '2026-11-17', amount: '5.00', status: 'voided' }],
+        credits: [],
+      }],
+      [/^GET \/reconciliation\/items\//, items([documentItem])],
+    ])
+    page({ role: 'admin' }, '/reconciliation?tab=items')
+    fireEvent.click(within(await screen.findByTestId('recon-item-row-21')).getByTestId('recon-action-open_document'))
+    const flyout = await screen.findByTestId('recon-document-flyout')
+    const counter = await within(flyout).findByTestId('recon-document-retail-sales')
+    expect([...counter.querySelectorAll('li')].map((node) => node.textContent.replace(/\s+/g, ' ')))
+      .toEqual(['Vendita n. 31 · 2026-11-18 · 24,40 €', 'Vendita n. 32 · 2026-11-17 · 5,00 € (Annullata)'])
+    expect(within(flyout).getByTestId('recon-document-sales')).toHaveTextContent('10,00')
+    expect(within(flyout).getByTestId('recon-document-sales')).not.toHaveTextContent('24,40')
+  })
+})

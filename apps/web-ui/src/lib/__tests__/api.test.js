@@ -219,7 +219,7 @@ describe('describeError', () => {
     // wave H fix round: the edit of a weighing whose intake is approved, paid or invoiced, the undo of an own
     // partita of two suppliers, the void of a bulk sale with payments
     const codes = ['charges_closed', 'partita_has_charges', 'partita_has_notices', 'price_list_changed', 'weighing_has_intake',
-      'own_partita_mixed_supplier', 'sale_paid']
+      'own_partita_mixed_supplier', 'sale_paid', 'credit_has_payments', 'link_gone']
     try {
       await i18n.changeLanguage('en')
       for (const code of codes) {
@@ -240,6 +240,42 @@ describe('describeError', () => {
     } finally {
       await i18n.changeLanguage('it')
     }
+  })
+})
+
+describe('a throttled request (429)', () => {
+  const throttled = (headers, body = { detail: 'Troppe richieste: riprova tra 42 secondi.', code: 'throttled' }) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429, headers: new Headers(headers), json: async () => body }))
+    return apiFetch('/public/links/abc/pin/', { method: 'POST', body: { pin: '123456' } }).catch((error) => error)
+  }
+
+  it('says how long to wait, from Retry-After, in any language', async () => {
+    try {
+      await i18n.changeLanguage('en')
+      expect(describeError(await throttled({ 'Retry-After': '42' }), 'Unlock failed.')).toBe('Too many requests: try again in 42 seconds.')
+      await i18n.changeLanguage('it')
+      expect(describeError(await throttled({ 'Retry-After': '1' }), 'x')).toBe('Troppe richieste: riprova tra 1 secondo.')
+      // a long wait in minutes, also from a proxy's 429 without JSON
+      expect(describeError(await throttled({ 'Retry-After': '3540' }, null), 'Prenotazione non riuscita.')).toBe('Troppe richieste: riprova tra 59 minuti.')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
+  })
+
+  it('reads a Retry-After given as an HTTP date', async () => {
+    const inTwoMinutes = new Date(Date.now() + 120_000).toUTCString()
+    expect(describeError(await throttled({ 'Retry-After': inTwoMinutes }, null), 'x')).toBe('Troppe richieste: riprova tra 2 minuti.')
+  })
+
+  it('keeps the other texts without a wait', async () => {
+    expect(describeError(await throttled({}), 'x')).toBe('Troppe richieste: riprova tra 42 secondi.')
+    expect(describeError(await throttled({}, null), 'Prenotazione non riuscita.')).toBe('Prenotazione non riuscita. (HTTP 429)')
+    // a 429 with its own code keeps its text (the portal's PIN locked for an hour)
+    expect(describeError(await throttled({ 'Retry-After': '3540' }, { detail: 'Troppi tentativi: riprova più tardi.', code: 'pin_locked', retry_after: 3540 }), 'x'))
+      .toBe('Troppi tentativi: riprova più tardi.')
+    // Retry-After on another refusal is not a throttle (a 503 idempotency_in_progress)
+    expect(describeError(new ApiError('Richiesta in corso.', 503, { detail: 'Richiesta in corso.', code: 'idempotency_in_progress' }, new Headers({ 'Retry-After': '2' })), 'x'))
+      .toBe('Richiesta in corso.')
   })
 })
 

@@ -128,8 +128,11 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   const reasonOk = reasonValid(form.reason)
   const catering = lines.some((line) => line.fmt.for_catering)
   const chosen = ownTanks.find(({ tank }) => String(tank.id) === form.tankId)
+  // the DOP/IGP origins are of the lots of a DOP/IGP tank only: a DOP/IGP default of the rules is
+  // not offered here, the first other origin is, and it is sent (the server would apply its default)
   const origins = (Array.isArray(policy?.origin_codes) ? policy.origin_codes : []).filter((code) => !DOP_ORIGINS.includes(code))
-  const defaultOrigin = origins.includes(policy?.default_origin_code) ? policy.default_origin_code : (origins[0] ?? null)
+  const rulesDefault = policy?.default_origin_code ?? null
+  const defaultOrigin = origins.includes(rulesDefault) ? rulesDefault : (origins[0] ?? null)
   const origin = form.origin ?? defaultOrigin
   const valid = Boolean(form.tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
     && (!late || reasonOk) && Boolean(category) && !NOT_PACKAGEABLE.includes(category) && (!toConfirm || form.confirmUnclassified)
@@ -148,7 +151,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       category,
       labelled,
       ...(toConfirm && form.confirmUnclassified ? { acknowledge: [UNCLASSIFIED_WARNING] } : {}),
-      ...(!certified && origin && origin !== defaultOrigin ? { origin_code: origin } : {}),
+      ...(!certified && origin && origin !== rulesDefault ? { origin_code: origin } : {}),
       ...(form.date !== today ? { performed_at: form.date } : {}),
       ...(form.bestBefore ? { best_before: form.bestBefore } : {}),
       ...(form.harvest.trim() ? { harvest_campaign: form.harvest.trim() } : {}),
@@ -205,7 +208,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       {!loadError && (!policy || !formats) && <Skeleton height={240} />}
       {policy && formats && (
         <>
-          {error && <ErrorAlert error={error.message} data-code={error.code} data-test-subj="bottling-run-error" />}
+          {error && error.code !== 'origin_required' && <ErrorAlert error={error.message} data-code={error.code} data-test-subj="bottling-run-error" />}
           <NativeSelect
             label={t('bottling.run.tank')}
             value={form.tankId}
@@ -324,6 +327,8 @@ export default function RunFlyout({ order, onClose, onSaved }) {
               onChange={(event) => set('origin')(event.currentTarget.value)}
               data={origins.map((code) => ({ value: code, label: `${code} - ${t(`labels.origins.${code}`, { defaultValue: code })}` }))}
               disabled={locked}
+              // the rules' DOP/IGP default the tank does not justify: the server asks for the origin
+              error={error?.code === 'origin_required' ? error.message : undefined}
               data-test-subj="bottling-run-origin"
             />
           )}

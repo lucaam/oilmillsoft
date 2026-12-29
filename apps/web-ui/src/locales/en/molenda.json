@@ -63,7 +63,7 @@
     "undo": "Undo delivery",
     "undo_aria": "Undo the delivery of partita #{{number}}",
     "undo_title": "Undo the delivery of partita #{{number}}?",
-    "undo_confirm": "The tank movements of the delivery are reversed, the charges reopened and the partita is \"ready\" again.",
+    "undo_confirm": "The delivery's tank movements are reversed, the charges this delivery closed are open again and the partita is \"ready\" again.",
     "undone": "Delivery of partita #{{number}} undone",
     "undo_failed": "Could not undo the delivery.",
     "warnings": {
@@ -89,12 +89,20 @@
       "molenda_tank_required": "The rules require a mill tank for the molenda.",
       "invalid_tank": "Invalid tank.",
       "no_delivery": "This partita has no delivery.",
-      "credit_has_payments": "The credit of the delivery already has payments: void them first.",
       "confirmation_required": "Confirm the warnings to go on.",
       "fascicolo_no_sale": "Molenda not allowed: the producer has no farm file. Choose the cash payment or update the profile.",
       "molenda_exceeds_oil": "The computed molenda exceeds the oil produced: enter the molenda kept with the reason.",
       "invalid_date": "Invalid date: not in the future, not before the end of the milling, at most a year ago.",
-      "late_reason_required": "Late registration: enter the reason (10 to 200 characters)."
-    }
+      "late_reason_required": "Late registration: enter the reason (10 to 200 characters).",
+      "covered_not_selectable": "With a percent or per-quintal molenda the oil pays the milling lines only: close and open the delivery again.",
+      "late_reason_required_term": "Registration past the {{term}}-day term: enter the reason (10 to 200 characters)."
+    },
+    "covered_fixed": "With a percent or per-quintal molenda the oil pays the milling lines.",
+    "undo_refused": {
+      "credit_has_payments": "{{amount}} of payments are allocated to the partita, advances too: remove the allocations from the customer's account, then undo the delivery.",
+      "movement_in_ddt": "The withdrawal is in delivery note {{ddt}} of {{date}}: void the delivery note in Bottling first, then the delivery."
+    },
+    "undo_confirm_reopen": "The delivery's tank movements are reversed, the charges reopened and the partita is \"ready\" again.",
+    "undo_confirm_keep": "The delivery's tank movements are reversed and the partita is \"ready\" again; the charges, closed before the delivery, stay closed."
   }
 }

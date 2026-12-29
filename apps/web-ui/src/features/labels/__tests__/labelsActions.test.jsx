@@ -4,9 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 // the customer pickers search the server: a button that picks the customer 7 is enough here
-vi.mock('../../../components/CustomerComboBox', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
-}))
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
@@ -79,7 +76,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the failed reads and the empty lists', { timeout: 30_000 }, () => {
+describe('the failed reads and the empty lists', () => {
   it('the articles: a failed read is an error, never an empty list', async () => {
     serve({ 'GET /labels/articles/': [500, { detail: 'Errore del server' }], 'GET /packaging-formats/': page([FORMAT]), 'GET /labels/templates/': [200, [TEMPLATE]] })
     wrap(<ArticlesTab user={office} />)
@@ -119,7 +116,7 @@ describe('the failed reads and the empty lists', { timeout: 30_000 }, () => {
   })
 })
 
-describe('ArticlesTab: an article edited', { timeout: 30_000 }, () => {
+describe('ArticlesTab: an article edited', () => {
   it('sends every field of the article with the change', async () => {
     serve({
       'GET /labels/articles/': page([ARTICLE]), 'GET /packaging-formats/': page([FORMAT]), 'GET /labels/templates/': [200, [TEMPLATE]],
@@ -142,7 +139,7 @@ describe('ArticlesTab: an article edited', { timeout: 30_000 }, () => {
   })
 })
 
-describe('TextsTab: a text and a template saved', { timeout: 30_000 }, () => {
+describe('TextsTab: a text and a template saved', () => {
   const routes = (extra = {}) => ({
     'GET /labels/category-texts/': [200, []], 'GET /labels/origin-texts/': [200, []], 'GET /labels/templates/': [200, []],
     'GET /labels/legibility/': [200, { min_body_pt: '6.22', threshold_mm: '1.20', x_height_em: '0.5469' }],
@@ -189,7 +186,7 @@ describe('TextsTab: a text and a template saved', { timeout: 30_000 }, () => {
   })
 })
 
-describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
+describe('StockTab: the lots of the mill', () => {
   it('records a lot from the oil of the mill with the TMC proposed', async () => {
     let lots = []
     serve({
@@ -303,6 +300,42 @@ describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
     expect(within(row).queryByTestId('data-table-row-menu')).toBeNull() // the office does not reverse (stock_adjustment_roles: admins)
   })
 
+  it('marks a lot awaiting classification, never sold nor given away', async () => {
+    const PENDING = { ...LOT, category: 'pending' }
+    serve({
+      'GET /finished-goods/lots/': page([PENDING, { ...LOT, id: 12, lot_code: 'L26-0013' }]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/movements/': [201, { movement: { id: 3 }, warnings: [] }],
+    })
+    wrap(<StockTab user={office} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    expect(within(row).getByTestId('fg-lot-unclassified')).toHaveTextContent('In attesa di classificazione')
+    expect(within(screen.getByTestId('fg-lot-row-L26-0013')).queryByTestId('fg-lot-unclassified')).toBeNull()
+    fireEvent.click(within(row).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    const kind = within(flyout).getByTestId('fg-movement-kind')
+    expect(within(kind).getAllByRole('option').map((option) => option.value)).toEqual(['shop_transfer', 'emptying', 'breakage', 'return'])
+    expect(kind).toHaveValue('shop_transfer')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/movements/')).toHaveLength(1))
+    expect(writes('POST', '/finished-goods/movements/')[0].body).toMatchObject({ run_id: 11, kind: 'shop_transfer', units: 4 })
+  })
+
+  it('says which lot the server refuses to sell while awaiting classification', async () => {
+    serve({
+      'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/movements/': [409, { detail: 'Il lotto L26-0012 è in attesa di classificazione: non si vende.', code: 'category_unclassified_sale',
+        run_id: 11, lot_code: 'L26-0012', category: 'pending', index: 0 }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '2' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    expect(await within(flyout).findByTestId('fg-movement-error'))
+      .toHaveTextContent('Il lotto L26-0012 è in attesa di classificazione: non si vende né si regala finché non è classificato.')
+  })
+
   it('tells the warnings of the DDT of a sale', async () => {
     serve({
       'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
@@ -338,7 +371,7 @@ describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
   })
 })
 
-describe('PrintsTab: a print and its reprint', { timeout: 30_000 }, () => {
+describe('PrintsTab: a print and its reprint', () => {
   const PREVIEW = { content: { mode: 'full', lot_code: 'L26-0012', panels: { front: [{ field: 'lot', lines: ['L26-0012'], size_pt: '7.0', bold: false }], back: [] } },
     warnings: [], counts: { units: 20, spare: 2, labels: 22, grid: [2, 5] } }
 

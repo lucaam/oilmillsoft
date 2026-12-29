@@ -45,7 +45,7 @@ afterEach(() => {
 
 const renderPanel = (user) => renderUi(<CustomerStockPanel customer={customer} user={user} onChanged={vi.fn()} />)
 
-describe('StockBottlingAction in the customer deposit', { timeout: 20_000 }, () => {
+describe('StockBottlingAction in the customer deposit', () => {
   it('sits next to the withdrawal with the customer, the user and the balances of the deposit', async () => {
     const office = { id: 3, role: 'office' }
     renderPanel(office)

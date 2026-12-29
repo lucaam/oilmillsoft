@@ -48,6 +48,9 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
   const canWrite = can(user, 'purchases.write') && !intake.voided_at
   const canApprove = can(user, 'purchases.prices') && !intake.voided_at
   const approved = intake.price_status === 'approved'
+  // only the olives bought are valued and paid here: a member's contribution is the cooperative's
+  // settlement (valued here too it would be paid twice), the own harvest has no supplier
+  const purchase = intake.kind === 'purchase'
   const [error, setError] = useState(null)
   const [resultWarnings, setResultWarnings] = useState([])
   const [confirmReason, setConfirmReason] = useState('')
@@ -172,12 +175,12 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
             <Button variant="light" color="red" disabled={write.busy} onClick={() => setModal('void')} data-test-subj="intake-void">{t('purchases.common.void')}</Button>
           </OnlineOnly>
         )}
-        {canApprove && approved && (
+        {canApprove && purchase && approved && (
           <OnlineOnly>
             <Button variant="light" color="yellow" disabled={write.busy} onClick={() => setModal('revoke')} data-test-subj="intake-revoke">{t('purchases.intakes.revoke')}</Button>
           </OnlineOnly>
         )}
-        {canApprove && intake.price_status === 'priced' && (
+        {canApprove && purchase && intake.price_status === 'priced' && (
           <OnlineOnly>
             <Button color="green" leftSection={<IconCheck size={16} />} loading={write.busy} onClick={() => act('approve', {}, 'purchases.intakes.approved')}
               data-test-subj="intake-approve">{t('purchases.intakes.approve')}</Button>
@@ -255,7 +258,8 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
         <DataTable items={intake.price_lines} itemId={(line) => `${line.kind}-${line.premium ?? ''}-${line.cultivar_id ?? ''}`} columns={lineColumns} searchable={false} caption={t('purchases.intakes.lines')} data-test-subj="intake-lines" />
       )}
       <WarningsCallout warnings={resultWarnings} testSubj="intake-result-warnings" />
-      {canWrite && !approved && (
+      {!purchase && <Text size="sm" c="dimmed" data-test-subj="intake-not-valued">{t(`purchases.intakes.not_valued_${intake.kind}`)}</Text>}
+      {canWrite && !approved && purchase && (
         <Group gap="sm" align="flex-end" wrap="wrap">
           <NativeSelect miw={160} label={t('purchases.intakes.yield_basis')} value={valuation.yield_basis}
             onChange={(event) => setValue('yield_basis')(event.currentTarget.value)} data-test-subj="intake-yield-basis"

@@ -179,7 +179,7 @@ describe('own-account API and slots', () => {
   })
 })
 
-describe('OwnAccountPolicyPanel', { timeout: 20_000 }, () => {
+describe('OwnAccountPolicyPanel', () => {
   it('saves only the changed fields for an administrator, and onSaved runs after the answer', async () => {
     const { writes } = server([[/^PATCH \/admin-policy\/own_account\/$/, { ...POLICY, own_milling_codes: 'b0_b1_b2', updated_by_username: 'admin' }],
       ['/admin-policy/own_account/', POLICY]])
@@ -195,6 +195,20 @@ describe('OwnAccountPolicyPanel', { timeout: 20_000 }, () => {
     expect(await screen.findByTestId('policy-own-account-saved')).toBeInTheDocument()
     expect(writes).toEqual([expect.objectContaining({ body: { own_milling_codes: 'b0_b1_b2' } })])
     expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the deferred self-invoice off and disabled, never sent, while the server does not take it', async () => {
+    const { writes } = server([[/^PATCH \/admin-policy\/own_account\/$/, { ...POLICY, own_milling_codes: 'b0_b1_b2' }],
+      ['/admin-policy/own_account/', { ...POLICY, self_invoice_deferred: 'on' }]])
+    wrap(<OwnAccountPolicyPanel user={admin} />)
+    const deferred = await screen.findByTestId('policy-own-account-self_invoice_deferred')
+    expect(deferred).toBeDisabled()
+    expect(deferred).toHaveValue('off')
+    expect(screen.getByText('Non ancora disponibile.')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('policy-own-account-own_milling_codes'), { target: { value: 'b0_b1_b2' } })
+    fireEvent.click(screen.getByTestId('policy-own-account-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ own_milling_codes: 'b0_b1_b2' })
   })
 
   it('is read-only for the office and absent for the tablet and the viewer', async () => {
@@ -219,7 +233,7 @@ describe('OwnAccountPolicyPanel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('PurchasesPage', { timeout: 20_000 }, () => {
+describe('PurchasesPage', () => {
   it('gives the office a tab per part of the own account, from ?tab=', async () => {
     server([['/purchases/contracts/', page([CONTRACT])]])
     wrap(<PurchasesPage user={office} />, '/purchases?tab=contracts')
@@ -230,7 +244,7 @@ describe('PurchasesPage', { timeout: 20_000 }, () => {
   })
 })
 
-describe('ContractsTab', { timeout: 20_000 }, () => {
+describe('ContractsTab', () => {
   it('creates a contract with its first price; a short one without derogation asks the legal length, then saves it', async () => {
     // a confirmation, not a refusal: by law the contract lasts the minimum anyway
     let attempt = 0
@@ -340,7 +354,7 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('IntakesTab', { timeout: 20_000 }, () => {
+describe('IntakesTab', () => {
   it('confirms the warnings with a reason, values the intake and shows its lines; the office never approves', async () => {
     let current = intake()
     const { writes } = server([
@@ -398,7 +412,7 @@ describe('IntakesTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('OwnPartiteTab', { timeout: 20_000 }, () => {
+describe('OwnPartiteTab', () => {
   const FREE = intake({ id: 21, pending_confirmations: [] })
   const OWN_TICKET = { id: 40, queue_number: 21, status: 'queued', account: 'own', customer: null, olives_kg: '1250.00', weighings: [101], batch: null }
 
@@ -467,7 +481,7 @@ describe('OwnPartiteTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('OilPurchasesTab', { timeout: 20_000 }, () => {
+describe('OilPurchasesTab', () => {
   it('asks the confirmation of the warnings and sends the purchase again with them and a reason', async () => {
     let attempt = 0
     const { writes } = server([
@@ -540,7 +554,7 @@ describe('OilPurchasesTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('BulkSalesTab', { timeout: 20_000 }, () => {
+describe('BulkSalesTab', () => {
   const SALE = {
     id: 8, destination: 'sale', buyer: SUPPLIER, recipient: null, contract_id: null, campaign: '2026/27', delivered_at: '2026-11-26T09:00:00+01:00',
     taxable_amount: '32500.00', vat_amount: '1300.00', total_amount: '33800.00', delivery_note: null,
@@ -609,7 +623,7 @@ describe('BulkSalesTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('DocumentsTab', { timeout: 20_000 }, () => {
+describe('DocumentsTab', () => {
   it('checks that the total is taxable plus VAT and lists the deliveries still without a document', async () => {
     const { writes } = server([
       [/^POST \/purchases\/documents\/$/, [{ id: 2, number: 'F-12', result_warnings: [] }, 201]],
@@ -689,7 +703,7 @@ describe('DocumentsTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('PaymentsTab', { timeout: 20_000 }, () => {
+describe('PaymentsTab', () => {
   const PAYABLE = { kind: 'intake', id: 11, supplier_id: 7, amount: '1000.00', paid: '0.00', residual: '1000.00', delivered_on: '2026-11-03',
     amount_fixed_on: '2026-11-05', base_date: '2026-11-05', terms_days: 30, due_date: '2026-12-05', state: 'due_soon',
     warnings: [{ code: 'supplier_payment_due_soon', severity: 'info', due_date: '2026-12-05', days_left: 3 }] }
@@ -767,7 +781,7 @@ describe('PaymentsTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('WeighingAccountPanel', { timeout: 20_000 }, () => {
+describe('WeighingAccountPanel', () => {
   const weighing = (fields = {}) => ({ id: 101, account: 'third_party', trader_acquired_at: null, is_validated: false, queue_ticket_id: null, version: 3, ...fields })
 
   it('switches a weighing to the own account before its validation and shows the trader checks', async () => {

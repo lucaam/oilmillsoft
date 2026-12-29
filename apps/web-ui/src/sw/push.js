@@ -5,7 +5,8 @@ export const APP_BADGE = '/icons/icon-96.png'
 export const PUSH_API = '/api/v1/notifications/push/'
 const DEFAULT_TITLE = 'OilMill'
 const DEFAULT_BODY = 'Nuova notifica'
-const MANUAL = /^\/manuale(?:\/|$)/
+// windows that are not the app: the manuals site, the public queue, the portal and the booking pages
+const NOT_THE_APP = /^\/(?:manuale|public|public_queue)(?:\/|$)/
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
 
@@ -18,12 +19,12 @@ export function readPayload(event) {
   }
 }
 
-// The app's windows of this origin, the manuals site excluded.
+// The app's windows of this origin.
 export async function appWindows(sw) {
   const windows = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })
   return windows.filter((client) => {
     const url = new URL(client.url)
-    return url.origin === sw.location.origin && !MANUAL.test(url.pathname)
+    return url.origin === sw.location.origin && !NOT_THE_APP.test(url.pathname)
   })
 }
 

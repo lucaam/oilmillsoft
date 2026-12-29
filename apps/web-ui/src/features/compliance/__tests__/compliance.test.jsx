@@ -74,7 +74,7 @@ describe('ComplianceBadges', () => {
   })
 })
 
-describe('useMillingStartGuard', { timeout: 20_000 }, () => {
+describe('useMillingStartGuard', () => {
   const refusal = { code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '390.00', forecast_kg: '90.00',
     loaded_kg: '300.00', external_kg: '0.00', threshold_kg: '350.00', policy: 'confirm', reason_code: 'threshold' }
   const ticket = { id: 4, queue_number: 12, status: 'queued', customer: { customer_number: 'F2ADM101' } }
@@ -124,7 +124,7 @@ describe('useMillingStartGuard', { timeout: 20_000 }, () => {
   })
 })
 
-describe('CustomerCompliancePanel', { timeout: 20_000 }, () => {
+describe('CustomerCompliancePanel', () => {
   const compliance = (profile = {}, evaluation = {}) => ({
     customer_id: 9, customer_number: 'F2ADM101', cuaa: '', cuaa_source: 'tax_code',
     campaign: { id: 3, label: '2026/27', is_current: true },
@@ -186,7 +186,7 @@ describe('CustomerCompliancePanel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('OilCorrectionAction', { timeout: 20_000 }, () => {
+describe('OilCorrectionAction', () => {
   const ticket = { id: 11, queue_number: 7, status: 'completed', customer: { customer_number: 'F2ADM101' },
     batch: { id: 31, oil_liters: '41.25', oil_kg: '37.79', oil_density_kg_per_l: '0.9160', oil_measured_unit: 'l' } }
   const pending = { id: 5, batch_id: 31, ticket_id: 11, status: 'pending', before_kg: '37.79', before_liters: '41.25', after_kg: '36.46',
@@ -255,7 +255,7 @@ describe('OilCorrectionAction', { timeout: 20_000 }, () => {
   })
 })
 
-describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
+describe('useCustomerDocumentActions', () => {
   it('offers the row action to intake and saves with If-Match, the undo after ok', async () => {
     stubApi([[(path, method) => path.includes('/weighings/5/customer-document/') && method === 'PUT', (_path, init) => respond({
       weighing_id: 5, version: 4, customer_document: JSON.parse(init.body), changed: true,
@@ -266,6 +266,9 @@ describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
     expect(action['data-test-subj']).toBe('custdoc-open')
     expect(action.available({ id: 5 })).toBe(true)
     expect(action.available({ id: 'tmp', provisional: true })).toBe(false)
+    // OPS-B says when the document can no longer change; a backend without the field offers it
+    expect(action.available({ id: 5, customer_document_editable: false })).toBe(false)
+    expect(action.available({ id: 5, customer_document_editable: true })).toBe(true)
     act(() => action.onClick({ id: 5, version: 3, customer_document: { number: '', date: null } }))
     renderUi(wrap(result.current.element))
     fireEvent.change(screen.getByTestId('custdoc-number'), { target: { value: ' DDT 45/2026 ' } })
@@ -280,7 +283,7 @@ describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the administrative panels', { timeout: 20_000 }, () => {
+describe('the administrative panels', () => {
   const policy = {
     self_use_cap_kg: null, self_use_prewarning_ratio: '0.80', self_use_policy: 'confirm', forecast_yield_mode: 'history',
     forecast_yield_percent: null, forecast_yield_fallback_percent: '20.00', oil_correction_roles: 'admins',
@@ -352,7 +355,60 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the correction of a threshold by the superuser', { timeout: 20_000 }, () => {
+describe('the thresholds still to set', () => {
+  const body = {
+    results: [{ id: 1, code: 'CASH_LIMIT', value: '5000.0000', unit: 'EUR', period: 'operation', valid_from: '2023-01-01', valid_to: null,
+      source_title: 'D.Lgs. 231/2007', source_url: '', notes: '', in_force: true, editable_value: false }],
+    to_set: [{ code: 'AGRI_COMPENSATION_OLIVES', unit: 'PERCENT', period: 'operation' }, { code: 'AGRI_COMPENSATION_OLIVE_OIL', unit: 'PERCENT', period: 'operation' }],
+    today: '2026-12-29',
+  }
+
+  it('lists the compensation rates to set; an administrator sets one with its source', async () => {
+    const onSaved = vi.fn()
+    stubApi([
+      [(path, method) => path.endsWith('/regulatory-thresholds/') && method === 'POST', () => respond({ id: 2, code: 'AGRI_COMPENSATION_OLIVES', value: '6.4', unit: 'PERCENT' }, 201)],
+      [(path) => path.endsWith('/regulatory-thresholds/'), body],
+    ])
+    renderUi(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={onSaved} />))
+    const row = await screen.findByTestId('thresholds-row-AGRI_COMPENSATION_OLIVES')
+    expect(row).toHaveTextContent('Percentuale di compensazione delle olive')
+    expect(within(row).getByTestId('thresholds-to-set-AGRI_COMPENSATION_OLIVES')).toHaveTextContent('Da impostare')
+    expect(screen.getByTestId('thresholds-row-AGRI_COMPENSATION_OLIVE_OIL')).toHaveTextContent('Da impostare')
+    // a code to set has no version to correct
+    expect(within(row).queryByTestId('thresholds-edit-to-set-AGRI_COMPENSATION_OLIVES')).toBeNull()
+    expect(screen.getByTestId('thresholds-edit-1')).toBeInTheDocument()
+
+    fireEvent.click(within(row).getByTestId('thresholds-set-AGRI_COMPENSATION_OLIVES'))
+    const flyout = await screen.findByTestId('thresholds-new-flyout')
+    expect(within(flyout).getByTestId('thresholds-new-code')).toHaveValue('AGRI_COMPENSATION_OLIVES')
+    expect(within(flyout).getByTestId('thresholds-new-source-title')).toBeRequired()
+    expect(within(flyout).getByTestId('thresholds-new-source-url')).toBeRequired()
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-value'), { target: { value: '6,4' } })
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-valid-from'), { target: { value: '2027-01-01' } })
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-source-title'), { target: { value: 'DM 12/5/1992' } })
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-source-url'), { target: { value: 'https://www.gazzettaufficiale.it/' } })
+    fireEvent.click(within(flyout).getByTestId('thresholds-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(calls.find((call) => call.method === 'POST').body).toEqual({
+      code: 'AGRI_COMPENSATION_OLIVES', value: '6.4', valid_from: '2027-01-01', source_title: 'DM 12/5/1992',
+      source_url: 'https://www.gazzettaufficiale.it/', notes: '',
+    })
+  })
+
+  it('keeps a new version of a threshold already set without the required source', async () => {
+    stubApi([[(path) => path.endsWith('/regulatory-thresholds/'), body]])
+    renderUi(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
+    fireEvent.click(await screen.findByTestId('thresholds-new'))
+    const flyout = await screen.findByTestId('thresholds-new-flyout')
+    expect(within(flyout).getByTestId('thresholds-new-code')).toHaveValue('CASH_LIMIT')
+    expect(within(flyout).getByTestId('thresholds-new-source-title')).not.toBeRequired()
+    // the codes to set are offered too
+    expect([...within(flyout).getByTestId('thresholds-new-code').querySelectorAll('option')].map((option) => option.value))
+      .toEqual(['CASH_LIMIT', 'AGRI_COMPENSATION_OLIVES', 'AGRI_COMPENSATION_OLIVE_OIL'])
+  })
+})
+
+describe('the correction of a threshold by the superuser', () => {
   const rows = { results: [
     { id: 1, code: 'CASH_LIMIT', value: '5000.0000', unit: 'EUR', period: 'operation', valid_from: '2023-01-01', valid_to: null,
       source_title: 'D.Lgs. 231/2007', source_url: '', notes: '', in_force: true, editable_value: false },

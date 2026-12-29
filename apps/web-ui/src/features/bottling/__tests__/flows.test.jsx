@@ -7,6 +7,7 @@ vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(
 import { millToday } from '../../../lib/format'
 import { renderUi } from '../../../test/renderUi'
 import DdtFlyout from '../DdtFlyout'
+import LabelledModal from '../LabelledModal'
 import OrderFlyout from '../OrderFlyout'
 import RunFlyout from '../RunFlyout'
 
@@ -61,7 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('RunFlyout (the TL)', { timeout: 30_000 }, () => {
+describe('RunFlyout (the TL)', () => {
   const routes = (answer) => ({
     'GET /admin-policy/bottling/': [200, POLICY],
     'GET /packaging-formats/': page([LAT5, BOT1]),
@@ -127,7 +128,7 @@ describe('RunFlyout (the TL)', { timeout: 30_000 }, () => {
   })
 })
 
-describe('DdtFlyout', { timeout: 30_000 }, () => {
+describe('DdtFlyout', () => {
   const ISSUED = {
     note: { id: 3, year: 2026, number: 12, label: '12/2026', total_liters: '150.00', total_kg: '0.00', copies: ['mill', 'customer'], lines: [] },
     warnings: [], closed_order_ids: [41],
@@ -190,7 +191,7 @@ describe('DdtFlyout', { timeout: 30_000 }, () => {
   })
 })
 
-describe('OrderFlyout', { timeout: 30_000 }, () => {
+describe('OrderFlyout', () => {
   const withRun = { ...ORDER, can_edit_lines: false, bottled_liters: '150.00', runs: [RUN] }
 
   it('shows the lines, the lot with its balance and the actions of the role', async () => {
@@ -235,7 +236,7 @@ describe('OrderFlyout', { timeout: 30_000 }, () => {
 })
 
 // The categories of a milling, the oil awaiting classification confirmed, the DOP/IGP lot always labelled.
-describe('RunFlyout: category and labelling', { timeout: 30_000 }, () => {
+describe('RunFlyout: category and labelling', () => {
   const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
   const routes = (tank, answer, policy = POLICY) => ({
     'GET /admin-policy/bottling/': [200, policy],
@@ -298,7 +299,7 @@ describe('RunFlyout: category and labelling', { timeout: 30_000 }, () => {
   })
 })
 
-describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
+describe('OrderFlyout, the TL2 of a TL1 lot', () => {
   const TL1 = { ...RUN, operation: 'TL1', labelled: false, sign_available: true, labellable: true, labelled_at: null, performed_on: '2026-11-20' }
 
   it('records "etichettato il" with its key; the lot then shows the date and no sign', async () => {
@@ -369,7 +370,7 @@ describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
   })
 })
 
-describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
+describe('RunFlyout: the origin of the lot', () => {
   const ORIGINS = { ...POLICY, default_origin_code: '1', origin_codes: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'] }
   const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
   const routes = (tank, answer) => ({
@@ -407,6 +408,45 @@ describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
     expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
   })
 
+  it('never offers a DOP/IGP default of the rules for a tank without certification: it proposes and sends another', async () => {
+    stub({ ...routes(TANK, saved), 'GET /admin-policy/bottling/': [200, { ...ORIGINS, default_origin_code: '13' }] })
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const origin = await screen.findByTestId('bottling-run-origin')
+    await waitFor(() => expect(origin).toHaveValue('1'))
+    // the DOP/IGP origins stay to the lots of a DOP/IGP tank
+    expect(within(origin).getAllByRole('option').map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'])
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    // sent: without it the server would give the lot its DOP/IGP default
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ origin_code: '1' })
+  })
+
+  it('sends the origin chosen instead of a DOP/IGP default of the rules', async () => {
+    stub({ ...routes(TANK, saved), 'GET /admin-policy/bottling/': [200, { ...ORIGINS, default_origin_code: '13' }] })
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const origin = await screen.findByTestId('bottling-run-origin')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.change(origin, { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ origin_code: '1' })
+  })
+
+  it('asks for the origin under its field when the server refuses a DOP/IGP default (origin_required)', async () => {
+    stub({ ...routes(TANK, [400, { detail: "Indica l'origine del lotto.", code: 'origin_required', field: 'origin_code' }]),
+      'GET /admin-policy/bottling/': [200, { ...ORIGINS, default_origin_code: '13' }] })
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const origin = await screen.findByTestId('bottling-run-origin')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await waitFor(() => expect(origin).toHaveAttribute('aria-invalid', 'true'))
+    expect(screen.queryByTestId('bottling-run-error')).toBeNull()
+  })
+
   it('has no choice for a tank of DOP/IGP oil: the server gives it its origin', async () => {
     stub(routes(DOP_TANK, saved))
     wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
@@ -421,7 +461,7 @@ describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
   })
 })
 
-describe('RunFlyout: the category of the register', { timeout: 30_000 }, () => {
+describe('RunFlyout: the category of the register', () => {
   const view = (category) => [200, { tank: { id: 3, code: 'T001' }, owners: [
     { customer: { id: 8, customer_number: 'C0008' }, category: 'evo' },
     { customer: { id: 7, customer_number: 'C0007' }, category },
@@ -471,5 +511,17 @@ describe('RunFlyout: the category of the register', { timeout: 30_000 }, () => {
     await waitFor(() => expect(requests.some((request) => request.path === '/quality/tanks/3/')).toBe(true))
     expect(screen.getByTestId('bottling-run-category')).toHaveValue('evo')
     expect(screen.queryByText(/Nel registro SIAN/)).toBeNull()
+  })
+})
+
+describe('LabelledModal: the SIAN code of the labelling', () => {
+  it("is TL2 for a customer's lot and L2 for a lot of the mill", async () => {
+    stub({ 'GET /admin-policy/bottling/': [200, POLICY] })
+    const { unmount } = wrap(<LabelledModal run={{ ...RUN, operation: 'TL1', mill_lot: false }} onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(await screen.findByText('Etichettatura del lotto L26-0007 (TL2)')).toBeInTheDocument()
+    unmount()
+    wrap(<LabelledModal run={{ ...RUN, operation: 'L1', mill_lot: true, customer: null, order_id: null }} onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(await screen.findByText('Etichettatura del lotto L26-0007 (L2)')).toBeInTheDocument()
+    expect(screen.queryByText(/\(TL2\)/)).toBeNull()
   })
 })

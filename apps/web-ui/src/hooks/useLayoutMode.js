@@ -79,10 +79,6 @@ function listen(query, handler) {
   return () => query.removeListener?.(handler)
 }
 
-// Minimum touch target (48×48 px) for the EUI pages not migrated yet; the Mantine theme sizes
-// its components in touch mode by itself.
-export const TOUCH_TARGET = Object.freeze({ minHeight: 48, minWidth: 48 })
-
 // The stored preference ('auto' | 'on' | 'off'), kept in step with writeTouchMode() on this
 // page and with the other tabs (`storage` event).
 function useStoredTouchMode() {

@@ -251,9 +251,85 @@ describe('the quality policy panel', () => {
     expect(await screen.findByTestId('policy-quality-error')).toBeInTheDocument()
     expect(screen.queryByTestId('policy-quality-save')).toBeNull()
   })
+
+  // GET /quality/retention/ (ADMINS): the samples of the campaigns ended before the cutoff, their analyses and test reports
+  const REPORT = { retention_years: 5, cutoff: '2021-11-25', samples: 1, analyses: 2, certificates: 1, automatic_purge: false }
+  const items = (node) => within(node).getAllByRole('listitem').map((item) => item.textContent)
+
+  it('shows the administrators the quality documents past their retention, read again once the years are saved', async () => {
+    const { reads, writes } = server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^PATCH \/admin-policy\/quality\/$/, ({ init }) => ({ ...POLICY, ...JSON.parse(init.body) })],
+      [/^GET \/quality\/retention\/$/, () => (writes.length ? { ...REPORT, retention_years: 1, cutoff: '2025-11-25', samples: 4, analyses: 1 } : REPORT)],
+    ])
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    const report = await screen.findByTestId('policy-quality-retention')
+    expect(await within(report).findByTestId('policy-quality-retention-cutoff')).toHaveTextContent('Campagne finite da oltre 5 anni (prima del 25/11/21):')
+    expect(items(within(report).getByTestId('policy-quality-retention-counts'))).toEqual(['1 campione', '2 analisi', '1 rapporto di prova allegato'])
+    expect(report).toHaveTextContent('Il gestionale non cancella nulla in automatico.')
+    fireEvent.change(screen.getByTestId('policy-quality-quality-document-retention-years'), { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('policy-quality-save'))
+    expect(await screen.findByTestId('policy-quality-saved')).toBeInTheDocument()
+    expect(writes[0].body).toEqual({ quality_document_retention_years: 1 })
+    await waitFor(() => expect(within(report).getByTestId('policy-quality-retention-cutoff')).toHaveTextContent('Campagne finite da oltre 1 anno (prima del 25/11/25):'))
+    expect(items(within(report).getByTestId('policy-quality-retention-counts'))).toEqual(['4 campioni', '1 analisi', '1 rapporto di prova allegato'])
+    expect(reads.filter((path) => path === '/quality/retention/')).toHaveLength(2)
+  })
+
+  it('says when nothing is past the retention, and never asks the office for the report', async () => {
+    const { reads } = server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^GET \/quality\/retention\/$/, { ...REPORT, samples: 0, analyses: 0, certificates: 0 }],
+    ])
+    const { unmount } = renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-quality-retention-none')).toHaveTextContent('Nessun campione né analisi oltre il periodo di conservazione.')
+    expect(screen.queryByTestId('policy-quality-retention-counts')).toBeNull()
+    unmount()
+    reads.length = 0
+    renderUi(<QualityPolicyPanel user={office} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-quality-readonly')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-quality-retention')).toBeNull()
+    expect(reads).not.toContain('/quality/retention/')
+  })
+
+  it('shows a failed read of the report as an error with a retry, never as nothing past the retention', async () => {
+    let attempts = 0
+    server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^GET \/quality\/retention\/$/, () => {
+        attempts += 1
+        return attempts === 1 ? [{ detail: 'Errore interno.' }, 500] : REPORT
+      }],
+    ])
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-quality-retention-error')).toHaveTextContent('Errore interno.')
+    expect(screen.queryByTestId('policy-quality-retention-none')).toBeNull()
+    expect(screen.queryByTestId('policy-quality-retention-counts')).toBeNull()
+    fireEvent.click(screen.getByTestId('policy-quality-retention-error-retry'))
+    expect(await screen.findByTestId('policy-quality-retention-counts')).toHaveTextContent('2 analisi')
+    expect(screen.queryByTestId('policy-quality-retention-error')).toBeNull()
+  })
+
+  it('shows the server\'s refusal of the retention years on the field, and keeps the report as it was', async () => {
+    const { reads } = server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^PATCH \/admin-policy\/quality\/$/, [{ detail: 'Regole della qualità non valide.', code: 'invalid_policy',
+        errors: { quality_document_retention_years: 'Assicurati che questo valore sia minore o uguale a 30.' } }, 400]],
+      [/^GET \/quality\/retention\/$/, REPORT],
+    ])
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    await screen.findByTestId('policy-quality-retention-counts')
+    const years = screen.getByTestId('policy-quality-quality-document-retention-years')
+    fireEvent.change(years, { target: { value: '31' } })
+    fireEvent.click(screen.getByTestId('policy-quality-save'))
+    // Mantine names the error in the field's description
+    await waitFor(() => expect(years).toHaveAccessibleDescription(expect.stringContaining('Assicurati che questo valore sia minore o uguale a 30.')))
+    expect(screen.getByTestId('policy-quality-retention-counts')).toHaveTextContent('2 analisi')
+    expect(reads.filter((path) => path === '/quality/retention/')).toHaveLength(1)
+  })
 })
 
-describe('the quality page', { timeout: 20_000 }, () => {
+describe('the quality page', () => {
   const renderPage = (user, path = '/quality') => renderUi(<QualityPage user={user} />, { route: path })
 
   it('opens on the tanks with their deadline and sign, and prints a sign', async () => {

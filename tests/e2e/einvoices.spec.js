@@ -16,8 +16,8 @@ const { pickCustomer } = require('./helpers/weighings')
 // it is dated after it, while a TD01 of a partita paid yesterday is dated by default as the
 // series' last invoice (the warning date_after_effettuazione, the effettuazione in the file's
 // Causale) and a free deferred draft made immediate keeps its date; the administrator issues the credit note TD04 of a delivered invoice
-// (F-05) and, after a rejection with its errors, generates the file again and then voids it
-// (F-10); the mill's FatturaPA data,
+// (F-05) and, after a rejection with its errors, generates the file again, then voids it and
+// issues the invoice that replaces it (F-10); the mill's FatturaPA data,
 // the e-invoicing policy and the RT's commercial document with its POS mismatch (F-17). The
 // adapter is the manual one: nothing is sent to any provider. Each test makes its own customers
 // (WGFE<nn>) and sets the mill's FatturaPA data for its duration only.
@@ -327,6 +327,47 @@ test.describe('Fatturazione elettronica', () => {
         await expect(statusOf(page)).toHaveText(/^(Annullata dopo lo scarto|Voided after the rejection)$/)
         await expect(flyout.locator('[data-test-subj="einvoice-discard"]')).toHaveCount(0)
       })
+
+      await test.step('The voided invoice is replaced: a new free draft of its customer that names it, linked both ways', async () => {
+        await press(page, flyoutOf(page).locator('[data-test-subj="einvoice-replace"]'))
+        const create = page.locator('[data-test-subj="einvoice-new"]')
+        await expect(create.locator('[data-test-subj="einvoice-new-source-free"]')).toHaveAttribute('aria-pressed', 'true')
+        await expect(create.locator('[data-test-subj="einvoice-new-replaces"]')).toHaveValue(String(free.id))
+        await create.locator('[data-test-subj="einvoice-line-0-description"]').fill('Lavaggio olive')
+        await create.locator('[data-test-subj="einvoice-line-0-quantity"]').fill('1')
+        await create.locator('[data-test-subj="einvoice-line-0-price"]').fill('20,80')
+        await create.locator('[data-test-subj="einvoice-line-0-rate"]').fill('4')
+        const created = page.waitForResponse(post('/einvoices/'))
+        await press(page, create.locator('[data-test-subj="einvoice-new-save"]'))
+        const response = await created
+        expect(response.status()).toBe(201)
+        expect(response.request().postDataJSON()).toMatchObject({ source: 'free', customer_id: customer.id, replaces_id: free.id })
+        const replacement = await response.json()
+        expect(replacement).toMatchObject({ status: 'draft', replaces: { id: free.id, status: 'discarded', number_text: free.number_text } })
+        await expect(flyoutOf(page).locator('[data-test-subj="einvoice-link-replaces"]')).toContainText(free.number_text)
+        await page.goto(`/einvoices?tab=rejected&einvoice=${free.id}`)
+        await expect(flyoutOf(page).locator(`[data-test-subj="einvoice-link-replaced-by-${replacement.id}"]`)).toBeVisible()
+        await expect(flyoutOf(page).locator('[data-test-subj="einvoice-replace"]')).toHaveCount(0)
+        // a second replacement of the same invoice is refused while the first one lives
+        const again = await e.client.post('/einvoices/', {
+          source: 'free', customer_id: customer.id, replaces_id: free.id, lines: [{ description: 'Lavaggio olive', unit_price: '20.80', vat_rate: '4.00' }],
+        })
+        expect(again.status()).toBe(409)
+        expect(await again.json()).toMatchObject({ code: 'already_replaced', field: 'replaces_id', einvoice_id: replacement.id })
+      })
+
+      await test.step('The administrator filters the invoices on a member\'s behalf, which the server shows them', async () => {
+        await page.goto('/einvoices?tab=all')
+        await expect(page.locator('[data-test-subj="einvoice-filter-series"] option[value="AS"]')).toHaveCount(1)
+        const filter = page.locator('[data-test-subj="einvoice-filter-source"]')
+        await expect(filter.locator('option[value="member_settlement"]')).toHaveCount(1)
+        const byMembers = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
+          && new URL(response.url()).searchParams.get('source') === 'member_settlement')
+        await filter.selectOption('member_settlement')
+        expect((await byMembers).status()).toBe(200)
+        const memberRows = (await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results
+        expect(memberRows.filter((row) => row.source !== 'member_settlement')).toEqual([])
+      })
     })
   })
 
@@ -446,7 +487,7 @@ test.describe('Fatturazione elettronica', () => {
         await page.locator('[data-test-subj="einvoice-filter-search"]').fill(customer.customer_number)
       })
 
-      await test.step('The source filter narrows the list, the invoices on a member\'s behalf among its sources (WH-C)', async () => {
+      await test.step('The source filter narrows the list; the invoices on a member\'s behalf are not among the office\'s sources nor series', async () => {
         const byFree = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
           && new URL(response.url()).searchParams.get('source') === 'free')
         await page.locator('[data-test-subj="einvoice-filter-source"]').selectOption('free')
@@ -454,15 +495,13 @@ test.describe('Fatturazione elettronica', () => {
         // the list's content through the API: the page may drop a superseded answer's body
         const freeRows = (await (await page.request.get(`/api/v1/einvoices/?source=free&customer_id=${customer.id}`)).json()).results
         expect(freeRows.every((row) => row.source === 'free')).toBe(true)
-        // the invoices the cooperative issues on its members' behalf are a source of the list
-        await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="member_settlement"]')).toHaveCount(1)
-        const byMembers = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
-          && new URL(response.url()).searchParams.get('source') === 'member_settlement')
-        await page.locator('[data-test-subj="einvoice-filter-source"]').selectOption('member_settlement')
-        expect((await byMembers).status()).toBe(200)
-        const memberRows = (await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results
-        expect(memberRows.filter((row) => row.source !== 'member_settlement')).toEqual([])
-        await expect(page.locator(`[data-test-subj="einvoice-row-${draft.id}"]`)).toHaveCount(0)
+        // the server shows the invoices on a member's behalf to the administrators only: no option the office would always find empty
+        await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="free"]')).toHaveCount(1)
+        await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="member_settlement"]')).toHaveCount(0)
+        await expect(page.locator('[data-test-subj="einvoice-filter-series"] option[value="A"]')).toHaveCount(1)
+        await expect(page.locator('[data-test-subj="einvoice-filter-series"] option[value="AS"]')).toHaveCount(0)
+        expect((await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results).toEqual([])
+        expect((await (await page.request.get('/api/v1/einvoices/?series=AS')).json()).results).toEqual([])
       })
     })
   })

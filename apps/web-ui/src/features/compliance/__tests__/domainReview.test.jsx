@@ -64,7 +64,7 @@ describe('the structured reasons (A8)', () => {
   })
 })
 
-describe('useMillingStartGuard with the structured reasons', { timeout: 20_000 }, () => {
+describe('useMillingStartGuard with the structured reasons', () => {
   const ticket = { id: 4, queue_number: 12, status: 'queued', customer: { customer_number: 'F2ADM101' } }
   function Host({ onReady }) {
     const guard = useMillingStartGuard({ user: { role: 'tablet' } })
@@ -120,7 +120,7 @@ describe('useMillingStartGuard with the structured reasons', { timeout: 20_000 }
   })
 })
 
-describe('OilCorrectionFlyout (A2, A3)', { timeout: 20_000 }, () => {
+describe('OilCorrectionFlyout (A2, A3)', () => {
   const ticket = { id: 5, queue_number: 7, status: 'completed', customer: { customer_number: 'F2ADM102' },
     batch: { id: 8, oil_kg: '37.30', oil_liters: '40.72', oil_density_kg_per_l: '0.9160', oil_measured_unit: 'kg' } }
 
@@ -154,7 +154,7 @@ describe('OilCorrectionFlyout (A2, A3)', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the administrative panels of the review', { timeout: 20_000 }, () => {
+describe('the administrative panels of the review', () => {
   it('saves the days of the previous campaign\'s weighings as a number (A9)', async () => {
     const policy = { self_use_cap_kg: null, self_use_prewarning_ratio: '0.80', self_use_policy: 'confirm', forecast_yield_mode: 'history',
       forecast_yield_percent: null, forecast_yield_fallback_percent: '20.00', oil_correction_roles: 'admins',
@@ -196,7 +196,7 @@ describe('the administrative panels of the review', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the Compliance tab and the customer document (A5, A8, A10)', { timeout: 20_000 }, () => {
+describe('the Compliance tab and the customer document (A5, A8, A10)', () => {
   const body = {
     customer_id: 9, customer_number: 'F2ADM101', cuaa: '', cuaa_source: 'tax_code',
     campaign: { id: 3, label: '2026/27', is_current: true }, campaigns: [{ id: 3, label: '2026/27', is_current: true }],
