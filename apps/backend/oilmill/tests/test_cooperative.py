@@ -1322,6 +1322,7 @@ def test_a_contribution_with_live_advances_or_in_an_approved_plan_is_never_voide
     settlement = advance(joined, "500.00")
     refused = _refused(purchases.void_intake, intake.id, VOID, actor=office())
     assert (refused.status, refused.code, refused.extra["settlement_ids"]) == (409, "intake_settled", [settlement.id])
+    assert str(refused) == "Il conferimento è in un piano approvato o il socio ha acconti: non si storna più."
     # the weighing's invalidation goes through the same check
     assert OliveIntake.objects.get(pk=intake.id).voided_at is None
     cooperative_settlement.void_settlement(settlement.id, {"reason": "Errore"}, actor=admin())

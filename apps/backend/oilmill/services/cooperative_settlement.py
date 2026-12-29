@@ -993,7 +993,7 @@ def check_intake_voidable(intake):
                                                       kind=MS.KIND_ADVANCE, voided_at__isnull=True).values_list("id", flat=True))
     if plans or advances:
         raise CooperativeError(409, "intake_settled", "Il conferimento è in un piano approvato o il socio ha acconti: "
-                               "correggi con una rettifica.", intake_id=intake.id,
+                               "non si storna più.", intake_id=intake.id,
                                plan_ids=plans, settlement_ids=advances)
 
 
