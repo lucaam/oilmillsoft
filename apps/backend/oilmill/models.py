@@ -2148,8 +2148,8 @@ class ScaleConfiguration(models.Model):
     data_bits = models.PositiveSmallIntegerField(default=8)
     stop_bits = models.CharField(max_length=3, default="1", help_text="1, 1.5 o 2")
 
-    # Parsing / filtering (frames are recognised by their length; one weighing per load:
-    # the reader's WeightCapture replaced the old time-window dedupe)
+    # Parsing / filtering (frames are recognised by their length; one weighing per load, by the
+    # reader's WeightCapture)
     only_stable = models.BooleanField(
         default=True,
         help_text="Processa solo frame stabili (stability=ST)"
@@ -2203,10 +2203,9 @@ class DeviceToken(models.Model):
 class PublicLink(models.Model):
     """Unguessable public link to a weighing's status page (QR code on the TV/receipt).
 
-    Public pages used to take sequential ids (``?weighing_id=12``), so anybody could
-    enumerate every customer's weighings. The token is random (22 url-safe chars) and the
-    link stays valid until the oil is collected, then for ``VALID_AFTER_PICKUP`` more days
-    (or ``VALID_WITHOUT_TICKET`` for weighings that never reached the queue).
+    The token is random (22 url-safe chars), never a sequential id: nobody can enumerate the
+    weighings. The link stays valid until the oil is collected, then for ``VALID_AFTER_PICKUP``
+    more days (or ``VALID_WITHOUT_TICKET`` for weighings that never reached the queue).
     """
 
     VALID_AFTER_PICKUP_DAYS = 30
@@ -2216,12 +2215,11 @@ class PublicLink(models.Model):
     weighing = models.OneToOneField(Weighing, on_delete=models.CASCADE, related_name="public_link")
     created_at = models.DateTimeField(auto_now_add=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
-    # Name-unlock attempts, in the database (the cache was per process and reset on restart):
-    # wrong answers since the last success, and the end of the current lockout. The receipt
-    # PIN (F4/F5) counts on the same counters.
+    # Name-unlock attempts, in the database so they survive a restart: wrong answers since the
+    # last success, and the end of the current lockout. The receipt PIN counts on the same counters.
     unlock_failures = models.PositiveSmallIntegerField(default=0, db_default=0)
     unlock_locked_until = models.DateTimeField(null=True, blank=True)
-    # PIN printed on the customer copy of the delivery receipt (F4): only its hash
+    # PIN printed on the customer copy of the delivery receipt: only its hash
     # (services.pins); a new print issues a new PIN and the previous one stops working.
     pin_hash = models.CharField(max_length=128, blank=True, default="", db_default="")
     pin_issued_at = models.DateTimeField(null=True, blank=True)
@@ -2268,7 +2266,7 @@ class PublicLink(models.Model):
 
 
 class DeliveryReceipt(models.Model):
-    """Delivery receipt of a weighing (F4, not a fiscal document): numbered per campaign at the
+    """Delivery receipt of a weighing (not a fiscal document): numbered per campaign at the
     first print (``numbering.allocate("receipt:<campaign>")``, the campaign of the weighing's
     local date); reprints keep the number. Numbers may have gaps: a deleted weighing takes its
     receipt along, and the number stays in the ``weighing.deleted`` audit event."""
@@ -2291,13 +2289,10 @@ class DeliveryReceipt(models.Model):
 
 
 class OilSettlement(models.Model):
-    """The delivery of a partita's oil and how its charges were paid (F6): in cash, or partly
-    in oil (molenda, as a percentage of the oil or at a value per kg). Recorded once per
-    partita (``services.molenda``): it moves the partita to "collected" and closes the charges;
-    while it exists the partita cannot go back to "completed" (``services.queue.transition``)
-    except through the delivery's own undo. ``amount_due_cash`` is what the payments package
-    collects. Kilos and amounts with 2 decimals, in the price list's terms (with VAT or without,
-    ``AdminPolicy.price_list_vat_mode``): the gross amounts come from services.pricing."""
+    """The delivery of a partita's oil and how its charges were paid: in cash, or partly in oil
+    (molenda). Recorded once per partita by ``services.molenda``; while it exists the partita
+    goes back to "completed" only through the delivery's own undo. Amounts are in the price
+    list's terms (``AdminPolicy.price_list_vat_mode``); ``amount_due_cash`` is what is collected."""
 
     PAYMENT_CASH = "cash"
     PAYMENT_OIL = "oil"
@@ -2315,11 +2310,11 @@ class OilSettlement(models.Model):
     )
     molenda_kg = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0"))
     override_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
-    # a delivery registered more than the SIAN term after its real date (``delivered_at``, domain
-    # review B4): the reason of the late registration
+    # a delivery registered more than the SIAN term after its real date (``delivered_at``): the
+    # reason of the late registration
     late_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     oil_returned_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    # T0B partite (ADM-2): the customer's oil left in the tank after the molenda and the withdrawal
+    # T0B partite: the customer's oil left in the tank after the molenda and the withdrawal
     oil_kept_in_stock_kg = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0")
     )
@@ -2349,9 +2344,9 @@ class OilSettlement(models.Model):
 
 
 class NotificationTemplate(models.Model):
-    """Text of a customer notice (F8) for an event, a channel and a language, with the
-    placeholders of services.notices. ``event`` has no choices: the service validates it, so a
-    new event (e.g. ``payment_reminder``) needs no migration. Seeded by migration 0056."""
+    """Text of a customer notice for an event, a channel and a language, with the placeholders
+    of services.notices. ``event`` has no choices: the service validates it, so a new event needs
+    no migration."""
 
     CHANNEL_EMAIL = "email"
     CHANNEL_SMS = "sms"
@@ -2378,14 +2373,9 @@ class NotificationTemplate(models.Model):
 
 
 class CustomerNotification(models.Model):
-    """One notice to the customer of a partita (F8) and its outcome. Neither the text nor the
-    recipient is stored (personal data): template, channel, language, status and a stable
-    ``error_code`` (``no_consent``, ``smtp_error``...), never the provider's error text.
-
-    Wave H (WH-B, §3.2 point 8): a notice is of a partita (``ticket``) or of a booking (``booking``:
-    the verification code, the confirmation, the reminder, the cancellation, sent to the booking's
-    contact by services.booking_notices), exactly one of the two
-    (``customer_notification_ticket_or_booking``)."""
+    """One notice to a customer, of a partita or of a booking (exactly one), and its outcome.
+    Neither the text nor the recipient is stored (personal data): template, channel, language,
+    status and a stable ``error_code``, never the provider's error text."""
 
     STATUS_QUEUED = "queued"
     STATUS_SENT = "sent"
@@ -2415,7 +2405,6 @@ class CustomerNotification(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         constraints = [
-            # wave H (WH-B): a partita's notice or a booking's, never both, never neither
             models.CheckConstraint(
                 condition=models.Q(ticket__isnull=False, booking__isnull=True)
                 | models.Q(ticket__isnull=True, booking__isnull=False),
@@ -2452,8 +2441,7 @@ class IdempotencyKey(models.Model):
         return f"{self.method} {self.path} ({self.key})"
 
 
-# --- Phase 2, wave E (docs/specs/amministrazione-sian-pacchetti.md): schema written by E0, -------
-# completed by the packages through their services (ADM-1, F6+ADM-2, WP-PAG+ADM-5, WP-NOT).
+# --- Fascicolo, oil corrections, credits and payments ---------------------------------------------
 
 
 class CustomerCampaignProfile(models.Model):
