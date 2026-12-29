@@ -6,10 +6,9 @@ import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
 import { useIdempotentSend } from '../sian/sianApi'
-import PagedTable from './PagedTable'
 import SampleFlyout from './SampleFlyout'
 import { PAGE_SIZE, PURPOSES, REASON_MAX, REASON_MIN, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
 
@@ -167,7 +166,7 @@ export default function SamplesTab({ user, laboratories = [] }) {
         : <span data-test-subj={`quality-sample-analyses-${sample.id}`}>{(analyses ?? []).filter((item) => !item.voided).length}</span>),
     },
     {
-      name: t('quality.actions'), width: '220px',
+      name: t('quality.actions'), hideable: false, width: '220px',
       render: (sample) => (canWrite && !sample.voided ? (
         <Group gap={4} wrap="nowrap">
           <OnlineOnly showReason={false}>
@@ -226,22 +225,20 @@ export default function SamplesTab({ user, laboratories = [] }) {
           <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-samples-retry">{t('quality.retry')}</Button>
         </ErrorAlert>
       )}
-      {!error && data && items.length === 0 ? (
-        <EmptyState title={t('quality.samples.empty')} data-test-subj="quality-samples-empty" />
-      ) : (
-        <PagedTable
-          items={items}
-          columns={columns}
-          loading={loading}
-          caption={t('quality.samples.caption')}
-          rowProps={(sample) => ({ 'data-test-subj': `quality-sample-row-${sample.code}` })}
-          page={page}
-          pageSize={pageSize}
-          total={data?.count ?? 0}
-          onPage={setPage}
-          onPageSize={(size) => { setPageSize(size); setPage(0) }}
-          data-test-subj="quality-samples-table"
-        />
+      {!(error && items.length === 0) && (
+        <Box data-test-subj="quality-samples-table">
+          <DataTable
+            tableId="quality-samples"
+            items={items}
+            columns={columns}
+            loading={loading}
+            searchable={false}
+            caption={t('quality.samples.caption')}
+            noItemsMessage={<EmptyState title={t('quality.samples.empty')} data-test-subj="quality-samples-empty" />}
+            rowProps={(sample) => ({ 'data-test-subj': `quality-sample-row-${sample.code}` })}
+            pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
+          />
+        </Box>
       )}
       {creating && (
         <SampleFlyout laboratories={laboratories} onClose={() => setCreating(false)} onDone={(sample) => {

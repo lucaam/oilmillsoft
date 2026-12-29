@@ -495,6 +495,12 @@ describe('DataTable states', () => {
     expect(screen.getByTestId('data-table-stale')).toHaveTextContent('Dati delle 14:05')
   })
 
+  it('names its root with the data-test-subj a page gives, data-table otherwise', () => {
+    renderUi(<><DataTable columns={columns} items={customers.slice(0, 1)} data-test-subj="queue-archive" /><DataTable columns={columns} items={customers.slice(1, 2)} /></>)
+    expect(within(screen.getByTestId('queue-archive')).getByText('Rossi Mario')).toBeInTheDocument()
+    expect(within(screen.getByTestId('data-table')).getByText("D'Amico Anna")).toBeInTheDocument()
+  })
+
   it('renders an expanded row under its row', () => {
     renderTable({ items: customers.slice(0, 2), itemIdToExpandedRowMap: { 2: <p data-test-subj="details-2">Dettagli</p> } })
     const details = screen.getByTestId('details-2')

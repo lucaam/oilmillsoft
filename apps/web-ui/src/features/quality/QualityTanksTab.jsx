@@ -7,9 +7,8 @@ import { apiFetch, apiFetchBlob, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import { openPdf } from '../../lib/print'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { DataTable, EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
-import PagedTable from './PagedTable'
 import { PAGE_SIZE, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
 
 const STAGE_TONES = Object.freeze({ no_sample: 'danger', sampled: 'warning', sample_sent: 'info', report_received: 'secondary', classified: 'success' })
@@ -141,7 +140,7 @@ export default function QualityTanksTab({ user }) {
       ),
     },
     {
-      name: t('quality.actions'), width: '170px',
+      name: t('quality.actions'), hideable: false, width: '170px',
       render: (view) => (canWrite ? (
         <OnlineOnly showReason={false}>
           <Button variant="subtle" size="xs" leftSection={<IconPrinter size={14} />} loading={printing === view.tank.id} onClick={() => print(view)}
@@ -184,22 +183,21 @@ export default function QualityTanksTab({ user }) {
           <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-tanks-retry">{t('quality.retry')}</Button>
         </ErrorAlert>
       )}
-      {!error && data && items.length === 0 ? (
-        <EmptyState title={t('quality.tanks.empty')} data-test-subj="quality-tanks-empty" />
-      ) : (
-        <PagedTable
-          items={items}
-          columns={columns}
-          loading={loading}
-          caption={t('quality.tanks.caption')}
-          rowProps={(view) => ({ 'data-test-subj': `quality-tank-row-${view.tank.code}` })}
-          page={page}
-          pageSize={pageSize}
-          total={data?.count ?? 0}
-          onPage={setPage}
-          onPageSize={(size) => { setPageSize(size); setPage(0) }}
-          data-test-subj="quality-tanks-table"
-        />
+      {!(error && items.length === 0) && (
+        <Box data-test-subj="quality-tanks-table">
+          <DataTable
+            tableId="quality-tanks"
+            items={items}
+            itemId={(view) => view.tank.id}
+            columns={columns}
+            loading={loading}
+            searchable={false}
+            caption={t('quality.tanks.caption')}
+            noItemsMessage={<EmptyState title={t('quality.tanks.empty')} data-test-subj="quality-tanks-empty" />}
+            rowProps={(view) => ({ 'data-test-subj': `quality-tank-row-${view.tank.code}` })}
+            pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
+          />
+        </Box>
       )}
     </Stack>
   )

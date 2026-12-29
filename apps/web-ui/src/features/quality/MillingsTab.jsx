@@ -8,7 +8,6 @@ import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
-import PagedTable from './PagedTable'
 import { COLD_STATUSES, PAGE_SIZE, POINTS, REASON_MAX, REASON_MIN, celsiusLabel, celsiusText, codeText, listQuery, paths, qualityErrorText } from './qualityApi'
 
 const STATUS_TONES = Object.freeze({ eligible: 'success', not_eligible: 'danger' })
@@ -103,7 +102,7 @@ function MillingFlyout({ batchId, user, onClose }) {
     { field: 'celsius', name: t('quality.millings.columns.celsius'), align: 'right', render: (value, reading) => <span data-test-subj={`quality-reading-celsius-${reading.id}`}>{celsiusLabel(value)}</span> },
     { field: 'source', name: t('quality.millings.columns.source'), render: (source) => t(`quality.sources.${source}`) },
     {
-      name: t('quality.actions'),
+      name: t('quality.actions'), hideable: false,
       render: (reading) => (reading.voided ? <StatusBadge>{t('quality.voided')}</StatusBadge> : (canWrite ? (
         <OnlineOnly showReason={false}>
           <Button variant="subtle" size="xs" color="red" leftSection={<IconX size={14} />} onClick={() => setVoiding(reading)}
@@ -246,7 +245,7 @@ export default function MillingsTab({ user }) {
     { field: 'cold_max_c', name: t('quality.millings.columns.max'), align: 'right', render: (value) => celsiusLabel(value) },
     { field: 'allowed_flags', name: t('quality.millings.allowed'), render: (flags) => flagsText(t, flags) },
     {
-      name: t('quality.actions'),
+      name: t('quality.actions'), hideable: false,
       render: (item) => (
         <Button variant="subtle" size="xs" leftSection={<IconEye size={14} />} onClick={() => setOpen(item.batch_id)} data-test-subj={`quality-milling-open-${item.batch_id}`}>
           {t('quality.millings.open')}
@@ -272,22 +271,21 @@ export default function MillingsTab({ user }) {
           <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-millings-retry">{t('quality.retry')}</Button>
         </ErrorAlert>
       )}
-      {!error && data && items.length === 0 ? (
-        <EmptyState title={t('quality.millings.empty')} data-test-subj="quality-millings-empty" />
-      ) : (
-        <PagedTable
-          items={items}
-          columns={columns}
-          loading={loading}
-          caption={t('quality.millings.caption')}
-          rowProps={(item) => ({ 'data-test-subj': `quality-milling-row-${item.batch_id}` })}
-          page={page}
-          pageSize={pageSize}
-          total={data?.count ?? 0}
-          onPage={setPage}
-          onPageSize={(size) => { setPageSize(size); setPage(0) }}
-          data-test-subj="quality-millings-table"
-        />
+      {!(error && items.length === 0) && (
+        <Box data-test-subj="quality-millings-table">
+          <DataTable
+            tableId="quality-millings"
+            items={items}
+            itemId="batch_id"
+            columns={columns}
+            loading={loading}
+            searchable={false}
+            caption={t('quality.millings.caption')}
+            noItemsMessage={<EmptyState title={t('quality.millings.empty')} data-test-subj="quality-millings-empty" />}
+            rowProps={(item) => ({ 'data-test-subj': `quality-milling-row-${item.batch_id}` })}
+            pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
+          />
+        </Box>
       )}
       {open && <MillingFlyout batchId={open} user={user} onClose={() => { setOpen(null); load() }} />}
     </Stack>

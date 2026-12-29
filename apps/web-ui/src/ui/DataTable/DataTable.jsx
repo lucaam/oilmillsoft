@@ -7,7 +7,7 @@ import useLayoutMode from '../../hooks/useLayoutMode'
 import EmptyState from '../EmptyState'
 import ErrorAlert from '../ErrorAlert'
 import CardList from './CardList'
-import { autoPageSize, columnKey, hiddenColumnKeys, readPreferences, savedPageSize, sortColumnFor, sortRows, writePreferences } from './columns'
+import { PAGE_SIZES, autoPageSize, columnKey, hiddenColumnKeys, readPreferences, savedPageSize, sortAccessor, sortColumnFor, sortRows, writePreferences } from './columns'
 import Pager from './Pager'
 import {
   activeFilterFields,
@@ -26,7 +26,7 @@ import {
 import Summary from './Summary'
 import TableView from './TableView'
 import { ColumnChooser, FilterButton, QuickFilters, SearchBox } from './Toolbar'
-import { readUrlState, urlSignature, writeUrlState } from './urlState'
+import { readUrlState, sameSort, urlSignature, writeUrlState } from './urlState'
 
 const QUERY_DEBOUNCE_MS = 300 // onQueryChange (server and external searches)
 const URL_DEBOUNCE_MS = 300 // the list state into the address
@@ -73,7 +73,11 @@ function DataTableView({
   rowProps,
   itemIdToExpandedRowMap,
   onTableChange,
+  pagination,
+  sort: sortProp,
+  onSortChange,
   url,
+  'data-test-subj': testSubj = 'data-table',
 }) {
   const { t } = useTranslation()
   const layout = useLayoutMode()
@@ -82,10 +86,18 @@ function DataTableView({
   const items = givenItems ?? NONE
   const idOf = useCallback((row) => (typeof itemId === 'function' ? itemId(row) : row?.[itemId]), [itemId])
   const urlText = Boolean(url?.withText)
+  // `pagination`: the server pages, `items` are one page. Filtering, sorting or slicing them
+  // here would hide rows of the other pages, so the rows are shown as they come.
+  const serverPages = Boolean(pagination)
+  // `onSortChange`: the page sorts (the server's ordering); the headers only ask for it
+  const serverSort = typeof onSortChange === 'function'
+  const rowSearchMode = serverPages && searchMode === 'local' ? 'server' : searchMode
+  const external = useRef({})
+  external.current = { pagination, onSortChange }
 
   // --- what the user chose: text, chips and filters; the sort and the page ---
   const defaults = useRef(null)
-  if (defaults.current === null) defaults.current = { text: searchQuery ?? '', sort: initialSort ?? null }
+  if (defaults.current === null) defaults.current = { text: searchQuery ?? '', sort: initialSort ?? (serverSort ? sortProp : null) ?? null }
   const [query, setQuery] = useState(() => queryFrom(url?.state, defaults.current.text, urlText))
   const [sort, setSort] = useState(() => (url?.state.sort !== undefined ? url.state.sort : defaults.current.sort))
   // the page is kept across new `items` arrays (polling): only a new query or sort resets it
@@ -97,6 +109,8 @@ function DataTableView({
   const changeQuery = useCallback((update) => {
     setQuery((previous) => (typeof update === 'function' ? update(previous) : update))
     setPageIndex(0)
+    const paging = external.current.pagination
+    if (paging && paging.pageIndex !== 0) paging.onChange?.({ pageIndex: 0, pageSize: paging.pageSize })
   }, [])
 
   // a search set from outside after the first render ("show me this customer"): it replaces
@@ -128,10 +142,11 @@ function DataTableView({
   const filterModesKey = filterDefs.map((filter) => `${filter?.field}:${filter?.multiSelect}`).join('|')
   const columnFieldsKey = columns.map((column) => (typeof column.field === 'string' ? column.field : '')).join('|')
   const searchFieldsKey = Array.isArray(searchFields) ? searchFields.join('|') : null
-  const words = useMemo(() => parseWords(searchMode === 'local' ? query.text : ''), [query.text, searchMode])
+  const words = useMemo(() => parseWords(rowSearchMode === 'local' ? query.text : ''), [query.text, rowSearchMode])
 
   const matching = useMemo(() => {
     let rows = items
+    if (serverPages) return rows
     if (activeChips.length) rows = rows.filter((row) => activeChips.every((chip) => chipMatches(chip.parsed, row)))
     for (const field of activeFilterFields(applied.filters)) {
       rows = rows.filter((row) => filterMatches(row, field, applied.filters[field], multiOf(field)))
@@ -143,23 +158,50 @@ function DataTableView({
     }
     return rows
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, activeChipsKey, applied.filters, filterModesKey, words, searchFieldsKey, columnFieldsKey])
+  }, [items, serverPages, activeChipsKey, applied.filters, filterModesKey, words, searchFieldsKey, columnFieldsKey])
 
-  const sortColumn = sortColumnFor(columns, sort)
-  const sorted = useMemo(() => sortRows(matching, sortColumn, sort?.direction), [matching, sortColumn, sort?.direction])
+  const currentSort = serverSort ? (sortProp ?? null) : sort
+  const sortsLocally = !serverPages && !serverSort
+  const sortColumn = sortColumnFor(columns, currentSort)
+  const sorted = useMemo(() => (
+    sortsLocally ? sortRows(matching, sortColumn, currentSort?.direction) : matching
+  ), [sortsLocally, matching, sortColumn, currentSort?.direction])
+  // a server sorts only on what it knows: there a column sorts when it says `sortable`
+  const canSort = (column) => {
+    if (serverSort) return Boolean(column.sortable) && Boolean(columnKey(column))
+    return sortsLocally && sortAccessor(column) !== null
+  }
 
   const initialLoading = loading && items.length === 0
   const errorOnly = Boolean(error) && items.length === 0
   // no rows yet: the page and the address wait for them (a link to page 3 stays on page 3)
   const waiting = initialLoading || errorOnly
-  const pageSize = savedPageSize(preferences) ?? fittedSize
-  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const safePage = Math.min(pageIndex, pageCount - 1)
-  const pageRows = sorted.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const pageSize = serverPages ? pagination.pageSize : (savedPageSize(preferences) ?? fittedSize)
+  const currentPage = serverPages ? (pagination.pageIndex ?? 0) : pageIndex
+  const rowCount = serverPages ? (pagination.total ?? 0) : sorted.length
+  const pageCount = Math.max(1, Math.ceil(rowCount / pageSize))
+  const safePage = Math.min(currentPage, pageCount - 1)
+  const pageRows = serverPages ? items : sorted.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const goToPage = useCallback((index, size) => {
+    const paging = external.current.pagination
+    if (!paging) {
+      setPageIndex(index)
+      return
+    }
+    const nextSize = size ?? paging.pageSize
+    if (index !== paging.pageIndex || nextSize !== paging.pageSize) paging.onChange?.({ pageIndex: index, pageSize: nextSize })
+  }, [])
   // rows went away (a delete, a poll): back to the last page there is, once the rows are in
   useEffect(() => {
-    if (!waiting && pageIndex !== safePage) setPageIndex(safePage)
-  }, [waiting, pageIndex, safePage])
+    if (!waiting && !(serverPages && loading) && currentPage !== safePage) goToPage(safePage)
+  }, [waiting, serverPages, loading, currentPage, safePage, goToPage])
+  // a server-paged list starts from the address and from the rows per page saved on this device
+  useEffect(() => {
+    const { pagination: paging, onSortChange: sortChange } = external.current
+    if (sortChange && url?.state.sort !== undefined && !sameSort(url.state.sort, sortProp)) sortChange(url.state.sort)
+    if (paging) goToPage(url?.state.page ?? paging.pageIndex ?? 0, savedPageSize(preferences) ?? paging.pageSize)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // --- selection: only with bulk actions, only of the rows the filters show ---
   const selectionEnabled = (selectable ?? true) && bulkActions.length > 0
@@ -216,8 +258,11 @@ function DataTableView({
     if (!url || url.signature === syncedSignature.current) return
     syncedSignature.current = url.signature
     setQuery(queryFrom(url.state, defaults.current.text, urlText))
-    setSort(url.state.sort !== undefined ? url.state.sort : defaults.current.sort)
-    setPageIndex(url.state.page ?? 0)
+    const nextSort = url.state.sort !== undefined ? url.state.sort : defaults.current.sort
+    const sortChange = external.current.onSortChange
+    if (!sortChange) setSort(nextSort)
+    else if (!sameSort(nextSort, sortProp)) sortChange(nextSort)
+    goToPage(url.state.page ?? 0)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url?.signature])
   // the list's state into the address, once there are rows to page through
@@ -227,7 +272,7 @@ function DataTableView({
     if (!writeUrl || waiting) return undefined
     const timer = window.setTimeout(() => {
       const search = readSearch()
-      const next = writeUrlState(search, tableId, { ...query, sort, page: safePage }, { defaults: defaults.current, withText: urlText })
+      const next = writeUrlState(search, tableId, { ...query, sort: currentSort, page: serverPages ? currentPage : safePage }, { defaults: defaults.current, withText: urlText })
       const nextSignature = urlSignature(next, tableId)
       // nothing of this list changed: the page's own parameters are not even re-encoded
       if (nextSignature === urlSignature(search, tableId)) return
@@ -235,7 +280,7 @@ function DataTableView({
       writeUrl(next)
     }, URL_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [writeUrl, readSearch, waiting, query, sort, safePage, tableId, urlText])
+  }, [writeUrl, readSearch, waiting, query, currentSort, serverPages, currentPage, safePage, tableId, urlText])
 
   // --- columns ---
   const updatePreferences = (change) => setPreferences((previous) => {
@@ -259,28 +304,29 @@ function DataTableView({
   const changeSort = (column) => {
     const key = columnKey(column)
     const same = Boolean(sortColumn) && columnKey(sortColumn) === key
-    const next = { field: key, direction: same && sort.direction === 'asc' ? 'desc' : 'asc' }
-    setSort(next)
-    setPageIndex(0)
+    const next = { field: key, direction: same && currentSort.direction === 'asc' ? 'desc' : 'asc' }
+    if (serverSort) onSortChange(next)
+    else setSort(next)
+    goToPage(0)
     onTableChange?.({ page: { index: 0, size: pageSize }, sort: next })
   }
   const changePage = (index) => {
-    setPageIndex(index)
-    onTableChange?.({ page: { index, size: pageSize }, sort: sort ?? undefined })
+    goToPage(index)
+    onTableChange?.({ page: { index, size: pageSize }, sort: currentSort ?? undefined })
   }
   const changePageSize = (size) => {
     updatePreferences({ pageSize: size ?? undefined })
-    setPageIndex(0)
-    onTableChange?.({ page: { index: 0, size: size ?? fittedSize }, sort: sort ?? undefined })
+    goToPage(0, size ?? undefined)
+    onTableChange?.({ page: { index: 0, size: size ?? fittedSize }, sort: currentSort ?? undefined })
   }
 
   // --- toolbar ---
   const chips = quickFilters.map((chip, index) => ({ ...chip, parsed: parsedChips[index]?.parsed ?? parseClause(chip.clause) }))
   const localCounts = useMemo(() => (
-    searchMode === 'local'
+    rowSearchMode === 'local'
       ? parsedChips.map((chip) => (chip.parsed.type === 'all' ? items.length : items.filter((row) => chipMatches(chip.parsed, row)).length))
       : NONE
-  ), [parsedChips, items, searchMode])
+  ), [parsedChips, items, rowSearchMode])
   const chipActive = (chip) => (chip.parsed.type === 'all' ? activeChips.length === 0 : query.chips.includes(chip.id))
   const chipCount = (chip) => (chip.count === undefined ? localCounts[chips.indexOf(chip)] : chip.count)
   const selectionFilters = filterDefs.filter((filter) => filter?.field && (filter.type ?? 'field_value_selection') === 'field_value_selection')
@@ -358,7 +404,7 @@ function DataTableView({
   const showSummary = showCount || stale || selectedItems.length > 0
   const summary = showSummary ? (
     <Summary
-      count={showCount ? { filtered, shown: sorted.length, total: items.length } : null}
+      count={showCount ? (serverPages ? { filtered: false, total: rowCount } : { filtered, shown: sorted.length, total: items.length }) : null}
       pills={pills}
       onReset={showCount && filtered ? reset : null}
       stale={stale}
@@ -403,7 +449,7 @@ function DataTableView({
   if (initialLoading) {
     body = <Rows {...view} rows={NONE} skeletonRows={skeletonRows} stickyHeader={false} />
   } else if (!errorOnly && sorted.length === 0) {
-    const noResults = filtered && (items.length > 0 || searchMode !== 'local')
+    const noResults = filtered && (items.length > 0 || rowSearchMode !== 'local')
     body = noResults ? (
       <EmptyState
         compact
@@ -418,11 +464,20 @@ function DataTableView({
         : <Box data-test-subj="data-table-empty">{noItemsMessage}</Box>
     )
   } else if (!errorOnly) {
-    body = <Rows {...view} rows={pageRows} sort={sortColumn ? { field: columnKey(sortColumn), direction: sort.direction } : null} onSort={changeSort} stickyHeader={stickyHeader && !cards} />
+    body = (
+      <Rows
+        {...view}
+        rows={pageRows}
+        sort={sortColumn ? { field: columnKey(sortColumn), direction: currentSort.direction } : null}
+        canSort={canSort}
+        onSort={changeSort}
+        stickyHeader={stickyHeader && !cards}
+      />
+    )
   }
 
   return (
-    <Stack gap="xs" data-test-subj="data-table">
+    <Stack gap="xs" data-test-subj={testSubj}>
       {toolbar}
       {toolbarRow}
       {summary}
@@ -431,12 +486,13 @@ function DataTableView({
         <Progress size={3} value={100} striped animated aria-label={t('table.refreshing')} data-test-subj="data-table-refreshing" />
       )}
       {body}
-      {!initialLoading && sorted.length > pageSize && (
+      {!initialLoading && rowCount > pageSize && (
         <Pager
           pageIndex={safePage}
           pageCount={pageCount}
-          pageSize={savedPageSize(preferences)}
-          fittedSize={fittedSize}
+          pageSize={serverPages ? pageSize : savedPageSize(preferences)}
+          sizes={serverPages ? [...new Set([...PAGE_SIZES, pageSize])].sort((a, b) => a - b) : PAGE_SIZES}
+          fittedSize={serverPages ? null : fittedSize}
           onPage={changePage}
           onPageSize={changePageSize}
         />
@@ -470,8 +526,11 @@ function RoutedDataTable({ urlText, ...props }) {
 // polling, selection only with bulk actions; compact cards on a phone; loading, error, empty
 // and "no results" states that never look alike. Columns, actions and rowProps take EUI's
 // shapes; onQueryChange gets { text, chips, filters }.
+// A list the server pages: pagination={{ total, pageIndex, pageSize, onChange({ pageIndex,
+// pageSize }) }} with `items` the current page, and `sort` with onSortChange(sort) when the
+// server sorts (only the columns with `sortable` then sort).
 // urlState: true (chips, filters, sort and page in the address) or { text: true } (the free
-// text too: never on lists with personal data).
+// text too: never on lists with personal data). `data-test-subj` names the root (data-table).
 export default function DataTable({ urlState = false, ...props }) {
   const inRouter = useInRouterContext()
   if (urlState && props.tableId && inRouter) return <RoutedDataTable {...props} urlText={urlState?.text === true} />

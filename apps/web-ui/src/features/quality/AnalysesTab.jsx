@@ -6,10 +6,9 @@ import { can } from '../../capabilities'
 import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
+import { DataTable, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
 import AnalysisFlyout from './AnalysisFlyout'
-import PagedTable from './PagedTable'
 import { CATEGORIES, PAGE_SIZE, REASON_MAX, REASON_MIN, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
 
 const CATEGORY_TONES = Object.freeze({ evo: 'success', virgin: 'info', lampante: 'danger' })
@@ -219,7 +218,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
       ) : '—')),
     },
     {
-      name: t('quality.actions'), width: '150px',
+      name: t('quality.actions'), hideable: false, width: '150px',
       render: (analysis) => {
         if (analysis.voided) return <StatusBadge data-test-subj={`quality-analysis-voided-${analysis.id}`}>{t('quality.voided')}</StatusBadge>
         if (analysis.classification_ids.length) {
@@ -259,22 +258,20 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
           <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-analyses-retry">{t('quality.retry')}</Button>
         </ErrorAlert>
       )}
-      {!error && data && items.length === 0 ? (
-        <EmptyState title={t('quality.analyses.empty')} data-test-subj="quality-analyses-empty" />
-      ) : (
-        <PagedTable
-          items={items}
-          columns={columns}
-          loading={loading}
-          caption={t('quality.analyses.caption')}
-          rowProps={(analysis) => ({ 'data-test-subj': `quality-analysis-row-${analysis.id}` })}
-          page={page}
-          pageSize={pageSize}
-          total={data?.count ?? 0}
-          onPage={setPage}
-          onPageSize={(size) => { setPageSize(size); setPage(0) }}
-          data-test-subj="quality-analyses-table"
-        />
+      {!(error && items.length === 0) && (
+        <Box data-test-subj="quality-analyses-table">
+          <DataTable
+            tableId="quality-analyses"
+            items={items}
+            columns={columns}
+            loading={loading}
+            searchable={false}
+            caption={t('quality.analyses.caption')}
+            noItemsMessage={<EmptyState title={t('quality.analyses.empty')} data-test-subj="quality-analyses-empty" />}
+            rowProps={(analysis) => ({ 'data-test-subj': `quality-analysis-row-${analysis.id}` })}
+            pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
+          />
+        </Box>
       )}
       {creating && (
         <AnalysisFlyout samples={samples} laboratories={laboratories} panels={panels} onClose={() => setCreating(false)} onDone={({ analysis, warnings }) => {

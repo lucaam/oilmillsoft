@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Checkbox, Flex, Skeleton, Table, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconArrowDown, IconArrowUp, IconSelector } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { columnKey, sortAccessor } from './columns'
+import { columnKey } from './columns'
 import { cellContent, columnAlign, rowAttributes, truncated } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
@@ -55,6 +55,7 @@ export default function TableView({
   caption,
   stickyHeader,
   sort,
+  canSort,
   onSort,
   selection,
   primaryAction,
@@ -74,8 +75,9 @@ export default function TableView({
   const selectedOnPage = selection ? pageIds.filter((id) => selection.selected.has(id)).length : 0
   const skeleton = skeletonRows > 0
 
+  const sortable = (column) => !skeleton && Boolean(canSort?.(column))
   const sortOf = (column) => {
-    if (skeleton || !sortAccessor(column)) return undefined
+    if (!sortable(column)) return undefined
     if (sort?.field !== columnKey(column)) return undefined
     return sort.direction === 'desc' ? 'descending' : 'ascending'
   }
@@ -103,7 +105,7 @@ export default function TableView({
             aria-sort={sortOf(column)}
             data-test-subj={column['data-test-subj']}
           >
-            {!skeleton && sortAccessor(column) ? <SortHeader column={column} sort={sort} onSort={onSort} /> : column.name}
+            {sortable(column) ? <SortHeader column={column} sort={sort} onSort={onSort} /> : column.name}
           </Table.Th>
         ))}
         {primaryAction && <Table.Th><VisuallyHidden>{t('table.primary_action')}</VisuallyHidden></Table.Th>}

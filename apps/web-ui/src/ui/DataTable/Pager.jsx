@@ -1,12 +1,10 @@
 import { useId } from 'react'
 import { Flex, Group, NativeSelect, Pagination, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
-import { PAGE_SIZES } from './columns'
-
 const AUTO = 'auto'
 
-// Pages of a list and the rows per page ("auto": the rows that fit the window).
-export default function Pager({ pageIndex, pageCount, pageSize, fittedSize, onPage, onPageSize }) {
+// Pages of a list and the rows per page; with `fittedSize`, "auto" too: the rows that fit the window.
+export default function Pager({ pageIndex, pageCount, pageSize, sizes, fittedSize, onPage, onPageSize }) {
   const { t } = useTranslation()
   const selectId = useId()
   return (
@@ -18,8 +16,8 @@ export default function Pager({ pageIndex, pageCount, pageSize, fittedSize, onPa
           value={pageSize ? String(pageSize) : AUTO}
           onChange={(event) => onPageSize(event.currentTarget.value === AUTO ? null : Number(event.currentTarget.value))}
           data={[
-            { value: AUTO, label: t('table.page_size_auto', { rows: fittedSize }) },
-            ...PAGE_SIZES.map((size) => ({ value: String(size), label: String(size) })),
+            ...(fittedSize ? [{ value: AUTO, label: t('table.page_size_auto', { rows: fittedSize }) }] : []),
+            ...sizes.map((size) => ({ value: String(size), label: String(size) })),
           ]}
           data-test-subj="data-table-page-size"
         />
