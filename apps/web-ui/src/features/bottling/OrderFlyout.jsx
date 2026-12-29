@@ -38,7 +38,7 @@ function Lot({ run, user, onSign, onLabel, onReverse }) {
           <StatusBadge variant="outline">{run.operation}</StatusBadge>
           {run.is_organic && <StatusBadge tone="success">{t('bottling.lots.organic')}</StatusBadge>}
           {run.certification && (
-            <StatusBadge tone="secondary" data-test-subj="bottling-lot-certification">
+            <StatusBadge tone="neutral" data-test-subj="bottling-lot-certification">
               {t('bottling.lots.certified', { certification: run.certification.toUpperCase(), name: run.certification_name || '' }).trim()}
             </StatusBadge>
           )}

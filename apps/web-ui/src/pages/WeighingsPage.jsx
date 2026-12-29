@@ -104,7 +104,7 @@ function CustomerCell({ weighing, user, onOpen }) {
           {weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
         </Text>
         {/* the mill's own olives (bought), never the customer's */}
-        {weighing.account === 'own' && <StatusBadge tone="secondary" size="xs" data-test-subj="weighing-own-badge">{t('purchases.account.own')}</StatusBadge>}
+        {weighing.account === 'own' && <StatusBadge tone="neutral" size="xs" data-test-subj="weighing-own-badge">{t('purchases.account.own')}</StatusBadge>}
       </Group>
     </Stack>
   )

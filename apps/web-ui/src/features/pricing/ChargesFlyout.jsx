@@ -172,7 +172,7 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
                           <span>{lineDescription(line, t)}</span>
                           {line.is_automatic && !line.minimum_applied && <StatusBadge size="sm" variant="outline">{t('price_list.charges.badge_auto')}</StatusBadge>}
                           {line.minimum_applied && <StatusBadge size="sm" tone="warning">{t('price_list.charges.badge_minimum')}</StatusBadge>}
-                          {line.settled_in_oil && <StatusBadge size="sm" tone="secondary">{t('price_list.charges.badge_oil')}</StatusBadge>}
+                          {line.settled_in_oil && <StatusBadge size="sm" tone="neutral">{t('price_list.charges.badge_oil')}</StatusBadge>}
                         </Group>
                       </Table.Td>
                       <Table.Td ta="right">{quantityText(line.quantity, line.unit, t)}</Table.Td>

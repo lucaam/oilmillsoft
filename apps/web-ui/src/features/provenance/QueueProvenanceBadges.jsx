@@ -21,7 +21,7 @@ export function ProvenanceBadgeList({ provenance, showCultivars = false, cultiva
         </StatusBadge>
       )}
       {certification && (
-        <StatusBadge tone="secondary" title={provenance.certification_name || certLabel} data-test-subj="prov-badge-cert">
+        <StatusBadge tone="neutral" title={provenance.certification_name || certLabel} data-test-subj="prov-badge-cert">
           {provenance.certification_name ? `${certLabel} ${provenance.certification_name}` : certLabel}
         </StatusBadge>
       )}

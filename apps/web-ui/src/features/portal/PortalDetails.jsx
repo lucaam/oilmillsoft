@@ -64,7 +64,7 @@ function Provenance({ weighing }) {
   if (weighing.is_organic) parts.push(<StatusBadge key="organic" tone="success">{t('portal.organic')}</StatusBadge>)
   if (weighing.certification) {
     const name = weighing.certification_name ? ` ${weighing.certification_name}` : ''
-    parts.push(<StatusBadge key="certification" tone="secondary">{`${weighing.certification.toUpperCase()}${name}`}</StatusBadge>)
+    parts.push(<StatusBadge key="certification" tone="neutral">{`${weighing.certification.toUpperCase()}${name}`}</StatusBadge>)
   }
   if (weighing.harvest_date) {
     parts.push(<Text key="harvest" size="xs" c="dimmed">{t('portal.harvested', { date: formatDate(weighing.harvest_date) })}</Text>)
@@ -167,7 +167,7 @@ function Delivery({ delivery }) {
     <Paper withBorder p="md">
       <Stack gap="sm">
         <Group>
-          <StatusBadge tone={deposit ? 'secondary' : 'success'} data-test-subj="portal-destination" data-destination={delivery.destination}>
+          <StatusBadge tone={deposit ? 'neutral' : 'success'} data-test-subj="portal-destination" data-destination={delivery.destination}>
             {t(`portal.destination.${deposit ? 'deposit' : 'immediate'}`)}
           </StatusBadge>
         </Group>

@@ -19,7 +19,7 @@ export function StatusBadges({ line }) {
         <StatusBadge tone="warning" leftSection={<IconEye size={12} />} data-test-subj={`sian-needs-review-${line.id}`}>{t('sian.needs_review')}</StatusBadge>
       )}
       {line.revision > 0 && (
-        <StatusBadge tone="secondary" data-test-subj={`sian-revision-${line.id}`}>
+        <StatusBadge tone="neutral" data-test-subj={`sian-revision-${line.id}`}>
           {t(line.action === 'cancel' ? 'sian.revision_cancel' : 'sian.revision_badge', { revision: line.revision })}
         </StatusBadge>
       )}

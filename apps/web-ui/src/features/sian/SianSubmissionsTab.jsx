@@ -10,7 +10,7 @@ import { ConfirmModal, DataTable, ErrorAlert, StatusBadge, notify } from '../../
 import SianOutcomeModal from './SianOutcomeModal'
 import { PAGE_SIZE, SIAN_EVENTS, downloadFile, paths, sianErrorText, useIdempotentSend } from './sianApi'
 
-const STATUS_TONES = { generated: 'warning', uploaded: 'brand', outcome_imported: 'success' }
+const STATUS_TONES = { generated: 'warning', uploaded: 'info', outcome_imported: 'success' }
 const OUTCOME_TONES = { acquired: 'success', acquired_with_errors: 'warning', rejected: 'danger', processing: 'neutral' }
 const SUBMISSION_STATUSES = ['', 'generated', 'uploaded', 'outcome_imported']
 

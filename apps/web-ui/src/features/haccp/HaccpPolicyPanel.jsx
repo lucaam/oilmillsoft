@@ -236,7 +236,7 @@ function Registers({ canWrite }) {
       render: (name, row) => (
         <Stack gap={4}>
           <Text size="sm" fw={600}>{name}</Text>
-          <Box><StatusBadge tone={row.obligation === 'obligation' ? 'brand' : 'neutral'}>{t(`haccp.registers.obligation_${row.obligation}`)}</StatusBadge></Box>
+          <Box><StatusBadge tone="neutral" variant={row.obligation === 'obligation' ? 'light' : 'outline'}>{t(`haccp.registers.obligation_${row.obligation}`)}</StatusBadge></Box>
           {rowErrors[row.code] && <Text size="xs" c="red" data-test-subj={`policy-haccp-register-error-${row.code}`}>{rowErrors[row.code]}</Text>}
         </Stack>
       ),

@@ -259,7 +259,7 @@ export default function FormatsTab({ user }) {
           <StatusBadge tone={packaged ? 'success' : 'danger'}>
             {packaged ? t('bottling.formats.packaged_yes', { max: litersText(format.max_liters) }) : t('bottling.formats.packaged_no', { max: litersText(format.max_liters) })}
           </StatusBadge>
-          {format.for_catering && <StatusBadge tone="secondary">{t('bottling.formats.catering_badge')}</StatusBadge>}
+          {format.for_catering && <StatusBadge tone="neutral">{t('bottling.formats.catering_badge')}</StatusBadge>}
           {(format.warnings || []).some((warning) => warning.code === 'catering_closure_missing') && (
             <StatusBadge tone="warning">{t('bottling.formats.no_anti_refill')}</StatusBadge>
           )}

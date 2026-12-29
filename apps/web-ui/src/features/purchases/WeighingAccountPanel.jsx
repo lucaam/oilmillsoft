@@ -120,7 +120,7 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
       <Divider />
       <Group gap="sm" align="center">
         <Title order={3} size="h5">{t('purchases.weighing.title')}</Title>
-        <StatusBadge tone={current === 'own' ? 'brand' : 'neutral'} data-test-subj="weighing-account-badge" data-account={current}>
+        <StatusBadge tone="neutral" data-test-subj="weighing-account-badge" data-account={current}>
           {t(`purchases.account.${current}`)}
         </StatusBadge>
       </Group>
