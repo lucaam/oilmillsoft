@@ -145,6 +145,25 @@ def test_q16_the_sign_is_outdated_after_a_classification_and_printed_again(clien
     assert sh.post(sh.login(client, "office"), f"{TANKS}999999/sign/").status_code == 404
 
 
+def test_the_sign_is_outdated_only_when_what_it_prints_changes():
+    def outdated():
+        return quality_tanks.tank_view(StorageTank.objects.get(pk=storage.id))["sign"]["outdated"]
+
+    customer, storage, _ticket, _batch = qh.stocked_tank()
+    quality_tanks.print_sign(storage.id, actor=None)
+    qh.stocked_tank(customer=customer, storage=storage, kg="120.00")
+    assert outdated() is False  # one category: the sign prints no kg
+    _sample, analysis = qh.sample_and_analysis(storage, customer)
+    classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "analysis_id": analysis.id,
+                            "reason": "Classificazione dal rapporto di prova"}, actor=None)
+    assert outdated() is True  # the category changed
+    qh.stocked_tank(customer=customer, storage=storage, kg="30.00")
+    quality_tanks.print_sign(storage.id, actor=None)
+    assert outdated() is False
+    qh.stocked_tank(customer=customer, storage=storage, kg="10.00")
+    assert outdated() is True  # two categories: the sign prints the kg of each
+
+
 def test_the_sign_shows_every_category_of_an_owner_with_its_kg():
     customer, storage, _ticket, _batch = qh.stocked_tank()
     _sample, analysis = qh.sample_and_analysis(storage, customer)
