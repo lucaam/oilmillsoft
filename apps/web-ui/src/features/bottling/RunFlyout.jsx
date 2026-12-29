@@ -128,7 +128,9 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   const reasonOk = reasonValid(form.reason)
   const catering = lines.some((line) => line.fmt.for_catering)
   const chosen = ownTanks.find(({ tank }) => String(tank.id) === form.tankId)
-  const origins = (Array.isArray(policy?.origin_codes) ? policy.origin_codes : []).filter((code) => !DOP_ORIGINS.includes(code))
+  // the DOP/IGP origins are of the lots of a DOP/IGP tank, but the default of the rules shows as it is
+  const origins = (Array.isArray(policy?.origin_codes) ? policy.origin_codes : [])
+    .filter((code) => !DOP_ORIGINS.includes(code) || code === policy?.default_origin_code)
   const defaultOrigin = origins.includes(policy?.default_origin_code) ? policy.default_origin_code : (origins[0] ?? null)
   const origin = form.origin ?? defaultOrigin
   const valid = Boolean(form.tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
