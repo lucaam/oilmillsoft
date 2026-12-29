@@ -104,6 +104,8 @@ export function describeError(error, fallback) {
   // the code), anyone else the translation of the code; the translation also when the answer
   // has no detail at all.
   if (error instanceof ApiError) {
+    const throttled = throttledMessage(error)
+    if (throttled) return throttled
     const known = errorCodeMessage(error.code)
     const detail = typeof error.data?.detail === 'string' ? error.data.detail.trim() : ''
     if (known && (!detail || !i18n.language?.startsWith('it'))) return known
@@ -111,6 +113,26 @@ export function describeError(error, fallback) {
   const data = error instanceof ApiError ? error.data : null
   if (data && typeof data === 'object' && Object.keys(data).length > 0) return error.message
   return error instanceof ApiError && error.status ? `${fallback} (HTTP ${error.status})` : fallback
+}
+
+// The wait a refusal asks for (Retry-After, in seconds or as an HTTP date), in whole seconds, or
+// null without one.
+export function retryAfterSeconds(error) {
+  const value = String(error?.headers?.get?.('Retry-After') ?? '').trim()
+  if (!value) return null
+  const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null
+}
+
+// A 429 with its wait: "riprova tra N secondi", in minutes beyond a minute and a half; null for any
+// other answer, or a 429 without Retry-After.
+export function throttledMessage(error) {
+  if (!(error instanceof ApiError) || error.status !== 429) return null
+  const seconds = retryAfterSeconds(error)
+  if (!seconds) return null
+  return seconds > 90
+    ? i18n.t('offline.throttled.minutes', { count: Math.ceil(seconds / 60) })
+    : i18n.t('offline.throttled.seconds', { count: seconds })
 }
 
 // The translated text of a stable error code (offline.codes.<code>), or null.

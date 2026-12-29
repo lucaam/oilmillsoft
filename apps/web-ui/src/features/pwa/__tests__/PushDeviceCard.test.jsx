@@ -122,6 +122,15 @@ describe('PushDeviceCard', () => {
     expect(toast.closest('[data-test-subj="toast"]')).toHaveAttribute('data-toast-color', 'red')
   })
 
+  it('says how long to wait after a throttled test, from Retry-After', async () => {
+    pushBrowser({ permission: 'granted', subscribed: true })
+    server({ ...ENABLED, 'POST /notifications/push/test/': () => ({ ...json({ detail: 'Troppe richieste: riprova tra 8 secondi.', code: 'throttled' }, 429), headers: new Headers({ 'Retry-After': '8' }) }) })
+    renderUi(<PushDeviceCard />)
+    fireEvent.click(await screen.findByTestId('pwa-push-test'))
+    const toast = await screen.findByText('Troppe richieste: riprova tra 8 secondi.')
+    expect(toast.closest('[data-test-subj="toast"]')).toHaveAttribute('data-toast-color', 'red')
+  })
+
   it('shows a failed load with a retry, never as "off"', async () => {
     pushBrowser()
     const fetchMock = server({ 'GET /notifications/push/': () => json({ detail: 'Errore del server.' }, 500) })

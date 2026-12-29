@@ -209,6 +209,12 @@
       "stay": "Resta",
       "keep": "Esci e conserva",
       "discard": "Elimina ed esci"
+    },
+    "throttled": {
+      "seconds_one": "Troppe richieste: riprova tra {{count}} secondo.",
+      "seconds_other": "Troppe richieste: riprova tra {{count}} secondi.",
+      "minutes_one": "Troppe richieste: riprova tra {{count}} minuto.",
+      "minutes_other": "Troppe richieste: riprova tra {{count}} minuti."
     }
   }
 }

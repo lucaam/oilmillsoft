@@ -209,6 +209,12 @@
       "stay": "Stay",
       "keep": "Log out and keep",
       "discard": "Delete and log out"
+    },
+    "throttled": {
+      "seconds_one": "Too many requests: try again in {{count}} second.",
+      "seconds_other": "Too many requests: try again in {{count}} seconds.",
+      "minutes_one": "Too many requests: try again in {{count}} minute.",
+      "minutes_other": "Too many requests: try again in {{count}} minutes."
     }
   }
 }
