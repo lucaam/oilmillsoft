@@ -44,6 +44,11 @@ describe('translations', () => {
     expect(i18n.t('reconciliation.delay_days', { lng: 'en', days: 2 })).toBe('2\u00a0d')
   })
 
+  it('say «predefinito» in Italian, never «default»', () => {
+    const texts = keysOf(itLocale).map((key) => [key, key.split('.').reduce((node, part) => node[part], itLocale)])
+    expect(texts.filter(([, text]) => /default/i.test(text))).toEqual([])
+  })
+
   it('write the number of a partita in prose as «partita n. 3», never «#3»', () => {
     const texts = keysOf(itLocale).map((key) => [key, key.split('.').reduce((node, part) => node[part], itLocale)])
     expect(texts.filter(([, text]) => /[Pp]artita #\{\{(number|queue)\}\}/.test(text))).toEqual([])

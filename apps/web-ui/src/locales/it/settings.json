@@ -33,7 +33,7 @@
     "expected_kg_per_day": "Kg moliti al giorno",
     "kg_per_day_unit": "kg/giorno",
     "prices_title": "Prezzi",
-    "prices_description": "Prezzo applicato di default alle pesate secondo il tipo di cliente.",
+    "prices_description": "Prezzo predefinito delle pesate secondo il tipo di cliente.",
     "member_price": "Prezzo socio",
     "non_member_price": "Prezzo non socio",
     "queue_title": "Coda, archivio e storico",

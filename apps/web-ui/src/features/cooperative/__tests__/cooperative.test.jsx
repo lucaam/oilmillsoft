@@ -165,6 +165,8 @@ describe('the cooperative policy panel', () => {
     const onSaved = vi.fn()
     wrap(<CooperativePolicyPanel user={admin} onSaved={onSaved} />)
     fireEvent.change(await screen.findByTestId('policy-cooperative-cooperative_mode'), { target: { value: 'on' } })
+    expect(screen.getByText(/^Predefinito: spente\. Accese, la pagina Soci mostra/)).toBeInTheDocument()
+    expect(screen.getByText('Consegna predefinita del socio')).toBeInTheDocument()
     fireEvent.change(screen.getByTestId('policy-cooperative-advance_max_ratio'), { target: { value: '0.70' } })
     fireEvent.click(screen.getByTestId('policy-cooperative-save'))
     expect(await screen.findByTestId('policy-cooperative-saved')).toBeInTheDocument()
