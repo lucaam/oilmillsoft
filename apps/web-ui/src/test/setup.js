@@ -8,6 +8,7 @@ import { cleanup, configure } from '@testing-library/react'
 import i18n from '../i18n'
 import { resetDbForTests } from '../offline/db'
 import { resetNetworkForTests } from '../offline/network'
+import undoStore from '../lib/undoStore'
 import { resetReadCacheForTests } from '../offline/readCache'
 import { resetRuntimeForTests } from '../offline/runtime'
 import { clearSessionCache } from '../offline/sessionCache'
@@ -28,6 +29,7 @@ afterEach(async () => {
   resetReadCacheForTests()
   clearSessionCache()
   resetNetworkForTests()
+  undoStore.resetForTests() // an action of one test left on its way never holds the next one's undo
   await resetDbForTests()
   globalThis.indexedDB = new IDBFactory()
 })

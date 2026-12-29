@@ -34,4 +34,41 @@ describe('withUndo', () => {
     await withUndo(async () => null)
     expect(undoStore.getLastAction()).toMatchObject({ type: 'customer_edit' })
   })
+
+  it('never gives back an undo already run while the action was on its way', async () => {
+    undoStore.setLastAction(earlier)
+    const registered = undoStore.getLastAction() // what the header's button undoes
+    const answer = deferred()
+    const running = withUndo(() => answer.promise)
+    undoStore.consume(registered) // the undo of "earlier" ran meanwhile
+    answer.reject(new Error('rifiutata'))
+    await expect(running).rejects.toThrow('rifiutata')
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('keeps the undo hidden while another action is still on its way', async () => {
+    undoStore.setLastAction(earlier)
+    const first = deferred()
+    const second = deferred()
+    const a = withUndo(() => first.promise)
+    const b = withUndo(() => second.promise)
+    first.reject(new Error('rifiutata'))
+    await expect(a).rejects.toThrow()
+    expect(undoStore.getLastAction()).toBeNull() // B is still on its way
+    second.resolve(null)
+    await b
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'customer_edit' })
+  })
+
+  it('never gives back the undo of the user before a change of user', async () => {
+    undoStore.bindUser('office')
+    undoStore.setLastAction(earlier)
+    const answer = deferred()
+    const running = withUndo(() => answer.promise)
+    undoStore.bindUser('admin')
+    answer.resolve(null)
+    await running
+    expect(undoStore.getLastAction()).toBeNull()
+    undoStore.bindUser(null)
+  })
 })

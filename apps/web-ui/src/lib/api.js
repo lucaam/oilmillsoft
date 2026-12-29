@@ -120,7 +120,9 @@ export function describeError(error, fallback) {
 export function retryAfterSeconds(error) {
   const value = String(error?.headers?.get?.('Retry-After') ?? '').trim()
   if (!value) return null
-  const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000
+  // whole seconds, or an HTTP date (it names its day and month): anything else ("1.5", "-5") is
+  // unreadable, never a date that Date.parse would make of it
+  const seconds = /^\d+$/.test(value) ? Number(value) : /[A-Za-z]/.test(value) ? (Date.parse(value) - Date.now()) / 1000 : NaN
   return Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : null
 }
 

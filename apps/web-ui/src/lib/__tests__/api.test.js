@@ -244,6 +244,20 @@ describe('describeError', () => {
   })
 })
 
+describe('retryAfterSeconds', () => {
+  const after = (value) => retryAfterSeconds({ headers: new Headers({ 'Retry-After': value }) })
+  it('reads whole seconds and an HTTP date, and nothing else', () => {
+    expect(after('42')).toBe(42)
+    expect(after('0')).toBe(0)
+    expect(after(new Date(Date.now() - 60_000).toUTCString())).toBe(0)
+    expect(after(new Date(Date.now() + 120_000).toUTCString())).toBeGreaterThanOrEqual(119)
+    // not RFC: never a date Date.parse would make of them (2001 for "1.5")
+    expect(after('1.5')).toBeNull()
+    expect(after('-5')).toBeNull()
+    expect(retryAfterSeconds({ headers: new Headers() })).toBeNull()
+  })
+})
+
 describe('a throttled request (429)', () => {
   const throttled = (headers, body = { detail: 'Troppe richieste: riprova tra 42 secondi.', code: 'throttled' }) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429, headers: new Headers(headers), json: async () => body }))

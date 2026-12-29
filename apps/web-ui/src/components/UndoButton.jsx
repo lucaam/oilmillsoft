@@ -23,6 +23,8 @@ import useLayoutMode from '../hooks/useLayoutMode'
 export async function undoAction(action, { online = true, currentPage, addToast, t }) {
   const undo = action?.undo
   if (!undo?.endpoint || online === false) return 'skipped'
+  // being run: an action on its way that registers no undo never gives this one back
+  undoStore.consume(action)
   const clearThis = () => { if (undoStore.getLastAction() === action) undoStore.clearLastAction() }
   try {
     const ifMatch = undo.ifMatch ?? null
