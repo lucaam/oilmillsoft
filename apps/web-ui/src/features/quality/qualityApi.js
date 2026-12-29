@@ -114,6 +114,20 @@ export const categoryLabel = (code, t = i18n.t.bind(i18n)) => (code ? t(`quality
 
 export const celsiusLabel = (value) => (value === null || value === undefined || value === '' ? '—' : `${formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} °C`)
 
+// A measured value or a limit of the API ("0.95", "1.5", "0.0") with its own decimals, in the language ("0,95")
+export function measureLabel(value) {
+  const text = String(value ?? '').trim()
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return text || '—'
+  const decimals = text.split('.')[1]?.length ?? 0
+  return formatNumber(text, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+}
+
+// A value out of a category's limit (`out_of_range` of a proposal): «Acidità 0,95: per Extra vergine serve ≤ 0,80»
+export const outOfRangeText = (item, t = i18n.t.bind(i18n)) => t('quality.analyses.out_of_range', {
+  parameter: t(`quality.parameters.${item.parameter}`), value: measureLabel(item.value), category: categoryLabel(item.category, t),
+  comparison: t(`quality.comparisons.${item.comparison}`), limit: measureLabel(item.limit),
+})
+
 export const ownerLabel = (owner, isMill, t = i18n.t.bind(i18n)) => (isMill || !owner ? t('quality.mill') : [owner.customer_number, owner.name].filter(Boolean).join(' · '))
 
 // The text of a warning or a reason code (quality.codes.<code>), the code itself when unknown

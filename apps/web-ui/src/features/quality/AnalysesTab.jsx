@@ -9,7 +9,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
 import AnalysisFlyout from './AnalysisFlyout'
-import { CATEGORIES, PAGE_SIZE, REASON_MAX, REASON_MIN, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
+import { CATEGORIES, PAGE_SIZE, REASON_MAX, REASON_MIN, categoryLabel, codeText, listQuery, outOfRangeText, ownerLabel, paths, qualityErrorText } from './qualityApi'
 import { formatDate } from '../../lib/format'
 
 const CATEGORY_TONES = Object.freeze({ evo: 'success', virgin: 'info', lampante: 'danger' })
@@ -171,10 +171,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
       field: 'proposed_category', name: t('quality.analyses.columns.proposed'), width: '170px',
       render: (proposed, analysis) => {
         const details = [
-          ...analysis.proposal.out_of_range.map((item) => t('quality.analyses.out_of_range', {
-            parameter: t(`quality.parameters.${item.parameter}`), value: item.value, category: categoryLabel(item.category, t),
-            comparison: t(`quality.comparisons.${item.comparison}`), limit: item.limit,
-          })),
+          ...analysis.proposal.out_of_range.map((item) => outOfRangeText(item, t)),
           ...analysis.proposal_reasons.map((code) => codeText(code)),
         ]
         return (

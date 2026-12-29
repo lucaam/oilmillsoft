@@ -187,6 +187,26 @@ describe('the analyses tab', () => {
     await expectToast('Analisi RdP-1 registrata: proposta Extra vergine.')
   })
 
+  it('writes the values out of a limit and the limits with the language\'s separator, their decimals kept', async () => {
+    const out = [
+      { parameter: 'free_acidity', value: '0.95', category: 'evo', comparison: 'lte', limit: '0.80' },
+      { parameter: 'median_defect', value: '1.5', category: 'evo', comparison: 'eq', limit: '0.0' },
+    ]
+    server([
+      [/^GET \/quality\/analyses\/\?/, page([{ ...ANALYSIS, proposed_category: 'virgin', proposal: { out_of_range: out } }])],
+      [/^GET \/quality\/samples\/\?voided=false/, page([SAMPLE])],
+      [/^POST \/quality\/analyses\/preview\/$/, { category: 'virgin', out_of_range: out, reasons: [] }],
+    ])
+    wrap(<AnalysesTab user={office} laboratories={LABS} panels={[]} />)
+    await screen.findByTestId(`quality-analysis-proposed-${ANALYSIS.id}`)
+    fireEvent.click(screen.getByTestId('quality-analysis-new'))
+    const flyout = await screen.findByTestId('quality-analysis-flyout')
+    fireEvent.change(within(flyout).getByTestId('quality-analysis-sample'), { target: { value: '1' } })
+    fireEvent.change(within(flyout).getByTestId('quality-analysis-free-acidity'), { target: { value: '0,95' } })
+    expect(await within(flyout).findByTestId('quality-analysis-out-free_acidity-evo')).toHaveTextContent(/^Acidità libera \(%\) 0,95: per Extra vergine serve ≤ 0,80$/)
+    expect(within(flyout).getByTestId('quality-analysis-out-median_defect-evo')).toHaveTextContent(/^Mediana del difetto \(Md\) 1,5: per Extra vergine serve = 0,0$/)
+  })
+
   it('refuses a value with too many decimals before sending anything', async () => {
     const { writes } = server([
       [/^GET \/quality\/analyses\/\?/, page([])],
