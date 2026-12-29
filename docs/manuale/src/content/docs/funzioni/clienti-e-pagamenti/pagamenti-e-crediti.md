@@ -156,8 +156,9 @@ l'importo proposto è il minore tra quanto resta dell'incasso e il residuo della
 [Incassare una vendita](/manuale/funzioni/conto-proprio/olio-sfuso/#incassare-una-vendita)).
 
 Se resta una parte dell'acconto, l'incasso tiene il distintivo "acconto …" con il resto: ripeti i
-passi per un'altra partita o vendita. **Imputa acconto** compare solo se il cliente ha almeno un
-credito di partita aperto, anche quando l'acconto va a una vendita di sfuso.
+passi per un'altra partita o vendita. **Imputa acconto** compare su ogni incasso con una parte non
+imputata; se il cliente non ha né partite aperte né vendite di sfuso da incassare, la finestra dice
+«Nessuna partita aperta e nessuna vendita di sfuso da incassare.» e non si può confermare.
 
 L'acconto non si imputa da solo al credito che nasce dopo, alla consegna o al ritiro. Finché non
 lo imputi il credito resta aperto per intero: può risultare scaduto e finire nei riepiloghi di

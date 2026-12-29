@@ -150,11 +150,9 @@ L'acquirente paga la vendita con un incasso registrato nella sua anagrafica, poi
 5. In **Importo da imputare** il programma propone il minore tra quanto resta dell'incasso e il residuo della vendita. Lascialo, oppure scrivi un importo più basso.
 6. Premi **Imputa acconto**. Compare "Acconto imputato".
 
-Nella colonna **Imputazioni** dell'incasso l'imputazione compare come "Vendita di sfuso · …". Si toglie con **Togli l'imputazione** (vedi [Togliere un'imputazione](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#togliere-unimputazione)).
+Nella colonna **Imputazioni** dell'incasso l'imputazione compare come "Vendita di sfuso · …". Si toglie con **Togli l'imputazione**, che chiede conferma con il numero della vendita (vedi [Togliere un'imputazione](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#togliere-unimputazione)).
 
-:::note
-Non ancora disponibile per un acquirente senza crediti di partita aperti: **Imputa acconto** compare solo se il cliente ha almeno una partita da pagare. Un acquirente che compra solo sfuso non vede il pulsante.
-:::
+**Imputa acconto** c'è anche per chi compra solo sfuso, su ogni incasso con una parte non imputata.
 
 ### Stornare una vendita
 
