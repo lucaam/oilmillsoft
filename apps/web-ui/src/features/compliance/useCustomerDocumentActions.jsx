@@ -12,8 +12,6 @@ import { complianceErrorText } from './complianceModel'
 
 const MAX_NUMBER = 40
 const NO_CREATION_STEP = async () => {}
-// a function component: the Mantine DataTable draws it at its size, and an EUI table still takes it
-const DocumentIcon = (props) => <IconFileText {...props} />
 
 const documentOf = (weighing) => ({
   number: weighing?.customer_document?.number ?? '',
@@ -155,7 +153,7 @@ export default function useCustomerDocumentActions({ user, onChanged } = {}) {
       },
       description: t('compliance.document.action_description'),
       type: 'button',
-      icon: DocumentIcon,
+      icon: IconFileText,
       'data-test-subj': 'custdoc-open',
       // the server says when the document can no longer change (customer_document_editable, OPS-B)
       available: (weighing) => Number.isInteger(weighing?.id) && !weighing.provisional && weighing.customer_document_editable !== false,

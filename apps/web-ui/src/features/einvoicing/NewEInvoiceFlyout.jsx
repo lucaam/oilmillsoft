@@ -346,7 +346,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
           const billedValues = { number: row.einvoice_number_text, id: row.einvoice_id, type: row.einvoice_document_type ?? '', status: statusText(row.einvoice_status) }
           return (
             <Box key={id} data-test-subj={`einvoice-new-candidate-${id}`}>
-              {/* as EUI: a radio's subject on its root, a checkbox's on its input */}
+              {/* as the E2E read them: a radio's subject on its root, a checkbox's on its input */}
               <Control checked={ticketIds.includes(id)} disabled={blocked} onChange={() => toggleTicket(id)} label={`${label}${molenda}`}
                 {...(selfInvoice ? { wrapperProps: { 'data-test-subj': `einvoice-new-ticket-${id}` } } : { 'data-test-subj': `einvoice-new-ticket-${id}` })} />
               {(billed || certified) && (

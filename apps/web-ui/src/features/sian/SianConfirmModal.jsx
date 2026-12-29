@@ -244,7 +244,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
                             checked={acknowledged.has(warning.code)}
                             onChange={toggle(warning.code)}
                             label={<><strong>{checkLabel(t, warning.code)}</strong> · {t('sian.confirm.lines', { count: warning.lines.length })}</>}
-                            // on the input, as EuiCheckbox put it (tests read it checked)
+                            // on the input: the tests read it checked
                             data-test-subj={`sian-confirm-ack-${warning.code}`}
                           />
                           <CheckInfo code={warning.code} />

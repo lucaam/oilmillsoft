@@ -7,7 +7,7 @@ import { cellContent, columnAlign, rowAttributes, truncated } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
 const SELECTED_BG = 'var(--mantine-primary-color-light)'
-// the app's header height; EUI's fixed header sets the second while pages still use it
+// the app's header height, which the shell's main sets
 const HEADER_HEIGHT = 'var(--app-header-height, 0px)'
 const stop = (event) => event.stopPropagation()
 

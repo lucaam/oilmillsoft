@@ -10,7 +10,6 @@ import { litersText, mixedOrigin, tankLabel } from './stockFormat'
 // tank is invalid. `error`: a refusal of the server, shown on the last field. The mixed-origin
 // warning comes before the server's refusal: the oil of this partita and the oil in the chosen
 // tank have a different provenance (BIO, DOP/IGP). The tablet sees no owner of a tank here.
-// The tank's list opens in place, not in a portal: the controls also sit in dialogs still on EUI.
 export default function DestinationControls({
   ticket,
   value,
