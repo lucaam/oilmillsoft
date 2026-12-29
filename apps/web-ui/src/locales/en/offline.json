@@ -183,7 +183,8 @@
       "sso_only": "This account signs in with SSO only.",
       "bootstrap_closed": "The first account already exists: sign in with an existing account.",
       "invalid_setup_code": "Invalid setup code: it is in the backend log at startup.",
-      "bootstrap_failed": "The first account could not be created: try again."
+      "bootstrap_failed": "The first account could not be created: try again.",
+      "idempotency_in_progress": "The same request is still being processed: try again in a few seconds."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",
