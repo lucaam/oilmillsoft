@@ -230,16 +230,29 @@ def test_r05_a_return_of_one_bottle_goes_to_quarantine_with_its_c8(admin):
     assert refused.extra["action"] == "retail_return"
 
 
-def test_the_document_of_a_counter_sale_is_never_voided_from_the_fiscal_documents(admin):
+def test_the_fiscal_cancellation_of_a_counter_document_is_the_counters_an_entry_error_waits_for_it_again(admin):
     run, fmt, article, _item = h.counter(units=20)
     sale = h.sold(run, article, 2)
     original = sale.fiscal_document
-    refused = h.post(admin, f"/api/v1/fiscal-documents/{original.id}/void/", {"void_kind": "entry_error",
-                                                                             "reason": "Documento registrato per errore"})
+    url = f"/api/v1/fiscal-documents/{original.id}/void/"
+    refused = h.post(admin, url, {"void_kind": "fiscal_cancellation", "reason": "Scontrino annullato al registratore",
+                                  "corrective_number": "0001-0099", "corrective_date": timezone.localdate().isoformat()})
     assert (refused.status_code, refused.json().get("code"), refused.json().get("retail_sale_id"), refused.json().get("action")) == (
         409, "use_source_action", sale.id, "void_retail_sale")
+    sold_on = RetailSale.objects.get(pk=sale.id).sold_on.isoformat()
+    assert refused.json().get("sold_on") == sold_on
     assert FiscalDocument.objects.get(pk=original.id).voided_at is None
-    assert (RetailSale.objects.get(pk=sale.id).status, _stock(run, fmt)) == ("confirmed", 18)
+    # the row of the document says it too, so the list disables what the server refuses
+    row = next(item for item in admin.get("/api/v1/fiscal-documents/", {"page_size": 100}).json()["results"] if item["id"] == original.id)
+    assert (row.get("retail_sale_id"), row.get("sold_on")) == (sale.id, sold_on)
+    # the document entered wrong in the program (the till's slip is right): the sale waits for its document again
+    voided = h.post(admin, url, {"void_kind": "entry_error", "reason": "Documento registrato con il numero sbagliato"})
+    assert voided.status_code == 200, voided.content
+    assert (RetailSale.objects.get(pk=sale.id).rt_document_pending, RetailSale.objects.get(pk=sale.id).status, _stock(run, fmt)) == (
+        True, "confirmed", 18)
+    recorded = h.post(admin, f"{h.SALES}{sale.id}/document/", h.document())
+    assert recorded.status_code == 200, recorded.content
+    assert (recorded.json()["sale"]["rt_document_pending"], recorded.json()["sale"]["fiscal_document"]["id"] != original.id) == (False, True)
 
 
 def test_the_document_of_a_counter_sale_is_voided_or_returned_only_from_the_counter(office):

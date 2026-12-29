@@ -34,7 +34,7 @@ from ..models import (
 from ..permissions import ADMINS, STAFF, has_capability, roles_required
 from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
-from ..services.common import iso, quantize, text
+from ..services.common import day_iso, iso, quantize, text
 from ..services.credits import CreditError
 from ..services.einvoicing.common import MEMBER_SERIES
 from ..spreadsheet import number_cell, text_cell
@@ -571,6 +571,9 @@ def _documents_queryset():
         payments_amount=Coalesce(Subquery(paid, output_field=money_field), quantize(0), output_field=money_field),
         sales_amount=Coalesce(Subquery(sold, output_field=money_field), quantize(0), output_field=money_field),
         retail_sales_amount=Coalesce(Subquery(counter_sold, output_field=money_field), quantize(0), output_field=money_field),
+        # the counter sale of a till's document: its void and return are the counter's (use_source_action)
+        counter_sale_id=Subquery(RetailSale.objects.filter(fiscal_document=OuterRef("pk")).order_by("-id").values("id")[:1]),
+        counter_sold_on=Subquery(RetailSale.objects.filter(fiscal_document=OuterRef("pk")).order_by("-id").values("sold_on")[:1]),
         linked_amount=Coalesce(Subquery(linked, output_field=money_field), quantize(0), output_field=money_field),
         payments_count=Coalesce(Subquery(
             Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
@@ -631,6 +634,8 @@ def document_payload(document, *, detail=False):
         "sales_count": getattr(document, "sales_count", 0),
         "retail_sales_amount": text(getattr(document, "retail_sales_amount", 0)),
         "retail_sales_count": getattr(document, "retail_sales_count", 0),
+        "retail_sale_id": getattr(document, "counter_sale_id", None),
+        "sold_on": day_iso(getattr(document, "counter_sold_on", None)),
         "links_count": getattr(document, "links_count", 0),
         # the cash register's document (kind, original, split by payment), whether
         # payments and partite may be linked to it, the e-invoice it is

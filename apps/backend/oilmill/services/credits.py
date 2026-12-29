@@ -1504,15 +1504,18 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
     if not allow_sdi and FiscalDocument.objects.filter(pk=document_id, source=FiscalDocument.SOURCE_SDI).exists():
         raise CreditError(409, "einvoice_credit_note_required",
                           "Una fattura elettronica si annulla con una nota di credito (TD04).", document_id=document_id)
-    if not allow_counter:
-        from ..models import RetailSale
-
-        # the counter voids it with its goods, its by-products and its S0 (as rt-documents refuses it)
-        sale_id = RetailSale.objects.filter(fiscal_document_id=document_id).values_list("id", flat=True).first()
-        if sale_id is not None:
-            raise CreditError(409, "use_source_action", "Il documento è di una vendita al banco: annullo e reso si registrano "
-                              "dal banco.", document_id=document_id, retail_sale_id=sale_id, action="void_retail_sale")
+    sale = (RetailSale.objects.filter(fiscal_document_id=document_id).order_by("-id").values("id", "sold_on").first()
+            if not allow_counter else None)
+    if sale is not None and data.get("void_kind") == VOID_FISCAL_CANCELLATION:
+        # a fiscal cancellation of a counter sale's document is the counter's: its goods, its by-products and its S0
+        raise CreditError(409, "use_source_action", "Il documento è di una vendita al banco: annullo e reso si registrano "
+                          "dal banco.", document_id=document_id, retail_sale_id=sale["id"],
+                          sold_on=sale["sold_on"].isoformat() if sale["sold_on"] else None, action="void_retail_sale")
     with transaction.atomic():
+        if sale is not None:
+            # a document entered wrong (the till's slip is right): the sale stays and waits for its document again;
+            # the sale first, as the counter takes it before its document
+            RetailSale.objects.select_for_update(of=("self",)).filter(pk=sale["id"]).first()
         # lock order §1.4: payments, then credits by id, then the document
         payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
         credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
@@ -1537,11 +1540,13 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
                 _refresh_due(credit, policy)
                 _save_credit(credit, "due_date", "terms_days", "terms_basis")
             _publish_credit(credit.id)
+        if sale is not None:
+            RetailSale.objects.filter(pk=sale["id"]).update(fiscal_document=None, rt_document_pending=True)
         audit(
             "fiscal_document.voided",
             {"document_id": document.id, "kind": document.kind, "amount": text(document.amount),
              "payment_ids": [payment.id for payment in payments], "credit_ids": sorted(credits), "reason": reason,
-             **_void_audit(fields)},
+             **_void_audit(fields), **({"retail_sale_id": sale["id"]} if sale is not None else {})},
             actor=actor, target=document,
         )
         _refresh(document=document)
