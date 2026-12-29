@@ -9,7 +9,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
 import SianClassifyFlyout from './SianClassifyFlyout'
-import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, categoryText, classificationsQuery, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
+import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, categoryText, classificationsQuery, kgText, paths, pendingLotsLeft, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
 // the filters of the tab in the address (?tank_id= is the tank view's link)
 export const CLASSIFICATION_KEYS = Object.freeze(['tank_id', 'owner', 'active'])
@@ -221,7 +221,10 @@ export default function SianClassificationsTab({ user, policy, params, setParams
           onClose={() => setClassifying(false)}
           onDone={(item) => {
             setClassifying(false)
-            notify.success(t('sian.classifications.done', { code: item?.operation?.code ?? '—', kg: kgText(item?.kg) }))
+            const done = t('sian.classifications.done', { code: item?.operation?.code ?? '—', kg: kgText(item?.kg) })
+            const left = pendingLotsLeft(t, (item?.warnings ?? []).find((warning) => warning?.code === 'pending_lots_not_reclassified')?.run_ids)
+            if (left) notify.warning(done, left)
+            else notify.success(done)
             load()
           }}
         />

@@ -149,18 +149,21 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const body = line && form ? patchBody({ ...line, editable_fields: [...editable] }, form, reason) : null
   const reasonOk = reasonState(reason) === 'ok'
 
-  // the category of a milling's oil follows the classification's analysis policy (the quality's)
+  // the category of a milling's oil follows the classification's analysis policy (the quality's):
+  // the server lists what a PATCH takes (category_choices); the quality rules only without it
   const milledCategory = editable.has('category') && MILLED_OIL_CODES.includes(line?.code?.code)
+  const categoryChoices = Array.isArray(line?.category_choices) && line.category_choices.length > 0 ? line.category_choices : null
+  const rulesNeeded = milledCategory && !categoryChoices
   const [qualityPolicy, setQualityPolicy] = useState(null)
   useEffect(() => {
-    if (!milledCategory) return undefined
+    if (!rulesNeeded) return undefined
     const controller = new AbortController()
     apiFetch(qualityPaths.policy, { signal: controller.signal }).then(setQualityPolicy).catch((err) => {
       // without it every category is offered and the server refuses the ones that need the analysis
       if (err?.name !== 'AbortError') console.warn('[SianOperationFlyout] quality policy not loaded', err)
     })
     return () => controller.abort()
-  }, [milledCategory])
+  }, [rulesNeeded])
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -269,7 +272,10 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     // a customer's lot (TL, TL1, TL2) is in the bottling; the mill's (L, L1, L2) and the DDT of its
     // sales (S1-S3) in the finished goods' stock
     if (source.kind === 'ddt') return '/products?tab=stock'
-    if (source.kind === 'run') return line?.code?.code?.startsWith('T') ? '/bottling' : '/products?tab=stock'
+    if (source.kind === 'run') {
+      if (source.order_id) return `/bottling?order=${source.order_id}`
+      return line?.code?.code?.startsWith('T') ? '/bottling' : '/products?tab=stock'
+    }
     // the classifications of the tank, in the registry
     if (source.kind === 'classification') return `/sian_registry?${new URLSearchParams({ tab: 'classifications', ...(source.tank_id ? { tank_id: String(source.tank_id) } : {}) })}`
     return null
@@ -333,8 +339,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
 
   // the categories of the vocabulary (the policy's, with the guide's labels) but `excluded`, the
   // current and the saved one kept
-  const categorySelect = (current, saved = current, excluded = []) => {
-    const codes = categoryCodes(policy).filter((code) => code === current || code === saved || !excluded.includes(code))
+  const categorySelect = (current, saved = current, offered = () => true) => {
+    const codes = categoryCodes(policy).filter((code) => code === current || code === saved || offered(code))
     return [
       ...(current && !codes.includes(current) ? [{ value: current, label: current }] : []),
       ...(current ? [] : [{ value: '', label: '—' }]),
@@ -462,7 +468,9 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                   {editable.has('category') && (
                     <div>
                       <NativeSelect label={t('sian.fields.category')} value={form.category} onChange={onText('category')}
-                        data={categorySelect(form.category, line.category, milledCategory ? analysisBlockedCategories(qualityPolicy) : [])}
+                        data={categorySelect(form.category, line.category, categoryChoices
+                          ? (code) => categoryChoices.includes(code)
+                          : (code) => !milledCategory || !analysisBlockedCategories(qualityPolicy).includes(code))}
                         description={milledCategory ? t('sian.flyout.category_milled_help') : undefined}
                         error={fieldError('category')} data-test-subj="sian-op-category" />
                       {milledCategory && line.tank?.id && (

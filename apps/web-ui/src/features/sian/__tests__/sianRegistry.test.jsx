@@ -463,6 +463,31 @@ describe('SianRegistryPage: the category of a milling\'s oil', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=classifications&tank_id=4')
   })
 
+  it('offers the categories the server takes for the draft, without reading the quality rules', async () => {
+    // an analysis of the partita supports every category: the server says so, whatever the rules block
+    const { reads } = server([
+      [/^GET \/sian\/operations\/11\//, t0b({ category_choices: ['evo', 'virgin', 'lampante', 'pending'] })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const select = await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-category')
+    expect(optionValues(select)).toEqual(['evo', 'virgin', 'lampante', 'pending'])
+    expect(reads.some((path) => path.startsWith('/admin-policy/quality/'))).toBe(false)
+  })
+
+  it('offers only the server\'s categories of an oil without its analysis', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b({ category_choices: ['pending'] })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON.filter(([pattern]) => !String(pattern).includes('quality')),
+      [/^GET \/admin-policy\/quality\//, { classification_analysis_required: 'confirm', classification_analysis_required_lampante: 'confirm' }],
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const select = await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-category')
+    expect(optionValues(select)).toEqual(['pending'])
+  })
+
   it('keeps every category of a load that is not a milling\'s', async () => {
     server([
       [/^GET \/sian\/operations\/11\//, t0b({ code: { ...T0A, id: 3, code: 'SS', description: 'Saldo iniziale' }, source_key: 'opening:4' })],

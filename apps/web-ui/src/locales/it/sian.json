@@ -755,7 +755,9 @@
       "reverse_help": "La bozza si annulla; una riga già inviata riceve un annullamento da confermare.",
       "reverse_done": "Classificazione #{{id}} stornata.",
       "reverse_failed": "Storno non riuscito.",
-      "from_tank": "Classificazioni SIAN"
+      "from_tank": "Classificazioni SIAN",
+      "pending_lots_left_one": "Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione.",
+      "pending_lots_left_other": "{{count}} lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione."
     },
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
     "principal_customer_number": "Cliente {{number}} (triangolazione)",

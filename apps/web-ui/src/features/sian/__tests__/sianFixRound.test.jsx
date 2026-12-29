@@ -279,6 +279,33 @@ describe('the classifications of the oil', () => {
     expect(await screen.findByTestId('sian-classification-row-31')).toBeInTheDocument()
   })
 
+  it('says which lots of the tank stay awaiting classification, after it and in a refusal without oil', async () => {
+    let refuse = true
+    server([
+      [/^GET \/sian\/classifications\/\?/, () => page(refuse ? [] : [CLASSIFICATION])],
+      [/^POST \/sian\/classifications\/$/, () => (refuse
+        ? [{ detail: 'Il proprietario non ha olio in questa botte in quella data.', code: 'no_stock', tank_id: 4, customer_id: null,
+          pending_lots_not_reclassified: [12] }, 409]
+        : [{ ...CLASSIFICATION, warnings: [{ code: 'pending_lots_not_reclassified', severity: 'warning', run_ids: [12, 13] }] }, 201])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?tab=classifications&tank_id=4')
+    fireEvent.click(await screen.findByTestId('sian-classify-open'))
+    const flyout = await screen.findByTestId('sian-classify-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('sian-classify-tank')).toHaveValue('4'))
+    fireEvent.change(within(flyout).getByTestId('sian-classify-owner'), { target: { value: 'mill' } })
+    fireEvent.change(within(flyout).getByTestId('sian-classify-category-to'), { target: { value: 'evo' } })
+    fireEvent.change(within(flyout).getByTestId('sian-classify-reason'), { target: { value: 'Analisi chimico-fisica e panel test' } })
+    fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
+    expect(await within(flyout).findByText("Il proprietario non ha olio in questa botte in quella data. Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione."))
+      .toBeInTheDocument()
+    refuse = false
+    fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
+    await waitFor(() => expect(screen.queryByTestId('sian-classify-flyout')).toBeNull())
+    const toast = await findToast('Classificazione registrata: 100 kg, bozza T10 nel registro.', 'yellow')
+    expect(toast).toHaveTextContent("2 lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione.")
+  })
+
   it('lets an administrator reverse a classification with a reason, the focus on the reason', async () => {
     const { writes } = server([
       [/^GET \/sian\/classifications\/\?/, page([CLASSIFICATION])],
@@ -529,6 +556,18 @@ describe('the sources of a line', () => {
     expect(await screen.findByTestId('sian-op-source')).toHaveTextContent('Etichettatura del lotto L2611-03 (confezionamento #9)')
     fireEvent.click(screen.getByTestId('sian-op-source-open'))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/bottling'))
+  })
+
+  it('opens the bottling order of a customer\'s lot', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ source_key: 'run:9:TL', code: { ...T0A, code: 'TL', unit: 'l' }, oil_kg: null, oil_liters: '75.00',
+        lot: { bottling_run_id: 9, lot_code: 'L2611-03' }, source: { kind: 'run', bottling_run_id: 9, lot_code: 'L2611-03', order_id: 14, labelling: false } })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    fireEvent.click(await screen.findByTestId('sian-op-source-open'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/bottling\?order=14$/))
   })
 
   it('opens the finished goods\' stock for a lot of the mill (L2) and for the DDT of its sale (S1)', async () => {

@@ -249,6 +249,12 @@ export function analysisBlockedCategories(qualityPolicy) {
     : qualityPolicy.classification_analysis_required) === 'block')
 }
 
+// The lots of the tank a classification leaves "in attesa" (bottled before its last load: other oil
+// than the one analysed), from the ids the server names; null without any
+export const pendingLotsLeft = (t, runIds) => (Array.isArray(runIds) && runIds.length > 0
+  ? t('sian.classifications.pending_lots_left', { count: runIds.length })
+  : null)
+
 // Whether the oil of a category carries an origin (the policy's `with_origin`; not the lampante).
 export function withOrigin(code, policy) {
   const known = (policy?.categories ?? []).find((item) => item?.code === code)
