@@ -664,6 +664,9 @@ def test_the_undo_of_a_delivery_of_a_partita_collected_before_leaves_it_collecte
     assert (provisional.is_provisional, str(provisional.amount_due)) == (True, "55.00")
     assert post(office, _url(ticket), {"payment_mode": "cash"}).status_code == 201
     assert OilSettlement.objects.get(ticket=ticket).collected_before is True
+    # what the undo's confirmation tells: the partita stays collected
+    settlement = office.get(f"/api/v1/queue-tickets/{ticket.id}/").json()["settlement"]
+    assert settlement["status_after_undo"] == "collected"
 
     undone = post(office, _url(ticket, "undo/"))
     assert (undone.status_code, undone.json()["status"]) == (200, "collected")
@@ -676,6 +679,7 @@ def test_the_undo_of_a_delivery_of_a_partita_collected_before_leaves_it_collecte
     # a partita delivered from completed still goes back to completed
     other, _batch = milled()
     post(office, _url(other), {"payment_mode": "cash"})
+    assert office.get(f"/api/v1/queue-tickets/{other.id}/").json()["settlement"]["status_after_undo"] == "completed"
     assert post(office, _url(other, "undo/")).json()["status"] == "completed"
 
 
