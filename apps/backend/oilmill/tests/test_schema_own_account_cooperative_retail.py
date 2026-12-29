@@ -53,7 +53,7 @@ from oilmill.permissions import (
 )
 from oilmill.services import countries, finished_goods, partita, pricing, purchases, thresholds
 from oilmill.services.einvoicing import rt, tables
-from oilmill.services.einvoicing.common import EInvoiceError
+from oilmill.services.retail import RetailError
 from oilmill.services.sian import register, sources
 from oilmill.tests.factories import (
     BottlingRunLineFactory,
@@ -858,7 +858,7 @@ def test_the_wave_h_placeholders_are_neutral():
     # the retail branch of the RT (WH-R filled it, test_retail.py): without a counter sale nothing, a
     # counter sale that does not exist refused
     assert rt.retail_branch(None, {}, actor=None) is None
-    with pytest.raises(EInvoiceError) as refused:
+    with pytest.raises(RetailError) as refused:
         rt.retail_branch(None, {"retail_sale_id": 3}, actor=None)
     assert (refused.value.status, refused.value.code) == (400, "invalid_retail_sale")
     adapter = rt.rt_adapter("manual")
