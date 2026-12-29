@@ -63,3 +63,21 @@ def test_the_reversal_of_a_classification_puts_its_lots_back_in_attesa():
     back = AuditEvent.objects.filter(event_type="bottling.lot_reclassified").latest("id")
     assert (back.payload["run_id"], back.payload["category_from"], back.payload["category_to"], back.payload["classification_id"]) == (
         after_load.id, "evo", "pending", item.id)
+
+
+def test_a_classification_without_oil_names_every_lot_left_in_attesa_also_the_one_after_the_last_load():
+    from oilmill.services.sian import SianError
+    from oilmill.tests.whe_helpers import mill_oil
+
+    admin = UserFactory(role="admin")
+    storage = mill_oil("6.87", category="pending", days=30)
+    before_load, fmt = _pending_mill_lot(storage, days_ago=3)  # takes all the oil
+    mill_oil("6.87", storage, days=2, category="pending")
+    after_load, _fmt = _pending_mill_lot(storage, fmt, days_ago=1)  # takes all the oil of the last load
+    with pytest.raises(SianError) as refused:
+        classifications.record({"tank_id": storage.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=admin)
+    assert (refused.value.status, refused.value.code) == (409, "no_stock")
+    # no oil left: the classification reaches no lot, so the office is told of both
+    assert refused.value.extra["pending_lots_not_reclassified"] == [before_load.id, after_load.id]
+    assert dict(BottlingRun.objects.values_list("id", "category")) == {before_load.id: "pending", after_load.id: "pending"}
+

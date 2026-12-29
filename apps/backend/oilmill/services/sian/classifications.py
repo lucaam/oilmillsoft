@@ -107,7 +107,8 @@ def record(data, *, actor):
         kg = quantize(balance(tank, owner=owner, on=day))
         if kg <= 0:
             # a lot that took all the owner's oil stays "in attesa": the office is told which
-            left = bottling.lots_left_pending(tank, classified_at=day, owner=owner) if category_from == oil_categories.PENDING else []
+            left = (bottling.lots_left_pending(tank, classified_at=day, owner=owner, oil_left=False)
+                    if category_from == oil_categories.PENDING else [])
             raise SianError(409, "no_stock", "Il proprietario non ha olio in questa botte in quella data.", tank_id=tank.id,
                             customer_id=customer_id, **({"pending_lots_not_reclassified": left} if left else {}))
         try:
