@@ -2,7 +2,7 @@
 // a correction is for the eye only).
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { formatPercent, millToday, toNumber } from '../../lib/format'
+import { formatNumber, formatPercent, millToday, toNumber } from '../../lib/format'
 
 export const STATUSES = Object.freeze(['red', 'yellow', 'green'])
 export const DESTINATIONS = Object.freeze(['unknown', 'self_use', 'sale_own', 'sold_to_mill', 'mixed'])
@@ -103,6 +103,16 @@ export function warningHelp(t, warning) {
   if (!i18n.exists(key)) return t('compliance.code_other')
   return t(key, { yield: formatPercent(warning.yield_percent, 2), history: formatPercent(warning.history_yield_percent, 2) })
 }
+
+// A legal threshold's value with its unit, in words ("12 mesi", "4 %", "30 giorni"); the unit's
+// symbol alone for an input. A unit the UI does not know leaves the number alone.
+const THRESHOLD_UNITS = Object.freeze(['EUR', 'KG', 'DAYS', 'KG_L', 'RATIO', 'PERCENT', 'CELSIUS', 'M3_HA', 'HOURS', 'MONTHS', 'MM'])
+export function thresholdValue(t, value, unit) {
+  const number = formatNumber(value, { maximumFractionDigits: 4 })
+  if (!THRESHOLD_UNITS.includes(unit)) return number
+  return t(`compliance.thresholds.units.${unit}`, { value: number, count: toNumber(value) ?? 0 })
+}
+export const thresholdUnit = (t, unit) => (THRESHOLD_UNITS.includes(unit) ? t(`compliance.thresholds.unit_symbols.${unit}`) || undefined : undefined)
 
 // Fraction of the threshold reached (value, max) for a progress bar: never above 120 % of it.
 export function progressOf(total, threshold) {

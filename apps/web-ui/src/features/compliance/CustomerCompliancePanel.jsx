@@ -22,6 +22,7 @@ import {
   complianceErrorText,
   decimalOrNull,
   progressOf,
+  thresholdValue,
   warningHelp,
 } from './complianceModel'
 
@@ -161,7 +162,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       title: t('compliance.panel.source', { code: t(`compliance.thresholds.codes.${source.code}`, { defaultValue: source.code }) }),
       description: (
         <>
-          {`${source.value} ${source.unit} · ${t('compliance.thresholds.valid_from', { date: formatDate(source.valid_from) })}`}
+          {`${thresholdValue(t, source.value, source.unit)} · ${t('compliance.thresholds.valid_from', { date: formatDate(source.valid_from) })}`}
           {source.source_title ? ` · ${source.source_title}` : ''}
           {source.source_url ? (
             <> · <Anchor href={source.source_url} target="_blank" rel="noopener noreferrer" size="sm" data-test-subj={`compliance-source-link-${source.code}`}>{t('compliance.thresholds.source')}</Anchor></>

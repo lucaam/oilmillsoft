@@ -315,7 +315,36 @@
       "edited": "Threshold corrected",
       "edit_failed": "The threshold could not be corrected.",
       "to_set": "To set",
-      "set": "Set the value"
+      "set": "Set the value",
+      "units": {
+        "EUR": "€{{value}}",
+        "KG": "{{value}} kg",
+        "DAYS_one": "{{value}} day",
+        "DAYS_other": "{{value}} days",
+        "KG_L": "{{value}} kg/L",
+        "RATIO": "{{value}}",
+        "PERCENT": "{{value}}%",
+        "CELSIUS": "{{value}} °C",
+        "M3_HA": "{{value}} m³/ha",
+        "HOURS_one": "{{value}} hour",
+        "HOURS_other": "{{value}} hours",
+        "MONTHS_one": "{{value}} month",
+        "MONTHS_other": "{{value}} months",
+        "MM": "{{value}} mm"
+      },
+      "unit_symbols": {
+        "EUR": "€",
+        "KG": "kg",
+        "DAYS": "days",
+        "KG_L": "kg/L",
+        "RATIO": "",
+        "PERCENT": "%",
+        "CELSIUS": "°C",
+        "M3_HA": "m³/ha",
+        "HOURS": "hours",
+        "MONTHS": "months",
+        "MM": "mm"
+      }
     },
     "selfuse": {
       "description": "Oil per producer and campaign toward the fascicolo threshold ({{threshold}}): loaded at this mill, milled elsewhere and forecast.",
