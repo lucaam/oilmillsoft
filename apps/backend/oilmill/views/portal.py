@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..models import PublicLink
-from ..permissions import PortalKeyRequired, PortalLinkGone
+from ..permissions import DisplayTokenRequired, PortalKeyRequired, PortalLinkGone
 from ..public_payloads import public_absolute_url
 from ..services import portal
 from ..throttling import PublicUnlockRateThrottle
@@ -95,17 +95,16 @@ def display_url(request, token):
 class PortalDisplayView(PortalView):
     """The page of the TV's QR (public): the partita, never a receipt's link or PIN."""
 
-    permission_classes = []
+    permission_classes = [DisplayTokenRequired]
 
     def get(self, request, token):
-        return Response(portal.display_data(token, request=request))
+        return Response(portal.display_data(request.display_ticket, request=request))
 
 
 class PortalDisplayQrView(PortalView):
-    permission_classes = []
+    permission_classes = [DisplayTokenRequired]
 
     def get(self, request, token):
-        portal.display_data(token, request=request)  # 404, 410
         output = BytesIO()
         qrcode.make(display_url(request, token), image_factory=SvgPathImage).save(output)
         return HttpResponse(output.getvalue(), content_type="image/svg+xml")

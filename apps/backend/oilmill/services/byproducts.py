@@ -31,6 +31,7 @@ from ..models import (
 from . import credits, pricing, staff_alerts, thresholds
 from .audit import record as audit
 from .common import as_id, quantize, text, user_or_none
+from .einvoicing.common import visible_fiscal_documents
 
 BM = ByProductMovement
 GRAM = Decimal("0.001")
@@ -515,10 +516,10 @@ def _document_choice(data):
         raise ByProductError(exc.status, exc.code, str(exc), **exc.extra) from None
 
 
-def _existing_document(document_id, customer):
+def _existing_document(document_id, customer, *, actor):
     """An existing document for a sale of ``customer`` (None: a passer-by), locked: not voided, of
     the same customer or of nobody, never an invoice without a customer."""
-    document = FiscalDocument.objects.select_for_update().filter(pk=document_id).first()
+    document = visible_fiscal_documents(FiscalDocument.objects.select_for_update(), actor).filter(pk=document_id).first()
     if document is None:
         raise ByProductError(400, "document_not_found", "Documento fiscale non trovato.", document_id=document_id)
     if document.voided_at is not None:
@@ -641,7 +642,7 @@ def record_sale(data, *, actor):
         if choice is None and policy.payment_document_policy == AdminPolicy.DOCUMENT_REQUIRE:
             raise ByProductError(400, "fiscal_document_required",
                                  "Indica il documento fiscale della vendita, oppure il motivo per cui è ancora da emettere.")
-        document = _existing_document(document_value, customer) if choice == "existing" else None
+        document = _existing_document(document_value, customer, actor=actor) if choice == "existing" else None
         for product, units, *_rest in priced:
             _check_stock(product, units)
         if limit is not None and customer is not None:
@@ -649,8 +650,7 @@ def record_sale(data, *, actor):
             # one window with the payments (credits.cash_in_window): a payment counts the sales too
             cumulated = quantize(credits.cash_in_window(customer, sold_on, window) + total)
             if cumulated >= limit:
-                to_confirm.append({"code": CASH_SPLIT_WARNING, "severity": "warning", "total": text(cumulated),
-                                   "limit": text(limit), "window_days": window})
+                to_confirm.append(credits.cash_split_warning(cumulated, limit, sold_on, window))
         if any(warning["code"] not in acknowledge for warning in to_confirm):
             raise ByProductError(409, "confirmation_required", "La vendita richiede una conferma.", warnings=to_confirm)
         if any(warning["code"] == CASH_SPLIT_WARNING for warning in to_confirm) and not notes:
@@ -764,7 +764,7 @@ def link_document(sale_id, data, *, actor):
         if choice == "new":
             document = _new_document(value, customer=customer, amount=sale.amount, actor=actor, cause="byproduct_sale_link")
         else:
-            document = _existing_document(value, customer)
+            document = _existing_document(value, customer, actor=actor)
         previous = sale.fiscal_document_id
         sale.fiscal_document = document
         sale.save(update_fields=["fiscal_document"])

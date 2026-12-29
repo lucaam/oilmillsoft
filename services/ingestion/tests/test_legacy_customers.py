@@ -5,6 +5,8 @@ import json
 import logging
 from types import SimpleNamespace
 
+import pytest
+
 from ingestion import legacy_customers as lc
 
 ROSSI = {
@@ -158,3 +160,64 @@ def test_the_numeric_fiscal_code_of_a_company_is_valid(capsys):
     assert errors == [] and payload["tax_code"] == "*********97"
     payloads, errors, _ = _dry_run(capsys, {**company, "CODFISCALE": "01234567890"})  # wrong check digit
     assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: '01234567890'"]
+
+
+# the same cases as apps/backend/oilmill/tests/test_customers_registry.py: the backend and the import never import each other, so the rule is
+# written twice and checked with one table (change both)
+TAX_CODE_CASES = [
+    ("RSSMRA80A01H501U", True),   # a person
+    ("rssmra80a01h501u", True),   # lower case
+    ("RSSMRA80A01H50MM", True),   # omocodia on one digit
+    ("RSSMRAUMALMHRMVX", True),   # omocodia on every digit
+    ("12345678903", True),        # a company's 11 digits
+    ("01234567897", True),
+    ("12345678901", False),       # wrong check digit
+    ("RSSMRA80A01H501A", False),  # wrong check character
+    ("1SSMRA80A01H501M", False),  # a digit in the surname, with its check character
+    ("RSSMRA80Z01H501Q", False),  # no month Z, with its check character
+    ("RSSMRA80A01H5O1I", False),  # O is not an omocodia letter, with its check character
+    ("RSSMRA80A01H501", False),   # 15 characters
+]
+
+
+@pytest.mark.parametrize(("code", "valid"), TAX_CODE_CASES)
+def test_the_tax_code_rule_is_the_backend_s(code, valid):
+    assert lc.is_valid_codice_fiscale(code) is valid
+
+
+class _Response:
+    def __init__(self, status_code, body):
+        self.status_code, self._body = status_code, body
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise lc.requests.exceptions.HTTPError(response=self)
+
+
+class _Session:
+    """The backend with the cooperative on: a payload with is_member true is refused (409 member_book_managed)."""
+
+    cookies = ()
+
+    def __init__(self):
+        self.sent = []
+
+    def post(self, url, json=None, **kwargs):
+        self.sent.append(json)
+        if json.get("is_member"):
+            return _Response(409, {"code": "member_book_managed", "field": "is_member"})
+        return _Response(201, {"id": 7, **json})
+
+
+def test_a_member_of_the_old_program_is_created_and_left_to_the_members_book():
+    session = _Session()
+    body, warning = lc.create_customer(session, "http://backend.invalid/api/v1", {"full_name": "Rossi Mario", "is_member": True})
+    assert (body["id"], [("is_member" in sent) for sent in session.sent]) == (7, [True, False])
+    assert warning == "Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci."
+    plain = _Session()
+    assert lc.create_customer(plain, "http://backend.invalid/api/v1", {"full_name": "Bianchi Anna", "is_member": False}) == (
+        {"id": 7, "full_name": "Bianchi Anna", "is_member": False}, None)
+    assert len(plain.sent) == 1

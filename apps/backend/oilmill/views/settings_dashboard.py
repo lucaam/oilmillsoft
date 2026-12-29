@@ -357,6 +357,9 @@ class AppSettingsView(APIView):
             "public_queue_max_cards_per_page": config.public_queue_max_cards_per_page,
             "public_queue_carousel_seconds": config.public_queue_carousel_seconds,
         }
+        if has_role(request.user, *QUEUE_OPERATORS, *INTAKE):
+            # whether a delivery joins a partita of the same day, asks or never: the queue and the intake ask it
+            public_data["partita_join_mode"] = config.partita_join_mode
         if has_role(request.user, *QUEUE_OPERATORS):
             # the tablet converts and checks the oil it records: mill parameters, no personal data
             public_data["oil_density_kg_per_l"] = decimal_text(config.oil_density_kg_per_l, Decimal("0.0001"))

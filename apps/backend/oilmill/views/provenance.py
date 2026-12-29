@@ -21,7 +21,8 @@ PROVENANCE_PROJECTION = ("weighing_id", "version", "changed")
 
 
 def _cultivar(cultivar):
-    return {"id": cultivar.id, "name": cultivar.name, "is_active": cultivar.is_active,
+    used = cultivar.used if hasattr(cultivar, "used") else service.in_use(cultivar)
+    return {"id": cultivar.id, "name": cultivar.name, "is_active": cultivar.is_active, "in_use": used,
             "created_at": cultivar.created_at.isoformat() if cultivar.created_at else None}
 
 
@@ -62,7 +63,7 @@ class CultivarListView(APIView):
     permission_classes = [roles_required(*ADMINS, read=CUSTOMER_READERS)]
 
     def get(self, request):
-        cultivars = Cultivar.objects.all()
+        cultivars = Cultivar.objects.annotate(used=service.usage())
         if _flag(request.query_params.get("active", "")) is True:
             cultivars = cultivars.filter(is_active=True)
         return Response([_cultivar(c) for c in cultivars])
@@ -79,7 +80,7 @@ class CultivarDetailView(APIView):
     permission_classes = [roles_required(*ADMINS, read=CUSTOMER_READERS)]
 
     def get(self, request, pk):
-        return Response(_cultivar(get_object_or_404(Cultivar, pk=pk)))
+        return Response(_cultivar(get_object_or_404(Cultivar.objects.annotate(used=service.usage()), pk=pk)))
 
     def patch(self, request, pk):
         cultivar = get_object_or_404(Cultivar, pk=pk)

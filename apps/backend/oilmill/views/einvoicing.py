@@ -6,7 +6,7 @@ are only for ``cooperative.settlement``.
 
 from datetime import date
 
-from django.db.models import CharField, F, Q, Value
+from django.db.models import CharField, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Cast, Concat
 from django.http import HttpResponse
 from django.urls import path
@@ -32,7 +32,15 @@ from ..services import archive
 from ..services.audit import record as audit
 from ..services.common import text, username
 from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, starts, tables
-from ..services.einvoicing.common import EInvoiceError, iso, price_text, quantity_text
+from ..services.einvoicing.common import (
+    MEMBER_CAPABILITY,
+    MEMBER_SERIES,
+    EInvoiceError,
+    iso,
+    price_text,
+    quantity_text,
+    sees_member_invoices,
+)
 from .archive import ProtectedFileView, no_store
 from .common import int_param, paginate_rows, request_body
 from .credits import document_brief
@@ -44,7 +52,6 @@ EINVOICE_PROJECTION = ("id", "status", "document_type", "source", "series", "yea
                        "total_amount", "fiscal_document_id", "warnings", "linked_payment_ids")
 RT_PROJECTION = ("id", "kind", "rt_document_kind", "number", "issued_on", "amount", "warnings")
 LIST_STATUSES = {code for code, _label in EInvoice.STATUS_CHOICES}
-MEMBER_CAPABILITY = "cooperative.settlement"
 
 
 def _error(exc):
@@ -136,7 +143,27 @@ def _actions(einvoice, credit_notes=()):
         actions.append("credit_note")
     if issue.courtesy_copy_required(einvoice) and einvoice.courtesy_copy_done_at is None:
         actions.append("courtesy_copy")
+    if _replaceable(einvoice):
+        actions.append("replace")
     return actions
+
+
+def _live_replacement():
+    """The id of the replacement of an invoice that is not discarded itself (``drafts._replaced``)."""
+    return Subquery(EInvoice.objects.filter(replaces_id=OuterRef("pk")).exclude(status=EInvoice.STATUS_DISCARDED)
+                    .order_by("id").values("id")[:1])
+
+
+def _replaced_by_id(einvoice):
+    """The live replacement's id: the ``_queryset`` annotation (no query per row), else read."""
+    if hasattr(einvoice, "live_replacement_id"):
+        return einvoice.live_replacement_id
+    return EInvoice.objects.filter(pk=einvoice.pk).annotate(found=_live_replacement()).values_list("found", flat=True).first()
+
+
+def _replaceable(einvoice) -> bool:
+    """A discarded invoice without a live replacement: a new draft replaces it (``replaces_id``)."""
+    return einvoice.status == EInvoice.STATUS_DISCARDED and _replaced_by_id(einvoice) is None
 
 
 def _credited(einvoice):
@@ -172,6 +199,8 @@ def einvoice_brief(einvoice):
         "sdi_id": einvoice.sdi_id,
         "fiscal_document_id": einvoice.fiscal_document_id,
         "corrects_id": einvoice.corrects_id,
+        "replaced_by_id": _replaced_by_id(einvoice),
+        "replaceable": _replaceable(einvoice),
         # reversed by a certifying credit note (TD04): its partite and sale can be invoiced again
         "credited": _credited(einvoice),
         "created_at": iso(einvoice.created_at),
@@ -235,10 +264,9 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
 
 
 def visible(user):
-    """The e-invoices ``user`` may see: those on a member's behalf (series AS) name the members'
-    settlements, only for the holders of ``cooperative.settlement`` (GDPR art. 5 c. 1 lett. c)."""
+    """The e-invoices ``user`` may see (``sees_member_invoices``)."""
     queryset = EInvoice.objects.all()
-    if not has_capability(user, MEMBER_CAPABILITY):
+    if not sees_member_invoices(user):
         queryset = queryset.exclude(source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
     return queryset
 
@@ -247,7 +275,7 @@ def _queryset(user):
     return visible(user).select_related(
         "customer", "series", "fiscal_document", "corrects__series", "replaces__series", "created_by", "generated_by",
         "sent_by", "discarded_by", "courtesy_copy_done_by",
-    ).annotate(is_credited=drafts.credited())
+    ).annotate(is_credited=drafts.credited(), live_replacement_id=_live_replacement())
 
 
 def _get(einvoice_id, user):
@@ -544,9 +572,11 @@ class SeriesView(APIView):
     def get(self, request):
         rows = list(EInvoiceSeries.objects.order_by("code"))
         defaults = drafts.default_types(rows)
+        if not has_capability(request.user, MEMBER_CAPABILITY):  # its documents are the settlements' holders' only
+            rows = [row for row in rows if row.code != MEMBER_SERIES]
         return Response([{"code": row.code, "description": row.description, "self_invoice": row.self_invoice,
                           "document_types": row.document_types, "is_active": row.is_active,
-                          "default_for": defaults.get(row.code, [])}
+                          "default_for": defaults.get(row.code, []), "member_settlement": row.code == MEMBER_SERIES}
                          for row in rows])
 
 

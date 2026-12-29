@@ -1,4 +1,6 @@
 
+import json
+
 import django_filters
 from django.db import transaction
 from django.db.models import Prefetch
@@ -15,7 +17,6 @@ from ..device_auth import DeviceTokenAuthentication, device_scope, device_source
 from ..idempotency import idempotent, weighing_projection
 from ..models import (
     AppConfiguration,
-    AuditEvent,
     Customer,
     DeviceToken,
     PublicLink,
@@ -32,6 +33,7 @@ from ..serializers import (
     WeighingManualCreateSerializer,
     WeighingSerializer,
 )
+from ..services import audit as audit_service
 from ..services import customers as customers_service
 from ..services import queue as queue_service
 from ..services import weighings as lifecycle
@@ -108,7 +110,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         serializer.is_valid(raise_exception=True)
         # under a row lock, saving only the changed fields (see services.weighings)
         weighing, error = self._lifecycle(lifecycle.edit, serializer.instance.pk, dict(serializer.validated_data), actor=request.user,
-                                          expected_version=version)
+                                          expected_version=version, reason=request.data.get("reason"))
         if error:
             return error
         return with_etag(Response({**self.get_serializer(weighing).data, "public_link_reissued": weighing.public_link_reissued}),
@@ -181,8 +183,14 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
                                         expected_version=version)
         if error:
             return error
-        weighing = result[0]
-        return with_etag(Response({**self._output(weighing), "already_applied": result.already_applied}), weighing)
+        weighing, ticket = result
+        body = {**self._output(weighing), "already_applied": result.already_applied}
+        if self.reader_is_staff():  # the warnings name prices: the office's only
+            body["warnings"] = result.warnings
+        if ticket is not None and result.event is not None:
+            body["queue"] = {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number,
+                             "attached": result.event.event_type == "queue.weighings_attached", "event_id": result.event.id}
+        return with_etag(Response(body), weighing)
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
@@ -235,12 +243,14 @@ def _price_of(data):
 
 
 class AuditEventsView(APIView):
+    """The latest audit events the user reads (``services.audit.visible_events``), ``?event_type=``."""
+
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
         limit = max(1, min(int_param(request, "limit") or 100, 200))
         event_type = request.query_params.get("event_type")
-        qs = AuditEvent.objects.all()
+        qs = audit_service.visible_events(request.user)
         if event_type:
             qs = qs.filter(event_type=event_type)
         events = within_retention(qs).order_by("-created_at")[:limit]
@@ -249,6 +259,37 @@ class AuditEventsView(APIView):
              "actor_username": event.actor_username, "undoable": event.undoable and event.undone_at is None}
             for event in events
         ])
+
+
+class AuditEventTypesView(APIView):
+    """The event types the user reads, for the filter of the page (the same rule as the list)."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    def get(self, request):
+        types = within_retention(audit_service.visible_events(request.user)).order_by().values_list("event_type", flat=True)
+        return Response(sorted(set(types.distinct())))
+
+
+# one request is one bounded transaction of work; the scale sends 50 records at a time, the forklift daemon 100
+INGEST_MAX_RECORDS = 500
+INGEST_MAX_RAW_BYTES = 16 * 1024
+
+
+def _ingest_too_large(data):
+    """The refusal of a batch above the limits, before its records are validated; None within them."""
+    records = data.get("records") if isinstance(data, dict) else None
+    if not isinstance(records, list):
+        return None
+    if len(records) > INGEST_MAX_RECORDS:
+        return error_response(f"Al massimo {INGEST_MAX_RECORDS} pesate per richiesta.", "too_many_records",
+                              field="records", max=INGEST_MAX_RECORDS)
+    for index, record in enumerate(records):
+        raw = record.get("raw") if isinstance(record, dict) else None
+        if raw is not None and len(json.dumps(raw, separators=(",", ":"), default=str).encode()) > INGEST_MAX_RAW_BYTES:
+            return error_response("I dati grezzi di una pesata superano 16 KB.", "raw_too_large", field="raw",
+                                  index=index, max_bytes=INGEST_MAX_RAW_BYTES)
+    return None
 
 
 class WeighingIngestView(APIView):
@@ -262,6 +303,9 @@ class WeighingIngestView(APIView):
         if token is None and not has_role(request.user, *INTAKE):
             raise PermissionDenied("Permessi insufficienti per acquisire pesate.")
 
+        refused = _ingest_too_large(request.data)
+        if refused is not None:
+            return refused
         serializer = WeighingIngestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

@@ -36,6 +36,7 @@ from ..models import (
 from . import staff_alerts, thresholds
 from .audit import record as audit
 from .common import CENT, quantize, text, user_or_none
+from .einvoicing.common import visible_fiscal_documents
 from .partita import is_third_party, require_third_party
 
 ZERO = Decimal("0.00")
@@ -625,6 +626,14 @@ def _cash_limit(day) -> Decimal:
     return quantize(threshold(thresholds.CASH_LIMIT, on=day))
 
 
+def cash_split_warning(total, limit, day, window_days) -> dict:
+    """``cash_split_suspect`` of the cash ``total`` around ``day``: the window runs both ways (a payment recorded late
+    still meets the cash of the days after it)."""
+    return {"code": "cash_split_suspect", "severity": "warning", "total": text(total), "limit": text(limit),
+            "window_days": window_days, "window_from": (day - timedelta(days=window_days)).isoformat(),
+            "window_to": (day + timedelta(days=window_days)).isoformat()}
+
+
 def cash_in_window(customer, day, window_days) -> Decimal:
     """The customer's cash within ``window_days`` of ``day`` (R6, ``cash_split_suspect``): the
     payments in cash, the by-product sales in cash (their gross ``amount``) and the cash of
@@ -662,10 +671,7 @@ def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, poli
     total = quantize(cash_in_window(customer, received_on, window) + amount)  # the by-product sales count too
     if total < limit:
         return []
-    # the window runs both ways (a payment recorded late still meets the cash of the days after it)
-    warning = {"code": "cash_split_suspect", "severity": "warning", "total": text(total), "limit": text(limit),
-               "window_days": window, "window_from": (received_on - timedelta(days=window)).isoformat(),
-               "window_to": (received_on + timedelta(days=window)).isoformat()}
+    warning = cash_split_warning(total, limit, received_on, window)
     if "cash_split_suspect" not in acknowledge:
         raise CreditError(409, "confirmation_required",
                           f"Contanti dello stesso cliente nei {window} giorni prima e dopo vicini alla soglia: conferma con una nota.",
@@ -867,8 +873,9 @@ def check_linkable(document):
                           document_id=document.id)
 
 
-def _existing_document(document_id, customer):
-    document = FiscalDocument.objects.select_for_update().filter(pk=document_id).first() if document_id else None
+def _existing_document(document_id, customer, *, actor):
+    documents = visible_fiscal_documents(FiscalDocument.objects.select_for_update(), actor)
+    document = documents.filter(pk=document_id).first() if document_id else None
     if document is None:
         raise CreditError(400, "document_not_found", "Documento fiscale non trovato.", document_id=document_id)
     if document.customer_id is not None and document.customer_id != customer.id:
@@ -958,7 +965,7 @@ def record_payment(data, *, actor):
 
         document = None
         if choice == "existing":
-            document = _existing_document(document_value, customer)
+            document = _existing_document(document_value, customer, actor=actor)
         payment = Payment.objects.create(
             customer=customer, campaign=Campaign.for_date(received_on), received_on=received_on, amount=amount, method=method,
             oil_kg=oil_kg, oil_value_per_kg=oil_value, reference=reference, notes=notes,
@@ -1341,7 +1348,7 @@ def link_payment_document(payment_id, data, *, actor):
                 value["amount"] = payment.amount
             document = _create_document(value, customer=payment.customer, actor=actor, cause="payment_link")
         else:
-            document = _existing_document(value, payment.customer)
+            document = _existing_document(value, payment.customer, actor=actor)
         previous = payment.fiscal_document_id
         payment.fiscal_document = document
         payment.save(update_fields=["fiscal_document"])
@@ -1488,7 +1495,7 @@ def _locked_document(document_id):
     return document
 
 
-def void_document(document_id, data, *, actor, allow_sdi=False):
+def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=False):
     """Void a document (ADMINS, ``void_fields``): its payments are without a document again (the
     reconciliation item reopens), its links stop certifying. ``data``: the request's body (a bare
     reason counts as a data entry error). An e-invoice of the SdI is voided only by
@@ -1499,7 +1506,18 @@ def void_document(document_id, data, *, actor, allow_sdi=False):
     if not allow_sdi and FiscalDocument.objects.filter(pk=document_id, source=FiscalDocument.SOURCE_SDI).exists():
         raise CreditError(409, "einvoice_credit_note_required",
                           "Una fattura elettronica si annulla con una nota di credito (TD04).", document_id=document_id)
+    sale = (RetailSale.objects.filter(fiscal_document_id=document_id).order_by("-id").values("id", "sold_on").first()
+            if not allow_counter else None)
+    if sale is not None and data.get("void_kind") == VOID_FISCAL_CANCELLATION:
+        # a fiscal cancellation of a counter sale's document is the counter's: its goods, its by-products and its S0
+        raise CreditError(409, "use_source_action", "Il documento è di una vendita al banco: annullo e reso si registrano "
+                          "dal banco.", document_id=document_id, retail_sale_id=sale["id"],
+                          sold_on=sale["sold_on"].isoformat() if sale["sold_on"] else None, action="void_retail_sale")
     with transaction.atomic():
+        if sale is not None:
+            # a document entered wrong (the till's slip is right): the sale stays and waits for its document again;
+            # the sale first, as the counter takes it before its document
+            RetailSale.objects.select_for_update(of=("self",)).filter(pk=sale["id"]).first()
         # lock order §1.4: payments, then credits by id, then the document
         payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
         credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
@@ -1524,11 +1542,13 @@ def void_document(document_id, data, *, actor, allow_sdi=False):
                 _refresh_due(credit, policy)
                 _save_credit(credit, "due_date", "terms_days", "terms_basis")
             _publish_credit(credit.id)
+        if sale is not None:
+            RetailSale.objects.filter(pk=sale["id"]).update(fiscal_document=None, rt_document_pending=True)
         audit(
             "fiscal_document.voided",
             {"document_id": document.id, "kind": document.kind, "amount": text(document.amount),
              "payment_ids": [payment.id for payment in payments], "credit_ids": sorted(credits), "reason": reason,
-             **_void_audit(fields)},
+             **_void_audit(fields), **({"retail_sale_id": sale["id"]} if sale is not None else {})},
             actor=actor, target=document,
         )
         _refresh(document=document)
@@ -1620,6 +1640,8 @@ def unlink_credit(document_id, link_id, *, actor):
             raise CreditError(404, "not_found", "Collegamento non trovato.")
         credit = _locked_credits([link.credit_id])[link.credit_id] if link.credit_id else None
         document = _locked_document(document_id)
+        if document.voided_at is not None:
+            raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
         _check_links_mutable(document)
         amount = link.amount
         FiscalDocumentCredit.objects.filter(pk=link.pk).delete()

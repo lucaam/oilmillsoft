@@ -308,6 +308,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
         config = AppConfiguration.get_current()
         customers = {c.id: c for c in Customer.objects.filter(id__in={customer_id for (customer_id, _key), _row in ordered})}
+        # the partite each group may join, for the whole page in a constant number of queries
+        joinable = queue_service.joinable_partite(list(Weighing.objects.filter(
+            pk__in=[pk for _key, item in ordered for pk in item.get("weighing_ids") or []])))
 
         results = []
         for (cid, _key), item in ordered:
@@ -331,6 +334,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                     "due_date": due_date,
                     "is_overdue": bool(due_date and due_date <= timezone.now()),
                     "group": group_of(SimpleNamespace(**{field: item[field] for field in GROUP_FIELDS})),
+                    "joinable_partite": queue_service.group_joinable([joinable.get(pk) for pk in item.get("weighing_ids") or []]),
                 }
             )
 

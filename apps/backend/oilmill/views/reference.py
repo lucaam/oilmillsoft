@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from ..address_lookup import _city_fallback, _clean
 from ..istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
+from ..permissions import STAFF, roles_required
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 # Nominatim's usage policy (operations.osmfoundation.org/policies/nominatim): at most one request per
@@ -57,7 +58,8 @@ def _split_street_type(street_name):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+# who writes the customers' addresses: a viewer's or a device's searches would go to a third party and take its slot
+@permission_classes([roles_required(*STAFF)])
 def address_suggestions(request):
     """Address autocomplete from Nominatim, resolved against the ISTAT communes.
 

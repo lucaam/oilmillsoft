@@ -2,10 +2,13 @@
 ``audit_history_days`` (default 400), the regulatory ones are never purged automatically; an
 account named by regulatory history is deactivated, not deleted."""
 
-from datetime import timedelta
+import importlib
+from datetime import datetime, timedelta
+from io import StringIO
 
 import pytest
-from django.core.management import call_command
+from django.apps import apps as django_apps
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
@@ -52,6 +55,31 @@ def test_the_technical_event_types_are_a_closed_list():
     }
 
 
+def test_the_queue_events_that_write_the_oil_are_regulatory(monkeypatch):
+    from oilmill.tests import sian_helpers
+
+    sian_helpers.setup_time(monkeypatch)
+    ticket, _batch = sian_helpers.complete(kg="48.00")
+    completed = AuditEvent.objects.filter(event_type="queue.status_changed", target_id=str(ticket.id)).latest("id")
+    assert (completed.payload["oil_kg"], completed.retention_class) == ("48.00", "regulatory")
+    moved = audit.record("queue.status_changed", {"ticket_id": ticket.id, "oil_kg": None, "oil_liters": None}, actor=None)
+    assert moved.retention_class == "technical"
+    assert audit.record("queue.advanced", {"ticket_id": ticket.id, "oil_liters": "52.40"}, actor=None).retention_class == "regulatory"
+
+
+def test_the_data_migration_keeps_the_oil_written_in_the_queue_events():
+    migration = importlib.import_module("oilmill.migrations.0148_audit_queue_oil_regulatory")
+    oil = AuditEvent.objects.create(event_type="queue.advanced", payload={"oil_kg": "48.00", "oil_liters": None},
+                                    retention_class="technical")
+    plain = AuditEvent.objects.create(event_type="queue.status_changed", payload={"oil_kg": None, "oil_liters": None},
+                                      retention_class="technical")
+    migration.forward(django_apps, None)
+    assert set(AuditEvent.objects.filter(pk__in=[oil.pk, plain.pk]).values_list("pk", "retention_class")) == {
+        (oil.pk, "regulatory"), (plain.pk, "technical")}
+    migration.backward(django_apps, None)
+    assert AuditEvent.objects.get(pk=oil.pk).retention_class == "technical"
+
+
 def test_the_class_is_decided_by_the_event_type_when_the_event_is_written():
     assert audit.record("queue.status_changed", {}, actor=None).retention_class == "technical"
     for regulatory in ("sian.confirmed", "weighing.deleted", "policy.changed", "threshold.changed",
@@ -79,6 +107,41 @@ def test_the_purge_command_keeps_the_regulatory_events_too():
     confirmation, old_move = _event(40, "sian.confirmed"), _event(40)
     call_command("purge_audit_events")
     assert _kept(confirmation, old_move) == {"sian.confirmed"}
+
+
+def _regulatory_at(year, month, day, hour=12):
+    event = audit.record("sian.confirmed", {"operation_id": 1}, actor=None)
+    moment = timezone.make_aware(datetime(year, month, day, hour), timezone.get_current_timezone())
+    AuditEvent.objects.filter(pk=event.pk).update(created_at=moment)
+    return event
+
+
+def test_the_manual_purge_of_the_regulatory_events_keeps_n_whole_calendar_years(monkeypatch):
+    monkeypatch.setattr(timezone, "now", lambda: timezone.make_aware(datetime(2026, 12, 29, 10), timezone.get_current_timezone()))
+    old = _regulatory_at(2015, 12, 31, 23)  # its ten calendar years, 2016-2025, are over
+    kept = [_regulatory_at(2016, 1, 1, 0), _regulatory_at(2026, 6, 1)]
+    technical = _event(4500)  # of 2014: the technical ones are the nightly purge's
+    out = StringIO()
+    call_command("purge_regulatory_audit", "--older-than-years", "10", stdout=out)
+    assert out.getvalue() == "1 regulatory audit events before 2016-01-01: none deleted (add --yes to delete them).\n"
+    assert AuditEvent.objects.filter(pk=old.pk).exists()  # without --yes it only counts
+    assert not AuditEvent.objects.filter(event_type="audit.regulatory_purged").exists()
+    out = StringIO()
+    call_command("purge_regulatory_audit", "--older-than-years", "10", "--yes", stdout=out)
+    assert out.getvalue() == "Deleted 1 regulatory audit events before 2016-01-01.\n"
+    assert not AuditEvent.objects.filter(pk=old.pk).exists()
+    assert AuditEvent.objects.filter(pk__in=[event.pk for event in [*kept, technical]]).count() == 3
+    purge = AuditEvent.objects.get(event_type="audit.regulatory_purged")
+    assert (purge.payload, purge.actor_type, purge.retention_class) == (
+        {"deleted": 1, "older_than_years": 10, "before": "2016-01-01"}, AuditEvent.ACTOR_SYSTEM, "regulatory")
+
+
+def test_the_manual_purge_of_the_regulatory_events_never_goes_below_ten_years():
+    old = _regulatory_at(2000, 1, 1)
+    with pytest.raises(CommandError, match="10"):
+        call_command("purge_regulatory_audit", "--older-than-years", "9", "--yes", stdout=StringIO())
+    assert AuditEvent.objects.filter(pk=old.pk).exists()
+    assert not AuditEvent.objects.filter(event_type="audit.regulatory_purged").exists()
 
 
 def test_zero_retention_means_keep_everything_and_show_everything(client):

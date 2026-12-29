@@ -386,6 +386,7 @@ for (const file of pages.sort()) {
   let admonitionLine = 0
   let reportedSection = false
   let carry = null // a bold run opened on a previous line of the paragraph: { text, line, atStart }
+  let lastMarker = null // the last <!-- screenshot: id | route | ruolo | didascalia --> of the page
 
   for (let i = start; i < lines.length; i += 1) {
     const lineNo = i + 1
@@ -405,6 +406,8 @@ for (const file of pages.sort()) {
     }
 
     // HTML comments (screenshot markers, DA VERIFICARE): collected, then removed from the text
+    const marker = line.match(/<!--\s*screenshot:\s*([^|]+?)\s*\|\s*[^|]*\|\s*[^|]*\|\s*(.*?)\s*-->/)
+    if (marker) lastMarker = { id: marker[1], caption: marker[2], line: lineNo }
     for (const match of line.matchAll(/DA VERIFICARE:?\s*(.*?)\s*(?:-->|$)/g)) daVerificare.push({ file: rel, line: lineNo, text: match[1].trim() })
     if (inComment) {
       const close = line.indexOf('-->')
@@ -496,6 +499,25 @@ for (const file of pages.sort()) {
       const leadIn = run.atStart && (rulesSection || /[.:]\s*$/.test(run.label) || /^\s*([.:—–]|\(|-\s)/.test(run.after))
       checkLabel(run.label, rel, run.line, { leadIn, installation, symptoms })
     }
+    // Images written by the manual's screenshot script under each marker: the PNG must exist, the
+    // file and the alt must be the marker's id and caption. Removed before the links, or the "!" of
+    // "![" would stay in the text and count as an exclamation mark.
+    for (const match of text.matchAll(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+      const [, alt, src] = match
+      if (/^https?:/.test(src)) continue
+      const target = path.resolve(path.dirname(file), src.split('#')[0])
+      if (!existsSync(target)) add('errore', rel, lineNo, 'immagine-mancante', src, 'il file dell\'immagine non esiste')
+      if (/assets\/screenshot\//.test(src)) {
+        const id = path.basename(src).replace(/\.png$/i, '')
+        const near = lastMarker && lineNo - lastMarker.line <= 3 ? lastMarker : null
+        if (!near) add('avviso', rel, lineNo, 'immagine-senza-marcatore', src, 'uno screenshot va sotto il suo marcatore <!-- screenshot: ... --> (STILE §8)')
+        else {
+          if (near.id !== id) add('avviso', rel, lineNo, 'immagine-id', src, `il marcatore sopra ha id «${near.id}»`)
+          if (normalizeLabel(near.caption) !== normalizeLabel(alt)) add('avviso', rel, lineNo, 'immagine-didascalia', alt, `la didascalia del marcatore è «${near.caption}»`)
+        }
+      }
+    }
+    text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, ' ')
     text = text.replace(/\*\*[^*]+?\*\*/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1 ')
 
     // External links

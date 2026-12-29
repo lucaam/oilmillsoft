@@ -50,6 +50,29 @@ def test_omocodic_tax_code_is_valid_and_matches_the_person():
     assert tax_code_matches_person("RSSMRA80A01H50MM", "Mario", "Rossi", "1980-01-01")
 
 
+# the same cases as services/ingestion/tests/test_legacy_customers.py: the backend and the import never import each other, so the rule is
+# written twice and checked with one table (change both)
+TAX_CODE_CASES = [
+    ("RSSMRA80A01H501U", True),   # a person
+    ("rssmra80a01h501u", True),   # lower case
+    ("RSSMRA80A01H50MM", True),   # omocodia on one digit
+    ("RSSMRAUMALMHRMVX", True),   # omocodia on every digit
+    ("12345678903", True),        # a company's 11 digits
+    ("01234567897", True),
+    ("12345678901", False),       # wrong check digit
+    ("RSSMRA80A01H501A", False),  # wrong check character
+    ("1SSMRA80A01H501M", False),  # a digit in the surname, with its check character
+    ("RSSMRA80Z01H501Q", False),  # no month Z, with its check character
+    ("RSSMRA80A01H5O1I", False),  # O is not an omocodia letter, with its check character
+    ("RSSMRA80A01H501", False),   # 15 characters
+]
+
+
+@pytest.mark.parametrize(("code", "valid"), TAX_CODE_CASES)
+def test_the_tax_code_rule_is_the_import_s(code, valid):
+    assert is_valid_tax_code(code) is valid
+
+
 def test_company_with_numeric_tax_code_is_accepted(office_client):
     response = _post(office_client, {
         "full_name": "Frantoio Sociale Soc. Coop.", "tax_code": "12345678903", "vat_number": "12345678903",
@@ -316,3 +339,15 @@ def test_the_quality_filters_cost_the_same_queries_for_one_or_many_customers(off
     CustomerFactory.create_batch(10, email="", mobile="", country_code="IT", phone="080123456")
     with django_assert_max_num_queries(10):
         assert office_client.get("/api/v1/customers/?correction_code=missing_email").json()["count"] == 11
+
+
+def test_with_the_cooperative_on_the_import_creates_a_customer_without_its_membership(office_client):
+    # services/ingestion's create_customer sends the payload again without is_member on this refusal
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(cooperative_mode="on")
+    payload = {**PERSON, "customer_number": "L1042", "is_member": True}
+    refused = _post(office_client, payload)
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (409, "member_book_managed", "is_member")
+    assert not Customer.objects.filter(customer_number="L1042").exists()
+    created = _post(office_client, {key: value for key, value in payload.items() if key != "is_member"})
+    assert created.status_code == 201, created.content
+    assert Customer.objects.get(customer_number="L1042").is_member is False

@@ -42,7 +42,7 @@ from .settings_dashboard import (
 )
 from .tanks import StorageTankViewSet, TankMovementViewSet
 from .users import UserManagementViewSet
-from .weighings import AuditEventsView, WeighingIngestView, WeighingViewSet
+from .weighings import AuditEventsView, AuditEventTypesView, WeighingIngestView, WeighingViewSet
 
 __all__ = [
     "health",
@@ -53,6 +53,7 @@ __all__ = [
     "StorageTankViewSet",
     "TankMovementViewSet",
     "WeighingViewSet",
+    "AuditEventTypesView",
     "AuditEventsView",
     "WeighingIngestView",
     "ISTATProvinceListView",

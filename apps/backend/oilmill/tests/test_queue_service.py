@@ -578,6 +578,36 @@ def test_the_estimates_take_the_average_of_the_recent_millings_over_the_configur
     assert prediction["estimated_end_at"] == (now + timedelta(minutes=32)).isoformat()
 
 
+def test_without_measures_the_actual_averages_are_null_and_counted():
+    kpis = build_operations_insights()["kpis"]
+    assert (kpis["avg_weighing_to_queue_minutes_actual"], kpis["avg_queue_to_milling_minutes_actual"],
+            kpis["avg_milling_minutes_actual"]) == (None, None, None)
+    assert kpis.get("measured_counts") == {"weighing_to_queue": 0, "queue_to_milling": 0, "milling": 0, "window": 20}
+    _done(30)
+    kpis = build_operations_insights()["kpis"]
+    assert (kpis["avg_milling_minutes_actual"], kpis["measured_counts"]["milling"]) == (30.0, 1)
+
+
+def test_the_measured_average_and_the_estimate_read_the_same_latest_millings():
+    for index in range(22):  # the two oldest last 100 minutes, the 20 latest 30
+        _done(100 if index >= 20 else 30, ago_hours=index + 1)
+    kpis = build_operations_insights()["kpis"]
+    assert (kpis["avg_milling_minutes_actual"], kpis["avg_milling_minutes"], kpis["measured_counts"]["milling"]) == (
+        30.0, 30.0, 20)
+
+
+def test_a_configured_duration_is_at_least_a_minute_and_used_as_it_is(client):
+    import json
+
+    config = AppConfiguration.get_current()
+    config.expected_milling_minutes = 0  # stored before the minimum: shown as it is, never the default 50 in its place
+    config.save()
+    assert build_operations_insights()["kpis"]["avg_milling_minutes"] == 0.0
+    client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
+    refused = client.patch("/api/v1/app-settings/", json.dumps({"expected_milling_minutes": "0"}), content_type="application/json")
+    assert (refused.status_code, list(refused.json())) == (400, ["expected_milling_minutes"])
+
+
 def test_with_few_measured_millings_the_estimates_keep_the_configured_minutes():
     config = AppConfiguration.get_current()
     config.expected_milling_minutes = 60

@@ -185,6 +185,17 @@ def test_a_late_withdrawal_keeps_the_real_date_with_a_reason_and_a_warning(offic
     assert timezone.localtime(movement.moved_at).date() == day and movement.reason == "Registrato in ritardo dall'ufficio"
 
 
+def test_the_refusal_of_a_late_withdrawal_names_the_term_in_force(office):
+    AdminPolicyFactory(sian_no_broadband=True)  # 7 days
+    storage, customer = tank(), CustomerFactory()
+    _opening(storage, customer, "100.00")
+    TM.objects.filter(owner=customer).update(moved_at=timezone.now() - timedelta(days=30))
+    day = timezone.localdate() - timedelta(days=9)
+    refused = post(office, WITHDRAWALS, {"customer_id": customer.id, "tank_id": storage.id, "kg": "2.00", "occurred_at": day.isoformat()})
+    assert (refused.status_code, refused.json()["code"], refused.json().get("term_days"), refused.json().get("days")) == (
+        400, "late_reason_required", 7, 9)
+
+
 @pytest.mark.parametrize("days", [-1, 366])
 def test_a_withdrawal_is_never_in_the_future_nor_older_than_a_year(office, days):
     storage, customer = tank(), CustomerFactory()

@@ -3,7 +3,7 @@ inventories, partite, containers, transfers) and the spreading's paths (views.sp
 Movements are reversed, never edited; the reversals and the opening balances follow ``stock_adjustment_roles``.
 """
 
-from django.db.models import Sum
+from django.db.models import OuterRef, Q, Subquery, Sum
 from django.urls import path
 from django.utils import timezone
 from rest_framework import status
@@ -19,16 +19,17 @@ from ..models import (
     PomaceMovement,
     QueueTicket,
     SianOperation,
+    SpreadingEvent,
     VegetationWaterContainer,
     VegetationWaterMovement,
 )
 from ..permissions import STAFF, capability, policy_roles
-from ..services import pomace, vegetation_water
+from ..services import pomace, spreading, vegetation_water
 from ..services.common import iso, start_of, text, username
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
-from .common import form_body, int_param, paginate, paginate_rows
+from .common import flag, form_body, int_param, paginate, paginate_rows
 from .spreading import urlpatterns as spreading_urlpatterns
 
 PM = PomaceMovement
@@ -75,8 +76,10 @@ def sian_heads(keys) -> dict:
 
 
 def _movements_queryset():
-    return PM.objects.select_related("owner", "counterparty", "ticket__campaign", "delivery_note", "campaign", "created_by",
-                                     "reversed_by", "spreading_event")
+    live_event = SpreadingEvent.objects.filter(pomace_movement_id=OuterRef("pk"), voided_at__isnull=True).values("id")[:1]
+    return (PM.objects.select_related("owner", "counterparty", "ticket__campaign", "delivery_note", "campaign", "created_by",
+                                      "reversed_by")
+            .annotate(live_event_id=Subquery(live_event)))
 
 
 def movement_payloads(rows):
@@ -95,8 +98,7 @@ def movement_payload(movement, *, heads=None):
         heads = sian_heads([key])
     live = reversal is None and movement.kind != PM.KIND_REVERSAL
     note_issued = note is not None and note.status == "issued"
-    event = getattr(movement, "spreading_event", None)  # None without one (the reverse one-to-one)
-    in_event = event is not None and event.voided_at is None
+    in_event = movement.live_event_id is not None
     ticket = movement.ticket
     return {
         "id": movement.id,
@@ -127,7 +129,7 @@ def movement_payload(movement, *, heads=None):
         "reverses_id": movement.reverses_id,
         "reversed_by_id": reversal.id if reversal is not None else None,
         "reversible": live and movement.kind in pomace.REVERSIBLE_KINDS and not note_issued and not in_event,
-        "spreading_event_id": event.id if in_event else None,
+        "spreading_event_id": movement.live_event_id,
         "source_action": pomace.SOURCE_ACTIONS.get(movement.kind),
         "ddt_allowed": live and movement.kind in (PM.KIND_EXIT, PM.KIND_CUSTOMER_RETURN) and not note_issued
         and movement.destination != PM.DESTINATION_WASTE,
@@ -149,7 +151,7 @@ class SummaryView(APIView):
 
 
 class MovementsView(APIView):
-    """GET the pomace movements, newest first."""
+    """GET the pomace movements, newest first; ``spreadable``: the exits a spreading may take."""
 
     permission_classes = [POMACE]
 
@@ -172,6 +174,8 @@ class MovementsView(APIView):
             queryset = queryset.filter(occurred_at__gte=start_of(date_from))
         if date_to:
             queryset = queryset.filter(occurred_at__lte=pomace.end_of(date_to))
+        if flag(request, "spreadable"):
+            queryset = spreading.spreadable_exits(queryset)
         return paginate(self, request, queryset, movement_payloads)
 
 
@@ -367,7 +371,7 @@ def partita_payload(ticket, policy, *, totals=None, live=None):
 
 class PartiteView(APIView):
     """The partite of the current campaign with a pomace production (``customer_keeps=true``: the
-    customer's), newest first."""
+    customer's; ``search``: a queue or customer number), newest first."""
 
     permission_classes = [POMACE]
 
@@ -379,6 +383,12 @@ class PartiteView(APIView):
         ids = produced.filter(campaign=Campaign.current()).values_list("ticket_id", flat=True)
         queryset = (QueueTicket.objects.filter(pk__in=ids).select_related("customer", "campaign", "credit")
                     .order_by("-queue_number"))
+        term = (request.query_params.get("search") or "").strip()
+        if term:
+            found = Q(customer__customer_number__iexact=term)
+            if term.isdigit() and len(term) <= 9:  # a queue number (a longer one would overflow the column)
+                found |= Q(queue_number=int(term))
+            queryset = queryset.filter(found)
         return paginate(self, request, queryset, lambda rows: partita_payloads(rows, policy))
 
 

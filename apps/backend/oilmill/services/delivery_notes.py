@@ -65,6 +65,21 @@ def key(year) -> str:
     return f"ddt:{year}"
 
 
+def allocate_number(day) -> int:
+    """The next DDT number of ``day``'s year, never dated before the previous DDT or the declared start of the year."""
+    year = day.year
+    floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
+    number = numbering.allocate(key(year), floor=floor)  # the counter: the last lock
+    previous = (DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").values_list("number", "issued_on")
+                .first() or numbering.declared_start(key(year)))
+    if previous is not None and previous[1] is not None and previous[1] > day:
+        previous_number, previous_day = previous
+        raise BottlingError(409, "ddt_date_before_previous",
+                            f"Il DDT {previous_number}/{year} è del {previous_day:%d/%m/%Y}: la data non può precederlo.",
+                            previous_number=previous_number, previous_issued_on=previous_day.isoformat())
+    return number
+
+
 # --- what the request says ------------------------------------------------------------------------
 
 
@@ -303,13 +318,7 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
 
         # 13. the counter, then the date against the previous DDT of the year (all committed now)
         year = day.year
-        floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
-        number = numbering.allocate(key(year), floor=floor)
-        previous = DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").first()
-        if previous is not None and previous.issued_on > day:
-            raise BottlingError(409, "ddt_date_before_previous",
-                                f"Il DDT {previous.number}/{year} è del {previous.issued_on:%d/%m/%Y}: la data non può precederlo.",
-                                previous_number=previous.number, previous_issued_on=previous.issued_on.isoformat())
+        number = allocate_number(day)
         note = DeliveryNote(
             year=year, number=number, issued_on=day, customer=customer, reason=causale, transport_by=transport_by,
             carrier_name=carrier_name, packages_count=packages_count, notes=notes,
@@ -398,13 +407,7 @@ def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", r
             packaged.append((run, line.format, units, bottling.line_liters(line.format, units)))
 
         year = day.year
-        floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
-        number = numbering.allocate(key(year), floor=floor)
-        previous = DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").first()
-        if previous is not None and previous.issued_on > day:
-            raise BottlingError(409, "ddt_date_before_previous",
-                                f"Il DDT {previous.number}/{year} è del {previous.issued_on:%d/%m/%Y}: la data non può precederlo.",
-                                previous_number=previous.number, previous_issued_on=previous.issued_on.isoformat())
+        number = allocate_number(day)
         note = DeliveryNote(
             kind=DeliveryNote.KIND_PRODUCT_SALE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
             transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,
@@ -556,13 +559,7 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
         causale = causale or (POMACE_RETURN_REASON if movement.kind == PM.KIND_CUSTOMER_RETURN
                               else POMACE_REASONS.get(movement.destination, DeliveryNote.POMACE_SALE_REASON))
         year = day.year
-        floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
-        number = numbering.allocate(key(year), floor=floor)
-        previous = DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").first()
-        if previous is not None and previous.issued_on > day:
-            raise BottlingError(409, "ddt_date_before_previous",
-                                f"Il DDT {previous.number}/{year} è del {previous.issued_on:%d/%m/%Y}: la data non può precederlo.",
-                                previous_number=previous.number, previous_issued_on=previous.issued_on.isoformat())
+        number = allocate_number(day)
         note = DeliveryNote(
             kind=DeliveryNote.KIND_POMACE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
             transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,

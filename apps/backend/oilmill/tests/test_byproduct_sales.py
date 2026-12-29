@@ -279,6 +279,19 @@ def test_a_document_smaller_than_the_sale_is_a_mismatch_and_voiding_it_reopens_t
     assert item.status == "resolved"
 
 
+
+def test_a_document_of_an_invoice_on_a_members_behalf_is_not_found_for_the_office(office, pit):
+    from oilmill.models import EInvoice
+    from oilmill.tests.factories import EInvoiceFactory
+
+    member = EInvoiceFactory(generated=True, source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
+    for document_id in (member.fiscal_document_id, 999999):
+        response = post(office, SALES, sale_body(pit, customer_id=member.customer_id, document_pending_reason=None,
+                                                 fiscal_document_id=document_id))
+        assert (response.status_code, response.json()["code"]) == (400, "document_not_found"), document_id
+    assert not ByProductSale.objects.exists()
+
+
 def test_an_existing_document_is_of_the_same_customer_and_not_voided(office, pit):
     customer, stranger = CustomerFactory(), CustomerFactory()
     theirs = FiscalDocumentFactory(customer=stranger, amount=D("40.00"))
@@ -347,13 +360,16 @@ def test_cash_split_suspect_of_a_known_customer_asks_a_confirmation_with_a_note(
     body = sale_body(pit, customer_id=customer.id)
     response = post(office, SALES, body)
     assert (response.status_code, response.json()["code"]) == (409, "confirmation_required")
+    today = timezone.localdate()
+    window = {"window_days": 7, "window_from": (today - timedelta(days=7)).isoformat(),
+              "window_to": (today + timedelta(days=7)).isoformat()}
     assert response.json()["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5020.00",
-                                            "limit": "5000.00", "window_days": 7}]
+                                            "limit": "5000.00", **window}]
     without_note = post(office, SALES, {**body, "acknowledge": ["cash_split_suspect"]})
     assert (without_note.status_code, without_note.json()["code"]) == (400, "note_required")
     confirmed = post(office, SALES, {**body, "acknowledge": ["cash_split_suspect"], "notes": "Due acquisti distinti, verificato"})
     assert confirmed.status_code == 201
-    assert {"code": "cash_split_suspect", "severity": "info", "total": "5020.00", "limit": "5000.00", "window_days": 7,
+    assert {"code": "cash_split_suspect", "severity": "info", "total": "5020.00", "limit": "5000.00", **window,
             "acknowledged": True} in confirmed.json()["warnings"]
     assert AuditEvent.objects.get(event_type="byproduct.sale_recorded").payload["acknowledged"] == ["cash_split_suspect"]
     # a passer-by has no window; another method never counts

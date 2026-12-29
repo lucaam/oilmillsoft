@@ -58,7 +58,7 @@ def test_a_credential_is_audited_by_its_name_never_its_value(client):
 
 @pytest.mark.parametrize(("role", "form"), [
     (R.ROLE_SUPERUSER, "full"), (R.ROLE_ADMIN, "full"), (R.ROLE_OFFICE, "full"),
-    (R.ROLE_TABLET, "operators"), (R.ROLE_FORKLIFT, "public"), (R.ROLE_VIEWER, "public"), (None, "public"),
+    (R.ROLE_TABLET, "operators"), (R.ROLE_FORKLIFT, "intake"), (R.ROLE_VIEWER, "public"), (None, "public"),
 ])
 def test_the_settings_each_role_reads(client, role, form):
     login(client, role)
@@ -69,7 +69,9 @@ def test_the_settings_each_role_reads(client, role, form):
         assert {"vat_number", "member_price_per_kg", "oidc_client_secret_is_set", "audit_history_days"} <= set(body)
         assert "oidc_client_secret" not in body and "notification_smtp_password" not in body
     elif form == "operators":
-        assert set(body) == public | {"oil_density_kg_per_l", "expected_yield_percent"}
+        assert set(body) == public | {"oil_density_kg_per_l", "expected_yield_percent", "partita_join_mode"}
+    elif form == "intake":
+        assert set(body) == public | {"partita_join_mode"}
     else:
         assert set(body) == public
 

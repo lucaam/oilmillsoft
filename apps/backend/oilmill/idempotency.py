@@ -53,6 +53,8 @@ BATCH_PROJECTION = ("id", "version", "oil_liters", "oil_kg", "oil_yield_l_per_kg
 WEIGHING_KEYS = (
     "id", "version", "is_validated", "gross_kg", "tare_kg", "net_kg", "box_count", "occurred_at", "queue_ticket_id",
     "already_applied",
+    # codes and prices of the office's answers only (assign-customer, validate), the enqueue's ids
+    "warnings", "queue", "public_link_reissued",
 )
 
 

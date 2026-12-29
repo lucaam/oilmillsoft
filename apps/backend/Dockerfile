@@ -46,4 +46,5 @@ USER app
 
 EXPOSE 8010
 
-CMD ["daphne", "-b", "0.0.0.0", "-p", "8010", "config.asgi:application"]
+# no access log of daphne: it writes the query strings, the tokens of the links among them (nginx logs them masked)
+CMD ["daphne", "--access-log", "/dev/null", "-b", "0.0.0.0", "-p", "8010", "config.asgi:application"]

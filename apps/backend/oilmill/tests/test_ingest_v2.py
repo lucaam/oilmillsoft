@@ -104,6 +104,21 @@ def test_devices_must_send_a_reference(client, device):
     assert not Weighing.objects.exists()
 
 
+
+@pytest.mark.django_db
+def test_the_ingest_refuses_too_many_records_and_a_huge_raw(client, device):
+    many = [_rec(f"K54-{index}", gross_kg="100") for index in range(501)]
+    refused = _ingest(client, *many)
+    assert (refused.status_code, refused.json()["code"], refused.json()["max"]) == (400, "too_many_records", 500)
+    huge = _rec("K54-raw", gross_kg="100", raw={"frame": "x" * 16400})
+    refused = _ingest(client, _rec("K54-ok", gross_kg="100"), huge)
+    assert (refused.status_code, refused.json()["code"], refused.json()["index"]) == (400, "raw_too_large", 1)
+    assert not Weighing.objects.exists()
+    within = _ingest(client, *many[:500])
+    assert (within.status_code, within.json()["created"]) == (201, 500)
+    assert _ingest(client, _rec("K54-raw", gross_kg="100", raw={"frame": "x" * 16000})).status_code == 201
+
+
 @pytest.mark.django_db
 def test_the_database_refuses_a_second_weighing_with_the_same_reference():
     WeighingFactory(source="forklift.log", source_ref="r-1")

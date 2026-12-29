@@ -1,3 +1,4 @@
+import json
 import logging
 
 from django.contrib.auth import get_user_model
@@ -189,9 +190,28 @@ def home(request):
     )
 
 
-def form_body(request) -> dict:
-    """The request's fields: a JSON object, or the single values of a multipart form; {} for anything else."""
+def form_body(request, json_fields=frozenset()) -> dict:
+    """A JSON object, or a multipart form's values without its ``file`` and with ``json_fields`` decoded; else {}."""
     data = request.data
-    if hasattr(data, "getlist"):
-        return {key: data.get(key) for key in data.keys()}
-    return data if isinstance(data, dict) else {}
+    if not hasattr(data, "getlist"):
+        return data if isinstance(data, dict) else {}
+    body = {}
+    for key in data.keys():
+        if key == "file":
+            continue
+        value = data.get(key)
+        if key in json_fields and isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                pass  # left as it came: the service refuses it as any other wrong value
+        body[key] = value
+    return body
+
+
+def row_or_404(queryset, pk, detail):
+    """The row ``pk`` of ``queryset``, else 404 ``not_found`` with ``detail``."""
+    row = queryset.filter(pk=pk).first()
+    if row is None:
+        raise DomainError(404, "not_found", detail)
+    return row

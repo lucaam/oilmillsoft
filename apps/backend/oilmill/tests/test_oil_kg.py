@@ -362,3 +362,25 @@ def test_completing_with_an_impossible_yield_warns_the_operator(client):
 
     assert body["status"] == "completed"
     assert {"code": "yield_out_of_range", "yield_percent": "120.00", "min_percent": "8.00", "max_percent": "30.00"} in body["warnings"]
+
+
+@pytest.mark.parametrize(("role", "shown"), [(UserProfile.ROLE_TABLET, True), (UserProfile.ROLE_FORKLIFT, True),
+                                            (UserProfile.ROLE_VIEWER, False), (UserProfile.ROLE_OFFICE, True)])
+def test_the_queue_and_the_intake_read_how_a_delivery_joins_a_partita(client, role, shown):
+    _as(client, role)
+    body = client.get("/api/v1/app-settings/").json()
+    assert body.get("partita_join_mode") == ("same_day" if shown else None)
+
+
+def test_the_bounds_of_the_yield_warning_never_cross(client):
+    _as(client, UserProfile.ROLE_ADMIN)
+    url = "/api/v1/app-settings/"
+    crossed = client.patch(url, json.dumps({"yield_warning_min_percent": "20.00", "yield_warning_max_percent": "10.00"}),
+                           content_type="application/json")
+    assert (crossed.status_code, list(crossed.json())) == (400, ["yield_warning_min_percent"])
+    assert client.patch(url, json.dumps({"yield_warning_min_percent": "12.00", "yield_warning_max_percent": "12.00"}),
+                        content_type="application/json").status_code == 200
+    below = client.patch(url, json.dumps({"yield_warning_max_percent": "11.00"}), content_type="application/json")
+    assert (below.status_code, list(below.json())) == (400, ["yield_warning_max_percent"])
+    config = AppConfiguration.get_current()
+    assert (config.yield_warning_min_percent, config.yield_warning_max_percent) == (Decimal("12.00"), Decimal("12.00"))

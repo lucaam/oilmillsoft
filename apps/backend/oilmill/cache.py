@@ -46,7 +46,7 @@ class FailOpenRedisCache(RedisCache):
             return super().add(key, value, timeout, version)
         except _ERRORS:
             self._warn("add")
-            return False
+            return True  # fail-open: the slot or the lock it takes is granted (the only add: the address lookup's slot)
 
     def incr(self, key, delta=1, version=None):
         try:

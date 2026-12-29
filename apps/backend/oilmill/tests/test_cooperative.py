@@ -12,6 +12,7 @@ import pytest
 from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from django.db.models import Q
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -20,6 +21,7 @@ from oilmill.models import (
     AuditEvent,
     Customer,
     EInvoice,
+    EInvoiceSeries,
     Member,
     MemberSettlement,
     MemberShareMovement,
@@ -30,9 +32,10 @@ from oilmill.models import (
     SettlementLine,
     SettlementPlan,
     SupplierPayment,
+    SupplierPaymentAllocation,
     Weighing,
 )
-from oilmill.services import cooperative, cooperative_settlement, purchases
+from oilmill.services import cooperative, cooperative_settlement, purchases, weighings
 from oilmill.services.cooperative import CooperativeError
 from oilmill.services.einvoicing import issue, tables
 from oilmill.services.purchases import PurchaseError
@@ -60,6 +63,7 @@ from oilmill.tests.whp_helpers import compensation, mill, own_partita, own_weigh
 D = Decimal
 pytestmark = pytest.mark.django_db
 OLIVES_RATE = "AGRI_COMPENSATION_OLIVES"
+QUALIFIED_CONFIRMED = {"acknowledge": ["withholding_qualified_participation"], "reason": "Ritenuta confermata dal commercialista"}
 
 
 @pytest.fixture(autouse=True)
@@ -304,6 +308,49 @@ def test_an_open_purchase_of_a_member_becomes_a_contribution_once_and_never_once
     purchases.price_intake(priced.id, {"unit_price": "0.8000"}, actor=office())
     assert _refused(cooperative.record_contribution, {"weighing_id": priced.weighing_id},
                     actor=office()).code == "intake_not_convertible"
+
+
+def _customer_audit(event_type, weighing):
+    event = AuditEvent.objects.filter(event_type=event_type, target_id=str(weighing.id)).latest("id")
+    return ({key: event.before[key] for key in ("account", "member_delivery")},
+            {key: event.after[key] for key in ("account", "member_delivery")})
+
+
+def test_a_contribution_chosen_for_a_member_is_cleared_when_the_customer_becomes_a_non_member():
+    weighing = third_party_weighing(member().customer)
+    cooperative.set_weighing_delivery(weighing.id, {"mode": "contribution"}, actor=office())
+    weighings.assign_customer(weighing.id, supplier(), actor=office())
+    weighing.refresh_from_db()
+    assert (weighing.account, weighing.member_delivery) == ("third_party", "")
+    assert _customer_audit("weighing.customer_assigned", weighing) == (
+        {"account": "own", "member_delivery": "contribution"}, {"account": "third_party", "member_delivery": ""})
+    validate(weighing)  # the non-member's delivery is a service, not a refused contribution
+    assert not OliveIntake.objects.filter(weighing=weighing).exists()
+
+
+def test_a_contribution_chosen_for_a_member_gives_way_to_the_default_of_the_next_member():
+    weighing = third_party_weighing(member().customer)
+    cooperative.set_weighing_delivery(weighing.id, {"mode": "contribution"}, actor=office())
+    other = member()
+    cooperative.save_commitment({"member_id": other.id, "delivery_mode": "service", "expected_kg": "1000"}, actor=admin())
+    weighings.assign_customer(weighing.id, other.customer, actor=office())
+    weighing.refresh_from_db()
+    assert (weighing.account, weighing.member_delivery) == ("third_party", "")
+    validate(weighing)
+    weighing.refresh_from_db()
+    assert weighing.account == "third_party" and not OliveIntake.objects.filter(weighing=weighing).exists()
+
+
+def test_the_edit_of_the_customer_clears_the_delivery_chosen_for_the_previous_one():
+    weighing = third_party_weighing(member().customer)
+    cooperative.set_weighing_delivery(weighing.id, {"mode": "contribution"}, actor=office())
+    weighings.edit(weighing.id, {"customer": supplier()}, actor=office())
+    weighing.refresh_from_db()
+    assert (weighing.account, weighing.member_delivery) == ("third_party", "")
+    assert _customer_audit("weighing.edited", weighing) == (
+        {"account": "own", "member_delivery": "contribution"}, {"account": "third_party", "member_delivery": ""})
+    validate(weighing)
+    assert not OliveIntake.objects.filter(weighing=weighing).exists()
 
 
 def test_a_delivery_is_chosen_only_before_the_validation_and_out_of_a_partita():
@@ -575,6 +622,25 @@ def test_c03_without_the_compensation_rate_the_payment_is_recorded_and_its_invoi
     assert event.payload["supplier_payment_id"] == payment.id and event.payload["member_number"] == joined.number
 
 
+def test_without_the_series_AS_the_payment_is_recorded_and_its_invoice_refused():
+    compensation(OLIVES_RATE, "6.40")
+    EInvoiceSeries.objects.filter(code="AS").update(is_active=False)
+    joined = member()
+    contribution(joined, "2000.000")
+    plan()
+    payment, warnings = _pay(advance(joined, "1500.00"))
+    missing = next(warning for warning in warnings if warning["code"] == "member_invoice_not_created")
+    assert (missing["reason"], missing["series"], missing["supplier_payment_id"]) == ("member_series_missing", "AS",
+                                                                                     payment.id)
+    assert SupplierPayment.objects.filter(pk=payment.id).exists() and not EInvoice.objects.exists()
+    refused = _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin())
+    assert (refused.status, refused.code, refused.extra["series"]) == (409, "member_series_missing", "AS")
+    assert not EInvoice.objects.exists()
+    EInvoiceSeries.objects.filter(code="AS").update(is_active=True)
+    einvoice, _warnings = cooperative_settlement.create_payment_invoice(payment.id, {}, actor=admin())
+    assert (einvoice.series.code, einvoice.source) == ("AS", "member_settlement")
+
+
 def test_the_vat_regime_of_the_member_decides_the_invoice():
     compensation(OLIVES_RATE, "6.40")
     ordinary = member(regime="ordinary")
@@ -696,8 +762,8 @@ def test_member_issues_the_members_invoice_is_linked_else_missing_after_twelve_d
     payable = cooperative_settlement.member_payable(settlement, today=later)
     assert "MEMBER_INVOICE_MISSING" in [warning["code"] for warning in payable["warnings"]]
     document, _w = purchases.record_purchase_document({"supplier_id": joined.customer_id, "number": "1/2026",
-                                                       "issued_on": TODAY.isoformat(), "taxable_amount": "500.00",
-                                                       "vat_amount": "20.00", "total_amount": "520.00"}, actor=admin())
+                                                       "issued_on": TODAY.isoformat(), "taxable_amount": "480.77",
+                                                       "vat_amount": "19.23", "total_amount": "500.00"}, actor=admin())
     cooperative_settlement.link_member_invoice(settlement.id, {"document_id": document.id}, actor=admin())
     settlement.refresh_from_db()
     assert "MEMBER_INVOICE_MISSING" not in [w["code"] for w in cooperative_settlement.member_payable(settlement, today=later)["warnings"]]
@@ -873,7 +939,8 @@ def test_the_withholding_on_the_capital_part_of_a_member_confirmed_eligible():
                                                            "total_amount": "100.00", "basis": "kg", "capital_percent": "100"},
                                                           actor=admin())
         cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
-        approved_row, warnings = cooperative_settlement.approve_ristorno(ristorno.id, {}, actor=admin())
+        # after the first ristorno the only member holds the whole capital: its qualified participation is confirmed
+        approved_row, warnings = cooperative_settlement.approve_ristorno(ristorno.id, QUALIFIED_CONFIRMED, actor=admin())
         return approved_row, [warning["code"] for warning in warnings], warnings
 
     first, codes, _w = approved()
@@ -908,7 +975,8 @@ def _withheld_ristorno(joined, *, total="200.00", capital="50", resolution=TODAY
         {"resolution_date": resolution.isoformat(), "resolution_ref": "Assemblea", "total_amount": total, "basis": "kg",
          "capital_percent": capital}, actor=admin())
     cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
-    approved, _warnings = cooperative_settlement.approve_ristorno(ristorno.id, {}, actor=admin())
+    # the few members of these tests hold the capital: their qualified participation is confirmed
+    approved, _warnings = cooperative_settlement.approve_ristorno(ristorno.id, QUALIFIED_CONFIRMED, actor=admin())
     return approved
 
 
@@ -990,6 +1058,33 @@ def test_a_member_holding_more_than_a_quarter_of_the_capital_is_not_proposed_for
     rows = {row["id"]: row for row in client.get("/api/v1/cooperative/members/").json()["results"]}
     assert rows[holder.id]["withholding_proposal"]["reason"] == reason
     assert client.get(f"/api/v1/cooperative/members/{holder.id}/").json()["withholding_proposal"]["reason"] == reason
+
+
+def test_a_withholding_confirmed_before_the_participation_became_qualified_is_confirmed_again_at_the_approval():
+    policy(ristorno_withholding="on", member_invoice_mode="member_issues")
+    holder = member(regime="private")
+    cooperative.update_member(holder.id, {"withholding_eligible": True}, actor=admin())  # "Si applica"
+    for row, amount in ((holder, "300.00"), *((member(regime="private"), "175.00") for _index in range(4))):
+        cooperative.record_share_movement(row.id, {"kind": "subscription", "amount": amount}, actor=admin())
+    assert cooperative.withholding_proposal(holder)["reason"] == "qualified_participation"
+    contribution(holder, "1000.000")
+    ristorno = cooperative_settlement.create_ristorno(
+        {"resolution_date": TODAY.isoformat(), "resolution_ref": "Assemblea", "total_amount": "200.00", "basis": "kg",
+         "capital_percent": "50"}, actor=admin())
+    cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
+    refused = _refused(cooperative_settlement.approve_ristorno, ristorno.id, {}, actor=admin())
+    assert (refused.status, refused.code) == (409, "confirmation_required")
+    assert [(warning["code"], warning["member_numbers"]) for warning in refused.extra["warnings"]] == [
+        ("withholding_qualified_participation", [holder.number])]
+    assert Ristorno.objects.get(pk=ristorno.id).status == "draft"
+    assert not MemberShareMovement.objects.filter(member=holder, kind="ristorno_capital").exists()
+    approved, _warnings = cooperative_settlement.approve_ristorno(
+        ristorno.id, {"acknowledge": ["withholding_qualified_participation"], "reason": "Ritenuta confermata dal commercialista"},
+        actor=admin())
+    assert approved.allocations.get().withholding_amount == D("12.50")
+    event = AuditEvent.objects.get(event_type="cooperative.ristorno_approved")
+    assert (event.payload["acknowledged"], event.payload["confirmation_reason"]) == (
+        ["withholding_qualified_participation"], "Ritenuta confermata dal commercialista")
 
 
 def _queries(client, url):
@@ -1082,6 +1177,40 @@ def test_c08_the_members_book_is_the_admins_and_the_audit_never_names_the_member
     assert events.filter(event_type="cooperative.member_admitted").get().payload["member_number"] == joined.number
     text = json.dumps([event.payload for event in events] + [event.after for event in events])
     assert "Lucia" not in text and "VRDLCU70A41A662Y" not in text and "Verdi" not in text
+
+
+def test_c08_the_office_never_reads_the_audit_of_the_members_settlements(client):
+    from oilmill.tests import einvoice_helpers
+
+    compensation(OLIVES_RATE, "6.40")
+    einvoice_helpers.configure_mill()
+    customer = supplier(customer_type=1, vat_number=einvoice_helpers.PRODUCER_VAT, fiscal_regime_code="RF01",
+                        address="Via degli Ulivi 3", postal_code="70100", city="Bari", province="BA")
+    joined = member(customer)
+    contribution(joined, "1000.000")
+    plan()
+    payment, warnings = _pay(advance(joined, "500.00"))
+    invoice = EInvoice.objects.get(pk=warnings[0]["einvoice_id"])
+    issue.generate(invoice.id, actor=admin())
+    invoice.refresh_from_db()
+    members = AuditEvent.objects.filter(
+        Q(event_type__startswith="cooperative.") | Q(target_type="einvoice", target_id=str(invoice.id))
+        | Q(target_type="fiscaldocument", target_id=str(invoice.fiscal_document_id))
+        | Q(target_type="supplierpayment", target_id=str(payment.id)))
+    hidden = {"cooperative.member_admitted", "cooperative.advance_recorded", "supplier_payment.recorded",
+              "einvoice.draft_created", "einvoice.generated", "fiscal_document.created"}
+    assert hidden <= set(members.values_list("event_type", flat=True))
+    _login(client, "office")
+    office_rows = client.get("/api/v1/audit-events/", {"limit": 200}).json()
+    assert office_rows and not {row["id"] for row in office_rows} & set(members.values_list("id", flat=True))
+    assert "weighing.validated" in {row["event_type"] for row in office_rows}  # the rest of the audit stays
+    for event_type in hidden:
+        assert client.get("/api/v1/audit-events/", {"event_type": event_type}).json() == [], event_type
+    assert not hidden & set(client.get("/api/v1/audit-events/types/").json())  # no other event of these types
+    _login(client, "admin")
+    admin_ids = {row["id"] for row in client.get("/api/v1/audit-events/", {"limit": 200}).json()}
+    assert set(members.values_list("id", flat=True)) <= admin_ids
+    assert hidden <= set(client.get("/api/v1/audit-events/types/").json())
 
 
 def test_the_admission_and_the_shares_through_the_api(client):
@@ -1248,6 +1377,7 @@ def test_a_contribution_with_live_advances_or_in_an_approved_plan_is_never_voide
     settlement = advance(joined, "500.00")
     refused = _refused(purchases.void_intake, intake.id, VOID, actor=office())
     assert (refused.status, refused.code, refused.extra["settlement_ids"]) == (409, "intake_settled", [settlement.id])
+    assert str(refused) == "Il conferimento è in un piano approvato o il socio ha acconti: non si storna più."
     # the weighing's invalidation goes through the same check
     assert OliveIntake.objects.get(pk=intake.id).voided_at is None
     cooperative_settlement.void_settlement(settlement.id, {"reason": "Errore"}, actor=admin())
@@ -1598,6 +1728,35 @@ def test_member_invoice_missing_names_every_payment_without_its_invoice():
     statement = cooperative_settlement.statement(joined, settlement.campaign)
     assert {row["supplier_payment_id"]: row["member_document_id"] for row in statement["payments"]} == {
         first.id: document.id, second.id: another.id}
+
+
+def test_a_members_invoice_is_linked_once_and_to_a_payment_of_its_total():
+    policy(member_invoice_mode="member_issues")
+    joined = member(regime="ordinary")
+    contribution(joined, "1000.000")
+    plan()
+    settlement = advance(joined, "500.00")
+    first, _w = _pay(settlement, "100.00")
+    second, _w = _pay(settlement, "100.00")
+
+    def invoice(number, total):
+        document, _warnings = purchases.record_purchase_document(
+            {"supplier_id": joined.customer_id, "number": number, "issued_on": TODAY.isoformat(), "taxable_amount": total,
+             "vat_amount": "0.00", "total_amount": total}, actor=admin())
+        return document
+
+    document = invoice("1/2026", "100.00")
+    cooperative_settlement.link_member_invoice(settlement.id, {"document_id": document.id, "supplier_payment_id": first.id},
+                                               actor=admin())
+    taken = _refused(cooperative_settlement.link_member_invoice, settlement.id,
+                     {"document_id": document.id, "supplier_payment_id": second.id}, actor=admin())
+    assert (taken.status, taken.code, taken.extra["supplier_payment_ids"]) == (409, "member_invoice_in_use", [first.id])
+    other = invoice("2/2026", "120.00")
+    wrong = _refused(cooperative_settlement.link_member_invoice, settlement.id,
+                     {"document_id": other.id, "supplier_payment_id": second.id}, actor=admin())
+    assert (wrong.status, wrong.code, wrong.extra["total_amount"], wrong.extra["expected_amount"]) == (
+        409, "member_invoice_total_mismatch", "120.00", "100.00")
+    assert not SupplierPaymentAllocation.objects.filter(payment=second, member_document__isnull=False).exists()
 
 
 # --- the investor and the delivery a member's weighing will get ---------------------------------------

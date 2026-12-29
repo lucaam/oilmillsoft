@@ -335,6 +335,21 @@ def test_ac27_b2b_due_date_from_the_invoice(office):
     assert PartitaCredit.objects.overdue(date(2026, 12, 13)).filter(pk=credit.pk).exists()
 
 
+def test_the_link_of_a_voided_document_is_never_removed(office):
+    from oilmill.models import FiscalDocument, FiscalDocumentCredit
+
+    customer = CustomerFactory(vat_number="01234567890")
+    _ticket, credit = collected_partita(customer)
+    invoice = FiscalDocumentFactory(kind="invoice", number="FT 8", issued_on=date(2026, 11, 12), amount=D("228.52"),
+                                    customer=customer)
+    link_id = post(office, f"/api/v1/fiscal-documents/{invoice.id}/credits/", {"credit_id": credit.id, "amount": "228.52"}).json()["link_id"]
+    FiscalDocument.objects.filter(pk=invoice.pk).update(voided_at=timezone.now(), void_reason="Fattura emessa per errore")
+    refused = office.delete(f"/api/v1/fiscal-documents/{invoice.id}/credits/{link_id}/")
+    assert (refused.status_code, refused.json().get("code")) == (409, "document_voided")
+    assert FiscalDocumentCredit.objects.filter(pk=link_id).exists()
+    assert not AuditEvent.objects.filter(event_type="fiscal_document.unlinked").exists()
+
+
 def test_ac27_a_private_customer_pays_at_the_pickup():
     _ticket, credit = collected_partita(CustomerFactory())
     assert (credit.due_date, credit.terms_days, credit.terms_basis) == (timezone.localdate(), 0, "private")

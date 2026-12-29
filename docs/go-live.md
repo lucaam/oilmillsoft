@@ -233,6 +233,10 @@ Per tornare indietro:
 - **Duplicati.** `docker compose exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
 - **Account bloccato da tentativi errati.** `docker compose exec backend python manage.py unlock_login <utente>`.
 - **Log.** Si leggono con `docker compose logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`. Docker ruota i log di ogni container (`OILMILL_LOG_MAX_SIZE`, default 10 MB, per `OILMILL_LOG_MAX_FILES` file, default 5).
+- **Log di accesso e token.** I link delle ricevute, delle partite e delle prenotazioni portano il token nell'indirizzo, e chi lo conosce apre la pagina o annulla la prenotazione. Per questo:
+  - il log di accesso di nginx (`docker compose logs web`) non scrive le query string (`?t=…`, il `code` del rientro dall'SSO) e maschera il token dei percorsi pubblici: `/api/v1/public/links/***/qr/`; anche il referer è scritto senza query string;
+  - daphne, il server del backend, non scrive un suo log di accesso (`--access-log /dev/null`);
+  - un proxy aggiunto davanti a nginx non deve scrivere query string e percorsi pubblici in chiaro. Il Caddy di `infra/https` non tiene un log di accesso.
 - **Redis o broker giù.** Le richieste non danno errori: gli eventi in tempo reale e le notifiche push si perdono (con una riga di log), un avviso al cliente risulta fallito con `broker_unavailable`. Con Redis fermo l'errore è immediato, con l'host irraggiungibile costa pochi secondi per richiesta (circa uno per un avviso, due per ogni gruppo di eventi). Anche un Redis che accetta la connessione ma non risponde costa al più un paio di secondi per gruppo di eventi: la pubblicazione usa un channel layer con un timeout breve, separato da quello dei websocket. I websocket aperti restano appesi finché Redis non torna: si risolve riavviando Redis.
 - **Attività periodiche** (servizio `beat`, ora di Roma):
   - ogni 30 minuti: le assenze delle prenotazioni (due ore dopo la fascia);
@@ -244,4 +248,6 @@ Per tornare indietro:
   - 06:45: riconciliazione notturna;
   - 07:30: riepilogo dell'ufficio;
   - 17:00: promemoria delle prenotazioni del giorno dopo.
-- **Conservazione dello storico azioni (audit).** Di default è di **30 giorni**: ogni notte alle 03:15 si cancellano gli eventi più vecchi. È una scelta del titolare. Si cambia in Impostazioni, "Conservazione dello storico azioni" (`0` = conserva tutto). La stessa pulizia, a mano: `docker compose exec backend python manage.py purge_audit_events`.
+- **Conservazione dello storico azioni (audit).** Gli eventi sono di due classi:
+  - **tecnici** (riordini e avanzamenti della coda, link pubblici, prenotazioni, invio degli avvisi): ogni notte alle 03:15 si cancellano quelli più vecchi della conservazione, di default **400 giorni**. Si cambia in Impostazioni, "Conservazione dello storico azioni" (`0` = conserva tutto). La stessa pulizia, a mano: `docker compose exec backend python manage.py purge_audit_events`;
+  - **normativi** (tutti gli altri: SIAN, olio, fatture, incassi, consensi, utenti...): non si cancellano mai da soli, perché documentano obblighi con un termine (10 anni, art. 2220 c.c.). Solo a mano, oltre almeno 10 anni solari interi: `docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10` mostra quanti eventi si cancellerebbero; con `--yes` li cancella. Con 10 nel 2026 si cancellano gli eventi fino al 31/12/2015. La pulizia resta nello storico (`audit.regulatory_purged`, con il numero di eventi e la soglia).

@@ -1,10 +1,14 @@
+import ast
 import importlib
 import json
+import re
+from pathlib import Path
 
 import pytest
 from django.apps import apps as django_apps
 
-from oilmill.models import UserProfile, Weighing
+from oilmill.models import AuditEvent, UserProfile, Weighing
+from oilmill.services import audit
 from oilmill.tests.factories import CustomerFactory, UserFactory, WeighingFactory
 
 pytestmark = pytest.mark.django_db
@@ -119,3 +123,132 @@ def test_migration_disables_users_whose_profile_was_disabled():
     kept.refresh_from_db()
     assert disabled.is_active is False
     assert kept.is_active is True
+
+
+def _views(patterns):
+    from django.urls import URLPattern, URLResolver
+
+    for entry in patterns:
+        if isinstance(entry, URLResolver):
+            yield from _views(entry.url_patterns)
+        elif isinstance(entry, URLPattern):
+            view = getattr(entry.callback, "cls", None) or getattr(entry.callback, "view_class", None)
+            if view is not None and view.__module__.startswith("oilmill.views"):
+                yield str(entry.pattern), view
+
+
+def test_every_view_of_the_api_declares_its_permission_classes():
+    # CLAUDE.md: the checks live in oilmill/permissions.py, never in a view without permissions
+    from django.urls import get_resolver
+
+    unguarded = sorted({f"{view.__module__}.{view.__name__}" for _route, view in _views(get_resolver().url_patterns)
+                        if not getattr(view, "permission_classes", None)})
+    assert unguarded == []
+
+
+# --- who reads which audit events ---------------------------------------------------------------------------------
+
+EVENT_TYPE = re.compile(r"^[a-z_]+(\.[a-z_]+)+$")
+
+
+def _strings(node, constants):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        yield node.value
+    elif isinstance(node, ast.IfExp):
+        yield from _strings(node.body, constants)
+        yield from _strings(node.orelse, constants)
+    elif isinstance(node, (ast.Tuple, ast.List)):
+        for element in node.elts:
+            yield from _strings(element, constants)
+    elif isinstance(node, ast.Name) and node.id in constants:
+        yield constants[node.id]
+
+
+def _code_event_types():
+    """The event types the production code writes: the first argument of ``audit``/``record``/``_audit``, the
+    ``event_type``, ``event`` and ``events`` given or defaulted, the module constants they name."""
+    root = Path(audit.__file__).resolve().parents[1]
+    found = set()
+    for path in root.rglob("*.py"):
+        if path.relative_to(root).parts[0] in ("tests", "migrations"):
+            continue
+        tree = ast.parse(path.read_text())
+        constants = {target.id: node.value.value for node in tree.body if isinstance(node, ast.Assign)
+                     and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+                     for target in node.targets if isinstance(target, ast.Name)}
+        for node in ast.walk(tree):
+            given = []
+            if isinstance(node, ast.Call):
+                name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+                if name in ("audit", "record", "_audit") and node.args:
+                    given.append(node.args[0])
+                given += [keyword.value for keyword in node.keywords if keyword.arg in ("event_type", "event", "events")]
+            elif isinstance(node, ast.FunctionDef):
+                positional = node.args.posonlyargs + node.args.args
+                arguments = positional + node.args.kwonlyargs
+                defaults = [None] * (len(positional) - len(node.args.defaults)) + node.args.defaults + node.args.kw_defaults
+                given += [default for argument, default in zip(arguments, defaults, strict=True)
+                          if default is not None and argument.arg in ("event_type", "event")]
+            found.update(value for item in given for value in _strings(item, constants) if EVENT_TYPE.match(value))
+    return found
+
+
+def test_every_audit_event_type_of_the_code_is_classified():
+    types = _code_event_types()
+    assert {"weighing.validated", "cooperative.advance_recorded", "einvoice.generated", "booking.verification_capped",
+            "finished_goods.movement_reversed", "quality.panel_updated"} <= types  # the scan reads the code
+    # a family not classified is the superuser's only: classify it in services.audit.AUDIT_FAMILIES
+    assert sorted(t for t in types if t.split(".")[0] not in audit.AUDIT_FAMILIES) == []
+
+
+def test_the_event_types_each_role_reads(client):
+    types = sorted(_code_event_types() | {"novel.created"})
+    for event_type in types:
+        audit.record(event_type, {}, actor=None)
+    readable = {
+        UserProfile.ROLE_OFFICE: [t for t in types if not t.startswith(("cooperative.", "novel."))],
+        UserProfile.ROLE_ADMIN: [t for t in types if not t.startswith("novel.")],
+        UserProfile.ROLE_SUPERUSER: types,
+    }
+    for role, expected in readable.items():
+        client.force_login(UserFactory(role=role))
+        assert client.get("/api/v1/audit-events/types/").json() == expected, role
+        listed = client.get("/api/v1/audit-events/", {"event_type": "cooperative.advance_recorded"}).json()
+        assert len(listed) == (0 if role == UserProfile.ROLE_OFFICE else 1), role
+        assert len(client.get("/api/v1/audit-events/", {"event_type": "novel.created"}).json()) == (
+            1 if role == UserProfile.ROLE_SUPERUSER else 0), role
+    for role in (UserProfile.ROLE_VIEWER, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT):
+        client.force_login(UserFactory(role=role))
+        assert client.get("/api/v1/audit-events/types/").status_code == 403, role
+    client.logout()
+    assert client.get("/api/v1/audit-events/types/").status_code in (401, 403)
+    assert AuditEvent.objects.count() == len(types)  # reading writes nothing
+
+
+def test_the_office_never_reads_an_event_naming_a_member_in_another_family(client):
+    named = audit.record("purchase.intake_updated", {"intake_id": 1, "member_id": 3}, actor=None)
+    plain = audit.record("purchase.intake_updated", {"intake_id": 2}, actor=None)
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    assert [row["id"] for row in client.get("/api/v1/audit-events/").json()] == [plain.id]
+    client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
+    assert [row["id"] for row in client.get("/api/v1/audit-events/").json()] == [plain.id, named.id]
+
+
+def test_the_audit_lists_keep_their_queries_with_the_rows(client):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    audit.record("weighing.validated", {"weighing_id": 1}, actor=None)
+
+    def queries(url):
+        with CaptureQueriesContext(connection) as captured:
+            assert client.get(url).status_code == 200
+        return len(captured)
+
+    urls = ("/api/v1/audit-events/", "/api/v1/audit-events/types/")
+    queries(urls[0])  # the first request of the session reads its configuration once
+    one = {url: queries(url) for url in urls}
+    for index in range(30):
+        audit.record(f"weighing.edited_{chr(97 + index % 26)}", {"weighing_id": index}, actor=None)
+    assert {url: queries(url) for url in one} == one

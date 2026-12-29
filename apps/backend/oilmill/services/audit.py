@@ -8,14 +8,17 @@ The views pass the actor; the model signals fall back to the user of the request
 import logging
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import CharField, Q
+from django.db.models.functions import Cast
 from django.utils.dateparse import parse_datetime
 
 from config.current_user import get_current_request, get_current_user
 
 from ..audit_retention import retention_class
 from ..errors import DomainError
-from ..models import AuditEvent, SianOperation
+from ..models import AuditEvent, EInvoice, SianOperation, SupplierPayment
+from ..permissions import SUPERUSER, has_capability, has_role
+from .einvoicing.common import sees_member_invoices
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +81,7 @@ def record(event_type, payload=None, *, actor=_FROM_REQUEST, target=None, before
                 payload["client"] = client
             return AuditEvent.objects.create(
                 event_type=event_type,
-                retention_class=retention_class(event_type),
+                retention_class=retention_class(event_type, payload),
                 payload=payload,
                 before=before,
                 after=after,
@@ -105,3 +108,51 @@ def refuse_deleting_history(user) -> None:
         raise DomainError(409, "user_has_regulatory_history",
                           "L'utente ha operazioni da conservare: disattivalo invece di eliminarlo.",
                           suggested_action="deactivate")
+
+
+
+# Who reads the audit of each family of events (the type's prefix): the staff (None) or the holders of one of the
+# capabilities. A family not listed is the superuser's only, so a new one is classified before the office reads it.
+AUDIT_FAMILIES = {
+    **{family: None for family in (
+        "archive", "audit", "booking", "booking_calendar", "booking_closure", "bottling", "byproduct", "charges",
+        "compliance", "credit", "credits", "cultivar", "customer", "ddt", "delivery", "device", "einvoice",
+        "finished_goods", "fiscal_document", "haccp", "label_template", "label_text", "labels", "milling",
+        "notification_template", "oil_correction", "packaging_format", "payment", "policy", "pomace", "price_list",
+        "privacy_notice", "product_article", "public", "public_link", "purchase", "quality", "queue", "receipt",
+        "reconciliation", "retail", "revenue", "rt_document", "sale", "scale_config", "settings", "sian", "spreading",
+        "sso", "staff", "stock", "supplier_payment", "tank", "threshold", "user", "vegetation_water", "weighing",
+    )},
+    # the members' book and their settlements are the ADMINS' (GDPR art. 5 c. 1 lett. c)
+    "cooperative": ("cooperative.members", "cooperative.settlement"),
+}
+# the payload keys that name a member or a settlement: the event is hidden as the cooperative's, whatever its family
+MEMBER_KEYS = ["member_id", "member_ids", "member_number", "member_numbers", "member_settlement_id",
+               "member_settlement_ids"]
+
+
+def _keys(queryset, field="id"):
+    return queryset.annotate(key=Cast(field, CharField())).values("key")
+
+
+def visible_events(user, queryset=None):
+    """The audit events ``user`` reads: those of its families, never those of an invoice on a member's behalf, of its
+    fiscal document, of a payment to a member or naming a member without ``sees_member_invoices``."""
+    queryset = AuditEvent.objects.all() if queryset is None else queryset
+    if has_role(user, SUPERUSER):
+        return queryset
+    families = Q()
+    for family, capabilities in AUDIT_FAMILIES.items():
+        if capabilities is None or any(has_capability(user, name) for name in capabilities):
+            families |= Q(event_type__startswith=f"{family}.")
+    queryset = queryset.filter(families)
+    if sees_member_invoices(user):
+        return queryset
+    invoices = EInvoice.objects.filter(source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
+    payments = SupplierPayment.objects.filter(allocations__member_settlement__isnull=False)
+    return (queryset
+            .exclude(target_type="einvoice", target_id__in=_keys(invoices))
+            .exclude(target_type="fiscaldocument", target_id__in=_keys(invoices.filter(fiscal_document__isnull=False),
+                                                                      "fiscal_document_id"))
+            .exclude(target_type="supplierpayment", target_id__in=_keys(payments))
+            .exclude(payload__has_any_keys=MEMBER_KEYS))

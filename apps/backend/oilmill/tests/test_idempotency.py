@@ -455,7 +455,7 @@ def test_the_stored_weighing_keeps_only_ids_weights_and_states(client):
     assert response.status_code == 200, response.content
     stored = IdempotencyKey.objects.get(key=key).response_body
     assert set(stored) == {"id", "version", "customer_id", "is_validated", "gross_kg", "tare_kg", "net_kg", "box_count",
-                           "occurred_at", "queue_ticket_id"}
+                           "occurred_at", "queue_ticket_id", "warnings", "public_link_reissued"}
     assert stored["customer_id"] == Customer.objects.get(last_name="Abbracciavento").id
     text = _stored_text(key)
     for value in PERSONAL.values():

@@ -7,7 +7,15 @@ import pytest
 from django.db import connection
 from django.utils import timezone
 
-from oilmill.models import AuditEvent, Customer, CustomerCampaignProfile, QueueTicket, UserProfile, Weighing
+from oilmill.models import (
+    AuditEvent,
+    Customer,
+    CustomerCampaignProfile,
+    PartitaCredit,
+    QueueTicket,
+    UserProfile,
+    Weighing,
+)
 from oilmill.services import credits
 from oilmill.services import customers as customers_service
 from oilmill.tests.adm2_helpers import login, post
@@ -97,6 +105,18 @@ def test_the_open_credit_of_a_partita_follows_it(client):
     assert response.status_code == 200, response.content
     credit.refresh_from_db()
     assert (credit.customer_id, credit.ticket.customer_id, response.json()["moved"]["credits"]) == (kept.id, kept.id, 1)
+
+
+@pytest.mark.django_db
+def test_a_closed_credit_of_the_duplicate_moves_too(client):
+    # the duplicate is deleted and its closed credits are the same person's: every credit moves
+    kept, duplicate = CustomerFactory(), CustomerFactory()
+    credit = PartitaCreditFactory(ticket__customer=duplicate, status=PartitaCredit.STATUS_SETTLED)
+    login(client, R.ROLE_ADMIN)
+    response = post(client, _url(kept), {"duplicate_id": duplicate.id})
+    assert response.status_code == 200, response.content
+    credit.refresh_from_db()
+    assert (credit.customer_id, response.json()["moved"]["credits"]) == (kept.id, 1)
 
 
 @pytest.mark.django_db

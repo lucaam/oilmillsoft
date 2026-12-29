@@ -124,11 +124,12 @@ def test_the_public_get_carries_brand_colors_and_no_brand_color_field(client):
     assert public.status_code == 200
     assert set(public.json()) == PUBLIC_KEYS
     assert public.json()["brand_colors"] == every
-    for role in (R.ROLE_TABLET, R.ROLE_FORKLIFT, R.ROLE_VIEWER):  # the public payload (the tablet's oil fields aside)
+    for role in (R.ROLE_TABLET, R.ROLE_FORKLIFT, R.ROLE_VIEWER):  # the public payload (the operators' mill parameters aside)
         login(client, role)
         data = client.get(URL).json()
         assert data["brand_colors"] == every, role
-        assert not set(FIELDS) & set(data) and set(data) - PUBLIC_KEYS <= {"oil_density_kg_per_l", "expected_yield_percent"}
+        assert not set(FIELDS) & set(data) and set(data) - PUBLIC_KEYS <= {"oil_density_kg_per_l", "expected_yield_percent",
+                                                                           "partita_join_mode"}
     for role in (R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE):  # the serializer: the fields and the same key
         login(client, role)
         data = client.get(URL).json()
