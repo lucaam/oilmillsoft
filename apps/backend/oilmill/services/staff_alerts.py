@@ -83,7 +83,7 @@ def publish(event, *, actor=None, **ids):
     if actor_id is not None:
         ids["actor_id"] = actor_id
     payload = realtime.slim_event({"event": event, **ids})
-    realtime.publish_after_commit(GROUP, payload, push=False)
+    realtime.publish_after_commit(GROUP, payload)
     if event in STAFF_TYPES and _push_enabled():
         _push_after_commit(payload)
 

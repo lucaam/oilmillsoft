@@ -500,21 +500,21 @@ def test_publish_after_commit_sends_ids_and_states_only_once_committed(monkeypat
 
     slim = {"event": "customer_notification.updated", "id": 5, "status": "sent", "ticket_id": 9, "weighing_ids": [1, 2]}
     assert sent == [(group, {"type": "event_message", "payload": slim}) for group in ("operations", "staff")]
-    assert pushed == []  # no push unless asked
 
+    # the socket only, even for an event that is pushed: the pushes leave from the signals and staff_alerts
     with django_capture_on_commit_callbacks(execute=True):
-        realtime.publish_after_commit("operations", {"event": "weighing.created", "id": 1}, push=True)
-    assert pushed == [{"event": "weighing.created", "id": 1}]
+        realtime.publish_after_commit("operations", {"event": "weighing.created", "id": 1})
+    assert sent[-1] == ("operations", {"type": "event_message", "payload": {"event": "weighing.created", "id": 1}})
+    assert pushed == []
 
 
 def test_publish_after_commit_never_raises_when_redis_is_down(monkeypatch, django_capture_on_commit_callbacks):
     from oilmill import realtime
 
     monkeypatch.setattr(realtime, "get_channel_layer", lambda: _Layer([], fail=True))
-    monkeypatch.setattr("oilmill.push_notifications.send_push_event", lambda payload: 1 / 0)
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
-        realtime.publish_after_commit("operations", {"event": "weighing.created", "id": 1}, push=True)
-    assert len(callbacks) == 1  # it ran, and swallowed both failures
+        realtime.publish_after_commit(("operations", "staff"), {"event": "weighing.created", "id": 1})
+    assert len(callbacks) == 1  # it ran, and swallowed the failure of both groups
 
 
 # --- wiring, permissions, wipe ---------------------------------------------------------------

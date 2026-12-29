@@ -383,14 +383,15 @@ def test_the_pushes_are_tasks_started_once_committed(queued, django_capture_on_c
     AdminPolicyFactory(push_staff_events=True)
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
         staff_alerts.publish("oil_correction.requested", id=5, batch_id=8, ticket_id=13)
-        realtime.publish_after_commit("operations", {"event": "weighing.created", "id": 3}, push=True)
+        weighing = WeighingFactory()  # weighing.created, from the signal
         assert queued == []  # never before the commit, never in the request's own call
     for callback in callbacks:
         callback()
-    assert queued == [
-        ("oilmill.push_notifications.deliver_staff_push", {"event": "oil_correction.requested", "id": 5, "batch_id": 8, "ticket_id": 13}),
-        ("oilmill.push_notifications.deliver_push_event", {"event": "weighing.created", "id": 3}),
+    assert [name for name, _payload in queued] == [
+        "oilmill.push_notifications.deliver_staff_push", "oilmill.push_notifications.deliver_push_event",
     ]
+    assert queued[0][1] == {"event": "oil_correction.requested", "id": 5, "batch_id": 8, "ticket_id": 13}
+    assert (queued[1][1]["event"], queued[1][1]["id"]) == ("weighing.created", weighing.id)
 
 
 def test_the_worker_registers_the_push_tasks():
