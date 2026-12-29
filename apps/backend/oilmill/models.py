@@ -6682,15 +6682,14 @@ class EInvoiceReceipt(models.Model):
         return f"Ricevuta {self.kind} della fattura {self.einvoice_id}"
 
 
-# --- wave G, WG-H: light HACCP (§4.2-§4.3, migration 0094) -------------------------------------------
+# --- Light HACCP ----------------------------------------------------------------------------------
 
 
 class HaccpRegisterType(models.Model):
-    """A register of the self-control (WG-H, §4.2), seeded by migration 0095 from the opinion's
-    table: an obligation (Reg. CE 852/2004 art. 5 and annex II, not re-read in the opinion) or good
-    practice, what it records, active or not (the mill's plan decides: the obligations start
-    active, the good practices not) and the frequency after which an active register without
-    entries warns (null: never). The temperatures of the paste reuse MillingTemperatureReading."""
+    """A register of the self-control: an obligation (Reg. CE 852/2004 art. 5 and annex II) or good
+    practice, active or not (the mill's plan decides), and the frequency after which an active
+    register without entries warns (null: never). The temperatures of the paste are
+    MillingTemperatureReading."""
 
     OBLIGATION = "obligation"
     GOOD_PRACTICE = "good_practice"
@@ -6720,11 +6719,9 @@ class HaccpRegisterType(models.Model):
 
 
 class NonConformity(models.Model):
-    """A non-conformity and its corrective action (WG-H, §4.2; the HACCP principles), numbered per
-    year (``numbering.allocate("nonconformity:<year>")``): what happened, the tanks, lots and
-    partite involved (the traceability forward goes through the lots' DDT), the immediate action,
-    the cause, the corrective action (required to close: ``corrective_action_required``), the
-    verification."""
+    """A non-conformity and its corrective action (the HACCP principles), numbered per year: what
+    happened, the tanks, lots and partite involved, the immediate action, the cause, the corrective
+    action (required to close) and the verification."""
 
     STATUS_OPEN = "open"
     STATUS_CLOSED = "closed"
@@ -6766,12 +6763,10 @@ class NonConformity(models.Model):
 
 
 class NonConformityVersion(models.Model):
-    """A version of the texts of a non-conformity (fix round of wave G, H-2): the description, the
-    immediate action, the cause and the corrective action as they were saved by its opening
-    (``opened``), by an edit while open (``updated``) or by its closing (``closed``), with the texts
-    changed from the previous version. ``baseline``: the texts in force when the history began, for a
-    non-conformity opened before it. Written only by services.haccp in the transaction of the change,
-    never edited nor deleted. The texts only: never a person's name (the actor is in the audit)."""
+    """A version of the texts of a non-conformity, saved at its opening, at every edit while open
+    and at its closing; ``baseline``: the texts in force when the history began. Written only by
+    services.haccp in the transaction of the change, never edited nor deleted. Never a person's
+    name (the actor is in the audit)."""
 
     EVENT_BASELINE = "baseline"
     EVENT_OPENED = "opened"
@@ -6802,11 +6797,10 @@ class NonConformityVersion(models.Model):
 
 
 class HaccpEntry(models.Model):
-    """An entry of a register (WG-H, §4.3): when (never in the future), the area or equipment (or a
-    tank), the values (JSON, by register type, e.g. ``{"celsius": "18.5"}`` for the storage room),
-    the outcome (a KO without a non-conformity warns, ``ko_without_nc``), the operator, the notes,
-    the attachment in the protected archive, the non-conformity it opened or belongs to. Immutable:
-    voided with a reason. ``operator_text`` may name a person: never in the audit nor in events."""
+    """An entry of a register: when (never in the future), the area or equipment, the values (JSON
+    by register type, e.g. ``{"celsius": "18.5"}``), the outcome, the operator and the attachment.
+    Immutable: voided with a reason. ``operator_text`` may name a person: never in the audit nor in
+    events."""
 
     OUTCOME_OK = "ok"
     OUTCOME_KO = "ko"
@@ -6847,14 +6841,10 @@ class HaccpEntry(models.Model):
 
 
 class ComplianceDocument(models.Model):
-    """A document of the self-control with its validity (WG-H, §4.2-§4.3): the plan and its
-    revision (version, responsible), a training certificate (the person, the course, the hours:
-    personal data, for the ADMINS only), a water analysis, the pest control contract, a MOCA
-    declaration of a supplier, a calibration certificate. The file in the protected archive; an
-    expiry is announced to the staff with ids only (``document_expired``). A document replaced by a
-    newer one is ``superseded`` (``superseded_at`` and ``superseded_by``, fix round of wave G, H-1):
-    no longer in force but never voided (it was valid). A mistake is voided with a reason; nothing
-    is deleted."""
+    """A document of the self-control with its validity (the plan, a training certificate, a water
+    analysis...). A training certificate names a person: personal data, for the admins only. A
+    document replaced by a newer one is ``superseded``, never voided (it was valid); a mistake is
+    voided with a reason; nothing is deleted."""
 
     KIND_SELF_CONTROL_PLAN = "self_control_plan"
     KIND_TRAINING_CERTIFICATE = "training_certificate"
