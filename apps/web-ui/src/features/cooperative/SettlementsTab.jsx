@@ -317,7 +317,7 @@ function PlanForm({ campaignId, onSaved }) {
           <ErrorAlert error={error} data-test-subj="cooperative-plan-form-error" />
           <Group>
             <OnlineOnly>
-              <Button type="submit" loading={saving} disabled={!pools} data-test-subj="cooperative-plan-create">{t('cooperative.plans.create')}</Button>
+              <Button variant="filled" type="submit" loading={saving} disabled={!pools} data-test-subj="cooperative-plan-create">{t('cooperative.plans.create')}</Button>
             </OnlineOnly>
           </Group>
         </Stack>
@@ -399,7 +399,7 @@ function PlanView({ plan, onChanged }) {
             <Group gap="sm">
               <Button variant="default" size="xs" onClick={() => setEditing(null)} data-test-subj="cooperative-plan-prices-cancel">{t('cooperative.cancel')}</Button>
               <OnlineOnly>
-                <Button size="xs" onClick={savePrices} loading={busy === 'prices'} disabled={!bodyOf(editing)} data-test-subj="cooperative-plan-prices-save">{t('cooperative.save')}</Button>
+                <Button variant="light" size="xs" onClick={savePrices} loading={busy === 'prices'} disabled={!bodyOf(editing)} data-test-subj="cooperative-plan-prices-save">{t('cooperative.save')}</Button>
               </OnlineOnly>
             </Group>
           </>
@@ -613,7 +613,7 @@ function PayModal({ settlement, invoiceMode, onClose, onSaved }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="cooperative-pay-cancel">{t('cooperative.cancel')}</Button>
           <OnlineOnly>
-            <Button onClick={save} loading={write.busy} disabled={!valid} data-test-subj="cooperative-pay-save">{t('cooperative.settlements.pay')}</Button>
+            <Button variant="filled" onClick={save} loading={write.busy} disabled={!valid} data-test-subj="cooperative-pay-save">{t('cooperative.settlements.pay')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>
@@ -656,7 +656,7 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="cooperative-payment-invoice-cancel">{t('cooperative.cancel')}</Button>
           <OnlineOnly>
-            <Button onClick={save} loading={write.busy} disabled={rate === null} data-test-subj="cooperative-payment-invoice-save">
+            <Button variant="filled" onClick={save} loading={write.busy} disabled={rate === null} data-test-subj="cooperative-payment-invoice-save">
               {t('cooperative.settlements.invoice_save')}
             </Button>
           </OnlineOnly>
@@ -726,7 +726,7 @@ function LinkInvoiceModal({ settlement, payment, linkedIds, onClose, onSaved }) 
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="cooperative-link-invoice-cancel">{t('cooperative.cancel')}</Button>
           <OnlineOnly>
-            <Button onClick={save} loading={write.busy} disabled={!documentId} data-test-subj="cooperative-link-invoice-save">{t('cooperative.settlements.link_save')}</Button>
+            <Button variant="filled" onClick={save} loading={write.busy} disabled={!documentId} data-test-subj="cooperative-link-invoice-save">{t('cooperative.settlements.link_save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

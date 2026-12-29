@@ -84,7 +84,7 @@ export default function OrdersTab({ user, focusOrderId = null, onFocusClosed }) 
       {can(user, 'bottling.write') && (
         <Group justify="flex-end">
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="bottling-order-new">{t('bottling.orders.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="bottling-order-new">{t('bottling.orders.new')}</Button>
           </OnlineOnly>
         </Group>
       )}

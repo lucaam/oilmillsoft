@@ -62,7 +62,7 @@ function CodeModal({ code, onClose, onSaved }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} data-test-subj="sian-code-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={busy || !changes} onClick={save} data-test-subj="sian-code-save">{t('sian.codes.save')}</Button>
+            <Button variant="filled" loading={busy} disabled={busy || !changes} onClick={save} data-test-subj="sian-code-save">{t('sian.codes.save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

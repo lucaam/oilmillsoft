@@ -280,7 +280,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
           )}
           {bulk.includes('confirm') && canConfirm && (
             <OnlineOnly showReason={false}>
-              <Button leftSection={<IconCircleCheckFilled size={16} />} disabled={confirmable.length === 0} onClick={() => setConfirming(confirmable)} data-test-subj="sian-confirm">
+              <Button variant="filled" leftSection={<IconCircleCheckFilled size={16} />} disabled={confirmable.length === 0} onClick={() => setConfirming(confirmable)} data-test-subj="sian-confirm">
                 {t('sian.actions.confirm_selected', { count: confirmable.length })}
               </Button>
             </OnlineOnly>

@@ -191,7 +191,7 @@ export default function BottlingPolicyPanel({ user, onSaved }) {
               )}
               {editable && (
                 <Stack gap={4} align="flex-start">
-                  <Button type="submit" loading={busy} disabled={!dirty || !valid || offline.disabled} data-test-subj="policy-bottling-save">
+                  <Button variant="filled" type="submit" loading={busy} disabled={!dirty || !valid || offline.disabled} data-test-subj="policy-bottling-save">
                     {t('bottling.policy.save')}
                   </Button>
                   {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}

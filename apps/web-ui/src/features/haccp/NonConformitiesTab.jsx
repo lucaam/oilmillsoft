@@ -83,7 +83,7 @@ export default function NonConformitiesTab({ user }) {
         </Button.Group>
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setFlyout({ id: null })} data-test-subj="haccp-nc-new">{t('haccp.ncs.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setFlyout({ id: null })} data-test-subj="haccp-nc-new">{t('haccp.ncs.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

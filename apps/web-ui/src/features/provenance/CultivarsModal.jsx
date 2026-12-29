@@ -94,11 +94,12 @@ function CultivarRow({ cultivar, onChanged }) {
             <Button size="xs" variant="default" onClick={() => { setConfirming(null); setError(null) }} disabled={busy} data-test-subj={`cultivar-rename-cancel-${cultivar.id}`}>
               {t('common.cancel')}
             </Button>
-            <Button size="xs" variant={used ? 'filled' : 'light'} loading={busy} onClick={replace} data-test-subj={`cultivar-replace-${cultivar.id}`}>
+            <Button size="xs" variant={used ? 'light' : 'default'} loading={busy} onClick={replace} data-test-subj={`cultivar-replace-${cultivar.id}`}>
               {t('provenance.cultivars.replace')}
             </Button>
             {!used && (
               <Button
+                variant="light"
                 size="xs"
                 loading={busy}
                 onClick={() => run(() => patch({ name: clean }), 'provenance.cultivars.save_failed', 'provenance.cultivars.renamed', 'provenance.cultivars.rename_in_use')}

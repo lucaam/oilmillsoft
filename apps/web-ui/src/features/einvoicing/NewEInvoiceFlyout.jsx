@@ -428,7 +428,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
     <Group justify="space-between">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="einvoice-new-cancel">{t('einvoicing.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} onClick={save} data-test-subj="einvoice-new-save">{t('einvoicing.new.save')}</Button>
+        <Button variant="filled" loading={busy} onClick={save} data-test-subj="einvoice-new-save">{t('einvoicing.new.save')}</Button>
       </OnlineOnly>
     </Group>
   )

@@ -120,7 +120,7 @@ function PaymentFlyout({ onClose, onSaved }) {
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="payment-cancel">{t('purchases.common.cancel')}</Button>
       <OnlineOnly>
-        <Button type="submit" form="payment-form" loading={write.busy} disabled={!valid} data-test-subj="payment-save">{t('purchases.common.save')}</Button>
+        <Button variant="filled" type="submit" form="payment-form" loading={write.busy} disabled={!valid} data-test-subj="payment-save">{t('purchases.common.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -261,7 +261,7 @@ export default function PaymentsTab({ user }) {
       <Group justify="flex-end" align="center" wrap="wrap">
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="payment-new">{t('purchases.payments.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="payment-new">{t('purchases.payments.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

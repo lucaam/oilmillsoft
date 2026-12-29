@@ -131,7 +131,7 @@ export default function DdtTab({ user }) {
       {can(user, 'ddt.issue') && (
         <Group justify="flex-end">
           <OnlineOnly>
-            <Button leftSection={<IconTruckDelivery size={16} />} onClick={() => setIssuing(true)} data-test-subj="ddt-new">{t('bottling.ddt.new')}</Button>
+            <Button variant="filled" leftSection={<IconTruckDelivery size={16} />} onClick={() => setIssuing(true)} data-test-subj="ddt-new">{t('bottling.ddt.new')}</Button>
           </OnlineOnly>
         </Group>
       )}

@@ -89,7 +89,7 @@ export default function LinkDocumentFlyout({ payment, customerLabel, onClose, on
         <Group justify="space-between">
           <Button variant="default" onClick={onClose} data-test-subj="recon-link-cancel">{t('credits.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} onClick={save} data-test-subj="recon-link-save">{t('credits.link.save')}</Button>
+            <Button variant="filled" loading={busy} onClick={save} data-test-subj="recon-link-save">{t('credits.link.save')}</Button>
           </OnlineOnly>
         </Group>
       )}

@@ -146,7 +146,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj={issued ? 'ddt-done' : 'ddt-cancel'}>{t('bottling.close')}</Button>
       {!issued && (
         <OnlineOnly>
-          <Button onClick={issue} loading={busy} data-test-subj="ddt-issue">{t('bottling.ddt.issue')}</Button>
+          <Button variant="filled" onClick={issue} loading={busy} data-test-subj="ddt-issue">{t('bottling.ddt.issue')}</Button>
         </OnlineOnly>
       )}
     </Group>
@@ -317,7 +317,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
                 ))}
               </List>
             )}
-            <Button leftSection={<IconPrinter size={16} />} onClick={print} loading={printing} data-test-subj="ddt-print">
+            <Button variant="filled" leftSection={<IconPrinter size={16} />} onClick={print} loading={printing} data-test-subj="ddt-print">
               {t('bottling.ddt.print_copies', { count: (issued.note.copies || []).length || 2 })}
             </Button>
           </Stack>

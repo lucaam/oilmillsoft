@@ -141,7 +141,7 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="oil-purchase-cancel">{t('purchases.common.cancel')}</Button>
       <OnlineOnly>
-        <Button type="submit" form="oil-purchase-form" loading={write.busy} disabled={!valid} data-test-subj="oil-purchase-save">
+        <Button variant="filled" type="submit" form="oil-purchase-form" loading={write.busy} disabled={!valid} data-test-subj="oil-purchase-save">
           {confirm ? t('purchases.common.confirm_and_save') : t('purchases.common.save')}
         </Button>
       </OnlineOnly>
@@ -291,7 +291,7 @@ export default function OilPurchasesTab({ user }) {
           data-test-subj="oil-purchase-include-voided" />
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="oil-purchase-new">{t('purchases.oil.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="oil-purchase-new">{t('purchases.oil.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

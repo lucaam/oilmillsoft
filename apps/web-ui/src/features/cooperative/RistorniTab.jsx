@@ -176,7 +176,7 @@ function RistornoForm({ campaignId, onSaved }) {
             <DecimalInput w={130} label={t('cooperative.ristorni.capital_percent')} unit="%" error={capital === null}
               value={form.capital_percent} onChange={set('capital_percent')} data-test-subj="cooperative-ristorno-capital" />
             <OnlineOnly>
-              <Button type="submit" loading={saving} disabled={!valid} data-test-subj="cooperative-ristorno-save">{t('cooperative.ristorni.create')}</Button>
+              <Button variant="filled" type="submit" loading={saving} disabled={!valid} data-test-subj="cooperative-ristorno-save">{t('cooperative.ristorni.create')}</Button>
             </OnlineOnly>
           </Group>
           <ErrorAlert error={error} data-test-subj="cooperative-ristorno-form-error" />

@@ -96,7 +96,7 @@ export default function AnalysisFlyout({ samples = [], laboratories = [], panels
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="quality-analysis-cancel">{t('quality.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} disabled={busy || !body} onClick={submit} data-test-subj="quality-analysis-save">{t('quality.analyses.save')}</Button>
+        <Button variant="filled" loading={busy} disabled={busy || !body} onClick={submit} data-test-subj="quality-analysis-save">{t('quality.analyses.save')}</Button>
       </OnlineOnly>
     </Group>
   )

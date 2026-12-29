@@ -229,7 +229,7 @@ export default function PortalDetails({ data, loading = false, error = null, dow
           </Box>
           <Group gap="sm">
             <Button variant="default" leftSection={<IconLogout size={16} />} onClick={onLogout} data-test-subj="portal-logout">{t('portal.logout')}</Button>
-            <Button leftSection={<IconDownload size={16} />} onClick={onReceipt} loading={downloading} disabled={!data} data-test-subj="portal-receipt">
+            <Button variant="filled" leftSection={<IconDownload size={16} />} onClick={onReceipt} loading={downloading} disabled={!data} data-test-subj="portal-receipt">
               {t('portal.receipt')}
             </Button>
           </Group>

@@ -200,7 +200,7 @@ export default function SianManualModal({
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onCancel} data-test-subj="sian-manual-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={busy || !valid} onClick={save} data-test-subj="sian-manual-save">{t('sian.manual.save')}</Button>
+            <Button variant="filled" loading={busy} disabled={busy || !valid} onClick={save} data-test-subj="sian-manual-save">{t('sian.manual.save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

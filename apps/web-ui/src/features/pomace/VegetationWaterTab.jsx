@@ -204,7 +204,7 @@ export default function VegetationWaterTab({ user }) {
                 </Button>
               </OnlineOnly>
               <OnlineOnly showReason={false}>
-                <Button onClick={() => setDialog({ name: 'movement' })} disabled={!containers.length} data-test-subj="vegwater-movement-new">
+                <Button variant="filled" onClick={() => setDialog({ name: 'movement' })} disabled={!containers.length} data-test-subj="vegwater-movement-new">
                   {t('pomace.water.new_movement')}
                 </Button>
               </OnlineOnly>

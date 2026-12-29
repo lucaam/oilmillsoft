@@ -203,7 +203,7 @@ export default function useReceiptActions({ user, onChanged } = {}) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={close} data-test-subj="receipt-close">{t('receipts.close')}</Button>
           <OnlineOnly>
-            <Button leftSection={<IconPrinter size={16} />} loading={busy} onClick={print} data-test-subj="receipt-print">
+            <Button variant="filled" leftSection={<IconPrinter size={16} />} loading={busy} onClick={print} data-test-subj="receipt-print">
               {t(printed ? 'receipts.reprint' : 'receipts.print')}
             </Button>
           </OnlineOnly>

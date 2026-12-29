@@ -246,7 +246,7 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
           )}
           {canWrite && (
             <Stack gap={4} align="flex-end">
-              <Button type="submit" loading={busy === 'save'} disabled={!dirty || invalid || Boolean(busy) || offline.disabled} data-test-subj="einvoice-customer-save">
+              <Button variant="filled" type="submit" loading={busy === 'save'} disabled={!dirty || invalid || Boolean(busy) || offline.disabled} data-test-subj="einvoice-customer-save">
                 {t('einvoicing.customer.save')}
               </Button>
               {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}

@@ -143,7 +143,7 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
           )}
           <Group>
             <OnlineOnly>
-              <Button loading={write.busy} disabled={!changed} onClick={save} data-test-subj="weighing-account-save">{t('purchases.weighing.save')}</Button>
+              <Button variant="light" loading={write.busy} disabled={!changed} onClick={save} data-test-subj="weighing-account-save">{t('purchases.weighing.save')}</Button>
             </OnlineOnly>
           </Group>
         </>

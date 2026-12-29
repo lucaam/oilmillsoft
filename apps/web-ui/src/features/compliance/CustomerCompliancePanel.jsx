@@ -364,7 +364,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       {editable && (
         <Group>
           <OnlineOnly>
-            <Button loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="compliance-save">
+            <Button variant="filled" loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="compliance-save">
               {t('compliance.panel.save')}
             </Button>
           </OnlineOnly>

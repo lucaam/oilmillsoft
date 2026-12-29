@@ -210,7 +210,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj={subj('cancel')}>{t('stock.cancel')}</Button>
       <OnlineOnly>
-        <Button onClick={submit} loading={busy} data-test-subj={subj('save')}>
+        <Button variant="filled" onClick={submit} loading={busy} data-test-subj={subj('save')}>
           {confirmWarnings ? t('stock.form.save_confirm') : t(`stock.${kind}.save`)}
         </Button>
       </OnlineOnly>

@@ -66,7 +66,7 @@ function FormatFlyout({ format, onClose, onSaved }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="format-cancel">{t('bottling.close')}</Button>
       <OnlineOnly>
-        <Button onClick={save} loading={busy} disabled={!valid} data-test-subj="format-save">{t('bottling.formats.save')}</Button>
+        <Button variant="filled" onClick={save} loading={busy} disabled={!valid} data-test-subj="format-save">{t('bottling.formats.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -302,7 +302,7 @@ export default function FormatsTab({ user }) {
       <Group justify="flex-end">
         {editable && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="format-new">{t('bottling.formats.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="format-new">{t('bottling.formats.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

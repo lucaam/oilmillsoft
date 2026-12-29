@@ -106,7 +106,7 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
     <Group justify="space-between">
       <Button variant="default" onClick={onClose} data-test-subj="charges-flyout-close">{t('price_list.charges.close_flyout')}</Button>
       {charges && !closed && canAdd && (
-        <Button leftSection={<IconLock size={16} />} onClick={() => setQuestion('close')} disabled={disabled} data-test-subj="charges-close">
+        <Button variant="filled" leftSection={<IconLock size={16} />} onClick={() => setQuestion('close')} disabled={disabled} data-test-subj="charges-close">
           {t('price_list.charges.close')}
         </Button>
       )}

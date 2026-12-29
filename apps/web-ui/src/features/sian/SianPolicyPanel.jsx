@@ -254,7 +254,7 @@ export default function SianPolicyPanel({ user, onSaved }) {
             )}
             {editable && (
               <div>
-                <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-sian-save">{t('sian.policy.save')}</Button>
+                <Button variant="filled" type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-sian-save">{t('sian.policy.save')}</Button>
                 {offline.reason && <Text size="xs" c="dimmed" mt={4}>{offline.reason}</Text>}
               </div>
             )}

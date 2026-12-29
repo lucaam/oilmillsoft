@@ -213,7 +213,7 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
       )}
       {open && writer && (
         <OnlineOnly>
-          <Button leftSection={<IconCirclePlus size={16} />} onClick={() => setMode('run')} data-test-subj="bottling-run-new">{t('bottling.run.new')}</Button>
+          <Button variant="filled" leftSection={<IconCirclePlus size={16} />} onClick={() => setMode('run')} data-test-subj="bottling-run-new">{t('bottling.run.new')}</Button>
         </OnlineOnly>
       )}
     </Group>
