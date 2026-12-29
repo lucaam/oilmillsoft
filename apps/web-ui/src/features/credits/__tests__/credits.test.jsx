@@ -12,7 +12,7 @@ import CreditBadge from '../CreditBadge'
 import CreditsPolicyPanel from '../CreditsPolicyPanel'
 import CustomerAccountPanel, { customerAccountTab } from '../CustomerAccountPanel'
 import PaymentFlyout from '../PaymentFlyout'
-import ReasonModal from '../ReasonModal'
+import { ReasonModal } from '../../../ui'
 import RecordPaymentButton from '../RecordPaymentButton'
 import usePickupGuard from '../usePickupGuard'
 import { oilAmount, parseAmount, sumAmounts } from '../creditsApi'
@@ -583,7 +583,7 @@ describe('the money actions offline', () => {
     record.unmount()
     // the voids, the agreed due dates and the closings of the reconciliation
     const onConfirm = vi.fn()
-    offline(<ReasonModal title="Annulla" label="Motivo" minLength={5} confirmText="Annulla l'incasso" danger testSubj="credits-void" onConfirm={onConfirm} onCancel={vi.fn()} />)
+    offline(<ReasonModal title="Annulla" label="Motivo" minLength={5} confirmLabel="Annulla l'incasso" danger testSubj="credits-void" onConfirm={onConfirm} onClose={vi.fn()} />)
     fireEvent.change(screen.getByTestId('credits-void-reason'), { target: { value: 'Registrato due volte' } })
     expect(screen.getByTestId('credits-void-confirm')).toBeDisabled()
     expect(screen.getByTestId('credits-void-confirm-offline-reason')).toHaveTextContent('Non disponibile offline')
