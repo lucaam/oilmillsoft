@@ -136,7 +136,7 @@ Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo s
 - Copia di cortesia: `services/einvoicing/courtesy.py`, `issue.courtesy_copy_required`, `courtesy_copy_done`; conservazione `issue.retention_until`, policy `einvoice_retention_years`.
 - Permessi: `einvoice.issue` (STAFF) per ricevute, rigenerazione, copia; `einvoice.void` (ADMINS) per `credit-note/` e `discard/`; `credits.void_document` rifiuta i documenti SdI con `einvoice_credit_note_required`.
 - UI: `features/einvoicing/EInvoiceFlyout.jsx`, `ReceiptsUploadModal.jsx`, `EInvoiceSections.jsx`; etichette `einvoicing.detail.*`, `einvoicing.receipts_upload.*`, `einvoicing.links.*`.
-- Test: `apps/backend/oilmill/tests/test_einvoice_receipts.py`, `test_einvoicing.py` (F-05, F-10, F-11), `test_einvoicing_fix_round.py`; E2E `tests/e2e/einvoices.spec.js` (nota di credito, rigenera e annulla, .p7m).
+- Test: `apps/backend/oilmill/tests/test_einvoice_receipts.py`, `test_einvoicing.py` (F-05, F-10, F-11), `test_einvoicing_invariants.py`; E2E `tests/e2e/einvoices.spec.js` (nota di credito, rigenera e annulla, .p7m).
 - Specifiche: `docs/specs/parere-ondata-g.md` §3.4, §3.5 (circ. 13/E/2018 sui 5 giorni da riscontrare); punti aperti `piano-ripresa.md` §6 (ricevute .p7m F-7; ondata H: manca la nota di credito dell'autofattura dei soci). Domande per il commercialista: reinvio oltre i 5 giorni, conservazione.
 
 ## Differenze trovate

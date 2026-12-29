@@ -139,7 +139,7 @@ La T0A porta tutti i 37,79 kg, molenda compresa (R3): il C4 registra poi che 3,8
 - Vita delle righe: `services/sian/register.py` (`sync`, `_present`, `_gone`, `apply_spec`: campi derivati vs campi dell'ufficio; `drop_unsent_for_ticket` alla riapertura; `rebuild` e `_fact_keys`). Destinazione: `services/stock.on_milling_completed`, `change_destination`; default `AdminPolicy.default_milling_destination="t0a"`.
 - Vista e permessi: `POST /api/v1/sian/operations/rebuild/` `{since?, ticket_id?}` → 202 (`SianRebuildView`, ADMINS); capability `sian.rebuild`. Blocco della coda: `services/queue.py` codice `sian_line_sent`.
 - Codici seminati con `verified=False`: migrazioni `0082_adm4_seed_operation_codes`, `0085`, `0091` (sansa), `0111` (conto proprio), `0133`.
-- Test: `apps/backend/oilmill/tests/test_sian_drafts.py` (P01, P09, P10, P21, P22), `test_sian_fix_round.py`, `test_sian_tl2_bio.py`, `test_hfd_sian.py`; E2E `tests/e2e/sian.spec.js` (ADM4-1, ADM4-4b, ADM4-6).
+- Test: `apps/backend/oilmill/tests/test_sian_drafts.py` (P01, P09, P10, P21, P22), `test_sian_register_rules.py`, `test_sian_tl2_bio.py`, `test_sian_qualifications.py`; E2E `tests/e2e/sian.spec.js` (ADM4-1, ADM4-4b, ADM4-6).
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` §2 «Dagli eventi ai codici» (prevale) e §5; `docs/specs/amministrazione-sian-pacchetti.md` §9.3; `docs/specs/parere-ondata-h.md` §1 (conto proprio).
 - Domande esterne collegate (piano-ripresa §7, ICQRF): T0A ritirato giorni dopo (D2), tracciato e codici, G o TG per la sansa del conto terzi.
 
