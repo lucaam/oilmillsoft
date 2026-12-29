@@ -6,11 +6,12 @@ import { apiFetch, describeError } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert, notify } from '../../ui'
 
-// One cultivar: rename (the new name shows on every weighing that has it, so it asks first), or
-// create a new one and turn this off; turn off (it stays on its weighings); delete (only one no
-// weighing uses). The server answers 409 cultivar_in_use to the rename or the delete of a used one.
+// One cultivar: rename it (asking first), or create a new one and turn this off; turn off (it
+// stays on its weighings); delete. One in use (`in_use`: deliveries, contracts) keeps its name
+// and is never deleted (409 cultivar_in_use): only the new one and the turning off are offered.
 function CultivarRow({ cultivar, onChanged }) {
   const { t } = useTranslation()
+  const used = cultivar.in_use !== false
   const [name, setName] = useState(cultivar.name)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -69,37 +70,43 @@ function CultivarRow({ cultivar, onChanged }) {
             <IconDeviceFloppy size={18} />
           </ActionIcon>
         </OnlineOnly>
-        <OnlineOnly showReason={false}>
-          <ActionIcon
-            variant="subtle"
-            color="red"
-            aria-label={t('provenance.cultivars.delete')}
-            disabled={busy || confirming !== null}
-            onClick={() => setConfirming('delete')}
-            data-test-subj={`cultivar-delete-${cultivar.id}`}
-          >
-            <IconTrash size={18} />
-          </ActionIcon>
-        </OnlineOnly>
+        {!used && (
+          <OnlineOnly showReason={false}>
+            <ActionIcon
+              variant="subtle"
+              color="red"
+              aria-label={t('provenance.cultivars.delete')}
+              disabled={busy || confirming !== null}
+              onClick={() => setConfirming('delete')}
+              data-test-subj={`cultivar-delete-${cultivar.id}`}
+            >
+              <IconTrash size={18} />
+            </ActionIcon>
+          </OnlineOnly>
+        )}
       </Group>
       {confirming === 'rename' && (
         <Stack gap="xs">
-          <Text size="sm" data-test-subj={`cultivar-rename-question-${cultivar.id}`}>{t('provenance.cultivars.rename_question', { name: cultivar.name })}</Text>
+          <Text size="sm" data-test-subj={`cultivar-rename-question-${cultivar.id}`}>
+            {t(used ? 'provenance.cultivars.rename_in_use' : 'provenance.cultivars.rename_question', { name: cultivar.name })}
+          </Text>
           <Group gap="xs">
             <Button size="xs" variant="default" onClick={() => { setConfirming(null); setError(null) }} disabled={busy} data-test-subj={`cultivar-rename-cancel-${cultivar.id}`}>
               {t('common.cancel')}
             </Button>
-            <Button size="xs" variant="light" loading={busy} onClick={replace} data-test-subj={`cultivar-replace-${cultivar.id}`}>
+            <Button size="xs" variant={used ? 'filled' : 'light'} loading={busy} onClick={replace} data-test-subj={`cultivar-replace-${cultivar.id}`}>
               {t('provenance.cultivars.replace')}
             </Button>
-            <Button
-              size="xs"
-              loading={busy}
-              onClick={() => run(() => patch({ name: clean }), 'provenance.cultivars.save_failed', 'provenance.cultivars.renamed', 'provenance.cultivars.rename_in_use')}
-              data-test-subj={`cultivar-rename-confirm-${cultivar.id}`}
-            >
-              {t('provenance.cultivars.rename_confirm')}
-            </Button>
+            {!used && (
+              <Button
+                size="xs"
+                loading={busy}
+                onClick={() => run(() => patch({ name: clean }), 'provenance.cultivars.save_failed', 'provenance.cultivars.renamed', 'provenance.cultivars.rename_in_use')}
+                data-test-subj={`cultivar-rename-confirm-${cultivar.id}`}
+              >
+                {t('provenance.cultivars.rename_confirm')}
+              </Button>
+            )}
           </Group>
         </Stack>
       )}
@@ -174,7 +181,7 @@ export default function CultivarsModal({ onClose, onChanged }) {
         <ErrorAlert error={error} onRetry={load} data-test-subj="cultivars-load-error" />
         {!error && cultivars === null && <Loader size="sm" />}
         {cultivars?.length === 0 && <Text size="sm" c="dimmed">{t('provenance.cultivars.none')}</Text>}
-        {cultivars?.map((cultivar) => <CultivarRow key={`${cultivar.id}-${cultivar.name}-${cultivar.is_active}`} cultivar={cultivar} onChanged={changed} />)}
+        {cultivars?.map((cultivar) => <CultivarRow key={`${cultivar.id}-${cultivar.name}-${cultivar.is_active}-${cultivar.in_use}`} cultivar={cultivar} onChanged={changed} />)}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose} data-test-subj="cultivars-close">{t('provenance.close')}</Button>
         </Group>

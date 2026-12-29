@@ -396,7 +396,7 @@ export default function AdminPage({ user }) {
           <TextInput label={t('admin.sso.login_redirect')} value={oidc.oidc_login_redirect_url} onChange={setOidcField('oidc_login_redirect_url')} data-test-subj="admin-sso-login-redirect" />
           <TextInput label={t('admin.sso.group_claim')} value={oidc.oidc_group_attribute} onChange={setOidcField('oidc_group_attribute')} data-test-subj="admin-sso-group-claim" />
           <TextInput label={t('admin.sso.scopes')} value={oidc.oidc_scopes} onChange={setOidcField('oidc_scopes')} data-test-subj="admin-sso-scopes" />
-          <Textarea label={t('admin.sso.role_map')} description={t('admin.sso.role_map_help')} autosize minRows={6} ff="monospace" value={oidc.oidc_role_map} onChange={setOidcField('oidc_role_map')} data-test-subj="admin-sso-role-map" />
+          <Textarea label={t('admin.sso.role_map')} description={t('admin.sso.role_map_help')} autosize minRows={6} styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }} value={oidc.oidc_role_map} onChange={setOidcField('oidc_role_map')} data-test-subj="admin-sso-role-map" />
           <NativeSelect
             label={t('admin.sso.default_role')}
             description={t('admin.sso.default_role_help')}

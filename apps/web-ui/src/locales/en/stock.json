@@ -31,7 +31,13 @@
       "own_milling_load": "Own milling load",
       "purchase_load": "Oil purchase load",
       "sold_to_mill_unload": "Oil sold to the mill",
-      "sale_unload": "Bulk sale unload"
+      "sale_unload": "Bulk sale unload",
+      "customer_return_load": "Return from a buyer",
+      "other_use_unload": "Other internal use unload",
+      "self_use_unload": "Self-use unload",
+      "site_transfer_out": "Transfer to another site",
+      "supplier_return_unload": "Return to the supplier",
+      "surplus": "Inventory surplus"
     },
     "source_action": {
       "change_destination": "Correct it by changing the destination from the partita's card",
@@ -101,7 +107,7 @@
       "save": "Change destination",
       "save_confirm": "Confirm and change",
       "saved": "Partita #{{number}}: destination {{destination}}",
-      "undo": "Destination of partita #{{number}} back to {{destination}}",
+      "undo": "Set the destination of partita #{{number}} back to {{destination}}",
       "load_failed": "Could not read the destination.",
       "save_failed": "Could not change the destination."
     },
@@ -241,7 +247,8 @@
       "sian_title": "SIAN registration term",
       "sian_help": "The term comes from the legal threshold in force: past it, the registration is late and needs a reason.",
       "sian_no_broadband": "Mill in an area without broadband (7 days)",
-      "sian_term": "Term in force: {{days}} days."
+      "sian_term": "Term in force: {{days}} days.",
+      "updated_no_author": "Last changed {{date}}"
     }
   }
 }

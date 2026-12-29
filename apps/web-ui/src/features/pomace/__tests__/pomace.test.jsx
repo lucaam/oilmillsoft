@@ -19,7 +19,7 @@ import SpreadingPolicyPanel from '../SpreadingPolicyPanel'
 import PomacePolicyPanel from '../PomacePolicyPanel'
 import { parseHa, parseKg, parseM3, subtractKg, writeBody } from '../pomaceApi'
 import { openPdf } from '../../../lib/print'
-import { toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
 
 // Pomace, vegetation water and spreading, tabs of the by-products page next to the pit: the three
@@ -160,7 +160,7 @@ describe('PomaceTab', () => {
     const post = calls.find((call) => call.method === 'POST')
     expect(post.body).toEqual({ destination: 'own_reuse', kg: '1200' })
     expect(post.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    const toast = await toastWith('Uscita registrata')
+    const toast = await findToast('Uscita registrata')
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
     expect(toast).toHaveTextContent('oltre la giacenza teorica')
   })
@@ -278,7 +278,7 @@ describe('SpreadingTab', () => {
     expect(within(modal).getByTestId('spreading-event-save')).toBeDisabled()
     fireEvent.click(within(modal).getByTestId('spreading-event-declared_soil_suitable'))
     fireEvent.click(within(modal).getByTestId('spreading-event-save'))
-    expect(await within(modal).findByTestId('spreading-event-error')).toHaveTextContent('almeno 30 giorni prima: si può spandere dal 2026-12-01')
+    expect(await within(modal).findByTestId('spreading-event-error')).toHaveTextContent('almeno 30 giorni prima: si può spandere dal 01/12/26')
     expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ parcel_id: 5, material: 'vegetation_water', m3: '10', container_id: 2,
       declared_no_vegetable_crops: true, declared_soil_suitable: true })
     expect(screen.getByTestId('spreading-wet-pomace-note')).toHaveTextContent('art. 1 c. 2')
@@ -298,7 +298,7 @@ describe('SpreadingTab', () => {
     wrap(<SpreadingTab user={office} />)
     fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
     expect(screen.getByTestId('spreading-notice-report-missing-9')).toHaveTextContent('Manca') // an AVS too (art. 3)
-    expect(screen.getByTestId('spreading-notice-period-9')).toHaveTextContent('2026-12-01 → 2027-11-30')
+    expect(screen.getByTestId('spreading-notice-period-9')).toHaveTextContent('01/12/26 → 30/11/27')
     fireEvent.click(screen.getByTestId('spreading-notice-send-9'))
     const modal = await screen.findByTestId('spreading-send-modal')
     expect(within(modal).getByTestId('spreading-send-report-missing')).toHaveTextContent('art. 3')
@@ -306,7 +306,7 @@ describe('SpreadingTab', () => {
     fireEvent.click(within(modal).getByTestId('spreading-send-confirm-report'))
     fireEvent.click(within(modal).getByTestId('spreading-send-save'))
     await waitFor(() => expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ acknowledge: ['technical_report_missing'] }))
-    expect(await toastWith('Comunicazione segnata come inviata')).toHaveAttribute('data-toast-color', 'yellow')
+    expect(await findToast('Comunicazione segnata come inviata')).toHaveAttribute('data-toast-color', 'yellow')
     fireEvent.click(screen.getByTestId('spreading-subtab-events'))
     fireEvent.click(screen.getByTestId('spreading-event-new'))
     const event = await screen.findByTestId('spreading-event-modal')
@@ -314,7 +314,7 @@ describe('SpreadingTab', () => {
     fireEvent.click(within(event).getByTestId('spreading-event-declared_no_vegetable_crops'))
     fireEvent.click(within(event).getByTestId('spreading-event-declared_soil_suitable'))
     fireEvent.click(within(event).getByTestId('spreading-event-save'))
-    expect(await within(event).findByTestId('spreading-event-error')).toHaveTextContent("vale per l'anno di spandimento dal 2025-01-10 al 2026-01-09")
+    expect(await within(event).findByTestId('spreading-event-error')).toHaveTextContent("vale per l'anno di spandimento dal 10/01/25 al 09/01/26")
   })
 
   it('records a mayor\'s ordinance, names those in force and lets the administrator revoke one', async () => {
@@ -329,7 +329,7 @@ describe('SpreadingTab', () => {
     wrap(<SpreadingTab user={admin} />)
     expect(await screen.findByTestId('spreading-ordinances-in-force')).toHaveTextContent('072006: Ord. 12/2026 (sospende lo spandimento)')
     fireEvent.click(screen.getByTestId('spreading-subtab-ordinances'))
-    expect(screen.getByTestId('spreading-ordinance-3')).toHaveTextContent('2026-11-21 → fino alla revoca')
+    expect(screen.getByTestId('spreading-ordinance-3')).toHaveTextContent('21/11/26 → fino alla revoca')
     fireEvent.click(screen.getByTestId('spreading-ordinance-new'))
     const modal = await screen.findByTestId('spreading-ordinance-modal')
     fireEvent.change(within(modal).getByTestId('spreading-ordinance-reference'), { target: { value: 'Ord. 13/2026' } })
@@ -466,7 +466,7 @@ describe('the pomace tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/movements/7/reverse/', body: { reason: 'Uscita registrata due volte' } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Movimento stornato')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Movimento stornato')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('the administrator voids an inventory with its reason', async () => {
@@ -479,7 +479,7 @@ describe('the pomace tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('pomace-inventory-void-confirm'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/inventories/1/void/', body: { reason: 'Conta sbagliata del magazzino' } })
-    expect(await toastWith('Inventario annullato')).toBeInTheDocument()
+    expect(await findToast('Inventario annullato')).toBeInTheDocument()
   })
 
   it('records the pomace a customer takes, from a partita whose customer keeps it', async () => {
@@ -497,7 +497,7 @@ describe('the pomace tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('pomace-return-save'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/customer-returns/', body: { ticket_id: 11, kg: '100.5' } })
-    expect(await toastWith('Ritiro registrato')).toBeInTheDocument()
+    expect(await findToast('Ritiro registrato')).toBeInTheDocument()
   })
 
   it('offers every partita whose customer keeps the pomace, following the pages of the server', async () => {
@@ -544,7 +544,7 @@ describe('the pomace tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/opening-balance/',
       body: { kg: '500', reason: 'Giacenza alla messa in servizio', occurred_at: '2026-11-01' } })
-    expect(await toastWith('Giacenza iniziale registrata')).toBeInTheDocument()
+    expect(await findToast('Giacenza iniziale registrata')).toBeInTheDocument()
   })
 
   it('issues the DDT of an exit: a past day needs its reason, a carrier its name', async () => {
@@ -566,7 +566,7 @@ describe('the pomace tab, its writes', () => {
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/movements/7/ddt/', body: {
       issued_on: '2026-01-10', backdate_reason: 'Consegna del giorno dimenticata', transport_by: 'carrier', carrier_name: 'Trasporti Rossi',
       packages_count: 3, notes: 'Scarico al piazzale' } })
-    expect(await toastWith('DDT 5/2026 emesso')).toBeInTheDocument()
+    expect(await findToast('DDT 5/2026 emesso')).toBeInTheDocument()
   })
 
   it('prints the DDT of an exit, and says so when the print fails', async () => {
@@ -587,7 +587,7 @@ describe('the pomace tab, its writes', () => {
     expect(openPdf.mock.calls[0][1]).toEqual({ filename: 'ddt-2026-5.pdf' })
     expect(posts(calls).map((call) => call.path)).toEqual(['/delivery-notes/31/pdf/'])
     fireEvent.click(screen.getByTestId('pomace-ddt-print-7'))
-    expect(await toastWith('Stampante non raggiungibile')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Stampante non raggiungibile')).toHaveAttribute('data-toast-color', 'red')
   })
 })
 
@@ -627,7 +627,7 @@ describe('the vegetation water tab, its writes', () => {
     expect(posts(calls)[0]).toMatchObject({ method: 'POST', path: '/vegetation-water/containers/', body: {
       code: 'V9', name: 'Vasca 9', volume_m3: '12.5', comune_code: '072006', location: '', storage_notice_ref: '', storage_notice_date: null,
       is_default: true, is_active: true } })
-    expect(await toastWith('Contenitore salvato')).toBeInTheDocument()
+    expect(await findToast('Contenitore salvato')).toBeInTheDocument()
   })
 
   it('edits a container in place', async () => {
@@ -658,7 +658,7 @@ describe('the vegetation water tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/vegetation-water/movements/',
       body: { container_id: 2, kind: 'loss', m3: '0.250', reason: 'Evaporazione della vasca' } })
-    expect(await toastWith('Movimento registrato')).toBeInTheDocument()
+    expect(await findToast('Movimento registrato')).toBeInTheDocument()
   })
 
   it('transfers between two different containers', async () => {
@@ -674,7 +674,7 @@ describe('the vegetation water tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('vegwater-transfer-save'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/vegetation-water/transfers/', body: { from_container_id: 2, to_container_id: 3, m3: '1.5' } })
-    expect(await toastWith('Travaso registrato')).toBeInTheDocument()
+    expect(await findToast('Travaso registrato')).toBeInTheDocument()
   })
 
   it('the administrator reverses a movement of the water, the office does not', async () => {
@@ -738,7 +738,7 @@ describe('the spreading tab, its writes', () => {
       tenure: 'rented', exclusions_checked_on: '2026-11-01', is_active: true, notes: '', excluded_near_water_source: false,
       excluded_near_inhabited_area: false, excluded_vegetable_crops: true, excluded_shallow_groundwater: false, excluded_frozen_or_saturated: false,
     })
-    expect(await toastWith('Terreno salvato')).toBeInTheDocument()
+    expect(await findToast('Terreno salvato')).toBeInTheDocument()
   })
 
   it('a plot of a customer has no holder text, and is edited in place', async () => {
@@ -776,7 +776,7 @@ describe('the spreading tab, its writes', () => {
     expect(posts(calls)[0]).toMatchObject({ method: 'POST', path: '/spreading/notices/' })
     expect(posts(calls)[0].body).toEqual({ comune_code: '072006', recipient: 'Sindaco del Comune di Bari', period_from: '2027-01-10', period_to: '2027-03-31',
       form: 'AV1', notes: '', plots: [{ parcel_id: 5, material: 'vegetation_water', planned_m3: '80' }] })
-    expect(await toastWith('Comunicazione salvata')).toBeInTheDocument()
+    expect(await findToast('Comunicazione salvata')).toBeInTheDocument()
   })
 
   it('attaches the technical report of a notice as multipart', async () => {
@@ -797,7 +797,7 @@ describe('the spreading tab, its writes', () => {
     expect(form).toBeInstanceOf(FormData)
     expect([form.get('professional_kind'), form.get('professional_registration'), form.get('report_date'), form.get('report_file').name])
       .toEqual(['agronomist', 'Albo BA 123', '2026-11-10', 'relazione.pdf'])
-    expect(await toastWith('Relazione tecnica allegata')).toBeInTheDocument()
+    expect(await findToast('Relazione tecnica allegata')).toBeInTheDocument()
   })
 
   it('withdraws a notice with its reason', async () => {
@@ -812,7 +812,7 @@ describe('the spreading tab, its writes', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/spreading/notices/9/withdraw/', body: { reason: 'Periodo da rifare' } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Comunicazione ritirata')).toBeInTheDocument()
+    expect(await findToast('Comunicazione ritirata')).toBeInTheDocument()
   })
 
   it('the administrator voids a spreading; the office does not', async () => {
@@ -830,7 +830,7 @@ describe('the spreading tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('spreading-void-confirm'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/spreading/events/41/void/', body: { reason: 'Registrato sul terreno sbagliato' } })
-    expect(await toastWith('Spandimento annullato')).toBeInTheDocument()
+    expect(await findToast('Spandimento annullato')).toBeInTheDocument()
   })
 
   it('downloads the register as CSV and opens the PDF of a notice', async () => {
@@ -864,7 +864,7 @@ describe('the spreading tab, its writes', () => {
     wrap(<SpreadingTab user={office} />)
     fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
     fireEvent.click(screen.getByTestId('spreading-notice-pdf-9'))
-    expect(await toastWith('Mancano i dati del frantoio')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Mancano i dati del frantoio')).toHaveAttribute('data-toast-color', 'red')
   })
 })
 
@@ -998,7 +998,7 @@ describe('the files uploaded with the pomace, the water and the notices', () => 
     expect(screen.queryByTestId('pomace-fir-download-8')).toBeNull()
     expect(screen.queryByTestId('pomace-inventory-report-download-1')).toBeNull()
     fireEvent.click(screen.getByTestId('pomace-fir-download-7'))
-    expect(await toastWith('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
   })
 
   it('downloads the FIR of a waste exit of the water and the technical report of a notice', async () => {
@@ -1061,7 +1061,7 @@ describe('who keeps the pomace of a partita', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ method: 'PATCH', path: '/pomace/partite/11/', body: { customer_keeps_pomace: true } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Sansa della partita 12 aggiornata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Sansa della partita 12 aggiornata')).toHaveAttribute('data-toast-color', 'green')
     await waitFor(() => expect(within(screen.getByTestId('pomace-partita-row-11')).getByTestId('pomace-partita-owner-11')).toHaveTextContent('Cliente'))
   })
 
@@ -1104,6 +1104,18 @@ describe('who keeps the pomace of a partita', () => {
     expect(posts(calls)[0]).toMatchObject({ method: 'PATCH', path: '/pomace/partite/5/', body: { customer_keeps_pomace: true } })
     // the reload after the change stays on the page of the partita
     await waitFor(() => expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toContain('page=2'))
+  })
+
+  it('searches the partite on the server by queue or customer number, from the first page', async () => {
+    const calls = server(base({ 'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('search') === 'C0012'
+      ? { results: [partita()], count: 1 }
+      : { results: [partita(), partita({ ticket_id: 13, queue_number: 14, customer: null })], count: 2 }) }))
+    wrap(<PomaceTab user={office} />)
+    const table = await screen.findByTestId('pomace-partite')
+    await within(table).findByTestId('pomace-partita-row-13')
+    fireEvent.change(within(table).getByTestId('pomace-partite-search'), { target: { value: ' C0012 ' } })
+    await waitFor(() => expect(within(table).queryByTestId('pomace-partita-row-13')).toBeNull())
+    expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toMatch(/\/pomace\/partite\/\?search=C0012&page=1&page_size=25$/)
   })
 
   it('a failed page change keeps the rows and says it; a page gone past the last reads the first', async () => {
@@ -1183,8 +1195,20 @@ describe('the millings completed without their pomace', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/missing-productions/', body: { milling_batch_id: 31, reason: 'Percentuale indicata oggi' } })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Sansa della partita 12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Sansa della partita 12 registrata')).toHaveAttribute('data-toast-color', 'green')
     await waitFor(() => expect(screen.queryByTestId('pomace-missing')).toBeNull())
+  })
+
+  it('says the milling is of another campaign, naming both', async () => {
+    server(base({ 'POST /pomace/missing-productions/': [{ detail: 'x', code: 'milling_other_campaign', milling_batch_id: 31,
+      campaign: '2025/26', current_campaign: '2026/27' }, 409] }))
+    wrap(<PomaceTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('pomace-missing-record-31'))
+    const modal = await screen.findByTestId('pomace-missing-record-modal')
+    fireEvent.change(within(modal).getByTestId('pomace-missing-record-reason'), { target: { value: 'Percentuale indicata oggi' } })
+    fireEvent.click(within(modal).getByTestId('pomace-missing-record-confirm'))
+    expect(await within(modal).findByTestId('pomace-missing-record-error'))
+      .toHaveTextContent('La molitura è della campagna 2025/26: la sansa si registra solo per le moliture della campagna 2026/27.')
   })
 
   it('a refusal stays in the dialog; without the percentage nothing is recorded; the office only reads', async () => {
@@ -1243,11 +1267,10 @@ describe('a spreading of wet pomace and its exit', () => {
     'GET /spreading/status/': status({ limits: { vegetation_water: '80.000', wet_pomace: '50.000' } }), 'GET /spreading/parcels/': [parcel],
     'GET /spreading/notices/': { results: [sent], count: 1 }, 'GET /spreading/events/': { results: [], count: 0 },
     'GET /vegetation-water/containers/': [container()], 'GET /spreading/ordinances/': [],
-    'GET /pomace/movements/': { count: 4, results: [
+    // ?spreadable=1: the server's exits to the land, not reversed, in no live spreading
+    'GET /pomace/movements/': { count: 2, results: [
       movement({ id: 21, destination: 'own_reuse', code: 'G9', counterparty: null, kg: '300.00', occurred_at: '2026-11-24T10:00:00+01:00' }),
-      movement({ id: 22, destination: 'pomace_plant' }),
-      movement({ id: 23, destination: 'spreading_third_party', reversed_by_id: 30 }),
-      movement({ id: 24, destination: 'spreading_third_party', spreading_event_id: 41 }),
+      movement({ id: 25, destination: 'spreading_third_party', kg: '120.00' }),
     ] },
     'POST /spreading/events/': [{ id: 50, warnings: [] }, 201], ...extra,
   })
@@ -1265,9 +1288,9 @@ describe('a spreading of wet pomace and its exit', () => {
     expect(within(modal).queryByTestId('spreading-event-pomace-exit')).toBeNull() // the water's form
     fireEvent.change(within(modal).getByTestId('spreading-event-material'), { target: { value: 'wet_pomace' } })
     const exit = await within(modal).findByTestId('spreading-event-pomace-exit')
-    await waitFor(() => expect([...exit.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '21']))
+    await waitFor(() => expect([...exit.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '21', '25']))
     expect(exit).toHaveTextContent('300 kg · Reimpiego nell\'impresa')
-    expect(calls.some((call) => call.url.endsWith('/pomace/movements/?kind=exit&page_size=100'))).toBe(true)
+    expect(calls.some((call) => call.url.endsWith('/pomace/movements/?spreadable=1&page_size=100'))).toBe(true)
     expect(within(modal).queryByTestId('spreading-event-container')).toBeNull()
     fireEvent.change(exit, { target: { value: '21' } })
     fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '5' } })
@@ -1302,9 +1325,10 @@ describe('the measure of a milling without an estimate', () => {
   it('records the water measured for a milling chosen in the form, dated by the milling', async () => {
     const calls = server({
       'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [], count: 0 },
+      // ?without_water_production=1: the completed millings without their water
       'GET /quality/millings/': { count: 2, results: [
         { batch_id: 4, ticket_id: 11, queue_number: 12, customer_number: 'C0012', started_at: '2026-11-20T08:00:00+01:00', completed_at: '2026-11-20T10:00:00+01:00' },
-        { batch_id: 5, ticket_id: 13, queue_number: 14, customer_number: 'C0014', started_at: '2026-11-25T08:00:00+01:00', completed_at: null },
+        { batch_id: 6, ticket_id: 15, queue_number: 16, customer_number: 'C0016', started_at: '2026-11-21T08:00:00+01:00', completed_at: '2026-11-21T10:00:00+01:00' },
       ] },
       'POST /vegetation-water/movements/': [{ id: 60, kind: 'production', measured: true, warnings: [] }, 201],
     })
@@ -1313,9 +1337,9 @@ describe('the measure of a milling without an estimate', () => {
     const modal = await screen.findByTestId('vegwater-movement-modal')
     fireEvent.change(within(modal).getByTestId('vegwater-movement-kind'), { target: { value: 'production' } })
     const milling = await within(modal).findByTestId('vegwater-movement-milling')
-    await waitFor(() => expect([...milling.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '4']))
+    await waitFor(() => expect([...milling.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '4', '6']))
     expect(milling).toHaveTextContent('Partita 12')
-    expect(calls.some((call) => call.url.endsWith('/quality/millings/?page_size=50'))).toBe(true)
+    expect(calls.some((call) => call.url.endsWith('/quality/millings/?without_water_production=1&page_size=50'))).toBe(true)
     expect(within(modal).queryByTestId('vegwater-movement-date')).toBeNull()
     fireEvent.change(within(modal).getByTestId('vegwater-movement-m3'), { target: { value: '2,5' } })
     expect(within(modal).getByTestId('vegwater-movement-save')).toBeDisabled() // the milling first
@@ -1362,7 +1386,7 @@ describe('a new version of the spreading rules', () => {
     fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
     const flyout = await screen.findByTestId('policy-spreading-version-flyout')
     expect(within(flyout).getByTestId('policy-spreading-version-name')).toHaveValue('Nazionale L. 574/1996')
-    expect(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha')).toHaveValue('80.000')
+    expect(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha')).toHaveValue('80,000')
     expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled() // the day first
     fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: '2027-07-01' } })
     fireEvent.change(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha'), { target: { value: '60' } })
@@ -1376,8 +1400,8 @@ describe('a new version of the spreading rules', () => {
       av_traditional_m3_ha: '50.000', av_continuous_m3_ha: '60', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null,
       wet_pomace_continuous_m3_ha: null, year_mode: 'rolling_365', source_title: 'L. 574/1996', source_url: 'https://www.normattiva.it/l574', notes: '',
     })
-    expect(await toastWith('Regole «Nazionale L. 574/1996» in vigore dal 2027-07-01')).toHaveAttribute('data-toast-color', 'green')
-    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('2027-07-01'))
+    expect(await findToast('Regole «Nazionale L. 574/1996» in vigore dal 01/07/27')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('01/07/27'))
     expect(reads).toBe(2)
   })
 
@@ -1393,7 +1417,7 @@ describe('a new version of the spreading rules', () => {
     expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled()
     fireEvent.change(within(flyout).getByTestId('policy-spreading-version-reason'), { target: { value: 'Delibera ritrovata in archivio' } })
     fireEvent.click(within(flyout).getByTestId('policy-spreading-version-save'))
-    expect(await within(flyout).findByText('La nuova versione deve iniziare dopo l\'ultima della regione (dal 1996-11-27).')).toBeInTheDocument()
+    expect(await within(flyout).findByText('La nuova versione deve iniziare dopo l\'ultima della regione (dal 27/11/96).')).toBeInTheDocument()
     expect(within(flyout).queryByTestId('policy-spreading-version-error')).toBeNull()
     expect(posts(calls)[0].body).toMatchObject({ valid_from: '1990-01-01', reason: 'Delibera ritrovata in archivio' })
     unmount()

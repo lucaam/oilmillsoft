@@ -9,7 +9,7 @@ import useStockTanks from '../stock/useStockTanks'
 import ClassificationQualitySection, { EMPTY_QUALITY, pendingConfirmations } from '../quality/ClassificationQualitySection'
 import { classificationQuality, isQualityRefusal, qualityErrorText } from '../quality/qualityApi'
 import {
-  CLASSIFICATION_TARGETS, REASON_MAX, REASON_MIN, categoryCodes, categoryText, errorField, kgText, paths, reasonState, sianErrorText, tankText,
+  CLASSIFICATION_TARGETS, REASON_MAX, REASON_MIN, categoryCodes, categoryText, errorField, kgText, paths, pendingLotsLeft, reasonState, sianErrorText, tankText,
   useIdempotentSend,
 } from './sianApi'
 
@@ -117,7 +117,9 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
       if (err?.code === 'confirmation_required' && Array.isArray(err.data?.warnings)) setConfirmation(err.data.warnings)
       const field = errorField(err)
       setErrorOn(field === 'customer_id' ? 'owner' : field ?? (err?.code === 'no_stock' ? 'owner' : null))
-      setError(isQualityRefusal(err) ? qualityErrorText(err, 'sian.classifications.failed') : sianErrorText(err, 'sian.classifications.failed'))
+      const text = isQualityRefusal(err) ? qualityErrorText(err, 'sian.classifications.failed') : sianErrorText(err, 'sian.classifications.failed')
+      const left = err?.code === 'no_stock' ? pendingLotsLeft(t, err.data?.pending_lots_not_reclassified) : null
+      setError(left ? `${text} ${left}` : text)
     } finally {
       setBusy(false)
     }

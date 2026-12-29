@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Combobox, Input, InputBase, Loader, ScrollArea, Stack, Text, useCombobox } from '@mantine/core'
+import { Box, Button, Combobox, Group, Input, InputBase, Loader, ScrollArea, Stack, Text, useCombobox } from '@mantine/core'
 import { Notice } from '../../ui'
 import { describeError } from '../../lib/api'
 import { litersText, mixedOrigin, tankLabel } from './stockFormat'
@@ -45,11 +45,10 @@ export default function DestinationControls({
   return (
     <Stack gap="sm">
       <Input.Wrapper label={t('stock.destination.label')} error={!t0b && serverError ? serverError : null}>
-        <Button.Group role="group" aria-label={t('stock.destination.label')} data-test-subj="stock-destination">
+        <Group role="group" gap="xs" aria-label={t('stock.destination.label')} data-test-subj="stock-destination">
           {[['t0a', t('stock.destination.t0a'), 'stock-destination-t0a'], ['t0b', t('stock.destination.t0b'), 'stock-destination-t0b']].map(([id, label, subject]) => (
             <Button
               key={id}
-              flex={1}
               variant={destination === id ? 'filled' : 'default'}
               aria-pressed={destination === id}
               disabled={disabled}
@@ -59,7 +58,7 @@ export default function DestinationControls({
               {label}
             </Button>
           ))}
-        </Button.Group>
+        </Group>
       </Input.Wrapper>
       {t0b && (
         <Combobox

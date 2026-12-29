@@ -99,6 +99,31 @@ export function formatDateTime(value, options = { dateStyle: 'short', timeStyle:
   return new Intl.DateTimeFormat(locale(), { timeZone: MILL_TIME_ZONE, ...options }).format(date)
 }
 
+// A date for people ("29/12/26"): a day of the API (YYYY-MM-DD) as it is, never moved by a time
+// zone; a moment (an ISO date and time) on its day in the mill. '—' without a value.
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
+export function formatDate(value, options = { dateStyle: 'short' }) {
+  const day = typeof value === 'string' ? DAY.exec(value) : null
+  if (!day) return formatDateTime(value, options)
+  const [, year, month, date] = day.map(Number)
+  return new Intl.DateTimeFormat(locale(), { timeZone: 'UTC', ...options }).format(new Date(Date.UTC(year, month - 1, date)))
+}
+
+// The year in full, "29/12/2026" (in Italian too), where a page shows it so: formatDate(day, FOUR_DIGIT_YEAR)
+export const FOUR_DIGIT_YEAR = Object.freeze({ day: '2-digit', month: '2-digit', year: 'numeric' })
+
+// The values a server's code text interpolates (a refusal's or a warning's data): the days and
+// moments in them read as dates, the rest stays as it is.
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+export function readableDates(values) {
+  if (!values || typeof values !== 'object') return {}
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => {
+    if (typeof value !== 'string') return [key, value]
+    if (DAY.test(value)) return [key, formatDate(value)]
+    return [key, MOMENT.test(value) ? formatDateTime(value) : value]
+  }))
+}
+
 // Today in the mill's time zone as YYYY-MM-DD (date inputs, API date filters): the device's
 // own date was a day off around midnight on a PC set to another zone.
 export const millToday = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: MILL_TIME_ZONE }).format(now)

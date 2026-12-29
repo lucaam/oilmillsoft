@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Divider, Group, NativeSelect, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro, formatKg, formatNumber, millToday } from '../../lib/format'
+import { formatDate, formatEuro, formatKg, formatNumber, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, ErrorAlert, FormDrawer, Notice, notify } from '../../ui'
 import { newIdempotencyKey } from '../credits/creditsApi'
@@ -139,7 +139,8 @@ export default function SaleFlyout({ products, onClose, onSaved }) {
   const warningText = (warning) => {
     const article = products.find((item) => item.id === warning.product_id)
     return t(`byproducts.warnings.${warning.code}`, {
-      code: article?.code ?? '', total: formatEuro(warning.total), limit: formatEuro(warning.limit), days: warning.window_days,
+      code: article?.code ?? '', total: formatEuro(warning.total), limit: formatEuro(warning.limit),
+      from: formatDate(warning.window_from), to: formatDate(warning.window_to),
       defaultValue: warning.code,
     })
   }

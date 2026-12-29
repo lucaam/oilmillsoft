@@ -13,6 +13,8 @@ tuo nome. Gli utenti li crea un amministratore: vedi [Utenti](/manuale/amministr
 
 <!-- screenshot: login | /login | anonimo | La pagina di accesso -->
 
+![La pagina di accesso](../../../assets/screenshot/login.png)
+
 ## Entrare con utente e password
 
 1. Apri l'indirizzo del programma. Compare la pagina **Accedi**.

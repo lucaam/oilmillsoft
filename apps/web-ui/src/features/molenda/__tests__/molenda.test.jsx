@@ -3,13 +3,13 @@ import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  const { addToast } = await import('../../../test/toasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
 
 import undoStore from '../../../lib/undoStore'
 import DeliveryButton from '../DeliveryButton'
-import { clearToasts, toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const as = (role) => ({ role, username: `e2e.${role}` })
@@ -173,7 +173,7 @@ describe('DeliveryButton', () => {
     expect(posts()).toHaveLength(1)
     expect(posts()[0].body).toEqual({ payment_mode: 'oil', tank_id: 5 })
     expect(posts()[0].key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/)
-    expect(await toastWith('Consegna della partita #12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Consegna della partita n. 12 registrata')).toHaveAttribute('data-toast-color', 'green')
     expect(undoStore.getLastAction()).toBeNull() // a delivery is undone on the card, never with the undo
     expect(screen.queryByTestId('delivery-modal')).toBeNull()
   })
@@ -231,7 +231,7 @@ describe('DeliveryButton', () => {
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     await waitFor(() => expect(within(modal).getByTestId('delivery-override')).toBeEnabled())
     fireEvent.click(within(modal).getByTestId('delivery-override'))
-    expect(within(modal).getByTestId('delivery-override-kg')).toHaveDisplayValue('3.78')
+    expect(within(modal).getByTestId('delivery-override-kg')).toHaveDisplayValue('3,78')
     fireEvent.change(within(modal).getByTestId('delivery-override-kg'), { target: { value: '4' } })
     await waitFor(() => expect(previews().at(-1)).toBe('?payment=oil&molenda_kg=4'))
     await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('4,00 kg'))
@@ -250,7 +250,7 @@ describe('DeliveryButton', () => {
     expect(within(modal).getByTestId('delivery-deposit-callout')).toHaveTextContent('Olio in deposito nella botte S1')
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     // the default withdrawal is the oil minus the molenda
-    await waitFor(() => expect(within(modal).getByTestId('delivery-withdraw-kg')).toHaveDisplayValue('34.01'))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-withdraw-kg')).toHaveDisplayValue('34,01'))
     expect(within(modal).getByTestId('delivery-tank')).toHaveTextContent('La stessa botte (S1)')
     fireEvent.change(within(modal).getByTestId('delivery-withdraw-kg'), { target: { value: '10' } })
     await waitFor(() => expect(statText(modal, 'delivery-kept-kg')).toContain('24,01 kg'))
@@ -410,10 +410,10 @@ describe('DeliveryButton', () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
-  it('promises the charges reopened only when the delivery closed them', async () => {
+  it('promises the charges reopened only when the delivery closed them and they are still closed', async () => {
     const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' }
-    const confirmText = async (extra) => {
-      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { settlement: { ...settlement, ...extra } })} user={as('office')} />)
+    const confirmText = async (extra, closedAt = '2026-11-19T10:00:00+01:00') => {
+      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { charges_closed_at: closedAt, settlement: { ...settlement, ...extra } })} user={as('office')} />)
       fireEvent.click(screen.getByTestId('delivery-undo'))
       const text = (await screen.findByRole('dialog')).textContent
       unmount()
@@ -421,8 +421,26 @@ describe('DeliveryButton', () => {
     }
     expect(await confirmText({ charges_closed_by_delivery: true })).toContain('gli addebiti riaperti e la partita torna "pronta"')
     expect(await confirmText({ charges_closed_by_delivery: false })).toContain('gli addebiti, chiusi prima della consegna, restano chiusi')
+    // reopened by an administrator after the delivery: the undo has nothing to reopen
+    expect(await confirmText({ charges_closed_by_delivery: true }, null)).toContain('gli addebiti sono già aperti')
     // without the field: what the server does, never a promise
     expect(await confirmText({})).toContain('gli addebiti chiusi da questa consegna tornano aperti')
+  })
+
+  it('says after the undo which charges reopened, from its answer', async () => {
+    const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00', charges_closed_by_delivery: true }
+    const undo = async (answerBody) => {
+      postAnswers = [json(answerBody)]
+      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { charges_closed_at: '2026-11-19T10:00:00+01:00', settlement })} user={as('office')} onChanged={vi.fn()} />)
+      fireEvent.click(screen.getByTestId('delivery-undo'))
+      fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+      const toast = await findToast('Consegna della partita n. 12 annullata')
+      unmount()
+      clearToasts()
+      return toast.textContent
+    }
+    expect(await undo({ ticket_id: 7, status: 'completed', reversals: [], charges_reopened: true })).toContain('Gli addebiti chiusi dalla consegna sono di nuovo aperti.')
+    expect(await undo({ ticket_id: 7, status: 'completed', reversals: [], charges_reopened: false })).toContain('Gli addebiti, chiusi prima della consegna, restano chiusi.')
   })
 
   it('says when the partita stays collected after the undo (it was picked up before the delivery)', async () => {
@@ -433,7 +451,7 @@ describe('DeliveryButton', () => {
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
-    expect(await toastWith('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Consegna della partita n. 12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('says how much is allocated to the credit, an advance among it, when the undo is refused (409 credit_has_payments)', async () => {
@@ -444,7 +462,7 @@ describe('DeliveryButton', () => {
     wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Alla partita sono imputati 30,00\u00a0€ di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.'))
+    expect(await findToast('Alla partita sono imputati 30,00\u00a0€ di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.'))
       .toHaveAttribute('data-toast-color', 'red')
     expect(onChanged).not.toHaveBeenCalled()
   })
@@ -457,7 +475,7 @@ describe('DeliveryButton', () => {
     wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Il ritiro è nel DDT 12/2026 del 20/11/26: annulla prima il DDT in Confezionamento, poi la consegna.'))
+    expect(await findToast('Il ritiro è nel DDT 12/2026 del 20/11/26: annulla prima il DDT in Confezionamento, poi la consegna.'))
       .toHaveAttribute('data-toast-color', 'red')
     expect(requests.filter((request) => request.url.includes('/delivery-notes/')).map((request) => request.url.replace(/^.*\/api\/v1/, ''))).toEqual(['/delivery-notes/5/'])
     expect(onChanged).not.toHaveBeenCalled()
@@ -469,6 +487,6 @@ describe('DeliveryButton', () => {
     wrap(<DeliveryButton ticket={settled} user={as('office')} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Il ritiro è in un DDT emesso: annulla prima il DDT.')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Il ritiro è in un DDT emesso: annulla prima il DDT.')).toHaveAttribute('data-toast-color', 'red')
   })
 })

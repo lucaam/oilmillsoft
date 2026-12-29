@@ -15,6 +15,8 @@ Dal menu, in **Lavorazione**, apri **Pesate**.
 
 <!-- screenshot: weighings-elenco | /weighings | office | Elenco delle pesate di oggi con i filtri Da validare, Senza cliente, Validate, In coda -->
 
+![Elenco delle pesate di oggi con i filtri Da validare, Senza cliente, Validate, In coda](../../../../assets/screenshot/weighings-elenco.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -258,6 +260,8 @@ Alla validazione:
    oppure **Crea una partita nuova**.
 
 <!-- screenshot: weighings-scelta-partita | /weighings | office | La finestra In quale partita va la pesata, con la partita dello stesso giorno già scelta -->
+
+![La finestra In quale partita va la pesata, con la partita dello stesso giorno già scelta](../../../../assets/screenshot/weighings-scelta-partita.png)
 
 Compare **Pesata inserita in coda** se è nata una partita nuova, in fondo alla coda, oppure
 **Pesata aggiunta alla partita #N** se la pesata è entrata in una partita che c'era già. Con lo

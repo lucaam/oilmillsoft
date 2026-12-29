@@ -153,14 +153,14 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
       <form id="oil-purchase-form" onSubmit={submit} noValidate>
         <Stack gap="md">
           <Input.Wrapper label={t('purchases.oil.source')} description={t(`purchases.oil.source_help.${form.source}`)} inputWrapperOrder={['label', 'input', 'description']}>
-            <Button.Group role="group" aria-label={t('purchases.oil.source')} my={4} data-test-subj="oil-purchase-source">
+            <Group role="group" gap="xs" aria-label={t('purchases.oil.source')} my={4} data-test-subj="oil-purchase-source">
               {OIL_SOURCES.map((id) => (
-                <Button key={id} flex={1} variant={form.source === id ? 'filled' : 'default'} aria-pressed={form.source === id}
+                <Button key={id} variant={form.source === id ? 'filled' : 'default'} aria-pressed={form.source === id}
                   onClick={() => setForm({ ...EMPTY, source: id, supplier_id: form.supplier_id, purchased_at: form.purchased_at })} data-test-subj={`oil-purchase-source-${id}`}>
                   {t(`purchases.oil_sources.${id}`)}
                 </Button>
               ))}
-            </Button.Group>
+            </Group>
           </Input.Wrapper>
           <CustomerPicker label={supplierSource ? t('purchases.common.supplier') : t('purchases.oil.customer')} withAsterisk value={form.supplier_id}
             onChange={(id) => set('supplier_id')(id ? String(id) : '')} data-test-subj="oil-purchase-supplier" />

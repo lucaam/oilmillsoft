@@ -32,15 +32,21 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
   const original = momentInput(weighing?.trader_acquired_at)
   const [account, setAccount] = useState(current)
   const [traderTime, setTraderTime] = useState(original)
-  // the server's account and time, when the weighing comes back newer
-  const [synced, setSynced] = useState(`${current}|${original}`)
-  if (synced !== `${current}|${original}`) {
-    setSynced(`${current}|${original}`)
+  const [checks, setChecks] = useState(null)
+  const [delivery, setDelivery] = useState(null)
+  // the server's account and time, when the weighing comes back newer; after a change of customer
+  // (the server clears the previous member's choice) nothing chosen here nor the old checks stay
+  const customerId = weighing?.customer?.id ?? null
+  const [synced, setSynced] = useState({ customerId, key: `${current}|${original}` })
+  if (synced.customerId !== customerId || synced.key !== `${current}|${original}`) {
+    if (synced.customerId !== customerId) {
+      setChecks(null)
+      setDelivery(null)
+    }
+    setSynced({ customerId, key: `${current}|${original}` })
     setAccount(current)
     setTraderTime(original)
   }
-  const [checks, setChecks] = useState(null)
-  const [delivery, setDelivery] = useState(null)
   const [error, setError] = useState(null)
   const controller = useRef(null)
   const editable = allowed && !weighing.is_validated && !weighing.queue_ticket_id
@@ -122,14 +128,14 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
         <>
           <Input.Wrapper label={t('purchases.weighing.account')}
             description={delivery ? t('purchases.weighing.member_account_help') : t('purchases.weighing.account_help')}>
-            <Button.Group role="group" aria-label={t('purchases.weighing.account')} mt={4} data-test-subj="weighing-account">
+            <Group role="group" gap="xs" aria-label={t('purchases.weighing.account')} mt={4} data-test-subj="weighing-account">
               {ACCOUNTS.map((id) => (
-                <Button key={id} flex={1} variant={account === id ? 'filled' : 'default'} aria-pressed={account === id}
+                <Button key={id} variant={account === id ? 'filled' : 'default'} aria-pressed={account === id}
                   onClick={() => { setAccount(id); setError(null) }} data-test-subj={`weighing-account-${id}`}>
                   {t(`purchases.account.${id}`)}
                 </Button>
               ))}
-            </Button.Group>
+            </Group>
           </Input.Wrapper>
           {trader && (
             <DateField withTime label={t('purchases.weighing.trader_time')} description={t('purchases.weighing.trader_help')}
@@ -152,16 +158,16 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
       )}
       {delivery && editable && (
         <Input.Wrapper label={t('purchases.weighing.member_delivery')} description={t('purchases.weighing.member_delivery_help')}>
-          <Button.Group role="group" aria-label={t('purchases.weighing.member_delivery')} mt={4} data-test-subj="weighing-member-delivery-choice">
+          <Group role="group" gap="xs" aria-label={t('purchases.weighing.member_delivery')} mt={4} data-test-subj="weighing-member-delivery-choice">
             {DELIVERIES.map(([mode, subject]) => (
               <OnlineOnly key={mode} showReason={false}>
-                <Button flex={1} variant={delivery.mode === mode ? 'filled' : 'default'} aria-pressed={delivery.mode === mode}
+                <Button variant={delivery.mode === mode ? 'filled' : 'default'} aria-pressed={delivery.mode === mode}
                   disabled={write.busy || (delivery.mode === mode && delivery.source === 'chosen')} onClick={() => chooseDelivery(mode)} data-test-subj={subject}>
                   {t(`purchases.weighing.member_delivery_mode_${mode}`)}
                 </Button>
               </OnlineOnly>
             ))}
-          </Button.Group>
+          </Group>
         </Input.Wrapper>
       )}
       <ErrorAlert error={checks?.error} data-test-subj="weighing-checks-error" />

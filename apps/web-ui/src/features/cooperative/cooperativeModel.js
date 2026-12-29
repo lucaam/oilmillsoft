@@ -1,6 +1,6 @@
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { formatEuro, formatKg, formatPercent } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, formatEuro, formatKg, formatPercent, readableDates } from '../../lib/format'
 
 // Pure helpers of the cooperative. The server checks every rule again: here only what the forms need
 // to say before sending.
@@ -37,8 +37,6 @@ export const amountValue = (text) => decimalValue(text, 2)
 export const priceValue = (text) => decimalValue(text, 4)
 export const percentValue = (text) => decimalValue(text, 2, { zero: true, max: 100 })
 
-// "20/05/2028" from "2028-05-20"
-export const dayText = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
 export const euro = (value) => (value === null || value === undefined || value === '' ? '—' : formatEuro(value))
 export const kg = (value, digits = 3) => (value === null || value === undefined || value === '' ? '—' : formatKg(value, digits))
 
@@ -46,7 +44,7 @@ export const kg = (value, digits = 3) => (value === null || value === undefined 
 export function codeValues(data) {
   if (!data || typeof data !== 'object') return {}
   const values = {}
-  for (const key of ['member_number', 'number', 'limit', 'estimate', 'advances', 'amount', 'ratio', 'outstanding', 'paid',
+  for (const key of ['member_number', 'number', 'limit', 'estimate', 'advances', 'amount', 'ratio', 'outstanding', 'paid', 'expected_amount',
     'allocated', 'total_amount', 'residual', 'threshold', 'vat_regime', 'basis', 'ratio_percent', 'threshold_percent',
     'shortfall_kg', 'expected_kg', 'delivered_kg', 'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'subscribed',
     'share_value_min', 'share_value_max', 'free_acidity', 'category', 'intake_id', 'expected', 'share_nominal_value',
@@ -56,7 +54,7 @@ export function codeValues(data) {
   }
   // the days a warning names, as people read them
   for (const key of ['due_on', 'paid_on', 'since', 'limit_date', 'exit_date', 'resolution_date', 'day']) {
-    if (typeof values[key] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(values[key])) values[key] = dayText(values[key])
+    if (typeof values[key] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(values[key])) values[key] = formatDate(values[key], FOUR_DIGIT_YEAR)
   }
   for (const key of ['member_numbers', 'plan_ids', 'settlement_ids', 'customer_ids']) {
     if (Array.isArray(data[key])) values[key] = data[key].join(', ')
@@ -75,7 +73,7 @@ export function codeValues(data) {
     values.count = data.errors.length
     values.first = data.errors[0]?.code ?? ''
   }
-  return values
+  return readableDates(values)
 }
 
 function translated(t, code, namespace, data) {
@@ -100,8 +98,16 @@ export function allowedText(t, data) {
   return t('cooperative.errors.allowed', { values: data.allowed.map(name).join(', ') })
 }
 
+// The codes with a text per case: cooperative.errors.<code>_<variant> first.
+const VARIANTS = Object.freeze({
+  // a contribution in an approved plan stays in it; the member's advances are voided first
+  intake_settled: (data) => (Array.isArray(data?.plan_ids) && data.plan_ids.length ? 'plan' : 'advances'),
+})
+
 export function cooperativeErrorText(t, error, fallbackKey) {
-  const text = translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+  const variant = error?.code ? VARIANTS[error.code]?.(error.data) : null
+  const text = (variant ? translated(t, `${error.code}_${variant}`, 'cooperative.errors', error?.data) : null)
+    ?? translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
   const allowed = error?.code === 'invalid_value' ? allowedText(t, error.data) : null
   return allowed ? `${text} ${allowed}` : text
 }
@@ -114,7 +120,7 @@ export function fieldRefusal(t, error, fallbackKey) {
 
 // The source of the withholding's rate in force ({source_title, source_url, rate, valid_from, valid_to}) in a line
 export const withholdingReferenceText = (t, reference) => t('cooperative.ristorni.reference', {
-  rate: reference.rate ? formatPercent(reference.rate, 2) : '—', from: dayText(reference.valid_from), source: reference.source_title,
+  rate: reference.rate ? formatPercent(reference.rate, 2) : '—', from: formatDate(reference.valid_from, FOUR_DIGIT_YEAR), source: reference.source_title,
 })
 
 // The text of a contribution the plan cannot settle ({code, member_number, intake_id, ...}); an unknown one keeps its code.

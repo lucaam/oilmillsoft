@@ -10,6 +10,7 @@ import { DataTable, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } f
 import { useIdempotentSend } from '../sian/sianApi'
 import AnalysisFlyout from './AnalysisFlyout'
 import { CATEGORIES, PAGE_SIZE, REASON_MAX, REASON_MIN, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
+import { formatDate } from '../../lib/format'
 
 const CATEGORY_TONES = Object.freeze({ evo: 'success', virgin: 'info', lampante: 'danger' })
 const ACCEPT = '.pdf,.p7m,.png,.jpg,.jpeg,.xml'
@@ -153,7 +154,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
       render: (number, analysis) => (
         <div>
           <Text size="sm" fw={600}>{number}</Text>
-          <Text size="xs" c="dimmed">{analysis.report_date}</Text>
+          <Text size="xs" c="dimmed">{formatDate(analysis.report_date)}</Text>
         </div>
       ),
     },

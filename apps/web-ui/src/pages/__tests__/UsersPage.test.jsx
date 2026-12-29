@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../test/undo'
 
 import UsersPage from '../UsersPage'
 
@@ -252,6 +253,52 @@ describe('UsersPage', () => {
     expect(url).toBe('/api/v1/users/2/update-role/')
     expect(JSON.parse(options.body)).toEqual({ is_active: false })
     expect(undoStore.getLastAction()).toMatchObject({ type: 'user_toggle_active', undo: { endpoint: '/users/2/update-role/', method: 'PATCH', body: { is_active: true } } })
+  })
+
+  describe('hides the undo before while an account change is on its way, and gives it back when it is refused', () => {
+    const refusal = { ok: false, status: 400, json: async () => ({ detail: 'Richiesta non valida.' }) }
+    const holding = (method) => {
+      const answer = heldAnswer()
+      fetchMock.mockImplementation(async (url, options = {}) => ((options.method || 'GET') === method ? answer.promise : { ok: true, status: 200, json: async () => USERS }))
+      registerEarlierUndo()
+      return answer
+    }
+    const whileOnItsWay = async (answer) => {
+      await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+      answer.send(refusal)
+      await waitFor(() => expect(earlierUndoIsBack()).toBe(true))
+    }
+
+    it('a role', async () => {
+      const answer = holding('PATCH')
+      renderPage()
+      fireEvent.click(within(await row('mario.office')).getByTestId('users-change-role'))
+      const modal = await screen.findByTestId('users-role-modal')
+      fireEvent.click(within(modal).getByLabelText('Tablet'))
+      fireEvent.click(within(modal).getByTestId('users-role-confirm'))
+      await whileOnItsWay(answer)
+    })
+
+    it('an account disabled', async () => {
+      const answer = holding('PATCH')
+      renderPage()
+      openRowMenu(await row('mario.office'))
+      fireEvent.click(await screen.findByTestId('users-deactivate'))
+      fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+      await whileOnItsWay(answer)
+    })
+
+    it('a new account', async () => {
+      const answer = holding('POST')
+      renderPage()
+      await row('mario.office')
+      fireEvent.click(screen.getByTestId('users-new'))
+      const flyout = await screen.findByTestId('users-create-flyout')
+      fireEvent.change(within(flyout).getByTestId('users-create-username'), { target: { value: 'nuovo.utente' } })
+      fireEvent.change(within(flyout).getByTestId('users-create-password'), { target: { value: 'Password123!' } })
+      fireEvent.click(within(flyout).getByTestId('users-create-submit'))
+      await whileOnItsWay(answer)
+    })
   })
 
   it('shows a failed load as an error with a retry, never as "no users"', async () => {

@@ -3,9 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Stack, Text } from '@mantine/core'
 import { IconRefresh } from '@tabler/icons-react'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatEuro, formatKg } from '../../lib/format'
+import { formatDate, formatEuro, formatKg } from '../../lib/format'
 import { DataTable, DateField, ErrorAlert } from '../../ui'
 import { REPORT_PATH, errorText } from './byproductsApi'
+
+// a month of the report (YYYY-MM) by its name, a day as a date
+const periodText = (period) => (/^\d{4}-\d{2}$/.test(period ?? '') ? formatDate(`${period}-01`, { month: 'short', year: 'numeric' }) : formatDate(period))
 
 // The bags and kg of pit sold per month or day in a period (sales not voided, by their date):
 // the pit does not enter the SIAN register. Default: the current campaign up to today.
@@ -38,7 +41,7 @@ export default function ReportTab() {
   useEffect(() => onDataChanged(['byproducts.'], load), [load])
 
   const columns = [
-    { field: 'period', name: t('byproducts.report.period') },
+    { field: 'period', name: t('byproducts.report.period'), render: (period) => periodText(period) },
     { field: 'code', name: t('byproducts.columns.code') },
     { field: 'sales_count', name: t('byproducts.report.sales'), align: 'right' },
     { field: 'units', name: t('byproducts.columns.units'), align: 'right' },
@@ -82,7 +85,7 @@ export default function ReportTab() {
           {report && (
             <Text size="sm" fw={700} data-test-subj="byprod-report-total">
               {t('byproducts.report.total', {
-                from: report.date_from, to: report.date_to, units: report.totals.units, kg: formatKg(report.totals.kg),
+                from: formatDate(report.date_from), to: formatDate(report.date_to), count: report.totals.units, kg: formatKg(report.totals.kg),
                 amount: formatEuro(report.totals.amount_gross),
               })}
             </Text>

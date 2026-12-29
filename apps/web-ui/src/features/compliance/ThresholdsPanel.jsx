@@ -4,12 +4,11 @@ import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { apiDecimal, millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
-import { complianceErrorText } from './complianceModel'
+import { complianceErrorText, thresholdUnit, thresholdValue } from './complianceModel'
 
-const formatDay = (day) => (day ? day.split('-').reverse().join('/') : '—')
 // a start date in the past (a law already in force, recorded late) needs a reason for the audit
 const isPast = (day) => Boolean(day) && day < millToday()
 
@@ -119,7 +118,7 @@ function EditVersionFlyout({ row, onClose }) {
   return (
     <FormDrawer
       title={t('compliance.thresholds.edit_title', { code: t(`compliance.thresholds.codes.${row.code}`, { defaultValue: row.code }) })}
-      subtitle={t('compliance.thresholds.from', { date: formatDay(row.valid_from) })}
+      subtitle={t('compliance.thresholds.from', { date: formatDate(row.valid_from, FOUR_DIGIT_YEAR) })}
       size="sm"
       onClose={() => onClose(false)}
       busy={saving}
@@ -134,7 +133,7 @@ function EditVersionFlyout({ row, onClose }) {
       data-test-subj="thresholds-edit-flyout"
     >
       <ErrorAlert error={error} data-test-subj="thresholds-edit-error" />
-      <DecimalInput label={t('compliance.thresholds.value')} value={form.value} unit={row.unit} disabled={!row.editable_value}
+      <DecimalInput label={t('compliance.thresholds.value')} value={form.value} unit={thresholdUnit(t, row.unit)} disabled={!row.editable_value}
         description={row.editable_value ? undefined : t('compliance.thresholds.value_locked')} error={errors.value}
         onChange={(value) => set('value', value)} data-test-subj="thresholds-edit-value" />
       <TextInput label={t('compliance.thresholds.source_title')} value={form.source_title} maxLength={200} error={errors.source_title}
@@ -208,13 +207,13 @@ export default function ThresholdsPanel({ user, onSaved }) {
   ]
   const columns = [
     { field: 'code', name: t('compliance.thresholds.code'), render: (code) => t(`compliance.thresholds.codes.${code}`, { defaultValue: code }) },
-    { field: 'value', name: t('compliance.thresholds.value'), align: 'right', render: (value, row) => (row.toSet ? '—' : `${value} ${row.unit}`) },
+    { field: 'value', name: t('compliance.thresholds.value'), align: 'right', render: (value, row) => (row.toSet ? '—' : thresholdValue(t, value, row.unit)) },
     {
       field: 'valid_from',
       name: t('compliance.thresholds.validity'),
       render: (validFrom, row) => {
         if (row.toSet) return '—'
-        return row.valid_to ? `${formatDay(validFrom)} – ${formatDay(row.valid_to)}` : t('compliance.thresholds.from', { date: formatDay(validFrom) })
+        return row.valid_to ? `${formatDate(validFrom, FOUR_DIGIT_YEAR)} – ${formatDate(row.valid_to, FOUR_DIGIT_YEAR)}` : t('compliance.thresholds.from', { date: formatDate(validFrom, FOUR_DIGIT_YEAR) })
       },
     },
     {

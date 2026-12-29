@@ -14,7 +14,7 @@
 // customer; its labels carry the customer number, never the name.
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOfflineOperation } from '../../offline/useOfflineOperation'
 import { notify } from '../../ui'
 
@@ -22,7 +22,7 @@ export default function useCustomerSave(user) {
   const { t } = useTranslation()
   const { submit, busy } = useOfflineOperation()
 
-  const create = useCallback(async (fields) => {
+  const create = useCallback((fields) => withUndo(async () => {
     const result = await submit('customer.create', { fields }, { user })
     if (!result) return null
     if (result.ok) {
@@ -41,9 +41,9 @@ export default function useCustomerSave(user) {
       notify.warning(t('customers.sync.queued_create'), t('customers.sync.queued_text'))
     }
     return result
-  }, [submit, user, t])
+  }), [submit, user, t])
 
-  const update = useCallback(async (original, changes, base) => {
+  const update = useCallback((original, changes, base) => withUndo(async () => {
     const number = original.customer_number || '—'
     const result = await submit('customer.update', {
       customerId: original.id,
@@ -70,7 +70,7 @@ export default function useCustomerSave(user) {
       notify.warning(t('customers.sync.conflict', { number }))
     }
     return result
-  }, [submit, user, t])
+  }), [submit, user, t])
 
   return { create, update, busy }
 }

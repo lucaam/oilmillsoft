@@ -4,7 +4,7 @@ import { Button, Group } from '@mantine/core'
 import { IconArrowBackUp, IconCheck, IconPackageExport } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ConfirmModal, StatusBadge } from '../../ui'
@@ -13,9 +13,21 @@ import { codeText, invoicedCharges } from '../einvoicing/einvoicingApi'
 import { kgText } from '../stock/stockFormat'
 import DeliveryModal, { deliveryErrorText } from './DeliveryModal'
 
-// The undo reopens the charges only when the delivery closed them (charges_closed_by_delivery);
-// without the field the text promises nothing.
-const UNDO_CONFIRM = Object.freeze({ true: 'molenda.undo_confirm_reopen', false: 'molenda.undo_confirm_keep' })
+// What the undo does with the charges, as the server decides it: it reopens those the delivery
+// closed (charges_closed_by_delivery) while they are still closed (charges_closed_at); without the
+// field the text promises nothing.
+function undoConfirmKey(ticket, settlement) {
+  const closedHere = settlement.charges_closed_by_delivery
+  if (typeof closedHere !== 'boolean') return 'molenda.undo_confirm'
+  if (!ticket.charges_closed_at) return 'molenda.undo_confirm_open'
+  return closedHere ? 'molenda.undo_confirm_reopen' : 'molenda.undo_confirm_keep'
+}
+
+// The charges after the undo, from its answer (charges_reopened): reopened, still closed, or nothing to say.
+function undoneChargesKey(ticket, answer) {
+  if (answer?.charges_reopened === true) return 'molenda.undone_charges_reopened'
+  return answer?.charges_reopened === false && ticket.charges_closed_at ? 'molenda.undone_charges_kept' : null
+}
 
 // What refuses an undo, named: the payments allocated to the delivery's credit (an advance is
 // allocated at the delivery), the DDT that carries the withdrawal (its number read from the DDT),
@@ -27,7 +39,7 @@ async function undoRefusalText(t, failure) {
   if (failure?.code === 'movement_in_ddt' && failure.data?.note_id) {
     try {
       const note = await apiFetch(`/delivery-notes/${failure.data.note_id}/`)
-      return t('molenda.undo_refused.movement_in_ddt', { ddt: note.label, date: formatDateTime(`${note.issued_on}T12:00:00`, { dateStyle: 'short' }) })
+      return t('molenda.undo_refused.movement_in_ddt', { ddt: note.label, date: formatDate(note.issued_on) })
     } catch {
       // without the DDT's number the refusal still says to void the DDT first
     }
@@ -61,7 +73,8 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
       const answer = await apiFetch(`/queue-tickets/${ticket.id}/delivery/undo/`, { method: 'POST' })
       // a partita collected before its delivery stays collected
       const key = answer?.status === 'collected' ? 'molenda.undone_collected' : 'molenda.undone'
-      addToast({ title: t(key, { number }), color: 'success' })
+      const charges = undoneChargesKey(ticket, answer)
+      addToast({ title: t(key, { number }), text: charges ? t(charges) : undefined, color: 'success' })
       onChanged?.()
     } catch (failure) {
       // an e-invoice bills the partita's charges: its state, and the link to it (delete the draft
@@ -115,7 +128,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
             }}
             onClose={() => setConfirming(false)}
           >
-            {t(UNDO_CONFIRM[String(settlement.charges_closed_by_delivery)] ?? 'molenda.undo_confirm', { number })}
+            {t(undoConfirmKey(ticket, settlement), { number })}
           </ConfirmModal>
         )}
       </Group>

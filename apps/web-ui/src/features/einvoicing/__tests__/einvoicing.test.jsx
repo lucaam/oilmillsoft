@@ -4,8 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // the pickers search the customers on the server: a button that picks C0007 is enough here
 vi.mock('../../../ui/CustomerPicker', () => ({
-  default: ({ onChange, error, 'data-test-subj': subj }) => (
-    <><button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>{error && <span>{error}</span>}</>
+  default: ({ onChange, error, disabled, description, 'data-test-subj': subj }) => (
+    <>
+      <button type="button" data-test-subj={subj} disabled={disabled} aria-describedby={description ? `${subj}-description` : undefined} onClick={() => onChange(7)}>pick</button>
+      {description && <span id={`${subj}-description`}>{description}</span>}
+      {error && <span>{error}</span>}
+    </>
   ),
 }))
 
@@ -110,6 +114,10 @@ const SERIES = [
   // the deferred invoices' own series
   { code: 'D', description: 'Fatture differite (TD24)', self_invoice: false, document_types: ['TD24'], is_active: true, default_for: ['TD24'] },
 ]
+// the members' series, listed to who settles the members: it numbers their invoices only (400 member_series_reserved)
+const MEMBER_SERIES = [...SERIES, { code: 'AS', description: 'Fatture per conto dei soci', self_invoice: true, document_types: ['TD01'],
+  is_active: true, default_for: [], member_settlement: true }]
+const seriesValues = (select) => [...select.querySelectorAll('option')].map((option) => option.value)
 const TABLES = {
   date: '2026-11-25', schema_version: '1.2.3', spec_version: '1.9.1',
   fiscal_regimes: [{ code: 'RF01', description: 'Ordinario', verified: true }, { code: 'RF04', description: 'Agricoltura', verified: true }],
@@ -147,6 +155,9 @@ describe('e-invoicing helpers', () => {
     expect(codeText('deferred_late', { deadline: '2026-12-15' })).toBe('Fattura differita in ritardo: il termine era il 15/12/26.')
     expect(codeText('einvoice_rejected', { error_codes: ['00305', '00311'] })).toContain('00305, 00311')
     expect(codeText('document_not_linkable')).toContain('non certifica')
+    // a series or a replacement the server refuses for a draft
+    expect(codeText('member_series_reserved', { field: 'series' })).toBe("La serie dei soci numera solo le fatture per conto dei soci: scegli un'altra serie.")
+    expect(codeText('replaces_kind_mismatch', { field: 'replaces_id' })).toBe('Una fattura si sostituisce con un documento dello stesso tipo, mai con una nota di credito.')
     // the counter's own action, in words
     expect(codeText('use_source_action', { action: 'retail_return', retail_sale_id: 21 }))
       .toBe('Il documento è della vendita al banco n. 21: registra il reso dal Banco, che registra anche il documento di reso.')
@@ -475,6 +486,35 @@ describe('the draft flyout', () => {
     { code: 'B', description: 'Seconda serie', self_invoice: false, document_types: ['TD01', 'TD24'], is_active: true, default_for: [] },
     { code: 'C', description: 'Solo immediate', self_invoice: false, document_types: ['TD01'], is_active: true, default_for: [] },
   ]
+
+  it('never offers the members\' series to another self-invoice, and only that to a member\'s draft', async () => {
+    server([
+      [/^GET \/einvoices\/series\//, MEMBER_SERIES],
+      [/^GET \/einvoices\/5\//, detail({ source: 'self_invoice', self_invoice: true, series: 'AF' })],
+      [/^GET \/einvoices\/6\//, detail({ id: 6, source: 'member_settlement', self_invoice: true, series: 'AS' })],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    const { unmount } = wrap(<EInvoicesPage user={admin} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    await waitFor(() => expect(seriesValues(within(flyout).getByTestId('einvoice-form-series'))).toEqual(['AF']))
+    unmount()
+    wrap(<EInvoicesPage user={admin} />, '/einvoices?einvoice=6')
+    const member = await screen.findByTestId('einvoice-flyout')
+    await waitFor(() => expect(seriesValues(within(member).getByTestId('einvoice-form-series'))).toEqual(['AS']))
+  })
+
+  it('keeps the customer of a free draft that replaces a discarded invoice', async () => {
+    server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/5\//, detail({ source: 'free', replaces: { id: 20, document_type: 'TD01', status: 'discarded', number_text: 'A/1', issued_on: '2026-11-20' } })],
+      [/^GET \/einvoices\/code-tables\//, TABLES],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const customer = await within(await screen.findByTestId('einvoice-flyout')).findByTestId('einvoice-form-customer')
+    expect(customer).toBeDisabled()
+    expect(customer).toHaveAccessibleDescription('Sostituisce la fattura A/1 del 20/11/26: il cliente resta il suo.')
+  })
 
   it('keeps a series the office chose across a new type, and sends it', async () => {
     const { writes } = server([
@@ -932,17 +972,20 @@ describe('a new draft', () => {
     expect(writes[0].body).toEqual({ source: 'byproduct_sale', document_type: 'TD01', sale_id: 61 })
   })
 
-  // the customer's discarded invoices (GET /einvoices/?status=discarded&customer_id=7) and their details
+  // the customer's discarded invoices (GET /einvoices/?status=discarded&customer_id=7): `replaceable` and `replaced_by_id`
+  // in the rows and the details, the action `replace` in the details
   const discarded = (fields) => detail({
-    status: 'discarded', source: 'free', year: 2026, number: 1, number_text: 'A/1', issued_on: '2026-11-20', total_amount: '21.63', actions: ['download', 'pdf'],
+    status: 'discarded', source: 'free', year: 2026, number: 1, number_text: 'A/1', issued_on: '2026-11-20', total_amount: '21.63',
+    actions: ['download', 'pdf', 'replace'], replaceable: true, replaced_by_id: null,
     checks: undefined, discarded_at: '2026-11-24T10:00:00+01:00', discard_reason: 'Partita IVA del cliente da correggere', ...fields,
   })
-  const brief = ({ id, document_type, source, status, self_invoice, number_text, issued_on, total_amount }) => ({
-    ...BRIEF, id, document_type, source, status, self_invoice, number_text, issued_on, total_amount,
+  const brief = ({ id, document_type, source, status, self_invoice, number_text, issued_on, total_amount, replaceable, replaced_by_id }) => ({
+    ...BRIEF, id, document_type, source, status, self_invoice, number_text, issued_on, total_amount, replaceable, replaced_by_id,
   })
   const DISCARDED = [
     discarded({ id: 20, replaced_by: [{ id: 30, document_type: 'TD01', status: 'discarded', number_text: 'A/4', issued_on: '2026-11-22' }] }),
-    discarded({ id: 21, number_text: 'A/2', replaced_by: [{ id: 31, document_type: 'TD01', status: 'draft', number_text: null, issued_on: null }] }),
+    discarded({ id: 21, number_text: 'A/2', replaced_by: [{ id: 31, document_type: 'TD01', status: 'draft', number_text: null, issued_on: null }],
+      replaceable: false, replaced_by_id: 31, actions: ['download', 'pdf'] }),
     discarded({ id: 22, document_type: 'TD04', source: 'credit_note', number_text: 'A/3' }),
     discarded({ id: 23, source: 'self_invoice', self_invoice: true, series: 'AF', number_text: 'AF/1', total_amount: '50.00' }),
     // the members' settlement: a self-invoice too, but only its own source replaces it
@@ -967,7 +1010,8 @@ describe('a new draft', () => {
     // 21 is replaced by a live draft, 22 is a credit note, 23 a self-invoice: an invoice of partite replaces neither
     expect(optionsOf(select)).toEqual([['', 'Nessuna'], ['20', 'TD01 A/1 del 20/11/26 · 21,63 €']])
     expect(select).toHaveValue('')
-    expect(reads()).not.toContain('/einvoices/22/')
+    // the list says which are replaceable: no invoice is read one by one
+    expect(reads().filter((path) => /^\/einvoices\/\d+\/$/.test(path))).toEqual([])
     fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
     fireEvent.change(select, { target: { value: '20' } })
     fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
@@ -980,6 +1024,15 @@ describe('a new draft', () => {
     fireEvent.click(within(again).getByTestId('einvoice-new-source-self_invoice'))
     fireEvent.click(within(again).getByTestId('einvoice-new-customer'))
     expect(optionsOf(await within(again).findByTestId('einvoice-new-replaces'))).toEqual([['', 'Nessuna'], ['23', 'TD01 AF/1 del 20/11/26 · 50,00 €']])
+  })
+
+  it('never offers the members\' series to a new self-invoice, even to an administrator who sees it', async () => {
+    server(routes([[/^GET \/einvoices\/series\//, MEMBER_SERIES]]))
+    wrap(<EInvoicesPage user={admin} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-source-self_invoice'))
+    await waitFor(() => expect(seriesValues(within(flyout).getByTestId('einvoice-new-series'))).toEqual(['', 'AF']))
   })
 
   it('leaves the choice to the server when the office makes none', async () => {
@@ -1255,8 +1308,8 @@ describe('the commercial document of the RT', () => {
     const rt = await screen.findByTestId('einvoice-rt')
     await pickOriginal(rt)
     // the split by payment of the original (decimal strings of the list)
-    await waitFor(() => expect(within(rt).getByTestId('einvoice-rt-cash')).toHaveValue('30.00'))
-    expect(within(rt).getByTestId('einvoice-rt-electronic')).toHaveValue('20.00')
+    await waitFor(() => expect(within(rt).getByTestId('einvoice-rt-cash')).toHaveValue('30,00'))
+    expect(within(rt).getByTestId('einvoice-rt-electronic')).toHaveValue('20,00')
     expect(within(rt).getByTestId('einvoice-rt-total')).toHaveTextContent('50,00')
     expect(within(rt).getByTestId('einvoice-rt-date')).toHaveAttribute('min', '2026-11-20')
     expect(rt).toHaveTextContent('Non prima del 20/11/26')
@@ -1296,7 +1349,8 @@ describe('the commercial document of the RT', () => {
   })
 
   it('never offers a counter sale\'s document as an original, and points to the counter on the sale\'s day', async () => {
-    const counter = { ...SALE_DOCUMENT, id: 72, number: '0012-0036', retail_sales_count: 1, issued_on: '2026-11-19', sold_on: '2026-11-18' }
+    // a voided sale's document is still the counter's: retail_sale_id, not the confirmed sales counted
+    const counter = { ...SALE_DOCUMENT, id: 72, number: '0012-0036', retail_sales_count: 0, retail_sale_id: 21, issued_on: '2026-11-19', sold_on: '2026-11-18' }
     server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [SALE_DOCUMENT, counter] }]])
     wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
     const rt = await screen.findByTestId('einvoice-rt')

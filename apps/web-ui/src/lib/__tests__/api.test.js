@@ -17,6 +17,7 @@ import {
   fetchPage,
   nextPagePath,
   onDataChanged,
+  retryAfterSeconds,
 } from '../api'
 
 const page = (results, next = null) => ({ ok: true, status: 200, json: async () => ({ results, next }) })
@@ -219,7 +220,9 @@ describe('describeError', () => {
     // wave H fix round: the edit of a weighing whose intake is approved, paid or invoiced, the undo of an own
     // partita of two suppliers, the void of a bulk sale with payments
     const codes = ['charges_closed', 'partita_has_charges', 'partita_has_notices', 'price_list_changed', 'weighing_has_intake',
-      'own_partita_mixed_supplier', 'sale_paid', 'credit_has_payments', 'link_gone']
+      'own_partita_mixed_supplier', 'sale_paid', 'credit_has_payments', 'link_gone',
+      // the undo of an addition that would leave the partita without weighings (the header's undo)
+      'partita_would_be_empty']
     try {
       await i18n.changeLanguage('en')
       for (const code of codes) {
@@ -240,6 +243,20 @@ describe('describeError', () => {
     } finally {
       await i18n.changeLanguage('it')
     }
+  })
+})
+
+describe('retryAfterSeconds', () => {
+  const after = (value) => retryAfterSeconds({ headers: new Headers({ 'Retry-After': value }) })
+  it('reads whole seconds and an HTTP date, and nothing else', () => {
+    expect(after('42')).toBe(42)
+    expect(after('0')).toBe(0)
+    expect(after(new Date(Date.now() - 60_000).toUTCString())).toBe(0)
+    expect(after(new Date(Date.now() + 120_000).toUTCString())).toBeGreaterThanOrEqual(119)
+    // not RFC: never a date Date.parse would make of them (2001 for "1.5")
+    expect(after('1.5')).toBeNull()
+    expect(after('-5')).toBeNull()
+    expect(retryAfterSeconds({ headers: new Headers() })).toBeNull()
   })
 })
 
@@ -267,8 +284,19 @@ describe('a throttled request (429)', () => {
     expect(describeError(await throttled({ 'Retry-After': inTwoMinutes }, null), 'x')).toBe('Troppe richieste: riprova tra 2 minuti.')
   })
 
+  it('reads the wait in whole seconds, 0 when it asks for none, null when it cannot read one', () => {
+    const wait = (value) => retryAfterSeconds({ headers: new Headers(value === undefined ? {} : { 'Retry-After': value }) })
+    expect(wait('42')).toBe(42)
+    expect(wait('0')).toBe(0)
+    expect(wait(new Date(Date.now() - 60_000).toUTCString())).toBe(0)
+    expect(wait('soon')).toBeNull()
+    expect(wait(undefined)).toBeNull()
+    expect(retryAfterSeconds(null)).toBeNull()
+  })
+
   it('keeps the other texts without a wait', async () => {
     expect(describeError(await throttled({}), 'x')).toBe('Troppe richieste: riprova tra 42 secondi.')
+    expect(describeError(await throttled({ 'Retry-After': '0' }), 'x')).toBe('Troppe richieste: riprova tra 42 secondi.')
     expect(describeError(await throttled({}, null), 'Prenotazione non riuscita.')).toBe('Prenotazione non riuscita. (HTTP 429)')
     // a 429 with its own code keeps its text (the portal's PIN locked for an hour)
     expect(describeError(await throttled({ 'Retry-After': '3540' }, { detail: 'Troppi tentativi: riprova più tardi.', code: 'pin_locked', retry_after: 3540 }), 'x'))

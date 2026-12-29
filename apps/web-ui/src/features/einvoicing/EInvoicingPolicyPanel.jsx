@@ -152,7 +152,7 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
           <Group justify="space-between" align="center" wrap="wrap">
             {saved.updated_at ? (
               <Text size="xs" c="dimmed" data-test-subj="policy-einvoicing-updated">
-                {t('einvoicing.policy.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username || '—' })}
+                {saved.updated_by_username ? t('einvoicing.policy.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username }) : t('einvoicing.policy.updated_no_author', { when: formatDateTime(saved.updated_at) })}
               </Text>
             ) : <span />}
             {canWrite && (

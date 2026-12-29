@@ -459,7 +459,6 @@
       "invalid_value": "Invalid value.",
       "allocation_exceeds_residual": "The amount exceeds the residual ({{residual}}).",
       "not_found": "Not found.",
-      "intake_settled": "The contribution is settled already or the member has advances in the campaign: void them first, or correct with an adjustment.",
       "plan_members_changed": "A member of the settlement changed meanwhile: try again.",
       "vat_mode_mixed": "The member has settlements with the other VAT mode of the price: void them or set the mode back.",
       "payment_changed": "The payment has an invoice just created: try again.",
@@ -472,7 +471,12 @@
       "member_invoice_not_due": "Private member: no invoice on its behalf.",
       "contribution_priced_as_purchase": "Member no. {{member_number}}: contribution #{{intake_id}} is already priced as a purchase ({{state}}).",
       "allowed": "Allowed: {{values}}.",
-      "member_settlement_admins_only": "The members' settlements are the administrators'."
+      "member_settlement_admins_only": "The members' settlements are the administrators'.",
+      "member_series_missing": "The members' series (AS) is not active: it must be activated among the e-invoice series.",
+      "member_invoice_in_use": "The document is linked to another payment already: choose another one.",
+      "member_invoice_total_mismatch": "The document's total ({{total_amount}} €) is not the payment's ({{expected_amount}} €).",
+      "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
+      "intake_settled_advances": "The member has advances in the campaign: first void the unpaid ones in Settlements."
     },
     "warnings": {
       "share_value_out_of_statute": "The member's capital {{subscribed}} € is outside the statute's values.",
@@ -506,7 +510,8 @@
       "ristorno_capital_vat_unverified": "Part to capital (€{{capital}}): VAT and withholding to be verified.",
       "withholding_eligibility_unconfirmed": "No withholding for members no. {{member_numbers}}: first confirm they are natural persons who are not entrepreneurs.",
       "investor_contribution": "Member no. {{member_number}} is an investor: the contribution is to be verified.",
-      "contribution_voided": "Contribution voided: the adjustment takes its value back."
+      "contribution_voided": "Contribution voided: the adjustment takes its value back.",
+      "withholding_qualified_participation": "Withholding confirmed for members no. {{member_numbers}} before their participation became qualified: confirm with a reason, or change the choice in the member's record."
     }
   }
 }

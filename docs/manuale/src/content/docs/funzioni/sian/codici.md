@@ -43,6 +43,8 @@ l'avviso **Codice non verificato**.
 
 <!-- screenshot: sian-codici | /sian_registry?tab=codes | superuser | La scheda Codici con la colonna Verificato -->
 
+![La scheda Codici con la colonna Verificato](../../../../assets/screenshot/sian-codici.png)
+
 ### Segnare un codice come verificato
 
 Lo fa solo il **Superuser**, dopo aver riscontrato il codice sulla specifica SIAN in vigore.

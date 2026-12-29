@@ -5,7 +5,8 @@
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll, nextPagePath } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { dayText, euroText, kgText, percentText } from './purchasesModel'
+import { euroText, kgText, percentText } from './purchasesModel'
+import { formatDate, readableDates } from '../../lib/format'
 
 export const POLICY_SECTION = 'own_account'
 export const POLICY_PATH = '/admin-policy/own_account/'
@@ -222,13 +223,13 @@ export function codeValues(data) {
     if (KG_FIELDS.includes(key)) values[key] = kgText(value)
     else if (AMOUNT_FIELDS.includes(key)) values[key] = euroText(value)
     else if (PERCENT_FIELDS.includes(key)) values[key] = percentText(value)
-    else if (DAY_FIELDS.includes(key)) values[key] = dayText(value)
+    else if (DAY_FIELDS.includes(key)) values[key] = formatDate(value)
     else values[key] = value
   }
   if (Array.isArray(data.supplier_ids)) values.count = data.supplier_ids.length
   if (Array.isArray(data.fields)) values.fields = data.fields.join(', ')
   if (data.document_type === null && 'document_type' in data) values.document_type = '—'
-  return values
+  return readableDates(values)
 }
 
 // The codes with a text per case: purchases.errors.<code>_<variant> first.

@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
+import { Box, Button, Group, Paper, Skeleton, Stack, Table, Text, ThemeIcon, Title, VisuallyHidden } from '@mantine/core'
 import { IconCheck, IconDownload, IconLogout } from '@tabler/icons-react'
-import { formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent, formatTime } from '../../lib/format'
-import { ErrorAlert, StatusBadge } from '../../ui'
+import { formatDate, formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent, formatTime } from '../../lib/format'
+import { DetailList, ErrorAlert, StatusBadge } from '../../ui'
 
 // The steps of a partita as the customer sees them: delivered, in the queue, milling, ready,
 // collected (QueueTicket statuses; registered and accepted count as "in the queue").
@@ -17,22 +17,6 @@ export function stepStatuses(status) {
     if (index < reached || (index === reached && (index === 0 || status === 'collected'))) return 'complete'
     return index === reached ? 'current' : 'incomplete'
   })
-}
-
-const dateOnly = (value) => formatDateTime(value, { dateStyle: 'short' })
-
-// label/value pairs
-function Details({ items, testSubj }) {
-  return (
-    <SimpleGrid component="dl" cols={{ base: 1, sm: 2 }} spacing="xs" verticalSpacing={4} m={0} data-test-subj={testSubj}>
-      {items.map((item) => (
-        <Box key={item.title}>
-          <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
-          <Text component="dd" size="sm" m={0}>{item.description}</Text>
-        </Box>
-      ))}
-    </SimpleGrid>
-  )
 }
 
 function Stat({ title, value, testSubj }) {
@@ -83,7 +67,7 @@ function Provenance({ weighing }) {
     parts.push(<StatusBadge key="certification" tone="secondary">{`${weighing.certification.toUpperCase()}${name}`}</StatusBadge>)
   }
   if (weighing.harvest_date) {
-    parts.push(<Text key="harvest" size="xs" c="dimmed">{t('portal.harvested', { date: dateOnly(weighing.harvest_date) })}</Text>)
+    parts.push(<Text key="harvest" size="xs" c="dimmed">{t('portal.harvested', { date: formatDate(weighing.harvest_date) })}</Text>)
   }
   return parts.length ? <Group gap={4} wrap="wrap">{parts}</Group> : '—'
 }
@@ -93,7 +77,7 @@ function Weighings({ weighings }) {
   return (
     <Table.ScrollContainer minWidth={640}>
       <Table data-test-subj="portal-weighings">
-        <Table.Caption>{t('portal.weighings_title')}</Table.Caption>
+        <caption><VisuallyHidden>{t('portal.weighings_title')}</VisuallyHidden></caption>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t('portal.col.date')}</Table.Th>
@@ -131,7 +115,7 @@ function Charges({ charges }) {
     <Stack gap="xs">
       <Table.ScrollContainer minWidth={520}>
         <Table data-test-subj="portal-charges-table">
-          <Table.Caption>{t('portal.charges_title')}</Table.Caption>
+          <caption><VisuallyHidden>{t('portal.charges_title')}</VisuallyHidden></caption>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t('portal.charges_col.description')}</Table.Th>
@@ -188,7 +172,7 @@ function Delivery({ delivery }) {
           </StatusBadge>
         </Group>
         <Group gap="xl" align="flex-start" wrap="wrap">
-          <Box flex={1} miw={240}><Details items={items} testSubj="portal-delivery-details" /></Box>
+          <Box flex={1} miw={240}><DetailList items={items} cols={{ base: 1, sm: 2 }} data-test-subj="portal-delivery-details" /></Box>
           {deposit && <Stat title={t('portal.kept_kg')} value={formatKg(delivery.oil_kept_in_stock_kg)} testSubj="portal-kept-kg" />}
         </Group>
       </Stack>
@@ -258,7 +242,7 @@ export default function PortalDetails({ data, loading = false, error = null, dow
           <>
             <Steps status={partita?.status} />
             {!partita && <Text size="sm" c="dimmed">{t('portal.no_partita')}</Text>}
-            {etaItems.length > 0 && <Details items={etaItems} testSubj="portal-eta" />}
+            {etaItems.length > 0 && <DetailList items={etaItems} cols={{ base: 1, sm: 2 }} data-test-subj="portal-eta" />}
             {partita && (
               <Section title={t('portal.oil_title')} testSubj="portal-oil">
                 <Oil oil={data.oil} />

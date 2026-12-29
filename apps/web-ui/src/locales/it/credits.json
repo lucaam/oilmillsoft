@@ -44,8 +44,9 @@
     },
     "badge": {
       "open": "Aperto",
-      "overdue": "Scaduto da {{count}} gg",
-      "residual": "Residuo da incassare: {{amount}}"
+      "residual": "Residuo da incassare: {{amount}}",
+      "overdue_one": "Scaduto da {{count}} gg",
+      "overdue_other": "Scaduto da {{count}} gg"
     },
     "warnings": {
       "cash_split_suspect": "Contanti dello stesso cliente dal {{from}} al {{to}}: {{total}}, la soglia è {{limit}}. Un pagamento frazionato ad arte resta vietato.",
@@ -180,7 +181,7 @@
       "vat_title": "IVA del listino",
       "vat_help": "Con i prezzi del listino IVA esclusa, crediti e incassi usano il lordo con l'aliquota di ogni voce.",
       "default_vat_rate": "Aliquota di default {{rate}} % dal {{date}} ({{source}}), da confermare col commercialista.",
-      "no_default_vat_rate": "Nessuna aliquota di default in vigore: i prezzi IVA esclusa richiedono la soglia DEFAULT_VAT_RATE."
+      "no_default_vat_rate": "Nessuna aliquota di default in vigore: i prezzi IVA esclusa richiedono la soglia «Aliquota IVA di default»."
     },
     "terms": {
       "title": "Termini di pagamento e regime IVA",
@@ -308,7 +309,7 @@
       "load_more": "Mostra altri ({{shown}} di {{total}})",
       "counter_void": "Annulla dal banco",
       "counter_void_help": "Il documento è di una vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce.",
-      "void_counter_help": "Solo per un documento registrato male: lo scontrino stampato resta valido e la vendita torna «documento da registrare». Per annullare la vendita usa «Annulla dal banco»."
+      "void_counter_help": "Solo per un documento registrato male: lo scontrino stampato resta valido e la vendita torna «Da emettere». Per annullare la vendita usa «Annulla dal banco»."
     },
     "page": {
       "description": "Crediti delle partite, incassi e documenti fiscali.",
@@ -396,7 +397,8 @@
       "document_confirmed": "Il documento è già confermato.",
       "einvoice_credit_note_required": "Una fattura elettronica si annulla con una nota di credito (TD04), dalle fatture elettroniche.",
       "document_not_linkable": "Il documento è una rettifica, un'autofattura, un annullo o un reso: non certifica incassi, partite né vendite.",
-      "einvoice_links_immutable": "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di credito e una nuova fattura."
+      "einvoice_links_immutable": "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di credito e una nuova fattura.",
+      "use_source_action": "Il documento è della vendita al banco n. {{retail_sale_id}}: l'annullamento fiscale si registra dal Banco."
     },
     "void": {
       "kind": "Tipo di storno",
@@ -445,7 +447,8 @@
       "title": "Certificazione",
       "summary": "Da certificare {{total}}, di cui molenda {{oil}}; certificato {{certified}}",
       "missing": "Manca da certificare {{amount}}",
-      "delay": "Certificato con {{days}} giorni di ritardo"
+      "delay_one": "Certificato con {{count}} giorno di ritardo",
+      "delay_other": "Certificato con {{count}} giorni di ritardo"
     },
     "reminders": {
       "open": "Riepiloghi inviati",
@@ -487,6 +490,7 @@
       "too_much": "Al massimo {{available}}: quanto resta da collegare del documento.",
       "load_failed": "Impossibile leggere i documenti del cliente.",
       "failed": "Impossibile collegare il documento."
-    }
+    },
+    "warning_other": "Avviso da verificare"
   }
 }

@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatKg, formatLiters, millToday } from '../../lib/format'
+import { formatDate, formatKg, formatLiters, millToday, readableDates } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
 export const STATUSES = Object.freeze([
@@ -180,7 +180,7 @@ export function sianErrorText(error, fallbackKey) {
       const allowed = Array.isArray(data.allowed) ? data.allowed.join(', ') : ''
       const text = allowed && i18n.exists(`${key}_allowed`) ? `${key}_allowed` : key
       return i18n.t(text, {
-        ...data, field: data.field ?? '', min: data.min ?? data.min_length ?? REASON_MIN, max: data.max ?? data.max_length ?? REASON_MAX, hint, allowed,
+        ...readableDates(data), field: data.field ?? '', min: data.min ?? data.min_length ?? REASON_MIN, max: data.max ?? data.max_length ?? REASON_MAX, hint, allowed,
       })
     }
   }
@@ -219,7 +219,7 @@ export function placeLabel(line) {
 export function documentLabel(line, t = i18n.t.bind(i18n)) {
   if (!line?.document_type) return '—'
   const kind = t(`sian.document_types.${line.document_type}`, { defaultValue: line.document_type })
-  return [kind, line.document_number, line.document_date].filter(Boolean).join(' · ')
+  return [kind, line.document_number, line.document_date && formatDate(line.document_date)].filter(Boolean).join(' · ')
 }
 
 // The label of a category: the guide's wording the policy gives (categories[].label, Italian) to
@@ -249,6 +249,12 @@ export function analysisBlockedCategories(qualityPolicy) {
     : qualityPolicy.classification_analysis_required) === 'block')
 }
 
+// The lots of the tank a classification leaves "in attesa" (bottled before its last load: other oil
+// than the one analysed), from the ids the server names; null without any
+export const pendingLotsLeft = (t, runIds) => (Array.isArray(runIds) && runIds.length > 0
+  ? t('sian.classifications.pending_lots_left', { count: runIds.length })
+  : null)
+
 // Whether the oil of a category carries an origin (the policy's `with_origin`; not the lampante).
 export function withOrigin(code, policy) {
   const known = (policy?.categories ?? []).find((item) => item?.code === code)
@@ -270,7 +276,7 @@ export function parseDecimalInput(value, places = 2) {
 }
 
 export const codeLabel = (line) => line?.code?.code || (line?.needs_code ? '?' : '—')
-export const lineName = (t, line) => `${codeLabel(line)} · ${subjectLabel(line, t)} · ${line.operation_date ?? ''}`
+export const lineName = (t, line) => `${codeLabel(line)} · ${subjectLabel(line, t)} · ${formatDate(line.operation_date)}`
 export const kgText = (value) => (value === null || value === undefined || value === '' ? '—' : formatKg(value))
 export const litersText = (value) => (value === null || value === undefined || value === '' ? '—' : formatLiters(value))
 

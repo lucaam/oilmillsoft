@@ -38,7 +38,7 @@
     },
     "warnings": {
       "byproduct_unverified": "{{code}} is not verified as a by-product yet (art. 184-bis, Annex X).",
-      "cash_split_suspect": "The cash of the same customer within {{days}} days before and after this sale reaches the limit ({{total}} of {{limit}}): possible split payment, confirm with a note."
+      "cash_split_suspect": "The cash of the same customer from {{from}} to {{to}} reaches the limit ({{total}} of {{limit}}): possible split payment, confirm with a note."
     },
     "errors": {
       "kind_not_solid_byproduct": "Sansa (pomace) and vegetation water are not solid by-products of this register: they have their own SIAN codes (G*/TG*) and rules. Change the name or the kind.",
@@ -107,7 +107,6 @@
       "units_help": "A bag weighs {{kg}}.",
       "date": "Date",
       "reason": "Reason",
-      "available": "In stock: {{units}} bags.",
       "invalid_units": "Give a whole number of bags.",
       "save": "Record",
       "save_failed": "Movement not recorded.",
@@ -117,7 +116,9 @@
       "reverse_text": "{{kind}} of {{units}} bags of {{code}}: the reversal records the opposite movement.",
       "reverse_failed": "Reversal not recorded.",
       "reversed": "Movement reversed.",
-      "reversed_label": "Reversed"
+      "reversed_label": "Reversed",
+      "available_one": "In stock: {{count}} bag.",
+      "available_other": "In stock: {{count}} bags."
     },
     "sale": {
       "title": "New sale",
@@ -225,7 +226,8 @@
       "sales": "Sales",
       "empty": "No sales in the period.",
       "load_failed": "Could not load the summary.",
-      "total": "From {{from}} to {{to}}: {{units}} bags, {{kg}}, {{amount}}"
+      "total_one": "From {{from}} to {{to}}: {{count}} bag, {{kg}}, {{amount}}",
+      "total_other": "From {{from}} to {{to}}: {{count}} bags, {{kg}}, {{amount}}"
     }
   }
 }

@@ -18,7 +18,7 @@ import ContractsTab from '../ContractsTab'
 import DocumentsTab from '../DocumentsTab'
 import IntakesTab from '../IntakesTab'
 import OilPurchasesTab from '../OilPurchasesTab'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // What the tabs of the purchases page send and show, written before their move to Mantine: the
 // filters of the lists, an intake recorded from a validated weighing, the contract of an intake, a
@@ -208,7 +208,15 @@ describe('the intakes that are not purchases', () => {
     const { errorText } = await import('../purchasesApi')
     const settled = (data) => errorText(new ApiError('x', 409, { code: 'intake_settled', intake_id: 11, detail: 'x', ...data }), 'purchases.intakes.void_failed')
     expect(settled({ plan_ids: [4], settlement_ids: [] })).toBe('Il conferimento è in un piano di liquidazione approvato: non si storna più.')
-    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni.')
+    // the members' settlements are the administrators': the office asks one
+    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).')
+  })
+
+  it('says to revoke the approval of a priced intake before voiding it (409 intake_approved)', async () => {
+    const { ApiError } = await import('../../../lib/api')
+    const { errorText } = await import('../purchasesApi')
+    expect(errorText(new ApiError('x', 409, { code: 'intake_approved', intake_id: 11, detail: "Revoca prima l'approvazione del prezzo." }), 'purchases.intakes.void_failed'))
+      .toBe("Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.")
   })
 
   it('offers no revocation of an approval on an intake that is not a purchase (old data)', async () => {

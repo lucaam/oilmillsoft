@@ -4,7 +4,7 @@ import { Checkbox, Paper, Stack, Text, Title } from '@mantine/core'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import { notify } from '../../ui'
 
 // The customer's objection to the payment reminders: while it is on, the server refuses every
@@ -33,15 +33,17 @@ function OptOut({ customer, onChanged }) {
     const previous = value
     setSaving(true)
     try {
-      const data = await apiFetch(`/customers/${customer.id}/reminders-opt-out/`, { method: 'PUT', body: { reminders_opt_out: next } })
-      setValue(Boolean(data.reminders_opt_out))
-      setUpdatedAt(data.reminders_opt_out_at ?? null)
-      notify.success(next ? t('notices.opt_out_on') : t('notices.opt_out_off'))
-      undoStore.setLastAction({
-        type: 'reminders_opt_out',
-        page: 'customers',
-        description: t('notices.opt_out_undo', { number: customer.customer_number }),
-        undo: { endpoint: `/customers/${customer.id}/reminders-opt-out/`, method: 'PUT', body: { reminders_opt_out: previous } },
+      await withUndo(async () => {
+        const data = await apiFetch(`/customers/${customer.id}/reminders-opt-out/`, { method: 'PUT', body: { reminders_opt_out: next } })
+        setValue(Boolean(data.reminders_opt_out))
+        setUpdatedAt(data.reminders_opt_out_at ?? null)
+        notify.success(next ? t('notices.opt_out_on') : t('notices.opt_out_off'))
+        undoStore.setLastAction({
+          type: 'reminders_opt_out',
+          page: 'customers',
+          description: t('notices.opt_out_undo', { number: customer.customer_number }),
+          undo: { endpoint: `/customers/${customer.id}/reminders-opt-out/`, method: 'PUT', body: { reminders_opt_out: previous } },
+        })
       })
       onChanged?.()
     } catch (err) {

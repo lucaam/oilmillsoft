@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { Button, Group, NativeSelect, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconPencil } from '@tabler/icons-react'
 import { apiFetch } from '../../lib/api'
-import { millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import { DateField, ErrorAlert, FormDrawer, ReasonModal, notify } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
-import { DDT_SERIES, NUMBERING_PROGRESSIVE_PATH, NUMBERING_START_PATH, REASON_MIN, errorText, formatDay, loadSeries } from './einvoicingApi'
+import { DDT_SERIES, NUMBERING_PROGRESSIVE_PATH, NUMBERING_START_PATH, REASON_MIN, errorText, loadSeries } from './einvoicingApi'
 
 // the server's bound on the reasons of the numbering
 const REASON_MAX = 300
@@ -136,7 +136,7 @@ export default function NumberingDrawer({ onClose }) {
             <>
               <Text size="sm" data-test-subj="numbering-start-last">
                 {start.last_number
-                  ? t('einvoicing.numbering.start_last', { number: start.last_number, date: formatDay(start.last_date) })
+                  ? t('einvoicing.numbering.start_last', { number: start.last_number, date: formatDate(start.last_date) })
                   : t('einvoicing.numbering.start_none')}
               </Text>
               {start.reason && <Text size="xs" c="dimmed">{t('einvoicing.numbering.reason_given', { reason: start.reason })}</Text>}

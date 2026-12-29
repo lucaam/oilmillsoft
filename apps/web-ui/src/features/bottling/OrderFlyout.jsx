@@ -4,7 +4,7 @@ import { Box, Button, Group, List, Paper, Progress, SimpleGrid, Skeleton, Stack,
 import { IconArrowBackUp, IconCirclePlus, IconFileText, IconPencil, IconRefresh, IconTag, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, toNumber } from '../../lib/format'
+import { formatDate, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import { attemptKeys, tankLabel } from '../stock/stockFormat'
@@ -44,7 +44,7 @@ function Lot({ run, user, onSign, onLabel, onReverse }) {
           )}
           {run.labelled_at && (
             <StatusBadge tone="success" leftSection={<IconTag size={12} />} data-test-subj="bottling-lot-labelled">
-              {t('bottling.lots.labelled_on', { date: formatDateTime(run.labelled_at, { dateStyle: 'short' }) })}
+              {t('bottling.lots.labelled_on', { date: formatDate(run.labelled_at) })}
             </StatusBadge>
           )}
           {run.reversed_at && <StatusBadge tone="warning" data-test-subj="bottling-lot-reversed">{t('bottling.lots.reversed')}</StatusBadge>}
@@ -52,14 +52,14 @@ function Lot({ run, user, onSign, onLabel, onReverse }) {
         </Group>
         <Text size="xs" c="dimmed">
           {t('bottling.lots.summary', {
-            date: formatDateTime(run.performed_at, { dateStyle: 'short' }), tank: tankLabel(run.tank), kg: kgText(run.bulk_kg),
+            date: formatDate(run.performed_at), tank: tankLabel(run.tank), kg: kgText(run.bulk_kg),
             liters: litersText(run.liters_obtained), density: densityText(run.density_implied), category: t(`bottling.categories.${run.category}`, { defaultValue: run.category }),
           })}
         </Text>
         <List size="sm">
           {run.lines.map((line) => (
             <List.Item key={line.format.id} data-test-subj={`bottling-lot-line-${run.lot_code}-${line.format.code}`}>
-              {t('bottling.lots.line', { format: line.format.name, units: line.units, available: line.available_units, liters: litersText(line.liters) })}
+              {t('bottling.lots.line', { format: line.format.name, count: line.units, available: line.available_units, liters: litersText(line.liters) })}
             </List.Item>
           ))}
         </List>
@@ -229,7 +229,7 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
   return (
     <FormDrawer
       title={title}
-      subtitle={order ? `${customerLabel(order.customer)} · ${formatDateTime(order.requested_at, { dateStyle: 'short' })}` : null}
+      subtitle={order ? `${customerLabel(order.customer)} · ${formatDate(order.requested_at)}` : null}
       onClose={onClose}
       footer={footer}
       data-test-subj="bottling-order-flyout"

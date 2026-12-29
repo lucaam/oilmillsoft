@@ -3,7 +3,7 @@ import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('./testToasts')
+  const { addToast } = await import('../../../test/toasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
 vi.mock('../../../features/credits/usePickupGuard', () => ({ default: () => ({ beforePickup: async () => ({ proceed: true }), afterPickup: () => {}, element: null }) }))
@@ -26,7 +26,7 @@ import AdvanceDialog from '../AdvanceDialog'
 import QueuePage from '../../QueuePage'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetOilSettingsForTests } from '../../../features/oil/oilSettings'
-import { clearToasts } from './testToasts'
+import { clearToasts } from '../../../test/toasts'
 
 const customer = (number) => ({ id: Number(number.slice(1)), customer_number: number, full_name: `Cliente ${number}`, email: '', mobile: '' })
 const ticket = (id, number, status, code, extra = {}) => ({

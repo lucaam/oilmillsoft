@@ -289,7 +289,7 @@
       "create": "Create own partita",
       "created": "Partita #{{number}} created ({{kg}})",
       "create_failed": "Partita not created",
-      "undo": "Partita #{{number}} created",
+      "undo": "Undo queuing partita #{{number}}",
       "attach": "Add to the partita",
       "attached": "Olives added to partita #{{number}} ({{kg}})",
       "attach_failed": "Olives not added",
@@ -701,7 +701,8 @@
       "intake_not_purchase": "Only the olives bought are valued and paid.",
       "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them.",
       "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
-      "intake_settled_advances": "The member has advances in the campaign: first void the unpaid ones in Members › Settlements."
+      "intake_settled_advances": "The member has advances in the campaign: ask an administrator to void the unpaid ones (Members › Settlements).",
+      "intake_approved": "The intake's price is approved: revoke the approval first, then void it."
     },
     "warnings": {
       "generic": "Warning ({{code}})",

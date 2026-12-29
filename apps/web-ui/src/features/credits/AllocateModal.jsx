@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react'
 import { Button, Group, Modal, NativeSelect, Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../../lib/api'
-import { formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, Notice } from '../../ui'
 import { loadBulkSales } from '../purchases/purchasesApi'
-import { dayText } from '../purchases/purchasesModel'
 import { compareAmounts, errorText, parseAmount } from './creditsApi'
 
 // the oldest first: by due date, then by the day the credit was opened
@@ -99,12 +98,12 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
   const creditOptions = sorted.map((item) => ({
     value: String(item.id),
     label: t('credits.allocate.credit_option', {
-      number: item.queue_number, campaign: item.campaign?.label ?? '', residual: formatEuro(item.residual), due: item.due_date || '—',
+      number: item.queue_number, campaign: item.campaign?.label ?? '', residual: formatEuro(item.residual), due: formatDate(item.due_date),
     }),
   }))
   const saleOptions = sales.map((item) => ({
     value: saleKey(item),
-    label: t('credits.allocate.sale_option', { id: item.id, day: dayText(item.delivered_at), residual: formatEuro(item.residual) }),
+    label: t('credits.allocate.sale_option', { id: item.id, day: formatDate(item.delivered_at), residual: formatEuro(item.residual) }),
   }))
   // grouped only when there are sales: the partite alone stay a plain list
   const data = saleOptions.length

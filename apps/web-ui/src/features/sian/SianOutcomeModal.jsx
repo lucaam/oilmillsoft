@@ -5,6 +5,7 @@ import { apiFetch, fetchAll } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert } from '../../ui'
 import { FILE_OUTCOMES, OUTCOMES, OUTCOME_FILE_MAX_BYTES, codeLabel, kgText, litersText, paths, sianErrorText, subjectLabel, useIdempotentSend } from './sianApi'
+import { formatDate } from '../../lib/format'
 
 const NUMBER_REQUIRED = new Set(['accepted', 'accepted_with_errors'])
 
@@ -144,7 +145,7 @@ export default function SianOutcomeModal({ submission, onDone, onCancel }) {
               const line = byId.get(row.id)
               return (
                 <Paper key={row.id} withBorder p="sm" data-test-subj={`sian-outcome-row-${row.id}`}>
-                  <Text size="sm"><strong>{codeLabel(line)}</strong> · {subjectLabel(line, t)} · {line.operation_date} · {kgText(line.oil_kg)}{line.oil_liters ? ` · ${litersText(line.oil_liters)}` : ''} · #{row.id}</Text>
+                  <Text size="sm"><strong>{codeLabel(line)}</strong> · {subjectLabel(line, t)} · {formatDate(line.operation_date)} · {kgText(line.oil_kg)}{line.oil_liters ? ` · ${litersText(line.oil_liters)}` : ''} · #{row.id}</Text>
                   <Group gap="sm" wrap="wrap" align="flex-start" mt="xs">
                     <NativeSelect label={t('sian.outcome.outcome')} miw={180} value={row.outcome} onChange={setRow(row.id, 'outcome')}
                       data={OUTCOMES.map((value) => ({ value, label: t(`sian.outcomes.${value}`) }))} data-test-subj={`sian-outcome-row-${row.id}-outcome`} />

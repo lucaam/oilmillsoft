@@ -4,6 +4,7 @@ import { Checkbox, Loader, NativeSelect, Stack, Text, Textarea } from '@mantine/
 import { fetchAll } from '../../lib/api'
 import { ErrorAlert, Notice } from '../../ui'
 import { REASON_MAX, REASON_MIN, analysisHint, categoryLabel, codeText, paths, reasonState } from './qualityApi'
+import { formatDate } from '../../lib/format'
 
 export const EMPTY_QUALITY = Object.freeze({ analysisId: '', acknowledge: [], overrideReason: '' })
 
@@ -78,7 +79,7 @@ export default function ClassificationQualitySection({ tankId, customerId, categ
         onChange={(event) => onChange({ ...EMPTY_QUALITY, analysisId: event.currentTarget.value })}
         data={[{ value: '', label: t('quality.classification.no_analysis') }, ...analyses.map((item) => ({
           value: String(item.id),
-          label: t('quality.classification.analysis_option', { number: item.report_number, day: item.report_date, sample: item.sample.code,
+          label: t('quality.classification.analysis_option', { number: item.report_number, day: formatDate(item.report_date), sample: item.sample.code,
             category: categoryLabel(item.proposed_category, t) }),
         }))]}
         error={error || loadError || null}

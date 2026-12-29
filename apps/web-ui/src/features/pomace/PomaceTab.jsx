@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton
 import { IconDownload, IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
-import { formatDateTime, formatKg } from '../../lib/format'
+import { formatDate, formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { printDdt } from '../bottling/ddtPrint'
@@ -217,7 +217,7 @@ export default function PomaceTab({ user }) {
   ]
 
   const inventoryColumns = [
-    { field: 'counted_on', name: t('pomace.columns.date') },
+    { field: 'counted_on', name: t('pomace.columns.date'), render: (day) => formatDate(day) },
     { field: 'theoretical_kg', name: t('pomace.inventory.theoretical'), align: 'right', render: (value) => formatKg(value) },
     { field: 'physical_kg', name: t('pomace.inventory.physical'), align: 'right', render: (value) => formatKg(value) },
     { field: 'difference_kg', name: t('pomace.inventory.difference'), align: 'right', render: (value, item) => (

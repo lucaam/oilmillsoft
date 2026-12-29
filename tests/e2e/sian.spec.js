@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { readFileSync } = require('node:fs')
 const { apiAs, login, loginAs } = require('./authHelper')
-const { REASON, kgPattern, millDay, sianApi } = require('./helpers/sian')
+const { REASON, dayPattern, kgPattern, millDay, sianApi } = require('./helpers/sian')
 const { qualityApi } = require('./helpers/quality')
 const { stockApi } = require('./helpers/stock')
 const { api } = require('./helpers/fase2')
@@ -67,7 +67,7 @@ test.describe.serial('Registro SIAN', () => {
     const row = page.locator(`[data-test-subj="sian-op-row-${line.id}"]`)
     await expect(row).toContainText('T0A')
     await expect(row.locator(`[data-test-subj="sian-oil-${line.id}"]`)).toContainText(kgPattern('48.00'))
-    await expect(row.locator('[data-test-subj="sian-due-badge"]')).toHaveText(line.due_date)
+    await expect(row.locator('[data-test-subj="sian-due-badge"]')).toHaveText(dayPattern(line.due_date))
     await expect(row.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.draft)
 
     await row.locator('[data-test-subj="sian-op-open"]').click()

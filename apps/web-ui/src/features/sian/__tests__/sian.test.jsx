@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
+vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import ReconciliationPage from '../../../pages/ReconciliationPage'
 import SianCodesTab from '../SianCodesTab'
@@ -12,7 +12,7 @@ import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianSubmissionsTab from '../SianSubmissionsTab'
 import { TankCapacityKgCell } from '../TankCapacityKg'
 import { renderUi } from '../../../test/renderUi'
-import { clearToasts, findToast } from './toasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN deadlines of the dashboard, the `sian`
 // section of the administrative rules, the submissions with the download, the upload and the
@@ -106,7 +106,9 @@ describe('SianPolicyPanel', () => {
     expect(screen.queryByTestId('policy-sian-check-code_valid')).toBeNull()
     expect(screen.getByTestId('policy-sian-check-chronological_order')).toHaveValue('block')
     expect(screen.getByTestId('policy-sian-check-document_required')).toHaveTextContent('Predefinito: Secondo il codice')
-    expect(screen.getByTestId('policy-sian-adapter')).toHaveTextContent('Provvisorio')
+    // the export format by its name, never its code
+    expect(screen.getByTestId('policy-sian-adapter')).toHaveTextContent('CSV per la revisione e l\'inserimento a mano · Provvisorio')
+    expect(screen.getByTestId('policy-sian-adapter')).not.toHaveTextContent('provisional_csv_v0')
     expect(screen.getByTestId('policy-sian-save')).toBeDisabled()
     fireEvent.change(screen.getByTestId('policy-sian-roles'), { target: { value: 'staff' } })
     fireEvent.click(screen.getByTestId('policy-sian-four-eyes'))
@@ -136,6 +138,18 @@ describe('SianPolicyPanel', () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
+  it('says who changed the rules last, and only the date without an author', async () => {
+    server([[/^GET \/admin-policy\/sian\//, POLICY]])
+    const { unmount } = wrap(<SianPolicyPanel user={admin} />)
+    expect(await screen.findByTestId('policy-sian-updated')).toHaveTextContent(/da e2e\.admin$/)
+    unmount()
+    server([[/^GET \/admin-policy\/sian\//, { ...POLICY, updated_by: null }]])
+    wrap(<SianPolicyPanel user={admin} />)
+    const updated = await screen.findByTestId('policy-sian-updated')
+    expect(updated).toHaveTextContent(/^Ultima modifica il /)
+    expect(updated).not.toHaveTextContent('—')
+  })
+
   it('is read-only for the office', async () => {
     server([[/^GET \/admin-policy\/sian\//, POLICY]])
     wrap(<SianPolicyPanel user={office} />)
@@ -152,7 +166,7 @@ describe('SianPolicyPanel', () => {
     ])
     wrap(<SianPolicyPanel user={admin} />)
     const input = await screen.findByTestId('policy-sian-measured-tolerance')
-    expect(input).toHaveValue('0.00')
+    expect(input).toHaveValue('0,00')
     fireEvent.change(input, { target: { value: '1,5' } })
     fireEvent.click(screen.getByTestId('policy-sian-save'))
     expect(await screen.findByTestId('policy-sian-saved')).toBeInTheDocument()
@@ -271,6 +285,23 @@ describe('SianSubmissionsTab', () => {
 
 const CODE = { id: 1, code: 'T0A', description: 'Carico di olive', unit: 'kg', requires_tank: false, requires_lot: false, requires_document: false,
   requires_category_end: false, third_party: true, valid_from: '2026-07-01', valid_to: null, verified: false, source: 'Guida v6 §8.13' }
+
+describe('SianSubmissionsTab: the pages of the files', () => {
+  it('asks the server for the next page', async () => {
+    const files = (from) => Array.from({ length: 25 }, (_, index) => ({ ...SUBMISSION, id: from + index }))
+    const { reads } = server([
+      [/^GET \/sian\/submissions\/\?/, ({ path }) => ({ count: 30, next: null, previous: null,
+        results: new URLSearchParams(path.split('?')[1]).get('page') === '2' ? files(200).slice(0, 5) : files(100) })],
+    ])
+    wrap(<SianSubmissionsTab user={admin} />)
+    await screen.findByTestId('sian-submission-row-100')
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    expect(await screen.findByTestId('sian-submission-row-204')).toBeInTheDocument()
+    expect(Object.fromEntries(new URLSearchParams(reads.filter((path) => path.startsWith('/sian/submissions/?')).at(-1).split('?')[1])))
+      .toMatchObject({ page: '2', page_size: '25' })
+    expect(screen.queryByTestId('sian-submission-row-100')).toBeNull()
+  })
+})
 
 describe('SianCodesTab', () => {
   it('lets the superuser verify a code, sending only what changed', async () => {

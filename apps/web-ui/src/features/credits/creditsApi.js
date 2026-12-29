@@ -3,9 +3,9 @@
 // decimal strings (never floats: amounts are cents).
 import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
-import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatEuro, lineAmount } from '../../lib/format'
+import { formatDate, formatEuro, lineAmount, readableDates } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
 // every method a payment may have (the labels of the payments of before), and those a new
@@ -23,6 +23,14 @@ export const RECON_CODES = Object.freeze([
   'MILLING_WITHOUT_SIAN', 'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT', 'AV_STORAGE_OVER_30_DAYS', 'RT_POS_MISMATCH',
   'RETAIL_WITHOUT_RT_DOCUMENT', 'RETAIL_NOT_COLLECTED', 'RT_DAILY_TOTAL_MISMATCH',
 ])
+// The text of a warning of a customer's credits or of a payment ({code, count?, ...}): its own,
+// else the compliance code's; null for a code the UI does not know, which the caller shows as a
+// generic text with the code in a tooltip.
+export function warningText(t, warning, values = {}) {
+  const key = [`credits.warnings.${warning?.code}`, `compliance.codes.${warning?.code}`].find((candidate) => i18n.exists(candidate))
+  return key ? t(key, { count: warning.count ?? 1, ...values }) : null
+}
+
 export const REASON_MIN = 10 // a document to be issued, closing an item
 export const VOID_REASON_MIN = 3 // voids and agreed due dates
 
@@ -53,7 +61,7 @@ export function useSubmissionKeys() {
 export function errorText(error, fallbackKey, namespace = 'credits') {
   if (error instanceof ApiError && error.code) {
     const key = `${namespace}.errors.${error.code}`
-    if (i18n.exists(key)) return i18n.t(key, { ...(error.data || {}), limit: error.data?.limit ? formatEuro(error.data.limit) : '' })
+    if (i18n.exists(key)) return i18n.t(key, { ...readableDates(error.data), limit: error.data?.limit ? formatEuro(error.data.limit) : '' })
   }
   return describeError(error, i18n.t(fallbackKey))
 }
@@ -102,28 +110,10 @@ export const loadAccount = (customerId, campaignId) => apiFetch(
 
 export const loadPolicy = () => apiFetch('/admin-policy/credits/')
 
-// Every row of a list of the credits module: they are paginated in the database with
-// {count, page, page_size, results} and no `next` link (fetchAll follows `next`), so the pages
-// are read until `count` rows came (at most MAX_PAGES pages of COUNTED_PAGE_SIZE rows).
-const COUNTED_PAGE_SIZE = 200 // views/credits.py MAX_PAGE_SIZE
-const MAX_PAGES = 50
-export async function fetchCounted(path, { signal } = {}) {
-  const separator = path.includes('?') ? '&' : '?'
-  const rows = []
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const data = await apiFetch(`${path}${separator}page=${page}&page_size=${COUNTED_PAGE_SIZE}`, { signal })
-    if (Array.isArray(data)) return data
-    const results = data?.results ?? []
-    rows.push(...results)
-    if (results.length === 0 || rows.length >= (data?.count ?? 0)) break
-  }
-  return rows
-}
-
 // the documents a payment of this customer may use: its own and those of nobody, not voided,
 // that certify (`linkable` is false for a credit note, a self-invoice, an RT void or return)
 export async function loadUsableDocuments(customerId) {
-  const rows = await fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
+  const rows = await fetchAll(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
   return rows.filter((document) => document.linkable !== false)
 }
 
@@ -135,5 +125,5 @@ export function documentLabel(t, document) {
   if (!document) return '—'
   const kind = t(`credits.document_kinds.${document.kind}`)
   const serial = document.rt_serial ? ` (${document.rt_serial})` : ''
-  return `${kind} ${document.number}${serial} · ${document.issued_on}`
+  return `${kind} ${document.number}${serial} · ${formatDate(document.issued_on)}`
 }

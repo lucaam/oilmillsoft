@@ -24,7 +24,6 @@
     "stats_count": "Count",
     "queue_by_status": "Queue by status",
     "tanks_fill": "Tank fill levels",
-    "storage_tanks": "{{count}} tanks",
     "prediction_title": "Operational predictions",
     "next_start": "Next milling start expected in {{minutes}} minutes",
     "metrics": {
@@ -34,9 +33,10 @@
       "olive_today": "Olives weighed today",
       "oil_produced": "Oil produced in the campaign",
       "oil_in_tanks": "Oil in tanks now",
-      "active_tanks": "{{count}} active tanks",
       "customers_total": "of {{count}} in the registry",
-      "oil_split": "{{liters}} · third party {{third}} · own {{own}}"
+      "oil_split": "{{liters}} · third party {{third}} · own {{own}}",
+      "active_tanks_one": "{{count}} active tank",
+      "active_tanks_other": "{{count}} active tanks"
     },
     "prediction_metrics": {
       "weighing_to_queue": "Weighing → Queue",
@@ -59,7 +59,13 @@
       "title": "Devices",
       "last_seen": "seen {{minutes}} min ago",
       "never_seen": "never seen",
-      "revoked": "Revoked"
+      "revoked": "Revoked",
+      "kinds": {
+        "scale": "Scale",
+        "forklift": "Forklift",
+        "temperature": "Temperature probes",
+        "plant": "Plant"
+      }
     },
     "load_failed": "The dashboard could not be loaded.",
     "period": "Period",
@@ -73,6 +79,8 @@
     "prediction_desc_configured": "Estimates from the expected times in the settings, until at least 3 operations are recorded.",
     "prediction_desc_mixed": "Estimates from the average of the latest operations where there are at least 3, else from the expected times in the settings.",
     "estimate_measured": "measured average",
-    "estimate_configured": "from the settings"
+    "estimate_configured": "from the settings",
+    "storage_tanks_one": "{{count}} tank",
+    "storage_tanks_other": "{{count}} tanks"
   }
 }

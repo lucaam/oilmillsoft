@@ -66,7 +66,9 @@ test.describe('Shell and Admin Flows', () => {
     await test.step('The undo is in the header and says what it undoes; the sidebar has none', async () => {
       const sidebar = page.locator('[data-test-subj="app-sidebar"]')
       await expect(undoButton).toBeEnabled()
-      await expect(undoButton).toHaveText(/^(Undo|Annulla): (Delete customer|Elimina il cliente) \S+$/)
+      // the label is what the undo does; its name, read out, says it is the undo
+      await expect(undoButton).toHaveText(/^(Delete customer|Elimina il cliente) \S+$/)
+      await expect(undoButton).toHaveAccessibleName(/^(Undo|Annulla): (Delete customer|Elimina il cliente) \S+$/)
       await expect(sidebar.locator('[data-test-subj="undo-button"]')).toHaveCount(0)
       await expect(page.locator('[data-test-subj="undo-button"]')).toHaveCount(1)
       const undoBox = await undoButton.boundingBox()

@@ -18,6 +18,11 @@ const kgPattern = (value) => {
   const trimmed = fraction.replace(/0+$/, '')
   return new RegExp(`${whole}${trimmed ? `[.,]${trimmed}` : ''}\\s?kg`)
 }
+// "2027-01-04" -> /^04\/01\/(2027|27)$/: a day as the UI shows it, in either language
+const dayPattern = (iso) => {
+  const [year, month, day] = iso.split('-')
+  return new RegExp(`^${day}/${month}/(${year}|${year.slice(2)})$`)
+}
 // today and the days after it in the mill's time zone, as YYYY-MM-DD
 const millDay = (offset = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + offset * 86_400_000))
 // a CUAA of 11 digits nobody else has (the format only is checked)
@@ -128,4 +133,4 @@ function sianApi(pageOrRequest) {
   return self
 }
 
-module.exports = { REASON, kgPattern, millDay, sianApi }
+module.exports = { REASON, dayPattern, kgPattern, millDay, sianApi }

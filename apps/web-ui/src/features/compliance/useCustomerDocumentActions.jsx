@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiRequest } from '../../lib/api'
 import { millToday } from '../../lib/format'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, Notice } from '../../ui'
 import { complianceErrorText } from './complianceModel'
@@ -55,18 +55,21 @@ function CustomerDocumentModal({ weighing, onClose }) {
     setError('')
     setErrors({})
     try {
-      const { data } = await apiRequest(`/weighings/${weighing.id}/customer-document/`, {
-        method: 'PUT', body: { number, date: form.date || null }, ifMatch: weighing.version,
+      const data = await withUndo(async () => {
+        const answer = (await apiRequest(`/weighings/${weighing.id}/customer-document/`, {
+          method: 'PUT', body: { number, date: form.date || null }, ifMatch: weighing.version,
+        })).data
+        if (answer?.changed) {
+          // only after the server said ok: the header's undo puts the previous document back
+          undoStore.setLastAction({
+            type: 'customer_document_put',
+            page: 'weighings',
+            description: t('compliance.document.undo', { id: weighing.id }),
+            undo: { endpoint: `/weighings/${weighing.id}/customer-document/`, method: 'PUT', body: original, ifMatch: answer.version },
+          })
+        }
+        return answer
       })
-      if (data?.changed) {
-        // only after the server said ok: the header's undo puts the previous document back
-        undoStore.setLastAction({
-          type: 'customer_document_put',
-          page: 'weighings',
-          description: t('compliance.document.undo', { id: weighing.id }),
-          undo: { endpoint: `/weighings/${weighing.id}/customer-document/`, method: 'PUT', body: original, ifMatch: data.version },
-        })
-      }
       const warning = (data?.warnings || []).find((item) => item.code === 'document_date_early')
       if (warning) setEarly(warning)
       else onClose(true)

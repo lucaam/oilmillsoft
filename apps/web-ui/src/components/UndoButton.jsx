@@ -23,6 +23,8 @@ import useLayoutMode from '../hooks/useLayoutMode'
 export async function undoAction(action, { online = true, currentPage, addToast, t }) {
   const undo = action?.undo
   if (!undo?.endpoint || online === false) return 'skipped'
+  // being run: an action on its way that registers no undo never gives this one back
+  undoStore.consume(action)
   const clearThis = () => { if (undoStore.getLastAction() === action) undoStore.clearLastAction() }
   try {
     const ifMatch = undo.ifMatch ?? null
@@ -91,14 +93,17 @@ export default function UndoButton({ currentPage }) {
     else runUndo()
   }
 
-  let label = t('undo.label_action', { description })
+  let label = description
   if (busy) label = t('undo.undoing')
   else if (!available) label = t('undo.label')
   else if (offline) label = phone ? t('undo.label_offline_short') : t('undo.label_offline')
   else if (phone) label = t('undo.label')
-  let hint = t('undo.label_action', { description })
+  let hint = description
   if (!available) hint = t('undo.nothing')
   else if (offline) hint = t('undo.offline')
+  // the description says what the undo does («Elimina il cliente 65»): read out alone it would
+  // sound like that action, so the name says it is the undo of the last one
+  const ariaLabel = available && !busy && !offline ? t('undo.label_action', { description }) : undefined
 
   const button = (
     <Button
@@ -109,6 +114,7 @@ export default function UndoButton({ currentPage }) {
       disabled={disabled}
       loading={busy}
       aria-expanded={phone || touch ? showConfirm : undefined}
+      aria-label={ariaLabel}
       onClick={onClick}
       maw={phone ? undefined : layout === 'desktop' ? '28rem' : '16rem'}
       styles={{ inner: { minWidth: 0 }, label: { minWidth: 0 } }}

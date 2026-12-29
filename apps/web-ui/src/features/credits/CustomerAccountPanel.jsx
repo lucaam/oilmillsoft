@@ -4,7 +4,7 @@ import { IconCash, IconLink, IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import PaymentReminderAction from '../notifications/PaymentReminderAction'
@@ -206,13 +206,13 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const openCredits = account.credits.filter((credit) => credit.status === 'open' && Number(credit.residual) > 0)
   const creditColumns = [
     { field: 'queue_number', name: t('credits.columns.partita'), render: (number, credit) => `${number} · ${credit.campaign.label}` },
-    { field: 'created_at', name: t('credits.columns.date'), render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
+    { field: 'created_at', name: t('credits.columns.date'), render: (value) => formatDate(value) },
     { field: 'amount_due', name: t('credits.columns.amount_due'), align: 'right', render: (value, credit) => (
       <Group gap={4} justify="flex-end" wrap="nowrap">{formatEuro(value)}{credit.is_provisional && <StatusBadge tone="neutral">{t('credits.provisional')}</StatusBadge>}</Group>
     ) },
     { field: 'residual', name: t('credits.columns.residual'), align: 'right', render: (value) => formatEuro(value) },
     { field: 'due_date', name: t('credits.columns.due_date'), render: (value, credit) => (
-      <Group gap={4} wrap="nowrap">{value || '—'}{credit.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: credit.overdue_days })}</StatusBadge>}</Group>
+      <Group gap={4} wrap="nowrap">{formatDate(value)}{credit.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: credit.overdue_days })}</StatusBadge>}</Group>
     ) },
     { field: 'documents', name: t('credits.columns.documents'), render: (documents, credit) => (
       <Stack gap={2} align="flex-start">
@@ -266,7 +266,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     }] : []),
   ]
   const paymentColumns = [
-    { field: 'received_on', name: t('credits.columns.date') },
+    { field: 'received_on', name: t('credits.columns.date'), render: (day) => formatDate(day) },
     { field: 'method', name: t('credits.columns.method'), render: (value) => t(`credits.methods.${value}`) },
     { field: 'amount', name: t('credits.columns.amount'), align: 'right', render: (value, payment) => (
       <Group gap={4} justify="flex-end" wrap="nowrap">
@@ -300,7 +300,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
             {/* the document issued after the payment */}
             {payment.certification_delay_days > 0 && (
               <StatusBadge tone="neutral" data-test-subj={`credits-account-delay-${payment.id}`}>
-                {t('credits.certification.delay', { days: payment.certification_delay_days })}
+                {t('credits.certification.delay', { count: payment.certification_delay_days })}
               </StatusBadge>
             )}
           </Group>
@@ -312,7 +312,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
       if (!value) return ''
       // why it was voided, with the corrective document of a fiscal cancellation
       const why = payment.void_kind === 'fiscal_cancellation'
-        ? t('credits.void.badge_fiscal', { number: payment.corrective_number, date: payment.corrective_date })
+        ? t('credits.void.badge_fiscal', { number: payment.corrective_number, date: formatDate(payment.corrective_date) })
         : payment.void_kind ? t('credits.void.badge_entry') : ''
       return <StatusBadge tone="neutral" title={payment.void_reason || undefined}>{t('credits.voided')}{why ? ` · ${why}` : ''}</StatusBadge>
     } },

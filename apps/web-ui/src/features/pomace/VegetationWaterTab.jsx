@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagi
 import { IconDownload, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, fetchPage, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
@@ -110,7 +110,7 @@ export default function VegetationWaterTab({ user }) {
       field: 'age_days', name: t('pomace.water.age'),
       render: (age, row) => (age === null ? '—' : (
         <StatusBadge tone={AGE_TONES[row.age_state]} data-test-subj={`vegwater-age-${row.code}`} data-state={row.age_state}>
-          {t('pomace.water.age_days', { days: age, since: row.oldest_on })}
+          {t('pomace.water.age_days', { count: age, since: formatDate(row.oldest_on) })}
         </StatusBadge>
       )),
     },
@@ -354,12 +354,13 @@ function WaterMovementModal({ containers, measure, canAdjust = false, onClose, o
     || (waste && (!EER.test(eer.trim()) || !firNumber.trim() || !firFile)) || (millingMeasure && !millingId)
   const changed = (setter) => (value) => { reset(); setter(value) }
 
-  // the latest millings, read when the measure of one is asked
+  // the latest completed millings without their vegetation water (?without_water_production), read
+  // when the measure of one is asked
   useEffect(() => {
     if (!millingMeasure || millings) return undefined
     let alive = true
-    apiFetch(`${WATER.millings}?page_size=50`)
-      .then((data) => { if (alive) setMillings((data.results ?? []).filter((row) => row.completed_at)) })
+    apiFetch(`${WATER.millings}?without_water_production=1&page_size=50`)
+      .then((data) => { if (alive) setMillings(data.results ?? []) })
       .catch((err) => { if (alive) setMillingsError(errorText(err, 'pomace.water.millings_failed')) })
     return () => { alive = false }
   }, [millingMeasure, millings])

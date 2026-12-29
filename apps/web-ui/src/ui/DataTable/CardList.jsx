@@ -1,30 +1,30 @@
-import { Box, Checkbox, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
-import { useTranslation } from 'react-i18next'
+import { Box, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
 import { columnKey } from './columns'
-import { cellContent, isEmptyContent, rowAttributes } from './cells'
+import { RowCheckbox, cellContent, isEmptyContent, rowAttributes } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
 const SELECTED_BG = 'var(--mantine-primary-color-light)'
 const renderList = (props) => <dl {...props} />
 
 // The parts of a card: the title (the row header, else the enlarged or the first column), a
-// line of the columns without a label (badges, states), then label/value pairs.
+// line of the columns without a label (badges, states, the expander's toggle), then
+// label/value pairs.
 export function cardLayout(columns, rowHeader) {
   const shown = columns.filter((column) => column.mobileOptions?.show !== false)
   const title = shown.find((column) => rowHeader && column.field === rowHeader)
     ?? shown.find((column) => column.mobileOptions?.enlarge)
-    ?? shown[0]
+    ?? shown.find((column) => !column.isExpander)
     ?? null
   const rest = shown.filter((column) => column !== title)
+  const unlabelled = (column) => column.isExpander || column.mobileOptions?.header === false
   return {
     title,
-    inline: rest.filter((column) => column.mobileOptions?.header === false),
-    pairs: rest.filter((column) => column.mobileOptions?.header !== false),
+    inline: rest.filter(unlabelled),
+    pairs: rest.filter((column) => !unlabelled(column)),
   }
 }
 
 function Card({ row, id, layout, selection, primaryAction, actions, rowProps, expanded, touch }) {
-  const { t } = useTranslation()
   const selected = selection?.selected.has(id) ?? false
   const primary = primaryAction ? primaryAction(row) : null
   const inline = layout.inline.map((column) => ({ column, content: cellContent(column, row) })).filter(({ content }) => !isEmptyContent(content))
@@ -34,12 +34,7 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
       <Group gap="xs" wrap="nowrap" align="flex-start">
         {selection && (
           <Box onClick={(event) => event.stopPropagation()} pt={2}>
-            <Checkbox
-              aria-label={t('table.select_row')}
-              checked={selected}
-              onChange={() => selection.onToggle(id)}
-              data-test-subj={`checkboxSelectRow-${id}`}
-            />
+            <RowCheckbox selection={selection} row={row} id={id} />
           </Box>
         )}
         <Box flex={1} miw={0}>
@@ -55,12 +50,16 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
       </Group>
       {pairs.length > 0 && (
         <SimpleGrid cols={2} spacing="xs" verticalSpacing={2} mt={4} mb={0} renderRoot={renderList}>
-          {pairs.map(({ column, content }, index) => (
-            <Group key={`${index}-${columnKey(column)}`} gap={4} wrap="nowrap" align="baseline" miw={0}>
-              <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>
-              <Text component="dd" size="xs" m={0} miw={0} truncate="end">{content}</Text>
-            </Group>
-          ))}
+          {pairs.map(({ column, content }, index) => {
+            // a text is cut to its line; a badge or another element is read whole, under its label if need be
+            const text = typeof content === 'string' || typeof content === 'number'
+            return (
+              <Group key={`${index}-${columnKey(column)}`} gap={4} wrap={text ? 'nowrap' : 'wrap'} align="baseline" miw={0}>
+                <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>
+                <Text component="dd" size="xs" m={0} miw={0} truncate={text ? 'end' : undefined}>{content}</Text>
+              </Group>
+            )
+          })}
         </SimpleGrid>
       )}
       {primary && (

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Divider, Group, Menu, Paper, Progress, Stack, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconArrowLeft, IconCheck, IconClock, IconDatabase, IconDots, IconInfoCircle, IconList, IconPencil, IconPlayerPlay, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { formatDateTime, formatKg, formatTime, toNumber } from '../../lib/format'
+import { formatDate, formatKg, formatTime, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { errorCodeMessage } from '../../lib/api'
 import { ErrorAlert, StatusBadge } from '../../ui'
@@ -172,7 +172,7 @@ export default function TicketCard({
       {needsConfirmation(ticket.status) && <StatusBadge tone="brand" data-test-subj="queue-card-to-confirm">{t('queue.board.to_confirm')}</StatusBadge>}
       {due && (
         <StatusBadge tone={DUE_TONE[due]} variant={due === 'later' ? 'outline' : 'light'} data-test-subj="queue-card-due" data-due={due}>
-          {due === 'later' || due === 'soon' ? t(`queue.board.due_${due}`, { date: formatDateTime(ticket.milling_due_date, { dateStyle: 'short' }) }) : t(`queue.board.due_${due}`)}
+          {due === 'later' || due === 'soon' ? t(`queue.board.due_${due}`, { date: formatDate(ticket.milling_due_date) }) : t(`queue.board.due_${due}`)}
         </StatusBadge>
       )}
       {sync?.state === 'pending' && <StatusBadge tone="warning" leftSection={<IconClock size={12} />} data-test-subj="queue-card-pending">{t('queue.board.pending')}</StatusBadge>}

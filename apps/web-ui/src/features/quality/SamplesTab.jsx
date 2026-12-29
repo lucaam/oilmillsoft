@@ -4,7 +4,7 @@ import { Box, Button, Group, Modal, NativeSelect, Stack, Text } from '@mantine/c
 import { IconPlus, IconSend, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, formatKg, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
@@ -155,7 +155,7 @@ export default function SamplesTab({ user, laboratories = [] }) {
       field: 'laboratory', name: t('quality.samples.columns.laboratory'),
       render: (laboratory, sample) => (
         <span data-test-subj={`quality-sample-lab-${sample.id}`}>
-          {laboratory ? laboratory.name : '—'}{sample.sent_to_lab_on ? ` · ${t('quality.samples.sent_on', { day: sample.sent_to_lab_on })}` : ''}
+          {laboratory ? laboratory.name : '—'}{sample.sent_to_lab_on ? ` · ${t('quality.samples.sent_on', { day: formatDate(sample.sent_to_lab_on) })}` : ''}
         </span>
       ),
     },

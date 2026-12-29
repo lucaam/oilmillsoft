@@ -3,9 +3,10 @@ import { Anchor, Box, Button, Group, Loader, NativeSelect, Progress, SimpleGrid,
 import { IconRefresh } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
+import i18n from '../../i18n'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, formatKg, formatPercent, millToday } from '../../lib/format'
-import undoStore from '../../lib/undoStore'
+import { formatDate, formatDateTime, formatKg, formatPercent, millToday } from '../../lib/format'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import ComplianceBadges from './ComplianceBadges'
@@ -21,6 +22,8 @@ import {
   complianceErrorText,
   decimalOrNull,
   progressOf,
+  thresholdValue,
+  warningHelp,
 } from './complianceModel'
 
 const FIELDS = ['oil_destination', 'fascicolo_status', 'fascicolo_checked_on', 'external_oil_kg', 'forecast_yield_percent', 'cuaa', 'notes']
@@ -116,22 +119,23 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
     const campaign = data.campaign.id
     const previous = payloadOf(original, changed)
     try {
-      const body = await apiFetch(path(campaign), { method: 'PATCH', body: payloadOf(form, changed) })
-      // only after the server said ok: the header's undo puts the previous values back
-      undoStore.setLastAction({
-        type: 'compliance_profile_patch',
-        page: 'customers',
-        description: t('compliance.panel.undo', { number: data.customer_number, campaign: data.campaign.label }),
-        undo: { endpoint: `/customers/${customer.id}/compliance/?campaign=${campaign}`, method: 'PATCH', body: previous },
+      const body = await withUndo(async () => {
+        const answer = await apiFetch(path(campaign), { method: 'PATCH', body: payloadOf(form, changed) })
+        // only after the server said ok: the header's undo puts the previous values back
+        undoStore.setLastAction({
+          type: 'compliance_profile_patch',
+          page: 'customers',
+          description: t('compliance.panel.undo', { number: data.customer_number, campaign: data.campaign.label }),
+          undo: { endpoint: `/customers/${customer.id}/compliance/?campaign=${campaign}`, method: 'PATCH', body: previous },
+        })
+        return answer
       })
       setData(body)
       setForm(formFrom(body))
       const warnings = body.warnings || []
       const options = { 'data-test-subj': 'compliance-saved' }
       if (warnings.length) {
-        notify.warning(t('compliance.panel.saved_with_warnings'), warnings.map((warning) => t(`compliance.warnings.${warning.code}_help`, {
-          yield: formatPercent(warning.yield_percent, 2), history: formatPercent(warning.history_yield_percent, 2), defaultValue: warning.code,
-        })).join(' '), options)
+        notify.warning(t('compliance.panel.saved_with_warnings'), warnings.map((warning) => warningHelp(t, warning)).join(' '), options)
       } else {
         notify.success(t('compliance.panel.saved'), null, options)
       }
@@ -154,17 +158,14 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       title: codeLabel(t, code),
       description: codeHelp(t, code, formatKg) || codeLabel(t, code),
     })),
-    ...(evaluation.warnings || []).map((warning) => ({
-      title: t(`compliance.warnings.${warning.code}`, { defaultValue: warning.code }),
-      description: t(`compliance.warnings.${warning.code}_help`, {
-        yield: formatPercent(warning.yield_percent, 2), history: formatPercent(warning.history_yield_percent, 2), defaultValue: '',
-      }),
-    })),
+    ...(evaluation.warnings || []).map((warning) => (i18n.exists(`compliance.warnings.${warning.code}`)
+      ? { title: t(`compliance.warnings.${warning.code}`), description: warningHelp(t, warning) }
+      : { title: t('compliance.code_other'), description: warning.code })),
     ...(data.sources || []).map((source) => ({
       title: t('compliance.panel.source', { code: t(`compliance.thresholds.codes.${source.code}`, { defaultValue: source.code }) }),
       description: (
         <>
-          {`${source.value} ${source.unit} · ${t('compliance.thresholds.valid_from', { date: source.valid_from })}`}
+          {`${thresholdValue(t, source.value, source.unit)} · ${t('compliance.thresholds.valid_from', { date: formatDate(source.valid_from) })}`}
           {source.source_title ? ` · ${source.source_title}` : ''}
           {source.source_url ? (
             <> · <Anchor href={source.source_url} target="_blank" rel="noopener noreferrer" size="sm" data-test-subj={`compliance-source-link-${source.code}`}>{t('compliance.thresholds.source')}</Anchor></>
@@ -229,7 +230,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       )}
       {data.profile.fascicolo_status === FASCICOLO_CARRIED && (
         <Notice tone="warning" icon={<IconRefresh size={18} />} title={t('compliance.reconfirm.title')} data-test-subj="compliance-reconfirm-callout">
-          {t('compliance.reconfirm.body', { date: data.profile.fascicolo_checked_on ? formatDateTime(data.profile.fascicolo_checked_on, { dateStyle: 'short' }) : '—' })}
+          {t('compliance.reconfirm.body', { date: data.profile.fascicolo_checked_on ? formatDate(data.profile.fascicolo_checked_on) : '—' })}
         </Notice>
       )}
 

@@ -21,7 +21,7 @@ import {
   priceValue,
   reasonValid,
 } from '../cooperativeModel'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // The cooperative page with its "off" state and its tabs by role, the
 // policy panel of the section, the members' book, the settlement (an advance above the ratio asks a
@@ -98,6 +98,15 @@ describe('cooperative helpers', () => {
     expect(cooperativeWarningText(t, { code: 'advance_exceeds_estimate', advances: '2000.00', amount: '300.00', limit: '2240.00', estimate: '2800.00' }))
       .toContain('2240.00')
     expect(cooperativeWarningText(t, { code: 'unknown_code' })).toBe('Avviso: unknown_code')
+    // a contribution that cannot be voided: its approved plan, or the member's advances (never a "rettifica")
+    const settled = (data) => cooperativeErrorText(t, new ApiError('x', 409, { code: 'intake_settled', intake_id: 11, ...data }), 'cooperative.request_failed')
+    expect(settled({ plan_ids: [4], settlement_ids: [] })).toBe('Il conferimento è in un piano di liquidazione approvato: non si storna più.')
+    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: storna prima quelli non pagati nelle Liquidazioni.')
+    // the member's own document of a payment
+    expect(cooperativeErrorText(t, new ApiError('x', 409, { code: 'member_invoice_total_mismatch', document_id: 5, total_amount: '480.00', expected_amount: '500.00' }),
+      'cooperative.request_failed')).toBe('Il totale del documento (480.00 €) non è quello del pagamento (500.00 €).')
+    expect(cooperativeErrorText(t, new ApiError('x', 409, { code: 'member_invoice_in_use', document_id: 5, supplier_payment_ids: [32] }), 'cooperative.request_failed'))
+      .toBe('Il documento è già collegato a un altro pagamento: scegline un altro.')
     const confirmation = new ApiError('x', 409, { code: 'confirmation_required', warnings: [{ code: 'pool_mismatch' }] })
     expect(confirmationWarnings(confirmation)).toEqual([{ code: 'pool_mismatch' }])
     expect(confirmationWarnings(refusal)).toBeNull()
@@ -239,7 +248,7 @@ describe('the settlements tab', () => {
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
     fireEvent.click(await screen.findByTestId('cooperative-settlement-pay-15'))
     const modal = await screen.findByTestId('cooperative-pay-modal')
-    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('2000.00')
+    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('2000,00')
     fireEvent.click(within(modal).getByTestId('cooperative-pay-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ method: 'bank_transfer', amount: '2000.00' })

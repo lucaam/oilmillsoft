@@ -11,7 +11,7 @@
     "offline": "Without a network nothing can be undone. An operation still waiting is discarded from the pending operations panel.",
     "confirm": "Undo this action",
     "done": "Action undone",
-    "generic": "the last operation",
+    "generic": "Undo the last operation",
     "failed": "The undo failed.",
     "stale": "Undo discarded: someone else changed the data after your action."
   }

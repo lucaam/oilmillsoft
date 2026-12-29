@@ -4,7 +4,7 @@
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { apiDecimal, formatDateTime, millTimeNow, millToday } from '../../lib/format'
+import { apiDecimal, formatDate, millTimeNow, millToday, readableDates } from '../../lib/format'
 
 export const REGISTERS_PATH = '/haccp/registers/'
 export const ENTRIES_PATH = '/haccp/entries/'
@@ -53,7 +53,7 @@ export function errorText(error, fallbackKey) {
     if (i18n.exists(key)) {
       const data = error.data || {}
       return i18n.t(key, {
-        ...data,
+        ...readableDates(data),
         codes: (data.codes || []).join(', '),
         numbers: (data.numbers || []).join(', '),
       })
@@ -100,13 +100,11 @@ export function celsiusText(value) {
 // "3/2026" of a non-conformity
 export const ncLabel = (nc) => (nc ? `${nc.number}/${nc.year}` : '')
 
-export const dayText = (value) => (value ? formatDateTime(`${value}T12:00:00`, { dateStyle: 'short' }) : '—')
-
 // The value of a structured field for the tables: a choice translated, a date formatted.
 export function valueText(field, value, t) {
   if (value === null || value === undefined || value === '') return '—'
   if (field?.type === 'choice') return t(`haccp.choices.${field.name}.${value}`, { defaultValue: String(value) })
-  if (field?.type === 'date') return dayText(value)
+  if (field?.type === 'date') return formatDate(value)
   if (field?.name === 'celsius') return celsiusText(value)
   return String(value)
 }

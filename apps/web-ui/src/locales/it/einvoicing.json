@@ -137,7 +137,6 @@
       "no_file": "Senza file: la fattura non è ancora generata.",
       "open": "Apri",
       "stamp_duty": "bollo {{amount}}",
-      "loading": "Caricamento delle fatture…",
       "load_failed": "Impossibile caricare le fatture elettroniche.",
       "empty_drafts": "Nessuna bozza.",
       "empty_issued": "Nessuna fattura emessa.",
@@ -147,8 +146,7 @@
       "search_placeholder": "Numero (A/12), cliente",
       "empty_search": "Nessuna fattura trovata per «{{q}}».",
       "source": "Origine",
-      "all_sources": "Tutte le origini",
-      "select_page": "Scegli le fatture della pagina con il file"
+      "all_sources": "Tutte le origini"
     },
     "checks": {
       "errors_title_one": "{{count}} problema blocca la generazione",
@@ -268,7 +266,8 @@
       "series_auto_code": "Predefinita del tipo ({{code}}), scelta al salvataggio",
       "date_auto": "Se non ne scrivi una, al salvataggio prende la data del nuovo tipo.",
       "date_help_partita": "Predefinita: il giorno dell'effettuazione delle partite.",
-      "replace": "Emetti la fattura sostitutiva"
+      "replace": "Emetti la fattura sostitutiva",
+      "customer_of_replaced": "Sostituisce la fattura {{number}}: il cliente resta il suo."
     },
     "transmissions": {
       "title": "File generati",
@@ -498,7 +497,8 @@
       "load_failed": "Impossibile caricare le regole della fatturazione elettronica.",
       "save_failed": "Impossibile salvare le regole della fatturazione elettronica.",
       "updated": "Ultima modifica {{when}} di {{who}}",
-      "available": "Disponibili: {{names}}."
+      "available": "Disponibili: {{names}}.",
+      "updated_no_author": "Ultima modifica {{when}}"
     },
     "codes": {
       "customer_data_incomplete": "Dati del cliente incompleti: mancano {{fields}}.",
@@ -635,7 +635,9 @@
       "already_replaced": "La fattura scartata è già sostituita da un'altra.",
       "use_source_action": "Il documento è di una vendita al banco: annullo e reso si registrano dal Banco.",
       "use_source_action_void_retail_sale": "Il documento è della vendita al banco n. {{retail_sale_id}}: annulla la vendita dal Banco, che registra anche il documento di annullo.",
-      "use_source_action_retail_return": "Il documento è della vendita al banco n. {{retail_sale_id}}: registra il reso dal Banco, che registra anche il documento di reso."
+      "use_source_action_retail_return": "Il documento è della vendita al banco n. {{retail_sale_id}}: registra il reso dal Banco, che registra anche il documento di reso.",
+      "member_series_reserved": "La serie dei soci numera solo le fatture per conto dei soci: scegli un'altra serie.",
+      "replaces_kind_mismatch": "Una fattura si sostituisce con un documento dello stesso tipo, mai con una nota di credito."
     },
     "link": {
       "open": "Apri la fattura elettronica"

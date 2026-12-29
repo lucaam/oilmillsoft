@@ -4,7 +4,7 @@ import { Button, Group, List, Modal, Skeleton, Stack, Text } from '@mantine/core
 import { IconLock, IconPencil } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import DestinationControls from './DestinationControls'
@@ -86,13 +86,16 @@ function DestinationModal({ ticket, onClose, onChanged }) {
     setBusy(true)
     setError(null)
     try {
-      const answer = await apiFetch(path, { method: 'PUT', body: bodyOf(value, confirmWarnings ? acknowledgeCodes(confirmWarnings) : null) })
-      // the undo is the opposite change, registered only now that the server applied this one
-      undoStore.setLastAction({
-        type: 'milling_destination',
-        page: 'queue',
-        description: t('stock.destination.undo', { number, destination: destinationText(t, current.sian_mode, current.storage_tank) }),
-        undo: { endpoint: path, method: 'PUT', body: bodyOf(currentValue) },
+      const answer = await withUndo(async () => {
+        const saved = await apiFetch(path, { method: 'PUT', body: bodyOf(value, confirmWarnings ? acknowledgeCodes(confirmWarnings) : null) })
+        // the undo is the opposite change, registered only now that the server applied this one
+        undoStore.setLastAction({
+          type: 'milling_destination',
+          page: 'queue',
+          description: t('stock.destination.undo', { number, destination: destinationText(t, current.sian_mode, current.storage_tank) }),
+          undo: { endpoint: path, method: 'PUT', body: bodyOf(currentValue) },
+        })
+        return saved
       })
       notify.success(
         t('stock.destination.saved', { number, destination: destinationText(t, answer?.sian_mode ?? value.destination, answer?.storage_tank) }),

@@ -104,7 +104,6 @@
     },
     "check_details": {
       "stock": "Disponibili {{available}}, richiesti {{required}}.",
-      "deadline": "In ritardo di {{count}} giorni (termine {{date}}).",
       "suggested_code": "Codice suggerito: {{code}}.",
       "needs_code": "Scegli il codice dell'operazione.",
       "code_validity": "Codice {{code}} valido dal {{from}} al {{to}}.",
@@ -145,7 +144,9 @@
       "invoice_reference_missing": "Nelle note manca il riferimento alla fattura d'acquisto dell'olio ceduto (molenda).",
       "olive_stock": "Olive disponibili {{available}}, richieste {{required}} (il {{day}}).",
       "operation_in_future": "Operazione del {{date}}, dopo oggi.",
-      "pending_correction": "Si conferma o si annulla dalla partita nella coda."
+      "pending_correction": "Si conferma o si annulla dalla partita nella coda.",
+      "deadline_one": "In ritardo di {{count}} giorno (termine {{date}}).",
+      "deadline_other": "In ritardo di {{count}} giorni (termine {{date}})."
     },
     "derived_hints": {
       "quantity": "Correggi l'olio misurato (correzione dell'olio).",
@@ -155,7 +156,8 @@
       "state": "Lo stato cambia solo con le azioni del registro.",
       "category": "La categoria di uno scarico deriva dalla giacenza della botte.",
       "date": "Correggi la data del fatto.",
-      "code": "Il codice si sceglie solo per le righe senza codice."
+      "code": "Il codice si sceglie solo per le righe senza codice.",
+      "category_end": "La categoria finale cambia solo con un travaso (T12, M1, M2) o un cambio di categoria."
     },
     "categories": {
       "evo": "Olio extra vergine di oliva",
@@ -341,9 +343,10 @@
     "export": {
       "confirm_title": "Genera il file per il SIAN",
       "confirm_text": "Generare il file con le righe selezionate ({{count}})? Dopo l'esportazione si correggono solo con una rettifica.",
-      "done": "Invio #{{id}} generato con {{count}} righe: scaricalo, caricalo sul portale e segnalo come caricato.",
       "failed": "Generazione del file non riuscita.",
-      "partita": "partita {{number}}"
+      "partita": "partita {{number}}",
+      "done_one": "Invio #{{id}} generato con {{count}} riga: scaricalo, caricalo sul portale e segnalo come caricato.",
+      "done_other": "Invio #{{id}} generato con {{count}} righe: scaricalo, caricalo sul portale e segnalo come caricato."
     },
     "submissions": {
       "caption": "Invii al SIAN",
@@ -364,9 +367,10 @@
       "load_failed": "Caricamento degli invii non riuscito.",
       "download_failed": "Download del file non riuscito.",
       "uploaded_title": "Invio #{{id}} caricato sul portale",
-      "uploaded_confirm": "Confermi di aver caricato il file ({{count}} righe) sul portale SIAN? Il ritardo delle righe si misura da questo momento.",
       "uploaded_done": "Invio #{{id}} segnato come caricato.",
-      "uploaded_failed": "Non è stato possibile segnare l'invio come caricato."
+      "uploaded_failed": "Non è stato possibile segnare l'invio come caricato.",
+      "uploaded_confirm_one": "Confermi di aver caricato il file ({{count}} riga) sul portale SIAN? Il ritardo della riga si misura da questo momento.",
+      "uploaded_confirm_other": "Confermi di aver caricato il file ({{count}} righe) sul portale SIAN? Il ritardo delle righe si misura da questo momento."
     },
     "outcome": {
       "title": "Esito dell'invio #{{id}}",
@@ -583,7 +587,8 @@
       "measured_title": "Olio misurato",
       "measured_help": "Dopo una correzione dell'olio la riga mostra «misurato ≠ registrato» se lo scostamento supera la tolleranza.",
       "measured_tolerance": "Tolleranza",
-      "measured_tolerance_help": "Da 0 a 100, al massimo 2 decimali. Con 0 ogni correzione mostra il segnale."
+      "measured_tolerance_help": "Da 0 a 100, al massimo 2 decimali. Con 0 ogni correzione mostra il segnale.",
+      "updated_no_author": "Ultima modifica il {{date}}"
     },
     "subject": {
       "title": "Codice soggetto SIAN",
@@ -643,7 +648,6 @@
     "retry": "Riprova",
     "cancel": "Annulla",
     "close": "Chiudi",
-    "loading": "Caricamento…",
     "load_failed": "Caricamento del registro SIAN non riuscito.",
     "reason": "Motivo",
     "reason_help": "Da {{min}} a {{max}} caratteri.",
@@ -756,7 +760,9 @@
       "reverse_help": "La bozza si annulla; una riga già inviata riceve un annullamento da confermare.",
       "reverse_done": "Classificazione #{{id}} stornata.",
       "reverse_failed": "Storno non riuscito.",
-      "from_tank": "Classificazioni SIAN"
+      "from_tank": "Classificazioni SIAN",
+      "pending_lots_left_one": "Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione.",
+      "pending_lots_left_other": "{{count}} lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione."
     },
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
     "principal_customer_number": "Cliente {{number}} (triangolazione)",
@@ -799,6 +805,10 @@
       "badge": "misurato ≠ registrato",
       "value": "{{kg}} · scostamento {{deviation}} ({{percent}})",
       "help": "Misurato {{measured}}, registrato {{registered}}: scostamento {{deviation}} ({{percent}}). Tolleranza: {{tolerance}}."
+    },
+    "adapters": {
+      "provisional_csv_v0": "CSV per la revisione e l'inserimento a mano",
+      "other": "Formato non riconosciuto"
     }
   }
 }

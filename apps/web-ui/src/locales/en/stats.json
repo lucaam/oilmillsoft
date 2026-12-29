@@ -16,6 +16,8 @@
     "load_failed": "The statistics could not be loaded.",
     "expected_throughput": "Expected: {{hour}}/h, {{day}} per day",
     "expected_unset": "Expected values not set in the Settings",
-    "milling_from_settings": "From the settings, until 3 millings are completed"
+    "milling_from_settings": "The queue's estimates use {{minutes}} min from the settings, until 3 millings are completed",
+    "milling_measured_one": "Over one measured milling",
+    "milling_measured_other": "Over {{count}} measured millings"
   }
 }

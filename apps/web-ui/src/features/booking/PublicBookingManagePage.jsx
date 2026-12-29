@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Container, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconCheck, IconClock } from '@tabler/icons-react'
 import { formatDateTime, formatKg } from '../../lib/format'
-import { ConfirmModal, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
-import DetailList from './DetailList'
+import { ConfirmModal, DetailList, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import {
   STATUS_TONES,
   cancelPublicBooking,

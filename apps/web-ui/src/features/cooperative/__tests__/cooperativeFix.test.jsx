@@ -17,7 +17,7 @@ import MembersTab from '../MembersTab'
 import SettlementsTab from '../SettlementsTab'
 import { cooperativeWarningText } from '../cooperativeModel'
 import { LIST_SOURCES, SOURCES } from '../../einvoicing/einvoicingApi'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // The payment of a settlement with its Idempotency-Key and the VAT owed on the member's behalf, the invoice
 // of a payment recorded without it, the statement and the member's documents downloaded, the member's
@@ -74,7 +74,7 @@ describe('the payment of a settlement', () => {
     expect(await screen.findByTestId('cooperative-settlement-payable-15')).toHaveTextContent('IVA 6,40%')
     fireEvent.click(screen.getByTestId('cooperative-settlement-pay-15'))
     const modal = await screen.findByTestId('cooperative-pay-modal')
-    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('1064.00')
+    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('1064,00')
     expect(within(modal).getByTestId('cooperative-pay-vat')).toHaveTextContent('Prezzo deliberato imponibile')
     expect(within(modal).queryByTestId('cooperative-pay-vat-rate')).toBeNull() // an exempt member: the compensation rate
     fireEvent.click(within(modal).getByTestId('cooperative-pay-save'))
@@ -100,6 +100,24 @@ describe('the payment of a settlement', () => {
     expect(writes[0].body).toEqual(expect.objectContaining({ member_vat_rate: '4' }))
     expect(writes[0].body).not.toHaveProperty('amount')
     await findToast('Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge). Creala dopo dalla liquidazione.', 'yellow')
+  })
+
+  it('says in words that the members\' series is off, after the payment and when the invoice is asked', async () => {
+    const { writes } = server(routes([
+      [/^POST \/cooperative\/settlements\/15\/pay\/$/, [{ ...BALANCE, result_warnings: [
+        { code: 'member_invoice_not_created', reason: 'member_series_missing', series: 'AS' }] }, 201]],
+      [/^POST \/cooperative\/payments\/31\/member-invoice\/$/, [{ detail: 'La serie dei soci (AS) non è attiva.', code: 'member_series_missing', series: 'AS' }, 409]],
+    ]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-settlement-pay-15'))
+    fireEvent.click(within(await screen.findByTestId('cooperative-pay-modal')).getByTestId('cooperative-pay-save'))
+    await findToast('Pagamento registrato senza la fattura per conto del socio: La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche. Creala dopo dalla liquidazione.', 'yellow')
+    fireEvent.click(await screen.findByTestId('cooperative-payment-invoice-31'))
+    const modal = await screen.findByTestId('cooperative-payment-invoice-modal')
+    fireEvent.click(within(modal).getByTestId('cooperative-payment-invoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(await within(modal).findByTestId('cooperative-payment-invoice-error'))
+      .toHaveTextContent('La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche.')
   })
 
   it('creates later the invoice of a payment recorded without it', async () => {
@@ -156,6 +174,20 @@ describe('the payment of a settlement', () => {
     fireEvent.click(within(modal).getByTestId('cooperative-link-invoice-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual({ document_id: 5, supplier_payment_id: 31 })
+  })
+
+  it('never offers a document already linked to another payment of the member', async () => {
+    const LINKED = { ...PAID, id: 17, payments: [{ ...PAID.payments[0], supplier_payment_id: 32, member_document_id: 4 }] }
+    server([
+      ['/purchases/documents/', page([{ ...VOIDED_DOCUMENT, voided_at: null },
+        { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null }])],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([PAID, LINKED])], ['/cooperative/members/', page([])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
+    const select = await within(await screen.findByTestId('cooperative-link-invoice-modal')).findByTestId('cooperative-link-invoice-document')
+    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['5']))
   })
 
   it('says the member has no document to link when every one is voided, and keeps the link disabled', async () => {

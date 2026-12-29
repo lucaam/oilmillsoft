@@ -67,7 +67,7 @@ describe('VoidModal', () => {
     fireEvent.change(screen.getByTestId('fiscal-void-corrective-number'), { target: { value: '0013-0001' } })
     fireEvent.change(screen.getByTestId('fiscal-void-corrective-date'), { target: { value: '2026-11-09' } })
     fireEvent.click(screen.getByTestId('fiscal-void-confirm'))
-    expect(await screen.findByTestId('fiscal-void-error')).toHaveTextContent('non può precedere il 2026-11-10')
+    expect(await screen.findByTestId('fiscal-void-error')).toHaveTextContent('non può precedere il 10/11/26')
     fireEvent.change(screen.getByTestId('fiscal-void-corrective-date'), { target: { value: '2026-11-12' } })
     fireEvent.click(screen.getByTestId('fiscal-void-confirm'))
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith({
@@ -116,7 +116,7 @@ describe('PartitaDocumentFlyout', () => {
     const onLinked = vi.fn()
     wrap(<PartitaDocumentFlyout ticket={ticket} customer={customer} details={details} onClose={vi.fn()} onLinked={onLinked} />)
     expect(screen.getByTestId('recon-partita-summary')).toHaveTextContent('Da certificare 63,00')
-    expect(screen.getByTestId('recon-partita-amount')).toHaveValue('55.00')
+    expect(screen.getByTestId('recon-partita-amount')).toHaveValue('55,00')
     fireEvent.click(screen.getByTestId('recon-partita-save'))
     expect(await screen.findByTestId('recon-partita-error')).toBeInTheDocument()
     expect(writes).toHaveLength(0)

@@ -5,6 +5,7 @@ import { IconAlertTriangle, IconDeviceFloppy, IconMinus, IconPlus } from '@table
 import useLayoutMode from '../../hooks/useLayoutMode'
 import { describeError } from '../../lib/api'
 import { formatWeight } from '../../lib/format'
+import { withUndo } from '../../lib/undoStore'
 import { useOfflineOperation } from '../../offline/useOfflineOperation'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
 import { recall } from '../../offline/sessionCache'
@@ -121,9 +122,12 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
     // numbers only in the label of the outbox (never names): the picker remembered it
     const customerNumber = recall('customers', fields.customer_id)?.customer_number ?? null
     try {
-      const result = await submit('weighing.create_manual', { fields, customerNumber })
-      if (!result) return // a second press while the first was being sent
-      onDone?.({ ...result, fields, customerNumber })
+      // the undo the page registers in onDone replaces the one before only once the server answered
+      await withUndo(async () => {
+        const result = await submit('weighing.create_manual', { fields, customerNumber })
+        if (!result) return // a second press while the first was being sent
+        onDone?.({ ...result, fields, customerNumber })
+      })
     } catch (submitError) {
       setError(describeError(submitError, t('weighings.create_failed')))
     }
@@ -234,7 +238,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 </Group>
                 {!userBoxes && <Text size="xs" c="dimmed">{t('weighings.box_count_auto', { count: shownBoxes })}</Text>}
               </Stack>
-              <TextInput label={t('weighings.computed_tare')} rightSection="kg" value={preview.tare} readOnly data-test-subj="manual-weighing-tare-preview" />
+              <DecimalInput label={t('weighings.computed_tare')} unit="kg" value={preview.tare} readOnly onChange={() => {}} data-test-subj="manual-weighing-tare-preview" />
             </SimpleGrid>
           ) : (
             <SimpleGrid cols={big ? 1 : 2} spacing="md">

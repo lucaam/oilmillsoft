@@ -18,7 +18,7 @@ import {
 } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatEuro, formatPricePerKg, formatTime, formatWeight } from '../lib/format'
-import undoStore from '../lib/undoStore'
+import undoStore, { withUndo } from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { useOnlineOnly } from '../offline/OnlineOnly'
@@ -157,7 +157,7 @@ export default function WeighingsPage({ user }) {
   const [manual, setManual] = useState(null) // { customerId, initialForm, replaceOpId }
   const [assignFor, setAssignFor] = useState(null)
   const [enqueueFor, setEnqueueFor] = useState(null)
-  const joinMode = usePartitaJoinMode(perms.price)
+  const joinMode = usePartitaJoinMode(perms.manage)
   const [detailId, setDetailId] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [actionError, setActionError] = useState('')
@@ -276,17 +276,13 @@ export default function WeighingsPage({ user }) {
   const runAction = async (weighing, fallbackKey, task) => {
     if (busyRef.current) return
     busyRef.current = true
-    // while the action is on its way "Annulla" must not undo the one before; that one comes back
-    // if this action registers no undo of its own (cancelled, refused, or without undo)
-    const restoreUndo = undoStore.suspend()
     setBusyId(weighing.id)
     setActionError('')
     try {
-      await task()
+      await withUndo(task)
     } catch (error) {
       setActionError(describeError(error, t(fallbackKey)))
     } finally {
-      restoreUndo()
       busyRef.current = false
       setBusyId(null)
     }
@@ -305,15 +301,37 @@ export default function WeighingsPage({ user }) {
     ? { weighingOpId: weighing.opId }
     : { weighingId: weighing.id, version: weighing.version ?? null })
 
+  // what the operator can do about it: the list price from the detail, or an administrator's (a
+  // validated weighing's price is theirs)
+  const keptPriceFix = (weighing) => (canEditPrice(perms, { ...weighing, provisional: false })
+    ? t('weighings_lifecycle.manual_price_kept_fix')
+    : t('weighings_lifecycle.manual_price_kept_ask'))
   const warnKeptPrices = (data) => keptPrices(data).forEach((warning) => notify.warning(
     t('weighings_lifecycle.manual_price_kept_title'),
-    t('weighings_lifecycle.manual_price_kept', { id: data.id, manual: formatPricePerKg(warning.manual), list: formatPricePerKg(warning.list) }),
+    `${t('weighings_lifecycle.manual_price_kept', { id: data.id, manual: formatPricePerKg(warning.manual), list: formatPricePerKg(warning.list) })} ${keptPriceFix(data)}`,
   ))
 
   const validate = (weighing) => runAction(weighing, 'weighings.validate_failed', async () => {
     const result = await rowOperation.submit('weighing.validate', weighingRef(weighing))
     await afterSubmit(result, ({ alreadyApplied, data: answer }) => {
       warnKeptPrices(answer)
+      // the settings' automatic enqueue: the partita it joined or made, and the undo of that enqueue
+      // (the queue's operators': the forklift would get a 403)
+      const enqueued = answer?.queue
+      if (enqueued) {
+        const number = enqueued.queue_number ?? '—'
+        notify.success(t(enqueued.attached ? 'weighings_lifecycle.validated_attached' : 'weighings_lifecycle.validated_enqueued', { id: weighing.id, number }))
+        if (perms.queue && enqueued.event_id) {
+          undoStore.setLastAction({
+            type: 'weighing_enqueue',
+            page: 'weighings',
+            weighingId: weighing.id,
+            description: enqueued.attached ? t('weighings_lifecycle.undo_attach', { number }) : t('weighings_lifecycle.undo_enqueue', { number }),
+            undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: enqueued.event_id } },
+          })
+        }
+        return
+      }
       // the undo (invalidation) is the office's: the forklift would get a 403
       if (!alreadyApplied && perms.invalidate && !weighing.provisional) {
         undoStore.setLastAction({
@@ -630,17 +648,23 @@ export default function WeighingsPage({ user }) {
     }
     // one after the other: the validations of a mill never raced each other on the server
     const failures = []
+    const kept = []
     let queued = 0
     for (const weighing of targets) {
       try {
         const result = await bulkOperation.submit('weighing.validate', weighingRef(weighing))
         if (result?.queued) queued += 1
+        if (result?.ok && keptPrices(result.data).length > 0) kept.push(result.data)
       } catch (error) {
         failures.push(error)
       }
     }
     reportFailures(failures, 'weighings.bulk_validate_failed')
     if (queued > 0) notify.warning(t('weighings_lifecycle.bulk_queued', { count: queued }))
+    if (kept.length > 0) {
+      notify.warning(t('weighings_lifecycle.manual_price_kept_title'),
+        `${t('weighings_lifecycle.manual_price_kept_bulk', { count: kept.length, ids: kept.map((weighing) => weighing.id).join(', ') })} ${keptPriceFix(kept[0])}`)
+    }
     clearSelection()
     await reload({ quiet: true })
   }

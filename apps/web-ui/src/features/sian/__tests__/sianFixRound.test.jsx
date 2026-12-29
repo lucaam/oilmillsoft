@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
+vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import i18n from '../../../i18n'
 import { ApiError, DATA_CHANGED_EVENT, describeError } from '../../../lib/api'
@@ -15,7 +15,7 @@ import { patchBody } from '../SianOperationFlyout'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianTankClassificationsLink from '../SianTankClassificationsLink'
 import { categoryText, parseDecimalInput, sianErrorText } from '../sianApi'
-import { clearToasts, findToast } from './toasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: a confirmation that must not re-run its checks on every reload of its line,
 // the classification of the oil (T10/O0, T11/O1), the
@@ -224,6 +224,23 @@ describe('the classifications of the oil', () => {
     expect(screen.queryByTestId('sian-classifications-empty')).toBeNull()
   })
 
+  it('asks the server for the next page of the classifications, and for more rows per page from the first one', async () => {
+    const many = (from) => Array.from({ length: 25 }, (_, index) => ({ ...CLASSIFICATION, id: from + index }))
+    const { reads } = server([
+      [/^GET \/sian\/classifications\/\?/, ({ path }) => ({ count: 60, next: null, previous: null,
+        results: many(new URLSearchParams(path.split('?')[1]).get('page') === '2' ? 200 : 100) })],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?tab=classifications')
+    await screen.findByTestId('sian-classification-row-100')
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    expect(await screen.findByTestId('sian-classification-row-200')).toBeInTheDocument()
+    const last = () => Object.fromEntries(new URLSearchParams(reads.filter((path) => path.startsWith('/sian/classifications/?')).at(-1).split('?')[1]))
+    expect(last()).toMatchObject({ page: '2', page_size: '25' })
+    fireEvent.change(screen.getByLabelText('Righe per pagina'), { target: { value: '50' } })
+    await waitFor(() => expect(last()).toMatchObject({ page: '1', page_size: '50' }))
+  })
+
   it('classifies the oil of a customer in a tank with an Idempotency-Key, and shows a refusal under the owner', async () => {
     let refuse = true
     const { writes } = server([
@@ -260,6 +277,33 @@ describe('the classifications of the oil', () => {
     expect(writes.filter((write) => write.path === '/sian/classifications/').at(-1).body.customer_id).toBe(7)
     await findToast('Classificazione registrata: 100 kg, bozza T10 nel registro.', 'green')
     expect(await screen.findByTestId('sian-classification-row-31')).toBeInTheDocument()
+  })
+
+  it('says which lots of the tank stay awaiting classification, after it and in a refusal without oil', async () => {
+    let refuse = true
+    server([
+      [/^GET \/sian\/classifications\/\?/, () => page(refuse ? [] : [CLASSIFICATION])],
+      [/^POST \/sian\/classifications\/$/, () => (refuse
+        ? [{ detail: 'Il proprietario non ha olio in questa botte in quella data.', code: 'no_stock', tank_id: 4, customer_id: null,
+          pending_lots_not_reclassified: [12] }, 409]
+        : [{ ...CLASSIFICATION, warnings: [{ code: 'pending_lots_not_reclassified', severity: 'warning', run_ids: [12, 13] }] }, 201])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?tab=classifications&tank_id=4')
+    fireEvent.click(await screen.findByTestId('sian-classify-open'))
+    const flyout = await screen.findByTestId('sian-classify-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('sian-classify-tank')).toHaveValue('4'))
+    fireEvent.change(within(flyout).getByTestId('sian-classify-owner'), { target: { value: 'mill' } })
+    fireEvent.change(within(flyout).getByTestId('sian-classify-category-to'), { target: { value: 'evo' } })
+    fireEvent.change(within(flyout).getByTestId('sian-classify-reason'), { target: { value: 'Analisi chimico-fisica e panel test' } })
+    fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
+    expect(await within(flyout).findByText("Il proprietario non ha olio in questa botte in quella data. Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione."))
+      .toBeInTheDocument()
+    refuse = false
+    fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
+    await waitFor(() => expect(screen.queryByTestId('sian-classify-flyout')).toBeNull())
+    const toast = await findToast('Classificazione registrata: 100 kg, bozza T10 nel registro.', 'yellow')
+    expect(toast).toHaveTextContent("2 lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione.")
   })
 
   it('lets an administrator reverse a classification with a reason, the focus on the reason', async () => {
@@ -514,6 +558,18 @@ describe('the sources of a line', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/bottling'))
   })
 
+  it('opens the bottling order of a customer\'s lot', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ source_key: 'run:9:TL', code: { ...T0A, code: 'TL', unit: 'l' }, oil_kg: null, oil_liters: '75.00',
+        lot: { bottling_run_id: 9, lot_code: 'L2611-03' }, source: { kind: 'run', bottling_run_id: 9, lot_code: 'L2611-03', order_id: 14, labelling: false } })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    fireEvent.click(await screen.findByTestId('sian-op-source-open'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/bottling\?order=14$/))
+  })
+
   it('opens the finished goods\' stock for a lot of the mill (L2) and for the DDT of its sale (S1)', async () => {
     const run = { source_key: 'run:9:L2', code: { ...T0A, code: 'L2', unit: 'l' }, oil_kg: null, oil_liters: '75.00',
       lot: { bottling_run_id: 9, lot_code: 'L2611-03' }, source: { kind: 'run', bottling_run_id: 9, lot_code: 'L2611-03', labelling: true } }
@@ -578,7 +634,7 @@ describe('the new checks, refusals and labels', () => {
       expect(sianErrorText(new ApiError('x', 409, { detail: 'Italiano', code }), 'sian.flyout.save_failed')).toContain(text)
     }
     expect(sianErrorText(new ApiError('x', 400, { detail: 'x', code: 'before_registry_start', registry_start: '2026-07-01' }), 'sian.load_failed'))
-      .toBe('The date is before the start of the SIAN register (2026-07-01).')
+      .toBe('The date is before the start of the SIAN register (01/07/2026).')
     // the queue removal of a partita with a line sent (409 sian_line_sent): offline.codes
     expect(describeError(new ApiError('x', 409, { detail: 'La partita ha righe già inviate', code: 'sian_line_sent' }), 'Removal failed'))
       .toBe('The partita has lines already sent to the SIAN register: it cannot be removed from the queue.')

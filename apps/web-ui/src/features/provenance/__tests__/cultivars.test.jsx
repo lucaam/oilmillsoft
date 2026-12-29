@@ -11,7 +11,9 @@ const json = (data, status = 200) => Promise.resolve(new Response(status === 204
 let cultivars
 let calls
 beforeEach(() => {
-  cultivars = [{ id: 1, name: 'Coratina', is_active: true }, { id: 2, name: 'Leccino', is_active: true }]
+  // Coratina on weighings (in_use), Leccino on none; Ogliarola listed unused, but given to a weighing meanwhile
+  cultivars = [{ id: 1, name: 'Coratina', is_active: true, in_use: true }, { id: 2, name: 'Leccino', is_active: true, in_use: false },
+    { id: 4, name: 'Ogliarola', is_active: true, in_use: false }]
   calls = []
   vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
     const path = String(url).replace('/api/v1', '')
@@ -34,7 +36,8 @@ beforeEach(() => {
       cultivars = [...cultivars, created]
       return json(created, 201)
     }
-    if (method === 'DELETE' && path === '/cultivars/1/') return json({ detail: 'Cultivar già usata in alcune pesate: disattivala invece di eliminarla.', code: 'cultivar_in_use' }, 409)
+    if (method === 'DELETE' && path === '/cultivars/4/') return json({ detail: 'Cultivar già usata: disattivala invece di eliminarla.', code: 'cultivar_in_use' }, 409)
+    if (method === 'PATCH' && path === '/cultivars/4/') return json({ detail: 'La cultivar è già usata da pesate registrate: creane una nuova e disattiva questa.', code: 'cultivar_in_use' }, 409)
     if (method === 'DELETE' && path === '/cultivars/2/') {
       cultivars = cultivars.filter((c) => c.id !== 2)
       return json(null, 204)
@@ -89,23 +92,32 @@ describe('the cultivars of the mill', () => {
     expect(writes()).toEqual([])
   })
 
-  it('says in words that a cultivar on weighings keeps its name, and creates the new one turning this off', async () => {
+  it('offers a cultivar in use only a new one, turning this off, and never its deletion', async () => {
     const onChanged = vi.fn()
     renderUi(<CultivarsModal onClose={vi.fn()} onChanged={onChanged} />, { router: false })
     fireEvent.change(await screen.findByTestId('cultivar-name-1'), { target: { value: 'Coratina tardiva' } })
+    expect(screen.queryByTestId('cultivar-delete-1')).toBeNull()
     fireEvent.click(screen.getByTestId('cultivar-rename-1'))
-    fireEvent.click(screen.getByTestId('cultivar-rename-confirm-1'))
-    expect(await screen.findByTestId('cultivar-error-1')).toHaveTextContent(
+    expect(screen.getByTestId('cultivar-rename-question-1')).toHaveTextContent(
       '«Coratina» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
+    expect(screen.queryByTestId('cultivar-rename-confirm-1')).toBeNull()
     fireEvent.click(screen.getByTestId('cultivar-replace-1'))
     await waitFor(() => expect(screen.getByTestId('cultivar-name-3')).toHaveDisplayValue('Coratina tardiva'))
     expect(screen.getByTestId('cultivar-active-1')).not.toBeChecked()
     expect(writes()).toEqual([
-      { method: 'PATCH', path: '/cultivars/1/', body: { name: 'Coratina tardiva' } },
       { method: 'POST', path: '/cultivars/', body: { name: 'Coratina tardiva' } },
       { method: 'PATCH', path: '/cultivars/1/', body: { is_active: false } },
     ])
     expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('says in words that a cultivar given to a weighing meanwhile keeps its name', async () => {
+    renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
+    fireEvent.change(await screen.findByTestId('cultivar-name-4'), { target: { value: 'Ogliarola salentina' } })
+    fireEvent.click(screen.getByTestId('cultivar-rename-4'))
+    fireEvent.click(screen.getByTestId('cultivar-rename-confirm-4'))
+    expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent(
+      '«Ogliarola» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
   })
 
   it('says the new cultivar was created and the old one stays active when turning it off fails', async () => {
@@ -118,7 +130,6 @@ describe('the cultivars of the mill', () => {
     renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
     fireEvent.change(await screen.findByTestId('cultivar-name-1'), { target: { value: 'Coratina tardiva' } })
     fireEvent.click(screen.getByTestId('cultivar-rename-1'))
-    fireEvent.click(screen.getByTestId('cultivar-rename-confirm-1'))
     fireEvent.click(await screen.findByTestId('cultivar-replace-1'))
     expect(await screen.findByTestId('cultivar-error-1')).toHaveTextContent('Creata «Coratina tardiva», ma «Coratina» è ancora attiva: disattivala tu')
   })
@@ -127,9 +138,9 @@ describe('the cultivars of the mill', () => {
     await i18n.changeLanguage('en')
     try {
       renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
-      fireEvent.click(await screen.findByTestId('cultivar-delete-1'))
-      fireEvent.click(screen.getByTestId('cultivar-delete-confirm-1'))
-      expect(await screen.findByTestId('cultivar-error-1')).toHaveTextContent('«Coratina» is already used on some weighings: turn it off instead of deleting it.')
+      fireEvent.click(await screen.findByTestId('cultivar-delete-4'))
+      fireEvent.click(screen.getByTestId('cultivar-delete-confirm-4'))
+      expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent('«Ogliarola» is already used on some weighings: turn it off instead of deleting it.')
     } finally {
       await i18n.changeLanguage('it')
     }
@@ -137,15 +148,15 @@ describe('the cultivars of the mill', () => {
 
   it('deletes only after the confirmation, and says why a used one cannot go', async () => {
     renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
-    fireEvent.click(await screen.findByTestId('cultivar-delete-1'))
+    fireEvent.click(await screen.findByTestId('cultivar-delete-4'))
     expect(writes()).toEqual([])
-    fireEvent.click(screen.getByTestId('cultivar-delete-confirm-1'))
-    expect(await screen.findByTestId('cultivar-error-1')).toHaveTextContent('disattivala invece di eliminarla')
+    fireEvent.click(screen.getByTestId('cultivar-delete-confirm-4'))
+    expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent('disattivala invece di eliminarla')
 
     fireEvent.click(screen.getByTestId('cultivar-delete-2'))
     fireEvent.click(screen.getByTestId('cultivar-delete-confirm-2'))
     await waitFor(() => expect(screen.queryByTestId('cultivar-row-2')).not.toBeInTheDocument())
-    expect(writes().map(({ method, path }) => `${method} ${path}`)).toEqual(['DELETE /cultivars/1/', 'DELETE /cultivars/2/'])
-    expect(within(screen.getByTestId('cultivars-modal')).getByTestId('cultivar-row-1')).toBeInTheDocument()
+    expect(writes().map(({ method, path }) => `${method} ${path}`)).toEqual(['DELETE /cultivars/4/', 'DELETE /cultivars/2/'])
+    expect(within(screen.getByTestId('cultivars-modal')).getByTestId('cultivar-row-4')).toBeInTheDocument()
   })
 })

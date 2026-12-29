@@ -87,10 +87,10 @@ describe('FullscreenLayout', () => {
 
   it('has the undo of the last action in the header, without opening the menu', () => {
     setWidth(1280)
-    act(() => undoStore.setLastAction({ type: 'status_change', page: 'queue', description: 'Riporta la partita #3 a «In coda»', undo: { endpoint: '/queue-tickets/undo/', body: { event_id: 7 } } }))
+    act(() => undoStore.setLastAction({ type: 'status_change', page: 'queue', description: 'Riporta la partita n. 3 a «In coda»', undo: { endpoint: '/queue-tickets/undo/', body: { event_id: 7 } } }))
     renderAt('/tablet_customers', { role: 'tablet' })
     expect(screen.getByTestId('undo-button')).toBeEnabled()
-    expect(screen.getByTestId('undo-button')).toHaveTextContent('Annulla: Riporta la partita #3 a «In coda»')
+    expect(screen.getByTestId('undo-button')).toHaveTextContent('Riporta la partita n. 3 a «In coda»')
   })
 
   it('offers "Installa app" in the key pad on an iPhone, with the Home Screen instructions', () => {

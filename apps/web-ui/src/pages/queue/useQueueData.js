@@ -183,10 +183,11 @@ export default function useQueueData({ user }) {
   }
 }
 
-// The active processing lines a milling start may name, for who reads them (the office); [] for
-// the others or when they cannot be read: the start then names no line, as with a single one.
+// The active processing lines a milling start may name, for the queue's operators (the tablet reads
+// their id, code and name); [] when they cannot be read: the start then names no line, as with a
+// single one.
 export function useMillingLines(user) {
-  const allowed = can(user, 'quality.read')
+  const allowed = can(user, 'queue.manage')
   const [lines, setLines] = useState(NO_ITEMS)
   useEffect(() => {
     if (!allowed) return undefined

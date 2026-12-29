@@ -17,6 +17,8 @@ differenze, e l'ufficio le sistema. Dal menu, in **Amministrazione**, apri **Ric
 
 <!-- screenshot: reconciliation-partite | /reconciliation | office | Riconciliazione per partita con i punti aperti -->
 
+![Riconciliazione per partita con i punti aperti](../../../../assets/screenshot/reconciliation-partite.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -76,6 +78,8 @@ Anche qui l'elenco mostra 25 punti per pagina, e torna alla prima pagina quando 
 non esiste più, per esempio dopo aver chiuso l'ultimo punto dell'ultima pagina.
 
 <!-- screenshot: reconciliation-items | /reconciliation?tab=items | office | Punti aperti con le azioni proposte -->
+
+![Punti aperti con le azioni proposte](../../../../assets/screenshot/reconciliation-items.png)
 
 ## Cosa controlla e come si risolve
 

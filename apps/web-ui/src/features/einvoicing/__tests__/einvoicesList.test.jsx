@@ -78,11 +78,12 @@ describe('the e-invoices list', () => {
   })
 
   it('offers the invoices on a member\'s behalf, by source and by series, only to the administrators, the ones the server shows them to', async () => {
+    // GET /einvoices/series/ lists the members' series only to who settles the members: the filter shows what it gets
     const SERIES = [
-      { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01'], is_active: true, default_for: ['TD01'] },
-      { code: 'AS', description: 'Fatture per conto dei soci', self_invoice: true, document_types: ['TD01'], is_active: true, default_for: [] },
+      { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01'], is_active: true, default_for: ['TD01'], member_settlement: false },
     ]
-    const { lists } = server(SERIES)
+    const MEMBER = { code: 'AS', description: 'Fatture per conto dei soci', self_invoice: true, document_types: ['TD01'], is_active: true, default_for: [], member_settlement: true }
+    server(SERIES)
     const values = (subj) => within(screen.getByTestId(subj)).getAllByRole('option').map((option) => option.value)
     const { unmount } = renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)
     await screen.findByTestId('einvoice-row-5')
@@ -90,6 +91,7 @@ describe('the e-invoices list', () => {
     expect(values('einvoice-filter-source')).not.toContain('member_settlement')
     expect(values('einvoice-filter-source')).toContain('retail_sale')
     unmount()
+    const { lists } = server([...SERIES, MEMBER])
     renderUi(<EInvoicesList user={{ id: 1, role: 'admin' }} tab="all" onOpen={vi.fn()} />)
     await screen.findByTestId('einvoice-row-5')
     await waitFor(() => expect(values('einvoice-filter-series')).toEqual(['', 'A', 'AS']))
@@ -130,5 +132,29 @@ describe('the e-invoices list', () => {
     await waitFor(() => expect(screen.getByTestId('einvoice-pagination-1')).toHaveAttribute('data-active', 'true'))
     expect(screen.queryByTestId('einvoice-list-error')).toBeNull()
     expect(screen.getByTestId('einvoice-row-5')).toBeInTheDocument()
+  })
+
+  it('chooses for the ZIP only the rows with a file, the whole page too, and forgets them on another page', async () => {
+    const answer = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
+    const rows = [ROW, { ...ROW, id: 6, number_text: 'A/13', file_name: '' }, { ...ROW, id: 7, number_text: 'A/14' }]
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const path = String(url).replace(/^.*\/api\/v1/, '')
+      if (path === '/einvoices/series/') return answer([])
+      const second = new URL(path, 'http://test').searchParams.get('page') === '2'
+      return answer({ count: 30, next: null, previous: null, results: second ? [{ ...ROW, id: 8 }] : rows })
+    }))
+    renderUi(<EInvoicesList user={office} tab="issued" onOpen={vi.fn()} />)
+    const row = await screen.findByTestId('einvoice-row-6')
+    expect(within(row).getByRole('checkbox')).toBeDisabled()
+    expect(screen.getByTestId('einvoice-export-zip')).toBeDisabled()
+    fireEvent.click(within(screen.getByTestId('einvoice-table')).getAllByRole('checkbox')[0])
+    expect(screen.getByTestId('einvoice-export-zip')).toHaveTextContent('Scarica ZIP (2)')
+    expect(within(screen.getByTestId('einvoice-row-7')).getByRole('checkbox')).toBeChecked()
+    fireEvent.click(within(screen.getByTestId('einvoice-row-5')).getByRole('checkbox'))
+    expect(screen.getByTestId('einvoice-export-zip')).toHaveTextContent('Scarica ZIP (1)')
+    fireEvent.click(screen.getByTestId('einvoice-pagination-2'))
+    await screen.findByTestId('einvoice-row-8')
+    expect(screen.getByTestId('einvoice-export-zip')).toBeDisabled()
+    expect(screen.getByTestId('einvoice-export-zip')).toHaveTextContent('Scarica ZIP (0)')
   })
 })

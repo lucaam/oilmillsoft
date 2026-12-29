@@ -36,6 +36,8 @@ e dopo 5 risposte sbagliate il link resta bloccato per un'ora. Cosa vedono i cli
 
 <!-- screenshot: tv-coda | /public_queue | viewer | Vista pubblica della coda sulla TV, con i QR delle partite -->
 
+![Vista pubblica della coda sulla TV, con i QR delle partite](../../../assets/screenshot/tv-coda.png)
+
 Il QR contiene `OILMILL_PUBLIC_BASE_URL`. Se la variabile è vuota contiene l'indirizzo con cui la
 TV ha aperto la pagina: con `localhost` o con un IP che i telefoni dei clienti non raggiungono, il
 QR non serve. Le immagini dei QR restano nella cache del browser per un'ora: dopo un cambio

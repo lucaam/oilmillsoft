@@ -115,13 +115,15 @@ export function describeError(error, fallback) {
   return error instanceof ApiError && error.status ? `${fallback} (HTTP ${error.status})` : fallback
 }
 
-// The wait a refusal asks for (Retry-After, in seconds or as an HTTP date), in whole seconds, or
-// null without one.
+// The wait a refusal (or any answer with `headers`) asks for with Retry-After, in seconds or as an
+// HTTP date: whole seconds, 0 for no wait (0, a date gone by), null without one it can read.
 export function retryAfterSeconds(error) {
   const value = String(error?.headers?.get?.('Retry-After') ?? '').trim()
   if (!value) return null
-  const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000
-  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null
+  // whole seconds, or an HTTP date (it names its day and month): anything else ("1.5", "-5") is
+  // unreadable, never a date that Date.parse would make of it
+  const seconds = /^\d+$/.test(value) ? Number(value) : /[A-Za-z]/.test(value) ? (Date.parse(value) - Date.now()) / 1000 : NaN
+  return Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : null
 }
 
 // A throttled request (429 `throttled`, or a proxy's 429 without a code) with its wait: "riprova

@@ -113,6 +113,8 @@ nell'anno ha il numero 1. Lo fa un amministratore, dalle
 
 <!-- screenshot: settings-numerazione | /settings | admin | Il pannello Numerazione da un altro programma, con il progressivo dei file e l'ultimo documento della serie -->
 
+![Il pannello Numerazione da un altro programma, con il progressivo dei file e l'ultimo documento della serie](../../../../assets/screenshot/settings-numerazione.png)
+
 Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, senza dati personali. Senza rete **Salva**
 resta disattivato.
 
@@ -542,6 +544,8 @@ confronta il pagamento elettronico con gli incassi POS collegati al documento (p
 elettronico RT diverso dal POS**).
 
 <!-- screenshot: einvoices-rt-documento | /einvoices | office | Il modulo del documento commerciale del registratore telematico -->
+
+![Il modulo del documento commerciale del registratore telematico](../../../../assets/screenshot/einvoices-rt-documento.png)
 
 ## Regole e controlli
 

@@ -163,9 +163,10 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
   })
 
   it('voids a counter sale\'s document here only as an entry error; its fiscal cancellation goes to the counter', async () => {
+    // the sale is voided (no confirmed sale counts it): still the counter's, as the server says with retail_sale_id
     const counter = { ...other, id: 11, kind: 'commercial', other_kind: '', number: '0012-0040', rt_serial: 'RT1', needs_confirmation: false,
-      certifies: true, retail_sales_count: 1, retail_sales_amount: '18.00' }
-    server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [counter, { ...counter, id: 12, number: '0012-0041', retail_sales_count: 0 }] }]])
+      certifies: true, retail_sales_count: 0, retail_sales_amount: '0.00', retail_sale_id: 31, issued_on: '2026-11-19', sold_on: '2026-11-18' }
+    server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [counter, { ...counter, id: 12, number: '0012-0041', retail_sale_id: null, sold_on: null }] }]])
     render(
       <UiProvider env="test">
         <MemoryRouter initialEntries={['/credits']}>
@@ -177,7 +178,7 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
       </UiProvider>,
     )
     const row = await screen.findByTestId('fiscal-row-11')
-    // the entry error only: the printed receipt is right, the sale goes back to "document to record"
+    // the entry error only: the printed receipt is right, the sale goes back to "To be issued"
     fireEvent.click(within(row).getByTestId('fiscal-void'))
     const modal = await screen.findByTestId('fiscal-void-modal')
     expect(within(modal).getByTestId('fiscal-void-kind-entry_error')).toBeInTheDocument()
@@ -233,6 +234,11 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
     server([[/^GET \/reconciliation\/partite\//, { count: 1, page: 1, page_size: 25, results: [partita], sian_available: false, campaign: { id: 1, label: '2026/27' }, campaigns: [] }]])
     wrap(<ReconciliationPage user={office} />)
     const row = await screen.findByTestId('recon-partita-row-3')
+    // hidden by default: the column chooser shows them
+    expect(within(row).queryByTestId('recon-cell-to-certify')).toBeNull()
+    fireEvent.click(within(screen.getByTestId('recon-partite-table')).getByTestId('data-table-columns'))
+    fireEvent.click(screen.getByTestId('data-table-column-amount_to_certify'))
+    fireEvent.click(screen.getByTestId('data-table-column-certification_delay_days'))
     expect(within(row).getByTestId('recon-cell-to-certify')).toHaveTextContent('63,00')
     expect(within(row).getByTestId('recon-cell-oil-value')).toHaveTextContent('55,00')
     expect(within(row).getByTestId('recon-cell-certified')).toHaveTextContent('manca 55,00')
@@ -256,7 +262,7 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
 
     fireEvent.click(within(millingRow).getByTestId('recon-action-link_partita_document'))
     const flyout = await screen.findByTestId('recon-partita-document-flyout')
-    expect(within(flyout).getByTestId('recon-partita-link-amount')).toHaveValue('55.00')
+    expect(within(flyout).getByTestId('recon-partita-link-amount')).toHaveValue('55,00')
     fireEvent.click(within(flyout).getByTestId('recon-partita-cancel'))
 
     fireEvent.click(within(posRow).getByTestId('recon-action-confirm_document'))

@@ -240,7 +240,8 @@
       "retention_certificates_one": "{{count}} rapporto di prova allegato",
       "retention_certificates_other": "{{count}} rapporti di prova allegati",
       "retention_none": "Nessun campione né analisi oltre il periodo di conservazione.",
-      "retention_no_purge": "Il gestionale non cancella nulla in automatico."
+      "retention_no_purge": "Il gestionale non cancella nulla in automatico.",
+      "updated_no_author": "Ultima modifica {{date}}."
     },
     "tanks": {
       "tank": "Botte",
@@ -351,8 +352,6 @@
       "sample_laboratory": "Quello del campione",
       "panel_help": "Senza panel (Md e Mf) l'olio non si classifica extra vergine né vergine.",
       "parameters": "Parametri",
-      "decimals": "{{count}} decimali",
-      "invalid_value": "Un numero con al massimo {{count}} decimali.",
       "proposal": "Categoria proposta: {{category}}",
       "out_of_range": "{{parameter}} {{value}}: per {{category}} serve {{comparison}} {{limit}}",
       "lab_category_help": "La categoria che dichiara il laboratorio, se la dichiara.",
@@ -370,7 +369,6 @@
       "attached": "Rapporto {{number}} allegato.",
       "attach_failed": "Caricamento del rapporto non riuscito.",
       "download_failed": "Download non riuscito.",
-      "in_use": "Usata da {{count}} classificazioni",
       "void_title": "Storna l'analisi {{number}}",
       "void_help": "L'analisi resta nello storico come stornata. Se una classificazione si basa su di essa, va stornata prima.",
       "void_done": "Analisi {{number}} stornata.",
@@ -400,7 +398,13 @@
         "any": "Tutte"
       },
       "parameters_help": "Arrotondati come nel rapporto di prova.",
-      "void_confirm": "Storna l'analisi"
+      "void_confirm": "Storna l'analisi",
+      "decimals_one": "{{count}} decimale",
+      "decimals_other": "{{count}} decimali",
+      "invalid_value_one": "Un numero con al massimo {{count}} decimale.",
+      "invalid_value_other": "Un numero con al massimo {{count}} decimali.",
+      "in_use_one": "Usata da {{count}} classificazione",
+      "in_use_other": "Usata da {{count}} classificazioni"
     },
     "millings": {
       "load_failed": "Caricamento delle moliture non riuscito.",

@@ -2,11 +2,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => import('../../features/sian/__tests__/toasts'))
+vi.mock('../../notifications/NotificationProvider', () => import('../../test/toasts'))
 
 import ReconciliationPage from '../ReconciliationPage'
 import { renderUi } from '../../test/renderUi'
-import { clearToasts, findToast } from '../../features/sian/__tests__/toasts'
+import { clearToasts, findToast } from '../../test/toasts'
 
 // The reconciliation: the partite with olives, oil, the SIAN column (unavailable without the
 // registry), due, paid and certified; the open items with the actions
@@ -196,7 +196,7 @@ describe('ReconciliationPage: the open items', () => {
     fireEvent.change(screen.getByTestId('recon-filter-age'), { target: { value: '7' } })
     await waitFor(() => expect(queryOf(reads.at(-1))).toEqual({ status: 'closed', code: 'PAYMENT_WITHOUT_DOCUMENT', older_than_days: '7', page: '1', page_size: '25' }))
     fireEvent.click(screen.getByTestId('recon-scan'))
-    await findToast('Ricalcolo: 2 nuovi, 1 risolti, 5 aperti', 'green')
+    await findToast('Ricalcolo: nuovi 2, risolti 1, aperti 5', 'green')
     expect(writes).toEqual([{ path: '/reconciliation/scan/', body: null, key: null }])
   })
 
@@ -347,7 +347,7 @@ describe('ReconciliationPage: the standard pagination and the items closed only 
     const itemRow = await screen.findByTestId('recon-item-row-21')
     expect(within(itemRow).getByTestId('recon-severity-21')).toHaveTextContent('Vendita al banco non riscossa')
     // the amount not collected, never the sale's total
-    expect(itemRow).toHaveTextContent('Vendita al banco n. 31 del 2026-11-18, non riscossi 5,00 €')
+    expect(itemRow).toHaveTextContent('Vendita al banco n. 31 del 18/11/26, non riscossi 5,00 €')
     expect(itemRow).not.toHaveTextContent('24,00')
     expect(within(screen.getByTestId('recon-filter-code')).getByRole('option', { name: 'Vendita al banco non riscossa' })).toBeInTheDocument()
     fireEvent.click(within(itemRow).getByTestId('recon-close'))
@@ -375,7 +375,7 @@ describe('ReconciliationPage: the standard pagination and the items closed only 
     const flyout = await screen.findByTestId('recon-document-flyout')
     const counter = await within(flyout).findByTestId('recon-document-retail-sales')
     expect([...counter.querySelectorAll('li')].map((node) => node.textContent.replace(/\s+/g, ' ')))
-      .toEqual(['Vendita n. 31 · 2026-11-18 · 24,40 €', 'Vendita n. 32 · 2026-11-17 · 5,00 € (Annullata)'])
+      .toEqual(['Vendita n. 31 · 18/11/26 · 24,40 €', 'Vendita n. 32 · 17/11/26 · 5,00 € (Annullata)'])
     expect(within(flyout).getByTestId('recon-document-sales')).toHaveTextContent('10,00')
     expect(within(flyout).getByTestId('recon-document-sales')).not.toHaveTextContent('24,40')
   })

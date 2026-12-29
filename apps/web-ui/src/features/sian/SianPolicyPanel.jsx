@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Fieldset, Group, Input, NativeSelect, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
+import i18n from '../../i18n'
 import { apiFetch } from '../../lib/api'
 import { apiDecimal, formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
@@ -59,6 +60,12 @@ const fieldError = (errors, field) => {
   if (!value) return null
   if (typeof value === 'object' && !Array.isArray(value)) return Object.entries(value).map(([code, message]) => `${code}: ${message}`).join(' · ')
   return Array.isArray(value) ? value.join(' ') : String(value)
+}
+
+// An export format by its name, never its code
+const adapterLabel = (t, item) => {
+  const name = i18n.exists(`sian.adapters.${item.code}`) ? t(`sian.adapters.${item.code}`) : t('sian.adapters.other')
+  return item.official ? name : `${name} · ${t('sian.provisional.badge')}`
 }
 
 export default function SianPolicyPanel({ user, onSaved }) {
@@ -227,8 +234,8 @@ export default function SianPolicyPanel({ user, onSaved }) {
                 <NativeSelect label={t('sian.policy.adapter')} value={form.sian_export_adapter} disabled={disabled} error={errorOf('sian_export_adapter')}
                   description={adapter && !adapter.official ? t('sian.provisional.short') : undefined}
                   onChange={(event) => set('sian_export_adapter')(event.currentTarget.value)}
-                  data={[...(adapters.some((item) => item.code === form.sian_export_adapter) ? [] : [{ value: form.sian_export_adapter, label: form.sian_export_adapter || '—' }]),
-                    ...adapters.map((item) => ({ value: item.code, label: `${item.code} ${item.version}${item.official ? '' : ` · ${t('sian.provisional.badge')}`}` }))]}
+                  data={[...(adapters.some((item) => item.code === form.sian_export_adapter) ? [] : [{ value: form.sian_export_adapter, label: form.sian_export_adapter ? adapterLabel(t, { code: form.sian_export_adapter, official: true }) : '—' }]),
+                    ...adapters.map((item) => ({ value: item.code, label: adapterLabel(t, item) }))]}
                   data-test-subj="policy-sian-adapter" />
                 <TextInput label={t('sian.policy.establishment')} description={t('sian.policy.establishment_help')} maxLength={20} value={form.sian_establishment_code}
                   disabled={disabled} error={errorOf('sian_establishment_code')} onChange={(event) => set('sian_establishment_code')(event.currentTarget.value)}
@@ -243,7 +250,7 @@ export default function SianPolicyPanel({ user, onSaved }) {
             ))}
             <ErrorAlert error={saveError} data-test-subj="policy-sian-save-error" />
             {policy?.updated_at && (
-              <Text size="xs" c="dimmed" data-test-subj="policy-sian-updated">{t('sian.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</Text>
+              <Text size="xs" c="dimmed" data-test-subj="policy-sian-updated">{policy.updated_by ? t('sian.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by }) : t('sian.policy.updated_no_author', { date: formatDateTime(policy.updated_at) })}</Text>
             )}
             {editable && (
               <div>
