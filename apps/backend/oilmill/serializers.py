@@ -466,6 +466,9 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         from .services.queue import allowed_transitions
 
         return allowed_transitions(obj)
+    customer_id = serializers.PrimaryKeyRelatedField(
+        source="customer", queryset=Customer.objects.all(), write_only=True
+    )
 
     def get_batch(self, obj):
         try:
@@ -495,6 +498,19 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "delivered_at": serializers.DateTimeField().to_representation(settlement.delivered_at),
         }
 
+    def validate(self, attrs):
+        # a partita with deliveries: its customer is theirs and its kilos are their total
+        instance = self.instance
+        if instance is not None and instance.account == QueueTicket.ACCOUNT_OWN and "customer" in attrs:
+            # the mill's own partita has no customer (queue_ticket_account_customer)
+            raise serializers.ValidationError({"customer_id": "Una partita conto proprio non ha un cliente."})
+        if instance is not None and instance.weighings.exists():
+            if "customer" in attrs and attrs["customer"] != instance.customer:
+                raise serializers.ValidationError({"customer_id": "La partita contiene pesate di questo cliente: non si può cambiare cliente."})
+            if "olives_kg" in attrs and attrs["olives_kg"] != instance.olives_kg:
+                raise serializers.ValidationError({"olives_kg": "Il peso della partita è la somma delle sue pesate."})
+        return attrs
+
     class Meta:
         model = QueueTicket
         fields = [
@@ -504,6 +520,7 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "account",
             "weighings",
             "batch",
+            "customer_id",
             "status",
             "allowed_transitions",
             "queue_number",

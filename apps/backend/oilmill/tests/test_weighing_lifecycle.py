@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, QueueTicket, UserProfile, Weighing
 from oilmill.services.partita import create_partita
-from oilmill.tests.factories import CustomerFactory, UserFactory, WeighingFactory
+from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
 from oilmill.views.weighings import WeighingViewSet
 
 pytestmark = pytest.mark.django_db
@@ -219,6 +219,25 @@ def test_an_enqueue_that_loses_the_race_answers_already_enqueued(client, monkeyp
 
     assert response.status_code == 200 and response.json()["queue_ticket_id"] is not None
     assert QueueTicket.objects.filter(customer=weighing.customer).count() == 1
+
+
+def test_a_partita_keeps_its_customer_and_kilos_through_the_ticket_api(client):
+    _as(client, UserProfile.ROLE_TABLET)
+    weighing = WeighingFactory()
+    ticket = _queued(weighing)
+    other = CustomerFactory()
+
+    assert _patch_ticket(client, ticket, {"customer_id": other.id}).status_code == 400
+    assert _patch_ticket(client, ticket, {"olives_kg": "999.00"}).status_code == 400
+    ticket.refresh_from_db()
+    assert (ticket.customer_id, ticket.olives_kg) == (weighing.customer_id, weighing.net_kg.quantize(Decimal("0.01")))
+
+    manual = QueueTicketFactory(olives_kg=Decimal("80.00"))  # enqueued by customer, no weighings
+    assert _patch_ticket(client, manual, {"olives_kg": "85.00"}).status_code == 200
+
+
+def _patch_ticket(client, ticket, payload):
+    return client.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps(payload), content_type="application/json")
 
 
 def test_undoing_a_removal_whose_deliveries_were_requeued_is_refused(client):

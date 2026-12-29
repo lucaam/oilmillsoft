@@ -32,6 +32,7 @@ from ..serializers import (
 from ..services import compliance, credits, stock
 from ..services import oil as oil_service
 from ..services import queue as queue_service
+from ..services.audit import record as audit
 from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of
 from .common import (
     error_response,
@@ -45,7 +46,7 @@ MAX_OVERRIDE_REASON = 1000  # a sanity bound: the guard applies the rule (10 to 
 
 
 class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    """The partite, read here and moved only by the actions of the queue service."""
+    """The partite: read, a PATCH of the due date or of a manual partita, moved only by the queue service's actions."""
 
     # the deliveries' ids and provenance and ``has_charge_lines``: a fixed number of queries per page
     queryset = (
@@ -90,6 +91,33 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         if config.archived_view_mode == AppConfiguration.ARCHIVE_VIEW_COUNT:
             return qs[:limit]
         return qs.filter(updated_at__gte=now - timedelta(days=limit))
+
+    def partial_update(self, request, *args, **kwargs):
+        """The due date, and the customer and kilos of a partita typed by hand, before milling."""
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            # under the row lock, and only the changed fields: a full save from the instance loaded
+            # before a concurrent attach or transition would write stale kilos or status back
+            ticket = QueueTicket.objects.select_for_update().get(pk=serializer.instance.pk)
+            locked = self.get_serializer(ticket, data=request.data, partial=True)
+            locked.is_valid(raise_exception=True)  # the invariants, against the locked row
+            changes = {field: value for field, value in locked.validated_data.items() if getattr(ticket, field) != value}
+            if {"customer", "olives_kg"} & set(changes) and ticket.status not in queue_service.REMOVABLE:
+                return error_response("Cliente e kg di una partita si correggono solo prima della molitura.", "not_editable",
+                                      status.HTTP_409_CONFLICT, current_status=ticket.status)
+            if {"customer", "olives_kg"} & set(changes) and ticket.charges_closed_at is not None:
+                # the closed charges priced this customer and these kilos
+                return error_response("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.",
+                                      "charges_closed", status.HTTP_409_CONFLICT)
+            if changes:
+                before = {field: str(getattr(ticket, field)) for field in changes}
+                for field, value in changes.items():
+                    setattr(ticket, field, value)
+                ticket.save(update_fields=[*changes, "updated_at"])
+                audit("queue.edited", {"ticket_id": ticket.id, "fields": sorted(changes)}, actor=request.user, target=ticket,
+                      before=before, after={field: str(getattr(ticket, field)) for field in changes})
+        return Response(self.get_serializer(ticket).data)
 
     def _queue_call(self, operation, *args, **kwargs):
         """The refusals of the services as ``{detail, code, ...}`` with their status."""
