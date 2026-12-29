@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Alert, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconCircleCheck, IconPlus, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge } from '../../ui'
+import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { cancelSale, confirmSale, createSale, loadCatalogue, loadRtStatus } from './retailApi'
 import {
@@ -36,11 +36,11 @@ export function Warnings({ warnings, testSubj, title }) {
   const { t } = useTranslation()
   if (!warnings?.length) return null
   return (
-    <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
+    <Notice tone="warning" title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
       <List size="sm" spacing={2}>
         {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{retailWarningText(t, warning)}</List.Item>)}
       </List>
-    </Alert>
+    </Notice>
   )
 }
 
@@ -284,7 +284,7 @@ export default function SaleTab({ user }) {
   return (
     <Stack gap="md" data-test-subj="retail-sale-tab">
       {done && (
-        <Alert color="green" variant="light" icon={<IconCircleCheck size={18} />} data-test-subj="retail-sale-done"
+        <Notice tone="success" data-test-subj="retail-sale-done"
           title={done.sale.fiscal_document
             ? t('retail.sale.done', { id: done.sale.id, number: done.sale.fiscal_document.number, amount: formatEuro(done.sale.total_amount) })
             : t('retail.sale.done_pending', { id: done.sale.id, amount: formatEuro(done.sale.total_amount) })}>
@@ -294,7 +294,7 @@ export default function SaleTab({ user }) {
               <Button variant="subtle" size="compact-sm" onClick={() => setDone(null)} data-test-subj="retail-sale-done-close">{t('retail.sale.new_sale')}</Button>
             </Group>
           </Stack>
-        </Alert>
+        </Notice>
       )}
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
         <Paper withBorder p="md">

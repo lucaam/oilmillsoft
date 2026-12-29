@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Group, Paper, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
+import { Box, Button, Group, Paper, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
 import { formatDateTime, formatEuro, formatLiters, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, Notice, ReasonModal, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { loadCloses, loadDay, loadQuarantine, loadS0, recordClose, restock, voidClose } from './retailApi'
 import { REASON_MAX, REASON_MIN, RT_SERIAL, Z_NUMBER, centsOf, fromCents, parseUnits, retailErrorText, splitOf } from './retailModel'
@@ -203,10 +202,10 @@ export default function CloseTab({ user }) {
                 </OnlineOnly>
               </Group>
               {saved && (
-                <Alert color={warnings.length ? 'yellow' : 'green'} variant="light" icon={warnings.length ? <IconAlertTriangle size={18} /> : <IconCircleCheck size={18} />}
+                <Notice tone={warnings.length ? 'warning' : 'success'}
                   title={t('retail.close.saved', { z: saved.z_number })} data-test-subj="retail-close-saved">
                   <Warnings warnings={warnings} testSubj="retail-close-warnings" />
-                </Alert>
+                </Notice>
               )}
             </Stack>
           </form>
