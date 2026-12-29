@@ -190,14 +190,11 @@ describe('who corrects the weights', () => {
 
 describe('a change of customer and the receipt already printed', () => {
   const printed = { id: 10, receipt_number: 4, customer: { id: 41 } }
-  it('the server\'s answer decides when it says so', () => {
-    expect(linkReissued(printed, { id: 10, customer: { id: 41 }, public_link_reissued: true })).toBe(true)
+  it('only the server says the link was reissued', () => {
+    expect(linkReissued(printed, { id: 10, customer: { id: 42 }, public_link_reissued: true })).toBe(true)
     expect(linkReissued(printed, { id: 10, customer: { id: 42 }, public_link_reissued: false })).toBe(false)
-  })
-  it('otherwise a different customer means a new link', () => {
-    expect(linkReissued(printed, { id: 10, customer: { id: 42 } })).toBe(true)
-    expect(linkReissued(printed, { id: 10, customer: { id: 41 } })).toBe(false)
-    expect(linkReissued({ ...printed, customer: null }, { id: 10, customer: { id: 42 } })).toBe(false)
+    // a server without the field keeps the link: the printed QR still works
+    expect(linkReissued(printed, { id: 10, customer: { id: 42 } })).toBe(false)
   })
   it('without a printed receipt there is nothing to reprint', () => {
     expect(linkReissued({ ...printed, receipt_number: null }, { id: 10, customer: { id: 42 }, public_link_reissued: true })).toBe(false)
