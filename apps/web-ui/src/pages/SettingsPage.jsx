@@ -81,6 +81,11 @@ function fieldErrorsOf(error, fields) {
 const autoCloseOf = (user) => (typeof user?.auto_close_fullscreen_views === 'boolean'
   ? user.auto_close_fullscreen_views
   : !['superuser', 'admin', 'office'].includes(user?.role))
+const prefsOf = (user) => user?.notification_preferences || notificationTypesFor(user?.role)
+
+// whether a form differs from the values last loaded or saved
+const changed = (form, saved) => Object.keys(saved).some((key) => form[key] !== saved[key])
+const sameTypes = (a, b) => a.length === b.length && a.every((type) => b.includes(type))
 
 // A titled group of fields, with its line of description.
 function Section({ title, description, children }) {
@@ -95,10 +100,11 @@ function Section({ title, description, children }) {
   )
 }
 
-function SaveBar({ loading, disabled = false, label, testSubj }) {
+// filled only while its form has unsaved changes: the page stacks several forms
+function SaveBar({ loading, disabled = false, dirty, label, testSubj }) {
   return (
     <Group justify="flex-end">
-      <Button variant="filled" type="submit" loading={loading} disabled={disabled} data-test-subj={testSubj}>{label}</Button>
+      <Button variant={dirty ? 'filled' : 'default'} type="submit" loading={loading} disabled={disabled} data-test-subj={testSubj}>{label}</Button>
     </Group>
   )
 }
@@ -109,6 +115,7 @@ export default function SettingsPage({ user, refreshUser }) {
   const isMillSettingsAdmin = can(user, 'settings.operational')
 
   const [settings, setSettings] = useState(defaultSettings)
+  const [savedSettings, setSavedSettings] = useState(defaultSettings)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -118,6 +125,7 @@ export default function SettingsPage({ user, refreshUser }) {
   const [appLoaded, setAppLoaded] = useState(false)
 
   const [appSettings, setAppSettings] = useState(OPERATIONAL_FIELDS)
+  const [savedAppSettings, setSavedAppSettings] = useState(OPERATIONAL_FIELDS)
   const [appData, setAppData] = useState(null) // the GET /app-settings/ as it came: the branding's
   const [appLoading, setAppLoading] = useState(true)
   const [appSaving, setAppSaving] = useState(false)
@@ -125,20 +133,23 @@ export default function SettingsPage({ user, refreshUser }) {
   // the server's refusals of single fields, shown under them: { field: message }
   const [appFieldErrors, setAppFieldErrors] = useState({})
 
-  const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || notificationTypesFor(user?.role))
+  const [userPrefs, setUserPrefs] = useState(() => prefsOf(user))
   const [prefsSaving, setPrefsSaving] = useState(false)
   const [prefsError, setPrefsError] = useState('')
   const [autoCloseFullscreenViews, setAutoCloseFullscreenViews] = useState(() => autoCloseOf(user))
+  const [savedPrefs, setSavedPrefs] = useState(() => ({ types: prefsOf(user), autoClose: autoCloseOf(user) }))
 
   const fetchSettings = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
       const data = await apiFetch('/weighing-settings/')
-      setSettings({
+      const loaded = {
         box_tare_kg: data?.box_tare_kg?.toString() ?? defaultSettings.box_tare_kg,
         single_box_weight_limit_kg: data?.single_box_weight_limit_kg?.toString() ?? defaultSettings.single_box_weight_limit_kg,
-      })
+      }
+      setSettings(loaded)
+      setSavedSettings(loaded)
       setWeighingLoaded(true)
     } catch (err) {
       setError(describeError(err, t('settings.weighing_load_failed')))
@@ -154,6 +165,7 @@ export default function SettingsPage({ user, refreshUser }) {
       const data = await apiFetch('/app-settings/')
       setAppData(data)
       setAppSettings(toOperationalForm(data))
+      setSavedAppSettings(toOperationalForm(data))
       setAppLoaded(true)
     } catch (err) {
       setAppError(describeError(err, t('settings.operational_load_failed')))
@@ -176,8 +188,9 @@ export default function SettingsPage({ user, refreshUser }) {
 
   // the user reloaded after a save (or elsewhere): the preferences follow it
   useEffect(() => {
-    setUserPrefs(user?.notification_preferences || notificationTypesFor(user?.role))
+    setUserPrefs(prefsOf(user))
     setAutoCloseFullscreenViews(autoCloseOf(user))
+    setSavedPrefs({ types: prefsOf(user), autoClose: autoCloseOf(user) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.notification_preferences, user?.auto_close_fullscreen_views, user?.role])
 
@@ -202,10 +215,12 @@ export default function SettingsPage({ user, refreshUser }) {
         }
         return saved
       })
-      setSettings({
+      const stored = {
         box_tare_kg: data?.box_tare_kg?.toString() ?? settings.box_tare_kg,
         single_box_weight_limit_kg: data?.single_box_weight_limit_kg?.toString() ?? settings.single_box_weight_limit_kg,
-      })
+      }
+      setSettings(stored)
+      setSavedSettings(stored)
       notify.success(t('settings.weighing_saved'))
     } catch (err) {
       setError(describeError(err, t('settings.weighing_save_failed')))
@@ -232,6 +247,7 @@ export default function SettingsPage({ user, refreshUser }) {
         return saved
       })
       setAppSettings(toOperationalForm(data))
+      setSavedAppSettings(toOperationalForm(data))
       invalidateOilSettings() // the queue's oil fields read the new density
       notify.success(t('settings.operational_saved'))
     } catch (err) {
@@ -253,6 +269,7 @@ export default function SettingsPage({ user, refreshUser }) {
         method: 'PATCH',
         body: { notification_preferences: userPrefs, auto_close_fullscreen_views: autoCloseFullscreenViews },
       })
+      setSavedPrefs({ types: userPrefs, autoClose: autoCloseFullscreenViews })
       notify.success(t('settings.prefs_saved'))
       if (typeof refreshUser === 'function') await refreshUser()
     } catch (err) {
@@ -286,6 +303,7 @@ export default function SettingsPage({ user, refreshUser }) {
       data-test-subj={`settings-${key}`}
     />
   )
+  const prefsDirty = !sameTypes(userPrefs, savedPrefs.types) || autoCloseFullscreenViews !== savedPrefs.autoClose
   const togglePref = (type) => setUserPrefs((previous) => (previous.includes(type) ? previous.filter((item) => item !== type) : [...previous, type]))
 
   return (
@@ -315,7 +333,7 @@ export default function SettingsPage({ user, refreshUser }) {
               </SimpleGrid>
             </Section>
             <ErrorAlert error={prefsError} data-test-subj="settings-prefs-error" />
-            <SaveBar loading={prefsSaving} label={t('settings.prefs_save')} testSubj="settings-prefs-save" />
+            <SaveBar loading={prefsSaving} dirty={prefsDirty} label={t('settings.prefs_save')} testSubj="settings-prefs-save" />
           </Stack>
         </form>
       </Paper>
@@ -336,7 +354,7 @@ export default function SettingsPage({ user, refreshUser }) {
                     <DecimalInput label={t('settings.box_limit')} unit="kg" value={settings.single_box_weight_limit_kg} onChange={(value) => setSettings({ ...settings, single_box_weight_limit_kg: value })} data-test-subj="settings-box-limit" />
                   </SimpleGrid>
                 </Section>
-                <SaveBar loading={saving} disabled={loading || !weighingLoaded} label={t('settings.save')} testSubj="settings-weighing-save" />
+                <SaveBar loading={saving} disabled={loading || !weighingLoaded} dirty={changed(settings, savedSettings)} label={t('settings.save')} testSubj="settings-weighing-save" />
               </Stack>
             </form>
           </Paper>
@@ -417,7 +435,7 @@ export default function SettingsPage({ user, refreshUser }) {
                     {integerField('public_queue_carousel_seconds', t('settings.carousel_seconds'), { min: 1, max: 300, unit: 's' })}
                   </SimpleGrid>
                 </Section>
-                <SaveBar loading={appSaving} disabled={appLoading || !appLoaded} label={t('settings.operational_save')} testSubj="settings-operational-save" />
+                <SaveBar loading={appSaving} disabled={appLoading || !appLoaded} dirty={changed(appSettings, savedAppSettings)} label={t('settings.operational_save')} testSubj="settings-operational-save" />
               </Stack>
             </form>
           </Paper>

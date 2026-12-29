@@ -41,6 +41,10 @@ export default function BrandingSection({ settings, onSaved }) {
 function BrandingForm({ settings, onSaved }) {
   const { t } = useTranslation()
   const [branding, setBranding] = useState(() => formOf(settings))
+  // the form as last loaded or saved: the save is filled only while the form differs
+  const [saved, setSaved] = useState(() => formOf(settings))
+  const dirty = branding.mill_name !== saved.mill_name || Boolean(branding.mill_logo_file) || branding.clear_mill_logo
+    || COLOR_KEYS.some((key) => branding.colors[key] !== saved.colors[key])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
@@ -70,6 +74,7 @@ function BrandingForm({ settings, onSaved }) {
       }
       const data = await apiFetch('/app-settings/', { method: 'PATCH', body })
       setBranding(formOf(data))
+      setSaved(formOf(data))
       window.dispatchEvent(new CustomEvent(BRANDING_REFRESH_EVENT))
       notify.success(t('admin.branding.saved'))
       onSaved?.(data)
@@ -118,7 +123,7 @@ function BrandingForm({ settings, onSaved }) {
         )}
         {withColors && <Colors colors={branding.colors} errors={fieldErrors} onChange={setColor} />}
         <Group justify="flex-end">
-          <Button variant="filled" type="submit" loading={saving} data-test-subj="admin-branding-save">{t('admin.branding.save')}</Button>
+          <Button variant={dirty ? 'filled' : 'default'} type="submit" loading={saving} data-test-subj="admin-branding-save">{t('admin.branding.save')}</Button>
         </Group>
       </Stack>
     </form>
