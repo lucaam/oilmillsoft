@@ -13,7 +13,7 @@ import LabelledModal from '../bottling/LabelledModal'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
-import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, dayText, labelsErrorText, labelsWarningText, reasonValid } from './labelsModel'
+import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, SALE_KINDS, dayText, labelsErrorText, labelsWarningText, reasonValid, unclassified } from './labelsModel'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 
@@ -223,7 +223,8 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   const { t } = useTranslation()
   const { active: tanks } = useStockTanks()
   const formats = lot.stock.map((item) => item.format)
-  const [form, setForm] = useState({ kind: 'gift', format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '',
+  const kinds = [...OFFICE_KINDS, 'sale'].filter((kind) => !unclassified(lot) || !SALE_KINDS.includes(kind))
+  const [form, setForm] = useState({ kind: kinds[0], format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '',
     document_number: '', document_date: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -295,7 +296,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
         description={t(`labels.stock.kind_help_${form.kind}`)}
         value={form.kind}
         onChange={(event) => change({ kind: event.currentTarget.value })}
-        data={[...OFFICE_KINDS, 'sale'].map((kind) => ({ value: kind, label: t(`labels.kinds.${kind}`) }))}
+        data={kinds.map((kind) => ({ value: kind, label: t(`labels.kinds.${kind}`) }))}
         disabled={busy}
         data-test-subj="fg-movement-kind"
       />
@@ -571,6 +572,7 @@ export default function StockTab({ user }) {
           <span>{code}</span>
           <StatusBadge variant="outline">{lot.operation}</StatusBadge>
           {(lot.cold_extraction || lot.first_cold_pressing) && <StatusBadge tone="info">{t('labels.stock.cold')}</StatusBadge>}
+          {unclassified(lot) && <StatusBadge tone="warning" data-test-subj="fg-lot-unclassified">{t('labels.categories.pending')}</StatusBadge>}
           {lot.labelled_at && (
             <StatusBadge tone="success" data-test-subj="fg-lot-labelled-on">
               {t('bottling.lots.labelled_on', { date: formatDateTime(lot.labelled_at, { dateStyle: 'short' }) })}

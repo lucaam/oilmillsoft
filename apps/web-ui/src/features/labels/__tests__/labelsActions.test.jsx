@@ -303,6 +303,42 @@ describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
     expect(within(row).queryByTestId('data-table-row-menu')).toBeNull() // the office does not reverse (stock_adjustment_roles: admins)
   })
 
+  it('marks a lot awaiting classification, never sold nor given away', async () => {
+    const PENDING = { ...LOT, category: 'pending' }
+    serve({
+      'GET /finished-goods/lots/': page([PENDING, { ...LOT, id: 12, lot_code: 'L26-0013' }]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/movements/': [201, { movement: { id: 3 }, warnings: [] }],
+    })
+    wrap(<StockTab user={office} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    expect(within(row).getByTestId('fg-lot-unclassified')).toHaveTextContent('In attesa di classificazione')
+    expect(within(screen.getByTestId('fg-lot-row-L26-0013')).queryByTestId('fg-lot-unclassified')).toBeNull()
+    fireEvent.click(within(row).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    const kind = within(flyout).getByTestId('fg-movement-kind')
+    expect(within(kind).getAllByRole('option').map((option) => option.value)).toEqual(['shop_transfer', 'emptying', 'breakage', 'return'])
+    expect(kind).toHaveValue('shop_transfer')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/movements/')).toHaveLength(1))
+    expect(writes('POST', '/finished-goods/movements/')[0].body).toMatchObject({ run_id: 11, kind: 'shop_transfer', units: 4 })
+  })
+
+  it('says which lot the server refuses to sell while awaiting classification', async () => {
+    serve({
+      'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/movements/': [409, { detail: 'Il lotto L26-0012 è in attesa di classificazione: non si vende.', code: 'category_unclassified_sale',
+        run_id: 11, lot_code: 'L26-0012', category: 'pending', index: 0 }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '2' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    expect(await within(flyout).findByTestId('fg-movement-error'))
+      .toHaveTextContent('Il lotto L26-0012 è in attesa di classificazione: non si vende né si regala finché non è classificato.')
+  })
+
   it('tells the warnings of the DDT of a sale', async () => {
     serve({
       'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
