@@ -99,13 +99,16 @@ Le sessioni aperte con la vecchia password si chiudono: la persona deve entrare 
 1. Nel menu della riga seleziona **Elimina utente**.
 2. Si apre **Elimina utente**: "Eliminare l'utente ...?". Conferma con **Elimina**. Compare "Utente ... eliminato".
 
-Per eliminarne più di uno, selezionali e scegli **Elimina selezionati**, poi conferma in **Elimina utenti**. Il programma salta il tuo account e quelli che non puoi gestire. Se nessuno dei selezionati si può eliminare, compare "Nessuno degli utenti selezionati può essere eliminato.". Se qualche eliminazione non riesce, compare "Eliminazioni non riuscite: N" con il motivo della prima.
+Un account con operazioni da conservare non si elimina: si disattiva. Sono le operazioni che il [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) tiene per sempre, per esempio pesate, incassi e consegne, e le conferme del registro SIAN: chi le ha fatte deve restare legato a quei dati. Al passo 2, in quel caso:
+
+- se l'account è attivo, si apre **Utente da disattivare**: "... ha operazioni da conservare e non si può eliminare: disattivarlo? Le sue sessioni vengono chiuse.". Conferma con **Disattiva**;
+- se l'account è già disattivato, compare "L'utente ha operazioni da conservare: si disattiva, non si elimina." e l'account resta com'è.
+
+Per eliminarne più di uno, selezionali e scegli **Elimina selezionati**, poi conferma in **Elimina utenti**. Il programma salta il tuo account e quelli che non puoi gestire. Se nessuno dei selezionati si può eliminare, compare "Nessuno degli utenti selezionati può essere eliminato.". Gli account con operazioni da conservare restano, con l'avviso "Da disattivare, con operazioni da conservare: …" e i loro username: disattivali come in [Disattivare e riattivare un account](#disattivare-e-riattivare-un-account). Se qualche eliminazione non riesce per un altro motivo, compare "Eliminazioni non riuscite: N" con il motivo della prima.
 
 :::caution
-L'eliminazione non si annulla. Un account che ha già lavorato (pesate, incassi, registrazioni) non si elimina: il programma risponde "Utente collegato a dati che non possono essere eliminati: disattivalo invece.". In quel caso disattivalo, vedi [Disattivare e riattivare un account](#disattivare-e-riattivare-un-account).
+L'eliminazione non si annulla. Un account collegato ad altri dati che non si possono eliminare è rifiutato con "Utente collegato a dati che non possono essere eliminati: disattivalo invece.": disattivalo.
 :::
-
-<!-- DA VERIFICARE: UsersPage.jsx:174-176 e :199-203 aprono «Utente da disattivare» (conferma con Disattiva) e, nell'eliminazione multipla, la notifica «Da disattivare, con operazioni da conservare: …» solo quando il server risponde con il codice user_has_regulatory_history. Il backend di riferimento (apps/backend/oilmill/views/users.py:182-186) risponde 409 con il solo messaggio, senza codice: oggi compare l'errore sopra. Il codice arriva con refactor/be-plat (ce8cc93); quando entra, descrivere il dialogo. -->
 
 ## Annullare l'ultima azione
 

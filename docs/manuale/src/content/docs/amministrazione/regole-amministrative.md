@@ -34,7 +34,7 @@ L'ufficio non apre la pagina, ma il programma legge le regole per lui: per esemp
 
 Ogni scheda mostra chi l'ha modificata per ultimo e quando, per esempio "Ultima modifica ... di ...". Finché nessuno l'ha toccata compare "Valori predefiniti, mai modificati".
 
-La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione del Registro attività (30 giorni di default): dopo, delle regole resta solo il valore attuale.
+La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole, e il Registro attività non la cancella mai in automatico (vedi [Conservazione](/manuale/funzioni/controllo/registro-attivita/#conservazione)).
 
 :::note
 Una regola del frantoio può essere più prudente della legge, mai meno. Per esempio il tetto di autoconsumo può abbassare la soglia di legge, non alzarla. I valori di legge sono le [Soglie normative](/manuale/amministrazione/soglie-normative/).
@@ -182,7 +182,7 @@ Le analisi su cui si basa una classificazione, i controlli su laboratorio e pane
 | **Panel non riconosciuto** | **Chiedi una conferma** | Comitati di assaggio riconosciuti. Oppure **Solo avviso**. |
 | **Menzione «a freddo» sulle bozze** | **Suggerita** | La bozza delle moliture idonee la riceve; l'ufficio può sempre toglierla. Oppure **Mai dal sistema**. |
 | **Punti di misura che contano** | nessuno | Le letture che devono restare sotto i 27 °C; nessuno spuntato: tutte le letture della molitura. |
-| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). Oggi è solo un promemoria: nessun conteggio, nessun avviso, nessuna cancellazione. |
+| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). Non cancella nulla e non dà avvisi. Il server sa contare i rapporti oltre il termine, ma nessuna pagina mostra ancora quel conteggio (vedi [Qualità](/manuale/funzioni/molitura/qualita/)). |
 | **Dichiarazione a freddo presentata il**, **Riferimento della dichiarazione**, **Dichiarazione ritirata il** | vuoti | La «Dichiarazione a freddo» del frantoio sul Portale dell'olio (DM 8077/2009 art. 8). Dal giorno del ritiro nessuna molitura è idonea. |
 
 ## Spandimento

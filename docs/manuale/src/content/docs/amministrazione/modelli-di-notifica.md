@@ -77,7 +77,7 @@ Solo questi segnaposto sono ammessi, e ognuno solo negli eventi indicati. I valo
 | `{oil_kg}`, `{oil_liters}` | L'olio prodotto in kg e in litri | olio pronto |
 | `{yield_percent}` | La resa in percentuale | olio pronto |
 | `{completed_at}` | Data e ora del completamento della molitura | olio pronto |
-| `{portal_url}` | Il link alla pagina della partita: quello del QR della ricevuta della prima pesata, che si apre con il PIN di quella ricevuta | olio pronto |
+| `{portal_url}` | Il link alla pagina della partita: quello del QR dell'ultima copia cliente stampata, che si apre con il PIN di quella copia; senza copie stampate, quello della prima pesata | olio pronto |
 | `{amount_due}` | L'importo da saldare della partita | riepilogo |
 | `{due_date}` | La scadenza | riepilogo |
 | `{open_total}` | Il totale aperto del cliente su tutte le partite | riepilogo |

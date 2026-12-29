@@ -442,6 +442,11 @@ partita IVA nessun DDT si emette.
 - La numerazione è per anno, sulla data del DDT. Date e numeri restano in ordine: un DDT non
   può avere una data precedente al DDT precedente dello stesso anno ("Il DDT n. 11 è del
   20/11/2026: la data non può precederlo.").
+- Se nell'anno hai già emesso DDT con un altro programma, la numerazione può riprendere dal suo
+  ultimo numero. Nessuna pagina lo chiede ancora: chiedi all'assistenza di impostarlo prima del
+  primo DDT dell'anno, poi non si cambia più. Il primo DDT riceve il numero successivo. Del DDT
+  dell'altro programma conta solo il numero: la data del primo DDT non si confronta con la sua,
+  quindi controllala tu.
 - La data non è futura, non precede il confezionamento dei lotti né il ritiro dello sfuso.
   Una data passata chiede un motivo e dà l'avviso "DDT con data passata".
 - Tutte le righe sono del cliente del DDT. Le confezioni non superano quelle ancora da

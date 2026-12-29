@@ -12,8 +12,10 @@ l'override `infra/https/compose.yml` entra nello stack da `COMPOSE_FILE` nel `.e
 `.env.example` lo include per default.
 
 Senza HTTPS il programma funziona, ma il browser considera la pagina un contesto non sicuro:
-niente notifiche del desktop né push, e una pagina ricaricata senza rete non si riapre (vedi
-[Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
+niente app installabile, niente notifiche del desktop né push, e una pagina ricaricata senza rete
+non si riapre (vedi [Installare l'app](/manuale/per-iniziare/installare-app/) e
+[Lavorare senza rete](/manuale/per-iniziare/senza-rete/)). Per le notifiche push servono anche le
+chiavi VAPID: vedi [Notifiche push](/manuale/installazione/configurazione/#notifiche-push).
 
 ## Scegliere la modalità
 

@@ -60,7 +60,7 @@ Il servizio `beat` lancia questi compiti, eseguiti dal `worker`. Gli orari sono 
 | Orario | Compito | Cosa fa |
 |---|---|---|
 | ogni 30 minuti | `booking-no-shows` | Le prenotazioni confermate finite da più di due ore diventano assenze. |
-| 3:15 | `purge-audit-events` | Cancella gli eventi di audit più vecchi della conservazione impostata ([sotto](#conservazione-dello-storico)). |
+| 3:15 | `purge-audit-events` | Cancella gli eventi di audit tecnici più vecchi della conservazione impostata ([sotto](#conservazione-dello-storico)). |
 | 3:30 | `booking-retention` | Toglie nome e contatti dalle prenotazioni mai diventate conferimento, dopo il periodo di conservazione delle regole amministrative. |
 | 3:45 | `clear-expired-sessions` | Cancella le sessioni scadute. |
 | 4:00 | `purge-idempotency-keys` | Cancella le chiavi delle operazioni offline più vecchie di 72 ore. |
@@ -75,20 +75,24 @@ quando il worker torna. Controlla entrambi con `logs --tail 50 worker beat`.
 
 ## Conservazione dello storico
 
-Gli eventi di audit (le azioni visibili nel **Registro attività**) si cancellano ogni notte oltre la
-conservazione impostata dal frantoio. Il valore si cambia dal menu **Impostazioni**, sezione
-**Coda, archivio e storico**, campo **Conservazione dello storico azioni** (in giorni; `0` =
-conserva tutto). Lo modificano Superuser e Amministratore
-([Impostazioni](/manuale/amministrazione/impostazioni/)).
+Gli eventi di audit (le azioni visibili nel **Registro attività**) sono di due classi. La classe
+dipende dal tipo di evento e si scrive con l'evento:
 
-:::caution
-Il valore predefinito è **30 giorni**: senza cambiarlo, lo storico delle azioni più vecchio di un
-mese si cancella ogni notte e non torna. La pulizia cancella tutti gli eventi, anche quelli che
-servono per i controlli (modifiche delle bozze SIAN, motivi dei ritardi, pesate eliminate, storia
-di regole e soglie): l'elenco di cosa si perde e cosa resta è in
-[Registro delle attività](/manuale/funzioni/controllo/registro-attivita/#conservazione). Fai decidere al titolare quanto tenerlo prima di aprire
-la campagna. I backup conservano gli eventi cancellati finché tieni quei backup.
-:::
+- eventi tecnici: i tipi dell'elenco chiuso `TECHNICAL_EVENT_TYPES` in
+  `apps/backend/oilmill/audit_retention.py` (coda, link pubblici delle ricevute, prenotazioni,
+  richieste di invio degli avvisi, riepilogo giornaliero). Ogni notte si cancellano quelli oltre la
+  conservazione impostata dal frantoio: dal menu **Impostazioni**, sezione **Coda, archivio e
+  storico**, campo **Conservazione dello storico azioni** (in giorni; default 400; `0` = conserva
+  tutto). Lo modificano Superuser e Amministratore
+  ([Impostazioni](/manuale/amministrazione/impostazioni/));
+- eventi normativi: tutti gli altri tipi, compreso un tipo nuovo che non è nell'elenco. Non si
+  cancellano mai in automatico.
+
+Cosa resta e cosa si perde è elencato in
+[Registro delle attività](/manuale/funzioni/controllo/registro-attivita/#conservazione). La
+migrazione `0138_audit_retention_data` porta a 400 il vecchio valore predefinito di 30 giorni; un
+altro valore scelto dal frantoio resta. I backup conservano gli eventi cancellati finché tieni quei
+backup.
 
 Per lanciare la pulizia a mano, con il valore impostato:
 
