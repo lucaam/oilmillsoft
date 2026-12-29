@@ -82,7 +82,7 @@ Le diciture «estratto a freddo» e «prima spremitura a freddo» si possono usa
 ## Che cosa resta registrato
 - Ogni lettura con linea, molitura, punto, istante, gradi, origine («A mano», «Sonda», «Importazione»), riferimento della sonda, storno.
 - Sulla molitura: stato, temperatura massima, motivi.
-- Nel registro attività (pagina «Movimenti»): ogni valutazione (completamento, lettura, ricalcolo, riapertura), letture e storni, cambi delle linee.
+- Nel «Registro attività»: ogni valutazione (completamento, lettura, ricalcolo, riapertura), letture e storni, cambi delle linee.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

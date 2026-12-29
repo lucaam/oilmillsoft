@@ -60,7 +60,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 | R15 | All'avvio con «Fascicolo richiesto»: «Avvisa e lascia partire»; «Chiedi un motivo, che va nell'audit» (iniziale); «Blocca»: «Molitura bloccata», «Le regole del frantoio non consentono la molitura senza fascicolo: l'ufficio deve aggiornare il profilo del cliente.» | Conferma · configurabile |
 | R16 | Il motivo si sceglie tra «Fascicolo in costituzione presso il CAA» (con la data della richiesta, non futura né più vecchia di un anno), «Fascicolo verificato sul SIAN», «Altro motivo» (da 10 a 200 caratteri). | Conferma |
 | R17 | Se manca la soglia di legge: un produttore con fascicolo parte; per gli altri vale la stessa regola di R15, con il messaggio sulla soglia non configurata. | Conferma · configurabile |
-| R18 | Un avvio confermato con un motivo resta nel registro attività (pagina «Movimenti») come deroga e l'ufficio riceve la notifica «Deroga sul fascicolo». | Registro |
+| R18 | Un avvio confermato con un motivo resta nel «Registro attività» come deroga e l'ufficio riceve la notifica «Deroga sul fascicolo». | Registro |
 | R19 | La molenda di un produttore senza fascicolo segue la stessa regola, per qualsiasi quantità (vedi [UC-OLI-02](UC-OLI-02-molenda.md) R17). | Conferma · configurabile |
 | R20 | «Profilo da completare» se destinazione o fascicolo non sono indicati e il cliente ha pesate validate nella campagna. | Avviso |
 | R21 | «Registro del cliente» se la destinazione del gruppo è «Vendita del produttore» o «Mista»: il cliente tiene il proprio registro SIAN. | Avviso |
@@ -70,7 +70,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 | R25 | Profilo e pagina «Autoconsumo»: ufficio, Amministrazione e Titolare. Regole e resa della campagna: solo Amministrazione e Titolare. Molitura, Mulettista e sola lettura non vedono la pagina «Autoconsumo» né i profili. | Permesso |
 | R26 | Una correzione dell'olio che fa passare la soglia a un produttore senza fascicolo, in su o in giù, chiede la seconda conferma (vedi [UC-MOL-05](../molitura/UC-MOL-05-correggere-olio.md)). Senza la soglia di legge la chiede sempre. | Conferma |
 | R27 | Gli stati si ricalcolano ogni volta con le regole di oggi: cambiando tetto o preavviso cambiano subito anche gli stati delle campagne passate. | Calcolo |
-| R28 | Ogni modifica del profilo e ogni esportazione restano nel registro attività (pagina «Movimenti») (senza i dati personali). | Registro |
+| R28 | Ogni modifica del profilo e ogni esportazione restano nel «Registro attività» (senza i dati personali). | Registro |
 
 ## Esempio
 Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, destinazione «Autoconsumo».
@@ -83,7 +83,7 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 
 ## Che cosa resta registrato
 - Il profilo del cliente per ogni campagna, con chi l'ha compilato e quando.
-- Nel registro attività (pagina «Movimenti»): avvii con avviso, deroghe con il motivo scelto, profili cambiati, esportazioni, regole cambiate.
+- Nel «Registro attività»: avvii con avviso, deroghe con il motivo scelto, profili cambiati, esportazioni, regole cambiate.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -118,7 +118,7 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 - Profilo: `clean_profile`, `update_profile` (`_carried_fascicolo`; «Da riconfermare» rifiutato se scritto dall'ufficio); regole: `clean_policy`, `update_policy` (`cap_above_legal`); `update_campaign_yield` (ADMINS).
 - Viste: `views/compliance.py` (`compliance/self-use/`, `export.csv`, `customers/{id}/compliance/` STAFF; `admin-policy/compliance/` GET STAFF, PATCH ADMINS; `compliance/campaigns/{id}/` ADMINS).
 - Soglie: `FASCICOLO_SELF_USE_MAX` 350 kg dal 25/08/2016, `MONTHLY_REG_MAX` 700 kg (migrazione `0061_e0_seed_thresholds.py`).
-- UI: `pages/SelfUsePage.jsx`, `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/translation.json`.
+- UI: `pages/SelfUsePage.jsx`, `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/locales/it/<area>.json`.
 - Test: `apps/backend/oilmill/tests/test_compliance.py`, `test_review_compliance.py`, `test_self_use_api.py`; E2E `tests/e2e/compliance.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` R1, R3; `docs/specs/amministrazione-sian.md` §1.2; `docs/specs/amministrazione-sian-pacchetti.md` §3 (ADM-1); revisione A1-A12 in `docs/specs/amministrazione-revisione-ondata-e.md`. La soglia mensile (500 o 700 kg) è una domanda all'ICQRF in `docs/piano-ripresa.md` §7.
 

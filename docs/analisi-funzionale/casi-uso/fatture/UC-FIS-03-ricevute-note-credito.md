@@ -5,9 +5,9 @@ area: Fatture elettroniche e registratore telematico
 attori: [Ufficio, Amministrazione]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-FIS-03 · Seguire la fattura allo SdI: ricevute, scarti e note di credito
@@ -36,7 +36,7 @@ Una fattura scartata si corregge e si rigenera con lo stesso numero, oppure si a
 1. Nella scheda «Esiti e scarti» l'ufficio apre la fattura e legge gli errori dello scarto.
 2. Corregge i dati sbagliati nell'anagrafica del cliente o nei dati del frantoio.
 3. Sceglie «Rigenera e reinvia»: nasce un nuovo file con lo stesso numero e la stessa data, da caricare di nuovo sul portale.
-4. Se la fattura non va reinviata, un amministratore sceglie «Annulla dopo lo scarto» con un motivo; poi si prepara una nuova fattura.
+4. Se la fattura non va reinviata, un amministratore sceglie «Annulla dopo lo scarto» con un motivo; poi si prepara una nuova fattura, che di solito cita da sola quella scartata (R19, R35).
 
 **Nota di credito**
 1. Su una fattura consegnata o non consegnata, un amministratore sceglie «Nota di credito», scrive il motivo e, se vuole, la data.
@@ -72,7 +72,7 @@ Una fattura scartata si corregge e si rigenera con lo stesso numero, oppure si a
 | R16 | «Annulla dopo lo scarto» vale solo per una fattura scartata e lo fanno solo gli amministratori, con un motivo da 10 a 200 caratteri. | Permesso |
 | R17 | Annullata dopo lo scarto, la fattura diventa «Annullata dopo lo scarto», il suo documento fiscale si annulla e le partite e le vendite si possono fatturare di nuovo. | Automatico |
 | R18 | Il numero della fattura annullata dopo lo scarto non si riusa: la nuova fattura prende il numero successivo della serie. | Calcolo |
-| R19 | La nuova fattura non riporta il collegamento alla fattura scartata che sostituisce. | Registro |
+| R19 | La nuova fattura cita la fattura scartata che sostituisce. Nel file la causale dice «Emessa in sostituzione della fattura n. … del … scartata dallo SdI». Nella scheda la nuova mostra «Sostituisce:» e la scartata «Sostituita da:», con il collegamento. | Registro · cambiata il 29/12/2026 |
 | R20 | Una fattura emessa si annulla solo con una nota di credito: dai documenti fiscali non si annulla. | Blocco |
 | R21 | La nota di credito la preparano solo gli amministratori, con un motivo da 10 a 200 caratteri che diventa la causale. | Permesso |
 | R22 | La nota di credito si fa solo su una fattura «Consegnata» o «Non consegnata (emessa)». | Blocco |
@@ -88,17 +88,19 @@ Una fattura scartata si corregge e si rigenera con lo stesso numero, oppure si a
 | R32 | «Copia consegnata» registra la consegna una sola volta; il filtro «Copie di cortesia da consegnare» elenca quelle mancanti. | Registro |
 | R33 | La fattura mostra fino a quando vanno conservati i suoi file: la data della fattura più gli «Anni di conservazione dei file». Il gestionale non cancella mai i file. | Registro · configurabile |
 | R34 | La conservazione a norma non la fa il gestionale: la fa l'intermediario o l'Agenzia delle Entrate. | Registro |
+| R35 | La nuova bozza si collega da sola alla fattura scartata quando il cliente ne ha una sola «Annullata dopo lo scarto», non ancora sostituita, con le stesse partite, vendite o acquisti. Con due o più, o per una fattura «Libera», la bozza nasce senza collegamento. | Automatico |
+| R36 | Il sistema permette anche di indicare a mano quale fattura scartata si sostituisce: solo una «Annullata dopo lo scarto», dello stesso cliente, non già sostituita da un'altra («La fattura scartata è già sostituita da un'altra.»). Oggi nessuna pagina lo offre. | Blocco |
 
 ## Esempio
 La fattura A/12 del 3/12 è scartata il 4/12 perché il CAP del cliente è sbagliato. L'ufficio corregge il CAP nella scheda del cliente e il 6/12 sceglie «Rigenera e reinvia»: il nuovo file è sempre A/12 del 3/12. Se lo facesse il 10/12 vedrebbe l'avviso dei 6 giorni dopo lo scarto.
 
-Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo scarto»: la A/12 resta «Annullata dopo lo scarto» e la nuova fattura sarà, per esempio, la A/15.
+Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo scarto»: la A/12 resta «Annullata dopo lo scarto» e la nuova fattura sarà, per esempio, la A/15. Se la nuova bozza fattura la stessa partita, nasce collegata (R35): la A/15 mostra «Sostituisce:» con il collegamento alla A/12 del 3/12, e il suo file dice «Emessa in sostituzione della fattura n. A/12 del 03/12/2026 scartata dallo SdI».
 
 ## Che cosa resta registrato
 - Ogni ricevuta, con il tipo, la data, l'identificativo SdI, gli errori dello scarto e il file originale.
 - Ogni file generato della fattura, con quale è quello attuale.
 - La consegna della copia di cortesia, con chi e quando.
-- Nel registro attività (pagina «Movimenti»): ricevute importate, rigenerazioni, annullamenti dopo lo scarto con il motivo, note di credito, copie stampate e consegnate.
+- Nel «Registro attività»: ricevute importate, rigenerazioni, annullamenti dopo lo scarto con il motivo, note di credito, copie stampate e consegnate.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -117,7 +119,7 @@ Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo s
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Vi capita di dover stornare solo una parte di una fattura (uno sconto, una voce sbagliata)? | Amministrazione | Oggi la nota di credito storna sempre tutta la fattura (R23, R24). |
-| D2 | Dopo uno scarto rifate la fattura con lo stesso numero, o ne fate una nuova? Volete che la nuova citi quella scartata? | Amministrazione | Oggi la nuova prende un altro numero e non cita la scartata (R18, R19). |
+| D2 | Il programma ora fa così (R19, R35): la nuova fattura cita da sola quella scartata quando ne fattura le stesse partite o vendite. Va bene? Vi serve indicarla a mano, per esempio per una fattura «Libera»? | Amministrazione | La nuova prende un altro numero (R18); la scelta a mano non è in nessuna pagina (R36). |
 | D3 | Le ricevute le scaricate dal portale come XML o come file firmati .p7m? Firmate le fatture prima di caricarle? | Amministrazione | Con i file firmati l'impronta non si controlla (R4). |
 | D4 | Ai privati senza PEC come consegnate la copia di cortesia: stampata o per email? | Ufficio | Il sistema registra solo che è stata consegnata (R32). |
 | D5 | Vi è capitato di dover correggere un'autofattura della molenda o di un acquisto? | Amministrazione | Oggi non si può (R25). |
@@ -127,6 +129,7 @@ Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo s
 ## Riferimenti tecnici
 - Ricevute: `services/einvoicing/issue.py` `import_receipt` (abbinamento per `NomeFile` tramite `EInvoiceTransmission.file_name`, `receipts.signed_file_name`, esiti `RECEIPT_STATUS` RC/MC/NS, `receipt_hash_missing`, `receipt_hash_mismatch`, `receipt_hash_signed_file`, `receipt_duplicate` per sha256, `receipt_for_previous_file`, `receipt_state_conflict`, `rejected_at` dalla `DataOraRicezione`); parser `services/einvoicing/receipts.py` e `xmlsafe.py` (NE, DT, AT, EC, SE, MT: `receipt_kind_not_supported`); limiti `ReceiptsUploadView` (50 file) e `archive.max_bytes` (`OILMILL_PROTECTED_FILE_MAX_BYTES`, 10 MiB).
 - Scarti: `issue.regenerate` (`checks(regenerate=True)`, `RESEND_DAYS = 5`), `issue.discard` (`credits.void_document(..., allow_sdi=True)`, `void_kind=entry_error`).
+- Sostituzione (c7dddec): `drafts._replaced` (`services/einvoicing/drafts.py:1021`, `BILLED_FIELDS` riga 1014: partite, righe di sfuso, olive e olio acquistati, assegnazioni dei soci, più `byproduct_sale_id` e `retail_sale_id`; `_not_replaced` ignora le sostitute a loro volta `discarded`), chiamato da `drafts.create`; codici 400 `invalid_id`, `replaces_customer_mismatch`, 409 `replaces_not_discarded`, `already_replaced`; `replaces_id` nell'audit `einvoice.draft_created`; causale in `issue._causale` (`issue.py:318-321`); payload `replaces` e `replaced_by` (`views/einvoicing.py:209-210`). La UI non invia `replaces_id` (`NewEInvoiceFlyout.jsx`); mostra i collegamenti in `EInvoiceSections.jsx:279-281`.
 - Note di credito: `drafts.credit_note` (`credit_note_requires_original`, `credit_note_customer_mismatch`, `credit_note_self_invoice_not_supported`, `original_not_issued`, `already_credited`), `issue._void_corrected` (`fiscal_cancellation`), `drafts.live_invoices`/`credited`; azioni in `views/einvoicing._actions`.
 - Copia di cortesia: `services/einvoicing/courtesy.py`, `issue.courtesy_copy_required`, `courtesy_copy_done`; conservazione `issue.retention_until`, policy `einvoice_retention_years`.
 - Permessi: `einvoice.issue` (STAFF) per ricevute, rigenerazione, copia; `einvoice.void` (ADMINS) per `credit-note/` e `discard/`; `credits.void_document` rifiuta i documenti SdI con `einvoice_credit_note_required`.
@@ -137,6 +140,6 @@ Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo s
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R19 | `EInvoice.replaces` non viene mai valorizzato fuori dai test (`tests/test_einvoicing.py`): la causale «Emessa in sostituzione della fattura … scartata dallo SdI» (`issue._causale`) e le voci «Sostituisce» / «Sostituita da» della UI non compaiono mai. | Permettere di indicare la fattura scartata quando si crea la nuova bozza; da decidere con D2. |
+| X1 | R19 | `EInvoice.replaces` non viene mai valorizzato fuori dai test (`tests/test_einvoicing.py`): la causale «Emessa in sostituzione della fattura … scartata dallo SdI» (`issue._causale`) e le voci «Sostituisce» / «Sostituita da» della UI non compaiono mai. **In parte risolta in c7dddec il 29/12/2026**: R19, R35, R36. Va oltre la proposta: oltre a `replaces_id` esplicito, il collegamento automatico quando la scartata è una sola; da confermare con D2. Resta che la pagina «Nuova fattura» non permette di indicarla a mano (`NewEInvoiceFlyout.jsx` non invia `replaces_id`). | Permettere di indicare la fattura scartata quando si crea la nuova bozza; da decidere con D2. |
 | X2 | R23, R24 | `credit_note` copia tutte le righe, `update` le rifiuta (`lines_not_editable`) e `already_credited` impedisce una seconda nota: uno storno parziale non è possibile. | Righe e importi modificabili nella bozza TD04 e più note fino al totale; da decidere con D1. |
 | X3 | R25 | Nessuna rettifica per le autofatture (AF, AS): `credit_note_self_invoice_not_supported`. Già noto in `piano-ripresa` §6 per i soci. | Da valutare con D5 e il commercialista. |

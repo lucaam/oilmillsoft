@@ -87,7 +87,7 @@ Con «Resa attesa» = 12 % la card mostra «Resa sotto l'attesa». Se la densit�
 ## Che cosa resta registrato
 - Sulla molitura: inizio, fine, olio in kg e litri, densità usata, unità misurata, destinazione e botte.
 - Nella botte: il carico del cliente, e lo storno se la molitura viene riaperta o la destinazione cambiata.
-- Nel registro attività (pagina «Movimenti»): l'olio scritto (prima e dopo, con unità e densità), i cambi di destinazione, i movimenti di botte.
+- Nel «Registro attività»: l'olio scritto (prima e dopo, con unità e densità), i cambi di destinazione, i movimenti di botte.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione, Ufficio, Mulettista, Molitura]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-ACC-01 · Accedere al gestionale
@@ -27,9 +27,9 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 - Alla prima installazione non esiste nessun account: il primo si crea con il codice di configurazione (V4 e [UC-ACC-04](UC-ACC-04-dati-frantoio.md)).
 
 ## Come si svolge
-1. Si apre l'indirizzo del gestionale nel browser: compare la pagina «Accesso a OilMill».
+1. Si apre l'indirizzo del gestionale nel browser: compare la pagina «Accedi» («Accedi con le tue credenziali»).
 2. Si scrivono «Username» e «Password» e si preme «Accedi».
-3. Se sono giusti, si apre la pagina iniziale del proprio ruolo: «Dashboard» per ufficio e amministratori, «Coda Attiva» per il tablet, «Vista Tablet» per il mulettista, «Impostazioni» per il visualizzatore.
+3. Se sono giusti, si apre la pagina iniziale del proprio ruolo: «Dashboard» per ufficio e amministratori, «Coda» per il tablet, «Vista tablet» per il mulettista, «Impostazioni» per il visualizzatore.
 4. Si resta collegati su quel dispositivo anche chiudendo il browser.
 5. Per uscire si preme «Esci»: si esce solo da quel dispositivo.
 
@@ -60,7 +60,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R6 | I 15 minuti partono dal primo errore e non si allungano con i tentativi rifiutati durante il blocco. | Calcolo |
 | R7 | Un accesso riuscito azzera gli errori contati per quel nome utente su quel dispositivo e quelli totali; gli errori degli altri dispositivi scadono da soli. | Automatico |
 | R8 | Il nome utente si scrive esattamente come è stato creato, maiuscole comprese: «Mario.Rossi» non entra nell'account «mario.rossi». | Blocco |
-| R9 | Da uno stesso dispositivo si possono fare al massimo 10 tentativi di accesso al minuto, per qualunque nome utente. | Blocco · configurabile |
+| R9 | Da uno stesso dispositivo si possono fare al massimo 10 tentativi di accesso al minuto, per qualunque nome utente. Oltre compare «Troppe richieste: riprova tra N secondi.», con i secondi da aspettare (per esempio «riprova tra 42 secondi»). | Blocco · configurabile · cambiata il 29/12/2026 |
 | R10 | Una volta entrati si resta collegati per 30 giorni; ogni uso del gestionale fa ripartire i 30 giorni. Non c'è uscita automatica per inattività. | Automatico · configurabile |
 | R11 | Chiudere il browser o spegnere il dispositivo non fa uscire. | Automatico |
 | R12 | «Esci» chiude solo la sessione di quel dispositivo: la stessa persona resta collegata sugli altri. | Automatico |
@@ -81,7 +81,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R27 | I gruppi dell'SSO non tolgono mai il ruolo di superuser all'ultimo superuser attivo. | Automatico |
 | R28 | Un account disattivato non entra con l'SSO e non viene riattivato: compare «Il tuo account è disattivato: chiedi all'amministratore.» | Blocco |
 | R29 | «Esci» non chiude la sessione presso il fornitore dell'account aziendale: premendo di nuovo «Accedi con SSO» sullo stesso dispositivo si può rientrare senza scrivere la password. | Automatico |
-| R30 | Gli accessi con l'SSO, i collegamenti e i rifiuti restano nel registro attività («Movimenti»). Gli accessi con password, le uscite e i tentativi sbagliati **non** restano registrati. | Registro |
+| R30 | Gli accessi con l'SSO, i collegamenti e i rifiuti restano nel «Registro attività». Gli accessi con password, le uscite e i tentativi sbagliati **non** restano registrati. | Registro |
 | R31 | La pagina di amministrazione tecnica conta gli errori insieme alla pagina di accesso e segue le stesse regole R4, R5, R9 e R26. | Blocco |
 
 ## Esempio
@@ -95,7 +95,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 | 8:15 | Scadono i 15 minuti del tablet | 0 | 0 | Il tablet può riprovare |
 
 ## Che cosa resta registrato
-- Nel registro attività («Movimenti»): «Utente creato» per il primo utente, «Accesso SSO» (con il ruolo assegnato e quello di prima), «Account collegato all'SSO», «Accesso SSO rifiutato» con il motivo, «Collegamento SSO rimosso» (fatto dalla pagina tecnica).
+- Nel «Registro attività»: «Utente creato» per il primo utente, «Accesso SSO» (con il ruolo assegnato e quello di prima), «Account collegato all'SSO», «Accesso SSO rifiutato» con il motivo, «Collegamento SSO rimosso» (fatto dalla pagina tecnica).
 - Gli accessi con password non compaiono da nessuna parte nel gestionale (R30).
 
 ## Impostazioni che cambiano il comportamento
@@ -131,7 +131,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Accesso con password: `auth_login` in `apps/backend/oilmill/views/auth.py` (`POST /api/v1/auth/login/`, 400 senza credenziali, 401 «Credenziali non valide.», 403 solo SSO, 429 blocco); stato: `auth_state` (`GET /api/v1/auth/state/`); uscita: `auth_logout` (chiude solo i socket della sessione, `signals.close_the_sockets_of_the_session`).
+- Accesso con password: `auth_login` in `apps/backend/oilmill/views/auth.py` (`POST /api/v1/auth/login/`, 400 senza credenziali, 401 «Credenziali non valide.», 403 solo SSO, 429 blocco per nome utente «Troppi tentativi di accesso: riprova tra qualche minuto.»; il 429 di `LoginRateThrottle` ha il testo italiano di `errors._throttled_detail`, «Troppe richieste: riprova tra N secondi.» o «… più tardi.» senza attesa, commit 6c92f79, per ogni throttle dell'API); stato: `auth_state` (`GET /api/v1/auth/state/`); uscita: `auth_logout` (chiude solo i socket della sessione, `signals.close_the_sockets_of_the_session`).
 - Limiti: `apps/backend/oilmill/throttling.py` (`LoginRateThrottle` per IP, `reserve_login_attempt`, `clear_login_failures`, `LOGIN_FAILURE_WINDOW_SECONDS=900`, chiavi su username NFKC+casefold), impostazioni `OILMILL_LOGIN_MAX_FAILURES=10`, `OILMILL_LOGIN_MAX_FAILURES_TOTAL=50`, `OILMILL_THROTTLE_LOGIN=10/min`, `OILMILL_NUM_PROXIES` (1 in `docker-compose.prod.yml`). Sblocco: `manage.py unlock_login <username>` (azzera solo il contatore totale). Redis giù: fail-open.
 - Sessione: `SESSION_COOKIE_AGE` da `OILMILL_SESSION_DAYS=30`, `SESSION_SAVE_EVERY_REQUEST=True` (scorrevole), `SESSION_EXPIRE_AT_BROWSER_CLOSE=False` in `apps/backend/config/settings.py`; pulizia giornaliera `tasks.clear_expired_sessions` alle 3:45. Password: `AUTH_PASSWORD_VALIDATORS` (similarità, min 8, comuni, numeriche).
 - Primo avvio: `bootstrap_first_user` (`POST /api/v1/auth/bootstrap-first-user/`, lock su `AppConfiguration`), codice `services/accounts.first_run_setup_code` (HMAC di `SECRET_KEY`), comando `first_run_setup`; `people()` esclude gli utenti di servizio dei dispositivi.

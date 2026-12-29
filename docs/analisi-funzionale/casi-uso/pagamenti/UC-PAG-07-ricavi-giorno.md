@@ -13,7 +13,7 @@ codice: 3d385a0
 # UC-PAG-07 · Controllare i ricavi del giorno
 
 ## In breve
-La pagina «Ricavi Odierni» mostra, per ogni cliente, i **ricavi stimati** di un periodo: le pesate validate (netto × prezzo al kg) più le altre righe delle sue partite (integrazione al minimo, servizi, righe a mano). Non sono incassi né fatture: per quelli ci sono [UC-PAG-03](UC-PAG-03-incassi-crediti.md) e [UC-PAG-05](UC-PAG-05-documenti-fiscali.md).
+La pagina «Ricavi di oggi» mostra, per ogni cliente, i **ricavi stimati** di un periodo: le pesate validate (netto × prezzo al kg) più le altre righe delle sue partite (integrazione al minimo, servizi, righe a mano). Non sono incassi né fatture: per quelli ci sono [UC-PAG-03](UC-PAG-03-incassi-crediti.md) e [UC-PAG-05](UC-PAG-05-documenti-fiscali.md).
 
 Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un cliente nel periodo.
 
@@ -27,7 +27,7 @@ Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un 
 - Il listino, per le righe di partita ([UC-PAG-01](UC-PAG-01-listino.md)).
 
 ## Come si svolge
-1. Si apre «Ricavi Odierni»: il titolo è «Ricavi stimati — data».
+1. Si apre «Ricavi di oggi»: il titolo è «Ricavi stimati — data».
 2. Si sceglie il «Periodo»: «Oggi», «Ieri», «Settimana», oppure «Dal» e «Al».
 3. In alto: «Totale stimato», «Olive pesate (validate)», «Clienti con prezzo», «Prezzo medio».
 4. La tabella ha una riga per cliente: «Totale kg», «Prezzo/kg» (o «Prezzi diversi»), «Importo». «Dettagli» mostra le pesate e le «Righe di partita».
@@ -79,7 +79,7 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 
 ## Che cosa resta registrato
 - La pagina non salva nulla: legge pesate e addebiti.
-- «Modifica prezzo» cambia il prezzo delle pesate e lo scrive nel registro attività («Movimenti»), R20.
+- «Modifica prezzo» cambia il prezzo delle pesate e lo scrive nel «Registro attività», R20.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

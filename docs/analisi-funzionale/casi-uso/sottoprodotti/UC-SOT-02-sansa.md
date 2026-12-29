@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-SOT-02 · Tenere il registro della sansa
@@ -18,7 +18,7 @@ Ogni molitura produce sansa. Il gestionale la calcola con la percentuale dichiar
 ## Chi lo fa e quando
 - **Sistema**: registra la produzione teorica al completamento di ogni molitura.
 - **Ufficio** (anche amministratori e titolare): registra uscite, ritiri dei clienti, inventari ed emette i DDT, dalla pagina «Sottoprodotti», scheda «Sansa».
-- **Chi può rettificare** (all'inizio solo gli amministratori): giacenza iniziale, storni, annullamento degli inventari.
+- **Chi può rettificare** (all'inizio solo gli amministratori): giacenza iniziale, storni, annullamento degli inventari, sansa delle moliture rimaste senza.
 - Durante la campagna; l'inventario quando si conta la sansa nel piazzale.
 
 ## Prima di iniziare
@@ -43,13 +43,14 @@ Ogni molitura produce sansa. Il gestionale la calcola con la percentuale dichiar
 | V4 | Prima campagna con il gestionale | Chi può rettificare registra la «Giacenza iniziale» con il motivo. |
 | V5 | Uscita sbagliata | Chi può rettificare la storna con il motivo; prima va annullato il DDT, se emesso. |
 | V6 | Sansa umida sparsa su un terreno | Si registra anche lo spandimento (vedi [UC-SOT-04](UC-SOT-04-spandimento.md)). |
+| V7 | Molitura completata prima che ci fosse la percentuale | La scheda «Sansa» la elenca tra le «moliture senza la loro sansa»: chi può rettificare sceglie «Registra la sansa» e scrive il motivo (R38, R39). |
 
 ## Regole
 | ID | Regola | Tipo |
 |---|---|---|
 | R1 | Al completamento della molitura la produzione teorica = kg di olive della partita × «Percentuale di sansa dichiarata al SIAN» / 100, arrotondata al centesimo. | Calcolo · configurabile |
 | R2 | La produzione teorica ha la data del completamento e non crea righe nel registro SIAN: il SIAN calcola la sansa dalla percentuale dello stabilimento. | Automatico |
-| R3 | Se la percentuale manca al completamento, la molitura non registra sansa e non la recupera quando la percentuale viene indicata dopo. | Automatico |
+| R3 | Se la percentuale manca al completamento, la molitura non registra sansa e non la recupera da sola quando la percentuale viene indicata dopo: resta nell'elenco delle moliture senza sansa (R38). | Automatico · cambiata il 29/12/2026 |
 | R4 | Senza percentuale, uscite, ritiri dei clienti e inventari sono rifiutati. | Blocco |
 | R5 | Cambiare la percentuale non ricalcola le moliture già completate. | Calcolo |
 | R6 | Riaprire una molitura toglie la sua produzione teorica; al nuovo completamento si registra di nuovo. | Automatico |
@@ -84,6 +85,8 @@ Ogni molitura produce sansa. Il gestionale la calcola con la percentuale dichiar
 | R35 | Il DDT richiede i dati del frantoio come mittente e un nominativo del destinatario. | Blocco |
 | R36 | Con il «Valore della sansa» (€/t) indicato, se il valore della sansa lasciata al frantoio supera il 5 % del corrispettivo in denaro della partita il sistema prepara un avviso informativo, mai un blocco. Oggi la pagina non lo mostra. | Avviso · configurabile |
 | R37 | Lavorano sulla sansa ufficio, amministratori e titolare; tablet della molitura, mulettista e sola lettura no. | Permesso |
+| R38 | La scheda «Sansa» elenca le moliture completate della campagna in corso che non hanno sansa («… moliture senza la loro sansa»), con le olive e la «Sansa teorica» calcolata con la percentuale di oggi. Senza moliture da recuperare l'elenco non compare; quelle delle campagne passate non compaiono mai. | Calcolo |
+| R39 | «Registra la sansa» lo usa solo chi può rettificare, con un motivo da 10 a 200 caratteri, e solo con la percentuale indicata. La produzione prende la data del completamento, la percentuale di oggi e il proprietario che la partita ha in quel momento (R7). | Permesso · configurabile |
 
 ## Esempio
 Percentuale dichiarata 40,00 %.
@@ -94,12 +97,13 @@ Percentuale dichiarata 40,00 %.
 | Inventario: teorica 5.000,00, fisica 4.700,00 | 4.700 − 5.000 | calo di 300,00 kg, bozza G6 |
 | Inventario: teorica 5.000,00, fisica 5.200,00 | 5.200 − 5.000 | supero di 200,00 kg, bozza G7 |
 | Valore 10,00 €/t, sansa 400 kg, corrispettivo 50,00 € | 0,4 t × 10 = 4,00 €; 5 % di 50 = 2,50 € | 4,00 > 2,50: avviso informativo |
+| Partita di 1.000,00 kg completata il 10/11 senza percentuale; il 20/11 si indica 40,00 % e si sceglie «Registra la sansa» | 1.000 × 40 / 100 | +400,00 kg di produzione teorica con la data del 10/11 |
 
 ## Che cosa resta registrato
 - Ogni movimento con tipo, kg, data, proprietario, destinazione, controparte, EER e FIR, DDT, motivo, utente; gli storni collegati.
 - Gli inventari con la giacenza teorica e fisica, il verbale nell'archivio protetto e l'eventuale annullamento.
 - I DDT della sansa, con la loro numerazione e la copia congelata del documento.
-- Nel registro attività (pagina «Movimenti»): produzioni, uscite, ritiri, inventari, cambi di proprietà, storni (senza i nomi di controparti e trasportatori).
+- Nel «Registro attività»: produzioni, uscite, ritiri, inventari, cambi di proprietà, storni (senza i nomi di controparti e trasportatori).
 - Nel registro SIAN: le bozze di uscite, ritiri e inventari.
 
 ## Impostazioni che cambiano il comportamento
@@ -108,7 +112,7 @@ Percentuale dichiarata 40,00 %.
 | «Percentuale di sansa dichiarata al SIAN» (Regole amministrative › Sottoprodotti) | nessuno | Produzione teorica (R1); senza, tutto è fermo (R3, R4) |
 | «A chi resta la sansa del conto terzi» (Regole amministrative › Sottoprodotti) | frantoio | Proprietario della sansa (R7) |
 | «Valore della sansa» (Regole amministrative › Sottoprodotti) | nessuno | Avviso del 5 % (R36) |
-| «Possono rettificare» (Regole amministrative › Giacenze) | «Solo gli amministratori» | Giacenza iniziale, storni, annullamento inventari (R23, R26, R27) |
+| «Possono rettificare» (Regole amministrative › Giacenze) | «Solo gli amministratori» | Giacenza iniziale, storni, annullamento inventari, sansa delle moliture senza (R23, R26, R27, R39) |
 
 ## Casi d'uso collegati
 - [UC-MOL-04 · Registrare la molitura e l'olio prodotto](../molitura/UC-MOL-04-registrare-molitura.md): il completamento che produce la sansa.
@@ -127,27 +131,27 @@ Percentuale dichiarata 40,00 %.
 | D6 | Pesate la sansa in uscita sulla bilancia? Volete collegare la pesata all'uscita? | Pesatore, Ufficio | Oggi i kg si scrivono a mano (R17). |
 | D7 | La ricevuta di conferimento deve dire al cliente a chi resta la sansa? | Titolare | La specifica lo prevedeva, la ricevuta oggi non lo dice. |
 | D8 | Volete indicare il valore della sansa per l'avviso del 5 %? | Titolare, Amministrazione | Oggi l'avviso non si vede (R36). |
-| D9 | Avete moliture completate prima di indicare la percentuale? | Amministrazione | La loro sansa manca e non si recupera da sola (R3). |
-| D10 | La giacenza iniziale va lasciata solo a chi può rettificare, o anche all'ufficio come per le acque di vegetazione? | Titolare | Le due giacenze iniziali seguono oggi regole diverse (R23 e UC-SOT-03). |
+| D9 | Il programma ora fa così (R38, R39): elenca le moliture della campagna in corso rimaste senza sansa, e chi può rettificare la registra con la percentuale di oggi alla data della molitura. Va bene? Vi servono anche quelle delle campagne passate? | Amministrazione | Le moliture delle campagne passate non compaiono nell'elenco (R38). |
+| D10 | La giacenza iniziale di sansa e acque va lasciata solo a chi può rettificare, o anche all'ufficio? | Titolare | Oggi tutte e due le registra solo chi può rettificare, all'inizio solo gli amministratori (R23 e UC-SOT-03 R26). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/pomace.py` (`on_milling_completed` → `completion_warnings`, `_record_production`, `on_milling_reopened`, `set_ownership`, `customer_keeps`, `record_exit`, `record_customer_return`, `record_opening_balance`, `reverse_movement`, `record_inventory`, `void_inventory`, `issue_ddt`, `summary`, `value_warning`). Codici di uscita in `DESTINATION_SUFFIX`, tutti `verified=False`.
+- Servizio: `apps/backend/oilmill/services/pomace.py` (`on_milling_completed` → `completion_warnings`, `_record_production`, `on_milling_reopened`, `set_ownership`, `customer_keeps`, `record_exit`, `record_customer_return`, `record_opening_balance`, `reverse_movement`, `record_inventory`, `void_inventory`, `issue_ddt`, `summary`, `value_warning`, `missing_productions` riga 424, `record_missing_production` riga 433). Codici di uscita in `DESTINATION_SUFFIX`, tutti `verified=False`.
 - DDT: `services/delivery_notes.py` `issue_pomace` (`POMACE_REASONS`, `OWN_SITE_DESTINATIONS`, `issue_day` con `MAX_BACK_DAYS`, serie `ddt:<anno>`).
-- Viste: `apps/backend/oilmill/views/pomace.py` (`pomace/summary/`, `pomace/exits/`, `pomace/customer-returns/`, `pomace/opening-balance/` con `[POMACE, ADJUST]` alla riga 299, `pomace/movements/{id}/reverse/`, `.../ddt/`, `pomace/inventories/`, `pomace/partite/`, `pomace/partite/{ticket_id}/` PATCH `customer_keeps_pomace`, righe 484-500). Permessi `capability("byproducts.pomace")` (STAFF) e `policy_roles("stock_adjustment_roles")`.
-- Codici: 400 `counterparty_required`, `fir_required`, `invalid_eer_code`, `kg_weighing_mismatch`; 409 `pomace_percent_missing`, `pomace_not_customer`, `partita_not_milled`, `pomace_already_moved`, `use_source_action`, `delivery_note_issued`, `movement_in_event`, `ddt_not_applicable`, `movement_in_ddt`, `ddt_before_exit`, `ddt_date_before_previous`, `mill_data_missing`, `recipient_data_missing`; avvisi `pomace_theoretical_negative`, `pomace_value_over_5pct`.
+- Viste: `apps/backend/oilmill/views/pomace.py` (`pomace/summary/`, `pomace/exits/`, `pomace/customer-returns/`, `pomace/opening-balance/` con `[POMACE, ADJUST]` alla riga 207, `pomace/missing-productions/` con `[POMACE, ADJUST_WRITES]` alla riga 410 (GET STAFF, paginato; POST `{milling_batch_id, reason}` `stock_adjustment_roles`), `pomace/movements/{id}/reverse/`, `.../ddt/`, `pomace/inventories/`, `pomace/partite/`, `pomace/partite/{ticket_id}/` PATCH `customer_keeps_pomace`, righe 484-500). Permessi `capability("byproducts.pomace")` (STAFF) e `policy_roles("stock_adjustment_roles")`.
+- Codici: 400 `counterparty_required`, `invalid_milling`, `fir_required`, `invalid_eer_code`, `kg_weighing_mismatch`; 409 `pomace_percent_missing`, `pomace_not_customer`, `partita_not_milled`, `pomace_already_moved`, `production_exists`, `production_empty`, `use_source_action`, `delivery_note_issued`, `movement_in_event`, `ddt_not_applicable`, `movement_in_ddt`, `ddt_before_exit`, `ddt_date_before_previous`, `mill_data_missing`, `recipient_data_missing`; avvisi `pomace_theoretical_negative`, `pomace_value_over_5pct`.
 - Impostazioni: `AdminPolicy.sian_pomace_percent` (null), `pomace_ownership_default` (`mill`), `pomace_value_per_tonne` (null); `QueueTicket.customer_keeps_pomace`.
-- UI: `apps/web-ui/src/features/pomace/PomaceTab.jsx`, `PomaceExitFlyout.jsx` (non invia `weighing_id` né `owner_id`), `PomaceForms.jsx` (riga 138: `partite?customer_keeps=true`), `PomacePolicyPanel.jsx`.
+- UI: `apps/web-ui/src/features/pomace/PomaceTab.jsx`, `PomaceExitFlyout.jsx` (non invia `weighing_id` né `owner_id`), `PomaceForms.jsx` (riga 101: `partite?customer_keeps=true`), `PomacePolicyPanel.jsx`, `PomaceMissing.jsx` (d2344754: elenco e «Registra la sansa» con `stock.adjust`).
 - Test: `apps/backend/oilmill/tests/test_pomace.py`; E2E `tests/e2e/pomace.spec.js` (WGS-1…3, WGS-6).
 - Specifiche: `docs/specs/parere-ondata-g.md` §2.2, §2.4-§2.7 (S-01…S-06, S-15, S-16). Domande esterne: Q-ICQRF-6…10 (codici TG, rifiuto, recipiente), commercialista (aliquota e DDT della sansa, soglia del 5 %).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R3 | Una molitura completata senza percentuale non avrà mai la sua produzione teorica: nessun ricalcolo quando la percentuale arriva. Resta solo riaprire la molitura o un supero G7. | Un'azione «Registra la sansa mancante» per le moliture completate senza produzione; da decidere con D9. |
+| X1 | R3 | Una molitura completata senza percentuale non avrà mai la sua produzione teorica: nessun ricalcolo quando la percentuale arriva. Resta solo riaprire la molitura o un supero G7. **In parte risolta in cf7e322 il 29/12/2026** (interfaccia d2344754): R38, R39. Resta che le moliture delle campagne passate non compaiono (`missing_productions` filtra `ticket__campaign=Campaign.current()`, `services/pomace.py:424`; il POST invece non controlla la campagna). Da confermare con D9. | Un'azione «Registra la sansa mancante» per le moliture completate senza produzione; da decidere con D9. |
 | X2 | R9 | Il servizio `set_ownership` e la PATCH `pomace/partite/{id}/` esistono, ma nessuna pagina li usa: con il default `mill` il «Ritiro del cliente» non propone mai partite. | Aggiungere la scelta per partita (scheda Sansa o dettaglio della partita); da decidere con D2. |
 | X3 | R36 | L'avviso `pomace_value_over_5pct` è calcolato solo in `partita_payload`, chiamato dalla UI con `customer_keeps=true`, dove non si applica mai; la UI non ha la traduzione. Inoltre `value_warning` somma anche le produzioni stornate (proprietà cambiata due volte). | Mostrarlo nella scheda Sansa o negli addebiti della partita; escludere le produzioni stornate (`reversed_by__isnull=True`). |
 | X4 | D7 | La specifica §2.2 punto 3 dice che la ricevuta di conferimento stampa la clausola sulla sansa: `services/receipts.py` non la stampa. | Aggiungerla alla ricevuta se D7 lo conferma. |
 | X5 | R17 | Il servizio accetta la pesata di uscita (`weighing_id`, S-02), la UI no; la pesata sarebbe comunque una pesata di olive senza partita. | Decidere con D6 se servono pesate di uscita distinte da quelle delle olive. |
 | X6 | R20 | `PartiteView` restituisce solo la campagna corrente: un ritiro dopo il 30/6 non è proponibile dalla UI. | Includere le partite con sansa del cliente ancora in giacenza; da decidere con D3. |
-| X7 | R23 | La giacenza iniziale della sansa chiede `stock_adjustment_roles`; quella delle acque (`vegetation-water/movements/`, `kind=opening_balance`) solo `byproducts.pomace` (STAFF). | Allineare le due regole; da decidere con D10. |
+| X7 | R23 | La giacenza iniziale della sansa chiede `stock_adjustment_roles`; quella delle acque (`vegetation-water/movements/`, `kind=opening_balance`) solo `byproducts.pomace` (STAFF). **Risolta in acbc65d il 29/12/2026** (interfaccia 9db3df19): anche la giacenza iniziale delle acque chiede `stock_adjustment_roles` (`views/pomace.py:41`, `:538`). La domanda D10, quale delle due regole tenere, resta aperta. | Allineare le due regole; da decidere con D10. |

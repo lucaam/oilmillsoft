@@ -45,7 +45,7 @@ Una seconda scheda, «Operatività», riassume la produttività della molitura e
 | R8 | «Partite molite», «Kg moliti», «Olio (kg)», «Olio (L)» e «Molenda (kg)» contano le partite con la molitura completata in un giorno della campagna, non la campagna in cui la partita è stata aperta. | Calcolo |
 | R9 | «Resa ponderata» = somma dei kg di olio ÷ somma dei kg di olive, × 100, con due decimali, solo sulle partite con l'olio registrato in kg. | Calcolo |
 | R10 | «Kg medi per partita» = «Kg moliti» ÷ «Partite molite». | Calcolo |
-| R11 | «Ricavi» sono gli stessi importi della pagina «Ricavi Odierni» sui giorni della campagna: la molitura delle pesate del conto terzi più le altre righe delle partite. Le olive comprate dal frantoio non sono ricavi. | Calcolo |
+| R11 | «Ricavi» sono gli stessi importi della pagina «Ricavi di oggi» sui giorni della campagna: la molitura delle pesate del conto terzi più le altre righe delle partite. Le olive comprate dal frantoio non sono ricavi. | Calcolo |
 | R12 | La differenza è (valore − valore di confronto) ÷ valore di confronto × 100; se il valore di confronto è 0 o manca si legge «n.d.». | Calcolo |
 | R13 | Il grafico mette sull'asse i «Giorni dal 1° luglio», per sovrapporre le campagne; mostra solo i giorni con attività. | Calcolo |
 | R14 | La tabella «Clienti» ha kg conferiti, kg della campagna di confronto, differenza in kg e in %, partite, olio e resa; elenca anche chi ha conferito solo nella campagna di confronto, con 0. | Calcolo |

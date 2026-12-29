@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Ufficio]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PAG-05 · Registrare i documenti fiscali
@@ -19,7 +19,7 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 
 ## Chi lo fa e quando
 - **Ufficio** (e amministratori): registra e collega i documenti, insieme all'incasso o dopo.
-- **Amministratori** (Amministrazione e Titolare): stornano un documento sbagliato e confermano i documenti «altro».
+- **Amministratori** (Amministrazione e Titolare): stornano un documento sbagliato e confermano i documenti «altro»; solo loro vedono i documenti delle fatture emesse per conto dei soci della cooperativa (R31).
 
 ## Prima di iniziare
 - Il documento emesso, con numero, data e importo; per lo scontrino anche la matricola del registratore.
@@ -39,7 +39,7 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 | V1 | Partita pagata in parte con la molenda | Lo scontrino della consegna comprende anche il valore della molenda (R10). |
 | V2 | Fattura elettronica emessa dal gestionale | Si annulla solo con una nota di credito e le sue partite non si cambiano da qui. |
 | V3 | Annullo o reso del registratore, nota di credito, autofattura elettronica | Non certificano nulla e non si collegano. |
-| V4 | Scontrino del banco | È collegato alla vendita al banco ([UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md)), non a un incasso. |
+| V4 | Scontrino del banco | È collegato alla vendita al banco ([UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md)), non a un incasso; nella lista la vendita conta tra gli «Incassi collegati» (R29). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -64,7 +64,7 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 | R18 | Una fattura elettronica certifica solo quando è consegnata al cliente o emessa senza consegna; generata e non ancora inviata, o scartata, non certifica. | Calcolo |
 | R19 | Solo gli amministratori stornano un documento, scegliendo «Errore di inserimento» o «Annullamento fiscale» e scrivendo un motivo di almeno 3 caratteri. | Permesso |
 | R20 | Per un «Annullamento fiscale» servono numero e data del documento rettificativo, non prima della data del documento e non futura. | Blocco |
-| R21 | Dopo lo storno gli incassi collegati restano «senza documento» e i collegamenti non certificano più. Il punto «Incasso senza documento» si apre di nuovo, tranne se era stato chiuso a mano ([UC-PAG-06](UC-PAG-06-riconciliazione.md) R17). | Automatico |
+| R21 | Dopo lo storno gli incassi collegati restano «senza documento» e i collegamenti non certificano più. Il punto «Incasso senza documento» si apre di nuovo, sempre: questo punto non si chiude a mano ([UC-PAG-06](UC-PAG-06-riconciliazione.md) R18). | Automatico · cambiata il 29/12/2026 |
 | R22 | Stornare un incasso non storna il suo documento: il documento resta valido e collegato alle partite. | Automatico |
 | R23 | Collegare, togliere o stornare una fattura ricalcola la scadenza dei crediti di un'impresa ([UC-PAG-08](UC-PAG-08-scadenze-termini.md)). | Automatico |
 | R24 | Di una partita consegnata è «da certificare» il totale della consegna (denaro e molenda); «certificato» è la somma dei collegamenti dei documenti validi. | Calcolo |
@@ -72,6 +72,9 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 | R26 | Il ritardo di certificazione sono i giorni tra l'incasso (o la consegna, per la molenda) e la data del documento. | Calcolo |
 | R27 | Registrano e collegano ufficio e amministratori; stornano e confermano solo gli amministratori. | Permesso |
 | R28 | Nel registro attività restano creazione, collegamento, scollegamento, storno (con tipo e documento rettificativo) e conferma di ogni documento. | Registro |
+| R29 | Nella lista dei documenti, «Incassi collegati» somma gli incassi, le vendite di sottoprodotti e le vendite al banco confermate pagate con quel documento. Le righe di sottoprodotto di una vendita al banco si contano una volta sola, con la vendita al banco. | Calcolo · cambiata il 29/12/2026 |
+| R30 | Il filtro «Senza collegamenti» non mostra i documenti pagati da una vendita al banco confermata, né la fattura elettronica di una vendita al banco. | Calcolo · cambiata il 29/12/2026 |
+| R31 | I documenti delle fatture emesse per conto dei soci della cooperativa (serie AS) li vedono solo gli amministratori: l'ufficio non li trova nella lista, nella ricerca né tra quelli da collegare, e non ne apre il dettaglio. | Permesso · cambiata il 29/12/2026 |
 
 ## Esempio
 Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con la molenda, 20,00 € in contanti.
@@ -83,7 +86,7 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 
 ## Che cosa resta registrato
 - Ogni documento con tipo, numero, matricola, data, importo, cliente, incassi e partite collegati, chi l'ha registrato; se stornato, quando, da chi, perché e il documento rettificativo; se confermato, da chi.
-- Nel registro attività («Movimenti») le operazioni di R28.
+- Nel «Registro attività» le operazioni di R28.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -111,7 +114,7 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/credits.py` (`_document_fields`, `_duplicate`, `_create_document`, `_link_document_to_credits`, `linkable`, `check_linkable`, `_existing_document`, `link_payment_document`, `create_document`, `_parse_links`, `_link_targets`, `void_document`, `confirm_document`, `_check_links_mutable`, `link_credit`, `unlink_credit`, `certification`, `certification_delay`).
 - Modello: `FiscalDocument` (`KIND_*`, `OTHER_KINDS_CERTIFYING`, `SOURCE_SDI`, `RT_*`, `needs_confirmation`, `certifies`, `certifying_q`, vincolo `uq_fiscal_document_active`), `FiscalDocumentCredit`, `RetailSale.fiscal_document`.
-- Viste: `apps/backend/oilmill/views/credits.py` (`_documents_queryset`, `document_payload`, `FiscalDocumentsView` con i filtri `unlinked` e `to_confirm`, `FiscalDocumentVoidView` e `FiscalDocumentConfirmView` ADMINS, `FiscalDocumentCreditsView`, `FiscalDocumentCreditDetailView`, `PaymentFiscalDocumentView`).
+- Viste: `apps/backend/oilmill/views/credits.py` (filtro `unlinked` anche con `retail_sales_count=0` e `einvoice__retail_sale__isnull=True`; `_documents_queryset` con `retail_sales_amount`, `retail_sales_count` e `paid_amount` = incassi + sottoprodotti senza `retail_sale` + vendite al banco `STATUS_CONFIRMED`, eb21ae0; `visible_documents` esclude `einvoice__series__code = MEMBER_SERIES` senza la capability `cooperative.settlement`, ADMINS, 5b2488e; `document_payload` con `retail_sales` nel dettaglio; `FiscalDocumentsView` con i filtri `unlinked` e `to_confirm`, `FiscalDocumentVoidView` e `FiscalDocumentConfirmView` ADMINS, `FiscalDocumentCreditsView`, `FiscalDocumentCreditDetailView`, `PaymentFiscalDocumentView`).
 - UI: `apps/web-ui/src/features/credits/FiscalDocumentsTab.jsx`, `OtherDocumentFields.jsx`, `LinkDocumentFlyout.jsx`, `PartitaDocumentFlyout.jsx`, `PaymentFlyout.jsx`, `VoidModal.jsx`; capability `fiscal_documents.write` (STAFF), `fiscal_documents.void` e `fiscal_documents.confirm` (ADMINS).
 - Test: `apps/backend/oilmill/tests/test_fiscal_documents.py`, `test_fiscal_review.py` (C1, C3, C4, C5); E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3; revisione C1-C5 in `docs/specs/amministrazione-revisione-ondata-e.md`; quale documento serve per acconti e saldi è da verificare col commercialista (pagamenti §4.4).
@@ -119,8 +122,8 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | V4 | La lista dei documenti conta come «Incassi collegati» solo incassi e vendite di sottoprodotti (`_documents_queryset`), non le vendite al banco (`RetailSale.fiscal_document`): lo scontrino di una vendita al banco di sole confezioni mostra 0,00 € ed esce con il filtro «Senza collegamenti», mentre la riconciliazione lo considera pagato (`detect_documents`). | Contare le vendite al banco confermate nel pagato, nei conteggi e nel filtro `unlinked`, come fa la riconciliazione. |
-| X2 | V4 | Lo stesso conteggio somma anche le righe di sottoprodotto di una vendita al banco (senza il filtro `retail_sale__isnull=True` usato in `detect_documents`). | Allineare i due conteggi. |
+| X1 | V4 | La lista dei documenti conta come «Incassi collegati» solo incassi e vendite di sottoprodotti (`_documents_queryset`), non le vendite al banco (`RetailSale.fiscal_document`): lo scontrino di una vendita al banco di sole confezioni mostra 0,00 € ed esce con il filtro «Senza collegamenti», mentre la riconciliazione lo considera pagato (`detect_documents`). **Risolta in eb21ae0 il 29/12/2026** (R29, R30). | Contare le vendite al banco confermate nel pagato, nei conteggi e nel filtro `unlinked`, come fa la riconciliazione. |
+| X2 | V4 | Lo stesso conteggio somma anche le righe di sottoprodotto di una vendita al banco (senza il filtro `retail_sale__isnull=True` usato in `detect_documents`). **Risolta in eb21ae0 il 29/12/2026** (R29). | Allineare i due conteggi. |
 | X3 | D5 | Il collegamento documento-partita si toglie solo dal server (`DELETE /fiscal-documents/{id}/credits/{link_id}/`): nessuna pagina lo offre. | Aggiungere «Scollega» nel dettaglio del documento. |
 | X4 | R1 | «Nuovo documento» mostra «Matricola del registratore» anche per fatture e documenti «altro». | Mostrarla solo per il documento commerciale. |
 | X5 | R22, D3 | Stornare un incasso lascia il suo documento valido e collegato: le partite restano «certificate» per un pagamento che non c'è più. | Proporre lo storno del documento insieme a quello dell'incasso, o avvisare; D3. |

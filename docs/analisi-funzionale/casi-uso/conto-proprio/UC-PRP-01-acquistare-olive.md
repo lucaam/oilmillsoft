@@ -114,7 +114,7 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 ## Che cosa resta registrato
 - L'assunzione con fornitore, contratto, kg, consegna, avvisi e motivo della conferma, righe del prezzo, importo, chi ha approvato e quando.
 - La bozza SIAN A1 o AP ([UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)); uno storno ne prepara l'annullamento.
-- Nel registro attività (pagina «Movimenti»): contratti, prezzi, conto della pesata, assunzioni, conferme, valorizzazioni, approvazioni e storni, senza il nome del fornitore.
+- Nel «Registro attività»: contratti, prezzi, conto della pesata, assunzioni, conferme, valorizzazioni, approvazioni e storni, senza il nome del fornitore.
 - La copia firmata del contratto nell'archivio protetto.
 
 ## Impostazioni che cambiano il comportamento
@@ -150,8 +150,8 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 - Viste: `apps/backend/oilmill/views/purchases.py` (`purchases/contracts/…`, `purchases/weighings/{id}/account/`, `…/checks/`, `purchases/intakes/…`); capability `purchases.write` (STAFF), `purchases.prices` (ADMINS, lettura STAFF).
 - Politiche: `AdminPolicy.purchase_contract_required` (`confirm`), `a1_aggregation` (`per_weighing`); `AppConfiguration.expected_yield_percent` (null). Soglie `AGRI_CONTRACT_MIN_MONTHS=12`, `OLIVE_TRADER_DELIVERY_HOURS=6` (migrazione `0112`).
 - SIAN: `services/sian/sources.py` `intake_spec`, `intake_day_spec`, `_intake_line`, `receipt_numbers`, `INTAKE_CODES`.
-- UI: `apps/web-ui/src/pages/PurchasesPage.jsx`, `features/purchases/WeighingAccountPanel.jsx`, `IntakesTab.jsx`, `ContractsTab.jsx`, `OwnAccountPolicyPanel.jsx`; etichette `purchases.*` in `locales/it/translation.json`.
-- Test: `apps/backend/oilmill/tests/test_wave_h_purchases.py` (P-01…P-17), `test_hfd_own_account.py`, `test_wave_h_fix_round.py`, `test_wave_h_purchases_races.py`; E2E `tests/e2e/purchases.spec.js`.
+- UI: `apps/web-ui/src/pages/PurchasesPage.jsx`, `features/purchases/WeighingAccountPanel.jsx`, `IntakesTab.jsx`, `ContractsTab.jsx`, `OwnAccountPolicyPanel.jsx`; etichette `purchases.*` in `locales/it/locales/it/<area>.json`.
+- Test: `apps/backend/oilmill/tests/test_purchases.py` (P-01…P-17), `test_hfd_own_account.py`, `test_wave_h_fix_round.py`, `test_purchases.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 2-4, §1.4, §1.5; `docs/specs/revisione-dominio-ondata-h.md` (B-6, deviazioni WH-P). Scelta provvisoria 21 di `docs/piano-ripresa.md` §4.
 - Domande esterne collegate (piano-ripresa §7): Q-H-ICQRF-1/2 (A1 da privati, ricevuta come documento), forma scritta al cancello (consulente D.Lgs. 198/2021).
 

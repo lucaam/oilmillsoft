@@ -83,7 +83,7 @@ Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio n
 ## Che cosa resta registrato
 - L'acquisto con fonte, venditore, botte, kg, categoria dichiarata, origine dichiarata e origine usata, provenienza, DDT, prezzo, importo, avvisi e motivo della conferma.
 - I movimenti della botte e le bozze SIAN (C0/C1/C2, e il T6 per l'olio di un cliente).
-- Nel registro attività (pagina «Movimenti»): registrazione e storno, senza il nome del venditore.
+- Nel «Registro attività»: registrazione e storno, senza il nome del venditore.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

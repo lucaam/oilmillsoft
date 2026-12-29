@@ -19,7 +19,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 
 ## Chi lo fa e quando
 - **Titolare**: decide dove mettere la TV e che cosa mostrare (impostazioni «Vista pubblica»).
-- **Ufficio** o **Molitura**: aprono la «Vista Pubblica» sulla TV a inizio giornata.
+- **Ufficio** o **Molitura**: aprono la «Vista pubblica» sulla TV a inizio giornata.
 - **Clienti**: guardano la TV e inquadrano il QR.
 - Durante tutta la campagna.
 
@@ -28,11 +28,11 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 - Le partite sono in coda (vedi [UC-MOL-01](UC-MOL-01-formare-partita.md)).
 
 ## Come si svolge
-1. Sulla TV si apre la «Vista Pubblica»: non serve accedere al gestionale. La pagina tiene lo schermo acceso.
-2. In alto ci sono i totali: «Ticket totali», «In attesa», «In molitura», «Pronti al ritiro», «Prossimo avvio».
-3. Il riquadro «Molitura e ritiro» mostra una card per ogni partita in molitura o pronta: numero, stato, iniziali del cliente, «Codice cliente», kg di olive, «Terminato alle» per le pronte, e il QR.
+1. Sulla TV si apre la «Vista pubblica»: non serve accedere al gestionale. La pagina tiene lo schermo acceso.
+2. In alto ci sono i totali: «Partite», «In attesa», «In molitura», «Pronte per il ritiro», «Prossimo avvio».
+3. Il riquadro «Molitura e ritiro» mostra una card per ogni partita in molitura o pronta: numero, stato, iniziali del cliente, «Codice cliente», kg di olive, «Pronta alle» per le pronte, e il QR.
 4. Se le card non stanno in uno schermo, la TV le fa girare a pagine.
-5. Il riquadro «Stato lavorazione» elenca le partite in molitura («Avviata alle …») e quelle pronte (kg di olive, litri di olio, «pronto dalle …»).
+5. Il riquadro «Stato della molitura» elenca le partite in molitura («Avviata alle …») e quelle pronte (kg di olive, litri di olio, «pronta dalle …»).
 6. Il cliente inquadra il QR e apre la «Scheda pubblica della pesata».
 
 ## Varianti
@@ -42,12 +42,12 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 | V2 | Partita del frantoio (conto proprio) | Al posto del cliente c'è «Conto proprio», senza QR. |
 | V3 | Il cliente vuole vedere il proprio nome | Dalla scheda sceglie «Mostra il nome del cliente» e scrive la sua data di nascita (R16). |
 | V4 | Il cliente ha la ricevuta con il PIN | Dalla scheda apre il portale della sua partita (vedi [UC-COM-01](../comunicazione/UC-COM-01-portale-cliente.md)). |
-| V5 | Si apre la «Vista Pubblica» sul telefono | Le card scorrono invece di girare e i QR sono più piccoli. |
+| V5 | Si apre la «Vista pubblica» sul telefono | Le card scorrono invece di girare e i QR sono più piccoli. |
 
 ## Regole
 | ID | Regola | Tipo |
 |---|---|---|
-| R1 | La «Vista Pubblica» si apre senza accedere al gestionale. | Permesso |
+| R1 | La «Vista pubblica» si apre senza accedere al gestionale. | Permesso |
 | R2 | La TV considera le partite «In coda», «In molitura» e «Pronte»; le ritirate spariscono. | Automatico |
 | R3 | Le partite in coda sulla TV si contano soltanto: non hanno una card, né la posizione, né l'avvio stimato. | Automatico |
 | R4 | Sulla card di una partita in molitura non compare la «Fine prevista», perché il sistema stima gli orari solo per le partite in coda. | Calcolo |
@@ -65,12 +65,12 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 | R16 | «Mostra il nome del cliente» chiede la data di nascita completa: se è giusta, mostra il nome completo a chi ha il telefono in mano. | Permesso |
 | R17 | Dopo 5 date sbagliate lo sblocco si ferma per un'ora; dopo 15 si ferma finché l'ufficio non rigenera il link o ristampa la ricevuta. Ogni blocco è segnalato all'ufficio. | Blocco |
 | R18 | Dallo stesso collegamento a internet si accettano al massimo 10 tentativi di sblocco al minuto, qualunque sia il QR. | Blocco |
-| R19 | Ogni sblocco riuscito resta nel registro attività (pagina «Movimenti»), con il numero del cliente. | Registro |
+| R19 | Ogni sblocco riuscito resta nel «Registro attività», con il numero del cliente. | Registro |
 | R20 | La bacheca della coda di ufficio e tablet si aggiorna in tempo reale; i messaggi in tempo reale portano solo numeri, stati e codice cliente. La TV non usa il tempo reale. | Automatico |
 | R21 | La TV conserva sul suo dispositivo l'ultima copia dei dati, già mascherata, per ripartire anche senza rete. | Automatico |
-| R22 | La «Vista Tablet Clienti» non è per i clienti: è una pagina interna per ufficio, tablet della molitura e mulettista, che cerca i clienti per codice, nome, codice fiscale o partita IVA, telefono e comune. | Permesso |
-| R23 | Nella «Vista Tablet Clienti» le colonne «Contatti» e «Fiscale» sono nascoste ma si possono mostrare; la ricerca trova i clienti anche con i dati nascosti. | Automatico |
-| R24 | Chi registra pesate trova nella «Vista Tablet Clienti» «Nuova pesata» su ogni cliente, che apre la pesata a mano con il cliente già scelto. | Permesso |
+| R22 | La «Vista tablet» non è per i clienti: è una pagina interna per ufficio, tablet della molitura e mulettista, che cerca i clienti per codice, nome, codice fiscale o partita IVA, telefono e comune. | Permesso |
+| R23 | Nella «Vista tablet» le colonne «Contatti» e «Fiscale» sono nascoste ma si possono mostrare; la ricerca trova i clienti anche con i dati nascosti. | Automatico |
+| R24 | Chi registra pesate trova nella «Vista tablet» «Nuova pesata» su ogni cliente, che apre la pesata a mano con il cliente già scelto. | Permesso |
 
 ## Esempio
 | Cliente in anagrafica | Sulla TV | Sulla scheda del QR |
@@ -80,7 +80,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 | Verdi Luca, codice 91, partita #59 in coda | Conta solo in «In attesa» | «In attesa», avvio e fine stimati |
 
 ## Che cosa resta registrato
-- Nel registro attività (pagina «Movimenti»): gli sblocchi del nome riusciti, i blocchi dopo troppi tentativi, i link rigenerati.
+- Nel «Registro attività»: gli sblocchi del nome riusciti, i blocchi dopo troppi tentativi, i link rigenerati.
 - La TV non lascia altro: non sa chi la guarda.
 
 ## Impostazioni che cambiano il comportamento
@@ -106,7 +106,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 | D3 | Volete vedere sulla TV anche le partite in coda, con la posizione e l'avvio stimato? E la fine prevista di quelle in molitura? | Titolare, Molitura | Oggi in coda si vede solo il totale (R3) e in molitura nessun orario di fine (R4). |
 | D4 | Vi serve «Mostra il nome del cliente»? | Titolare | Chi conosce la data di nascita di un altro cliente ne vede il nome inquadrando il QR della TV (R16). |
 | D5 | Le partite pronte non ritirate da giorni devono restare sulla TV? | Ufficio, Titolare | Oggi restano finché qualcuno non le segna ritirate (R5), mentre la bacheca le archivia dopo 2 giorni. |
-| D6 | Il tablet con la «Vista Tablet Clienti» è mai girato verso i clienti? | Ufficio, Molitura | Contiene codici fiscali e telefoni, anche se nascosti (R22, R23). |
+| D6 | Il tablet con la «Vista tablet» è mai girato verso i clienti? | Ufficio, Molitura | Contiene codici fiscali e telefoni, anche se nascosti (R22, R23). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

@@ -5,21 +5,21 @@ area: Controllo e regole
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-CTR-01 · La dashboard
 
 ## In breve
-La «Dashboard Operativa» è la prima pagina che l'ufficio vede dopo l'accesso. Riassume la giornata: clienti, pesate, coda, olio, botti, lo stato della bilancia e del muletto, le scadenze SIAN e le previsioni della coda (quando inizierà e finirà la molitura di ogni partita).
+La «Dashboard» è la prima pagina che l'ufficio vede dopo l'accesso. Riassume la giornata: clienti, pesate, coda, olio, botti, lo stato della bilancia e del muletto, le scadenze SIAN e le previsioni della coda (quando inizierà e finirà la molitura di ogni partita).
 
 Si aggiorna da sola: serve a capire a colpo d'occhio come va il lavoro e se un dispositivo ha smesso di comunicare.
 
 ## Chi lo fa e quando
 - **Ufficio, Amministrazione, Titolare**: la tengono aperta durante la giornata.
-- Gli altri ruoli non la vedono: il tablet della molitura apre la «Coda Attiva», il mulettista la «Vista Tablet», chi è in sola lettura le «Impostazioni».
+- Gli altri ruoli non la vedono: il tablet della molitura apre la «Coda», il mulettista la «Vista tablet», chi è in sola lettura le «Impostazioni».
 
 ## Prima di iniziare
 - Per lo stato dei dispositivi: bilancia e muletto devono essere registrati come dispositivi (vedi [UC-ACC-05](../accesso/UC-ACC-05-dispositivi.md)).
@@ -96,7 +96,7 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | «Pesate», «Olio prodotto» e «Coda per stato» devono essere della campagna in corso? | Titolare | Oggi sono totali da sempre (R3, R6, R13): dopo qualche anno non dicono più nulla della campagna. |
-| D2 | Quanto dura davvero una molitura? Volete che le previsioni usino i tempi misurati invece dei 50 minuti impostati? | Titolare, Molitura | Oggi i tempi misurati non si usano (R14), anche se la pagina dice «sulla base delle operazioni recenti». |
+| D2 | Quanto dura davvero una molitura? Volete che le previsioni usino i tempi misurati invece dei 50 minuti impostati? | Titolare, Molitura | Oggi i tempi misurati non si usano (R14); la pagina lo dice: «Stime calcolate dai tempi attesi delle Impostazioni.» |
 | D3 | Le previsioni devono tenere conto dei kg della partita? | Titolare, Molitura | Oggi una partita da 2.000 kg e una da 200 kg durano uguale (R15). |
 | D4 | Quante partite molite insieme, cioè quante linee lavorano in parallelo? | Titolare | Oggi il valore è 1 (R15). |
 | D5 | Se la bilancia o il muletto smettono di comunicare, chi deve saperlo e come? | Pesatore, Mulettista, Ufficio | Oggi si vede solo sulla dashboard (R9). |
@@ -114,7 +114,7 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R14, D2 | `insights.py` usa `config.expected_*_minutes or actual`: con i default 15/25/50 i tempi misurati non si usano mai, mentre `dashboard.prediction_desc` dice «sulla base delle operazioni recenti». | Usare la media misurata quando ci sono abbastanza moliture, o cambiare il testo; da decidere con D2. |
+| X1 | R14, D2 | `insights.py` usa `config.expected_*_minutes or actual`: con i default 15/25/50 i tempi misurati non si usano mai, mentre `dashboard.prediction_desc` dice «sulla base delle operazioni recenti». **In parte risolta in 24b01e21**: il testo ora dice «Stime calcolate dai tempi attesi delle Impostazioni.», coerente con il calcolo (la seconda proposta); resta da decidere con D2 se le previsioni debbano usare i tempi misurati. | Usare la media misurata quando ci sono abbastanza moliture, o cambiare il testo; da decidere con D2. |
 | X2 | R3, R6, R13, D1 | Totali senza filtro di campagna (`views/settings_dashboard.py`, righe dei `totals` e di `queue_counts`). | Filtrare per `Campaign.current()` secondo D1. |
 | X3 | R23 | `expected_kg_per_hour` ed `expected_kg_per_day` si impostano in Impostazioni ma nessun calcolo né pagina li usa. | Usarli per l'ETA sui kg (D3) o toglierli dalla pagina. |
 | X4 | R20 | Il riempimento delle botti include le botti dismesse (`retired_at`). | Escluderle, come fanno i carichi. |

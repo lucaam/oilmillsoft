@@ -85,7 +85,7 @@ Vendita di 5.000,00 kg di extra vergine dalla botte P1 a una società italiana, 
 ## Che cosa resta registrato
 - La vendita con destinazione, acquirente e destinatario, contratto, consegna, righe per botte (kg, categoria, origine, provenienza, prezzo, aliquota) e totali.
 - I movimenti di scarico, le bozze SIAN e il DDT con la sua copia congelata.
-- Nel registro attività (pagina «Movimenti»): vendita, DDT e storno, senza il nome dell'acquirente.
+- Nel «Registro attività»: vendita, DDT e storno, senza il nome dell'acquirente.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

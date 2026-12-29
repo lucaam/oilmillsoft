@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PAG-06 · Riconciliare molitura, incassi, documenti e SIAN
@@ -15,7 +15,7 @@ codice: 3d385a0
 ## In breve
 La pagina «Riconciliazione» confronta, partita per partita, olive, olio, registro SIAN, dovuto, incassato e certificato, e raccoglie i **punti aperti**: le cose che non tornano, come un incasso senza documento o una molitura senza registrazione SIAN.
 
-Un punto si chiude **da solo** quando la causa sparisce (si collega il documento, si crea la bozza SIAN…), oppure **a mano** con un motivo. Il frantoio può decidere che certi punti blocchino la consegna dell'olio. Per scelta del titolare, **nessuna regola lega il SIAN agli scontrini**.
+Un punto si chiude **da solo** quando la causa sparisce (si collega il documento, si crea la bozza SIAN…), oppure **a mano** con un motivo; l'«Incasso senza documento» si chiude solo risolvendolo. Il frantoio può decidere che certi punti blocchino la consegna dell'olio. Per scelta del titolare, **nessuna regola lega il SIAN agli scontrini**.
 
 ## Chi lo fa e quando
 - **Amministratori** (Amministrazione e Titolare): controllano i punti, li risolvono o li chiudono con un motivo, impostano le regole. Ogni giorno durante la campagna e prima delle scadenze.
@@ -29,7 +29,7 @@ Un punto si chiude **da solo** quando la causa sparisce (si collega il documento
 1. Si apre «Riconciliazione». La scheda «Per partita» mostra le partite con molitura completata nella campagna scelta: «Olive», «Olio», «SIAN», «Dovuto», «Incassato», «Certificato», «Da certificare», «Molenda», «Ritardo (gg)», «Punti aperti».
 2. La scheda «Punti aperti» elenca i punti con «Punto», «Oggetto», «Da» (giorni), «Stato» e le «Azioni» permesse.
 3. Si risolve un punto con l'azione proposta: «Collega documento», «Registra documento», «Documento della partita», «Crea bozza SIAN», «Apri riga SIAN», «Conferma documento», «Storna incasso»…
-4. Un punto che non richiede azioni si chiude con «Chiudi» e un motivo.
+4. Un punto che non richiede azioni si chiude con «Chiudi» e un motivo; l'«Incasso senza documento» non ha «Chiudi».
 5. Un amministratore può premere «Ricalcola ora»; «Esporta CSV» scarica la vista per partita.
 
 ## Varianti
@@ -58,8 +58,8 @@ Un punto si chiude **da solo** quando la causa sparisce (si collega il documento
 | R14 | «Ricalcola ora» lo usano solo gli amministratori. | Permesso |
 | R15 | «Chiudi» chiede un motivo di almeno 10 caratteri: «Scrivi un motivo di almeno 10 caratteri.» | Conferma |
 | R16 | Chiudono i punti gli amministratori (iniziale) oppure anche l'ufficio, secondo «Chi chiude i punti». | Permesso · configurabile |
-| R17 | Un punto chiuso a mano non si riapre più per lo stesso oggetto, nemmeno se la causa sparisce e poi torna. | Automatico |
-| R18 | Anche «Incasso senza documento» si può chiudere a mano; l'incasso resta comunque segnato «senza documento» in «Crediti aperti» e negli incassi di oggi. | Permesso |
+| R17 | Un punto chiuso a mano non si riapre più per lo stesso oggetto, nemmeno se la causa sparisce e poi torna. Non vale per l'«Incasso senza documento» (R18, R29). | Automatico · cambiata il 29/12/2026 |
+| R18 | «Incasso senza documento» non si chiude a mano: la pagina non offre «Chiudi» e il punto resta aperto finché non si collega o registra il documento, si conferma il documento «altro» o si storna l'incasso. | Blocco · cambiata il 29/12/2026 |
 | R19 | Per ogni tipo di punto si sceglie «Avviso» (iniziale) o «Blocca la consegna». Con il blocco la consegna di **qualunque** partita del cliente è rifiutata finché il cliente ha un punto aperto di quel tipo: «Ci sono punti di riconciliazione aperti su questa partita: chiudili prima della consegna.» Il messaggio dice «questa partita» anche quando il punto è di un'altra partita. | Blocco · configurabile |
 | R20 | I punti che non riguardano un cliente (acque di vegetazione, chiusure del registratore) non bloccano nulla, anche se impostati su «Blocca la consegna». | Calcolo |
 | R21 | Ogni mattina alle 7:30, con il «Riepilogo del mattino» attivo, l'ufficio riceve il numero dei punti aperti da più di 3 giorni. | Automatico · configurabile |
@@ -70,11 +70,12 @@ Un punto si chiude **da solo** quando la causa sparisce (si collega il documento
 | R26 | «Esporta CSV» scarica al massimo 5.000 partite. | Blocco |
 | R27 | Leggono la pagina ufficio e amministratori; tablet, mulettista e sola lettura no. | Permesso |
 | R28 | Nel registro attività restano l'apertura, la risoluzione e la chiusura di ogni punto (con il motivo), ogni ricalcolo a mano e ogni esportazione. | Registro |
+| R29 | Un «Incasso senza documento» chiuso a mano prima del 29/12/2026 torna tra i punti aperti al ricalcolo successivo (a ogni operazione collegata e ogni mattina alle 6:45), se l'incasso è ancora senza documento. | Automatico · cambiata il 29/12/2026 |
 
 ## Che cosa propone ogni punto
 | Punto | Azioni |
 |---|---|
-| Incasso senza documento | «Collega documento», «Registra documento», «Storna incasso»; per un «altro» da confermare «Conferma documento»; «Chiudi» |
+| Incasso senza documento | «Collega documento», «Registra documento», «Storna incasso»; per un «altro» da confermare «Conferma documento». Mai «Chiudi» |
 | Documento con importo diverso dagli incassi | «Apri documento», «Storna documento», «Chiudi» |
 | Documento senza riscontro | «Collega a una partita», «Collega a un incasso», «Storna documento», «Chiudi» |
 | Molitura non certificata | «Documento della partita», «Chiudi» |
@@ -89,7 +90,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 
 ## Che cosa resta registrato
 - Ogni punto con tipo, oggetto, gravità, quando è nato, quando si è risolto o chi l'ha chiuso e perché.
-- Nel registro attività («Movimenti») le operazioni di R28.
+- Nel «Registro attività» le operazioni di R28.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -110,7 +111,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Un incasso senza documento si deve poter chiudere a mano con un motivo, o deve restare aperto finché il documento non c'è? | Titolare | Avevate detto che restano punti aperti finché non sono risolti; oggi si possono chiudere e non si riaprono più (R17, R18). |
+| D1 | Il programma ora fa così: un incasso senza documento resta un punto aperto finché non è risolto, non si chiude a mano (R18), e quelli chiusi prima tornano aperti (R29). È quello che avevate deciso? | Titolare | Prima si potevano chiudere con un motivo e non si riaprivano più. |
 | D2 | Chi deve poter chiudere i punti: solo gli amministratori o anche l'ufficio? | Titolare | Oggi solo gli amministratori (R16). |
 | D3 | Volete bloccare la consegna dell'olio per qualche tipo di punto? Per quale? | Titolare | Oggi nessun punto blocca (R19). |
 | D4 | Il blocco deve fermare solo la partita che ha il punto o tutte le partite del cliente? | Titolare | Oggi ferma tutte le partite del cliente (R19). |
@@ -119,7 +120,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/reconciliation.py` (`CODES`, `ACTIONS`, `ADMIN_ACTIONS`, `severity_for`, `detect_payments`, `detect_documents`, `detect_milling`, `_sync` con `if pair in closed: continue`, `refresh`, `delivery_blockers` filtrato per `customer_id`, `open_items_older_than`, `apply_policy_severity`, `scan`, `nightly_scan` 06:45, `close_item` con `CLOSE_REASON_MIN_LENGTH = 10`, `actions_for`, `partite_queryset`, `partite_rows`); `services/reconciliation_sian.py` (`detect`: `MILLING_WITHOUT_SIAN` se nessuna riga non `cancelled`, `SIAN_OIL_MISMATCH` solo con righe inviate; `oil_registered`).
+- Servizio: `apps/backend/oilmill/services/reconciliation.py` (`CODES`, `ACTIONS`, `ADMIN_ACTIONS`, `severity_for`, `detect_payments`, `detect_documents`, `detect_milling`, `_sync` con `if pair in closed: continue`, `refresh`, `delivery_blockers` filtrato per `customer_id`, `open_items_older_than`, `apply_policy_severity`, `scan`, `nightly_scan` 06:45, `close_item` con `CLOSE_REASON_MIN_LENGTH = 10` e 409 `item_not_closable` (con `item_code`) per i codici di `NOT_CLOSABLE` = `PAYMENT_WITHOUT_DOCUMENT`, che `ACTIONS` e `actions_for` non offrono più e che `_sync` riapre dopo una chiusura (9772334), `actions_for`, `partite_queryset`, `partite_rows`); `services/reconciliation_sian.py` (`detect`: `MILLING_WITHOUT_SIAN` se nessuna riga non `cancelled`, `SIAN_OIL_MISMATCH` solo con righe inviate; `oil_registered`).
 - Altri rilevatori: `services/byproducts.detect_items`, `services/spreading.detect_items` (`customer_id: None`), `services/retail` (`RETAIL_WITHOUT_RT_DOCUMENT`, `RT_DAILY_TOTAL_MISMATCH`).
 - Viste: `apps/backend/oilmill/views/reconciliation.py` (`PartiteView`, `PartiteExportView` con `EXPORT_MAX_ROWS = 5000`, `ItemsView`, `ItemCloseView` con `policy_roles("reconciliation_close_roles")`, `ScanView` ADMINS). Politica in `views/credits.py` (`_validate_policy`: `reconciliation_item_policies` accetta ogni codice di `CODES`).
 - Blocco alla consegna: `services/molenda.record` (409 `reconciliation_open`). Promemoria: `services/staff_alerts.daily_digest` (07:30, `reconciliation.digest`).
@@ -130,6 +131,6 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R17, R18 | Il titolare ha deciso che gli incassi senza documento «restano punti aperti finché non vengono risolti» (piano-ripresa §4); il codice permette di chiuderli a mano e `_sync` non li riapre più per quell'incasso, anche se un documento collegato dopo viene stornato. | Togliere «Chiudi» da `PAYMENT_WITHOUT_DOCUMENT`, o riaprire il punto quando la causa torna dopo una chiusura; da decidere con D1. |
+| X1 | R17, R18 | Il titolare ha deciso che gli incassi senza documento «restano punti aperti finché non vengono risolti» (piano-ripresa §4); il codice permette di chiuderli a mano e `_sync` non li riapre più per quell'incasso, anche se un documento collegato dopo viene stornato. **Risolta in 9772334 il 29/12/2026.** Scarto dalla Proposta: fa le due cose, toglie «Chiudi» e riapre anche i punti chiusi prima (R18, R29), secondo la decisione del §4. Da confermare con D1. | Togliere «Chiudi» da `PAYMENT_WITHOUT_DOCUMENT`, o riaprire il punto quando la causa torna dopo una chiusura; da decidere con D1. |
 | X2 | R20 | La pagina delle regole offre «Blocca la consegna» per ogni codice, anche per quelli senza cliente (acque, chiusure del registratore), che così non bloccano nulla. | Offrire il blocco solo per i codici con un cliente. |
 | X3 | R8 | Una bozza SIAN mai confermata chiude «Molitura senza registrazione SIAN»; la riconciliazione non distingue bozza e registrazione confermata. | Valutare con D6 se contare solo le righe confermate o inviate. |

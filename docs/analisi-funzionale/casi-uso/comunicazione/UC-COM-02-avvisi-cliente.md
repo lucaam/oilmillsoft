@@ -35,12 +35,12 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 2. Accende «Avvisi via email» e/o «Avvisi via SMS», sceglie la «Lingua dei messaggi» (italiano o inglese) e preme «Salva consenso».
 
 **Avvisare una partita**
-1. Nella «Coda Attiva», sulla scheda di una partita «Pronta» o «Ritirata», l'ufficio preme «Avvisa il cliente via email» o «Avvisa il cliente via SMS».
+1. Nella «Coda», sulla scheda di una partita «Pronta» o «Ritirata», l'ufficio preme «Avvisa il cliente via email» o «Avvisa il cliente via SMS».
 2. Conferma: «Inviare a Rossi Mario l'SMS «olio pronto per il ritiro»?».
 3. L'avviso appare «in invio», poi «inviato» oppure «non inviato» o «saltato» con il motivo.
 
 **Avvisare tutti i pronti**
-1. Nella «Coda Attiva» l'ufficio preme «Avvisa i pronti».
+1. Nella «Coda» l'ufficio preme «Avvisa i pronti».
 2. La finestra dice quante partite pronte non hanno ancora un avviso, e lascia scegliere email, SMS o tutti e due.
 3. Alla conferma compare il riepilogo: «12 partite: 9 avvisi in invio, 3 saltati», con i motivi.
 
@@ -102,7 +102,7 @@ L'email italiana iniziale ha oggetto «Olio pronto per il ritiro - Frantoio» e 
 
 ## Che cosa resta registrato
 - Sulla partita: l'elenco degli avvisi con canale, lingua, chi l'ha chiesto, quando, esito e motivo; l'ultimo esito si vede sulla scheda della partita.
-- Nel registro attività («Movimenti»): l'avviso richiesto con la partita, i canali e gli esiti; le modifiche dei modelli con il testo di prima e di dopo; le modifiche del consenso. Il registro però si svuota dopo 30 giorni (vedi [UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)).
+- Nel «Registro attività»: l'avviso richiesto con la partita, i canali e gli esiti; le modifiche dei modelli con il testo di prima e di dopo; le modifiche del consenso. Il registro però si svuota dopo 30 giorni (vedi [UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

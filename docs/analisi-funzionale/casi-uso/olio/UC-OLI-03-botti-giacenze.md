@@ -73,7 +73,7 @@ Ogni botte del frantoio contiene olio di uno o più proprietari: i clienti (olio
 | R28 | Estratto del «Conto deposito»: per campagna, i movimenti con il saldo della botte dopo ciascuno e i totali «Giacenza iniziale», «Caricato», «Travasi (netto)», «Molenda», «Ritirato», «Confezionato», «Perdite», «Rettifiche», «Saldo». Uno storno conta nel totale del movimento che storna. | Calcolo |
 | R29 | I movimenti del conto proprio, degli acquisti e delle vendite di olio sfuso compaiono con il codice interno in inglese invece di un nome in italiano, e nella pagina «Botti e serbatoi» finiscono sotto il filtro «Rettifiche». | Avviso |
 | R30 | Una botte si può dedicare all'olio dei clienti, del frantoio o di tutti, ma solo fuori dall'interfaccia. L'unico controllo riguarda l'olio del frantoio che entra in una botte dei clienti: all'acquisto di olio sfuso serve una conferma; alla molitura conto proprio resta solo l'avviso «La botte scelta è riservata all'olio dei clienti.» | Avviso |
-| R31 | Ogni movimento entra nel registro attività (pagina «Movimenti») e, quando serve, prepara la bozza SIAN (ritiro T6, travaso T12 o T16 per i clienti, M1 o M2 per il frantoio, perdita, molenda). | Registro |
+| R31 | Ogni movimento entra nel «Registro attività» e, quando serve, prepara la bozza SIAN (ritiro T6, travaso T12 o T16 per i clienti, M1 o M2 per il frantoio, perdita, molenda). | Registro |
 
 ## Esempio
 Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
@@ -88,7 +88,7 @@ Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
 
 ## Che cosa resta registrato
 - Ogni movimento: botte, proprietario (numero del cliente), kg, litri, densità, partita, motivo, riferimento del documento, data reale, chi l'ha registrato; lo storno collegato.
-- Nel registro attività (pagina «Movimenti»): botte creata o modificata, movimento registrato, cambio di destinazione, regole cambiate.
+- Nel «Registro attività»: botte creata o modificata, movimento registrato, cambio di destinazione, regole cambiate.
 - La qualifica della botte dopo una miscela (biologico, DOP/IGP).
 
 ## Impostazioni che cambiano il comportamento
@@ -125,7 +125,7 @@ Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
 - Viste del deposito: `views/stock.py` (`stock/withdrawals/` e `stock/transfers/` STAFF; `stock/losses/` e `stock/opening-balances/` con `stock_adjustment_roles`; `customers/{id}/stock-statement/`; `milling-batches/{id}/destination/` QUEUE_OPERATORS; `admin-policy/stock/`).
 - `StorageTank.status` non è letto da `services/stock.py`; `capacity_kg` solo da `services/quality_tanks.py` e dal registro SIAN; `reserved_for` solo in `services/purchases.py` e `services/bulk_oil.py` (`tank_reserved_mismatch`, solo `RESERVED_THIRD_PARTY`).
 - UI: `pages/TanksPage.jsx` (solo creazione, `emptyTankForm` senza `reserved_for`), `features/stock/TankDetailFlyout.jsx` (storno con `stock.adjust`, ritiro della botte con `stock.admin`), `StockOperationFlyout.jsx` (giacenza iniziale senza `category`), `CustomerStockPanel.jsx`, `stockFormat.js` (`KIND_GROUPS`, `kindGroup` → `adjustments` per i tipi non elencati).
-- Etichette mancanti in `locales/*/translation.json`: `stock.kinds.own_milling_load`, `purchase_load`, `sold_to_mill_unload`, `sale_unload`; `stock.source_action.reopen_milling`, `void_oil_purchase`, `void_bulk_sale`.
+- Etichette mancanti in `locales/*/locales/it/<area>.json`: `stock.kinds.own_milling_load`, `purchase_load`, `sold_to_mill_unload`, `sale_unload`; `stock.source_action.reopen_milling`, `void_oil_purchase`, `void_bulk_sale`.
 - Test: `apps/backend/oilmill/tests/test_stock.py`, `test_tanks_api.py`, `test_destination.py`, `test_review_stock.py`; E2E `tests/e2e/stock.spec.js`, `tanks.spec.js`.
 - Specifica: `docs/specs/amministrazione-sian-pacchetti.md` §4 (F6+ADM-2).
 

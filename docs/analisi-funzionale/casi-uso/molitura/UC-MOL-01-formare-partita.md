@@ -18,7 +18,7 @@ La partita è l'insieme delle pesate di **un solo cliente** che si moliscono ins
 Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altrove. Finché non è in molitura, la partita si può togliere dalla coda.
 
 ## Chi lo fa e quando
-- **Ufficio** (anche amministratori e titolare) e **Molitura** (tablet della coda): dalla pagina «Coda Attiva», con «Aggiungi partita».
+- **Ufficio** (anche amministratori e titolare) e **Molitura** (tablet della coda): dalla pagina «Coda», con «Aggiungi partita».
 - **Ufficio** e **Mulettista**: dalla pagina «Pesate», una pesata alla volta, con «Inserisci in coda».
 - **Il sistema da solo**, se è acceso «Accoda automaticamente le pesate validate».
 - Durante tutta la campagna, dopo la validazione delle pesate del cliente.
@@ -30,7 +30,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 
 ## Come si svolge
 **Dai suggerimenti (percorso normale)**
-1. In «Coda Attiva» si apre «Aggiungi partita (N)»: N è il numero di suggerimenti.
+1. In «Coda» si apre «Aggiungi partita (N)»: N è il numero di suggerimenti.
 2. La scheda «Suggerimenti» elenca, dal più vecchio, un suggerimento per cliente e provenienza: codice e nome del cliente, numero di pesate, kg e scadenza.
 3. Si preme «Accoda» sul suggerimento.
 4. Il sistema crea la partita con tutte le pesate del suggerimento, le dà il numero e la mette in fondo alla corsia «In coda».
@@ -81,7 +81,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 | R17 | Formano partite l'ufficio, gli amministratori, il titolare e il tablet della molitura. Il mulettista può solo «Inserisci in coda» dalla pagina «Pesate». | Permesso |
 | R18 | Si toglie una partita dalla coda solo prima della molitura («In coda»), con conferma e con la rete. | Blocco |
 | R19 | Una partita non si toglie dalla coda se ha olio registrato, addebiti, avvisi già mandati al cliente o righe già inviate al SIAN. Il messaggio dice il motivo. | Blocco |
-| R20 | «Annulla coda» sulla pagina «Pesate» toglie dalla coda tutta la partita di quella pesata, non solo la pesata. | Automatico |
+| R20 | «Togli dalla coda» sulla pagina «Pesate» toglie dalla coda tutta la partita di quella pesata, non solo la pesata. | Automatico |
 | R21 | Una partita rimessa in coda dopo l'annullamento della rimozione torna con il suo numero, se nessun'altra l'ha preso, e con le sole pesate ancora libere e validate. | Automatico |
 
 ## Esempio
@@ -96,7 +96,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 
 ## Che cosa resta registrato
 - La partita: numero, campagna, posizione in coda, cliente, pesate, kg, scadenza, prenotazione collegata.
-- Nel registro attività (pagina «Movimenti»): l'inserimento in coda (con le pesate e se era automatico), la rimozione (numero, posizione, pesate, kg, scadenza) e i loro annullamenti.
+- Nel «Registro attività»: l'inserimento in coda (con le pesate e se era automatico), la rimozione (numero, posizione, pesate, kg, scadenza) e i loro annullamenti.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -120,7 +120,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 | D3 | 4 giorni dalla prima validazione è la scadenza giusta? Volete un avviso a qualcuno quando una partita scade? | Titolare | Oggi la scadenza è solo un'etichetta sulla card (R14). |
 | D4 | In quali casi scrivete una partita a mano, senza pesate? | Ufficio | Non ha provenienza (R15) e la sua scadenza dipende da pesate che non ne fanno parte (R16). |
 | D5 | Il mulettista deve poter mettere in coda le pesate? Il tablet della molitura deve poter scrivere partite a mano e toglierle dalla coda? | Titolare | Oggi possono (R17). |
-| D6 | Quando usate «Annulla coda» su una pesata, vi aspettate che esca tutta la partita o solo quella pesata? | Ufficio | Oggi esce tutta la partita (R20). |
+| D6 | Quando usate «Togli dalla coda» su una pesata, vi aspettate che esca tutta la partita o solo quella pesata? | Ufficio | Oggi esce tutta la partita (R20). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -142,6 +142,6 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 | X2 | R10 | `services.partita.attach_weighings` esiste ed è testata, ma nessun endpoint né pagina la usa per le partite conto terzi (solo `purchases.attach_to_own_partita` per il conto proprio). | Un'azione «Aggiungi pesate» sulla card in coda; da decidere con D1. |
 | X3 | R16 | `enqueue_manual` calcola `milling_due_date(free_weighings(customer))`: la scadenza viene da pesate che non sono nella partita. | Scadenza dalla creazione della partita, oppure nessuna; da decidere con D4. |
 | X4 | R5 | Il server accoda anche pesate a mano non validate (`_eligible`: `is_validated or source == "manual"`, in `enqueue_request` con `weighing_ids` e in `POST /weighings/{id}/enqueue/`); la UI offre solo pesate validate e UC-CON-01 R19 dice che una pesata non validata non entra nei conteggi. | Richiedere sempre la validazione lato server. |
-| X5 | R20 | «Annulla coda» sulla riga di una pesata rimuove l'intera partita: l'etichetta non lo dice (la conferma sì). | Rinominarla «Togli la partita dalla coda», o farla agire sulla sola pesata; da decidere con D6. |
+| X5 | R20 | «Togli dalla coda» sulla riga di una pesata rimuove l'intera partita: l'etichetta non lo dice (la conferma sì). | Rinominarla «Togli la partita dalla coda», o farla agire sulla sola pesata; da decidere con D6. |
 | X6 | V6 | `_leave_partita` elimina la partita rimasta senza pesate senza controllare `sian_operations` (lo fa `remove`, 409 `sian_line_sent`): una partita rimessa in coda con una riga SIAN già inviata (possibile con `oil_edit_lock=delivery` e T0A) darebbe un errore 500 (`ProtectedError`). | Stesso controllo di `remove` in `_leave_partita`. |
 | X7 | R19 | Il blocco SIAN di `remove` (`services/queue.py:786`) guarda qualsiasi riga della partita, ma il messaggio parla di righe «già inviate». Nei fatti coincide: alla riapertura `drop_unsent_for_ticket` cancella le bozze mai inviate, e restano solo righe esportate, accettate, respinte o con un invio o un inserimento manuale. | Nessuna urgenza; il messaggio può citare anche le righe esportate o respinte. |

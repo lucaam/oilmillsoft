@@ -107,7 +107,7 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 ## Che cosa resta registrato
 - Ogni movimento: data e ora, tipo, lotto, formato, confezioni, litri, botte e kg dello svuotamento, DDT, cliente e DDT del reso, motivo, chi l'ha registrato.
 - Gli storni, collegati al movimento che annullano.
-- Nel registro attività (pagina «Movimenti»): lotti, movimenti, storni e rimesse in vendita, senza nomi di clienti.
+- Nel «Registro attività»: lotti, movimenti, storni e rimesse in vendita, senza nomi di clienti.
 - Le bozze SIAN dei movimenti ([UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)).
 
 ## Impostazioni che cambiano il comportamento

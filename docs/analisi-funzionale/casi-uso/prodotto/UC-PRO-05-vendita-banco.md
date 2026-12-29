@@ -105,7 +105,7 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 - La vendita con righe, lotti, prezzi, aliquote, pagamento, cliente se indicato, documento commerciale, stato, periodo della S0.
 - Resi con rimborso e documento; rimesse in vendita; chiusure con numero Z, totali e confronto.
 - Nel registro SIAN le bozze S0 e C8; nella riconciliazione i punti «Vendita senza documento commerciale» e chiusura diversa dai documenti.
-- Nel registro attività (pagina «Movimenti»): bozze, conferme, scarti, annulli, resi, rimesse in vendita, chiusure, con importi e motivi, senza nomi.
+- Nel «Registro attività»: bozze, conferme, scarti, annulli, resi, rimesse in vendita, chiusure, con importi e motivi, senza nomi.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

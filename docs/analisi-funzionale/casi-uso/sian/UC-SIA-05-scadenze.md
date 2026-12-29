@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-SIA-05 · Tenere sotto controllo le scadenze SIAN
@@ -83,13 +83,13 @@ In zona senza banda larga la scadenza sarebbe il 17/11.
 
 ## Che cosa resta registrato
 - Sulla riga: data dell'operazione e scadenza; sull'invio: il giorno in cui è stato caricato.
-- Nel registro attività: il motivo di ogni registrazione tardiva (per 30 giorni, vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) X1), ogni riepilogo del mattino inviato, ogni cambio delle regole.
+- Nel registro attività: il motivo di ogni registrazione tardiva e ogni cambio delle regole, senza scadenza (vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38); ogni riepilogo del mattino inviato, per 400 giorni ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md) R17, R18).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Termine di registrazione SIAN» (Regole amministrative › Conformità › Soglie di legge) | 6 giorni, dal 1/1/2014 | R1, R3 |
-| «Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)» (Regole amministrative › Giacenze) | spento | R2 |
+| «Frantoio in zona senza banda larga (7 giorni)» (Regole amministrative › Giacenze) | spento | R2 |
 | «Giorni di preavviso» (Regole amministrative › Registro SIAN) | 2 (da 0 a 30) | R8 |
 | «Inizio del registro» (stessa sezione) | vuoto | R19, R20 |
 | «Codice dello stabilimento», «CUAA del frantoio», «Origine predefinita» (stessa sezione) | vuoto, vuoto, 1 | R21-R24 |

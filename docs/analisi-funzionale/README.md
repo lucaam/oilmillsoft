@@ -101,7 +101,7 @@ Basta Node, senza installare nulla. I fascicoli sono generati e non si committan
 | Errori di sostanza (una regola che diceva una cosa diversa dal codice) | meno dell'1 % |
 | Differenze smentite (il problema non esisteva) | 0 |
 
-La verifica ha anche corretto un errore ripetuto in tutti i file: la pagina del registro attività si chiama «Movimenti». Ha aggiunto inoltre tre punti nuovi: la [sintesi](sintesi-differenze.md), punti 38 e 39, e una regola sull'eliminazione dei listini.
+La verifica ha anche corretto un errore ripetuto in tutti i file sul nome della pagina del registro attività (a 3d385a0 «Movimenti»; nel rilascio di nuovo «Registro attività»). Ha aggiunto inoltre tre punti nuovi: la [sintesi](sintesi-differenze.md), punti 38 e 39, e una regola sull'eliminazione dei listini.
 
 **Limiti.**
 - Nessuna regola è stata provata sul programma in funzione: sono tutte lette nel codice. Prima di correggere un errore serve un test che lo dimostri.

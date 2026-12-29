@@ -97,7 +97,7 @@ Con 50 sacchi prodotti e la prima vendita, la giacenza passa da 50 a 40 sacchi (
 - Gli articoli con la classificazione, la nota, chi l'ha fatta e quando.
 - Ogni movimento: tipo, sacchi, kg, data, motivo, utente; gli storni con il movimento stornato.
 - Ogni vendita: cliente (o di passaggio), righe con prezzo, aliquota e lordo, metodo, documento o motivo del documento da emettere, conferme date; lo storno con motivo e autore.
-- Nel registro attività (pagina «Movimenti»): creazione e modifica degli articoli, classificazioni, movimenti, vendite, documenti collegati, storni.
+- Nel «Registro attività»: creazione e modifica degli articoli, classificazioni, movimenti, vendite, documenti collegati, storni.
 - In «Riconciliazione»: le vendite ancora senza documento.
 
 ## Impostazioni che cambiano il comportamento

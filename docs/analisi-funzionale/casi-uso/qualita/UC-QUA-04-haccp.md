@@ -86,7 +86,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 - Registrazioni con valori, esito, operatore o ditta esterna, allegato, annullamento e motivo.
 - Non conformità con numero, collegamenti, versioni dei testi, chiusura e verifica (chi e quando).
 - Documenti con validità, file, sostituzioni e annullamenti.
-- Nel registro attività (pagina «Movimenti»): identificativi, codici, date ed esiti, mai nomi di persone, titoli, note o nomi di file.
+- Nel «Registro attività»: identificativi, codici, date ed esiti, mai nomi di persone, titoli, note o nomi di file.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (Regole amministrative › HACCP) | Valore iniziale | Effetto |

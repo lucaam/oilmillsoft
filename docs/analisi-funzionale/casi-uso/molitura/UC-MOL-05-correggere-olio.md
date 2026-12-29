@@ -87,7 +87,7 @@ Due correzioni piccole non aggirano la seconda conferma (C). Gli addebiti della 
 
 ## Che cosa resta registrato
 - Ogni correzione: prima e dopo in kg e litri, unità, densità, scostamento, cumulato, se attraversa la soglia del fascicolo, chi l'ha chiesta e chi l'ha decisa, quando, motivi.
-- Nel registro attività (pagina «Movimenti»): richiesta, conferma, rifiuto, annullamento e applicazione, con l'olio prima e dopo.
+- Nel «Registro attività»: richiesta, conferma, rifiuto, annullamento e applicazione, con l'olio prima e dopo.
 - Nella botte (olio in deposito): un movimento di rettifica collegato alla correzione.
 - Nel registro SIAN: la bozza aggiornata o la rettifica.
 
