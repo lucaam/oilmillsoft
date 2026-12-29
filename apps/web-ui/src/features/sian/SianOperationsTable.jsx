@@ -78,8 +78,8 @@ export default function SianOperationsTable({
   const { t } = useTranslation()
 
   const columns = [
-    { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '8.5rem', render: (_value, line) => <DueBadge line={line} /> },
-    { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '7.5rem', render: (day) => formatDate(day) },
+    { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '6.5rem', render: (_value, line) => <DueBadge line={line} /> },
+    { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '6rem', render: (day) => formatDate(day) },
     {
       field: 'code', name: t('sian.columns.code'),
       render: (_code, line) => (

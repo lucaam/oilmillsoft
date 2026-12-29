@@ -14,6 +14,7 @@ import FormDrawer from '../FormDrawer'
 import Notice from '../Notice'
 import Page from '../Page'
 import ReasonModal from '../ReasonModal'
+import StatusBadge from '../StatusBadge'
 
 describe('theme', () => {
   it('puts the brand colour at shade 6 and keeps it as primary', () => {
@@ -52,6 +53,11 @@ describe('theme', () => {
     expect(buildTheme({ touch: false }).components.Button.defaultProps.size).toBe('sm')
     expect(buildTheme({ touch: true }).components.Tabs.styles.tab.minHeight).toBe(48)
     expect(buildTheme({ touch: false }).components.Tabs).toBeUndefined()
+  })
+
+  it('never lets a badge shrink below its text, so a crowded row cannot cut a state', () => {
+    renderUi(<StatusBadge data-test-subj="state">Attende la seconda conferma</StatusBadge>)
+    expect(screen.getByTestId('state')).toHaveStyle({ minWidth: 'max-content' })
   })
 })
 
