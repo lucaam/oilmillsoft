@@ -54,7 +54,7 @@ const LOT = {
   cold_extraction: false, first_cold_pressing: false, reversed_at: null, lines: [{ format: FORMAT, units: 120, available_units: 110 }],
   stock: [{ format: FORMAT, produced_units: 120, available_units: 110, quarantine_units: 0 }],
 }
-const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', tmc_max_acidity: null, tmc_max_peroxides: '12.0', tmc_max_waxes: null, tmc_max_k232: null,
+const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', best_before: '2028-05-20', tmc_max_acidity: null, tmc_max_peroxides: '12.0', tmc_max_waxes: null, tmc_max_k232: null,
   tmc_max_k270: null, analysis: { id: 5, report_number: 'RP-1', report_date: '2026-11-20', free_acidity: '0.25', peroxide_value: '7.5', waxes: '90',
     k232: '1.85', k_ext: '0.12' } }
 
@@ -117,9 +117,9 @@ describe('PrintsTab: the maximum values at the TMC', () => {
     const flyout = await screen.findByTestId('label-print-flyout')
     await waitFor(() => expect(within(flyout).getByTestId('label-print-lot').querySelectorAll('option').length).toBeGreaterThan(0))
     fireEvent.change(within(flyout).getByTestId('label-print-lot'), { target: { value: '11' } })
-    expect(within(flyout).queryByTestId('label-lot-tmc')).toBeNull()
-    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
     const panel = await within(flyout).findByTestId('label-lot-tmc')
+    expect(within(panel).queryByTestId('label-lot-tmc-tmc_max_acidity')).toBeNull()  // only for an article that declares the acidity
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
     expect(await within(panel).findByText('Analisi: 0.25')).toBeInTheDocument()
     expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue('12.0')
     expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled()  // nothing changed
@@ -127,6 +127,46 @@ describe('PrintsTab: the maximum values at the TMC', () => {
     fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'PATCH', path: '/labels/lots/11/label-data/', body: { tmc_max_acidity: '0.40' } })
+  })
+
+  const openLot = async () => {
+    fireEvent.click(await screen.findByTestId('label-print-new'))
+    const flyout = await screen.findByTestId('label-print-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('label-print-lot').querySelectorAll('option').length).toBeGreaterThan(0))
+    fireEvent.change(within(flyout).getByTestId('label-print-lot'), { target: { value: '11' } })
+    return within(flyout).findByTestId('label-lot-tmc')
+  }
+
+  it('sets the TMC of a lot bottled without it, for any article', async () => {
+    const { writes } = server([[/^PATCH \/labels\/lots\/11\/label-data\/$/, { ...LABEL_DATA, best_before: '2028-06-30' }],
+      ['/labels/lots/11/label-data/', { ...LABEL_DATA, best_before: null }], ['/labels/prints/', page([])], ['/bottling/lots/', page([LOT])],
+      ['/labels/articles/', page([ARTICLE])], ['/labels/templates/', [TEMPLATE]]])
+    wrap(<PrintsTab user={office} />)
+    const panel = await openLot()
+    const field = await within(panel).findByTestId('label-lot-best_before')
+    expect(field).toHaveValue('')
+    expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled()
+    fireEvent.change(field, { target: { value: '2028-06-30' } })
+    fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'PATCH', path: '/labels/lots/11/label-data/', body: { best_before: '2028-06-30' } })
+    await waitFor(() => expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled())
+  })
+
+  it('shows under the TMC the refusal of a lot already printed', async () => {
+    server([[/^PATCH \/labels\/lots\/11\/label-data\/$/, [{ code: 'lot_has_prints', detail: 'x', run_id: 11, lot_code: 'L26-0012' }, 409]],
+      ['/labels/lots/11/label-data/', LABEL_DATA], ['/labels/prints/', page([])], ['/bottling/lots/', page([LOT])],
+      ['/labels/articles/', page([ARTICLE])], ['/labels/templates/', [TEMPLATE]]])
+    wrap(<PrintsTab user={office} />)
+    const panel = await openLot()
+    const field = await within(panel).findByTestId('label-lot-best_before')
+    expect(field).toHaveValue('2028-05-20')
+    fireEvent.change(field, { target: { value: '2028-09-30' } })
+    fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))
+    const refusal = 'Il lotto L26-0012 ha già etichette stampate: la TMC non cambia più.'
+    expect(await within(panel).findByText(refusal)).toBeInTheDocument()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(within(panel).queryByTestId('label-lot-tmc-error')).toBeNull()
   })
 
   it('shows the organic logo of a block in the preview', () => {

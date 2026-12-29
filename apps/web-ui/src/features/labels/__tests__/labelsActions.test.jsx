@@ -38,6 +38,8 @@ const LOT = {
   stock: [{ format: FORMAT, produced_units: 120, available_units: 110, quarantine_units: 0 }],
 }
 const MILL_TANK = { id: 5, code: 'T005', sian_code: 'S5', name: 'Botte del frantoio', retired_at: null, owners: [{ customer_id: null, customer_number: null, kg: '200.00', liters: '218.34' }] }
+const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', best_before: '2028-05-20', tmc_max_acidity: null, tmc_max_peroxides: null, tmc_max_waxes: null,
+  tmc_max_k232: null, tmc_max_k270: null, analysis: null }
 const PRINT = { id: 21, printed_at: '2026-11-25T10:00:00+01:00', lot_code: 'L26-0012', article: { id: 4, code: 'EVO075' }, mode: 'full',
   template: { id: 2, code: 'STD', version: 1 }, labels: 20, units: 20, spare: 0, print_count: 1, warnings: [] }
 let requests
@@ -379,7 +381,7 @@ describe('PrintsTab: a print and its reprint', () => {
     let prints = []
     serve({
       'GET /labels/prints/': () => page(prints), 'GET /bottling/lots/': page([LOT]), 'GET /labels/articles/': page([ARTICLE]), 'GET /labels/templates/': [200, [TEMPLATE]],
-      'POST /labels/preview/': [200, PREVIEW],
+      'GET /labels/lots/11/label-data/': [200, LABEL_DATA], 'POST /labels/preview/': [200, PREVIEW],
       'POST /labels/prints/': () => {
         prints = [PRINT]
         return [201, { print: PRINT, warnings: [] }]
@@ -413,7 +415,7 @@ describe('PrintsTab: a print and its reprint', () => {
     serve({
       'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/templates/': [200, [TEMPLATE, { ...TEMPLATE, id: 3, code: 'ROT' }]],
       'GET /labels/articles/': page([{ ...ARTICLE, template: { id: 3, code: 'ROT', version: 1 } }]),
-      'POST /labels/preview/': [200, PREVIEW],
+      'GET /labels/lots/11/label-data/': [200, LABEL_DATA], 'POST /labels/preview/': [200, PREVIEW],
     })
     wrap(<PrintsTab user={office} />)
     fireEvent.click(await screen.findByTestId('label-print-new'))
@@ -436,7 +438,7 @@ describe('PrintsTab: a print and its reprint', () => {
   it('never prints on Enter before the preview', async () => {
     serve({
       'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/articles/': page([ARTICLE]), 'GET /labels/templates/': [200, [TEMPLATE]],
-      'POST /labels/preview/': [200, PREVIEW],
+      'GET /labels/lots/11/label-data/': [200, LABEL_DATA], 'POST /labels/preview/': [200, PREVIEW],
     })
     wrap(<PrintsTab user={office} />)
     fireEvent.click(await screen.findByTestId('label-print-new'))
