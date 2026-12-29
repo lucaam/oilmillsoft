@@ -200,7 +200,7 @@ def warnings_for(channel: str, body: str, config=None) -> list:
         warnings.append({"code": "sms_too_long", "length": len(body)})
     if not channel_enabled(channel, config):
         warnings.append({"code": CHANNEL_DISABLED})
-    if "{portal_url}" in (body or "") and not getattr(settings, "PUBLIC_BASE_URL", ""):
+    if "{portal_url}" in (body or "") and not settings.PUBLIC_BASE_URL:
         # the worker has no request: without it the link falls back on the first trusted origin
         warnings.append({"code": "public_base_url_missing"})
     return warnings
@@ -239,7 +239,7 @@ def format_datetime(value, language: str) -> str:
 def public_base_url() -> str:
     """Base of the links in a message (no request in the worker): PUBLIC_BASE_URL, otherwise
     the first trusted origin."""
-    base = getattr(settings, "PUBLIC_BASE_URL", "") or next(iter(getattr(settings, "CSRF_TRUSTED_ORIGINS", []) or []), "")
+    base = settings.PUBLIC_BASE_URL or next(iter(settings.CSRF_TRUSTED_ORIGINS or []), "")
     return base.rstrip("/")
 
 

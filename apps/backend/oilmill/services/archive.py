@@ -15,7 +15,6 @@ from ..errors import DomainError
 from ..models import ProtectedFile
 from .audit import record as audit
 
-DEFAULT_MAX_BYTES = 10 * 1024 * 1024
 CHUNK = 64 * 1024
 OCTET_STREAM = "application/octet-stream"
 # the types a stored file may be served as: never HTML, SVG or a script
@@ -47,7 +46,7 @@ class ArchiveError(DomainError):
 def max_bytes() -> int:
     """The largest file accepted (``PROTECTED_FILE_MAX_BYTES``, env ``OILMILL_PROTECTED_FILE_MAX_BYTES``,
     default 10 MiB)."""
-    return int(getattr(settings, "PROTECTED_FILE_MAX_BYTES", DEFAULT_MAX_BYTES))
+    return int(settings.PROTECTED_FILE_MAX_BYTES)
 
 
 def clean_filename(filename) -> str:

@@ -27,7 +27,7 @@ def decimal_text(value, quantum) -> str:
 def public_absolute_url(request, path: str) -> str:
     """Absolute URL for public links/QR codes: PUBLIC_BASE_URL when configured, otherwise
     the request host (forwarded host behind the proxy, see USE_X_FORWARDED_HOST)."""
-    base = getattr(settings, "PUBLIC_BASE_URL", "")
+    base = settings.PUBLIC_BASE_URL
     if base:
         return f"{base}{path}"
     return request.build_absolute_uri(path)

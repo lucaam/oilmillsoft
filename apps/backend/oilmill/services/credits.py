@@ -1060,11 +1060,8 @@ def _void_audit(fields):
 
 def void_payment(payment_id, data, *, actor):
     """Void a payment (ADMINS, ``void_fields``): its allocations stop counting, its credits
-    reopen (and the residual of its bulk sales). ``data``: the request's body (a bare
-    reason, for the callers of before review C4, counts as a data entry error). The customer first
-    (§1.4), then the payment, its credits and its bulk sales by id."""
-    if isinstance(data, str) or data is None:
-        data = {"void_kind": "entry_error", "reason": data}
+    reopen (and the residual of its bulk sales). The customer first (§1.4), then the payment, its
+    credits and its bulk sales by id."""
     with transaction.atomic():
         payment = _locked_payment(payment_id, lock_owner=True)
         if payment.voided_at is not None:
