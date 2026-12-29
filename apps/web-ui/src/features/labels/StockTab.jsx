@@ -4,7 +4,7 @@ import { Box, Button, Group, List, NativeSelect, SimpleGrid, Stack, Switch, Text
 import { IconArrowBackUp, IconFileText, IconHistory, IconPackageExport, IconPlus, IconTag } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
-import { apiDecimal, formatDateTime, millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { DOP_ORIGINS, bottlingErrorText, capacityText, lineLiters, litersText, parseUnits, sumLiters, tankCertification } from '../bottling/bottlingModel'
@@ -13,7 +13,7 @@ import LabelledModal from '../bottling/LabelledModal'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
-import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, SALE_KINDS, dayText, labelsErrorText, labelsWarningText, reasonValid, unclassified } from './labelsModel'
+import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, SALE_KINDS, labelsErrorText, labelsWarningText, reasonValid, unclassified } from './labelsModel'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 
@@ -619,9 +619,9 @@ export default function StockTab({ user }) {
         </Group>
       ),
     },
-    { field: 'performed_on', name: t('labels.stock.performed_on'), render: (day) => dayText(day) },
+    { field: 'performed_on', name: t('labels.stock.performed_on'), render: (day) => formatDate(day, FOUR_DIGIT_YEAR) },
     { field: 'category', name: t('labels.stock.category'), render: (category) => t(`labels.categories.${category}`, { defaultValue: category }) },
-    { field: 'best_before', name: t('labels.stock.best_before'), render: (day) => dayText(day) },
+    { field: 'best_before', name: t('labels.stock.best_before'), render: (day) => formatDate(day, FOUR_DIGIT_YEAR) },
     {
       field: 'stock', name: t('labels.stock.stock'), sortable: false,
       render: (stock, lot) => (

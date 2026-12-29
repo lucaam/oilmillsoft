@@ -6,20 +6,7 @@ import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } fr
 import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
-import {
-  averageDecimal,
-  formatDateTime,
-  formatEuro,
-  formatKg,
-  formatPricePerKg,
-  formatTime,
-  lineAmount,
-  millToday,
-  priceText,
-  sumDecimals,
-  toCsv,
-  toNumber,
-} from '../lib/format'
+import { FOUR_DIGIT_YEAR, averageDecimal, formatDate, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, notify } from '../ui'
 
@@ -37,7 +24,6 @@ export function shiftDay(iso, days) {
 // an API decimal string for an Italian spreadsheet: the decimal comma, the places as they are (never a float)
 const decimalCell = (value) => (value === null || value === undefined ? '' : String(value).replace('.', ','))
 const dayCount = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
-const formatDay = (iso) => formatDateTime(`${iso}T12:00:00Z`, { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 // The period presets of the toolbar: today, yesterday, the last 7 days (as on the dashboard).
 export function periodRange(period, today = millToday()) {
@@ -329,7 +315,7 @@ export default function RevenueTodayPage({ user }) {
     const [from, to] = periodRange(period, today)
     return from === dateFrom && to === dateTo
   })
-  const title = dateFrom === dateTo ? formatDay(dateFrom) : `${formatDay(dateFrom)} – ${formatDay(dateTo)}`
+  const title = dateFrom === dateTo ? formatDate(dateFrom, FOUR_DIGIT_YEAR) : `${formatDate(dateFrom, FOUR_DIGIT_YEAR)} – ${formatDate(dateTo, FOUR_DIGIT_YEAR)}`
 
   const toolbar = (
     <Group gap="md" align="flex-end" wrap="wrap" data-test-subj="revenue-toolbar">

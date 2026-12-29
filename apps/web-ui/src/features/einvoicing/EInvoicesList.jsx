@@ -4,13 +4,10 @@ import { Button, CloseButton, Group, NativeSelect, Stack, Switch, Text, TextInpu
 import { IconDownload, IconFolderOpen, IconSearch } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { fetchPage, onDataChanged } from '../../lib/api'
-import { formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
-import {
-  DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, MEMBER_SERIES, MEMBER_SOURCES, PAGE_SIZE, STATUS_TONES, TABS, downloadFile, errorText,
-  formatDay, loadSeries, statusText,
-} from './einvoicingApi'
+import { DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, MEMBER_SERIES, MEMBER_SOURCES, PAGE_SIZE, STATUS_TONES, TABS, downloadFile, errorText, loadSeries, statusText } from './einvoicingApi'
 import RetryButton from './RetryButton'
 
 const NO_FILTERS = Object.freeze({ q: '', document_type: '', source: '', series: '', customer_id: '', date_from: '', date_to: '', courtesy: false })
@@ -147,7 +144,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
       field: 'document_type', name: t('einvoicing.columns.type'),
       render: (type) => <span title={t(`einvoicing.document_types.${type}`, { defaultValue: type })}>{type}</span>,
     },
-    { field: 'issued_on', name: t('einvoicing.columns.date'), render: (day) => formatDay(day) },
+    { field: 'issued_on', name: t('einvoicing.columns.date'), render: (day) => formatDate(day) },
     { field: 'customer_number', name: t('einvoicing.columns.customer'), render: (number, row) => `${number} · ${row.customer_name}` },
     {
       field: 'total_amount', name: t('einvoicing.columns.total'), align: 'right',

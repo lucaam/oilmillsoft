@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Paper, Skeleton, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
 import { IconCheck, IconDownload, IconLogout } from '@tabler/icons-react'
-import { formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent, formatTime } from '../../lib/format'
+import { formatDate, formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent, formatTime } from '../../lib/format'
 import { DetailList, ErrorAlert, StatusBadge } from '../../ui'
 
 // The steps of a partita as the customer sees them: delivered, in the queue, milling, ready,
@@ -18,8 +18,6 @@ export function stepStatuses(status) {
     return index === reached ? 'current' : 'incomplete'
   })
 }
-
-const dateOnly = (value) => formatDateTime(value, { dateStyle: 'short' })
 
 function Stat({ title, value, testSubj }) {
   return (
@@ -69,7 +67,7 @@ function Provenance({ weighing }) {
     parts.push(<StatusBadge key="certification" tone="secondary">{`${weighing.certification.toUpperCase()}${name}`}</StatusBadge>)
   }
   if (weighing.harvest_date) {
-    parts.push(<Text key="harvest" size="xs" c="dimmed">{t('portal.harvested', { date: dateOnly(weighing.harvest_date) })}</Text>)
+    parts.push(<Text key="harvest" size="xs" c="dimmed">{t('portal.harvested', { date: formatDate(weighing.harvest_date) })}</Text>)
   }
   return parts.length ? <Group gap={4} wrap="wrap">{parts}</Group> : '—'
 }

@@ -5,11 +5,11 @@ import { IconDownload, IconEye, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DetailList, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { admitMember, exitMember, loadMember, loadMembers, memberDocumentPath, updateMember, uploadMemberDocument } from './cooperativeApi'
-import { CATEGORIES, EXIT_STATUSES, cooperativeErrorText, dayText, euro } from './cooperativeModel'
+import { CATEGORIES, EXIT_STATUSES, cooperativeErrorText, euro } from './cooperativeModel'
 
 const DOCUMENT_SLOTS = Object.freeze(['application', 'admission', 'exit'])
 const STATUS_TONES = Object.freeze({ active: 'success', withdrawn: 'neutral', excluded: 'warning', deceased: 'neutral' })
@@ -60,8 +60,8 @@ export default function MembersTab({ user }) {
     { field: 'customer', name: t('cooperative.members.name'), render: (customer) => `${customer.full_name} (${customer.customer_number})`, sortable: (member) => member.customer.full_name },
     { field: 'category', name: t('cooperative.members.category'), render: (category) => t(`cooperative.categories.${category}`) },
     { field: 'status', name: t('cooperative.members.status'), render: (status) => <StatusBadge tone={STATUS_TONES[status]}>{t(`cooperative.statuses.${status}`)}</StatusBadge> },
-    { field: 'admission_date', name: t('cooperative.members.admission_date'), render: dayText },
-    { field: 'exit_date', name: t('cooperative.members.exit_date'), render: dayText },
+    { field: 'admission_date', name: t('cooperative.members.admission_date'), render: (day) => formatDate(day, FOUR_DIGIT_YEAR) },
+    { field: 'exit_date', name: t('cooperative.members.exit_date'), render: (day) => formatDate(day, FOUR_DIGIT_YEAR) },
     { field: 'shares', name: t('cooperative.members.subscribed'), align: 'right', render: (shares) => euro(shares.subscribed), sortable: (member) => Number(member.shares.subscribed) },
   ]
 
@@ -239,9 +239,9 @@ function MemberFlyout({ memberId, editable, onClose, onChanged }) {
             { title: t('cooperative.members.name'), description: `${member.customer.full_name} (${member.customer.customer_number})` },
             { title: t('cooperative.members.status'), description: t(`cooperative.statuses.${member.status}`) },
             { title: t('cooperative.members.category'), description: t(`cooperative.categories.${member.category}`) },
-            { title: t('cooperative.members.admission_date'), description: dayText(member.admission_date) },
+            { title: t('cooperative.members.admission_date'), description: formatDate(member.admission_date, FOUR_DIGIT_YEAR) },
             { title: t('cooperative.members.resolution'), description: member.admission_resolution || '—' },
-            { title: t('cooperative.members.exit_date'), description: dayText(member.exit_date) },
+            { title: t('cooperative.members.exit_date'), description: formatDate(member.exit_date, FOUR_DIGIT_YEAR) },
             { title: t('cooperative.members.subscribed'), description: euro(member.shares.subscribed) },
             { title: t('cooperative.members.paid'), description: euro(member.shares.paid) },
           ]} />

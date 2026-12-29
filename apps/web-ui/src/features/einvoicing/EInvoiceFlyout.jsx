@@ -4,7 +4,7 @@ import { Button, CloseButton, Group, List, NativeSelect, SimpleGrid, Skeleton, S
 import { IconCircleCheck, IconDownload, IconFileImport, IconFileText, IconRefresh, IconReplace } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, CustomerPicker, DateField, ErrorAlert, FormDrawer, ReasonModal, StatusBadge as Badge, notify } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
@@ -13,10 +13,7 @@ import {
 } from './EInvoiceSections'
 import FreeLinesEditor, { linesFromDraft, validateLines } from './FreeLinesEditor'
 import ReceiptsUploadModal from './ReceiptsUploadModal'
-import {
-  INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SOURCES, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails,
-  errorText, formatDay, isReplaceable, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, transmissionXmlPath, xmlPath,
-} from './einvoicingApi'
+import { INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SOURCES, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails, errorText, isReplaceable, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, transmissionXmlPath, xmlPath } from './einvoicingApi'
 import RetryButton from './RetryButton'
 
 const HEADER_FIELDS = Object.freeze(['document_type', 'issued_on', 'series', 'notes', 'payment_method', 'payment_due_date'])
@@ -445,11 +442,11 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   )
 
   const facts = (snapshot) => [
-    [t('einvoicing.fields.issued_on'), einvoice.issued_on ? formatDay(einvoice.issued_on) : t('einvoicing.detail.date_at_generation')],
+    [t('einvoicing.fields.issued_on'), einvoice.issued_on ? formatDate(einvoice.issued_on) : t('einvoicing.detail.date_at_generation')],
     [t('einvoicing.fields.series'), einvoice.number_text ?? `${einvoice.series} · ${t('einvoicing.detail.number_at_generation')}`],
     [t('einvoicing.fields.prices_include_vat'), einvoice.prices_include_vat ? t('einvoicing.detail.gross') : t('einvoicing.detail.net')],
     [t('einvoicing.fields.payment_method'), einvoice.payment_method
-      ? `${paymentMethodText(einvoice.payment_method)}${einvoice.payment_due_date ? ` · ${formatDay(einvoice.payment_due_date)}` : ''}` : '—'],
+      ? `${paymentMethodText(einvoice.payment_method)}${einvoice.payment_due_date ? ` · ${formatDate(einvoice.payment_due_date)}` : ''}` : '—'],
     einvoice.file_name && [t('einvoicing.transmissions.file'), <span key="file" data-test-subj="einvoice-file-name">{einvoice.file_name}</span>],
     einvoice.sdi_id && [t('einvoicing.columns.sdi_id'), einvoice.sdi_id],
     einvoice.schema_version && [t('einvoicing.transmissions.schema'), `${einvoice.schema_version} · ${einvoice.spec_version}`],
@@ -529,7 +526,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
         <LinksList einvoice={einvoice} onOpen={(other) => onOpen?.(other)} />
         {einvoice.retention?.until && (
           <Text size="xs" c="dimmed" data-test-subj="einvoice-retention">
-            {t('einvoicing.detail.retention', { years: einvoice.retention.years, until: formatDay(einvoice.retention.until) })}
+            {t('einvoicing.detail.retention', { years: einvoice.retention.years, until: formatDate(einvoice.retention.until) })}
           </Text>
         )}
       </>

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, Divider, FileInput, Group, List, NativeSelect, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconDownload, IconEye, IconLock, IconPlus, IconUpload } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, DetailList, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { WarningsCallout } from './Warnings'
@@ -12,7 +12,7 @@ import {
   addContractPrice, createContract, downloadContractFile, errorText, loadContracts, loadCultivars, paths, updateContract, uploadContractFile, voidContract,
   warningText,
 } from './purchasesApi'
-import { dayText, decimalInput, kgText, partyText, percentText, priceText } from './purchasesModel'
+import { decimalInput, kgText, partyText, percentText, priceText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
@@ -230,7 +230,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
   const row = (...children) => <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">{children.filter(Boolean)}</SimpleGrid>
 
   const priceColumns = [
-    { field: 'valid_from', name: t('purchases.contracts.price_valid_from'), render: dayText },
+    { field: 'valid_from', name: t('purchases.contracts.price_valid_from'), render: (day) => formatDate(day) },
     {
       field: 'kind', name: t('purchases.contracts.price_kind'),
       render: (kind, item) => {
@@ -333,7 +333,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
                   {confirming.map((warning) => <List.Item key={warning.code} data-test-subj={`contract-duration-confirm-${warning.code}`}>{warningText(warning)}</List.Item>)}
                 </List>
                 <Text size="xs" data-test-subj="contract-duration-conventional-end">
-                  {t('purchases.contracts.confirm_duration_help', { months: confirming[0].minimum_months, date: dayText(confirming[0].conventional_end_date) })}
+                  {t('purchases.contracts.confirm_duration_help', { months: confirming[0].minimum_months, date: formatDate(confirming[0].conventional_end_date) })}
                 </Text>
                 <Group>
                   <OnlineOnly>
@@ -433,14 +433,14 @@ export default function ContractsTab({ user }) {
     { field: 'number_text', name: t('purchases.contracts.number') },
     { field: 'counterparty', name: t('purchases.common.counterparty'), render: partyText, sortable: (item) => item.counterparty?.customer_number ?? '' },
     { field: 'subject', name: t('purchases.contracts.fields.subject'), render: (value) => t(`purchases.subjects.${value}`) },
-    { field: 'start_date', name: t('purchases.contracts.period'), render: (_value, item) => `${dayText(item.start_date)} – ${dayText(item.end_date)}` },
+    { field: 'start_date', name: t('purchases.contracts.period'), render: (_value, item) => `${formatDate(item.start_date)} – ${formatDate(item.end_date)}` },
     { field: 'price_mode', name: t('purchases.contracts.fields.price_mode'), render: (value) => t(`purchases.price_modes.${value}`) },
     { field: 'max_kg', name: t('purchases.contracts.fields.max_kg'), align: 'right', render: (value) => kgText(value) },
     {
       field: 'signed_on', name: t('purchases.contracts.fields.signed_on'), sortable: false,
       render: (value, item) => (
         <Group gap={4} wrap="wrap">
-          {value ? dayText(value) : <StatusBadge tone="warning">{t('purchases.contracts.unsigned')}</StatusBadge>}
+          {value ? formatDate(value) : <StatusBadge tone="warning">{t('purchases.contracts.unsigned')}</StatusBadge>}
           {item.duration_warning && <StatusBadge variant="outline" title={warningText(item.duration_warning)}>{t('purchases.contracts.short')}</StatusBadge>}
           {item.voided_at && <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge>}
         </Group>

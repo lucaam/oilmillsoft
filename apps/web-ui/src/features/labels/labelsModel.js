@@ -79,9 +79,6 @@ export const belowMinimum = (size, minimum) => {
   return value !== null && least !== null && value < least
 }
 
-// "20/05/2028" from "2028-05-20"
-export const dayText = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
-
 // The values a translated code may name (ids, units, fields, sizes: no personal data).
 export function labelValues(data, t) {
   const values = bottlingValues(data, t)

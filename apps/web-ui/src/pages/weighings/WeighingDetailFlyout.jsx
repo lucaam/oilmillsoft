@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Divider, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import useLayoutMode from '../../hooks/useLayoutMode'
-import { formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
+import { formatDate, formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DetailList, FormDrawer, Notice, iconNode } from '../../ui'
 import PriceEditor from './PriceEditor'
@@ -50,7 +50,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
   if (weighing.customer_document_editable === false && document?.number) {
     details.push({
       title: t('weighings_lifecycle.customer_document_title'),
-      description: document.date ? t('weighings_lifecycle.customer_document', { number: document.number, date: formatDateTime(`${document.date}T12:00:00`, { dateStyle: 'short' }) }) : document.number,
+      description: document.date ? t('weighings_lifecycle.customer_document', { number: document.number, date: formatDate(document.date) }) : document.number,
       testSubj: 'weighing-detail-customer-document',
     })
   }

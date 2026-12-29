@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, Group, Input, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import { PayableBadge } from './IntakesTab'
@@ -11,7 +11,7 @@ import { WarningsCallout } from './Warnings'
 import {
   PAYMENT_METHODS, REASON_MAX, SHORT_REASON_MIN, VOID_KINDS, errorText, loadPayables, loadPayments, paths, recordPayment, voidPayment, warningText,
 } from './purchasesApi'
-import { amountOfCents, centsOf, dayText, euroText, partyText, supplierSortValue, supplierText } from './purchasesModel'
+import { amountOfCents, centsOf, euroText, partyText, supplierSortValue, supplierText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
@@ -45,7 +45,7 @@ export function allocationText(t, row) {
 }
 // the terms of a payable: its legal days, or none (a member's settlement is due on its date)
 export const termsText = (t, row) => (row.terms_days === null || row.terms_days === undefined
-  ? t('purchases.payables.due_on', { date: dayText(row.due_date) }) : t('purchases.payables.terms', { days: row.terms_days }))
+  ? t('purchases.payables.due_on', { date: formatDate(row.due_date) }) : t('purchases.payables.terms', { days: row.terms_days }))
 // an ordinary member's payable (or one whose rate is missing) takes the product's VAT rate (member_vat_rate)
 export const needsMemberRate = (row) => row.kind === 'member_settlement' && (row.vat_regime === 'ordinary'
   || (row.warnings || []).some((warning) => warning.code === 'member_vat_rate_pending' && warning.reason === 'vat_rate_required'))
@@ -160,7 +160,7 @@ function PaymentFlyout({ onClose, onSaved }) {
                 <Paper key={payableKey(row)} withBorder p="xs" data-test-subj={`payment-payable-${payableKey(row)}`}>
                   <Group gap="sm" align="center" wrap="wrap">
                     <Text size="sm" flex={1} miw={200}>
-                      {`${targetText(t, row)} · ${t('purchases.payables.residual_of', { residual: euroText(row.residual), amount: euroText(row.amount) })} · ${t('purchases.payables.due_on', { date: dayText(row.due_date) })}`}
+                      {`${targetText(t, row)} · ${t('purchases.payables.residual_of', { residual: euroText(row.residual), amount: euroText(row.amount) })} · ${t('purchases.payables.due_on', { date: formatDate(row.due_date) })}`}
                     </Text>
                     <PayableBadge payable={row} />
                     {mode === 'manual' && (
@@ -225,11 +225,11 @@ export default function PaymentsTab({ user }) {
   }
 
   const payableColumns = [
-    { field: 'due_date', name: t('purchases.payables.due_date'), render: dayText },
+    { field: 'due_date', name: t('purchases.payables.due_date'), render: (day) => formatDate(day) },
     { field: 'kind', name: t('purchases.payables.target'), render: (_kind, row) => targetText(t, row) },
     // the supplier the row names (number and name), else its id (a backend that sends the id only)
     { field: 'supplier_id', name: t('purchases.common.supplier'), render: (_id, row) => supplierText(row), sortable: supplierSortValue },
-    { field: 'delivered_on', name: t('purchases.payables.delivered_on'), render: dayText, defaultHidden: true },
+    { field: 'delivered_on', name: t('purchases.payables.delivered_on'), render: (day) => formatDate(day), defaultHidden: true },
     { field: 'amount', name: t('purchases.payables.amount'), align: 'right', render: euroText },
     { field: 'paid', name: t('purchases.payables.paid'), align: 'right', render: euroText, defaultHidden: true },
     { field: 'residual', name: t('purchases.payables.residual'), align: 'right', render: euroText },
@@ -242,7 +242,7 @@ export default function PaymentsTab({ user }) {
   const paymentColumns = [
     { field: 'paid_on', name: t('purchases.payments.paid_on'), render: (day, item) => (
       <Group gap={6} wrap="nowrap">
-        <span>{dayText(day)}</span>
+        <span>{formatDate(day)}</span>
         {item.voided_at && <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge>}
       </Group>
     ) },
@@ -324,7 +324,7 @@ export default function PaymentsTab({ user }) {
           }} />
       )}
       {voiding && (
-        <ReasonModal testSubj="payment-void" title={t('purchases.payments.void_title', { amount: euroText(voiding.amount), date: dayText(voiding.paid_on) })}
+        <ReasonModal testSubj="payment-void" title={t('purchases.payments.void_title', { amount: euroText(voiding.amount), date: formatDate(voiding.paid_on) })}
           description={t('purchases.payments.void_help')} label={t('purchases.common.reason')} confirmLabel={t('purchases.common.void')}
           minLength={SHORT_REASON_MIN} maxLength={REASON_MAX} onClose={() => setVoiding(null)} onConfirm={voidIt}>
           <Radio.Group label={t('purchases.payments.void_kind')} value={voidKind} onChange={setVoidKind} data-test-subj="payment-void-kind">

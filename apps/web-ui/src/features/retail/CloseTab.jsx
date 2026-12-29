@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Paper, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
-import { formatDateTime, formatEuro, formatLiters, millToday } from '../../lib/format'
+import { formatDate, formatEuro, formatLiters, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, Notice, ReasonModal, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
@@ -11,7 +11,6 @@ import { loadCloses, loadDay, loadQuarantine, loadS0, recordClose, restock, void
 import { REASON_MAX, REASON_MIN, RT_SERIAL, Z_NUMBER, centsOf, fromCents, parseUnits, retailErrorText, splitOf } from './retailModel'
 import { Warnings } from './SaleTab'
 
-const dateText = (iso) => (iso ? formatDateTime(`${iso}T12:00:00`, { dateStyle: 'short' }) : '—')
 const nonZero = (amount) => /[1-9]/.test(String(amount ?? ''))
 const emptyClose = () => ({ closed_on: millToday(), rt_serial: '', z_number: '', total_amount: '', amount_cash: '', amount_electronic: '', amount_not_collected: '', notes: '' })
 
@@ -139,8 +138,8 @@ export default function CloseTab({ user }) {
     { field: 'period', name: t('retail.s0.period'), render: (period, row) => <span data-test-subj={`retail-s0-row-${row.id}`}>{period}</span> },
     { field: 'run', name: t('retail.sale.lot'), render: (run) => run?.lot_code ?? '—' },
     { field: 'oil_liters', name: t('retail.s0.liters'), align: 'right', render: (value, row) => <span data-test-subj={`retail-s0-liters-${row.id}`}>{formatLiters(value)}</span> },
-    { field: 'operation_date', name: t('retail.s0.operation_date'), render: dateText },
-    { field: 'due_date', name: t('retail.s0.due_date'), render: dateText },
+    { field: 'operation_date', name: t('retail.s0.operation_date'), render: (day) => formatDate(day) },
+    { field: 'due_date', name: t('retail.s0.due_date'), render: (day) => formatDate(day) },
     { field: 'status', name: t('retail.s0.status'), render: (value, row) => `${t(`retail.s0.statuses.${value}`, { defaultValue: value })}${row.revision ? ` · ${t('retail.s0.revision', { revision: row.revision })}` : ''}` },
   ]
   const quarantineColumns = [

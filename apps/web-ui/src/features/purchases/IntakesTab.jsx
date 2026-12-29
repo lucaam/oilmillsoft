@@ -10,9 +10,10 @@ import {
   INTAKE_KINDS, INTAKE_YIELD_BASES, PRICE_STATUSES, REASON_MAX, REASON_MIN, errorText,
   intakeAction, loadContracts, loadIntakes, paths, recordIntake, updateIntake, warningText,
 } from './purchasesApi'
-import { dayText, decimalInput, euroText, intakeKgText, kgText, momentInput, momentText, partyText, percentText, priceText } from './purchasesModel'
+import { decimalInput, euroText, intakeKgText, kgText, momentInput, momentText, partyText, percentText, priceText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
+import { formatDate } from '../../lib/format'
 
 const PRICE_STATUS_TONES = Object.freeze({ open: 'neutral', priced: 'info', approved: 'success' })
 const PAYABLE_TONES = Object.freeze({ open: 'neutral', due_soon: 'warning', overdue: 'danger', settled: 'success' })
@@ -32,7 +33,7 @@ export function PayableBadge({ payable }) {
   if (!payable) return null
   return (
     <StatusBadge tone={PAYABLE_TONES[payable.state]} data-test-subj="payable-state" data-state={payable.state}>
-      {t(`purchases.payable_states.${payable.state}`, { date: dayText(payable.due_date) })}
+      {t(`purchases.payable_states.${payable.state}`, { date: formatDate(payable.due_date) })}
     </StatusBadge>
   )
 }
@@ -156,7 +157,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
     { title: t('purchases.intakes.category'), description: intake.category ? t(`purchases.categories.${intake.category}`) : '—' },
     { title: t('purchases.intakes.unit_price'), description: priceText(intake.unit_price) },
     { title: t('purchases.intakes.amount'), description: <strong data-test-subj="intake-amount">{euroText(intake.amount)}</strong> },
-    { title: t('purchases.intakes.amount_fixed_on'), description: dayText(intake.amount_fixed_on) },
+    { title: t('purchases.intakes.amount_fixed_on'), description: formatDate(intake.amount_fixed_on) },
   ]
   const lineColumns = [
     { field: 'kind', name: t('purchases.intakes.line_kind'), render: (kind, line) => (kind === 'premium' ? t(`purchases.premiums.${line.premium}`) : t('purchases.price_kinds.base')) },
@@ -232,7 +233,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
               rightSection={contracts === null ? <Loader size="xs" /> : undefined}
               onChange={(event) => setContractId(event.currentTarget.value)} data-test-subj="intake-contract"
               data={[{ value: '', label: t('purchases.intakes.no_contract') },
-                ...(contracts ?? []).map((item) => ({ value: String(item.id), label: `${item.number_text} · ${dayText(item.start_date)} – ${dayText(item.end_date)}` }))]} />
+                ...(contracts ?? []).map((item) => ({ value: String(item.id), label: `${item.number_text} · ${formatDate(item.start_date)} – ${formatDate(item.end_date)}` }))]} />
             <OnlineOnly>
               <Button variant="default" loading={write.busy} disabled={contractId === String(intake.contract_id ?? '')} data-test-subj="intake-contract-save"
                 onClick={() => saveFields({ contract_id: contractId ? Number(contractId) : null })}>{t('purchases.intakes.contract_save')}</Button>
@@ -282,7 +283,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
         <>
           <Divider />
           <DetailList data-test-subj="intake-payable" items={[
-            { title: t('purchases.payables.due_date'), description: dayText(intake.payable.due_date) },
+            { title: t('purchases.payables.due_date'), description: formatDate(intake.payable.due_date) },
             { title: t('purchases.payables.paid'), description: euroText(intake.payable.paid) },
             { title: t('purchases.payables.residual'), description: euroText(intake.payable.residual) },
           ]} />

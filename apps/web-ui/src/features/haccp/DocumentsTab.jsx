@@ -7,7 +7,8 @@ import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import DocumentFlyout from './DocumentFlyout'
-import { DOCUMENTS_PATH, DOCUMENT_STATUS_TONES, REASON_MAX, TRAINING_PATH, VOID_REASON_MIN, dayText, documentPath, downloadFile, errorText } from './haccpApi'
+import { DOCUMENTS_PATH, DOCUMENT_STATUS_TONES, REASON_MAX, TRAINING_PATH, VOID_REASON_MIN, documentPath, downloadFile, errorText } from './haccpApi'
+import { formatDate } from '../../lib/format'
 
 // The compliance documents with their validity (valid, expiring within the policy's days, expired,
 // without expiry, voided, superseded by a newer one), the file, the void with a reason and a new
@@ -100,7 +101,7 @@ export default function DocumentsTab({ user }) {
   ]
   const validity = {
     name: t('haccp.documents.columns.validity'),
-    render: (document) => `${dayText(document.valid_from)} → ${document.valid_to ? dayText(document.valid_to) : t('haccp.documents.no_end')}`,
+    render: (document) => `${formatDate(document.valid_from)} → ${document.valid_to ? formatDate(document.valid_to) : t('haccp.documents.no_end')}`,
   }
 
   const columns = [
@@ -114,7 +115,7 @@ export default function DocumentsTab({ user }) {
           {(document.supplier || document.issuer) && <Text size="xs" c="dimmed">{[document.supplier, document.material, document.issuer].filter(Boolean).join(' · ')}</Text>}
           {document.superseded_by_id && (
             <Text size="xs" c="dimmed" data-test-subj="haccp-document-superseded-by">
-              {t('haccp.documents.superseded_by', { id: document.superseded_by_id, date: dayText(document.superseded_at?.slice(0, 10)) })}
+              {t('haccp.documents.superseded_by', { id: document.superseded_by_id, date: formatDate(document.superseded_at?.slice(0, 10)) })}
             </Text>
           )}
         </Stack>

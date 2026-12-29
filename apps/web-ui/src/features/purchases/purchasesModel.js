@@ -8,8 +8,6 @@ export const intakeKgText = (value) => (toNumber(value) === null ? '—' : `${fo
 export const euroText = (value) => (toNumber(value) === null ? '—' : formatEuro(value))
 export const priceText = (value) => (toNumber(value) === null ? '—' : formatPricePerKg(value))
 export const percentText = (value) => (toNumber(value) === null ? '—' : `${formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
-// "2026-11-20" (a day of the API) for people, at noon in the mill's zone: never a day off
-export const dayText = (value) => (value ? formatDateTime(`${String(value).slice(0, 10)}T12:00:00`, { dateStyle: 'short' }) : '—')
 export const momentText = (value) => (value ? formatDateTime(value) : '—')
 
 // A typed decimal ("12,5") as the API's text ("12.5"), or null when it is not one: at most
