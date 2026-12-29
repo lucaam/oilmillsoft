@@ -162,16 +162,17 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
 **Server**
 - Ruoli che ricevono push: `superuser`, `admin`, `office`, `tablet`, `forklift`. Mai `viewer`.
 - Destinatari di un evento: utenti e profili attivi, ruolo tra quelli sopra, evento tra i tipi del ruolo (`types_for`) **e** tra le sue preferenze. L'attore resta escluso.
-- Eventi operativi che generano un push. Tutti gli altri, compresi `customer.*` e i salvataggi senza cambio di stato, restano solo socket e toast:
+- Eventi operativi che generano un push. Tutti gli altri, compresi `customer.*`, `weighing.updated`, una partita creata in un altro stato e i salvataggi senza cambio di stato, restano solo socket e toast:
 
   | Evento | Quando | Titolo / testo | Preferenza |
   |---|---|---|---|
   | `weighing.created` | nuova pesata | "Nuova pesata" / "Cliente {numero cliente}" | `weighing.created` |
-  | `queue.updated` | stato → `queued` | "Partita {n} in coda" / "Apri la coda di OilMill." | `queue.updated` |
+  | `queue.created` | partita creata già `queued` | "Partita {n} in coda" / "Apri la coda di OilMill." | `queue.created` |
+  | `queue.updated` | stato → `queued` | "Partita {n} in coda" / idem | `queue.updated` |
   | `queue.updated` | stato → `milling` | "Partita {n} in molitura" / idem | `queue.updated` |
   | `queue.updated` | stato → `completed` | "Partita {n} pronta" / idem | `queue.updated` |
 
-  Il cambio di stato si rileva dallo stato caricato dal database, non da ogni `post_save`. Le preferenze predefinite di tablet e muletto includono `queue.updated`. Su dati esistenti non serve una data migration: l'ambiente di produzione non esiste ancora.
+  Il cambio di stato si rileva dallo stato caricato dal database, non da ogni `post_save`. Le preferenze predefinite di tablet e muletto includono `queue.created` e `queue.updated`. Su dati esistenti non serve una data migration: l'ambiente di produzione non esiste ancora.
 - Eventi staff: come oggi (`STAFF_PUSH_TEXTS`). Il payload `data` contiene solo l'evento, gli id, lo stato e il conteggio (`STAFF_PUSH_DATA_KEYS`).
 - Testi: generici, mai nomi, CF, P.IVA, telefoni o importi. Il numero cliente e il numero partita sono codici e sono ammessi, come nel socket. I testi del server sono in italiano.
 - Consegna:
@@ -224,7 +225,7 @@ Errori nel formato del progetto: `{ "detail": "<frase breve>", "code": "<codice>
 4. Dopo un nuovo deploy compare "Nuova versione disponibile". Con operazioni in invio il pulsante aspetta. Dopo "Aggiorna" gira la nuova build.
 5. "Notifiche su questo dispositivo": si attivano, l'invio di prova arriva, si disattivano. In ogni caso non supportato compare il motivo giusto.
 6. Un tablet con le notifiche attive e l'app chiusa riceve "Partita 12 pronta". Il clic apre la coda.
-7. Un viewer non riceve mai push. Un utente non riceve i propri eventi. Gli eventi `customer.*` e i salvataggi senza cambio di stato non generano push.
+7. Un viewer non riceve mai push. Un utente non riceve i propri eventi. Gli eventi `customer.*`, `weighing.updated` e i salvataggi senza cambio di stato non generano push.
 8. Un endpoint `http://10.0.0.1/…`, `https://evil.example/…` o con una porta diversa viene rifiutato con 400.
 9. Al logout la riga del dispositivo sparisce dal server. Al login successivo, anche di un altro utente, torna e appartiene a lui.
 10. Con l'app aperta e in primo piano un evento produce il toast e al più una notifica di sistema silenziosa, mai due notifiche sonore.
