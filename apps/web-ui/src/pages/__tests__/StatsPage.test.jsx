@@ -6,7 +6,9 @@ const insights = {
   kpis: {
     throughput_kg_per_hour_actual: 812.5,
     throughput_liters_per_hour_actual: 104.2,
+    avg_milling_minutes: 47,
     avg_milling_minutes_actual: 47,
+    estimates_source: { weighing_to_queue: 'measured', queue_to_milling: 'measured', milling: 'measured' },
   },
   charts: { period_weights: [], period_milling: [], period_oil: [] },
   queue_snapshot: { queued: 7, milling: 2, free_milling_slots: 3 },
@@ -43,6 +45,27 @@ describe('StatsPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => unset }))
     renderPage()
     expect(await screen.findByTestId('stats-expected-throughput')).toHaveTextContent('Valori attesi non impostati')
+  })
+
+  it('shows the milling minutes of the settings, saying so, while too few millings are measured', async () => {
+    // without measured millings the actual average is a fixed 50: the server's estimate is the settings'
+    const configured = { ...insights, kpis: { ...insights.kpis, avg_milling_minutes: 45, avg_milling_minutes_actual: 50,
+      estimates_source: { ...insights.kpis.estimates_source, milling: 'configured' } } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => configured }))
+    renderPage()
+    const tile = await screen.findByTestId('stats-avg-milling')
+    expect(await within(tile).findByTestId('stats-avg-milling-value')).toHaveTextContent(/^45$/)
+    expect(within(tile).getByTestId('stats-avg-milling-source')).toHaveTextContent('Dalle Impostazioni, fino a 3 moliture completate')
+  })
+
+  it('shows the average of every measured milling without a source line', async () => {
+    // the estimate averages only the latest millings
+    const measured = { ...insights, kpis: { ...insights.kpis, avg_milling_minutes: 40 } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => measured }))
+    renderPage()
+    const tile = await screen.findByTestId('stats-avg-milling')
+    expect(await within(tile).findByTestId('stats-avg-milling-value')).toHaveTextContent(/^47$/)
+    expect(within(tile).queryByTestId('stats-avg-milling-source')).toBeNull()
   })
 
   it('formats the KPIs the same when they come as decimal strings', async () => {
