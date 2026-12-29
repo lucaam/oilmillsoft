@@ -3,7 +3,6 @@
 import logging
 
 from asgiref.sync import async_to_sync
-from channels import DEFAULT_CHANNEL_LAYER
 from channels.layers import get_channel_layer
 from django.conf import settings
 from django.db import transaction
@@ -16,7 +15,7 @@ PUBLISH_LAYER = "publish"
 
 def publish_layer():
     """The layer the requests publish through: ``publish`` (a short timeout) when configured."""
-    return get_channel_layer(PUBLISH_LAYER if PUBLISH_LAYER in settings.CHANNEL_LAYERS else DEFAULT_CHANNEL_LAYER)
+    return get_channel_layer(PUBLISH_LAYER) if PUBLISH_LAYER in settings.CHANNEL_LAYERS else get_channel_layer()
 
 
 def allowed_websocket_origins():
