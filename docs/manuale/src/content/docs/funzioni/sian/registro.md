@@ -30,6 +30,10 @@ in queste pagine:
   soggetto dei clienti, la capacità delle botti;
 - [Autoconsumo](/manuale/funzioni/sian/autoconsumo/): il fascicolo aziendale e la soglia dei 350 kg.
 
+In ogni scheda del registro una riga ricorda: "Il file d'invio è in formato provvisorio: le righe si
+inseriscono a mano sul portale SIAN.". Il link **Come si invia** apre la pagina
+[Invio ed esiti](/manuale/funzioni/sian/invio/) di questo manuale.
+
 :::caution[Formato del file provvisorio]
 Il file che il programma genera usa il formato provvisorio `provisional_csv_v0`. Non è il
 tracciato ufficiale S-AGE-ABAA-C3-11002, che non è ancora disponibile. Serve per rivedere le
@@ -162,8 +166,24 @@ La modifica, con chi l'ha fatta e il motivo, resta solo nel registro delle attiv
 della riga e il [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione) la conservano per i
 giorni impostati (30 di default), poi si perde.
 
-I tipi di documento sono: **DDT del frantoio**, **DDT del cliente**, **Fattura**, **Documento
-commerciale**, **Nessun documento**, **Vedasi note**, **Certificato dell'organismo di controllo**.
+I tipi di documento sono:
+
+| Tipo di documento | Cos'è |
+|---|---|
+| **DDT del frantoio** | il documento di trasporto emesso dal frantoio |
+| **DDT del cliente** | il documento di trasporto del cliente, per esempio quello delle olive conferite |
+| **Fattura** | una fattura |
+| **Documento commerciale** | lo scontrino del registratore telematico |
+| **Nessun documento** | l'operazione non ha un giustificativo |
+| **Vedasi note** | il riferimento è scritto nelle **Note** |
+| **Rapporto di prova** | l'analisi di laboratorio, per esempio quella di una classificazione (T10, O0, T11, O1) |
+| **Formulario di identificazione dei rifiuti (FIR)** | il formulario della sansa o delle acque di vegetazione mandate via come rifiuto |
+| **Ricevuta del frantoio (pesata o acquisto)** | la ricevuta di pesata o d'acquisto del frantoio, per esempio per un acquisto di olive (A1) senza il DDT del fornitore |
+| **Certificato dell'organismo di controllo** | il certificato della certificazione DOP/IGP (C9) |
+
+Due punti sono domande aperte all'ICQRF, riportate nelle specifiche: come si cita il rapporto di
+prova sulla riga di una classificazione, e se la ricevuta di pesata del frantoio basta come
+giustificativo di un A1.
 
 ### Correggere un valore che viene dal fatto
 
@@ -188,17 +208,21 @@ tolleranza.
 
 ## Verificare e confermare le righe
 
-1. Nella scheda **Da rivedere** seleziona le righe. Il contatore **Righe selezionate** dice
+1. Nella scheda **Da rivedere** seleziona le righe. Il contatore **Righe selezionate: N** dice
    quante sono.
 2. Premi **Verifica**. Il programma esegue i controlli e risponde con "Verifica: ... senza
    problemi, ... con avvisi, ... con blocchi." La colonna **Controlli** mostra per ogni riga
-   **Controlli superati**, **Avvisi** o **Blocchi**.
-3. Premi **Conferma**. Si apre **Conferma delle registrazioni SIAN**, che ripete i controlli
-   sulle righe selezionate, insieme.
+   **Controlli superati**, **Avvisi: N**, **Blocchi: N** o, se la riga non è ancora verificata,
+   **Da verificare**. Passa con il mouse sopra il distintivo per leggere i nomi dei controlli non
+   superati; cosa verifica ognuno è in [Controlli del registro](/manuale/funzioni/sian/controlli/).
+3. Premi **Conferma**: il pulsante riporta il numero delle righe selezionate che si possono
+   confermare. Si apre **Conferma delle registrazioni SIAN**, che ripete i controlli sulle righe
+   selezionate, insieme.
 4. Leggi il riepilogo:
    - **Escluse da un blocco**: righe che non si confermano finché non le correggi;
    - **Serve un altro utente**: righe di cui hai già dato la prima conferma;
-   - **Avvisi da accettare**: spunta ogni avviso. Resta nello storico con il tuo nome, per i
+   - **Avvisi da accettare**: spunta ogni avviso. L'icona **Cosa verifica il controllo** accanto
+     all'avviso spiega cosa controlla. L'accettazione resta nello storico con il tuo nome, per i
      giorni di conservazione del Registro attività.
 5. Se una riga è oltre il termine, scegli il **Motivo della registrazione tardiva** e scrivi la
    **Spiegazione**, da 10 a 300 caratteri.
@@ -229,7 +253,8 @@ bozza.
 
 1. Apri la riga.
 2. Premi **Ritira la conferma**.
-3. Scrivi il **Motivo** e conferma.
+3. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Ritira la conferma**. Compare
+   "Conferma ritirata."
 
 La riga torna **Bozza** e si modifica di nuovo. Il numero di registrazione interno resta nello
 storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nel
@@ -242,7 +267,7 @@ Scarta una bozza quando il fatto non va registrato.
 
 1. Apri la bozza. Se è confermata, ritira prima la conferma.
 2. Premi **Scarta**.
-3. Scrivi il **Motivo** e conferma.
+3. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Scarta**. Compare "Bozza scartata."
 
 La bozza diventa **Annullata**, con chi l'ha scartata e quando. **Ricrea bozze** non la riporta
 indietro.
@@ -280,8 +305,8 @@ verificate.
 - **Termine.** Una registrazione scade il sesto giorno dopo la data dell'operazione, festivi
   compresi: D+6 è nei termini, D+7 è in ritardo (DM 23/12/2013 art. 5 c. 4; guida SIAN v6 §7.1).
   Per un frantoio in zona senza banda larga il termine è di 7 giorni (guida SIAN v6 §7.3): lo
-  attiva la regola **Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)** nella
-  scheda **Giacenze** delle Regole amministrative. Il valore viene dalle
+  attiva la regola **Frantoio in zona senza banda larga (7 giorni)** nella scheda **Giacenze**
+  delle Regole amministrative. Il valore viene dalle
   [soglie normative](/manuale/amministrazione/soglie-normative/): una legge nuova è una nuova
   versione della soglia.
 - **Termine di una rettifica.** Una rettifica o un annullamento di una riga già acquisita scade

@@ -112,18 +112,19 @@ I documenti fiscali, i collegamenti e gli storni sono spiegati in
 Chiudi solo un punto che non richiede azioni: per esempio un documento senza riscontro che è
 giusto così.
 
-1. In **Punti aperti** premi **Chiudi** sulla riga.
-2. Scrivi il **Motivo**, da 10 a 200 caratteri, senza dati personali, e conferma.
+1. In **Punti aperti** premi **Chiudi** sulla riga. Si apre **Chiudi il punto «…»**.
+2. Scrivi il **Motivo**, da 10 a 200 caratteri, senza dati personali.
+3. Premi **Chiudi**. Compare "Punto chiuso".
 
 Un punto chiuso resta chiuso anche alle scansioni successive. Se la stessa condizione ricompare dopo
-che il punto si era risolto da solo, si apre un punto nuovo.
+che il punto si era risolto da solo, si apre un punto nuovo. Chi chiude, quando e con quale motivo
+resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
 
 :::caution
 Un punto chiuso a mano non si riapre più per lo stesso oggetto. Se chiudi un **Incasso senza
 documento** e poi colleghi un documento che viene stornato, l'incasso resta senza documento e nessun
 punto lo segnala. Chiudi un incasso senza documento solo quando sai che non avrà mai un documento.
-::: Chi chiude, quando e con quale motivo
-resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
+:::
 
 ## Ricalcolare i punti
 
@@ -177,6 +178,12 @@ copra l'incasso e che il documento non sia stornato. Un documento "altro" con so
 certifica solo dopo la conferma di un amministratore (**Conferma documento**).
 
 **Non vedo il pulsante Chiudi.** Per regola chiudono i punti solo gli amministratori.
+
+**"Impossibile caricare il documento."** Con **Apri documento** il programma non è riuscito a leggere
+il documento, di solito per la rete. Premi **Riprova** nel riquadro dell'errore.
+
+**"Impossibile caricare la riconciliazione."** L'elenco non si è caricato: non vuol dire che non ci
+sono partite o punti. Controlla la rete e ricarica la pagina.
 
 **"Ci sono punti di riconciliazione aperti su questa partita: chiudili prima della consegna."** Il
 cliente ha un punto aperto di un tipo impostato su **Blocca la consegna**. Il messaggio dice «su

@@ -28,16 +28,16 @@ L'elenco contiene tutti i clienti dell'anagrafica, in ordine di codice. Colonne:
 - **Codice** e **Cliente**;
 - **Comune/Prov.**;
 - **Contatti** e **Fiscale** (codice fiscale o partita IVA): nascoste all'apertura, perché lo schermo
-  di un tablet allo scarico lo vedono in molti. Si mostrano dalla scelta delle colonne della
-  tabella, e la scelta resta su questo dispositivo.
+  di un tablet allo scarico lo vedono in molti. Si mostrano con **Colonne**, e la scelta resta su
+  questo dispositivo.
 
-**Ultimo aggiornamento** dice l'ora dei dati. L'elenco si aggiorna da solo quando
+**Ultimo aggiornamento: …** dice l'ora in cui sono stati letti i dati. L'elenco si aggiorna da solo quando
 qualcuno crea o modifica un cliente e comunque ogni minuto. Se il server non risponde, l'elenco
 resta quello dell'ultimo caricamento, con l'ora e un messaggio di errore con **Riprova**.
 
 ## Cercare un cliente
 
-1. Scrivi in **Ricerca intelligente** una o più parole: codice, nome, codice fiscale, partita IVA,
+1. Nel campo di ricerca scrivi una o più parole: codice, nome, codice fiscale, partita IVA,
    telefono, comune o provincia. Maiuscole e accenti non contano.
 2. L'elenco si riordina per pertinenza: prima chi corrisponde nel codice, poi nel nome, poi nei
    dati fiscali, nei telefoni e nel luogo. Un cliente che corrisponde a più parole sale in cima.
@@ -53,7 +53,7 @@ secondo.
 
 1. Trova il cliente.
 2. Premi **Nuova pesata** sulla sua riga.
-3. Si apre la pagina **Pesate** con **Inserimento pesata manuale** e il cliente già scelto.
+3. Si apre la pagina **Pesate** con **Nuova pesata manuale** e il cliente già scelto.
    Prosegui come in [Registrare una pesata a mano](/manuale/funzioni/conferimento/pesate/#registrare-una-pesata-a-mano).
 
 Il **Tablet** non registra pesate: per lui l'elenco serve a trovare il cliente, per esempio per
@@ -65,9 +65,11 @@ riconoscerlo in coda.
 solo questi comandi:
 
 - **Indietro** e **Home**, che riporta alla pagina iniziale del ruolo;
-- il menu delle altre pagine che il ruolo può aprire;
+- **Menu**, con le altre pagine che il ruolo può aprire;
 - **Annulla** per l'ultima operazione e lo stato della rete;
 - **Esci**.
+
+Su uno schermo stretto **Indietro**, **Home** ed **Esci** sono dentro **Menu**.
 
 La vista si apre a schermo intero se nelle preferenze personali è attivo **Schermo intero
 automatico sulle viste tablet e pubblica**. È attivo all'inizio per **Tablet**, **Mulettista** e
@@ -98,10 +100,10 @@ e crea il cliente al volo con **Nuovo cliente rapido** (vedi
 [Pesate](/manuale/funzioni/conferimento/pesate/#associare-il-cliente)); l'ufficio completa poi la
 scheda.
 
-**Non trovo il menu delle altre pagine.** Sei nella vista a schermo intero: usa il suo menu, oppure
+**Non trovo il menu delle altre pagine.** Sei nella vista a schermo intero: usa **Menu**, oppure
 **Home** o **Indietro** per uscire dalla vista.
 
-**L'elenco non si aggiorna.** Controlla **Ultimo aggiornamento** e la rete del tablet. Premi
+**L'elenco non si aggiorna.** Controlla **Ultimo aggiornamento: …** e la rete del tablet. Premi
 **Riprova** se compare l'errore.
 
 ## Vedi anche

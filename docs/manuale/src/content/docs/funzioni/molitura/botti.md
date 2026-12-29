@@ -51,13 +51,15 @@ amministratori, oppure anche l'ufficio.
 
 Nella colonna **Stato** possono comparire:
 
-- **Ritirata**: la botte non riceve olio;
+- lo stato della botte: **Disponibile**, **In uso**, **Manutenzione** o **Piena**, oppure
+  **Ritirata** se la botte non riceve olio;
 - **N proprietari**: la botte contiene olio di più proprietari;
 - **Giacenza negativa**: una giacenza sotto zero rimasta dai dati importati prima delle giacenze per
   proprietario;
-- la provenienza dell'olio: **BIO**, la certificazione DOP o IGP con il nome, oppure
-  **Convenzionale**; **Miscela** quando nella botte è stato mescolato olio di provenienze diverse e
-  resta solo la qualifica comune.
+- la provenienza dell'olio, solo quando è particolare: **BIO**, la certificazione DOP o IGP con il
+  nome, e **Miscela** quando nella botte è stato mescolato olio di provenienze diverse e resta solo
+  la qualifica comune. L'olio convenzionale non ha indicazioni nell'elenco: lo dicono i dettagli
+  della botte.
 
 <!-- screenshot: tanks-elenco | /tanks | office | Elenco delle botti con riempimento, proprietari e avvisi -->
 
@@ -65,7 +67,9 @@ Nella colonna **Stato** possono comparire:
 
 Scegli **Dettagli** sulla riga della botte. La finestra mostra:
 
-- **Contenuto**, **Capacità**, **Liberi / capacità**, **Codice SIAN del recipiente**, **Materiale**,
+- la provenienza dell'olio contenuto, **Convenzionale** compreso, e **Ritirata dal …** per una
+  botte ritirata;
+- **Riempimento**, **Contenuto**, **Capacità**, **Liberi / capacità**, **Codice SIAN del recipiente**, **Materiale**,
   **Posizione**, **Note**;
 - **Avvisi della botte**, se ce ne sono;
 - **Proprietari**: kg e litri di ogni proprietario;
@@ -79,10 +83,10 @@ Scegli **Dettagli** sulla riga della botte. La finestra mostra:
 
 ### Movimenti recenti
 
-Sotto l'elenco, **Movimenti recenti** mostra gli ultimi 200 movimenti di tutte le botti: botte,
+Nella stessa pagina, **Movimenti recenti** mostra gli ultimi 200 movimenti di tutte le botti: botte,
 **Tipo**, **Proprietario**, kg e litri con il segno, data e **Motivo o riferimento**. I filtri rapidi
 raggruppano i tipi: **Moliture**, **Molenda**, **Ritiri**, **Travasi**, **Perdite**, **Rettifiche**,
-**Confezionamento**. Un movimento stornato porta il badge **Stornato**. Per lo storico completo di una
+**Confezionamento** e **Conto proprio** (acquisti e vendite di olio del frantoio). Un movimento stornato porta il badge **Stornato**. Per lo storico completo di una
 botte apri i suoi dettagli.
 
 ## Di chi è l'olio nelle botti
@@ -171,14 +175,15 @@ programma.
    **Cliente**.
 3. Scrivi la **Quantità** in kg e, se li conosci, i **Litri (facoltativi)**: se mancano, si calcolano
    dai kg con la densità.
-4. Scrivi il **Motivo** e scegli **Registra la giacenza**.
+4. In **Categoria nel registro** scegli la categoria che il registro SIAN aveva per quest'olio:
+   **Extra vergine**, **Vergine** o **Lampante**. Se non la sai, lascia **In attesa di
+   classificazione**.
+5. Scrivi il **Motivo** e scegli **Registra la giacenza**.
 
-La giacenza iniziale non genera righe nel registro SIAN.
-
-:::note
-Non ancora disponibile: la pagina non chiede la categoria dell'olio della giacenza iniziale. L'olio
-entra come **In attesa di classificazione** e va classificato dal Registro SIAN.
-:::
+La giacenza iniziale non genera righe nel registro SIAN. L'olio con una categoria entra già
+classificato; quello **In attesa di classificazione** va classificato dal
+[Registro SIAN](/manuale/funzioni/sian/registro/) e conta nelle scadenze della scheda **Botti** della
+pagina [Qualità](/manuale/funzioni/molitura/qualita/#botti-categoria-scadenze-e-cartello).
 
 ## Stornare un movimento
 
@@ -186,7 +191,7 @@ entra come **In attesa di classificazione** e va classificato dal Registro SIAN.
 2. Sulla riga del movimento scegli **Storna**. La finestra **Storna il movimento** riepiloga tipo,
    kg, botte, proprietario e data: il movimento resta e se ne aggiunge uno opposto.
 3. Scrivi il **Motivo dello storno**, da 10 a 200 caratteri, senza dati personali.
-4. Conferma.
+4. Premi **Storna il movimento**.
 
 Lo storno di un travaso storna anche l'altra metà. Uno storno non si storna: se hai stornato per
 errore, registra di nuovo il movimento giusto.
@@ -199,7 +204,7 @@ Alcuni movimenti non si stornano da qui: la riga dice da dove si correggono (ved
 Una botte fuori uso si ritira, non si elimina: i suoi movimenti sono la tracciabilità dell'olio.
 
 1. Apri i **Dettagli** della botte.
-2. Scegli **Ritira la botte** e conferma.
+2. Scegli **Ritira la botte** e conferma con **Ritira la botte** in **Ritirare la botte …?**.
 
 Una botte ritirata non riceve più olio; quello che contiene si può ancora ritirare o travasare. Non
 compare più tra le botti di fine molitura e il **Tablet** non la vede. Per riusarla scegli **Rimetti in
@@ -241,7 +246,7 @@ un'indicazione per chi legge: non blocca i carichi. Per fermare i carichi, ritir
   indietro.
 - Il termine di registrazione SIAN è quello della soglia di legge in vigore: 6 giorni (DM 23/12/2013
   art. 5 c. 4), 7 giorni per un frantoio in zona senza banda larga (guida SIAN v6 §7.3, regola
-  **Frantoio in zona senza banda larga**).
+  **Frantoio in zona senza banda larga (7 giorni)**).
 - Oltre il termine la registrazione è tardiva: serve un motivo da 10 a 200 caratteri e la risposta
   riporta **Registrazione tardiva: N giorni dal fatto (termine T). Il motivo è annotato.**
 
@@ -287,7 +292,7 @@ gli amministratori impostano:
 | **Botti con olio di provenienza diversa (BIO, DOP/IGP)** | **Chiedi conferma**, **Avvisa soltanto** | **Chiedi conferma** |
 | **La molenda va sempre in una botte del frantoio** | sì, no | sì (default proposto, da confermare con il titolare) |
 | **Possono rettificare** | **Solo gli amministratori**, **Anche l'ufficio** | **Solo gli amministratori** |
-| **Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)** | sì, no | no |
+| **Frantoio in zona senza banda larga (7 giorni)** | sì, no | no |
 
 Il riquadro mostra **Termine in vigore: N giorni.** La destinazione predefinita è quella proposta in
 **Completa…** e in **Avanza…**: l'operatore può cambiarla.
@@ -304,9 +309,10 @@ La botte di arrivo è piena. Scegli un'altra botte o registra prima i ritiri.
 **«La botte contiene olio di altri proprietari e le regole non lo ammettono.»**
 La regola **Botti con più proprietari** è **Blocca**. Usa un'altra botte o chiedi a un amministratore.
 
-**«Per una data di oltre 6 giorni fa serve il motivo (da 10 a 200 caratteri).»**
-La data è oltre il termine di registrazione SIAN. Scrivi il motivo della registrazione tardiva. Con la
-regola **Frantoio in zona senza banda larga** il termine è di 7 giorni, anche se il messaggio dice 6.
+**«Per una data di oltre N giorni fa serve il motivo (da 10 a 200 caratteri).»**
+La data è oltre il termine di registrazione SIAN in vigore: 6 giorni, 7 con la regola **Frantoio in
+zona senza banda larga (7 giorni)**. Scrivi il motivo nel campo **Motivo della registrazione
+tardiva**, che il modulo mostra quando la data è oltre il termine.
 
 **«Questo movimento non si storna direttamente.»**
 Il movimento è nato da un'altra operazione: il messaggio dice quale usare (vedi

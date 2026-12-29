@@ -39,21 +39,22 @@ Il cliente, senza account:
 
 ### Cosa mostra
 
-- Il nome e il logo del frantoio, l'ora e la data.
-- I conteggi: **Ticket totali**, **In attesa**, **In molitura**, **Pronti al ritiro** e **Prossimo
+- Il nome e il logo del frantoio, l'orologio con i secondi e la data.
+- I conteggi: **Partite**, **In attesa**, **In molitura**, **Pronte per il ritiro** e **Prossimo
   avvio**, cioè fra quanti minuti si stima che parta la prossima molitura.
 - **Molitura e ritiro**: una scheda per ogni partita in molitura e per ogni partita pronta, con il
-  numero (**#12**), lo stato (**In molitura** o **Pronto**), il **Cliente** con il nome mascherato,
-  il **Codice cliente**, i kg di **Olive**, per le pronte l'ora **Terminato alle**, e il QR. Se le
-  schede non stanno in una schermata, le pagine ruotano da sole (**Pagina N/M**, **cambio tra N
-  s**); si va avanti e indietro anche con i pulsanti o con le frecce della tastiera.
-- **Stato lavorazione**: le partite **In molitura** con i kg e **Avviata alle**, e le partite
-  **Pronto** con kg, litri di olio e **pronto dalle**, dalla prima finita.
+  numero (**#12**), lo stato (**In molitura** o **Pronte**), il **Cliente** con il nome mascherato,
+  il **Codice cliente**, i kg di **Olive**, la **Fine prevista** per quelle in molitura, l'ora
+  **Pronta alle** per quelle pronte, e il QR. Se le schede non stanno in una schermata, le pagine
+  ruotano da sole (**Pagina N/M**, **cambio tra N s**); si va avanti e indietro anche con
+  **Pagina precedente** e **Pagina successiva** o con le frecce della tastiera.
+- **Stato della molitura**: le partite **In molitura** con i kg e **Avviata alle**, e le partite
+  **Pronte** con kg, litri di olio e **pronta dalle**, dalla prima finita.
 
 Le partite ancora in coda non hanno una scheda: la TV le conta in **In attesa**. La loro posizione
 e l'inizio stimato il cliente li vede dalla pagina del QR della sua ricevuta. Le partite del
 frantoio compaiono come **Conto proprio**, senza QR. Senza partite in molitura o pronte la TV
-mostra **Nessun ticket con QR attivo al momento**.
+mostra **Nessuna partita in molitura o pronta**.
 
 Il nome è sempre mascherato con le iniziali: «Cliente Prova» diventa «C\*\*\* P\*\*\*».
 
@@ -72,7 +73,8 @@ appuntamenti.
    utente: la Vista Pubblica non chiede l'accesso.
 3. Metti il browser a schermo intero.
 
-La pagina è nella lingua del browser. Per fissarla aggiungi all'indirizzo `?lang=it` o `?lang=en`.
+La pagina è nella lingua scelta su quel dispositivo o, se manca, in quella del browser. Per
+fissarla aggiungi all'indirizzo `?lang=it` o `?lang=en`.
 Dove il browser lo permette, la pagina tiene acceso lo schermo.
 
 Come rendere la TV raggiungibile e far puntare i QR all'indirizzo giusto, anche fuori dalla rete
@@ -89,12 +91,14 @@ raggiungono il menu e le altre pagine del ruolo.
 ### Rimettere la TV in funzione
 
 La TV legge i dati ogni 30 secondi. Conserva sul dispositivo una copia mascherata dell'ultima coda,
-così riparte anche se il server non risponde.
+così riparte anche se il server non risponde. Non mostra mai come attuali dati vecchi:
 
-- **Dati non aggiornati da N min**: la TV mostra gli ultimi dati che ha. Si aggiorna da sola quando
-  il server torna a rispondere.
-- **Coda non disponibile** con **Il server non risponde: nuovo tentativo automatico ogni 30
-  secondi.**: la TV non ha ancora dati. Aspetta, oppure controlla la rete della TV.
+- **Dati non aggiornati da N min** (o **Dati non aggiornati**, nel primo minuto): la TV mostra gli
+  ultimi dati che ha. Compare quando l'ultima lettura non è riuscita, quando i dati vengono dalla
+  copia del dispositivo, o quando l'ultima lettura riuscita ha più di 60 secondi. Si aggiorna da
+  sola quando il server torna a rispondere.
+- **Coda non disponibile** con **Il server non risponde: nuovo tentativo ogni 30 secondi.**: la TV
+  non ha ancora dati. Aspetta, oppure controlla la rete della TV.
 - Premi **Aggiorna** per un nuovo tentativo subito.
 - Se non basta, ricarica la pagina del browser, poi spegni e riaccendi il browser della TV.
 - Se la TV mostra la pagina di accesso, l'indirizzo è sbagliato: riaprilo come in
@@ -239,7 +243,7 @@ partita: il PIN stampato sulla ricevuta di una pesata successiva lì è sbagliat
 falliti contano sulla ricevuta della prima pesata. Il cliente inquadri il QR della ricevuta che
 porta quel PIN: l'area cliente mostra comunque tutta la partita.
 
-**La TV mostra «Pronto» per una partita che in coda non c'è più.** La partita è pronta da più di
+**La TV mostra tra le «Pronte» una partita che in coda non c'è più.** La partita è pronta da più di
 due giorni senza ritiro ed è finita nell'**Archivio** della coda, mentre la TV la mostra finché non è
 ritirata. Vedi [Coda](/manuale/funzioni/conferimento/coda/#la-bacheca).
 

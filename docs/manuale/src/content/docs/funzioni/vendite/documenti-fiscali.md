@@ -17,21 +17,22 @@ certificano. Le differenze diventano punti della
 Dal menu, in **Clienti e vendite**, apri **Crediti aperti**, poi la scheda **Documenti fiscali**. La usa il personale
 d'ufficio. Gli amministratori confermano gli "altri" documenti e stornano quelli sbagliati.
 
-<!-- screenshot: credits-documenti-fiscali | /credits | office | La scheda Documenti fiscali con l'elenco dei documenti e i filtri -->
+<!-- screenshot: credits-documenti-fiscali | /credits?tab=documents | office | La scheda Documenti fiscali con l'elenco dei documenti e i filtri -->
 
 ## Chi può fare cosa
 
-| Azione | Superuser | Amministratore | Ufficio | Tablet, Mulettista, Visualizzatore |
-|---|:-:|:-:|:-:|:-:|
-| Vedere l'elenco dei documenti | sì | sì | sì | no |
-| Registrare un documento (**Nuovo documento**) | sì | sì | sì | no |
-| Collegare un documento a un incasso o a una partita | sì | sì | sì | no |
-| Confermare un **Altro documento** di sottotipo **Altro** | sì | sì | no | no |
-| Stornare un documento (**Storna**) | sì | sì | no | no |
-| Annullare una fattura elettronica con la nota di credito | sì | sì | no | no |
+| Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
+|---|---|---|---|---|---|---|
+| Vedere l'elenco dei documenti | sì | sì | sì | — | — | — |
+| Registrare un documento (**Nuovo documento**) | sì | sì | sì | — | — | — |
+| Collegare un documento a un incasso o a una partita | sì | sì | sì | — | — | — |
+| Scollegare un documento da una partita | sì | sì | sì | — | — | — |
+| Confermare un **Altro documento** di sottotipo **Altro** | sì | sì | — | — | — | — |
+| Stornare un documento (**Storna**) | sì | sì | — | — | — | — |
+| Annullare una fattura elettronica con la nota di credito | sì | sì | — | — | — | — |
 
 Tablet, Mulettista e Visualizzatore non vedono importi, crediti né documenti. Il permesso di
-registrare e collegare è `fiscal_documents.write`, quello di confermare
+registrare, collegare e scollegare è `fiscal_documents.write`, quello di confermare
 `fiscal_documents.confirm`, quello di stornare `fiscal_documents.void`: l'elenco completo è in
 [Permessi per ruolo](/manuale/riferimento/permessi/).
 
@@ -84,18 +85,23 @@ L'elenco mostra i documenti dal più recente. Per ogni documento vedi:
 - l'importo, IVA inclusa. Per un documento del registratore, sotto l'importo, la divisione tra
   contanti, elettronico e non riscosso;
 - **Cliente**: può mancare, se il documento non è ancora di nessun cliente;
-- **Incassi collegati**: la somma degli incassi e delle vendite di sottoprodotti pagati con il
-  documento;
-- **Collegato ai crediti**: la somma dei collegamenti alle partite;
 - lo stato: **Valido**, **Da confermare**, **Confermato** oppure **stornato**, con il tipo di
   storno e il documento rettificativo.
 
+Due colonne sono nascoste; per mostrarle premi **Colonne**:
+- **Incassi collegati**: la somma degli incassi e delle vendite di sottoprodotti pagati con il
+  documento;
+- **Collegato ai crediti**: la somma dei collegamenti alle partite.
+
 Per restringere l'elenco usa i filtri:
 - **Tutti i tipi**, oppure un tipo solo;
-- **Senza collegamenti**: i documenti non stornati che nessun incasso, vendita o partita usa;
-- **Solo da confermare**: gli altri documenti di sottotipo **Altro** che aspettano un
+- spunta **Senza collegamenti**: i documenti non stornati che nessun incasso, vendita o partita usa;
+- spunta **Solo da confermare**: gli altri documenti di sottotipo **Altro** che aspettano un
   amministratore;
 - **Cerca per numero o cliente**: numero del documento, numero o nome del cliente.
+
+L'elenco carica i documenti a blocchi di 200. Se ce ne sono altri, sotto l'elenco compare **Mostra
+altri (… di …)**, con quanti ne vedi e quanti sono: premilo per caricare il blocco successivo.
 
 ## Registrare un documento
 
@@ -169,20 +175,42 @@ Una partita pagata solo con la molenda non ha nulla da incassare, ma va certific
 Per collegare a una partita un documento registrato senza collegamenti, usa sul punto
 **Documento senza riscontro** l'azione **Collega a una partita**.
 
-:::caution
-Un collegamento non si toglie dalla pagina. Se hai collegato il documento alla partita sbagliata,
-chiedi a un amministratore di stornarlo, poi registralo di nuovo con i collegamenti giusti.
-:::
-
 Le partite di una fattura elettronica sono quelle elencate nella fattura: non si aggiungono né si
 tolgono qui. Si cambiano con una nota di credito e una nuova fattura.
+
+## Scollegare un documento da una partita
+
+Se hai collegato un documento alla partita sbagliata, scollegalo: il documento resta registrato,
+solo la partita smette di esserne certificata.
+
+1. Apri la scheda **Contabilità** del cliente, oppure la sua riga in **Crediti aperti** con
+   **Mostra crediti e incassi**.
+2. Nella tabella **Crediti**, colonna **Documenti**, trova il documento sulla riga della partita e
+   premi **Scollega il documento** accanto.
+3. Il programma chiede "Scollegare … dalla partita …?" e ricorda che il documento resta registrato.
+   Conferma con **Scollega il documento**. Compare "Documento scollegato".
+
+La riconciliazione ricontrolla subito la partita e il documento. Se i documenti rimasti non coprono
+più l'importo da certificare, la partita può tornare tra i punti **Molitura non certificata**; un
+documento rimasto senza collegamenti può diventare **Documento senza riscontro**. Per un cliente con
+partita IVA si ricalcola la scadenza del credito.
+
+Un documento già registrato si collega a un'altra partita solo dai punti della
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), quando sono aperti:
+**Documento della partita**, con **Documento già registrato**, sul punto **Molitura non
+certificata** della partita giusta, oppure **Collega a una partita** sul punto **Documento senza
+riscontro** del documento.
+
+Un documento stornato non si scollega. Una fattura elettronica dello SdI non si scollega: il
+programma risponde "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con
+una nota di credito e una nuova fattura.". Serve la rete.
 
 ## Confermare un altro documento
 
 Un **Altro documento** di sottotipo **Altro** non certifica finché un amministratore non lo
 controlla. Fino ad allora l'incasso che lo usa resta tra i punti **Incasso senza documento**.
 
-1. Nella scheda **Documenti fiscali** attiva **Solo da confermare**.
+1. Nella scheda **Documenti fiscali** spunta **Solo da confermare**.
 2. Leggi tipo, numero, data, importo e cliente del documento.
 3. Scegli **Conferma**. Il programma chiede: "Il documento di tipo "altro" certificherà i suoi
    incassi e le sue partite; l'operazione resta nel registro delle attività."
@@ -231,7 +259,7 @@ l'annullo o il reso. Registra l'annullo o il reso come spiegato in
 [Banco](/manuale/funzioni/vendite/banco/) o in
 [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico).
 
-<!-- screenshot: credits-storno-documento | /credits | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
+<!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 
 ## Regole e controlli
 
@@ -316,7 +344,8 @@ Le specifiche del programma riportano queste regole:
 - Una partita si collega a un documento solo se è stata consegnata o ha un credito.
 - Le partite del conto proprio del frantoio non hanno nulla da certificare: non si collegano.
 - Per un cliente con partita IVA la scadenza del credito si conta dalla data della prima fattura
-  collegata. Collegare o stornare una fattura ricalcola la scadenza.
+  collegata. Collegare, scollegare o stornare una fattura ricalcola la scadenza.
+- Le partite di una fattura elettronica non si collegano né si scollegano a mano.
 - Se il documento arriva dopo l'incasso, la posizione del cliente lo segnala con "Certificato con
   N giorni di ritardo". Il ritardo è anche nell'esportazione CSV della riconciliazione.
 
@@ -396,6 +425,15 @@ al banco di olio confezionato è certificato dalla vendita stessa: la riconcilia
 **Ho sbagliato l'importo di un documento.**
 Non si modifica. Chiedi a un amministratore di stornarlo con **Errore di inserimento**, registra
 il documento giusto e ricollega gli incassi.
+
+**Ho collegato il documento alla partita sbagliata.**
+Il documento è giusto, il collegamento no: non serve lo storno. Scollegalo con **Scollega il
+documento** (vedi [Scollegare un documento da una partita](#scollegare-un-documento-da-una-partita)).
+
+**"Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di credito e una nuova fattura."**
+Hai provato a scollegare una fattura elettronica dello SdI. Emetti la nota di credito in
+[Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/) e una nuova fattura per le
+partite giuste.
 
 ## Vedi anche
 

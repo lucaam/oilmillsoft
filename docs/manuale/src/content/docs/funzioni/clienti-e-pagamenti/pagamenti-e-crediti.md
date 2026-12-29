@@ -24,8 +24,10 @@ stessi dati del singolo cliente sono nella scheda **Contabilità** della sua
 |---|---|---|---|---|---|---|
 | Vedere crediti, incassi, totali e il distintivo del credito | sì | sì | sì | — | — | — |
 | Registrare un incasso, imputare un acconto | sì | sì | sì | — | — | — |
+| Togliere un'imputazione | sì | sì | sì | — | — | — |
 | Collegare il documento fiscale emesso dopo | sì | sì | sì | — | — | — |
-| Inviare un riepilogo di pagamento | sì | sì | sì | — | — | — |
+| Scollegare un documento da una partita | sì | sì | sì | — | — | — |
+| Inviare un riepilogo di pagamento, vedere i riepiloghi inviati | sì | sì | sì | — | — | — |
 | Impostare termini di pagamento e regime IVA del cliente | sì | sì | sì | — | — | — |
 | Esportare il CSV dei crediti | sì | sì | sì | — | — | — |
 | Stornare un incasso | sì | sì | — | — | — | — |
@@ -61,18 +63,27 @@ In testa:
 | **Clienti con scaduto** | quanti clienti hanno almeno un credito scaduto |
 | **Incassi di oggi** | gli incassi con data di oggi, per metodo, con quanti sono "senza documento" |
 
-Tutti gli importi sono IVA inclusa. La tabella ha una riga per cliente: tipo (**Persona**,
-**Impresa**, **Non classificato**), **Partite aperte**, **Addebitato**, **Incassato**, **Residuo**,
-**Acconti** non ancora imputati, **Scadenza più vecchia** con il distintivo "Scaduto da N gg",
-**Ultimo incasso** e **Avvisi** (per esempio "Senza documento" con il numero di incassi). Un
-cliente è **Impresa** se ha la partita IVA.
+Tutti gli importi sono IVA inclusa. La tabella ha una riga per cliente: **Cliente**, con il
+distintivo **Socio** per i soci, **Addebitato**, **Incassato**, **Residuo**, **Scadenza più
+vecchia** con il distintivo "Scaduto da N gg" e **Avvisi** (per esempio "Senza documento" con il
+numero di incassi). Le colonne **Tipo** (**Persona**, **Impresa**, **Non classificato**), **Partite
+aperte**, **Acconti** non ancora imputati e **Ultimo incasso** sono nascoste: per mostrarle premi
+**Colonne**. Un cliente è **Impresa** se ha la partita IVA.
 
-Premi **Mostra crediti e incassi** sulla riga per vedere i crediti e gli incassi del cliente.
+Premi **Mostra crediti e incassi** sulla riga per vedere i crediti e gli incassi del cliente. Sono
+gli stessi della scheda **Contabilità** del cliente, con le stesse azioni; mancano solo i termini di
+pagamento.
 
 Per restringere l'elenco usa **Stato** (**Con residuo**, il default, **Solo scaduti**, **Non
 scaduti**, **Tutti**), **Campagna**, **Soci**, **Tipo**, **Ritardo ≥ giorni**, **Residuo minimo**,
 **Senza documento fiscale** e **Cerca per numero o nome**. **Esporta CSV** scarica l'elenco filtrato
 in un file che Excel apre in colonne.
+
+I filtri restano nell'indirizzo della pagina, tranne la ricerca, che può contenere nomi: se ricarichi
+la pagina, o apri lo stesso indirizzo, ritrovi lo stesso elenco. L'avviso **Crediti scaduti** e il
+conteggio **Crediti scaduti: N** del centro notifiche (vedi
+[Dashboard](/manuale/funzioni/controllo/dashboard/#avvisi-per-lufficio)) aprono la pagina con
+**Stato** su **Solo scaduti**.
 
 Il distintivo del credito ("Aperto" oppure "Scaduto da N gg", con il residuo nel suggerimento)
 compare anche accanto al cliente nelle [pesate](/manuale/funzioni/conferimento/pesate/), sulle schede
@@ -115,6 +126,12 @@ riconciliazione.". Quando lo scontrino o la fattura sono pronti, premi **Collega
 sull'incasso nella scheda **Contabilità**: il punto si chiude da solo. I dettagli sui documenti sono
 in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/).
 
+Nella tabella **Crediti** della scheda **Contabilità**, la colonna **Documenti** elenca i documenti
+collegati a ogni partita. Un documento collegato alla partita sbagliata si scollega da lì: vedi
+[Scollegare un documento da una partita](/manuale/funzioni/vendite/documenti-fiscali/#scollegare-un-documento-da-una-partita).
+Il pulsante **Riepiloghi inviati** di ogni credito mostra i riepiloghi di pagamento mandati per
+quella partita: vedi [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/#vedere-i-riepiloghi-inviati-di-una-partita).
+
 ### Imputare un acconto
 
 Un acconto è un incasso, o la sua parte, non ancora legato a una partita: per esempio quello
@@ -124,9 +141,30 @@ versato alla consegna delle olive. Quando la partita ha il suo credito:
 2. Sull'incasso con l'acconto premi **Imputa acconto**. Il programma lo imputa ai crediti aperti più
    vecchi, senza mai superarne il residuo. Compare "Acconto imputato".
 
+**Imputa acconto** non fa scegliere la partita: parte sempre dai crediti aperti più vecchi. Per
+imputare un incasso a una partita precisa, indicala quando lo registri, con **Per partita**.
+
 L'acconto non si imputa da solo al credito che nasce dopo, alla consegna o al ritiro. Finché non
 premi **Imputa acconto** il credito resta aperto per intero: può risultare scaduto e finire nei
 riepiloghi di pagamento anche se l'acconto lo copre. Imputa l'acconto appena il credito c'è.
+
+### Togliere un'imputazione
+
+Se un incasso è imputato alla partita sbagliata, togli l'imputazione: l'importo torna all'incasso
+come acconto.
+
+1. Apri la scheda **Contabilità** del cliente.
+2. Nella tabella **Incassi**, colonna **Imputazioni**, trova la partita e premi **Togli
+   l'imputazione** accanto al suo importo.
+3. Il programma chiede "Togliere … dalla partita …?". Conferma con **Togli l'imputazione**. Compare
+   "Imputazione tolta".
+
+Il credito della partita torna aperto per l'importo tolto e l'incasso mostra il distintivo
+"acconto …". Per imputarlo di nuovo premi **Imputa acconto**: va ai crediti aperti più vecchi. Se la
+partita giusta non è la più vecchia, chiedi a un amministratore di stornare l'incasso e registralo di
+nuovo con **Per partita**.
+
+L'imputazione di un incasso stornato non si toglie. Serve la rete.
 
 ## Stornare un incasso
 
@@ -192,8 +230,8 @@ complessivamente pari o superiore a 5.000 €: al massimo 4.999,99 €. Il divie
 pagamenti inferiori alla soglia che appaiono frazionati ad arte. Vale per ogni operazione, per
 privati, imprese e soci (D.Lgs. 231/2007 art. 49 c. 1 e c. 3-bis). Il programma:
 
-- rifiuta un incasso in contanti pari o superiore al limite: "Contanti non ammessi da … in su
-  (D.Lgs. 231/2007 art. 49): usa POS o bonifico.";
+- rifiuta un incasso in contanti pari o superiore al limite: "Contanti non ammessi da … in su: usa
+  il POS o il bonifico.";
 - rifiuta l'incasso se i contanti imputati alla stessa partita arriverebbero al limite;
 - se i contanti dello stesso cliente su altre partite, nelle vendite di sottoprodotti e al banco,
   nei 7 giorni prima o dopo la data dell'incasso, arrivano al limite, chiede una conferma con una
@@ -292,6 +330,10 @@ all'accordo nei termini del cliente, oppure riduci i giorni.
 
 **Un incasso è sbagliato.** Chiedi a un amministratore di stornarlo con **Errore di inserimento** e
 registra quello giusto.
+
+**Un incasso è imputato alla partita sbagliata.** L'incasso è giusto, l'imputazione no. Toglila con
+**Togli l'imputazione** (vedi [Togliere un'imputazione](#togliere-unimputazione)), poi imputa di
+nuovo l'acconto.
 
 **Il credito di una partita ritirata è "provvisorio".** La partita è stata ritirata senza
 consegna. Registra la consegna dalla coda: il credito diventa definitivo.

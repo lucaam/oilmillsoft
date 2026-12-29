@@ -40,7 +40,13 @@ con **Nascondi navigazione** per avere più spazio.
 - **Annulla**: annulla la tua ultima azione. Vedi sotto.
 - **Notifiche**: apre il **Centro notifiche**.
 - **Menu utente**: il tuo nome e il tuo ruolo, la **Lingua**, la **Modalità touch**, il
-  **Tema scuro** ed **Esci**.
+  **Tema scuro**, **Guida** (apre questo manuale in una nuova scheda) ed **Esci**.
+
+## La guida di ogni pagina
+
+Le pagine che hanno una pagina del manuale mostrano accanto al titolo **Guida a questa pagina**:
+apre in una nuova scheda la parte del manuale che descrive la pagina, o la scheda, che stai
+usando. Il manuale funziona anche senza internet, perché lo serve il server del frantoio.
 
 ## Annullare l'ultima azione
 

@@ -89,9 +89,11 @@ proprietario ha nella botte olio di due categorie, per esempio extravergine e ol
 classificazione, l'altra categoria non compare, mentre il cartello deve indicare la categoria del
 contenuto (art. 5-bis DM 23/12/2013). Classifica presto l'olio in attesa; finché la botte contiene
 più categorie dello stesso proprietario, completa a mano il cartello stampato.
-::: Il programma registra cosa è stato stampato: se
-dopo cambia qualcosa (una classificazione, un carico che cambia la qualifica, un travaso, la botte
-svuotata) il cartello torna **Da aggiornare** finché non lo ristampi.
+:::
+
+Il programma registra cosa è stato stampato: se dopo cambia qualcosa (una classificazione, un
+carico che cambia la qualifica, un travaso, la botte svuotata) il cartello torna **Da aggiornare**
+finché non lo ristampi.
 
 ## Registrare un campione
 
@@ -119,12 +121,14 @@ dell'anno in cui inizia la campagna, un numero progressivo.
 ### Registrare la spedizione
 
 Sulla riga del campione scegli **Spedizione**, indica il **Laboratorio** e il giorno dell'invio
-(**Inviato il**), poi salva. Nella scheda **Botti** lo stato passa a **Campione inviato**.
+(**Inviato il**), poi premi **Registra la spedizione**. Nella scheda **Botti** lo stato passa a
+**Campione inviato**.
 
 ### Stornare un campione
 
-Sulla riga del campione scegli **Storna** e scrivi il motivo (da 10 a 300 caratteri). Il campione resta
-nello storico come stornato. Se ha analisi valide, vanno stornate prima.
+Sulla riga del campione scegli **Storna**, scrivi il motivo (da 10 a 300 caratteri) e premi **Storna
+il campione**. Il campione resta nello storico come stornato. Se ha analisi valide, vanno stornate
+prima.
 
 ## Registrare il rapporto di prova
 
@@ -157,8 +161,9 @@ TXT, con il contenuto coerente con l'estensione.
 
 ### Stornare un'analisi
 
-Sulla riga dell'analisi scegli **Storna** e scrivi il motivo. Se una classificazione si basa su quella
-analisi (**Usata da N classificazioni**), va stornata prima la classificazione.
+Sulla riga dell'analisi scegli **Storna**, scrivi il motivo e premi **Storna l'analisi**. Se una
+classificazione si basa su quella analisi (**Usata da N classificazioni**), va stornata prima la
+classificazione.
 
 ## Classificare l'olio dopo l'analisi
 
@@ -217,15 +222,15 @@ ricalcola a ogni lettura registrata o stornata dopo il completamento.
 2. In **Nuova lettura** scegli il **Punto**: **Pasta in gramola**, **Ingresso decanter**, **Pressa**,
    **Acqua di processo**.
 3. Indica **Giorno** e **Ora** e i **°C**, con un decimale, tra −5 e 60.
-4. Scegli **Salva**.
+4. Premi **Registra la lettura**. Compare **Lettura registrata.**
 
 Una lettura fuori dalla durata della molitura viene registrata con l'avviso **Lettura fuori dalla
 durata della molitura**. Le letture delle sonde compaiono con la fonte **Sonda**.
 
 ### Stornare una lettura
 
-Sulla riga della lettura scegli **Storna** e scrivi il motivo. La lettura resta nello storico come
-stornata e l'idoneità della molitura si ricalcola.
+Sulla riga della lettura scegli **Storna**, scrivi il motivo e premi **Storna la lettura**. La
+lettura resta nello storico come stornata e l'idoneità della molitura si ricalcola.
 
 ### Ricalcolare l'idoneità
 
@@ -250,12 +255,13 @@ freddo»**).
 Nella scheda **Laboratori e panel**:
 
 - **Nuovo laboratorio**: **Nome**, **Ente di accreditamento**, **Numero di accreditamento**,
-  **Scadenza dell'accreditamento**, **Prove accreditate**, **Note**. Lo stato è **Accreditato** con ente
+  **Scadenza dell'accreditamento**, **Prove accreditate**, **Note**, poi **Salva il laboratorio**.
+  Lo stato è **Accreditato** con ente
   e numero e la scadenza non passata, **Accreditamento scaduto** dopo la scadenza, **Non accreditato**
   senza ente o numero.
 - **Nuovo panel**: **Nome**, **Estremi del riconoscimento** (elenco MASAF dei comitati di assaggio),
-  **Riesame entro il**, **Note**. Lo stato è **Riconosciuto**, **Riesame scaduto** oppure **Non
-  riconosciuto** senza gli estremi.
+  **Riesame entro il**, **Note**, poi **Salva il panel**. Lo stato è **Riconosciuto**, **Riesame
+  scaduto** oppure **Non riconosciuto** senza gli estremi.
 
 Laboratori e panel non si cancellano: con **Modifica** togli **Attivo** e non compaiono più nelle
 scelte. Un laboratorio non accreditato o un panel non riconosciuto non bloccano: la classificazione
@@ -269,7 +275,8 @@ freddo» ammessa; i rapporti servono alla sansa e alle acque di vegetazione
 ([Sansa e acque di vegetazione](/manuale/funzioni/sottoprodotti/sansa-e-acque/)) e la potenzialità alle
 [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 
-Solo gli amministratori creano e modificano le linee (**Nuova linea**, **Modifica**). Il **Codice**
+Solo gli amministratori creano e modificano le linee (**Nuova linea**, **Modifica**, poi **Salva la
+linea**). Il **Codice**
 ha lettere, cifre, - e _, al massimo 16 caratteri, e non cambia dopo la creazione. Una linea in uso non
 si cancella: si disattiva.
 

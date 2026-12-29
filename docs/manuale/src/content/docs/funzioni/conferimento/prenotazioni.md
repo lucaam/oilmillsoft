@@ -10,8 +10,16 @@ sidebar:
 La prenotazione assegna a un cliente uno slot di molitura su una linea, con i kg di olive che
 pensa di portare. All'arrivo il **Tablet** o l'ufficio registrano l'arrivo e la prenotazione
 diventa la partita del cliente in coda. La prenotazione online, cioè la pagina pubblica dove i
-clienti prenotano da soli, è **spenta** finché un amministratore non la accende: anche da spenta
+clienti prenotano da soli, è spenta finché un amministratore non la accende: anche da spenta
 l'ufficio registra le prenotazioni prese al telefono. Dal menu, in **Lavorazione**, apri **Prenotazioni**.
+
+Il titolo della pagina porta lo stato della prenotazione online:
+
+- **Prenotazione online spenta**: il suggerimento ricorda che si accende nelle Regole
+  amministrative, dopo aver pubblicato l'informativa;
+- **Prenotazione online attiva · conferma …**, con il modo di conferma in vigore (**con il codice
+  inviato al contatto**, **dell'ufficio** o **automatica**);
+- **N da confermare**, quando ci sono prenotazioni che aspettano la conferma dell'ufficio.
 
 <!-- screenshot: bookings-giorno | /bookings | office | Scheda Giorno con gli slot della linea e le prenotazioni del giorno -->
 
@@ -47,7 +55,8 @@ ogni 8 ore, che si indica nella scheda della linea (vedi [Qualità](/manuale/fun
    - **Orari**: per ogni giorno le fasce, per esempio `08:00-12:00, 14:00-18:00`; un giorno vuoto è
      chiuso;
    - **Aperto dal** e **Aperto fino al**, se il calendario vale solo per un periodo;
-   - lo stato **Attivo** o **Spento**.
+   - **Attivo**: lascialo acceso perché la linea offra i suoi slot. Nell'elenco un calendario
+     spento risulta **Spento**.
 4. Premi **Salva il calendario**.
 
 La capienza di ogni slot la calcola il programma: vedi [Regole e controlli](#regole-e-controlli).
@@ -56,10 +65,10 @@ La capienza di ogni slot la calcola il programma: vedi [Regole e controlli](#reg
 
 Una chiusura toglie dalle prenotazioni un periodo: un guasto, una festa, una manutenzione.
 
-1. In **Calendari**, sezione **Chiusure**, premi **Aggiungi chiusura**.
-2. Scegli la **Linea** oppure **Tutte le linee**, poi **Dalle** e **Alle**.
+1. In **Calendari**, sezione **Chiusure**, scegli la **Linea** oppure **Tutte le linee**.
+2. Indica **Dalle** e **Alle**, con giorno e ora.
 3. Scrivi il **Motivo (per l'ufficio)**: il cliente non lo vede.
-4. Salva.
+4. Premi **Aggiungi chiusura**.
 
 Se nel periodo ci sono prenotazioni attive compare **Nel periodo chiuso ci sono N prenotazioni
 attive: annullale con un motivo se serve.** La chiusura non le annulla da sola. **Elimina la
@@ -87,9 +96,8 @@ Per il giorno e la linea scelti (**Tutte le linee**, oppure una linea) la scheda
 - **Prenotazioni del giorno**, in ordine di slot: codice, ora, linea, kg, nome, stato, avvisi e,
   se c'è, il numero della partita.
 
-**Giorno precedente**, **Giorno successivo** e **Oggi** cambiano giorno. La scheda si aggiorna da
-sola ogni minuto e quando cambiano prenotazioni o coda. La pagina dice anche se
-la prenotazione online è spenta o accesa e quante prenotazioni attendono la conferma dell'ufficio.
+**Giorno precedente**, **Giorno successivo**, il campo **Giorno** e **Oggi** cambiano giorno. La
+scheda si aggiorna da sola ogni minuto e quando cambiano prenotazioni o coda.
 
 La scheda **Elenco** mostra tutte le prenotazioni con i filtri di stato e linea, **Dal** e **Al**, e
 la ricerca per codice, nome o cliente. Ogni riga si apre con **Dettagli**: dati della
@@ -103,14 +111,14 @@ Per un cliente che prenota al telefono o allo sportello.
 1. Nella scheda **Giorno** premi **Nuova prenotazione**.
 2. Scegli **Linea**, **Giorno** e **Slot**: ogni slot mostra i kg ancora liberi (**liberi N kg**).
 3. Scrivi le **Olive stimate (kg)**.
-4. In **Provenienza** indica **Biologico** e **DOP/IGP**, se servono: una partita non mescola olive
-   di provenienza diversa, e l'ufficio ne tiene conto.
+4. Accendi **Biologico** e scegli **DOP/IGP**, se servono: una partita non mescola olive di
+   provenienza diversa, e l'ufficio ne tiene conto.
 5. In **Destinazione dell'olio** scegli **Autoconsumo**, **Vendita** o **Non indicata**. Con
    **Vendita** il programma ricorda che può servire il fascicolo aziendale prima della molitura.
 6. In **Cliente** scegli un cliente esistente, oppure scrivi **Nome** e **Telefono** o **Email** di
    chi prenota. Scegli la **Lingua dei messaggi**.
-7. Lascia acceso **Conferma subito** per confermarla adesso; spento, la prenotazione resta **In
-   attesa di conferma**.
+7. Lascia spuntato **Conferma subito** per confermarla adesso; senza spunta, la prenotazione resta
+   **In attesa di conferma**.
 8. Premi **Registra la prenotazione**. Compare **Prenotazione PR-XXXX registrata.** con il link di
    gestione per il cliente: è mostrato solo ora, copialo se il cliente lo vuole.
 
@@ -296,9 +304,9 @@ dispositivo; oltre, risponde **Troppe richieste: riprova più tardi.**
 
 ## Problemi frequenti
 
-**«La prenotazione online è spenta.»** È lo stato iniziale. L'ufficio può comunque registrare le
-prenotazioni. Per accenderla, un amministratore pubblica l'informativa e poi la accende nelle
-[Regole amministrative](/manuale/amministrazione/regole-amministrative/).
+**La pagina mostra «Prenotazione online spenta».** È lo stato iniziale. L'ufficio può comunque
+registrare le prenotazioni. Per accenderla, un amministratore pubblica l'informativa e poi la
+accende nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
 **«La linea non ha una capacità (t/8 h)».** Indica la capacità nella scheda della linea, poi crea
 il calendario.

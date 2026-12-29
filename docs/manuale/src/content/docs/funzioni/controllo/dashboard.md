@@ -142,12 +142,8 @@ propri. Arrivano come messaggi a comparsa e restano nel centro notifiche (vedi
 
 In cima al centro notifiche il riquadro **Da guardare in ufficio** riassume i conteggi di adesso:
 **Crediti scaduti**, **Correzioni da confermare**, **Punti aperti**, **Scadenze SIAN**, **Link
-bloccati**, **Documenti HACCP**. Un conteggio sopra zero si apre con un clic sulla sua pagina.
-
-:::note
-"Crediti scaduti" apre **Crediti aperti** senza filtro: per vedere solo quelli scaduti scegli
-**Solo scaduti** in **Stato**.
-:::
+bloccati**, **Documenti HACCP**. Un conteggio sopra zero si apre con un clic sulla sua pagina: "Crediti scaduti", per esempio,
+apre **Crediti aperti** già filtrata su **Solo scaduti**.
 
 **Riepilogo del mattino.** Alle 7:30 il programma conta crediti scaduti, correzioni in attesa da più
 di un giorno, punti aperti e scadenze SIAN e documenti HACCP, e manda un avviso per ogni conteggio
@@ -157,8 +153,8 @@ sopra zero, una volta al giorno. Un amministratore lo spegne con **Riepilogo del
 eventi dell'ufficio**: arrivano solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo
 generico. Ognuno sceglie i propri eventi in **Preferenze notifiche**, nel centro notifiche.
 
-Gli eventi operativi seguono un'altra strada. Ogni dispositivo su cui qualcuno ha premuto
-**Abilita notifiche desktop** e permesso le notifiche riceve una notifica push generica (per
+Gli eventi operativi seguono un'altra strada. Ogni dispositivo su cui qualcuno ha attivato
+le notifiche e le ha permesse nel browser riceve una notifica push generica (per
 esempio «Nuova pesata», con al più il numero del cliente) a ogni salvataggio di clienti, pesate e
 partite fatto da altri. Non contano la regola, le **Preferenze notifiche**, il
 ruolo (arrivano anche a tablet, mulettista e visualizzatore) né la disattivazione dell'account. Su

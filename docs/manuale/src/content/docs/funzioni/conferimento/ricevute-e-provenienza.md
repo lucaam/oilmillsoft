@@ -22,7 +22,7 @@ dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal me
 | **Provenienza** di una pesata non validata | sì | sì | sì | — | sì | — |
 | **Provenienza** di una pesata validata, con la partita non ancora in molitura | sì | sì | sì | — | — | — |
 | **Provenienza** dopo l'avvio della molitura | sì | sì | — | — | — | — |
-| Aggiungere una cultivar all'elenco | sì | sì | — | — | — | — |
+| Aggiungere, rinominare, disattivare ed eliminare le cultivar | sì | sì | — | — | — | — |
 
 Il **DDT del cliente** segue le stesse regole della provenienza: chi registra le pesate fino alla
 validazione, il personale d'ufficio fino all'avvio della molitura, poi solo gli amministratori. Il
@@ -38,9 +38,9 @@ Ricevuta, provenienza e DDT richiedono la rete.
 3. In **Copia** scegli:
    - **Copia cliente (con PIN)**: da dare al cliente;
    - **Copia frantoio (senza PIN)**: da archiviare, con lo spazio per la firma del conferente.
-4. Premi **Stampa**. Il PDF si apre per la stampa.
+4. Premi **Stampa ricevuta**. Il PDF si apre per la stampa.
 5. Per la copia cliente, il riquadro **Ricevuta n. N – campagna AAAA/AA** mostra anche il **PIN**:
-   è lo stesso stampato sulla ricevuta. Resta a video finché non chiudi la finestra.
+   è lo stesso stampato sulla ricevuta (**PIN:**). Resta a video finché non chiudi la finestra.
 
 Formato e **Apri la ricevuta dopo ogni pesata manuale** restano memorizzati su questo dispositivo.
 Con quest'ultima scelta attiva, dopo una pesata manuale la finestra della ricevuta si apre da
@@ -67,10 +67,11 @@ La ricevuta è nella lingua del cliente indicata nella sua scheda (italiano o in
 
 ## Ristampare la ricevuta
 
-Per una ricevuta persa riapri **Ricevuta** e premi **Ristampa** (o **Stampa**).
+Per una ricevuta persa riapri **Ricevuta** e premi **Stampa ricevuta**. Nella stessa finestra,
+dopo una stampa, il pulsante diventa **Ristampa**.
 
 - Il numero della ricevuta resta lo stesso.
-- Ogni **copia cliente** genera un **nuovo PIN**: il PIN della stampa precedente smette di
+- Ogni copia cliente genera un nuovo PIN: il PIN della stampa precedente smette di
   funzionare e i tentativi errati sul portale ripartono da zero.
 - La copia frantoio non cambia il PIN: **Copia frantoio: il PIN del cliente non cambia.**
 
@@ -88,7 +89,7 @@ ricevuta bloccato**.
 
 1. Nel menu della pesata scegli **Rigenera link pubblico**.
 2. Compare **Link pubblico rigenerato**.
-3. Stampa una nuova **copia cliente** e dalla al cliente.
+3. Stampa una nuova **Copia cliente (con PIN)** e dalla al cliente.
 
 Dopo la rigenerazione il vecchio QR non funziona più, lo sblocco del nome riparte da zero e il PIN
 precedente è annullato: la nuova copia cliente porta il nuovo QR e un nuovo PIN. Cosa vede il
@@ -104,8 +105,8 @@ cultivar e alla ricevuta.
 1. Nel menu della pesata scegli **Provenienza**. L'etichetta **Da indicare** segnala le pesate
    senza provenienza; altrimenti l'azione mostra **BIO**, **DOP**/**IGP** e la cultivar.
    Dopo una pesata manuale la finestra si apre da sola.
-2. In **Cultivar** scegli la varietà. Se manca, un amministratore la scrive e preme Invio per
-   aggiungerla all'elenco (**Aggiungi la cultivar «nome»**).
+2. In **Cultivar** scegli la varietà: scrivi le prime lettere per cercarla. Se manca, un
+   amministratore la scrive per intero e sceglie **Aggiungi la cultivar «nome»**.
 3. Compila **Data di raccolta** e **Metodo di raccolta**: **A mano**, **Meccanica**, **Da terra**
    o **Non indicato**.
 4. Accendi **Biologico (BIO)** solo per olive certificate biologiche.
@@ -130,12 +131,33 @@ Ogni pesata può avere fino a 20 particelle: **Comune** (dall'elenco ISTAT), **S
 
 Le particelle non compaiono sulla ricevuta, sulla TV, sul portale del cliente né nelle notifiche.
 
+### Gestire l'elenco delle cultivar
+
+Gli amministratori correggono l'elenco delle cultivar dalla finestra della provenienza.
+
+1. Nella finestra **Provenienza della pesata** premi **Gestisci le cultivar**. Si apre
+   **Cultivar** con tutte le cultivar del frantoio.
+2. Per rinominare una cultivar correggi il **Nome** e premi **Salva il nome**. Compare **Cultivar
+   rinominata: …**. Il nuovo nome vale anche sulle pesate che l'hanno già.
+3. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
+   cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…
+   (disattivata)**.
+4. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
+   solo le cultivar che nessuna pesata usa.
+5. Premi **Chiudi**.
+
+Ogni modifica aggiorna subito il campo **Cultivar** della provenienza che hai aperto.
+
+Due cultivar non possono avere lo stesso nome, nemmeno con maiuscole diverse. Le modifiche
+richiedono la rete e restano nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
+
 ## Il DDT del cliente
 
 Se il cliente porta le olive con un documento di trasporto, se ne registrano numero e data sulla
 pesata.
 
-1. Nel menu della pesata scegli **DDT del cliente** (o **DDT del cliente: numero**, se c'è già).
+1. Nel menu della pesata scegli **DDT del cliente** (o **DDT del cliente: …** con il numero, se
+   c'è già). Si apre **DDT del cliente, pesata n. N**.
 2. Scrivi il **Numero del documento** (al massimo 40 caratteri) e la **Data del documento**.
 3. Premi **Salva**.
 
@@ -223,6 +245,13 @@ link. **Rigenera link pubblico** e stampa una nuova copia cliente.
 
 **La provenienza si apre in sola lettura.** La pesata è validata o la sua partita è in molitura:
 la modifica passa all'ufficio o a un amministratore.
+
+**«Cultivar già usata in alcune pesate: disattivala invece di eliminarla.»** La cultivar è sulla
+provenienza di almeno una pesata. Togli la spunta da **Attiva: si può scegliere sulle pesate**
+invece di eliminarla.
+
+**«Esiste già una cultivar con questo nome.»** Il nome è già nell'elenco, forse con maiuscole
+diverse. Usa la cultivar che c'è, oppure scegli un altro nome.
 
 **«La pesata è in una partita con olive di provenienza diversa…».** Togli la partita dalla coda,
 correggi la provenienza e riaccoda dai suggerimenti: le pesate di provenienza diversa formano

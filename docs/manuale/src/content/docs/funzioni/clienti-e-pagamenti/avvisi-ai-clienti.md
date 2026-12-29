@@ -25,7 +25,8 @@ recapito di chi prenota: sono in [Prenotazioni](/manuale/funzioni/conferimento/p
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
 | Inviare l'avviso «olio pronto», a una partita o a tutte le pronte | sì | sì | sì | — | — | — |
-| Inviare un riepilogo di pagamento | sì | sì | sì | — | — | — |
+| Inviare un riepilogo di pagamento, a un cliente o a più clienti | sì | sì | sì | — | — | — |
+| Vedere i riepiloghi inviati di una partita | sì | sì | sì | — | — | — |
 | Registrare consenso, lingua e opposizione ai riepiloghi del cliente | sì | sì | sì | — | — | — |
 | Scrivere i testi dei modelli | sì | sì | — | — | — | — |
 | Cambiare le regole dei riepiloghi (intervallo, consenso) | sì | sì | — | — | — | — |
@@ -74,25 +75,59 @@ invii in blocco nello stesso momento non mandano mai due avvisi alla stessa part
 
 ## Inviare un riepilogo di pagamento
 
-1. Dal menu, in **Clienti e vendite**, apri **Crediti aperti**. Sulla riga del cliente premi **Invia riepilogo**, oppure
-   seleziona più righe e premi **Invia riepilogo ai selezionati**. Lo stesso pulsante è nella
-   scheda **Contabilità** del cliente.
-2. Nella finestra **Riepilogo di pagamento al cliente** scegli i **Canali**.
-3. Leggi l'**Anteprima**: è il messaggio che parte, nella lingua del cliente. Con più canali scegli
+1. Dal menu, in **Clienti e vendite**, apri **Crediti aperti**.
+2. Sulla riga del cliente premi **Invia riepilogo**. Lo stesso pulsante è nella scheda
+   **Contabilità** del cliente. Se il cliente ha più crediti aperti, il pulsante si chiama **Invia
+   riepilogo ai selezionati (N)**, con il numero dei suoi crediti.
+3. Nella finestra **Riepilogo di pagamento al cliente** scegli i **Canali**.
+4. Leggi l'**Anteprima**: è il messaggio che parte, nella lingua del cliente. Con più canali scegli
    quale vedere in **Anteprima del canale**. Sotto c'è l'ultimo incasso registrato, oppure "Nessun
    incasso registrato": controlla che il cliente non abbia già pagato.
-4. Se compare **Da verificare prima di inviare**, leggi gli avvisi (per esempio un SMS lungo che
+5. Se compare **Da verificare prima di inviare**, leggi gli avvisi (per esempio un SMS lungo che
    verrà diviso in più messaggi).
-5. Premi **Invia**. Il risultato dice quanti riepiloghi sono in invio, oppure "Nessun riepilogo
+6. Premi **Invia**. Il risultato dice quanti riepiloghi sono in invio, oppure "Nessun riepilogo
    inviato" con i motivi.
 
-Con più crediti selezionati parte un solo messaggio per cliente, sul credito più scaduto, con il
-totale da saldare; l'anteprima è quella del primo credito. Il riepilogo funziona solo con la rete
-e non si annulla: un messaggio inviato non torna indietro.
+Se il cliente ha più crediti aperti parte un solo messaggio, sul credito più scaduto, con il totale
+da saldare: gli altri crediti compaiono nel risultato come "Riepilogo già inviato al cliente di
+recente". Il riepilogo funziona solo con la rete e non si annulla: un messaggio inviato non torna
+indietro.
 
 Il messaggio contiene il nome del frantoio, numero di partita e campagna, l'importo da saldare,
 la scadenza, il totale aperto del cliente, il numero di partite aperte e i modi di pagamento.
 L'oggetto è neutro: non dice mai "sollecito".
+
+## Inviare il riepilogo a più clienti
+
+1. Dal menu, in **Clienti e vendite**, apri **Crediti aperti**.
+2. Seleziona le righe dei clienti a cui mandare il riepilogo.
+3. Premi **Prepara il riepilogo**: il pulsante riporta il numero delle righe selezionate. Compare
+   **Invia riepilogo ai selezionati (N)**, con il numero dei crediti aperti di quei clienti.
+4. Premi **Invia riepilogo ai selezionati (N)**. Si apre **Riepilogo di pagamento: N crediti**.
+5. Scegli i **Canali** e leggi l'**Anteprima**: è quella del primo credito.
+6. Premi **Invia**. Il risultato dice quanti riepiloghi sono in invio, con i motivi di quelli non
+   partiti.
+
+Se cambi la selezione dopo il passo 3, premi di nuovo **Prepara il riepilogo**: il pulsante del
+passo 4 conta i crediti della selezione di quel momento.
+
+Anche qui parte un solo messaggio per cliente, sul suo credito più scaduto.
+
+<!-- screenshot: credits-riepilogo-multiplo | /credits | office | Righe selezionate in Crediti aperti con il pulsante Invia riepilogo ai selezionati -->
+
+## Vedere i riepiloghi inviati di una partita
+
+1. Apri la scheda **Contabilità** del cliente, oppure la sua riga in **Crediti aperti** con
+   **Mostra crediti e incassi**.
+2. Nella tabella **Crediti**, sulla riga della partita, premi **Riepiloghi inviati**. Si apre
+   **Riepiloghi della partita N**.
+3. Leggi **Quando**, **Canale**, **Esito** (vedi [Gli esiti](#gli-esiti)), con il motivo se il
+   riepilogo non è partito, e **Inviato da**.
+
+L'elenco parte dal più recente e mostra al massimo gli ultimi 100 riepiloghi. Non mostra mai il
+testo né il recapito. Un credito rifiutato prima dei canali (per esempio per un riepilogo recente)
+non lascia nessuna riga. Se la partita non ne ha, compare "Nessun riepilogo inviato per questa
+partita.".
 
 ## Gli esiti
 
@@ -115,7 +150,8 @@ Un riepilogo può anche essere rifiutato prima dei canali:
 
 **"Esito incerto: controlla lo storico prima di riprovare"** o **"Esito non noto: controlla lo
 stato dell'avviso prima di ripremere"**: la rete si è interrotta durante l'invio. Premere di nuovo
-ripete la stessa richiesta, quindi il cliente non riceve due messaggi.
+ripete la stessa richiesta, quindi il cliente non riceve due messaggi. Lo storico di un riepilogo è
+in **Riepiloghi inviati** (vedi [Vedere i riepiloghi inviati di una partita](#vedere-i-riepiloghi-inviati-di-una-partita)).
 
 ## Regole e controlli
 

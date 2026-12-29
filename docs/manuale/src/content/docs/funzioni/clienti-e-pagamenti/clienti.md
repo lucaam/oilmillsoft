@@ -40,9 +40,11 @@ SIAN, i dati della fattura elettronica, i crediti o il regime IVA.
 3. Restringi l'elenco con i filtri **Socio**, **Conferitore** e **Provincia**, o con uno dei filtri
    sulla qualità dei dati (vedi [Trovare i dati da correggere](#trovare-i-dati-da-correggere)).
 
-Codice fiscale, partita IVA, via, civico e CAP non sono tra le colonne visibili: per mostrarli usa
-la scelta delle colonne della tabella. Filtri, ordinamento e pagina restano nell'indirizzo della
-pagina; il testo cercato no, perché può contenere dati personali.
+Alcune colonne sono nascoste: **Ragione sociale**, **Codice fiscale**, **Partita IVA**,
+**Toponimo**, **Via**, **Civico**, **CAP**, **Provincia**, **Badge**, **Conferitore**, **Socio** e
+**Creato il**. Per mostrarle premi **Colonne** e scegli quelle che ti servono. Filtri, ordinamento e
+pagina restano nell'indirizzo della pagina; il testo cercato no, perché può contenere dati
+personali.
 
 ## Creare un cliente
 
@@ -168,19 +170,30 @@ I filtri sopra la tabella contano i clienti con dati mancanti:
 | **Senza email** | senza email |
 | **Da correggere** | con almeno uno dei problemi della tabella sotto |
 
-**Da correggere** raccoglie tutti i controlli che il programma fa sui dati già salvati:
+Per sapere cosa manca a un cliente:
 
-| Controllo | Quando scatta |
+1. Premi **Da correggere**. L'elenco mostra solo i clienti con almeno un problema.
+2. Premi **Modifica** sulla riga del cliente.
+3. Leggi il riquadro **Da completare o correggere**, in testa alla scheda **Anagrafica**: elenca i
+   problemi trovati, per esempio «cellulare, email».
+4. Correggi i campi e premi **Salva cliente**.
+
+<!-- screenshot: customers-da-correggere | /customers | office | Il riquadro Da completare o correggere nella scheda di un cliente con dati mancanti -->
+
+Quando il cliente non ha più problemi, il riquadro non compare più e il cliente esce da **Da
+correggere**. Il riquadro legge i dati salvati: cambia dopo il salvataggio, non mentre scrivi.
+
+| Nel riquadro | Quando compare |
 |---|---|
-| Dati fiscali | mancano sia il codice fiscale sia la partita IVA |
-| Codice fiscale italiano | il carattere di controllo non torna |
-| Partita IVA italiana | la cifra di controllo non torna |
-| Codice fiscale e nome | le lettere di cognome e nome, o la data di nascita se indicata, non corrispondono al codice fiscale di una persona |
-| Indirizzo | manca la via |
-| Nome | per una persona manca nome o cognome; per un'impresa la ragione sociale |
-| Cellulare, telefono, email | mancano (cellulare, email) o hanno un formato non valido |
-
-Il filtro non dice quale controllo è fallito: apri il cliente e confronta i dati con la tabella.
+| **codice fiscale o partita IVA** | mancano sia il codice fiscale sia la partita IVA |
+| **indirizzo** | manca la via |
+| **codice fiscale non valido** | per l'Italia, il carattere di controllo non torna |
+| **partita IVA non valida** | per l'Italia, la cifra di controllo non torna |
+| **nome e cognome non corrispondono al codice fiscale** | per una persona, le lettere di cognome e nome, o la data di nascita se indicata, non corrispondono al codice fiscale |
+| **nome**, **cognome** | per una persona manca il nome o il cognome |
+| **ragione sociale** | per un'impresa (con partita IVA, o con un codice fiscale di 11 cifre) manca la ragione sociale |
+| **cellulare**, **email** | mancano |
+| **cellulare non valido**, **email non valida**, **telefono non valido** | il numero o l'indirizzo hanno un formato non valido |
 
 :::note
 Un cliente senza email o senza cellulare è sempre **Da correggere**, anche se il resto è in
@@ -283,8 +296,9 @@ campo per campo.
 **"Sei offline: il tuo ruolo non può salvare clienti su questo dispositivo."** Senza rete solo il
 personale d'ufficio salva clienti. Aspetta la rete.
 
-**Il cliente è in "Da correggere" ma i dati sembrano giusti.** Controlla che ci siano email e
-cellulare e che il codice fiscale corrisponda a cognome, nome e data di nascita (vedi
+**Il cliente è in "Da correggere" ma i dati sembrano giusti.** Apri il cliente con **Modifica** e
+leggi il riquadro **Da completare o correggere**: dice cosa manca. Di solito sono l'email o il
+cellulare, oppure il codice fiscale non corrisponde a cognome, nome e data di nascita (vedi
 [Trovare i dati da correggere](#trovare-i-dati-da-correggere)).
 
 **La ricerca del comune non propone nulla.** Senza rete non funziona; con la rete scrivi almeno due

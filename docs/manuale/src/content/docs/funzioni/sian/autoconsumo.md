@@ -50,10 +50,14 @@ La tabella ha una riga per cliente della campagna:
 | **Caricato presso questo frantoio** | L'olio delle moliture completate nella campagna, in kg |
 | **Molito altrove** | L'olio dichiarato dal cliente per la campagna, molito in altri frantoi |
 | **Previsione** | L'olio atteso dalle olive già conferite e non ancora molite |
-| **Totale** | La somma delle tre colonne, con la barra verso la soglia |
+| **Totale** | Caricato, molito altrove e previsione sommati, con la barra verso la soglia |
 | **Residuo** | La soglia meno il totale; negativo oltre la soglia |
 | **Destinazione dell'olio**, **Fascicolo aziendale** | I dati del profilo del cliente |
 | **Altri avvisi** | Gli altri codici di conformità (vedi sotto) |
+
+Le colonne **Molito altrove**, **Residuo** e **Destinazione dell'olio** sono nascoste: il
+**Totale** comprende comunque l'olio molito altrove. Per mostrarle premi **Colonne** e scegli quelle
+che ti servono.
 
 Filtra per **Campagna**, **Stato**, **Fascicolo aziendale** e **Destinazione dell'olio**, oppure
 cerca con **Cerca per numero o nome**. **Esporta CSV** scarica le righe filtrate: il file non
@@ -107,7 +111,8 @@ Fallo alla prima pesata del cliente nella campagna.
 10. Premi **Salva il profilo**. Compare "Profilo salvato." oppure "Salvato, con avvisi."
 
 Il riquadro mostra il caricato, l'olio molito altrove, la previsione, il totale e la soglia, la
-barra **Verso la soglia** e, per chi vende l'olio, la barra **Verso le registrazioni mensili**.
+barra **Verso la soglia (residuo …)** e, per chi vende l'olio, la barra **Verso le registrazioni
+mensili (…)**.
 Con lo stato **Fascicolo richiesto** compare "Fascicolo richiesto prima della molitura". La nota
 della previsione dice quale resa prudente è stata usata e da dove viene ("Previsione con la resa
 prudente ..."). In **Avvisi e fonti** trovi gli avvisi e le soglie usate, con la loro fonte.

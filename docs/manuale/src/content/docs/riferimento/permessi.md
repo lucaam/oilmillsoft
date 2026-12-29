@@ -92,9 +92,9 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `weighings.manage` | Registrare una pesata, assegnare il cliente, validarla, metterla in coda | ufficio e Mulettista |
+| `weighings.manage` | Registrare una pesata, assegnare il cliente, correggere i pesi di una pesata non validata, validarla, metterla in coda | ufficio e Mulettista |
 | `weighings.price` | Prezzi delle pesate, eliminazione di una pesata non validata, nuovo link QR della ricevuta | personale d'ufficio |
-| `weighings.edit_validated` | Modificare o eliminare una pesata validata | amministratori |
+| `weighings.edit_validated` | Correggere i pesi di una pesata validata (fino alla molitura) o eliminarla | amministratori |
 | `weighings.invalidate` | Annullare la validazione di una pesata | personale d'ufficio, poi solo amministratori (vedi sotto) |
 | `receipt.print` | Stampare la ricevuta della pesata | ufficio e Mulettista |
 | `provenance.edit` | Provenienza della pesata: cultivar, terreni, certificazioni | ufficio e Mulettista, ristretto per stato |
@@ -132,12 +132,12 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 | Capability | Azione | Chi |
 |---|---|---|
 | `credits.read` | Vedere crediti e importi | personale d'ufficio |
-| `payments.write` | Registrare e imputare un incasso | personale d'ufficio |
+| `payments.write` | Registrare e imputare un incasso, togliere un'imputazione | personale d'ufficio |
 | `payments.void` | Stornare un incasso | amministratori |
-| `credits.remind` | Inviare i riepiloghi di pagamento | personale d'ufficio |
+| `credits.remind` | Inviare i riepiloghi di pagamento e vedere quelli inviati | personale d'ufficio |
 | `credits.agree_due` | Scadenza concordata di un credito, con la nota | amministratori |
 | `credits.policy` | Regole di crediti e incassi | amministratori |
-| `fiscal_documents.write` | Registrare e collegare documenti fiscali | personale d'ufficio |
+| `fiscal_documents.write` | Registrare, collegare e scollegare documenti fiscali | personale d'ufficio |
 | `fiscal_documents.void` | Annullare un documento fiscale | amministratori |
 | `fiscal_documents.confirm` | Confermare un documento di tipo «altro» | amministratori |
 | `reconciliation.read` | Vedere la riconciliazione | personale d'ufficio |
@@ -154,7 +154,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `compliance.write` | Aggiornare la posizione del cliente nella campagna | personale d'ufficio |
 | `compliance.policy` | Regole di conformità, resa della campagna, vedere le soglie di legge | amministratori |
 | `thresholds.create` | Nuova versione datata di una soglia di legge | amministratori |
-| `thresholds.write` | Correggere una versione di una soglia (solo dal server, nessuna pagina) | Superuser |
+| `thresholds.write` | Correggere una versione di una soglia | Superuser |
 | `oil.correct` | Chiedere, approvare e rifiutare una correzione dell'olio misurato | Regola **Chi corregge** |
 | `stock.read` | Giacenze, movimenti delle botti, estratto del deposito del cliente | personale d'ufficio |
 | `stock.move` | Travasi e ritiri dal deposito | personale d'ufficio |

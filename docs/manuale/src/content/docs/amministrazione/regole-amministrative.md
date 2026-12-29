@@ -87,7 +87,7 @@ Le regole del deposito: la destinazione proposta a fine molitura, le botti con p
 | **Botti con più proprietari** | **Avvisa** | Oppure **Blocca**: una botte non riceve olio di un secondo proprietario. |
 | **Botti con olio di provenienza diversa (BIO, DOP/IGP)** | **Chiedi conferma** | Oppure **Avvisa soltanto**. |
 | **La molenda va sempre in una botte del frantoio** | acceso | Acceso, la molenda chiede una botte: senza, non avrebbe né movimento di giacenza né registrazione SIAN. |
-| **Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)** | spento | Acceso, il termine di registrazione SIAN passa da 6 a 7 giorni. Oltre il termine la registrazione è tardiva e chiede un motivo. |
+| **Frantoio in zona senza banda larga (7 giorni)** (guida SIAN §7.3) | spento | Acceso, il termine di registrazione SIAN passa da 6 a 7 giorni. Oltre il termine la registrazione è tardiva e chiede un motivo. |
 | **Possono rettificare** | **Solo gli amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
 
 ## Crediti e incassi
