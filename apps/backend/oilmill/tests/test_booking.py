@@ -726,6 +726,27 @@ def test_after_the_no_show_limit_the_office_confirms_and_the_list_warns(client, 
 
 
 @pytest.mark.django_db
+def test_a_booking_held_for_the_office_is_checked_in_at_the_arrival_as_a_confirmed_one(client, office, tablet):
+    _enable(confirmation="auto")
+    calendar = _calendar()
+    phone_hmac = service.contact_hmac("phone", "+393331234512")
+    for hour in (0, 1):
+        _row(calendar, timezone.make_aware(datetime.combine(timezone.localdate(), time(hour))), B.STATUS_NO_SHOW, phone_hmac=phone_hmac)
+    code = _request(client, calendar, _start()).json()["code"]
+    held = Booking.objects.get(code=code)
+    assert service.is_held(held)
+    client.force_login(office)
+    assert client.get(f"{OFFICE}bookings/{held.id}/").json()["allowed_actions"] == ["confirm", "check_in", "cancel"]
+    # the contact was answered as confirmed: the tablet registers its arrival, the office still confirms or cancels
+    client.force_login(tablet)
+    rows = {row["id"]: row for row in client.get(f"{OFFICE}bookings/").json()["results"]}
+    assert rows[held.id]["allowed_actions"] == ["check_in"]
+    checked = _json(client, "post", f"{OFFICE}bookings/{held.id}/check-in/", {})
+    assert checked.status_code == 200, checked.content
+    assert Booking.objects.get(pk=held.id).status == B.STATUS_CHECKED_IN
+
+
+@pytest.mark.django_db
 def test_with_verify_contact_the_no_show_history_is_looked_at_after_the_code(client, sms, django_capture_on_commit_callbacks):
     _enable(confirmation="verify_contact")
     calendar = _calendar()

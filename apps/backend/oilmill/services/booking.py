@@ -1521,6 +1521,10 @@ ACTIONS = {
 
 def allowed_actions(booking) -> list:
     """The buttons of a booking for the office (the tablet: ``check_in`` only, by its permissions)."""
+    if is_held(booking):
+        # the contact was answered as confirmed (its no-shows never show): the office confirms or cancels it, the
+        # arrival is registered as any other's
+        return ["confirm", "check_in", "cancel"]
     return list(ACTIONS.get(booking.status, ()))
 
 
