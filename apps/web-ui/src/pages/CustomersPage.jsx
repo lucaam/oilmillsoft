@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { can } from '../capabilities'
 import useLayoutMode from '../hooks/useLayoutMode'
 import { NetworkError, OfflineError, apiFetch, describeError, fetchAll, onDataChanged } from '../lib/api'
-import { formatDateTime, formatTime } from '../lib/format'
+import { formatDate, formatTime } from '../lib/format'
 import undoStore from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
@@ -419,7 +419,7 @@ export default function CustomersPage({ user }) {
     { field: 'badge', name: t('customers.columns.badge'), defaultHidden: true, mobileOptions: { show: false }, render: text },
     { field: 'conferitore', name: t('customers.columns.conferitore'), defaultHidden: true, mobileOptions: { show: false }, render: text },
     { field: 'is_member', name: t('customers.columns.member'), defaultHidden: true, mobileOptions: { show: false }, render: (value) => (value ? t('customers.columns.yes') : t('customers.columns.no')) },
-    { field: 'created_at', name: t('customers.columns.created_at'), dataType: 'date', defaultHidden: true, mobileOptions: { show: false }, render: (value) => (value ? formatDateTime(value, { dateStyle: 'short' }) : '-') },
+    { field: 'created_at', name: t('customers.columns.created_at'), dataType: 'date', defaultHidden: true, mobileOptions: { show: false }, render: (value) => (value ? formatDate(value) : '-') },
   ]
 
   // the one visible action of a row: resolve what conflicts, fix what was refused, else edit

@@ -227,7 +227,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       )}
       {data.profile.fascicolo_status === FASCICOLO_CARRIED && (
         <Notice tone="warning" icon={<IconRefresh size={18} />} title={t('compliance.reconfirm.title')} data-test-subj="compliance-reconfirm-callout">
-          {t('compliance.reconfirm.body', { date: data.profile.fascicolo_checked_on ? formatDateTime(data.profile.fascicolo_checked_on, { dateStyle: 'short' }) : '—' })}
+          {t('compliance.reconfirm.body', { date: data.profile.fascicolo_checked_on ? formatDate(data.profile.fascicolo_checked_on) : '—' })}
         </Notice>
       )}
 

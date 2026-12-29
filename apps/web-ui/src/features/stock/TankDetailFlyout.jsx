@@ -4,7 +4,7 @@ import { Box, Button, Group, List, Progress, Stack, Text, Title } from '@mantine
 import { IconAlertTriangle, IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError, nextPagePath } from '../../lib/api'
-import { formatDateTime, formatPercent, toNumber } from '../../lib/format'
+import { formatDate, formatDateTime, formatPercent, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DetailList, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import SianTankClassificationsLink from '../sian/SianTankClassificationsLink'
@@ -168,7 +168,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
       {(retired || (tank.origins || []).length > 0) && (
         <Group gap="xs">
           {retired && (
-            <StatusBadge data-test-subj="tanks-detail-retired">{t('tanks.retired_since', { date: formatDateTime(tank.retired_at, { dateStyle: 'short' }) })}</StatusBadge>
+            <StatusBadge data-test-subj="tanks-detail-retired">{t('tanks.retired_since', { date: formatDate(tank.retired_at) })}</StatusBadge>
           )}
           <TankQualificationBadge tank={tank} />
         </Group>

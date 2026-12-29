@@ -4,7 +4,7 @@ import { Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/co
 import { IconArrowBackUp, IconCheck } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
@@ -155,13 +155,13 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
   }
 
   const columns = [
-    { field: 'certified_at', name: t('sian.certifications.columns.date'), width: '120px', render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
+    { field: 'certified_at', name: t('sian.certifications.columns.date'), width: '120px', render: (value) => formatDate(value) },
     { field: 'tank', name: t('sian.fields.tank'), render: (tank) => tankText(tank) || '—' },
     { field: 'certification', name: t('sian.certifications.columns.denomination'),
       render: (value, item) => <span data-test-subj={`sian-certification-denomination-${item.id}`}>{`${String(value).toUpperCase()} ${item.certification_name}`}</span> },
     { field: 'kg', name: t('sian.fields.oil_kg'), align: 'right', render: (kg, item) => <span data-test-subj={`sian-certification-kg-${item.id}`}>{kgText(kg)}</span> },
     { field: 'certificate_number', name: t('sian.certifications.columns.certificate'),
-      render: (number, item) => `${number} · ${formatDateTime(item.certificate_date, { dateStyle: 'short' })} · ${item.certifying_body}` },
+      render: (number, item) => `${number} · ${formatDate(item.certificate_date)} · ${item.certifying_body}` },
     {
       field: 'operation',
       name: t('sian.certifications.columns.line'),

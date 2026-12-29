@@ -613,7 +613,7 @@ export default function StockTab({ user }) {
           {unclassified(lot) && <StatusBadge tone="warning" data-test-subj="fg-lot-unclassified">{t('labels.categories.pending')}</StatusBadge>}
           {lot.labelled_at && (
             <StatusBadge tone="success" data-test-subj="fg-lot-labelled-on">
-              {t('bottling.lots.labelled_on', { date: formatDateTime(lot.labelled_at, { dateStyle: 'short' }) })}
+              {t('bottling.lots.labelled_on', { date: formatDate(lot.labelled_at) })}
             </StatusBadge>
           )}
         </Group>

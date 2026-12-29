@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch,
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, onDataChanged } from '../../lib/api'
-import { formatDateTime, formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
@@ -264,7 +264,7 @@ export default function SaleTab({ user }) {
         {article.format?.code && <StatusBadge variant="outline" size="sm">{article.format.code}</StatusBadge>}
       </Group>
     ) },
-    { field: 'run', name: t('retail.sale.lot'), render: (run) => `${run.lot_code}${run.best_before ? ` · ${t('retail.sale.tmc', { date: formatDateTime(run.best_before, { dateStyle: 'short' }) })}` : ''}` },
+    { field: 'run', name: t('retail.sale.lot'), render: (run) => `${run.lot_code}${run.best_before ? ` · ${t('retail.sale.tmc', { date: formatDate(run.best_before) })}` : ''}` },
     { field: 'available_units', name: t('retail.sale.available'), align: 'right', render: (units, row) => <span data-test-subj={`retail-available-${row.key}`}>{units}</span> },
     { field: 'unit_gross', name: t('retail.sale.unit_price'), align: 'right', render: (value) => formatEuro(value) },
     { id: 'add', name: t('retail.sale.add'), hideable: false, render: addButton },
