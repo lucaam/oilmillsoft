@@ -5,7 +5,7 @@ area: Clienti
 attori: [Ufficio, Amministrazione]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -72,7 +72,7 @@ Un amministratore **unisce** il doppione al cliente da tenere. Le pesate, le par
 | R23 | I dati dell'anagrafica che ha solo il doppione (per esempio codice fiscale, cellulare, PEC, CUAA, codice soggetto SIAN) non passano da soli: la finestra li elenca in «Dati solo nel doppione» con «copiali in questo cliente prima di unire, perché il doppione viene eliminato.». | Avviso |
 | R24 | Se il doppione si era opposto ai riepiloghi di pagamento, l'opposizione passa al cliente tenuto, con la sua data. | Automatico |
 | R25 | Consenso agli avvisi, lingua dei messaggi, «Socio» e gli altri dati restano quelli del cliente tenuto: quelli del doppione si perdono con lui. | Calcolo |
-| R26 | QR e PIN delle ricevute già stampate per il doppione continuano a funzionare: la scheda pubblica e l'area cliente mostrano il numero del cliente tenuto. | Automatico |
+| R26 | QR e PIN delle ricevute già stampate per il doppione continuano a funzionare: la scheda pubblica e l'area cliente mostrano il numero del cliente tenuto. | Automatico · scelta provvisoria |
 | R27 | L'unione non si annulla, e senza rete non si fa. | Blocco |
 | R28 | Nel «Registro attività» resta chi ha unito, con i numeri dei due clienti e quante pesate, partite e crediti sono passati; mai nomi o altri dati personali. | Registro |
 | R29 | Come doppione si può scegliere qualunque cliente: il sistema non controlla che i due abbiano lo stesso nome o lo stesso codice fiscale. | Avviso |
@@ -109,6 +109,7 @@ Il cliente 456 è nato al volo dalla pesata, con il solo nome; il cliente 123 è
 | D6 | Il programma ora fa così: uniscono solo amministratori e titolare, non l'ufficio (R1). Va bene? | Titolare | L'unione non si annulla (R27). |
 | D7 | Preferite che il sistema impedisca i doppioni sul codice fiscale (blocco) o solo che avvisi? | Ufficio, Titolare | Ci sono casi veri di più schede con lo stesso codice (per esempio una ditta individuale e la persona). |
 | D8 | I dati che ha solo il doppione devono passare da soli al cliente tenuto, invece di copiarli a mano? | Ufficio | Oggi la finestra li elenca e chiede di copiarli prima (R23). |
+| D9 | Dopo l'unione, QR e PIN delle ricevute già stampate per il doppione continuano a funzionare e mostrano il cliente tenuto (R26), perché si tratta della stessa persona. Va bene, o volete che smettano di funzionare? | Titolare, Ufficio | È una scelta di chi ha fatto l'unione, da confermare. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
