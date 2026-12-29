@@ -1,0 +1,40 @@
+import { screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
+import { renderUi } from '../../../test/renderUi'
+import WeighingDetailFlyout from '../WeighingDetailFlyout'
+
+// The customer's DDT of a weighing whose document can no longer change: its action is gone, so the
+// detail shows the document read-only.
+const weighing = (change = {}) => ({
+  id: 5, version: 4, gross_kg: '450.000', tare_kg: '40.000', net_kg: '410.000', box_count: 2, is_validated: true, customer_label: 'C0007 · Mario Rossi',
+  occurred_at: '2026-11-20T10:00:00+01:00', source_key: 'manual', movement_key: 'entry', queue_ticket_id: null,
+  customer_document: { number: 'DDT 45/2026', date: '2026-11-20' }, ...change,
+})
+const show = (w) => renderUi(
+  <ConnectivityProvider user={{ id: 3, role: 'office' }}>
+    <WeighingDetailFlyout weighing={w} perms={{}} onClose={() => {}} />
+  </ConnectivityProvider>,
+)
+
+describe('WeighingDetailFlyout: the customer\'s DDT', () => {
+  it('shows the document that can no longer change, with its date', () => {
+    show(weighing({ customer_document_editable: false }))
+    const entry = screen.getByTestId('weighing-detail-customer-document')
+    expect(within(entry).getByText('DDT del cliente')).toBeInTheDocument()
+    expect(entry).toHaveTextContent('DDT 45/2026 del 20/11/26')
+  })
+
+  it('shows its number alone without a date', () => {
+    show(weighing({ customer_document_editable: false, customer_document: { number: 'DDT 46/2026', date: null } }))
+    expect(screen.getByTestId('weighing-detail-customer-document')).toHaveTextContent(/DDT del clienteDDT 46\/2026$/)
+  })
+
+  it('leaves an editable document to its action, which names it, and shows nothing without a number', () => {
+    const { unmount } = show(weighing({ customer_document_editable: true }))
+    expect(screen.queryByTestId('weighing-detail-customer-document')).toBeNull()
+    unmount()
+    show(weighing({ customer_document_editable: false, customer_document: { number: '', date: null } }))
+    expect(screen.queryByTestId('weighing-detail-customer-document')).toBeNull()
+  })
+})

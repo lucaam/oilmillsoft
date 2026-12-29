@@ -67,6 +67,8 @@
     "weights_invalid": "Peso non valido: al massimo 3 decimali.",
     "tare_over_gross": "La tara non può superare il peso lordo.",
     "net_positive": "Il netto deve essere maggiore di 0.",
-    "net_after": "Netto dopo la correzione"
+    "net_after": "Netto dopo la correzione",
+    "customer_document_title": "DDT del cliente",
+    "customer_document": "{{number}} del {{date}}"
   }
 }
