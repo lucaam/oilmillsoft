@@ -1,4 +1,5 @@
-import { Text } from '@mantine/core'
+import { Checkbox, Text, Tooltip } from '@mantine/core'
+import { useTranslation } from 'react-i18next'
 import { fieldValue } from './query'
 
 // The attributes a page puts on a row (or on its card): data-test-subj, onClick, style...
@@ -35,4 +36,24 @@ export function truncated(column, content) {
     return <Text component="div" inherit lineClamp={truncate.lines} maw={maw}>{content}</Text>
   }
   return <Text component="div" inherit truncate="end" maw={maw}>{content}</Text>
+}
+
+export const canSelectRow = (selection, row) => !selection?.canSelect || Boolean(selection.canSelect(row))
+
+// The checkbox of a row (`checkboxSelectRow-<id>`); a row the page cannot select is disabled, with
+// why in a tooltip (on a span: a disabled input gets no hover).
+export function RowCheckbox({ selection, row, id }) {
+  const { t } = useTranslation()
+  const allowed = canSelectRow(selection, row)
+  const box = (
+    <Checkbox
+      aria-label={t('table.select_row')}
+      checked={selection.selected.has(id)}
+      disabled={!allowed}
+      onChange={() => selection.onToggle(id)}
+      data-test-subj={`checkboxSelectRow-${id}`}
+    />
+  )
+  if (allowed || !selection.notSelectableLabel) return box
+  return <Tooltip label={selection.notSelectableLabel}><span>{box}</span></Tooltip>
 }

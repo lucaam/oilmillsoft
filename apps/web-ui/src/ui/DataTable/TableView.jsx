@@ -3,7 +3,7 @@ import { Checkbox, Flex, Skeleton, Table, UnstyledButton, VisuallyHidden } from 
 import { IconArrowDown, IconArrowUp, IconSelector } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { columnKey } from './columns'
-import { cellContent, columnAlign, rowAttributes, truncated } from './cells'
+import { RowCheckbox, canSelectRow, cellContent, columnAlign, rowAttributes, truncated } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
 const SELECTED_BG = 'var(--mantine-primary-color-light)'
@@ -71,7 +71,7 @@ export default function TableView({
   const wide = useWide(container, table)
   const hasActions = actions?.length > 0
   const width = columns.length + (selection ? 1 : 0) + (primaryAction ? 1 : 0) + (hasActions ? 1 : 0)
-  const pageIds = rows.map(idOf)
+  const pageIds = rows.filter((row) => canSelectRow(selection, row)).map(idOf)
   const selectedOnPage = selection ? pageIds.filter((id) => selection.selected.has(id)).length : 0
   const skeleton = skeletonRows > 0
 
@@ -91,7 +91,7 @@ export default function TableView({
               aria-label={t('table.select_all')}
               checked={pageIds.length > 0 && selectedOnPage === pageIds.length}
               indeterminate={selectedOnPage > 0 && selectedOnPage < pageIds.length}
-              disabled={skeleton}
+              disabled={pageIds.length === 0}
               onChange={() => selection.onTogglePage(pageIds)}
               data-test-subj="checkboxSelectAll"
             />
@@ -137,14 +137,7 @@ export default function TableView({
           <Fragment key={id}>
             <Table.Tr bg={selected ? SELECTED_BG : undefined} {...rowAttributes(rowProps, row)}>
               {selection && (
-                <Table.Td onClick={stop}>
-                  <Checkbox
-                    aria-label={t('table.select_row')}
-                    checked={selected}
-                    onChange={() => selection.onToggle(id)}
-                    data-test-subj={`checkboxSelectRow-${id}`}
-                  />
-                </Table.Td>
+                <Table.Td onClick={stop}><RowCheckbox selection={selection} row={row} id={id} /></Table.Td>
               )}
               {columns.map((column, index) => {
                 const isHeader = Boolean(rowHeader) && column.field === rowHeader
