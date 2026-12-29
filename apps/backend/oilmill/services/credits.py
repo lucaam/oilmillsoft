@@ -625,6 +625,14 @@ def _cash_limit(day) -> Decimal:
     return quantize(threshold(thresholds.CASH_LIMIT, on=day))
 
 
+def cash_split_warning(total, limit, day, window_days) -> dict:
+    """``cash_split_suspect`` of the cash ``total`` around ``day``: the window runs both ways (a payment recorded late
+    still meets the cash of the days after it)."""
+    return {"code": "cash_split_suspect", "severity": "warning", "total": text(total), "limit": text(limit),
+            "window_days": window_days, "window_from": (day - timedelta(days=window_days)).isoformat(),
+            "window_to": (day + timedelta(days=window_days)).isoformat()}
+
+
 def cash_in_window(customer, day, window_days) -> Decimal:
     """The customer's cash within ``window_days`` of ``day`` (R6, ``cash_split_suspect``): the
     payments in cash, the by-product sales in cash (their gross ``amount``) and the cash of
@@ -662,10 +670,7 @@ def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, poli
     total = quantize(cash_in_window(customer, received_on, window) + amount)  # the by-product sales count too
     if total < limit:
         return []
-    # the window runs both ways (a payment recorded late still meets the cash of the days after it)
-    warning = {"code": "cash_split_suspect", "severity": "warning", "total": text(total), "limit": text(limit),
-               "window_days": window, "window_from": (received_on - timedelta(days=window)).isoformat(),
-               "window_to": (received_on + timedelta(days=window)).isoformat()}
+    warning = cash_split_warning(total, limit, received_on, window)
     if "cash_split_suspect" not in acknowledge:
         raise CreditError(409, "confirmation_required",
                           f"Contanti dello stesso cliente nei {window} giorni prima e dopo vicini alla soglia: conferma con una nota.",

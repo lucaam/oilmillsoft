@@ -432,8 +432,7 @@ def create_sale(data, *, actor):
             window = policy.cash_split_window_days
             cumulated = quantize(credits.cash_in_window(customer, today, window) + cash)
             if cumulated >= limit:
-                to_confirm.append({"code": CASH_SPLIT, "severity": "warning", "total": text(cumulated), "limit": text(limit),
-                                   "window_days": window})
+                to_confirm.append(credits.cash_split_warning(cumulated, limit, today, window))
         if any(warning["code"] not in acknowledge for warning in to_confirm):
             raise RetailError(409, "confirmation_required", "La vendita richiede una conferma.", warnings=to_confirm)
         if any(warning["code"] == CASH_SPLIT for warning in to_confirm) and not notes:

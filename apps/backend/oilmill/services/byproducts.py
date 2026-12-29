@@ -649,8 +649,7 @@ def record_sale(data, *, actor):
             # one window with the payments (credits.cash_in_window): a payment counts the sales too
             cumulated = quantize(credits.cash_in_window(customer, sold_on, window) + total)
             if cumulated >= limit:
-                to_confirm.append({"code": CASH_SPLIT_WARNING, "severity": "warning", "total": text(cumulated),
-                                   "limit": text(limit), "window_days": window})
+                to_confirm.append(credits.cash_split_warning(cumulated, limit, sold_on, window))
         if any(warning["code"] not in acknowledge for warning in to_confirm):
             raise ByProductError(409, "confirmation_required", "La vendita richiede una conferma.", warnings=to_confirm)
         if any(warning["code"] == CASH_SPLIT_WARNING for warning in to_confirm) and not notes:

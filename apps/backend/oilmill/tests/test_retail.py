@@ -324,6 +324,9 @@ def test_the_cash_of_a_known_customer_in_the_window_asks_a_confirmation_with_a_n
     # 1440.00 more: 5040.00 of the customer's cash within the window
     refused = _refused(lambda: h.draft([line(run, article, 120)], customer_id=customer.id), 409, "confirmation_required")
     assert (refused.extra["warnings"][0]["code"], refused.extra["warnings"][0]["total"]) == ("cash_split_suspect", "5040.00")
+    today = timezone.localdate()
+    assert (refused.extra["warnings"][0].get("window_from"), refused.extra["warnings"][0].get("window_to")) == (
+        (today - timedelta(days=7)).isoformat(), (today + timedelta(days=7)).isoformat())
     _refused(lambda: h.draft([line(run, article, 120)], customer_id=customer.id, acknowledge=["cash_split_suspect"]), 400, "note_required")
     sale, warnings = h.draft([line(run, article, 120)], customer_id=customer.id, acknowledge=["cash_split_suspect"],
                              notes="Due acquisti distinti per la festa")

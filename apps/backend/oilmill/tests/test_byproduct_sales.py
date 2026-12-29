@@ -347,13 +347,16 @@ def test_cash_split_suspect_of_a_known_customer_asks_a_confirmation_with_a_note(
     body = sale_body(pit, customer_id=customer.id)
     response = post(office, SALES, body)
     assert (response.status_code, response.json()["code"]) == (409, "confirmation_required")
+    today = timezone.localdate()
+    window = {"window_days": 7, "window_from": (today - timedelta(days=7)).isoformat(),
+              "window_to": (today + timedelta(days=7)).isoformat()}
     assert response.json()["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5020.00",
-                                            "limit": "5000.00", "window_days": 7}]
+                                            "limit": "5000.00", **window}]
     without_note = post(office, SALES, {**body, "acknowledge": ["cash_split_suspect"]})
     assert (without_note.status_code, without_note.json()["code"]) == (400, "note_required")
     confirmed = post(office, SALES, {**body, "acknowledge": ["cash_split_suspect"], "notes": "Due acquisti distinti, verificato"})
     assert confirmed.status_code == 201
-    assert {"code": "cash_split_suspect", "severity": "info", "total": "5020.00", "limit": "5000.00", "window_days": 7,
+    assert {"code": "cash_split_suspect", "severity": "info", "total": "5020.00", "limit": "5000.00", **window,
             "acknowledged": True} in confirmed.json()["warnings"]
     assert AuditEvent.objects.get(event_type="byproduct.sale_recorded").payload["acknowledged"] == ["cash_split_suspect"]
     # a passer-by has no window; another method never counts
