@@ -7,7 +7,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { FormDrawer, Notice, iconNode } from '../../ui'
 import PriceEditor from './PriceEditor'
 import WeightsEditor from './WeightsEditor'
-import { canEditPrice, canEditWeights } from './weighingModel'
+import { canEditPrice, canEditWeights, priceSourceOf } from './weighingModel'
 import { SyncBadge, WeighingStatusBadge } from './WeighingBadges'
 
 function DetailList({ items, cols = { base: 1, xs: 2 } }) {
@@ -69,6 +69,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
   }
 
   const editablePrice = canEditPrice(perms, weighing)
+  const priceSource = priceSourceOf(weighing)
   // the 412 of a price lives here: it stays while the reload brings the new version to the editor
   const [priceConflict, setPriceConflict] = useState(null)
   const [conflictOf, setConflictOf] = useState(weighing.id)
@@ -150,6 +151,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
                 {weighing.applied_price_per_kg == null ? '—' : formatPricePerKg(weighing.applied_price_per_kg)}
                 {weighing.amount ? ` · ${formatEuro(weighing.amount)}` : ''}
               </Text>
+              {priceSource && <Text size="xs" c="dimmed" data-test-subj="weighing-price-source">{t(`weighings_lifecycle.price_source_${priceSource}`)}</Text>}
               {weighing.is_validated && <Text size="xs" c="dimmed">{t('weighings_lifecycle.price_validated_admins')}</Text>}
             </Box>
           )}

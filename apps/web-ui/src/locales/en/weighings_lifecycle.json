@@ -83,6 +83,8 @@
     "customer_document_title": "Customer's DDT",
     "customer_document": "{{number}} of {{date}}",
     "enqueue_offline": "Without a network the server picks the batch by the settings.",
-    "enqueue_rule": "As the settings say"
+    "enqueue_rule": "As the settings say",
+    "price_source_auto": "From the customer's price list",
+    "price_source_manual": "Typed by hand"
   }
 }

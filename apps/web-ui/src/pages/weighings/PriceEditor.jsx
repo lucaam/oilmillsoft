@@ -7,6 +7,7 @@ import { lineAmount, priceText } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
 import { decimalInput, isDecimal, pricePerKgFromTotal } from './weighingMath'
+import { priceSourceOf } from './weighingModel'
 
 // The price of a weighing, in the detail drawer. The price per kg and the total move together,
 // in decimal strings: the total is price × net at the cent, half up (format.js lineAmount, the
@@ -50,6 +51,9 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
   }, [weighing.version, weighing.applied_price_per_kg, weighing.net_kg, startFromServer])
 
   const priceValid = isDecimal(price, 4)
+  // where the price in the field comes from: the saved one's source, or typed by hand
+  let source = priceSourceOf(weighing)
+  if (dirty) source = price === '' ? null : 'manual'
   const totalValid = total === '' || isDecimal(total, 2)
 
   const onPrice = (value) => {
@@ -103,6 +107,8 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
           flex={1}
           label={t('weighings.price_per_kg')}
           unit="€/kg"
+          description={source ? t(`weighings_lifecycle.price_source_${source}`) : undefined}
+          descriptionProps={{ 'data-test-subj': 'weighing-price-source' }}
           value={price}
           error={price !== '' && !priceValid ? t('weighings_lifecycle.price_invalid') : null}
           disabled={offline}
