@@ -33,10 +33,14 @@ Sui dispositivi non si installa nulla. Il server non deve essere raggiungibile d
 ## Modalità `internal`: CA locale
 Niente dominio. Caddy crea una CA propria, e ogni dispositivo deve fidarsi del suo certificato radice.
 
-1. Avvia lo stack, poi su ogni dispositivo apri `http://<dominio>/oilmill-ca.crt`. È l'unica pagina servita in HTTP.
+1. Avvia lo stack e annota l'impronta SHA-256 del certificato radice, letta sul server e non dalla rete:
+   ```sh
+   docker compose exec caddy sh -c "sed '/-----/d' /data/caddy/pki/authorities/local/root.crt | base64 -d | sha256sum | cut -d' ' -f1 | sed 's/../&:/g; s/:\$//' | tr a-f A-F"
+   ```
+   Poi su ogni dispositivo apri `http://<dominio>/oilmill-ca.crt`, l'unica pagina servita in HTTP. Il download non è protetto: chi controlla la rete potrebbe sostituire il certificato. Per questo, prima di dare la fiducia, confronta l'impronta SHA-256 mostrata dal dispositivo con quella annotata. Se non coincide, non installarlo. Se la LAN è condivisa con altri (per esempio un Wi-Fi aperto ai clienti), preferisci la modalità `acme_dns`.
 2. Installa il certificato:
-   - **Android**: Impostazioni › Sicurezza › Crittografia e credenziali › Installa un certificato › Certificato CA. Il percorso cambia un po' da marca a marca.
-   - **iPhone e iPad**: apri il link in Safari e consenti il download del profilo. Poi Impostazioni › Profilo scaricato › Installa, e Impostazioni › Generali › Info › Impostazioni certificati, dove attivi la fiducia completa per "Caddy Local Authority".
+   - **Android**: Impostazioni › Sicurezza › Crittografia e credenziali › Installa un certificato › Certificato CA. Il percorso cambia un po' da marca a marca. Dopo, in Credenziali attendibili › Utente, il certificato mostra l'impronta SHA-256 da confrontare: se non coincide, rimuovilo.
+   - **iPhone e iPad**: apri il link in Safari e consenti il download del profilo. In Impostazioni › Profilo scaricato, sotto Altri dettagli, controlla l'impronta SHA-256, poi Installa. Infine, in Impostazioni › Generali › Info › Impostazioni certificati, attiva la fiducia completa per "Caddy Local Authority".
    - **Windows**: doppio clic sul file › Installa certificato › Computer locale › "Autorità di certificazione radice attendibili".
    - **macOS**: apri il file in Accesso Portachiavi, poi imposta "Fidati sempre".
 3. La radice dura 10 anni e sta nel volume `caddy_data`. **Fai il backup del volume**: se lo perdi, va reinstallata una radice nuova su ogni dispositivo.
