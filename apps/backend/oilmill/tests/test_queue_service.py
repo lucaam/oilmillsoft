@@ -794,6 +794,38 @@ def test_a_line_that_is_not_an_active_one_is_a_400_and_the_partita_stays_queued(
     assert ticket.status == QueueTicket.STATUS_QUEUED and not MillingBatch.objects.filter(ticket=ticket).exists()
 
 
+def test_the_advance_names_the_line_of_the_tablet_on_the_milling_it_starts_and_on_the_one_it_completes(tablet, lines):
+    first, second = lines(2)
+    _capacity(1)
+    running = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    _status(tablet, running, "milling")  # two lines, none named: the milling has none yet
+    queued = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    advanced = _post(tablet, "/api/v1/queue-tickets/advance-queue/",
+                     {"expected_completed_id": running.id, "oil_kg": "40.00", "line_id": second.id})
+
+    assert advanced.status_code == 200, advanced.content
+    assert (MillingBatch.objects.get(ticket=running).line_id, MillingBatch.objects.get(ticket=queued).line_id) == (
+        second.id, second.id)
+
+
+@pytest.mark.parametrize("line_id", ["x", 999999, "inactive"])
+def test_an_advance_with_a_line_that_is_not_an_active_one_is_a_400_and_changes_nothing(tablet, lines, line_id):
+    inactive = ProcessingLineFactory(is_active=False)
+    _capacity(1)
+    running = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    _status(tablet, running, "milling")
+    queued = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    response = _post(tablet, "/api/v1/queue-tickets/advance-queue/",
+                     {"expected_completed_id": running.id, "oil_kg": "40.00",
+                      "line_id": inactive.id if line_id == "inactive" else line_id})
+
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_line")
+    assert dict(QueueTicket.objects.filter(pk__in=[running.pk, queued.pk]).values_list("id", "status")) == {
+        running.id: QueueTicket.STATUS_MILLING, queued.id: QueueTicket.STATUS_QUEUED}
+
+
 # --- the board keeps a ready partita until it is picked up -----------------------------------------
 
 

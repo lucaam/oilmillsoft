@@ -387,6 +387,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         try:
             oil = _oil_inputs(request)
             destination = _destination_from(request.data)
+            line_id = _line_id_from(request.data)
         except _BadRequest as exc:
             return exc.response()
         except oil_service.OilError as exc:
@@ -402,7 +403,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                 return error_response("La partita da completare non è valida: indica il suo id o null.",
                                       "invalid_expected_completed_id", field="expected_completed_id")
         result, error = self._queue_call(queue_service.advance, actor=request.user, **oil, **destination,
-                                         expected_completed_id=expected)
+                                         expected_completed_id=expected, line_id=line_id)
         if error:
             return error
         result, event = result
