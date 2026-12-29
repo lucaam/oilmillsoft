@@ -415,7 +415,9 @@ def test_the_default_origin_of_the_rules_takes_the_checks_of_an_origin_sent(offi
     order = request(customer, [(five, 8)])
     AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(sian_default_origin_code="13")
     refused = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(plain, [(five, 2)]), "bulk_kg": "9.16"})
-    assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (400, "invalid_origin_code", "origin_code")
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("field"), refused.json().get("default_origin_code")) == (
+        400, "origin_required", "origin_code", "13")
+    assert refused.json()["detail"] == "Indica l'origine: quella predefinita è DOP/IGP e questa botte non lo è."
     assert not BottlingRun.objects.exists()
     dop = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 2)]), "bulk_kg": "9.16"})
     assert (dop.status_code, dop.json()["run"]["origin_code"]) == (201, "13")

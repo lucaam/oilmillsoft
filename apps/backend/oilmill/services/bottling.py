@@ -821,12 +821,15 @@ def lot_origin(given, policy, *, certified) -> str:
             raise BottlingError(400, "invalid_origin_code", "Un lotto DOP/IGP ha l'origine 13, atto a divenire DOP/IGP.",
                                 field="origin_code", expected=ORIGIN_DOP_IGP)
         return ORIGIN_DOP_IGP
-    # the rules' default takes the checks of an origin sent
-    origin = given or policy.sian_default_origin_code or "1"
-    if origin in CERTIFIED_ORIGINS:
+    if given in CERTIFIED_ORIGINS:
         raise BottlingError(400, "invalid_origin_code", "Le origini DOP/IGP (12, 13, 14) sono di un lotto DOP/IGP.",
-                            field="origin_code", from_policy=not given)
-    return origin
+                            field="origin_code")
+    default = policy.sian_default_origin_code or "1"
+    if not given and default in CERTIFIED_ORIGINS:
+        # the rules' default only with the checks of an origin sent: never a DOP/IGP origin in silence
+        raise BottlingError(400, "origin_required", "Indica l'origine: quella predefinita è DOP/IGP e questa botte non lo è.",
+                            field="origin_code", default_origin_code=default)
+    return given or default
 
 
 def _best_before(value, performed_on):
