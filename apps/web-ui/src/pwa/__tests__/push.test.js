@@ -87,11 +87,16 @@ describe('pushSupport', () => {
 })
 
 describe('getPushConfig', () => {
-  it('is enabled only with a key and the server saying so', async () => {
+  it('is enabled only with a key and the server saying so, with the events it pushes', async () => {
     browser()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ public_key: KEY, enabled: true })).mockResolvedValueOnce(json({ public_key: '', enabled: true })))
-    expect(await getPushConfig()).toEqual({ publicKey: KEY, enabled: true })
-    expect(await getPushConfig()).toEqual({ publicKey: '', enabled: false })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json({ public_key: KEY, enabled: true, push_events: ['weighing.created', 42, 'queue.updated'] }))
+      .mockResolvedValueOnce(json({ public_key: '', enabled: true, push_events: ['weighing.created'] }))
+      .mockResolvedValueOnce(json({ public_key: KEY, enabled: true })))
+    expect(await getPushConfig()).toEqual({ publicKey: KEY, enabled: true, pushEvents: ['weighing.created', 'queue.updated'] })
+    expect(await getPushConfig()).toEqual({ publicKey: '', enabled: false, pushEvents: [] })
+    // a server that does not name them pushes none we can count on
+    expect(await getPushConfig()).toEqual({ publicKey: KEY, enabled: true, pushEvents: [] })
   })
 })
 

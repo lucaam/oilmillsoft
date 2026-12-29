@@ -39,10 +39,14 @@ export function pushSupport({ enabled = true } = {}) {
   return { supported: true, reason: null }
 }
 
+// { publicKey, enabled, pushEvents }: pushEvents are the events the server can push to this user
+// (none while push is off; an older server that does not send them pushes nothing we know of).
 export async function getPushConfig() {
   const data = await apiFetch(PUSH_PATH)
   const publicKey = typeof data?.public_key === 'string' ? data.public_key : ''
-  return { publicKey, enabled: Boolean(data?.enabled) && Boolean(publicKey) }
+  const enabled = Boolean(data?.enabled) && Boolean(publicKey)
+  const pushEvents = enabled && Array.isArray(data?.push_events) ? data.push_events.filter((event) => typeof event === 'string') : []
+  return { publicKey, enabled, pushEvents }
 }
 
 // The registration of the active service worker, or null when none becomes active in time.
