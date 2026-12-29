@@ -335,7 +335,9 @@ def test_the_processing_lines_editor_is_for_the_administrators(client):
     assert office.get(LINES).status_code == 200
     assert sh.patch(office, f"{LINES}{l1.id}/", {"is_active": False}).status_code == 403
     assert sh.post(office, LINES, {"code": "L3", "name": "Linea 3"}).status_code == 403
-    for role in ("tablet", "forklift", "viewer"):
+    # the tablet picks the line of the queue: id, code and name only
+    assert {tuple(row) for row in sh.login(client, "tablet").get(LINES).json()} == {("id", "code", "name")}
+    for role in ("forklift", "viewer"):
         assert sh.login(client, role).get(LINES).status_code == 403
 
 

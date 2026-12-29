@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 import pytest
 from django.db import close_old_connections, connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -363,8 +364,11 @@ def test_the_series_name_the_types_they_are_the_default_of(client):
         assert response.status_code == 200
         return {row["code"]: (row["self_invoice"], row["default_for"]) for row in response.json()}
 
-    # WH-C (0122): AS numbers the invoices on the members' behalf, chosen by its service, the default of nothing
-    assert defaults() == {"A": (False, ["TD01"]), "AF": (True, ["TD01"]), "D": (False, ["TD24"]), "AS": (True, [])}
+    # WH-C (0122): AS numbers the invoices on the members' behalf, chosen by its service, the default of nothing; the
+    # office does not see it
+    assert defaults() == {"A": (False, ["TD01"]), "AF": (True, ["TD01"]), "D": (False, ["TD24"])}
+    admin_rows = login(Client(), R.ROLE_ADMIN).get(url).json()
+    assert {row["code"]: (row["self_invoice"], row["default_for"]) for row in admin_rows}["AS"] == (True, [])
     # the same rule as the drafts
     listed = defaults()
     for self_invoice, kinds in drafts.DRAFT_TYPES.items():
