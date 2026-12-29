@@ -88,6 +88,10 @@
     "price_source_manual": "Typed by hand",
     "reason": "Reason",
     "reason_help": "Optional: it stays in the activity log.",
-    "reason_too_long": "The reason is at most {{max}} characters."
+    "reason_too_long": "The reason is at most {{max}} characters.",
+    "list_price": "Back to the list price",
+    "list_price_done": "Weighing {{id}}: list price {{price}}",
+    "list_price_failed": "Could not go back to the list price.",
+    "undo_list_price": "Put the hand-typed price {{price}} back on weighing {{id}}"
   }
 }

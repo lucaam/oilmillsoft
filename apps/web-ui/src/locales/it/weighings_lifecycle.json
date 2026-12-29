@@ -88,6 +88,10 @@
     "price_source_manual": "Scritto a mano",
     "reason": "Motivo",
     "reason_help": "Facoltativo: resta nel registro attività.",
-    "reason_too_long": "Il motivo è al massimo di {{max}} caratteri."
+    "reason_too_long": "Il motivo è al massimo di {{max}} caratteri.",
+    "list_price": "Torna al prezzo del listino",
+    "list_price_done": "Pesata {{id}}: prezzo del listino {{price}}",
+    "list_price_failed": "Impossibile tornare al prezzo del listino.",
+    "undo_list_price": "Rimetti alla pesata {{id}} il prezzo scritto a mano {{price}}"
   }
 }
