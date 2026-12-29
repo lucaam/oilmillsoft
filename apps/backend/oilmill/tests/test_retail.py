@@ -230,6 +230,18 @@ def test_r05_a_return_of_one_bottle_goes_to_quarantine_with_its_c8(admin):
     assert refused.extra["action"] == "retail_return"
 
 
+def test_the_document_of_a_counter_sale_is_never_voided_from_the_fiscal_documents(admin):
+    run, fmt, article, _item = h.counter(units=20)
+    sale = h.sold(run, article, 2)
+    original = sale.fiscal_document
+    refused = h.post(admin, f"/api/v1/fiscal-documents/{original.id}/void/", {"void_kind": "entry_error",
+                                                                             "reason": "Documento registrato per errore"})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("retail_sale_id"), refused.json().get("action")) == (
+        409, "use_source_action", sale.id, "void_retail_sale")
+    assert FiscalDocument.objects.get(pk=original.id).voided_at is None
+    assert (RetailSale.objects.get(pk=sale.id).status, _stock(run, fmt)) == ("confirmed", 18)
+
+
 def test_the_document_of_a_counter_sale_is_voided_or_returned_only_from_the_counter(office):
     from oilmill.services.einvoicing.common import EInvoiceError
 

@@ -1493,7 +1493,7 @@ def _locked_document(document_id):
     return document
 
 
-def void_document(document_id, data, *, actor, allow_sdi=False):
+def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=False):
     """Void a document (ADMINS, ``void_fields``): its payments are without a document again (the
     reconciliation item reopens), its links stop certifying. ``data``: the request's body (a bare
     reason counts as a data entry error). An e-invoice of the SdI is voided only by
@@ -1504,6 +1504,14 @@ def void_document(document_id, data, *, actor, allow_sdi=False):
     if not allow_sdi and FiscalDocument.objects.filter(pk=document_id, source=FiscalDocument.SOURCE_SDI).exists():
         raise CreditError(409, "einvoice_credit_note_required",
                           "Una fattura elettronica si annulla con una nota di credito (TD04).", document_id=document_id)
+    if not allow_counter:
+        from ..models import RetailSale
+
+        # the counter voids it with its goods, its by-products and its S0 (as rt-documents refuses it)
+        sale_id = RetailSale.objects.filter(fiscal_document_id=document_id).values_list("id", flat=True).first()
+        if sale_id is not None:
+            raise CreditError(409, "use_source_action", "Il documento è di una vendita al banco: annullo e reso si registrano "
+                              "dal banco.", document_id=document_id, retail_sale_id=sale_id, action="void_retail_sale")
     with transaction.atomic():
         # lock order §1.4: payments, then credits by id, then the document
         payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
