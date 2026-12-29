@@ -188,11 +188,15 @@
         "signed_on": "Firmato il",
         "derogation_reason": "Motivo della deroga alla durata",
         "notes": "Note",
-        "first_category": "Categoria del primo prezzo"
+        "first_category": "Categoria del primo prezzo",
+        "cultivar_id": "Cultivar"
       },
       "confirm_duration_title": "Contratto sotto la durata minima",
       "confirm_duration_help": "Senza il motivo di una deroga vale {{months}} mesi, fino al {{date}}. Per una deroga indica il motivo.",
-      "confirm_duration": "Conferma la durata di legge"
+      "confirm_duration": "Conferma la durata di legge",
+      "choose_cultivar": "Scegli la cultivar",
+      "cultivar_required": "Scegli la cultivar della maggiorazione.",
+      "cultivars_failed": "Impossibile caricare le cultivar."
     },
     "intakes": {
       "caption": "Assunzioni di olive",

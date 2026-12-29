@@ -188,11 +188,15 @@
         "signed_on": "Signed on",
         "derogation_reason": "Reason of the duration's derogation",
         "notes": "Notes",
-        "first_category": "Category of the first price"
+        "first_category": "Category of the first price",
+        "cultivar_id": "Cultivar"
       },
       "confirm_duration_title": "Contract below the minimum length",
       "confirm_duration_help": "Without the reason of a derogation it lasts {{months}} months, until {{date}}. For a derogation give the reason.",
-      "confirm_duration": "Confirm the legal length"
+      "confirm_duration": "Confirm the legal length",
+      "choose_cultivar": "Choose the cultivar",
+      "cultivar_required": "Choose the cultivar of the premium.",
+      "cultivars_failed": "The cultivars could not be read."
     },
     "intakes": {
       "caption": "Olive intakes",

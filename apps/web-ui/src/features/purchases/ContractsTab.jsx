@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, Divider, FileInput, Group, List, NativeSelect, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconDownload, IconEye, IconLock, IconPlus, IconUpload } from '@tabler/icons-react'
@@ -10,7 +10,8 @@ import FieldList from '../sian/FieldList'
 import { WarningsCallout } from './Warnings'
 import {
   CERTIFICATIONS, HARVEST_METHODS, MODES_OF, PREMIUMS, PRICED_CATEGORIES, PRICE_KINDS, REASON_MAX, REASON_MIN, SUBJECTS, YIELD_BASES,
-  addContractPrice, createContract, downloadContractFile, errorText, loadContracts, paths, updateContract, uploadContractFile, voidContract, warningText,
+  addContractPrice, createContract, downloadContractFile, errorText, loadContracts, loadCultivars, paths, updateContract, uploadContractFile, voidContract,
+  warningText,
 } from './purchasesApi'
 import { dayText, decimalInput, kgText, partyText, percentText, priceText } from './purchasesModel'
 import useList from './useList'
@@ -18,7 +19,7 @@ import useWrite from './useWrite'
 
 const EMPTY = Object.freeze({
   counterparty_id: '', subject: 'olives', price_mode: 'per_kg_olives', start_date: '', end_date: '', expected_kg: '', max_kg: '',
-  is_organic: false, certification: '', certification_name: '', harvest_method: '', max_days_harvest_to_delivery: '', yield_basis: 'industrial',
+  cultivar_id: '', is_organic: false, certification: '', certification_name: '', harvest_method: '', max_days_harvest_to_delivery: '', yield_basis: 'industrial',
   conventional_yield_percent: '', price_criterion: '', price_fixing_date: '', payment_terms_days: '', payment_terms: '', delivery_terms: '',
   signed_on: '', derogation_reason: '', notes: '', first_price: '', first_category: 'evo',
 })
@@ -29,6 +30,7 @@ const EDITABLE = Object.freeze([
 ])
 const KG_FIELDS = new Set(['expected_kg', 'max_kg'])
 const INTEGER_FIELDS = new Set(['payment_terms_days', 'max_days_harvest_to_delivery'])
+const ID_FIELDS = new Set(['cultivar_id'])
 const DATE_FIELDS = new Set(['start_date', 'end_date', 'signed_on', 'price_fixing_date'])
 const AREA_FIELDS = new Set(['payment_terms', 'delivery_terms', 'derogation_reason', 'notes'])
 
@@ -45,6 +47,7 @@ function apiValue(key, value) {
   const text = String(value ?? '').trim()
   if (KG_FIELDS.has(key)) return text === '' ? null : (decimalInput(text, 3) ?? undefined)
   if (INTEGER_FIELDS.has(key)) return text === '' ? null : (/^\d{1,3}$/.test(text) ? Number(text) : undefined)
+  if (ID_FIELDS.has(key)) return text === '' ? null : Number(text)
   if (key === 'conventional_yield_percent') return text === '' ? null : (decimalInput(text, 2) ?? undefined)
   if (DATE_FIELDS.has(key)) return text === '' ? null : text
   return text
@@ -63,7 +66,8 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [warnings, setWarnings] = useState(contract?.duration_warning ? [contract.duration_warning] : [])
   const [confirming, setConfirming] = useState([])
-  const [price, setPrice] = useState({ valid_from: millToday(), kind: 'base', category: 'evo', premium: 'organic', unit_price: '' })
+  const [price, setPrice] = useState({ valid_from: millToday(), kind: 'base', category: 'evo', premium: 'organic', cultivar_id: '', unit_price: '' })
+  const [cultivars, setCultivars] = useState(null)
   const [priceError, setPriceError] = useState(null)
   const [file, setFile] = useState(null)
   const [fileError, setFileError] = useState(null)
@@ -82,6 +86,21 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
     setFieldErrors((previous) => ({ ...previous, [key]: undefined }))
   }
   const setPriceField = (key) => (value) => setPrice((previous) => ({ ...previous, [key]: value }))
+
+  // the cultivars of the contract and of its premium, for whoever writes them
+  useEffect(() => {
+    if (!canWrite) return undefined
+    const request = new AbortController()
+    loadCultivars({ signal: request.signal })
+      .then((rows) => setCultivars(Array.isArray(rows) ? rows : rows?.results ?? []))
+      .catch((failure) => {
+        if (failure?.name !== 'AbortError') setCultivars({ error: errorText(failure, 'purchases.contracts.cultivars_failed') })
+      })
+    return () => request.abort()
+  }, [canWrite])
+  const cultivarList = Array.isArray(cultivars) ? cultivars : []
+  const cultivarName = (id) => cultivarList.find((item) => item.id === id)?.name ?? (id === contract?.cultivar_id ? contract?.cultivar : null) ?? `#${id}`
+  const cultivarOptions = (empty) => [{ value: '', label: empty }, ...cultivarList.map((item) => ({ value: String(item.id), label: item.name }))]
 
   const fields = editing ? EDITABLE : Object.keys(EMPTY).filter((key) => !['first_price', 'first_category'].includes(key))
   const original = formOf(contract)
@@ -133,10 +152,15 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
       setPriceError(t('purchases.common.invalid_price'))
       return
     }
+    if (price.kind === 'premium' && price.premium === 'cultivar' && !price.cultivar_id) {
+      setPriceError(t('purchases.contracts.cultivar_required'))
+      return
+    }
     const body = {
       valid_from: price.valid_from || millToday(), kind: price.kind, unit_price: unitPrice,
       ...(price.kind === 'base' && contract.price_mode === 'per_quality' ? { category: price.category } : {}),
       ...(price.kind === 'premium' ? { premium: price.premium } : {}),
+      ...(price.kind === 'premium' && price.premium === 'cultivar' ? { cultivar_id: Number(price.cultivar_id) } : {}),
     }
     const result = await write.run(paths.contractPrices(contract.id), body, (idempotencyKey) => addContractPrice(contract.id, body, { idempotencyKey }))
     if (result.skipped) return
@@ -208,7 +232,14 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
 
   const priceColumns = [
     { field: 'valid_from', name: t('purchases.contracts.price_valid_from'), render: dayText },
-    { field: 'kind', name: t('purchases.contracts.price_kind'), render: (kind, item) => (kind === 'premium' ? t(`purchases.premiums.${item.premium}`) : t('purchases.price_kinds.base')) },
+    {
+      field: 'kind', name: t('purchases.contracts.price_kind'),
+      render: (kind, item) => {
+        if (kind !== 'premium') return t('purchases.price_kinds.base')
+        const premium = t(`purchases.premiums.${item.premium}`)
+        return item.premium === 'cultivar' && item.cultivar_id ? `${premium} · ${cultivarName(item.cultivar_id)}` : premium
+      },
+    },
     { field: 'category', name: t('purchases.contracts.price_category'), render: (category) => (category ? t(`purchases.categories.${category}`) : '—') },
     { field: 'unit_price', name: t('purchases.contracts.unit_price'), align: 'right', render: priceText },
   ]
@@ -236,7 +267,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
   return (
     <FormDrawer opened size="lg" onClose={onClose} busy={write.busy} footer={footer} data-test-subj="contract-flyout"
       title={editing ? t('purchases.contracts.edit_title', { number: contract.number_text }) : t('purchases.contracts.new_title')}
-      subtitle={editing ? `${partyText(contract.counterparty)} · ${t(`purchases.subjects.${contract.subject}`)} · ${t(`purchases.price_modes.${contract.price_mode}`)}` : undefined}>
+      subtitle={editing ? `${partyText(contract.counterparty)} · ${t(`purchases.subjects.${contract.subject}`)} · ${t(`purchases.price_modes.${contract.price_mode}`)}${contract.cultivar ? ` · ${contract.cultivar}` : ''}` : undefined}>
       {contract?.voided_at && <Group><StatusBadge tone="danger" data-test-subj="contract-voided">{t('purchases.common.voided')}</StatusBadge></Group>}
       {!can(user, 'purchases.prices') && (
         <Group gap="xs" data-test-subj="contract-read-only">
@@ -265,6 +296,9 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
                 select('certification', CERTIFICATIONS.map((value) => ({ value, label: value ? value.toUpperCase() : t('purchases.common.none') }))),
                 text('certification_name', { disabled: !form.certification }),
               )}
+              <NativeSelect label={t('purchases.contracts.fields.cultivar_id')} value={form.cultivar_id} disabled={!canWrite || write.busy}
+                description={cultivars?.error ?? undefined} onChange={(event) => set('cultivar_id')(event.currentTarget.value)}
+                data={cultivarOptions(t('purchases.common.none'))} data-test-subj="contract-cultivar_id" />
               {row(
                 select('harvest_method', HARVEST_METHODS.map((value) => ({ value, label: value ? t(`purchases.harvest_methods.${value}`) : t('purchases.common.none') }))),
                 text('max_days_harvest_to_delivery'),
@@ -331,8 +365,13 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
               )}
               {price.kind === 'premium' && (
                 <NativeSelect w={160} label={t('purchases.contracts.price_premium')} value={price.premium} onChange={(event) => setPriceField('premium')(event.currentTarget.value)}
-                  data={PREMIUMS.filter((value) => value !== 'cultivar').map((value) => ({ value, label: t(`purchases.premiums.${value}`) }))}
+                  data={PREMIUMS.map((value) => ({ value, label: t(`purchases.premiums.${value}`) }))}
                   data-test-subj="contract-price-premium" />
+              )}
+              {price.kind === 'premium' && price.premium === 'cultivar' && (
+                <NativeSelect w={180} label={t('purchases.contracts.fields.cultivar_id')} value={price.cultivar_id} description={cultivars?.error ?? undefined}
+                  onChange={(event) => setPriceField('cultivar_id')(event.currentTarget.value)} data={cultivarOptions(t('purchases.contracts.choose_cultivar'))}
+                  data-test-subj="contract-price-cultivar" />
               )}
               <DecimalInput w={140} label={t('purchases.contracts.unit_price')} unit="€/kg" value={price.unit_price} onChange={setPriceField('unit_price')}
                 data-test-subj="contract-price-unit_price" />

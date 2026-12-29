@@ -186,6 +186,43 @@ describe('ContractsTab', () => {
   })
 })
 
+describe('the cultivar of a contract', () => {
+  it('records the cultivar of a new contract and a premium for a cultivar, named in the prices', async () => {
+    const PRICED = { ...CONTRACT, prices: [{ id: 2, valid_from: '2026-10-01', kind: 'premium', category: '', premium: 'cultivar', cultivar_id: 2, unit_price: '0.1000' }] }
+    const { writes } = server([
+      [/^POST \/purchases\/contracts\/$/, [{ ...CONTRACT, id: 5, number_text: '2/2026', cultivar_id: 2, cultivar: 'Coratina', warnings: [] }, 201]],
+      [/^POST \/purchases\/contracts\/4\/prices\/$/, [PRICED, 201]],
+      ['/cultivars/', [{ id: 2, name: 'Coratina', is_active: true }, { id: 3, name: 'Ogliarola', is_active: true }]],
+      ['/purchases/contracts/', page([PRICED])],
+    ])
+    wrap(<ContractsTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('contract-new'))
+    let flyout = await screen.findByTestId('contract-flyout')
+    fireEvent.click(within(flyout).getByTestId('contract-counterparty'))
+    fireEvent.change(within(flyout).getByTestId('contract-start_date'), { target: { value: '2026-10-01' } })
+    fireEvent.change(within(flyout).getByTestId('contract-end_date'), { target: { value: '2027-09-30' } })
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: 'Coratina' })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('contract-cultivar_id'), { target: { value: '2' } })
+    fireEvent.click(within(flyout).getByTestId('contract-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ counterparty_id: 7, start_date: '2026-10-01', end_date: '2027-09-30', cultivar_id: 2 })
+    await waitFor(() => expect(screen.queryByTestId('contract-flyout')).toBeNull())
+
+    fireEvent.click(screen.getByTestId('contract-open-4'))
+    flyout = await screen.findByTestId('contract-flyout')
+    expect(within(flyout).getByTestId('contract-prices')).toHaveTextContent('Cultivar · Coratina')
+    fireEvent.change(within(flyout).getByTestId('contract-price-kind'), { target: { value: 'premium' } })
+    fireEvent.change(within(flyout).getByTestId('contract-price-premium'), { target: { value: 'cultivar' } })
+    fireEvent.change(within(flyout).getByTestId('contract-price-unit_price'), { target: { value: '0,1' } })
+    fireEvent.click(within(flyout).getByTestId('contract-price-add'))
+    expect(await within(flyout).findByTestId('contract-price-error')).toHaveTextContent('Scegli la cultivar della maggiorazione.')
+    fireEvent.change(within(flyout).getByTestId('contract-price-cultivar'), { target: { value: '3' } })
+    fireEvent.click(within(flyout).getByTestId('contract-price-add'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1]).toMatchObject({ path: '/purchases/contracts/4/prices/', body: { kind: 'premium', premium: 'cultivar', cultivar_id: 3, unit_price: '0.1' } })
+  })
+})
+
 describe('the voids of the bulk oil and of the documents', () => {
   it('voids an oil purchase with its reason', async () => {
     const { writes } = server([

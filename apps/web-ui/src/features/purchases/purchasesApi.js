@@ -125,6 +125,9 @@ export function uploadContractFile(id, file) {
 // opened in a tab of the app (lib/download.js: a blob: URL has the app's origin).
 export const downloadContractFile = (id, fallbackName) => downloadApiFile(paths.contractFile(id), fallbackName || `contratto-${id}`)
 
+// the active cultivars a contract or its premium names (a list, not paged)
+export const loadCultivars = (options) => apiFetch('/cultivars/?active=1', options)
+
 // --- weighings --------------------------------------------------------------------------------
 // { account: 'own' | 'third_party', trader_acquired_at? } before the validation
 export const setWeighingAccount = (id, body, options) => post(paths.weighingAccount(id), body, options)
