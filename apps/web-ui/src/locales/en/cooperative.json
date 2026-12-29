@@ -447,7 +447,7 @@
       "settlement_voided": "The settlement is voided.",
       "settlement_negative": "The balance is owed by the member: it is not paid.",
       "cash_limit": "Cash is not allowed from {{limit}} € up.",
-      "compensation_rate_missing": "The compensation rate of the olives is missing: the accountant gives it.",
+      "compensation_rate_missing": "The compensation rate of the olives is missing: an administrator enters it in Administrative rules, Compliance tab (Legal thresholds).",
       "vat_rate_required": "Member in the ordinary regime: give the rate.",
       "member_vat_regime_unknown": "Set the member's VAT regime (customer record).",
       "payment_invoiced": "The payment is in an invoice already generated: a credit note first.",

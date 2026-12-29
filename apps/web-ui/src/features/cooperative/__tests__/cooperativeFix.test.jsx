@@ -99,7 +99,7 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual(expect.objectContaining({ member_vat_rate: '4' }))
     expect(writes[0].body).not.toHaveProperty('amount')
-    await findToast('Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la indica il commercialista. Creala dopo dalla liquidazione.', 'yellow')
+    await findToast('Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge). Creala dopo dalla liquidazione.', 'yellow')
   })
 
   it('creates later the invoice of a payment recorded without it', async () => {

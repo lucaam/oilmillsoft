@@ -164,6 +164,9 @@ describe('e-invoicing helpers', () => {
     expect(itemText(late)).toBe('Fattura in ritardo: 14 giorni dall\'effettuazione del 10/11/26, il termine è 12.')
     expect(codeText('resend_after_5_days', { days: 7, notified_on: '2026-11-18' })).toBe('Reinvio dopo 7 giorni dallo scarto notificato il 18/11/26: oltre 5 giorni verifica con il commercialista.')
     expect(codeText('deferred_requires_ddt', { line_number: 2 })).toContain('la riga 2 non ce l\'ha')
+    // the compensation rates are set by the mill's administrators, among the legal thresholds
+    expect(codeText('compensation_rate_missing', { threshold: 'AGRI_COMPENSATION_OLIVE_OIL' }))
+      .toBe('Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).')
     // receipt_invalid: a text per reason, the generic one without
     expect(codeText('receipt_invalid', { reason: 'doctype' })).toContain('DOCTYPE')
     expect(codeText('receipt_invalid', { reason: 'encoding' })).toContain('UTF-8')

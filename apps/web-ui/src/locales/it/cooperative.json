@@ -447,7 +447,7 @@
       "settlement_voided": "La liquidazione è stornata.",
       "settlement_negative": "Il saldo è a debito del socio: non si paga.",
       "cash_limit": "Contanti non ammessi da {{limit}} € in su.",
-      "compensation_rate_missing": "Manca la percentuale di compensazione delle olive: la indica il commercialista.",
+      "compensation_rate_missing": "Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).",
       "vat_rate_required": "Socio in regime ordinario: indica l'aliquota.",
       "member_vat_regime_unknown": "Indica il regime IVA del socio (anagrafica cliente).",
       "payment_invoiced": "Il pagamento è in una fattura già generata: prima la nota di credito.",
