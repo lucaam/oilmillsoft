@@ -274,7 +274,16 @@
       "invoice_title": "Fattura per conto del socio n. {{number}}, pagamento del {{date}}",
       "invoice_note": "La fattura totalizza il pagamento ({{amount}}) e ne scorpora l'IVA.",
       "invoice_save": "Crea la bozza",
-      "invoice_failed": "Fattura non creata"
+      "invoice_failed": "Fattura non creata",
+      "link_invoice": "Collega la fattura del socio ({{date}})",
+      "link_title": "Fattura del socio n. {{number}} per il pagamento del {{date}}",
+      "link_document": "Documento del socio",
+      "link_none": "Nessun documento del socio: registralo in Acquisti, scheda Documenti.",
+      "link_save": "Collega la fattura",
+      "linked": "Fattura del socio collegata al pagamento.",
+      "link_failed": "Fattura del socio non collegata.",
+      "documents_failed": "Impossibile caricare i documenti del socio.",
+      "member_invoice_linked": "Fattura del socio collegata"
     },
     "settlement_kinds": {
       "advance": "Acconto",

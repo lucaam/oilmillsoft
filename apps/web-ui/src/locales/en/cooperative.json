@@ -274,7 +274,16 @@
       "invoice_title": "Invoice on behalf of member no. {{number}}, payment of {{date}}",
       "invoice_note": "The invoice totals the payment ({{amount}}) and takes its VAT out.",
       "invoice_save": "Create the draft",
-      "invoice_failed": "Invoice not created"
+      "invoice_failed": "Invoice not created",
+      "link_invoice": "Link the member's invoice ({{date}})",
+      "link_title": "Invoice of member no. {{number}} for the payment of {{date}}",
+      "link_document": "Member's document",
+      "link_none": "No document of the member: record it in Purchases, Documents tab.",
+      "link_save": "Link the invoice",
+      "linked": "Member's invoice linked to the payment.",
+      "link_failed": "The member's invoice was not linked.",
+      "documents_failed": "The member's documents could not be read.",
+      "member_invoice_linked": "Member's invoice linked"
     },
     "settlement_kinds": {
       "advance": "Advance",

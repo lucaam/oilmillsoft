@@ -64,7 +64,9 @@ export const loadSettlements = (campaignId, params = {}, options = {}) => fetchA
   `${BASE}/settlements/${query({ campaign_id: campaignId, ...params })}`, options)
 export const voidSettlement = (id, body, options) => post(`${BASE}/settlements/${id}/void/`, body, options)
 export const paySettlement = (id, body, options) => post(`${BASE}/settlements/${id}/pay/`, body, options)
-export const linkMemberInvoice = (id, documentId, options) => post(`${BASE}/settlements/${id}/member-invoice/`, { document_id: documentId }, options)
+// the member's own invoice (member_issues: a supplier's document of the member) linked to a payment of the settlement
+export const memberInvoicePath = (id) => `${BASE}/settlements/${id}/member-invoice/`
+export const linkMemberInvoice = (id, body, options) => post(memberInvoicePath(id), body, options)
 // the payment's invoice on the member's behalf made later (a payment recorded with member_invoice_not_created)
 export const paymentInvoicePath = (paymentId) => `${BASE}/payments/${paymentId}/member-invoice/`
 export const createPaymentInvoice = (paymentId, body, options) => post(paymentInvoicePath(paymentId), body, options)

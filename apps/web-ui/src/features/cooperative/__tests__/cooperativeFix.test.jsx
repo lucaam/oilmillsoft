@@ -116,6 +116,27 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
     await findToast('Pagamento registrato: bozza di fattura n. 88 per conto del socio.', 'green')
   })
 
+  it('links the member\'s own invoice to a payment when the member issues it', async () => {
+    const LINKED = { ...PAID, id: 17, payments: [{ ...PAID.payments[0], supplier_payment_id: 32, member_document_id: 4 }] }
+    const { writes } = server([
+      [/^POST \/cooperative\/settlements\/16\/member-invoice\/$/, { ...PAID, member_document_id: 5 }],
+      ['/purchases/documents/', page([{ id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null }])],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([PAID, LINKED])], ['/cooperative/members/', page([])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
+    expect(await screen.findByTestId('cooperative-payment-linked-32')).toHaveTextContent('Fattura del socio collegata')
+    expect(screen.queryByTestId('cooperative-payment-invoice-31')).toBeNull()
+    fireEvent.click(screen.getByTestId('cooperative-payment-link-31'))
+    const modal = await screen.findByTestId('cooperative-link-invoice-modal')
+    await waitFor(() => expect(within(modal).getByTestId('cooperative-link-invoice-document')).toHaveValue('5'))
+    fireEvent.click(within(modal).getByTestId('cooperative-link-invoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/cooperative/settlements/16/member-invoice/', body: { document_id: 5, supplier_payment_id: 31 } })
+    expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
+    await findToast('Fattura del socio collegata al pagamento.', 'green')
+  })
+
   it('downloads the statement through lib/download.js, never opening it', async () => {
     server(routes())
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)

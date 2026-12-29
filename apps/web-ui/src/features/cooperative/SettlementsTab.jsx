@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconCash, IconFileText, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
+import { IconCash, IconFileText, IconLink, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
 import { onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { formatPercent, formatPricePerKg, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useWrite from '../purchases/useWrite'
+import { loadDocuments } from '../purchases/purchasesApi'
 import { centsOf } from '../purchases/purchasesModel'
 import ConfirmationFields from './ConfirmationFields'
 import {
@@ -17,9 +18,11 @@ import {
   createAdjustment,
   createPaymentInvoice,
   createPlan,
+  linkMemberInvoice,
   loadMembers,
   loadPlans,
   loadSettlements,
+  memberInvoicePath,
   paySettlement,
   paymentInvoicePath,
   settlementPayPath,
@@ -85,9 +88,12 @@ export default function SettlementsTab({ campaign, overview }) {
   const [paying, setPaying] = useState(null)
   const [voiding, setVoiding] = useState(null)
   const [invoicing, setInvoicing] = useState(null)
-  // a payment of the goods without its invoice on the member's behalf (member_invoice_not_created)
-  const invoiceDue = (row) => overview?.member_invoice_mode !== 'member_issues' && row.nature !== 'service'
-    && row.payable?.vat_regime !== 'private'
+  const [linking, setLinking] = useState(null)
+  // a payment of the goods that needs an invoice: on the member's behalf (member_invoice_not_created), or
+  // the member's own one, a document of the supplier linked to the payment (member_issues)
+  const memberIssues = overview?.member_invoice_mode === 'member_issues'
+  const invoiced = (row) => row.nature !== 'service' && row.payable?.vat_regime !== 'private'
+  const invoiceDue = (row) => !memberIssues && invoiced(row)
   const controller = useRef(null)
   const campaignId = campaign?.id
 
@@ -185,6 +191,15 @@ export default function SettlementsTab({ campaign, overview }) {
             <div key={payment.supplier_payment_id}>
               {payment.einvoice_id ? (
                 <span>{payment.einvoice_number || t('cooperative.settlements.einvoice_draft', { id: payment.einvoice_id })}</span>
+              ) : payment.member_document_id ? (
+                <span data-test-subj={`cooperative-payment-linked-${payment.supplier_payment_id}`}>{t('cooperative.settlements.member_invoice_linked')}</span>
+              ) : memberIssues && invoiced(row) ? (
+                <OnlineOnly showReason={false}>
+                  <Button variant="subtle" size="xs" leftSection={<IconLink size={14} />} onClick={() => setLinking({ settlement: row, payment })}
+                    data-test-subj={`cooperative-payment-link-${payment.supplier_payment_id}`}>
+                    {t('cooperative.settlements.link_invoice', { date: dayText(payment.paid_on) })}
+                  </Button>
+                </OnlineOnly>
               ) : invoiceDue(row) ? (
                 <OnlineOnly showReason={false}>
                   <Button variant="subtle" size="xs" leftSection={<IconFileText size={14} />} onClick={() => setInvoicing({ settlement: row, payment })}
@@ -228,6 +243,7 @@ export default function SettlementsTab({ campaign, overview }) {
       {paying && <PayModal settlement={paying} invoiceMode={overview?.member_invoice_mode} onClose={() => setPaying(null)}
         onSaved={() => { setPaying(null); load() }} />}
       {invoicing && <PaymentInvoiceModal {...invoicing} onClose={() => setInvoicing(null)} onSaved={() => { setInvoicing(null); load() }} />}
+      {linking && <LinkInvoiceModal {...linking} onClose={() => setLinking(null)} onSaved={() => { setLinking(null); load() }} />}
       {voiding && (
         <ReasonModal title={t('cooperative.settlements.void_title')} testSubj="cooperative-settlement-void-modal" modalTestSubj="cooperative-settlement-void-modal"
           label={t('cooperative.confirm.reason')} confirmLabel={t('cooperative.void')} minLength={VOID_REASON_MIN} maxLength={REASON_MAX}
@@ -659,6 +675,71 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
             <Button onClick={save} loading={write.busy} disabled={rate === null} data-test-subj="cooperative-payment-invoice-save">
               {t('cooperative.settlements.invoice_save')}
             </Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+// The member's own invoice of a payment (member_invoice_mode member_issues): a document of the member as
+// a supplier, recorded in Acquisti > Documenti, linked to the payment; MEMBER_INVOICE_MISSING then closes.
+function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
+  const { t } = useTranslation()
+  const write = useWrite()
+  const [documents, setDocuments] = useState(null)
+  const [documentId, setDocumentId] = useState('')
+  const [error, setError] = useState('')
+  const customerId = settlement.member.customer_id
+
+  useEffect(() => {
+    const request = new AbortController()
+    loadDocuments({ supplier_id: customerId }, { signal: request.signal })
+      .then((rows) => {
+        setDocuments(rows)
+        setDocumentId((previous) => previous || String(rows[0]?.id ?? ''))
+      })
+      .catch((failure) => {
+        if (failure?.name === 'AbortError') return
+        setDocuments([])
+        setError(cooperativeErrorText(t, failure, 'cooperative.settlements.documents_failed'))
+      })
+    return () => request.abort()
+  }, [customerId, t])
+
+  const save = async () => {
+    if (!documentId) return
+    setError('')
+    const body = { document_id: Number(documentId), supplier_payment_id: payment.supplier_payment_id }
+    const result = await write.run(memberInvoicePath(settlement.id), body, (idempotencyKey) => linkMemberInvoice(settlement.id, body, { idempotencyKey }))
+    if (result.skipped) return
+    if (!result.ok) {
+      setError(cooperativeErrorText(t, result.error, 'cooperative.settlements.link_failed'))
+      return
+    }
+    notify.success(t('cooperative.settlements.linked'))
+    onSaved()
+  }
+
+  return (
+    <Modal opened onClose={write.busy ? () => {} : onClose} title={t('cooperative.settlements.link_title', { number: settlement.member.number, date: dayText(payment.paid_on) })}
+      attributes={{ content: { 'data-test-subj': 'cooperative-link-invoice-modal' } }}>
+      <Stack gap="md">
+        {documents && documents.length === 0 && !error && (
+          <Text size="sm" c="dimmed" data-test-subj="cooperative-link-invoice-none">{t('cooperative.settlements.link_none')}</Text>
+        )}
+        {documents && documents.length > 0 && (
+          <NativeSelect label={t('cooperative.settlements.link_document')} value={documentId} onChange={(event) => setDocumentId(event.currentTarget.value)}
+            data={documents.filter((item) => !item.voided_at).map((item) => ({
+              value: String(item.id), label: `${item.document_type} ${item.number} · ${dayText(item.issued_on)} · ${euro(item.total_amount)}`,
+            }))}
+            data-test-subj="cooperative-link-invoice-document" />
+        )}
+        <ErrorAlert error={error} data-test-subj="cooperative-link-invoice-error" />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="cooperative-link-invoice-cancel">{t('cooperative.cancel')}</Button>
+          <OnlineOnly>
+            <Button onClick={save} loading={write.busy} disabled={!documentId} data-test-subj="cooperative-link-invoice-save">{t('cooperative.settlements.link_save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>
