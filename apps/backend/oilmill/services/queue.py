@@ -613,11 +613,13 @@ def group_joinable(rows):
     return sorted(common.values(), key=lambda item: (not item["same_day"], item["queue_number"]))
 
 
-def _automatic_partita(customer, weighings):
+def _automatic_partita(customer, weighings, *, unbooked_only=False):
     """With ``same_day``, the first queued partita with a delivery of the same day as each of ``weighings``."""
     if _join_mode() != AppConfiguration.JOIN_SAME_DAY:
         return None
     for ticket in _open_partite([customer.pk]):
+        if unbooked_only and ticket.booking_id is not None:
+            continue
         if all(_same_day(ticket, weighing) for weighing in weighings):
             return ticket
     return None
@@ -749,8 +751,9 @@ def _nothing_to_enqueue(detail="Il cliente non ha pesate validate da accodare.")
     return QueueError(detail, 400, code="nothing_to_enqueue")
 
 
-def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=None):
-    """POST enqueue-weighings: the free deliveries asked for into a partita, decided under their locks."""
+def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=None, unbooked_only=False):
+    """POST enqueue-weighings: the free deliveries asked for into a partita, decided under their locks
+    (``unbooked_only``: never joined to a partita with a booking)."""
     with transaction.atomic():
         lock_capacity()  # one choice of the partita at a time: two requests never both create one
         if weighing_ids is not None:
@@ -793,7 +796,7 @@ def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=No
             return enqueue_weighings(customer, free, actor=actor)
         if target is not None:
             return _join(target, free, actor=actor)
-        ticket = _automatic_partita(customer, free)
+        ticket = _automatic_partita(customer, free, unbooked_only=unbooked_only)
         if ticket is not None:
             return _join(ticket.id, free, actor=actor)
         return enqueue_weighings(customer, free, actor=actor)
