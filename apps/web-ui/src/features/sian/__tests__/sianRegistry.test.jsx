@@ -395,6 +395,10 @@ describe('SianRegistryPage: the export', () => {
     expect(write.headers['Idempotency-Key']).toBeTruthy()
     expect(screen.getByTestId('where')).toHaveTextContent('tab=submissions')
     expect(screen.getByTestId('sian-submission-provisional')).toBeInTheDocument()
+    // the format by the name the rules give it, the version under it, never the code
+    expect(screen.getByTestId('sian-submission-format-3')).toHaveTextContent(/^CSV per la revisione e l'inserimento a mano$/)
+    expect(screen.getByTestId('sian-submission-row-3')).toHaveTextContent('Versione 0')
+    expect(screen.getByTestId('sian-submission-row-3')).not.toHaveTextContent('provisional_csv_v0')
   })
 
   it('lists the lines a check at the export refused, and exports nothing', async () => {

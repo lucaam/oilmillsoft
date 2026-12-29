@@ -8,14 +8,14 @@ import { formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, ErrorAlert, StatusBadge, notify } from '../../ui'
 import SianOutcomeModal from './SianOutcomeModal'
-import { PAGE_SIZE, SIAN_EVENTS, downloadFile, paths, sianErrorText, useIdempotentSend } from './sianApi'
+import { PAGE_SIZE, SIAN_EVENTS, adapterName, downloadFile, paths, sianErrorText, useIdempotentSend } from './sianApi'
 
 const STATUS_TONES = { generated: 'warning', uploaded: 'brand', outcome_imported: 'success' }
 const OUTCOME_TONES = { acquired: 'success', acquired_with_errors: 'warning', rejected: 'danger', processing: 'neutral' }
 const SUBMISSION_STATUSES = ['', 'generated', 'uploaded', 'outcome_imported']
 
 // "Invii" of the registry (`sian-submissions-table`, rows `sian-submission-row-<id>`): each file
-// with its adapter (a provisional, unofficial layout is marked), its lines, its sha256 and its
+// with its format by name and version (a provisional, unofficial layout is marked), its lines, its sha256 and its
 // steps. For the policy sian_confirm_roles: "Scarica" (`sian-submission-download`), "Caricato sul
 // portale" (`sian-submission-uploaded`, after a confirmation), "Importa esito"
 // (`sian-outcome-import`). "Righe" (`sian-submission-lines`) shows the lines of the file in the
@@ -101,7 +101,10 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
       field: 'adapter', name: t('sian.submissions.columns.adapter'),
       render: (adapter, submission) => (
         <Group gap="xs" wrap="wrap">
-          <Text size="sm">{adapter} {submission.adapter_version}</Text>
+          <Stack gap={0}>
+            <Text size="sm" data-test-subj={`sian-submission-format-${submission.id}`}>{adapterName(t, adapter)}</Text>
+            {submission.adapter_version && <Text size="xs" c="dimmed">{t('sian.submissions.adapter_version', { version: submission.adapter_version })}</Text>}
+          </Stack>
           {!submission.official && (
             <Tooltip label={t('sian.provisional.short')} multiline maw={280}>
               <span tabIndex={0}><StatusBadge tone="warning" data-test-subj="sian-submission-provisional">{t('sian.provisional.badge')}</StatusBadge></span>

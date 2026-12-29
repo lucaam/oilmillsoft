@@ -3,12 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { Button, Fieldset, Group, Input, NativeSelect, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import i18n from '../../i18n'
 import { apiFetch } from '../../lib/api'
 import { apiDecimal, formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
-import { paths, sianErrorText } from './sianApi'
+import { adapterName, paths, sianErrorText } from './sianApi'
 
 // The `sian` section of the administrative rules: who confirms the registrations, the four eyes
 // on every line and on the revisions of lines already sent, the warning days before a deadline,
@@ -62,11 +61,7 @@ const fieldError = (errors, field) => {
   return Array.isArray(value) ? value.join(' ') : String(value)
 }
 
-// An export format by its name, never its code
-const adapterLabel = (t, item) => {
-  const name = i18n.exists(`sian.adapters.${item.code}`) ? t(`sian.adapters.${item.code}`) : t('sian.adapters.other')
-  return item.official ? name : `${name} · ${t('sian.provisional.badge')}`
-}
+const adapterLabel = (t, item) => (item.official ? adapterName(t, item.code) : `${adapterName(t, item.code)} · ${t('sian.provisional.badge')}`)
 
 export default function SianPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()

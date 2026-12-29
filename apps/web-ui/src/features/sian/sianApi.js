@@ -25,6 +25,8 @@ export const STATUS_TONES = Object.freeze({
 })
 export const DUE_TONES = Object.freeze({ overdue: 'danger', soon: 'warning', ok: 'neutral', late: 'danger' })
 export const HEALTH_TONES = Object.freeze({ block: 'danger', warn: 'warning', ok: 'success', unchecked: 'neutral' })
+// An export format by its name, never its code (`adapter` of a submission, `code` of the policy's adapters)
+export const adapterName = (t, code) => (i18n.exists(`sian.adapters.${code}`) ? t(`sian.adapters.${code}`) : t('sian.adapters.other'))
 // the backend's SianOperation.DOCUMENT_TYPE_CHOICES, in its order
 export const DOCUMENT_TYPES = Object.freeze(['', 'ddt', 'customer_ddt', 'invoice', 'commercial', 'none', 'see_notes', 'lab_report', 'fir', 'receipt', 'certificate'])
 // the oil categories of the shared vocabulary (backend oil_categories.py): the policy GET gives
