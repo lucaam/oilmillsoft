@@ -60,7 +60,6 @@
       "advance_max_ratio": "Rapporto massimo degli acconti",
       "advance_max_ratio_help": "Quota del valore stimato oltre la quale un acconto chiede una conferma (0,80 = 80 %).",
       "ristorno_withholding": "Ritenuta sui ristorni a capitale",
-      "ristorno_withholding_help": "Ritenuta facoltativa del 12,50 % sulla parte a capitale dei soci persone fisiche (art. 266 c. 2 TU imposte sui redditi, dal 2027).",
       "ristorno_withholding_off": "No",
       "ristorno_withholding_on": "Sì",
       "prevalence_warning_ratio": "Soglia di prevalenza",
@@ -79,7 +78,9 @@
       "social_year_start_month_help": "Da 1 a 12, il giorno 1: il periodo della prevalenza e della nota sulla deduzione dei ristorni (7 come la campagna).",
       "invalid_month": "Un mese da 1 a 12.",
       "vat_title": "IVA dei conferimenti",
-      "vat_note": "Scelte da verificare con il commercialista: le fatture totalizzano i pagamenti, gli imponibili il valore liquidato."
+      "vat_note": "Scelte da verificare con il commercialista: le fatture totalizzano i pagamenti, gli imponibili il valore liquidato.",
+      "withholding_reference_missing": "L'aliquota della ritenuta non è nelle soglie normative.",
+      "withholding_reference_failed": "Impossibile leggere l'aliquota della ritenuta in vigore."
     },
     "members": {
       "new": "Ammetti un socio",
@@ -389,7 +390,11 @@
       "basis_services": "valore dei servizi",
       "capital_percent": "Parte a capitale",
       "create": "Registra",
-      "save_failed": "Ristorno non registrato."
+      "save_failed": "Ristorno non registrato.",
+      "capital_credited": "A capitale, netto",
+      "withholding_due": "Ritenuta da versare: {{amount}} entro il {{date}}.",
+      "reference": "Aliquota {{rate}} dal {{from}}: {{source}}",
+      "source": "Fonte"
     },
     "errors": {
       "cooperative_mode_off": "Le funzioni della cooperativa sono spente (Regole amministrative, Cooperativa).",
@@ -474,7 +479,7 @@
       "member_invoice_not_due": "Socio privato: nessuna fattura.",
       "vat_rate_unverified": "Aliquota del socio da verificare.",
       "ristorno_withholding_rate_missing": "Manca l'aliquota della ritenuta alla data della delibera.",
-      "ristorno_withholding_due": "Ritenuta da versare entro il {{due_on}}.",
+      "ristorno_withholding_due": "Ritenuta di {{amount}} € da versare entro il {{due_on}} ({{source_title}}).",
       "ristorno_not_fully_allocated": "Assegnati {{allocated}} € su {{total_amount}} €.",
       "olive_trader_delivery_late": "Consegna del commerciante oltre le sei ore.",
       "trader_time_missing": "Manca l'ora di acquisto del commerciante.",

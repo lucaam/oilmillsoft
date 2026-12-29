@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Anchor, Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { onDataChanged } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { allocateRistorno, approveRistorno, createRistorno, deleteRistorno, loadRistorni } from './cooperativeApi'
-import { RISTORNO_BASES, amountValue, cooperativeErrorText, cooperativeWarningText, dayText, euro, percentValue } from './cooperativeModel'
+import { RISTORNO_BASES, amountValue, cooperativeErrorText, cooperativeWarningText, dayText, euro, percentValue, withholdingReferenceText } from './cooperativeModel'
 
 // The ristorni (cooperative.settlement): the meeting's resolution with its total, basis and part to
 // capital, its allocation by the basis (never above the resolution), its approval (the shares to
@@ -55,6 +55,8 @@ export default function RistorniTab({ campaign }) {
     { field: 'capital_amount', name: t('cooperative.ristorni.capital'), align: 'right', render: euro },
     { field: 'cash_amount', name: t('cooperative.ristorni.cash'), align: 'right', render: euro },
     { field: 'withholding_amount', name: t('cooperative.ristorni.withholding'), align: 'right', render: euro },
+    // the capital the member gets, net of the withholding: what the share movement records
+    { field: 'capital_credited', name: t('cooperative.ristorni.capital_credited'), align: 'right', render: euro },
   ]
 
   return (
@@ -71,6 +73,19 @@ export default function RistorniTab({ campaign }) {
             <Text size="sm">{t('cooperative.ristorni.summary', { total: euro(ristorno.total_amount), allocated: euro(ristorno.allocated),
               basis: t(`cooperative.ristorni.basis_${ristorno.basis}`), capital: ristorno.capital_percent })}</Text>
             {ristorno.legal_note && <Text size="sm" data-test-subj={`cooperative-ristorno-note-${ristorno.id}`}>{t('cooperative.ristorni.legal_note', { reference: ristorno.legal_note })}</Text>}
+            {ristorno.withholding_total && (
+              <Text size="sm" data-test-subj={`cooperative-ristorno-withholding-${ristorno.id}`}>
+                {t('cooperative.ristorni.withholding_due', { amount: euro(ristorno.withholding_total), date: dayText(ristorno.withholding_due_on) })}
+              </Text>
+            )}
+            {(ristorno.withholding || ristorno.withholding_total) && ristorno.withholding_reference && (
+              <Text size="xs" c="dimmed" data-test-subj={`cooperative-ristorno-reference-${ristorno.id}`}>
+                {withholdingReferenceText(t, ristorno.withholding_reference)}
+                {ristorno.withholding_reference.source_url && (
+                  <> · <Anchor href={ristorno.withholding_reference.source_url} target="_blank" rel="noopener noreferrer" size="xs">{t('cooperative.ristorni.source')}</Anchor></>
+                )}
+              </Text>
+            )}
             <DataTable items={ristorno.allocations} columns={allocationColumns} searchable={false} caption={t('cooperative.ristorni.allocations')}
               noItemsMessage={t('cooperative.ristorni.no_allocations')} />
             {(notes[ristorno.id] ?? []).map((warning) => <Text key={warning.code} size="xs" c="dimmed">{cooperativeWarningText(t, warning)}</Text>)}

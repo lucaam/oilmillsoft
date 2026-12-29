@@ -60,7 +60,6 @@
       "advance_max_ratio": "Most ratio of the advances",
       "advance_max_ratio_help": "Share of the estimated value above which an advance asks a confirmation (0.80 = 80%).",
       "ristorno_withholding": "Withholding on the ristorni to capital",
-      "ristorno_withholding_help": "Optional 12.50% withholding on the capital part of the members who are natural persons (art. 266 c. 2 of the income tax consolidated text, from 2027).",
       "ristorno_withholding_off": "No",
       "ristorno_withholding_on": "Yes",
       "prevalence_warning_ratio": "Prevalence threshold",
@@ -79,7 +78,9 @@
       "social_year_start_month_help": "1 to 12, on day 1: the period of the prevalence and of the ristorni's deduction note (7 as the campaign).",
       "invalid_month": "A month from 1 to 12.",
       "vat_title": "VAT of the contributions",
-      "vat_note": "Choices to be verified with the accountant: the invoices total the payments, their taxables the settled value."
+      "vat_note": "Choices to be verified with the accountant: the invoices total the payments, their taxables the settled value.",
+      "withholding_reference_missing": "The withholding rate is not among the regulatory thresholds.",
+      "withholding_reference_failed": "The withholding rate in force could not be read."
     },
     "members": {
       "new": "Admit a member",
@@ -389,7 +390,11 @@
       "basis_services": "value of the services",
       "capital_percent": "Part to capital",
       "create": "Record",
-      "save_failed": "Ristorno not recorded."
+      "save_failed": "Ristorno not recorded.",
+      "capital_credited": "To capital, net",
+      "withholding_due": "Withholding to pay: {{amount}} by {{date}}.",
+      "reference": "Rate {{rate}} from {{from}}: {{source}}",
+      "source": "Source"
     },
     "errors": {
       "cooperative_mode_off": "The cooperative functions are off (Administrative rules, Cooperative).",
@@ -474,7 +479,7 @@
       "member_invoice_not_due": "Private member: no invoice.",
       "vat_rate_unverified": "The member's rate is to be verified.",
       "ristorno_withholding_rate_missing": "The withholding rate on the resolution date is missing.",
-      "ristorno_withholding_due": "Withholding to pay by {{due_on}}.",
+      "ristorno_withholding_due": "Withholding of €{{amount}} to pay by {{due_on}} ({{source_title}}).",
       "ristorno_not_fully_allocated": "Allocated {{allocated}} € of {{total_amount}} €.",
       "olive_trader_delivery_late": "The trader's delivery is beyond the six hours.",
       "trader_time_missing": "The trader's purchase time is missing.",

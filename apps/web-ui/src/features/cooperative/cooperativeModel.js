@@ -1,6 +1,6 @@
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { formatEuro, formatKg } from '../../lib/format'
+import { formatEuro, formatKg, formatPercent } from '../../lib/format'
 
 // Pure helpers of the cooperative. The server checks every rule again: here only what the forms need
 // to say before sending.
@@ -51,8 +51,12 @@ export function codeValues(data) {
     'shortfall_kg', 'expected_kg', 'delivered_kg', 'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'subscribed',
     'share_value_min', 'share_value_max', 'free_acidity', 'category', 'intake_id', 'expected', 'share_nominal_value',
     'exit_date', 'day', 'einvoice_id', 'rate', 'resolution_date', 'series', 'vat_rate', 'capital', 'kg_ratio_percent',
-    'value_ratio_percent', 'supplier_payment_id', 'vat_mode', 'proposal', 'reason']) {
+    'value_ratio_percent', 'supplier_payment_id', 'vat_mode', 'proposal', 'reason', 'source_title']) {
     if (data[key] !== undefined && data[key] !== null) values[key] = data[key]
+  }
+  // the days a warning names, as people read them
+  for (const key of ['due_on', 'paid_on', 'since', 'limit_date', 'exit_date', 'resolution_date', 'day']) {
+    if (typeof values[key] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(values[key])) values[key] = dayText(values[key])
   }
   for (const key of ['member_numbers', 'plan_ids', 'settlement_ids', 'customer_ids']) {
     if (Array.isArray(data[key])) values[key] = data[key].join(', ')
@@ -84,6 +88,11 @@ function translated(t, code, namespace, data) {
 export function cooperativeErrorText(t, error, fallbackKey) {
   return translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
 }
+
+// The source of the withholding's rate in force ({source_title, source_url, rate, valid_from, valid_to}) in a line
+export const withholdingReferenceText = (t, reference) => t('cooperative.ristorni.reference', {
+  rate: reference.rate ? formatPercent(reference.rate, 2) : '—', from: dayText(reference.valid_from), source: reference.source_title,
+})
 
 // The text of a contribution the plan cannot settle ({code, member_number, intake_id, ...}); an unknown one keeps its code.
 export function planErrorText(t, item) {

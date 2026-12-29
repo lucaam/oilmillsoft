@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Group, Loader, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
+import { Anchor, Button, Group, Loader, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
 import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, Notice, notify } from '../../ui'
-import { loadPolicy, savePolicy } from './cooperativeApi'
-import { cooperativeErrorText, decimalValue } from './cooperativeModel'
+import { loadOverview, loadPolicy, savePolicy } from './cooperativeApi'
+import { cooperativeErrorText, decimalValue, withholdingReferenceText } from './cooperativeModel'
 
 const CHOICES = Object.freeze({
   cooperative_mode: ['off', 'on'],
@@ -48,6 +48,8 @@ function Policy({ canWrite, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  // the source of the withholding's rate in force, from the overview (undefined: not read yet)
+  const [reference, setReference] = useState(undefined)
   const mounted = useRef(true)
 
   const apply = (data) => {
@@ -70,6 +72,16 @@ function Policy({ canWrite, onSaved }) {
     load()
     return () => { mounted.current = false }
   }, [load])
+
+  useEffect(() => {
+    const request = new AbortController()
+    loadOverview({ signal: request.signal })
+      .then((data) => setReference(data?.ristorno_withholding_reference ?? null))
+      .catch((failure) => {
+        if (failure?.name !== 'AbortError') setReference({ error: failure })
+      })
+    return () => request.abort()
+  }, [])
 
   if (loadError && !saved) {
     return (
@@ -129,8 +141,19 @@ function Policy({ canWrite, onSaved }) {
   }
 
   const serverError = (field) => (fieldErrors[field] ? [].concat(fieldErrors[field]).join(' ') : null)
-  const select = (field) => (
-    <NativeSelect key={field} label={t(`cooperative.policy.${field}`)} description={t(`cooperative.policy.${field}_help`)} error={serverError(field)}
+  let withholdingHelp = null
+  if (reference?.error) withholdingHelp = t('cooperative.policy.withholding_reference_failed')
+  else if (reference === null) withholdingHelp = t('cooperative.policy.withholding_reference_missing')
+  else if (reference) {
+    withholdingHelp = (
+      <span data-test-subj="policy-cooperative-withholding-reference">
+        {withholdingReferenceText(t, reference)}
+        {reference.source_url && <> · <Anchor href={reference.source_url} target="_blank" rel="noopener noreferrer" size="xs">{t('cooperative.ristorni.source')}</Anchor></>}
+      </span>
+    )
+  }
+  const select = (field, description = t(`cooperative.policy.${field}_help`)) => (
+    <NativeSelect key={field} label={t(`cooperative.policy.${field}`)} description={description} error={serverError(field)}
       data={CHOICES[field].map((value) => ({ value, label: t(`cooperative.policy.${field}_${value}`) }))} value={form[field]}
       disabled={!canWrite} onChange={(event) => set(field)(event.currentTarget.value)} data-test-subj={`policy-cooperative-${field}`} />
   )
@@ -161,7 +184,7 @@ function Policy({ canWrite, onSaved }) {
           {number('share_value_min', { unit: '€', error: order ? t('cooperative.policy.min_above_max') : undefined })}
           {number('share_value_max', { unit: '€' })}
           {number('advance_max_ratio')}
-          {select('ristorno_withholding')}
+          {select('ristorno_withholding', withholdingHelp)}
           {number('prevalence_warning_ratio')}
           {present('social_year_start_month') && number('social_year_start_month', {
             error: invalid.social_year_start_month ? t('cooperative.policy.invalid_month') : undefined })}

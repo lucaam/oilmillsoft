@@ -168,6 +168,20 @@ describe('the policy and the contributions', { timeout: 20_000 }, () => {
     expect(screen.queryByTestId('policy-cooperative-vat-regime-unknown')).toBeNull()
   })
 
+  it('says the withholding rate in force with its source, from the overview, instead of a fixed law', async () => {
+    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', { ...OVERVIEW, ristorno_withholding_reference: {
+      source_title: 'TUIR art. 266', source_url: 'https://example.org/tuir', rate: '12.50', valid_from: '2027-01-01', valid_to: null } }]])
+    const { unmount } = wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    const reference = await screen.findByTestId('policy-cooperative-withholding-reference')
+    expect(reference).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
+    expect(within(reference).getByRole('link')).toHaveAttribute('href', 'https://example.org/tuir')
+    expect(screen.queryByText(/art\. 266 c\. 2 TU/)).toBeNull()
+    unmount()
+    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', { ...OVERVIEW, ristorno_withholding_reference: null }]])
+    wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByText("L'aliquota della ritenuta non è nelle soglie normative.")).toBeInTheDocument()
+  })
+
   it('shows the settled value of a contribution to the settlement only', async () => {
     const row = { id: 5, weighing_id: 3, member: REF, campaign: '2026/27', kg: '1000.000', received_at: '2026-11-20T10:00:00+01:00',
       receipt_number: 1, queue_ticket_id: null, warnings: [], pending_confirmations: [], settled_value: '1400.00' }

@@ -121,6 +121,18 @@ describe('SharesTab', () => {
     expect(writes[1]).toEqual({ method: 'POST', path: '/cooperative/share-movements/5/void/', body: { reason: 'Doppio' } })
   })
 
+  it('shows the ristorno to capital as the server records it, net of the withholding, without a void', async () => {
+    const net = { id: 6, kind: 'ristorno_capital', occurred_on: '2027-03-01', shares: null, amount: '87.50', voided_at: null }
+    server([['/cooperative/members/9/', { ...MEMBER, share_movements: [MOVEMENT, net] }], ['/cooperative/members/', page([MEMBER])]])
+    wrap(<SharesTab user={admin} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-shares-show-1'))
+    const row = await screen.findByTestId('cooperative-share-movement-6')
+    expect(row).toHaveTextContent('Ristorno a capitale')
+    expect(row).toHaveTextContent('87,50')
+    expect(within(row).queryByTestId('cooperative-share-void-6')).toBeNull()
+    expect(screen.getByTestId('cooperative-share-void-5')).toBeInTheDocument()
+  })
+
   it('asks a reason for a movement outside the statute, then sends it acknowledged', async () => {
     let calls = 0
     const { writes } = server([
@@ -227,6 +239,26 @@ describe('RistorniTab', () => {
       'POST /cooperative/ristorni/3/allocate/', 'POST /cooperative/ristorni/3/approve/', 'DELETE /cooperative/ristorni/3/'])
     expect(writes[1].body).toEqual({})
     expect(writes[2].body).toEqual({})
+  })
+
+  it('shows the withholding of an approved ristorno, its source and the capital net of it', async () => {
+    const reference = { source_title: 'TUIR art. 266', source_url: 'https://example.org/tuir', rate: '12.50', valid_from: '2027-01-01', valid_to: null }
+    const { writes } = server([
+      [/^POST \/cooperative\/ristorni\/3\/approve\/$/, { ...RISTORNO, status: 'approved', result_warnings: [{ code: 'ristorno_withholding_due',
+        severity: 'info', due_on: '2027-04-16', rate: '12.50', amount: '12.50', source_title: 'TUIR art. 266' }] }],
+      ['/cooperative/ristorni/', () => ({ results: [{ ...RISTORNO, capital_percent: '100.00', withholding: writes.length > 0,
+        withholding_total: writes.length ? '12.50' : null, withholding_due_on: writes.length ? '2027-04-16' : null, withholding_reference: reference,
+        allocations: [{ id: 1, member: REF, amount: '100.00', capital_amount: '100.00', cash_amount: '0.00', withholding_amount: writes.length ? '12.50' : '0.00',
+          capital_credited: writes.length ? '87.50' : '100.00' }] }] })],
+    ])
+    wrap(<RistorniTab campaign={CAMPAIGN} />)
+    fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
+    expect(await screen.findByText('Ritenuta di 12.50 € da versare entro il 16/04/2027 (TUIR art. 266).')).toBeInTheDocument()
+    expect(await screen.findByTestId('cooperative-ristorno-withholding-3')).toHaveTextContent(/^Ritenuta da versare: 12,50\s€ entro il 16\/04\/2027\.$/)
+    const source = screen.getByTestId('cooperative-ristorno-reference-3')
+    expect(source).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
+    expect(within(source).getByRole('link')).toHaveAttribute('href', 'https://example.org/tuir')
+    expect(screen.getByTestId('cooperative-ristorno-3')).toHaveTextContent('87,50')
   })
 
   it('says why a ristorno is refused', async () => {
