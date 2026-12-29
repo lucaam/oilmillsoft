@@ -4,7 +4,7 @@
 
 Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una domanda per più persone compare in ciascuna. Le risposte si danno nel fascicolo di revisione.
 
-## Titolare (326)
+## Titolare (330)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -111,6 +111,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D2 | Il programma ora fa così: lo sfuso non si vende a un privato o a un cliente senza partita IVA, e un acquirente senza codice SIAN si conferma con un motivo (R12, R29). Va bene? A ristoranti, mense o negozi vendete sfuso? | Prima la vendita accettava qualunque acquirente. Per le collettività la conferma è una scelta provvisoria. |
 | [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D4 | Portate olio in deposito presso terzi o in altre vostre sedi? | V1, V2. |
 | [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D8 | Le uscite verso un'altra vostra sede o in deposito presso terzi non controllano chi riceve l'olio (R31), perché restano vostre. Va bene? | È una scelta del pacchetto TRADE, da confermare. |
+| [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D9 | Confermate che l'olio «in attesa di classificazione» non si vende mai, nemmeno con una conferma (R4), e che lo sfuso non va mai al consumatore finale (R13)? | Sono le scelte provvisorie 22 e 23; la seconda segue il Reg. UE 2022/2104 art. 4. |
 | [UC-PRP-05](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md)/D1 | Comprate olive o olio da produttori agricoli esonerati, per cui il frantoio deve fare l'autofattura? Chi vi dà le percentuali di compensazione da inserire? | Finché un amministratore non le inserisce in «Soglie di legge», l'autofattura resta bloccata (R23). |
 | [UC-PRP-05](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md)/D2 | Entro quanto pagate di solito le olive? 30 giorni dalla consegna vi sembra giusto? | Le olive sono considerate deperibili (R2), in attesa del consulente. |
 | [UC-PRP-05](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md)/D4 | Chi deve poter stornare un pagamento: solo gli amministratori o anche l'ufficio? | R13. |
@@ -147,6 +148,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D3 | Il prezzo deliberato dall'assemblea è IVA esclusa o compresa? | Oggi IVA esclusa (R20), scelta provvisoria. |
 | [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D6 | Il programma ora mostra le fatture per conto dei soci solo ad amministratori e titolare, come libro soci e liquidazioni (R34): va bene? | Prima le vedeva e le creava anche l'ufficio in «Fatture elettroniche». |
 | [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D7 | Che cosa fate quando gli acconti superano il valore (saldo a debito)? | R13: oggi il sistema lo segnala soltanto. |
+| [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D9 | Finché il «Regime IVA della cooperativa» resta «Non indicato», va bene applicare la compensazione al socio in regime speciale con un avviso (R23)? | È la scelta provvisoria 24; il regime della cooperativa va chiesto al commercialista. |
 | [UC-COO-04](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md)/D1 | L'assemblea delibera ristorni? Su quale base: valore, kg conferiti o servizi? | R2-R4. |
 | [UC-COO-04](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md)/D2 | Una parte del ristorno va a capitale? Quale percentuale? | R9. |
 | [UC-COO-04](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md)/D3 | Applicate la ritenuta del 12,50 % sulla parte a capitale? Il programma ora la toglie dalla parte a capitale e paga intera quella in denaro (R16): va bene, o va tolta dal denaro? | È una scelta provvisoria, da verificare anche con il commercialista. |
@@ -210,6 +212,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)/D7 | Il prezzo da socio vale anche se la cooperativa non è attiva nel gestionale? Chi è «socio» per voi? | Oggi basta il segno «socio» in anagrafica (R9). |
 | [UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)/D8 | Applicate un minimo di molitura? In quintali, in euro o entrambi? | Il sistema li gestisce entrambi, con la regola dell'integrazione più alta ([UC-PAG-02](UC-PAG-02-addebiti-partita.md)). |
 | [UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)/D9 | Se eliminate un listino, le partite ancora aperte devono passare al listino precedente, o volete un avviso prima? | Oggi passano al listino precedente senza avviso (R36). |
+| [UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)/D10 | Confermate che ogni voce di sottoprodotto (per esempio il nocciolino) deve avere la sua aliquota IVA, senza un valore di default (R18)? | È la scelta provvisoria 9, in attesa del commercialista. |
 | [UC-PAG-02](casi-uso/pagamenti/UC-PAG-02-addebiti-partita.md)/D2 | Il programma ora fa così: l'ufficio che annulla una consegna riapre solo gli addebiti che la consegna aveva chiuso; quelli chiusi prima restano chiusi e li riapre un amministratore (R19, R23). Va bene? | Prima annullare la consegna riapriva sempre gli addebiti, anche all'ufficio. |
 | [UC-PAG-02](casi-uso/pagamenti/UC-PAG-02-addebiti-partita.md)/D4 | L'integrazione al minimo deve usare il prezzo delle pesate della partita o quello del listino? | Oggi usa il listino (R7): i due prezzi sono diversi quando la pesata ha un prezzo scritto a mano o, con la cooperativa attiva, quando il cliente è entrato o uscito dal libro soci dopo la pesata. |
 | [UC-PAG-02](casi-uso/pagamenti/UC-PAG-02-addebiti-partita.md)/D7 | Quali servizi fate pagare a parte, e quali vanno su ogni partita (lavaggio, defogliazione, latte, stoccaggio, ore)? | Per impostare le voci automatiche e quelle a mano (R8, R9). |
@@ -263,6 +266,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)/D5 | Chi deve poter annullare una vendita e registrare un reso: solo gli amministratori o anche l'ufficio? | Oggi solo gli amministratori (R30). |
 | [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)/D6 | Le confezioni rese tornano in vendita dopo un controllo, o si scartano? | Oggi vanno in quarantena (R40); l'ICQRF non ha ancora risposto. |
 | [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)/D9 | Una vendita senza scontrino deve poter essere confermata, o va impedita? | Oggi si conferma sempre e resta un punto aperto (R23). |
+| [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)/D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Sono le scelte provvisorie 22 e 23. |
 | [UC-QUA-01](casi-uso/qualita/UC-QUA-01-analisi-classificazione.md)/D1 | Chi preleva i campioni, e a quale laboratorio e panel vi appoggiate? | Per registrarli con accreditamento e riconoscimento (R1, R2). |
 | [UC-QUA-01](casi-uso/qualita/UC-QUA-01-analisi-classificazione.md)/D2 | Chi classifica l'olio, e quanto tempo dopo la molitura? | La classificazione usa queste analisi (R30). |
 | [UC-QUA-01](casi-uso/qualita/UC-QUA-01-analisi-classificazione.md)/D3 | Se il rapporto non riporta un parametro chimico, basta una conferma con il motivo o va bloccato? | È la scelta provvisoria 14 (R34). |
@@ -335,7 +339,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-SOT-04](casi-uso/sottoprodotti/UC-SOT-04-spandimento.md)/D9 | Il programma ora fa così (R37): le nuove versioni delle regole di spandimento le aggiunge un amministratore, non solo il titolare. Va bene? Chi le controlla con il consulente ambientale? | Prima il testo della pagina diceva che le aggiornava il titolare (superuser); restano comunque non verificate (R2). |
 | [UC-SOT-04](casi-uso/sottoprodotti/UC-SOT-04-spandimento.md)/D10 | Il programma ora fa così (R31, R45): lo spandimento di sanse umide si collega, se volete, all'uscita di sansa da cui vengono. Va bene facoltativo, o va reso obbligatorio? | Senza collegamento sansa sparsa e uscita restano separate. |
 
-## Amministrazione (131)
+## Amministrazione (133)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -374,6 +378,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D5 | Entro quando pagate il saldo dopo l'approvazione? | Oggi il saldo risulta «Scaduto» dal giorno dopo (R14). |
 | [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D7 | Che cosa fate quando gli acconti superano il valore (saldo a debito)? | R13: oggi il sistema lo segnala soltanto. |
 | [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D8 | Con «La emette il socio», una fattura del socio può valere per più pagamenti, o ne serve una per ogni pagamento? | Oggi il sistema non lo controlla, né confronta il totale della fattura con il pagamento (R37). |
+| [UC-COO-03](casi-uso/cooperativa/UC-COO-03-liquidazione.md)/D9 | Finché il «Regime IVA della cooperativa» resta «Non indicato», va bene applicare la compensazione al socio in regime speciale con un avviso (R23)? | È la scelta provvisoria 24; il regime della cooperativa va chiesto al commercialista. |
 | [UC-COO-04](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md)/D3 | Applicate la ritenuta del 12,50 % sulla parte a capitale? Il programma ora la toglie dalla parte a capitale e paga intera quella in denaro (R16): va bene, o va tolta dal denaro? | È una scelta provvisoria, da verificare anche con il commercialista. |
 | [UC-COO-04](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md)/D4 | Il programma ora propone «Non si applica» al socio che ha più del 25 % del capitale sottoscritto della cooperativa; conta solo il capitale, non i voti (R15). Va bene? Avete soci in questa situazione? | La soglia per una cooperativa è da verificare con il commercialista; la scelta confermata resta dell'utente. |
 | [UC-COO-04](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md)/D7 | Il programma ora mostra la ritenuta da versare e la data, ma non la registra come importo da pagare e non segna il versamento all'Erario (R17, R33). Va bene, o volete segnare il versamento nel gestionale? | Il versamento si segue fuori dal gestionale, per esempio con il commercialista. |
@@ -415,6 +420,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-OLI-04](casi-uso/olio/UC-OLI-04-autoconsumo-fascicolo.md)/D6 | Cambiare il tetto deve cambiare anche gli stati delle campagne chiuse? | Oggi sì (R27). |
 | [UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)/D2 | Latte, stoccaggio e altri servizi li fate pagare con la stessa aliquota della molitura? Quali voci hanno un'aliquota diversa? | Oggi ogni voce senza aliquota prende il 4 % (R14). |
 | [UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)/D9 | Se eliminate un listino, le partite ancora aperte devono passare al listino precedente, o volete un avviso prima? | Oggi passano al listino precedente senza avviso (R36). |
+| [UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)/D10 | Confermate che ogni voce di sottoprodotto (per esempio il nocciolino) deve avere la sua aliquota IVA, senza un valore di default (R18)? | È la scelta provvisoria 9, in attesa del commercialista. |
 | [UC-PAG-02](casi-uso/pagamenti/UC-PAG-02-addebiti-partita.md)/D3 | Il programma ora fa così: annullando una consegna, gli addebiti chiusi a mano prima della consegna restano chiusi (R23). Va bene? | Prima si riaprivano comunque. Per le consegne registrate prima di questa modifica il sistema non sa chi li aveva chiusi e non li riapre. |
 | [UC-PAG-02](casi-uso/pagamenti/UC-PAG-02-addebiti-partita.md)/D6 | Se si corregge il prezzo di una pesata di una partita già ritirata, deve cambiare anche quanto deve il cliente? | Oggi il debito provvisorio non si aggiorna (R27). |
 | [UC-PAG-03](casi-uso/pagamenti/UC-PAG-03-incassi-crediti.md)/D1 | Il programma ora fa così: alla consegna l'acconto si imputa da solo al credito della partita (R12), ma non al credito provvisorio di un ritiro senza consegna (R31), né se porterebbe i contanti della partita alla soglia (R32). Va bene? | Prima restava acconto finché qualcuno non premeva «Imputa acconto», e intanto il credito risultava aperto, anche scaduto. |
@@ -702,7 +708,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D4 | Chi stampa e appende i cartelli? Li stampate a ogni classificazione o travaso? | Il cartello è «Da aggiornare» a ogni cambio (R21). |
 | [UC-SOT-03](casi-uso/sottoprodotti/UC-SOT-03-acque-vegetazione.md)/D2 | Misurate le acque di ogni molitura (contalitri, livello della vasca) o basta la stima? | La misura prevale sulla stima (R8). |
 
-## Banco (4)
+## Banco (5)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -710,3 +716,4 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-FIS-02](casi-uso/fatture/UC-FIS-02-documento-commerciale-rt.md)/D4 | Il programma ora fa così (R19): annulli e resi degli scontrini del banco si registrano solo dal banco. Va bene? | Prima si potevano registrare anche da «Documento commerciale RT», senza aggiornare merce e vendita. |
 | [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)/D3 | Il programma ora fa così (R11, R12): scelto un socio, il banco mostra e fa pagare i prezzi da socio. Va bene? Vendete a soci a prezzo da socio al banco? | Prima l'elenco mostrava il prezzo da non socio e con un socio la vendita si bloccava. |
 | [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)/D4 | Il programma ora fa così (R16): il «Non riscosso» apre un punto in «Riconciliazione» che si chiude a mano dopo l'incasso, senza diventare un credito del cliente. Va bene, o deve diventare un credito? Chi segue quei soldi? | Prima nessuno lo seguiva. |
+| [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)/D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Sono le scelte provvisorie 22 e 23. |
