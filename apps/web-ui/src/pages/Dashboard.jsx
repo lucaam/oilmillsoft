@@ -130,7 +130,7 @@ export default function Dashboard({ user }) {
       width: '50%',
       render: (value) => (
         <Group gap="xs" wrap="nowrap">
-          <Progress value={Math.min(toNumber(value) ?? 0, 100)} size="md" flex={1} aria-label={formatPercent(value)} />
+          <Progress value={Math.min(toNumber(value) ?? 0, 100)} size="md" flex={1} color="brand.5" aria-label={formatPercent(value)} />
           <Text size="sm" w={56} ta="right">{formatPercent(value)}</Text>
         </Group>
       ),
@@ -273,7 +273,7 @@ export default function Dashboard({ user }) {
                   h={220}
                   data={weights}
                   dataKey="label"
-                  series={[{ name: 'kg', label: t('dashboard.chart_kg'), color: 'brand.6' }]}
+                  series={[{ name: 'kg', label: t('dashboard.chart_kg'), color: 'brand.5' }]}
                   valueFormatter={(value) => formatKg(value, 0)}
                   tickLine="y"
                 />
@@ -297,7 +297,7 @@ export default function Dashboard({ user }) {
                     <Text size="sm">{statusLabel(item)}</Text>
                     <Text size="sm" fw={600}>{formatNumber(item.count)}</Text>
                   </Group>
-                  <Progress value={(item.count / maxQueueCount) * 100} size="md" mt={4} aria-label={statusLabel(item)} />
+                  <Progress value={(item.count / maxQueueCount) * 100} size="md" mt={4} color="brand.5" aria-label={statusLabel(item)} />
                 </div>
               ))}
             </Stack>

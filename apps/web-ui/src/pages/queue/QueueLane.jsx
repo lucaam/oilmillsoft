@@ -39,7 +39,7 @@ export default function QueueLane({ lane, tickets, capacity, header = true, open
               </Group>
             </Group>
             {lane === 'milling' && capacity?.total ? (
-              <Progress size="xs" color={capacity.full ? 'yellow' : undefined} value={(Math.min(capacity.used, capacity.total) / capacity.total) * 100} aria-label={t('queue.board.capacity_label', { used: capacity.used, total: capacity.total })} />
+              <Progress size="xs" color={capacity.full ? 'yellow' : 'brand.5'} value={(Math.min(capacity.used, capacity.total) / capacity.total) * 100} aria-label={t('queue.board.capacity_label', { used: capacity.used, total: capacity.total })} />
             ) : null}
           </Stack>
         )}

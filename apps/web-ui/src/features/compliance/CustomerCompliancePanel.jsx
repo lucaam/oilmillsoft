@@ -252,7 +252,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       {monthly && (
         <Stack gap={4}>
           <Text size="sm">{t('compliance.monthly_label', { limit: formatKg(evaluation.monthly_reg_max_kg) })}</Text>
-          <Progress value={percentOf(monthly)} size="sm" aria-label={t('compliance.monthly_label', { limit: formatKg(evaluation.monthly_reg_max_kg) })} data-test-subj="compliance-progress-monthly" />
+          <Progress value={percentOf(monthly)} size="sm" color="brand.5" aria-label={t('compliance.monthly_label', { limit: formatKg(evaluation.monthly_reg_max_kg) })} data-test-subj="compliance-progress-monthly" />
         </Stack>
       )}
       <Text size="xs" c="dimmed">
