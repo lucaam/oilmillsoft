@@ -81,7 +81,7 @@
       "add_title": "Aggiungi partita",
       "tab_suggestions": "Suggerimenti ({{count}})",
       "tab_manual": "Inserimento manuale",
-      "suggestions_hint": "Accoda mette le pesate validate del cliente in una partita nuova, o nella sua partita in coda dello stesso giorno.",
+      "suggestions_hint": "Accoda mette le pesate validate in una partita nuova o, se le Impostazioni lo permettono, chiede in quale partita del cliente in coda aggiungerle.",
       "loading": "Caricamento…",
       "manual_hint": "Una partita senza pesate registrate (olive pesate altrove).",
       "archive_failed": "Impossibile caricare l'archivio.",

@@ -76,6 +76,13 @@ describe('AddToQueueFlyout suggestions', () => {
     expect(onEnqueueSuggestion).toHaveBeenCalledWith(SUGGESTIONS[1])
   })
 
+  it('says Accoda makes a new partita or asks which one, as every join mode of the settings does', () => {
+    flyout()
+    expect(screen.getByText('Accoda mette le pesate validate in una partita nuova o, se le Impostazioni lo permettono, chiede in quale partita del cliente in coda aggiungerle.'))
+      .toBeInTheDocument()
+    expect(screen.queryByText(/stesso giorno/)).toBeNull()
+  })
+
   it('keeps every "Accoda" still while one is sent, and shows the refusal on its suggestion', () => {
     const onEnqueueSuggestion = vi.fn()
     flyout({ onEnqueueSuggestion, busyKey: '30:null', suggestionErrors: { '31:null': 'Le pesate sono già in coda.' } })

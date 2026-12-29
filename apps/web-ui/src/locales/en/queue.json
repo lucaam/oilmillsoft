@@ -81,7 +81,7 @@
       "add_title": "Add batch",
       "tab_suggestions": "Suggestions ({{count}})",
       "tab_manual": "Manual entry",
-      "suggestions_hint": "Queue puts the customer's validated weighings in a new batch, or in their queued batch of the same day.",
+      "suggestions_hint": "Queue puts the validated weighings in a new batch or, if the Settings allow it, asks which of the customer's queued batches they join.",
       "loading": "Loading…",
       "manual_hint": "A batch without recorded weighings (olives weighed elsewhere).",
       "archive_failed": "The archive could not be loaded.",
