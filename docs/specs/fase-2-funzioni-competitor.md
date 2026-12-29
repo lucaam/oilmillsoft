@@ -299,7 +299,7 @@ Serializer in sola lettura (WP0-BE):
 - **QueuePage** (slot `QueueProvenanceBadges`): EuiBadge `prov-badge-organic` e `prov-badge-cert` sulle card e sui suggerimenti.
 
 **Criteri di accettazione**
-- pytest (`BE/tests/test_provenance.py`; l'invariante e i gruppi sono in `test_fase2_schema.py` di WP0-BE):
+- pytest (`BE/tests/test_provenance.py`; l'invariante e i gruppi sono in `test_schema_pricing_portal_notices.py` di WP0-BE):
   - **permessi di modifica**:
     - forklift: PUT su pesata non validata 200, su pesata validata 403;
     - office: su pesata validata in una partita in coda 200, se la partita è in molitura 409;
@@ -965,7 +965,7 @@ Migrazioni:
      - mette l'olio in kg sui batch seminati (41,25 L → 37,79 kg).
 8. **Dipendenze**: `reportlab` in `pyproject.toml` e `uv.lock`; nel Dockerfile `fonts-dejavu-core`.
 9. **Test di Fase 1 da aggiornare** per i prezzi a 4 decimali: `test_weighing_lifecycle.py`, `test_revenue_range.py`, `test_weighing_price.py`, `test_seeding.py`.
-10. **Test nuovi** (`test_fase2_schema.py`, `test_pins.py`):
+10. **Test nuovi** (`test_schema_pricing_portal_notices.py`, `test_pins.py`):
     - vincoli e unicità;
     - migrazioni indietro fino all'ultima di Fase 1 (oggi `0047`) e di nuovo avanti; backfill e seed;
     - campi esposti dai serializer;
@@ -1027,7 +1027,7 @@ I percorsi di `features/` sono relativi a `WEB/features/`. "Segnaposto" indica u
 
 | Pacchetto | Crea (file solo suoi) | Modifica in esclusiva |
 |---|---|---|
-| WP0-BE | `BE/migrations/0048…0056_*`; `BE/services/{oil,pins}.py`; i segnaposto `BE/services/{pricing,notices}.py` e `BE/views/{provenance,pricing,receipts,portal,molenda,campaign_stats,notices}.py`; `BE/tests/{test_fase2_schema,test_pins,test_oil_kg}.py` | `BE/models.py`; `BE/serializers.py`; `BE/permissions.py`; `CFG/urls.py`; `BE/services/{weighings,queue,partita}.py`; `BE/views/queue.py`; `BE/tasks.py` (solo l'import); `BE/realtime.py`; `apps/backend/oilmill_dev/{seeding,views}.py`; `BE/tests/factories.py`; i test di Fase 1 del §5.2, punto 9; `apps/backend/{pyproject.toml,uv.lock,Dockerfile}`; `CLAUDE.md` |
+| WP0-BE | `BE/migrations/0048…0056_*`; `BE/services/{oil,pins}.py`; i segnaposto `BE/services/{pricing,notices}.py` e `BE/views/{provenance,pricing,receipts,portal,molenda,campaign_stats,notices}.py`; `BE/tests/{test_schema_pricing_portal_notices,test_pins,test_oil_kg}.py` | `BE/models.py`; `BE/serializers.py`; `BE/permissions.py`; `CFG/urls.py`; `BE/services/{weighings,queue,partita}.py`; `BE/views/queue.py`; `BE/tasks.py` (solo l'import); `BE/realtime.py`; `apps/backend/oilmill_dev/{seeding,views}.py`; `BE/tests/factories.py`; i test di Fase 1 del §5.2, punto 9; `apps/backend/{pyproject.toml,uv.lock,Dockerfile}`; `CLAUDE.md` |
 | WP0-FE | i segnaposto `WEB/pages/{PriceListPage,NotificationTemplatesPage}.jsx` e `WEB/features/**`; `WEB/lib/print.js`; `E2E/helpers/fase2.js`; `E2E/fase2-scaffold.spec.js` | `WEB/routes.jsx`; `WEB/pages/{QueuePage,WeighingsPage,CustomersPage,RevenueTodayPage}.jsx` (solo il montaggio); `WEB/lib/api.js`; `WEB/lib/__tests__/api.test.js`; `WEB/locales/{it,en}/translation.json` (blocchi nuovi e `nav`); `E2E/weighings-price.spec.js` (solo se cambia la visualizzazione) |
 | WP-OLIO | `E2E/oil-kg.spec.js` | i segnaposto `features/oil/**` (`OilQuantityField`, `OilSummary`); `WEB/pages/SettingsPage.jsx` |
 | WP-PROV | `BE/services/provenance.py`; `BE/tests/test_provenance.py`; `E2E/provenance.spec.js` | i segnaposto `BE/views/provenance.py` e `features/provenance/**` |
