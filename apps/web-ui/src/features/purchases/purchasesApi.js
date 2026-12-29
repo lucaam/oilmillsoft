@@ -231,11 +231,17 @@ export function codeValues(data) {
   return values
 }
 
+// The codes with a text per case: purchases.errors.<code>_<variant> first.
+const VARIANTS = Object.freeze({
+  // a contribution in an approved plan stays in it; the member's advances are voided first
+  intake_settled: (data) => (Array.isArray(data?.plan_ids) && data.plan_ids.length ? 'plan' : 'advances'),
+})
+
 // The text of a refusal: purchases.errors.<code> (then the stock's), else describeError.
 export function errorText(error, fallbackKey) {
   if (error instanceof ApiError && error.code) {
-    for (const namespace of ['purchases.errors', 'stock.errors']) {
-      const key = `${namespace}.${error.code}`
+    const variant = VARIANTS[error.code]?.(error.data)
+    for (const key of [...(variant ? [`purchases.errors.${error.code}_${variant}`] : []), `purchases.errors.${error.code}`, `stock.errors.${error.code}`]) {
       if (i18n.exists(key)) return i18n.t(key, codeValues(error.data))
     }
   }

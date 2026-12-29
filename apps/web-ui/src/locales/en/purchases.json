@@ -257,7 +257,7 @@
       "approve_failed": "Price not approved",
       "revoke": "Revoke the approval",
       "revoke_title": "Revoke the approval of intake #{{id}}",
-      "revoke_help": "The valuation becomes editable again. A paid or self-invoiced intake cannot be revoked.",
+      "revoke_help": "The valuation becomes editable again. An intake that is paid, self-invoiced or in a supplier's document cannot be revoked.",
       "revoked": "Approval of intake #{{id}} revoked",
       "revoke_approval_failed": "Approval not revoked",
       "void_title": "Void intake #{{id}}",
@@ -696,11 +696,12 @@
       "invalid_value": "Invalid value.",
       "invalid_decimal": "Invalid number.",
       "invalid_date": "Invalid date.",
-      "permission_denied": "The members' settlements are paid from the Cooperative (administrators).",
       "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
       "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators).",
       "intake_not_purchase": "Only the olives bought are valued and paid.",
-      "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them."
+      "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them.",
+      "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
+      "intake_settled_advances": "The member has advances in the campaign: first void the unpaid ones in Members › Settlements."
     },
     "warnings": {
       "generic": "Warning ({{code}})",
