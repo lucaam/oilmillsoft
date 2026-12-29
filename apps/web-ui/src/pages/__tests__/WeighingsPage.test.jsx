@@ -436,6 +436,31 @@ describe('WeighingsPage', () => {
     expect(toastTitles()).toContain('Pesata inserita in coda')
   })
 
+  it('says when the weighing joined a partita already in the queue, and its undo takes it out of that partita', async () => {
+    const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.office' }
+    routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
+    routes['POST /queue-tickets/enqueue-weighings/'] = {
+      id: 7, queue_ticket_id: 7, queue_number: 3, status: 'queued', olives_kg: '793.500', weighing_ids: [11, 12], event_id: 88, attached: true,
+    }
+    renderPage()
+    fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
+      type: 'weighing_enqueue', description: 'Togli dalla partita #3', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 88 } },
+    }))
+    expect(toastTitles()).toContain('Pesata aggiunta alla partita #3')
+    expect(toastTitles()).not.toContain('Pesata inserita in coda')
+  })
+
+  it("tells the forklift the partita its weighing joined, with no undo (the queue's undo is not its)", async () => {
+    const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.forklift' }
+    routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
+    routes['POST /weighings/12/enqueue/'] = { queue_ticket_id: 7, queue_number: 3, event_id: 88, attached: true }
+    renderPage({ user: FORKLIFT })
+    fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+    await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita #3'))
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
   it('sends a manual tare with its confirmation and no crates', async () => {
     routes['POST /weighings/manual/'] = () => answer({ id: 89, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '20.000', net_kg: '380.000' }, 201)
     renderPage({ url: '/weighings?new=1&customer_id=41' })

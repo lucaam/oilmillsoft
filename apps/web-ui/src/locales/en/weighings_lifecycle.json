@@ -67,6 +67,8 @@
     "weights_invalid": "Invalid weight: at most 3 decimals.",
     "tare_over_gross": "The tare cannot exceed the gross weight.",
     "net_positive": "The net must be greater than 0.",
-    "net_after": "Net after the correction"
+    "net_after": "Net after the correction",
+    "attached": "Weighing added to batch #{{number}}",
+    "undo_attach": "Take it out of batch #{{number}}"
   }
 }

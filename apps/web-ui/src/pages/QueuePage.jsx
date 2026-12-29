@@ -466,6 +466,13 @@ export default function QueuePage({ user }) {
   }
 
   // --- "Aggiungi partita" ---
+  // the answer of an enqueue: a new partita, or `attached` to one already in the queue (its undo
+  // takes out only the weighings added)
+  const afterEnqueue = (data, count = 1) => {
+    const number = data?.queue_number
+    if (data?.attached) notify.success(t('queue.board.attached', { count, number }))
+    registerUndo('enqueue', data?.event_id, t(data?.attached ? 'queue.undo_attach' : 'queue.undo_enqueue', { number }))
+  }
   const visibleSuggestions = useMemo(
     () => data.suggestions.filter((suggestion) => !dismissed.has(suggestionKey(suggestion)) && !data.enqueuing.has(Number(suggestion.customer_id))),
     [data.suggestions, data.enqueuing, dismissed],
@@ -487,7 +494,7 @@ export default function QueuePage({ user }) {
       if (result.ok && result.alreadyApplied && result.data?.queue_number) {
         notify.info(t('queue.board.already_enqueued', { number: result.data.queue_number }))
       } else if (result.ok) {
-        registerUndo('enqueue', result.data?.event_id, t('queue.undo_enqueue', { number: result.data?.queue_number }))
+        afterEnqueue(result.data, suggestion.weighings_count)
       }
       setDismissed((previous) => new Set([...previous, key]))
       data.reload()
@@ -515,7 +522,7 @@ export default function QueuePage({ user }) {
         customerNumber: recall('customers', customerId)?.customer_number,
       }, { user })
       if (!result) return false
-      if (result.ok) registerUndo('enqueue', result.data?.event_id, t('queue.undo_enqueue', { number: result.data?.queue_number }))
+      if (result.ok) afterEnqueue(result.data)
       data.reload()
       return true
     } catch (err) {

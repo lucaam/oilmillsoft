@@ -92,8 +92,9 @@ let advanceRequests
 let failInsights
 // answers of set-status before the normal one: [{ status, body }], one per request
 let statusAnswers
-// a promise the enqueue's answer waits for (null: it answers at once)
+// a promise the enqueue's answer waits for (null: it answers at once), and its answer (null: a new partita)
 let enqueueUntil
+let enqueueAnswer
 // the same for advance-queue and for the PATCH of a milling's oil ("Modifica litri")
 let advanceAnswers
 let batchAnswers
@@ -118,6 +119,7 @@ beforeEach(() => {
   failInsights = false
   statusAnswers = []
   enqueueUntil = null
+  enqueueAnswer = null
   advanceAnswers = []
   batchAnswers = []
   suggestions = []
@@ -161,6 +163,7 @@ beforeEach(() => {
       writes.push({ path: url.replace(/^.*\/api\/v1/, ''), method: options.method, body: options.body ? JSON.parse(options.body) : null })
       if (enqueueUntil) await enqueueUntil
       if (url.endsWith('/remove/')) return reply({ event_id: 601 })
+      if (enqueueAnswer) return reply(enqueueAnswer.body, enqueueAnswer.status)
       return reply({ ticket_id: 50, queue_number: 15, event_id: 701, already_applied: false }, 201)
     }
     const weighing = /\/weighings\/(\d+)\/$/.exec(url)
@@ -858,6 +861,22 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
       type: 'enqueue', description: "Annulla l'inserimento della partita #15", undo: { body: { event_id: 701 } },
     }))
+  })
+
+  it('says when a suggestion joined a partita already in the queue, and its undo takes the weighings out of it', async () => {
+    suggestions = [{
+      customer_id: 22, customer_number: 'C0022', full_name: 'Cliente C0022', weighing_ids: [203, 204], weighings_count: 2,
+      total_kg: '361.000', group: { is_organic: false, certification: '' }, due_date: null, is_overdue: false,
+    }]
+    enqueueAnswer = { status: 200, body: {
+      id: 12, queue_ticket_id: 12, queue_number: 8, status: 'queued', olives_kg: '694.500', weighing_ids: [202, 203, 204], event_id: 702, attached: true,
+    } }
+    await renderQueue()
+    await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
+    fireEvent.click(screen.getByTestId('queue-add-open'))
+    fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
+    await toastWith('2 pesate aggiunte alla partita #8')
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', description: 'Togli dalla partita #8', undo: { body: { event_id: 702 } } })
   })
 
   it('drops the earlier undo while a suggestion is enqueued, then registers the enqueue', async () => {

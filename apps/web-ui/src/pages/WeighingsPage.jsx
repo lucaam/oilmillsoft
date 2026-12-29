@@ -317,13 +317,18 @@ export default function WeighingsPage({ user }) {
     })
   })
 
+  // `attached`: the weighing joined a partita already in the queue, and the undo takes it out
+  // of that partita only
+  const announceEnqueued = (answer) => notify.success(answer?.attached
+    ? t('weighings_lifecycle.attached', { number: answer.queue_number ?? '—' })
+    : t('weighings_lifecycle.enqueued'))
+
   const enqueue = (weighing) => runAction(weighing, 'weighings.enqueue_failed', async () => {
     // a customer change still waiting: the partita would go to the server's customer
     if (weighing.pending_customer) return
     if (!perms.queue) {
       // the forklift: the weighing's own action, online only (the queue is not its)
-      await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST' })
-      notify.success(t('weighings_lifecycle.enqueued'))
+      announceEnqueued(await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST' }))
       await reload({ quiet: true })
       return
     }
@@ -335,13 +340,14 @@ export default function WeighingsPage({ user }) {
       weighingIds: [weighing.id],
     }, { dependsOn })
     await afterSubmit(result, ({ data: answer }) => {
-      notify.success(t('weighings_lifecycle.enqueued'))
+      announceEnqueued(answer)
       if (answer?.event_id) {
+        const number = answer.queue_number ?? '—'
         undoStore.setLastAction({
           type: 'weighing_enqueue',
           page: 'weighings',
           weighingId: weighing.id,
-          description: t('weighings_lifecycle.undo_enqueue', { number: answer.queue_number ?? '—' }),
+          description: answer.attached ? t('weighings_lifecycle.undo_attach', { number }) : t('weighings_lifecycle.undo_enqueue', { number }),
           undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: answer.event_id } },
         })
       }
