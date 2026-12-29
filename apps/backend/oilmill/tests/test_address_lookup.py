@@ -114,6 +114,18 @@ def test_nominatim_gets_one_request_per_second_and_a_generic_user_agent(office, 
         "OilMillSoft/1.0 (gestionale on-premise per frantoi oleari)"}
 
 
+def test_with_redis_down_nominatim_is_never_called_without_its_limit(office, nominatim):
+    from django.test import override_settings
+
+    from oilmill.tests.test_login_protection import UNREACHABLE_REDIS
+
+    with override_settings(CACHES=UNREACHABLE_REDIS):
+        refused = office.get(URL, {"q": "via roma 12 monopoli"})
+    # Nominatim's policy: one request per second, which nobody counts without the shared cache
+    assert (refused.status_code, refused.json()["code"]) == (503, "address_lookup_unavailable")
+    assert list(nominatim) == []
+
+
 def test_a_failure_of_nominatim_is_told_not_hidden(office, monkeypatch):
     def unreachable(*args, **kwargs):
         raise requests.ConnectionError("down")
