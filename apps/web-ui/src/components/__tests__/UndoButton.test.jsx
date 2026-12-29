@@ -118,6 +118,8 @@ describe('UndoButton', () => {
     expect(button).toBeEnabled()
     // the description says the action: no «Annulla:» in front of it
     expect(button).toHaveTextContent(/^Ripristina cliente C0001$/)
+    // read out, the name says it is the undo (a «Elimina il cliente …» alone sounds like a deletion)
+    expect(button).toHaveAccessibleName('Annulla: Ripristina cliente C0001')
     // with a mouse, the whole text on hover (the label may be cut)
     fireEvent.mouseEnter(button.parentElement)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Ripristina cliente C0001$/)
