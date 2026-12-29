@@ -113,6 +113,20 @@ describe('AdvanceDialog', () => {
     expect(within(warnings).getByTestId('queue-advance-warning-13-tank_multiple_owners')).toHaveTextContent('#9 (C0023): La botte contiene olio di più proprietari.')
     expect(within(warnings).getByTestId('queue-advance-warning-12-NEW_RULE')).toHaveTextContent('#8 (C0022): Avviso (NEW_RULE)')
   })
+
+  it('tells the yield warning of the completed partita with its yield and bound, as the completion does', () => {
+    const result = {
+      completed_id: 13,
+      completed_queue_number: 9,
+      started_queue_numbers: [],
+      skipped: [{ ticket_id: 12, code: 'fascicolo_required' }],
+      warnings: [{ ticket_id: 13, code: 'yield_out_of_range', yield_percent: '24.10', min_percent: '10.00', max_percent: '22.00' }],
+    }
+    wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED] }} user={office} result={result} onConfirm={vi.fn()} onClose={vi.fn()} />)
+    const row = within(screen.getByTestId('queue-advance-warnings')).getByTestId('queue-advance-warning-13-yield_out_of_range')
+    expect(row).toHaveTextContent("#9 (C0023): Resa 24,10 %, sopra la massima prevista (22,00 %): controlla l'olio registrato.")
+    expect(row).not.toHaveTextContent('yield_out_of_range')
+  })
 })
 
 // --- QueuePage: confirmAdvance with the destination and the skipped partite ---
