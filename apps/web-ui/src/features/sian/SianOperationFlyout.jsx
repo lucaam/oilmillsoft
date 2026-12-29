@@ -251,7 +251,10 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const sourcePath = (source) => {
     if (!source) return null
     if (source.kind === 'movement' || source.kind === 'mix' || source.kind === 'declass') return '/tanks'
-    if (source.kind === 'run' || source.kind === 'ddt') return '/bottling'
+    // a customer's lot (TL, TL1, TL2) is in the bottling; the mill's (L, L1, L2) and the DDT of its
+    // sales (S1-S3) in the finished goods' stock
+    if (source.kind === 'ddt') return '/products?tab=stock'
+    if (source.kind === 'run') return line?.code?.code?.startsWith('T') ? '/bottling' : '/products?tab=stock'
     // the classifications of the tank, in the registry
     if (source.kind === 'classification') return `/sian_registry?${new URLSearchParams({ tab: 'classifications', ...(source.tank_id ? { tank_id: String(source.tank_id) } : {}) })}`
     return null

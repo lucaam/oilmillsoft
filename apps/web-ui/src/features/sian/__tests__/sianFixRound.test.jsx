@@ -514,6 +514,22 @@ describe('the sources of a line', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/bottling'))
   })
 
+  it('opens the finished goods\' stock for a lot of the mill (L2) and for the DDT of its sale (S1)', async () => {
+    const run = { source_key: 'run:9:L2', code: { ...T0A, code: 'L2', unit: 'l' }, oil_kg: null, oil_liters: '75.00',
+      lot: { bottling_run_id: 9, lot_code: 'L2611-03' }, source: { kind: 'run', bottling_run_id: 9, lot_code: 'L2611-03', labelling: true } }
+    server([[/^GET \/sian\/operations\/11\//, detail(run)], [/^GET \/sian\/operations\/\?/, page([line()])], ...COMMON])
+    const { unmount } = renderPage(office, '/sian_registry?operation=11')
+    fireEvent.click(await screen.findByTestId('sian-op-source-open'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/products?tab=stock'))
+    unmount()
+
+    const sale = { source_key: 'ddt:4:9', code: { ...T0A, code: 'S1', unit: 'l' }, source: { kind: 'ddt', delivery_note_id: 4, bottling_run_id: 9 } }
+    server([[/^GET \/sian\/operations\/11\//, detail(sale)], [/^GET \/sian\/operations\/\?/, page([line()])], ...COMMON])
+    renderPage(office, '/sian_registry?operation=11')
+    fireEvent.click(await screen.findByTestId('sian-op-source-open'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/products?tab=stock'))
+  })
+
   it('lets the office choose the code of organic oil that lost its qualification in a transfer', async () => {
     const { writes } = server([
       [/^GET \/sian\/codes\//, { results: [T0A, { ...T0A, id: 9, code: 'T11', description: 'Cambio di categoria o qualifica conto terzi' }] }],
