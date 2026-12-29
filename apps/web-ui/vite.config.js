@@ -97,6 +97,15 @@ export default defineConfig({
     // tests that wait for the screen (findBy, waitFor) time out at random. Half the cores.
     maxWorkers: '50%',
   },
+  // the dev server scans every page at start: the lazy routes no longer bring new dependencies
+  // after the first load, whose re-optimization left two copies of React in an open page
+  // (the first E2E test on a fresh stack, "Invalid hook call"). The service worker (workbox-*,
+  // built by injectManifest) and the tests stay out; workbox-window comes from the plugin's virtual
+// register module, which the scan does not read.
+  optimizeDeps: {
+    entries: ['index.html', 'src/**/*.{js,jsx}', '!src/sw/**', '!src/test/**', '!src/**/__tests__/**'],
+    include: ['workbox-window'],
+  },
   server: {
     port: 5176,
     // Extra hosts (LAN IP of the dev machine) via VITE_ALLOWED_HOSTS=192.168.1.10,frantoio.lan
