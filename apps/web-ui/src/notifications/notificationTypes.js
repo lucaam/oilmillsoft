@@ -45,8 +45,8 @@ const DEFAULT_PREFERENCES = Object.freeze({
   superuser: NOTIFICATION_TYPES,
   admin: NOTIFICATION_TYPES,
   office: NOTIFICATION_TYPES,
-  tablet: Object.freeze(['customer.created', 'weighing.created', 'weighing.updated']),
-  forklift: Object.freeze(['weighing.created', 'weighing.updated']),
+  tablet: Object.freeze(['customer.created', 'weighing.created', 'weighing.updated', 'queue.created', 'queue.updated']),
+  forklift: Object.freeze(['weighing.created', 'weighing.updated', 'queue.created', 'queue.updated']),
   // a viewer cannot open customers: a "new customer" toast would lead nowhere
   viewer: Object.freeze([]),
 })

@@ -44,8 +44,8 @@ describe('notificationTypes', () => {
       superuser: ALL,
       admin: ALL,
       office: ALL,
-      tablet: ['customer.created', 'weighing.created', 'weighing.updated'],
-      forklift: ['weighing.created', 'weighing.updated'],
+      tablet: ['customer.created', 'weighing.created', 'weighing.updated', 'queue.created', 'queue.updated'],
+      forklift: ['weighing.created', 'weighing.updated', 'queue.created', 'queue.updated'],
       viewer: [],
     })
     expect(defaultPreferencesFor(undefined)).toEqual(OPERATIONS)
