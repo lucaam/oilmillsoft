@@ -260,14 +260,26 @@ function usesOf(path, text, into) {
 function componentsOf(path, text, into) {
   const name = (text.match(/export\s+default\s+function\s+([A-Z]\w*)/) || text.match(/export\s+default\s+([A-Z]\w*)\s*;?\s*$/m) || [])[1]
   if (!name) return
+  // Two ways to receive the subject: a `testSubj` prop or `'data-test-subj': x`. A file can have
+  // both (ReasonModal takes testSubj and passes 'data-test-subj': modalTestSubj to the Modal): keep
+  // the one whose variable really builds suffixes, testSubj first.
+  const viaProp = text.match(/[{,]\s*(testSubj)(?:\s*=\s*['"]([A-Za-z0-9_.:-]+)['"])?\s*[,}=]/)
   const viaData = text.match(/['"]data-test-subj['"]\s*:\s*([A-Za-z_]\w*)(?:\s*=\s*['"]([A-Za-z0-9_.:-]+)['"])?/)
-  const viaProp = text.match(/[{,]\s*(testSubj)(?:\s*=\s*['"]([A-Za-z0-9_.:-]+)['"])?\s*[,}]/)
-  const found = viaData ? { prop: 'data-test-subj', variable: viaData[1], fallback: viaData[2] } : viaProp ? { prop: 'testSubj', variable: viaProp[1], fallback: viaProp[2] } : null
-  if (!found) return
-  const suffixes = new Set()
-  const builder = new RegExp(`\\$\\{${found.variable}\\}(-[A-Za-z0-9_-]+)`, 'g')
-  for (const match of text.matchAll(builder)) suffixes.add(match[1])
-  if (suffixes.size) into.set(path, { ...found, name, suffixes: [...suffixes], path })
+  const candidates = [
+    viaProp && { prop: 'testSubj', variable: viaProp[1], fallback: viaProp[2] },
+    viaData && { prop: 'data-test-subj', variable: viaData[1], fallback: viaData[2] },
+  ].filter(Boolean)
+  if (!candidates.length) return
+  const suffixesOf = (variable) => {
+    const found = new Set()
+    for (const match of text.matchAll(new RegExp(`\\$\\{${variable}\\}(-[A-Za-z0-9_-]+)`, 'g'))) found.add(match[1])
+    return found
+  }
+  const scored = candidates.map((candidate) => ({ ...candidate, own: suffixesOf(candidate.variable) }))
+  const chosen = scored.find((candidate) => candidate.own.size) || scored[0]
+  const { own: suffixes, ...found } = chosen
+  // also without suffixes of its own: it may forward the subject to another component (VoidModal -> ReasonModal)
+  into.set(path, { ...found, name, suffixes: [...suffixes], path, text })
 }
 
 // The attribute `prop` of each <Name ...> tag: a string, a literal in braces, or a template prefix.
@@ -327,9 +339,58 @@ function importedFiles(path, text, name, components) {
   return found.length ? found : all
 }
 
+// A component that passes its own subject on (<ReasonModal testSubj={testSubj}> or
+// testSubj={`${testSubj}-inner`}) gets the suffixes of the component it renders, prefixed with
+// "-inner" if any: VoidModal of features/credits builds -kind and -corrective-date itself and gets
+// -modal, -reason, -confirm, -cancel from ReasonModal of src/ui. Repeated until nothing changes.
+function forwardSuffixes(components) {
+  const names = new Set([...components.values()].map((component) => component.name))
+  for (let round = 0; round < 5; round++) {
+    let changed = false
+    for (const component of components.values()) {
+      const own = new Set(component.suffixes)
+      for (const name of names) {
+        if (!component.text.includes(`<${name}`)) continue
+        for (const inner of importedFiles(component.path, component.text, name, components)) {
+          if (inner.path === component.path) continue
+          for (const match of component.text.matchAll(new RegExp(`<${name}(?=[\\s/>])`, 'g'))) {
+            const tag = tagText(component.text, match.index)
+            const prop = inner.prop.replace(/-/g, '\\-')
+            const plain = new RegExp(`(?:^|\\s)${prop}=\\{\\s*${component.variable}\\s*\\}`).test(tag)
+            const template = tag.match(new RegExp(`(?:^|\\s)${prop}=\\{\\s*\`\\$\\{${component.variable}\\}([^\`$]*)\`\\s*\\}`))
+            if (!plain && !template) continue
+            const middle = plain ? '' : template[1]
+            for (const suffix of inner.suffixes) own.add(middle + suffix)
+            if (middle && !middle.endsWith('-')) own.add(middle)
+          }
+        }
+      }
+      if (own.size !== component.suffixes.length) {
+        component.suffixes = [...own]
+        changed = true
+      }
+    }
+    if (!changed) break
+  }
+}
+
+// The text of a JSX tag from its "<" to the ">" that closes it (braces counted: "=>" inside).
+function tagText(text, start) {
+  let depth = 0
+  let end = start + 1
+  for (; end < text.length; end++) {
+    const ch = text[end]
+    if (ch === '{') depth++
+    else if (ch === '}') depth--
+    else if (ch === '>' && depth === 0) break
+  }
+  return text.slice(start, end)
+}
+
 function derivedOf(files, defs) {
   const components = new Map()
   for (const [path, text] of files) if (path.startsWith(`${SRC}/`) && !isTest(path)) componentsOf(path, text, components)
+  forwardSuffixes(components)
   for (const [path, text] of files) {
     if (!path.startsWith(`${SRC}/`) || isTest(path)) continue
     for (const match of text.matchAll(/(?:\/\/|\/\*)\s*test-subj:\s*([A-Za-z0-9_.: -]+)/g)) {
