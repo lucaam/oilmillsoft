@@ -3,7 +3,6 @@ partite, bulk oil bought and sold, suppliers' documents and payments. The staff 
 counterparty; the audit and the events never do.
 """
 
-import json
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -33,31 +32,13 @@ from ..services import bulk_oil, cooperative, credits, purchases
 from ..services.common import day_iso, iso, local_day, start_of, text
 from ..services.purchases import PurchaseError, kg_text, price_text
 from .archive import ProtectedFileView
-from .common import file_ref, flag, int_param, paginate_rows
+from .common import file_ref, flag, form_body, int_param, paginate_rows, row_or_404
 from .policy_sections import section_view
 
 WRITE = capability("purchases.write")
 PRICES = capability("purchases.prices", read=STAFF)
 PAYMENTS = capability("supplier_payments.write")
 JSON_FIELDS = frozenset({"intake_ids", "oil_purchase_ids"})
-
-
-def _body(request):
-    data = request.data
-    if hasattr(data, "getlist"):
-        body = {}
-        for key in data.keys():
-            if key == "file":
-                continue
-            value = data.get(key)
-            if key in JSON_FIELDS and isinstance(value, str):
-                try:
-                    value = json.loads(value)
-                except ValueError:
-                    pass
-            body[key] = value
-        return body
-    return data if isinstance(data, dict) else {}
 
 
 def _upload(request):
@@ -271,13 +252,6 @@ def _payments(user=None):
     return queryset
 
 
-def _one(queryset, pk, what):
-    row = queryset.filter(pk=pk).first()
-    if row is None:
-        raise PurchaseError(404, "not_found", f"{what} non trovato.")
-    return row
-
-
 # --- contracts -------------------------------------------------------------------------------------
 
 
@@ -303,7 +277,7 @@ class ContractsView(APIView):
 
     @idempotent(projection=("id", "number", "year"))
     def post(self, request):
-        contract, warnings = purchases.create_contract(_body(request), actor=request.user)
+        contract, warnings = purchases.create_contract(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=contract.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -313,11 +287,11 @@ class ContractDetailView(APIView):
     permission_classes = [PRICES]
 
     def get(self, request, pk):
-        return Response(contract_payload(_one(_contracts(), pk, "Contratto")))
+        return Response(contract_payload(row_or_404(_contracts(), pk, "Contratto non trovato.")))
 
     @idempotent(projection=("id", "number", "year"))
     def patch(self, request, pk):
-        contract, warnings = purchases.update_contract(pk, _body(request), actor=request.user)
+        contract, warnings = purchases.update_contract(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=contract.pk), warnings=warnings))
 
 
@@ -328,7 +302,7 @@ class ContractPricesView(APIView):
 
     @idempotent(projection=("id", "number", "year"))
     def post(self, request, pk):
-        purchases.add_price(pk, _body(request), actor=request.user)
+        purchases.add_price(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)), status=status.HTTP_201_CREATED)
 
 
@@ -337,7 +311,7 @@ class ContractVoidView(APIView):
 
     @idempotent(projection=("id", "number", "year", "voided_at"))
     def post(self, request, pk):
-        purchases.void_contract(pk, _body(request), actor=request.user)
+        purchases.void_contract(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)))
 
 
@@ -368,7 +342,7 @@ class WeighingAccountView(APIView):
 
     @idempotent(projection=("id", "account", "version"))
     def post(self, request, pk):
-        weighing = purchases.set_weighing_account(pk, _body(request), actor=request.user)
+        weighing = purchases.set_weighing_account(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response({"id": weighing.id, "account": weighing.account, "version": weighing.version,
                          "trader_acquired_at": iso(weighing.trader_acquired_at),
                          "warnings": purchases.trader_warnings(weighing, weighing.customer)})
@@ -418,7 +392,7 @@ class IntakesView(APIView):
 
     @idempotent(projection=("id", "price_status"))
     def post(self, request):
-        body = _body(request)
+        body = form_body(request, JSON_FIELDS)
         weighing_id = purchases.parse_id(body.get("weighing_id"), "weighing_id")
         kind = body.get("kind") or None
         intake = purchases.record_intake(weighing_id, actor=request.user, kind=kind)
@@ -431,11 +405,11 @@ class IntakeDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        return Response(intake_payload(_one(_intakes(), pk, "Assunzione")))
+        return Response(intake_payload(row_or_404(_intakes(), pk, "Assunzione non trovata.")))
 
     @idempotent(projection=("id", "price_status"))
     def patch(self, request, pk):
-        purchases.update_intake(pk, _body(request), actor=request.user)
+        purchases.update_intake(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(intake_payload(_intakes().get(pk=pk)))
 
 
@@ -446,7 +420,7 @@ def _intake_action(name, call, permission, doc):
 
         @idempotent(projection=("id", "price_status", "voided_at"))
         def post(self, request, pk):
-            result = call(pk, _body(request), request.user)
+            result = call(pk, form_body(request, JSON_FIELDS), request.user)
             warnings = result[1] if isinstance(result, tuple) else None
             return Response(intake_payload(_intakes().get(pk=pk), warnings=warnings))
 
@@ -482,7 +456,7 @@ class OwnPartiteView(APIView):
 
     @idempotent()
     def post(self, request):
-        ticket, event = purchases.create_own_partita(_body(request), actor=request.user)
+        ticket, event = purchases.create_own_partita(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(_ticket_payload(ticket, event), status=status.HTTP_201_CREATED)
 
 
@@ -493,7 +467,7 @@ class OwnPartitaWeighingsView(APIView):
 
     @idempotent()
     def post(self, request, pk):
-        ticket = purchases.attach_to_own_partita(pk, _body(request), actor=request.user)
+        ticket = purchases.attach_to_own_partita(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(_ticket_payload(ticket))
 
 
@@ -519,7 +493,7 @@ class OilPurchasesView(APIView):
 
     @idempotent(projection=("id", "load_movement_id", "unload_movement_id"))
     def post(self, request):
-        purchase, warnings = bulk_oil.record_oil_purchase(_body(request), actor=request.user)
+        purchase, warnings = bulk_oil.record_oil_purchase(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(oil_purchase_payload(_oil_purchases().get(pk=purchase.pk), warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -528,7 +502,7 @@ class OilPurchaseDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        return Response(oil_purchase_payload(_one(_oil_purchases(), pk, "Acquisto")))
+        return Response(oil_purchase_payload(row_or_404(_oil_purchases(), pk, "Acquisto non trovato.")))
 
 
 class OilPurchaseVoidView(APIView):
@@ -536,7 +510,7 @@ class OilPurchaseVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        bulk_oil.void_oil_purchase(pk, _body(request), actor=request.user)
+        bulk_oil.void_oil_purchase(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(oil_purchase_payload(_oil_purchases().get(pk=pk)))
 
 
@@ -558,7 +532,7 @@ class BulkSalesView(APIView):
 
     @idempotent(projection=("id",))
     def post(self, request):
-        sale, warnings = bulk_oil.record_bulk_sale(_body(request), actor=request.user)
+        sale, warnings = bulk_oil.record_bulk_sale(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(sale_payload(_sales().get(pk=sale.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -566,7 +540,7 @@ class BulkSaleDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        return Response(sale_payload(_one(_sales(), pk, "Vendita")))
+        return Response(sale_payload(row_or_404(_sales(), pk, "Vendita non trovata.")))
 
 
 class BulkSaleVoidView(APIView):
@@ -574,7 +548,7 @@ class BulkSaleVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        bulk_oil.void_bulk_sale(pk, _body(request), actor=request.user)
+        bulk_oil.void_bulk_sale(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(sale_payload(_sales().get(pk=pk)))
 
 
@@ -584,7 +558,7 @@ class BulkSaleNoteView(APIView):
 
     @idempotent(projection=("id",))
     def post(self, request, pk):
-        note, warnings = bulk_oil.issue_sale_note(pk, _body(request), actor=request.user)
+        note, warnings = bulk_oil.issue_sale_note(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response({**sale_payload(_sales().get(pk=pk), warnings=warnings), "note_id": note.id},
                         status=status.HTTP_201_CREATED)
 
@@ -608,7 +582,7 @@ class DocumentsView(APIView):
 
     @idempotent(projection=("id",))
     def post(self, request):
-        document, warnings = purchases.record_purchase_document(_body(request), actor=request.user, upload=_upload(request))
+        document, warnings = purchases.record_purchase_document(form_body(request, JSON_FIELDS), actor=request.user, upload=_upload(request))
         return Response(document_payload(_documents().get(pk=document.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -616,7 +590,7 @@ class DocumentDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        return Response(document_payload(_one(_documents(), pk, "Documento")))
+        return Response(document_payload(row_or_404(_documents(), pk, "Documento non trovato.")))
 
 
 class DocumentVoidView(APIView):
@@ -624,7 +598,7 @@ class DocumentVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        purchases.void_purchase_document(pk, _body(request), actor=request.user)
+        purchases.void_purchase_document(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(document_payload(_documents().get(pk=pk)))
 
 
@@ -663,7 +637,7 @@ class SupplierPaymentsView(APIView):
 
     @idempotent(projection=("id", "amount", "method"))
     def post(self, request):
-        payment, warnings = purchases.record_supplier_payment(_body(request), actor=request.user)
+        payment, warnings = purchases.record_supplier_payment(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(payment_payload(_payments().get(pk=payment.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -671,7 +645,7 @@ class SupplierPaymentDetailView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request, pk):
-        return Response(payment_payload(_one(_payments(request.user), pk, "Pagamento")))
+        return Response(payment_payload(row_or_404(_payments(request.user), pk, "Pagamento non trovato.")))
 
 
 class SupplierPaymentVoidView(APIView):
@@ -681,7 +655,7 @@ class SupplierPaymentVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        purchases.void_supplier_payment(pk, _body(request), actor=request.user)
+        purchases.void_supplier_payment(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(payment_payload(_payments().get(pk=pk)))
 
 

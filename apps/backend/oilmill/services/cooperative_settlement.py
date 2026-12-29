@@ -48,7 +48,10 @@ from .cooperative import (
     policy,
     publish,
     require_mode,
+    subscribed_capital,
+    withholding_proposal,
 )
+from .einvoicing.common import MEMBER_SERIES
 from .purchases import (
     GRAM,
     MAX_PRICE,
@@ -75,7 +78,6 @@ CERTIFICATIONS = ("", "dop", "igp")
 MAX_POOLS = 30
 MAX_GRID = 20
 COEFFICIENT_STEP = Decimal("0.0001")
-MEMBER_SERIES = "AS"
 WITHHOLDING_CODE = thresholds.COOP_RISTORNO_WITHHOLDING_PERCENT
 YIELD_METHODS = (POOL.METHOD_PER_YIELD, POOL.METHOD_PER_QUALITY)
 COMPENSATION_REGIMES = (Customer.VAT_REGIME_AGRI_EXEMPT, Customer.VAT_REGIME_AGRI_SPECIAL)
@@ -922,10 +924,19 @@ def link_member_invoice(settlement_id, data, *, actor):
         if document is None:
             raise CooperativeError(400, "invalid_document", "Documento del socio non trovato, o annullato.", field="document_id")
         rows = settlement.allocations.select_for_update(of=("self",)).filter(payment__voided_at__isnull=True).order_by("id")
-        rows = rows.filter(payment_id=payment_id) if payment_id is not None else rows.filter(member_document__isnull=True)
+        rows = list(rows.filter(payment_id=payment_id) if payment_id is not None else rows.filter(member_document__isnull=True))
         linked = [row.payment_id for row in rows]
         if payment_id is not None and not linked:
             raise CooperativeError(400, "invalid_payment", "Pagamento della liquidazione non trovato.", field="supplier_payment_id")
+        elsewhere = sorted(set(SupplierPaymentAllocation.objects.filter(member_document=document, payment__voided_at__isnull=True)
+                               .exclude(pk__in=[row.pk for row in rows]).values_list("payment_id", flat=True)))
+        if elsewhere:
+            raise CooperativeError(409, "member_invoice_in_use", "Il documento è già collegato a un altro pagamento.",
+                                   document_id=document.id, supplier_payment_ids=elsewhere)
+        expected = quantize(sum((row.amount for row in rows), ZERO))
+        if rows and document.total_amount != expected:
+            raise CooperativeError(409, "member_invoice_total_mismatch", "Il totale del documento non è quello del pagamento.",
+                                   document_id=document.id, total_amount=text(document.total_amount), expected_amount=text(expected))
         SupplierPaymentAllocation.objects.filter(pk__in=[row.pk for row in rows]).update(member_document=document)
         settlement.member_document = document
         settlement.save(update_fields=["member_document"])
@@ -982,15 +993,18 @@ def check_intake_voidable(intake):
                                                       kind=MS.KIND_ADVANCE, voided_at__isnull=True).values_list("id", flat=True))
     if plans or advances:
         raise CooperativeError(409, "intake_settled", "Il conferimento è in un piano approvato o il socio ha acconti: "
-                               "correggi con una rettifica.", intake_id=intake.id,
+                               "non si storna più.", intake_id=intake.id,
                                plan_ids=plans, settlement_ids=advances)
 
 
 def _invoice_body(payment, given):
     body = {"source": EInvoice.SOURCE_MEMBER_SETTLEMENT, "supplier_payment_id": payment.id,
             "member_vat_rate": str(given) if given is not None else None, "issued_on": payment.paid_on.isoformat()}
-    if EInvoiceSeries.objects.filter(code=MEMBER_SERIES, is_active=True, self_invoice=True).exists():
-        body["series"] = MEMBER_SERIES
+    # numbered in its own series only, never another one's: a member's invoice outside AS would be seen by the office
+    if not EInvoiceSeries.objects.filter(code=MEMBER_SERIES, is_active=True, self_invoice=True).exists():
+        raise CooperativeError(409, "member_series_missing", "La serie dei soci (AS) non è attiva: attivala prima della "
+                               "fattura per conto del socio.", series=MEMBER_SERIES)
+    body["series"] = MEMBER_SERIES
     return body
 
 
@@ -1058,7 +1072,7 @@ def on_member_payment(payment, allocations, data, *, actor):
     except PurchaseError as exc:
         return [*result, {"code": "member_invoice_not_created", "severity": "warning", "reason": exc.code,
                           "supplier_payment_id": payment.id,
-                          **{key: value for key, value in exc.extra.items() if key in ("threshold", "vat_regime", "field")}}]
+                          **{key: value for key, value in exc.extra.items() if key in ("threshold", "vat_regime", "field", "series")}}]
     return [*result, *warnings]
 
 
@@ -1464,6 +1478,14 @@ def approve_ristorno(ristorno_id, data, *, actor):
                              if withholding and row.capital_amount > 0 and row.member.withholding_eligible is None)
         if unconfirmed:
             warnings.append({"code": "withholding_eligibility_unconfirmed", "severity": "warning", "member_numbers": unconfirmed})
+        # a "Si applica" confirmed before the member's participation became qualified (art. 67 c. 1 lett. c TUIR):
+        # neither kept nor dropped silently, confirmed again with a reason (or changed in the member's record)
+        capital = subscribed_capital() if withholding else None
+        qualified = sorted(row.member.number for row in allocations
+                           if withholding and row.capital_amount > 0 and row.member.withholding_eligible is True
+                           and withholding_proposal(row.member, capital=capital)["reason"] == "qualified_participation")
+        codes, reason = _confirm(data, [{"code": "withholding_qualified_participation", "severity": "warning", "confirm": True,
+                                         "member_numbers": qualified}] if qualified else [])
         today = timezone.localdate()
         mode = current.member_price_vat_mode
         rows = []
@@ -1503,7 +1525,8 @@ def approve_ristorno(ristorno_id, data, *, actor):
         ristorno.save(update_fields=["status", "approved_at", "approved_by", "withholding"])
         audit("cooperative.ristorno_approved", {**ristorno_snapshot(ristorno), "allocated": text(allocated), "members": rows,
                                                 **debt, "withholding_source": source if withholding else None,
-                                                "warnings": [warning["code"] for warning in warnings]},
+                                                "warnings": [warning["code"] for warning in warnings],
+                                                **({"acknowledged": codes, "confirmation_reason": reason} if codes else {})},
               actor=actor, target=ristorno)
         publish(actor, ristorno_id=ristorno.id)
     return ristorno, warnings

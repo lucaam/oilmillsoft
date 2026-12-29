@@ -600,6 +600,19 @@ def joinable_partite(weighings):
     return result
 
 
+def group_joinable(rows):
+    """The partite every delivery of a group may join (``joinable_partite``'s rows of each), same day only when for
+    all; None when one of them cannot join any."""
+    if any(row is None for row in rows) or not rows:
+        return None
+    common = None
+    for row in rows:
+        ids = {item["id"]: item for item in row}
+        common = ids if common is None else {pk: {**item, "same_day": item["same_day"] and ids[pk]["same_day"]}
+                                             for pk, item in common.items() if pk in ids}
+    return sorted(common.values(), key=lambda item: (not item["same_day"], item["queue_number"]))
+
+
 def _automatic_partita(customer, weighings):
     """With ``same_day``, the first queued partita with a delivery of the same day as each of ``weighings``."""
     if _join_mode() != AppConfiguration.JOIN_SAME_DAY:
@@ -688,8 +701,11 @@ def _detach(payload, *, actor):
     if ticket.charges_closed_at is not None:
         raise QueueError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.", code="charges_closed",
                          queue_ticket_id=ticket.id)
-    if not attached or not ticket.weighings.exclude(pk__in=[weighing.id for weighing in attached]).exists():
+    if not attached:
         raise QueueError("Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.", code="not_undoable")
+    if not ticket.weighings.exclude(pk__in=[weighing.id for weighing in attached]).exists():
+        raise QueueError("La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.",
+                         code="partita_would_be_empty", queue_ticket_id=ticket.id)
     before = _snapshot(ticket)
     Weighing.objects.filter(pk__in=[weighing.id for weighing in attached]).update(queue_ticket=None, version=F("version") + 1)
     ticket.olives_kg = total_kg(ticket)

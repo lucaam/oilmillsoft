@@ -195,7 +195,7 @@ DETAILS = {
     notices.NO_TEMPLATE: "Nessun template attivo per questo canale.",
     notices.NO_CONSENT: "Il cliente non ha dato il consenso per questo canale.",
     notices.NO_CONTACT: "Manca il recapito del cliente per questo canale.",
-    notices.CHANNEL_DISABLED: "Canale non abilitato in Amministrazione.",
+    notices.CHANNEL_DISABLED: "Canale non abilitato in Configurazione.",
 }
 
 

@@ -186,7 +186,7 @@ def test_tl2_of_a_dop_lot_is_blocked_by_code_valid(admin):
 
 
 def test_tl2_through_the_labelling_endpoint_and_the_register_api(client, monkeypatch):
-    _c, _s, _o, run, _f, _b = _tl1(None)
+    _c, _s, order, run, _f, _b = _tl1(None)
     events = []
     monkeypatch.setattr(staff_alerts, "publish", lambda event, **data: events.append((event, data.get("operation_ids"))))
     url = LABELLED.format(run.id)
@@ -205,7 +205,8 @@ def test_tl2_through_the_labelling_endpoint_and_the_register_api(client, monkeyp
     event = AuditEvent.objects.get(event_type="sian.draft_created", target_id=str(tl2.id))
     assert event.actor == office.user
     body = office.get(f"{OPS}{tl2.id}/").json()
-    assert body["source"] == {"kind": "run", "bottling_run_id": run.id, "lot_code": run.lot_code, "labelling": True}
+    assert body["source"] == {"kind": "run", "bottling_run_id": run.id, "lot_code": run.lot_code, "labelling": True,
+                              "order_id": order.id}
     assert (body["code"]["code"], body["oil_liters"], body["oil_kg"], body["lot"]["lot_code"]) == ("TL2", "150.00", None, run.lot_code)
     assert (body["operation_date"], body["due_date"]) == (TODAY.isoformat(), (TODAY + timedelta(days=6)).isoformat())
     assert office.get(f"{OPS}{line(f'run:{run.id}').id}/").json()["source"]["labelling"] is False

@@ -1,14 +1,15 @@
 from django.apps import apps
 from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path, re_path
-from django.views.static import serve
+from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from oilmill.admin_login import throttled_admin_login
 from oilmill.views import (
     AppSettingsView,
     AuditEventsView,
+    AuditEventTypesView,
     CustomerViewSet,
     DeviceHeartbeatView,
     ISTATCommuneListView,
@@ -97,6 +98,7 @@ urlpatterns = [
     path("api/v1/public/links/<str:token>/", public_link_detail, name="public-link"),
     path("api/v1/public/links/<str:token>/qr/", public_link_qr, name="public-link-qr"),
     path("api/v1/public/links/<str:token>/unlock/", public_link_unlock, name="public-link-unlock"),
+    path("api/v1/audit-events/types/", AuditEventTypesView.as_view(), name="audit-event-types"),
     path("api/v1/audit-events/", AuditEventsView.as_view()),
     path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),
     path("api/v1/istat/provinces/<str:code>/", ISTATProvinceDetailView.as_view(), name="istat-province-detail"),
@@ -114,6 +116,5 @@ urlpatterns = [
     path("api/v1/", include(router.urls)),
 ]
 
-urlpatterns += [
-    re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
-]
+# the uploads (the mill's logo) in development only: in production nginx serves /media from the volume
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

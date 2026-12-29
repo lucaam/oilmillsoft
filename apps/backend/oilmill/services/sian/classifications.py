@@ -106,8 +106,10 @@ def record(data, *, actor):
                             category=category_to)
         kg = quantize(balance(tank, owner=owner, on=day))
         if kg <= 0:
+            # a lot that took all the owner's oil stays "in attesa": the office is told which
+            left = bottling.lots_left_pending(tank, classified_at=day, owner=owner) if category_from == oil_categories.PENDING else []
             raise SianError(409, "no_stock", "Il proprietario non ha olio in questa botte in quella data.", tank_id=tank.id,
-                            customer_id=customer_id)
+                            customer_id=customer_id, **({"pending_lots_not_reclassified": left} if left else {}))
         try:
             check = quality.classification_check(data, tank=tank, owner=owner, day=day, category_to=category_to,
                                                  category_from=category_from, policy=policy)
@@ -119,13 +121,16 @@ def record(data, *, actor):
         )
         audit("sian.classification_recorded", {**audit_data(item), "reason": reason}, actor=actor, target=item,
               after=audit_data(item))
+        left = []
         if category_from == oil_categories.PENDING:
             # the lots before the SIAN rows (§1.4): their TL lines follow the lot's category
             bottling.reclassify_pending_lots(tank, category_to, actor=actor, classified_at=item.classified_on,
-                                             owner=item.owner)
+                                             owner=item.owner, classification=item)
+            left = bottling.lots_left_pending(tank, classified_at=item.classified_on, owner=item.owner)
         _sync(item, actor=actor, reason=f"Classificazione n. {item.id}: {reason}"[:300])
         quality.on_classified(item, check, actor=actor)
-        item.quality_warnings = check.warnings
+        item.quality_warnings = check.warnings + (
+            [{"code": "pending_lots_not_reclassified", "severity": "warning", "run_ids": left}] if left else [])
     return item
 
 
@@ -149,6 +154,10 @@ def reverse(pk, *, reason, actor):
         item.save(update_fields=["reversed_at", "reversed_by", "reverse_reason"])
         audit("sian.classification_reversed", {**audit_data(item), "reason": reason}, actor=actor, target=item, before=before,
               after={**audit_data(item), "reversed": True})
+        from .. import bottling
+
+        # the lots it reclassified back "in attesa", before the SIAN rows: their open TL lines follow them
+        bottling.restore_pending_lots(item, actor=actor)
         _sync(item, actor=actor, reason=f"Classificazione stornata: {reason}"[:300])
     return item
 

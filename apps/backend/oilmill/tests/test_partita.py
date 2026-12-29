@@ -341,6 +341,33 @@ ATTACH = "/api/v1/queue-tickets/{}/attach-weighings/"
 
 
 @pytest.mark.django_db
+def test_a_suggestion_names_the_partite_all_its_deliveries_may_join(client, django_assert_max_num_queries):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    ticket = _partita_of_nine()
+    _second(ticket, hour=11)
+    _second(ticket, hour=12, days_ago=1)  # of another day: the group joins, not on the same day
+    office = login(client, UserProfile.ROLE_OFFICE)
+
+    def suggestion(customer):
+        return next(row for row in office.get("/api/v1/queue-tickets/suggestions/").json() if row["customer_id"] == customer.id)
+
+    assert suggestion(ticket.customer).get("joinable_partite") == [
+        {"id": ticket.id, "queue_number": ticket.queue_number, "status": "queued", "same_day": False}]
+    lonely = WeighingFactory(customer=CustomerFactory())  # a customer without a partita
+    assert suggestion(lonely.customer)["joinable_partite"] == []
+    with CaptureQueriesContext(connection) as one:
+        office.get("/api/v1/queue-tickets/suggestions/")
+    budget = len(one)
+    for _index in range(4):
+        other = _partita_of_nine()
+        _second(other)
+    with django_assert_max_num_queries(budget):
+        assert len(office.get("/api/v1/queue-tickets/suggestions/").json()) == 6
+
+
+@pytest.mark.django_db
 def test_attach_weighings_adds_deliveries_to_a_partita_and_can_be_undone(client):
     ticket = _partita_of_nine()
     first = ticket.weighings.get()
@@ -360,6 +387,23 @@ def test_attach_weighings_adds_deliveries_to_a_partita_and_can_be_undone(client)
     second.refresh_from_db()
     ticket.refresh_from_db()
     assert (second.queue_ticket_id, ticket.olives_kg) == (None, D("250.00"))
+
+
+@pytest.mark.django_db
+def test_the_undo_of_an_attach_that_would_empty_the_partita_says_so(client):
+    ticket = _partita_of_nine()
+    first = ticket.weighings.get()
+    second = _second(ticket)
+    office = login(client, UserProfile.ROLE_OFFICE)
+    event_id = post(office, ATTACH.format(ticket.id), {"weighing_ids": [second.id]}).json()["event_id"]
+    Weighing.objects.filter(pk=first.pk).update(queue_ticket=None)  # the first delivery left the partita meanwhile
+
+    response = post(office, "/api/v1/queue-tickets/undo/", {"event_id": event_id})
+
+    assert (response.status_code, response.json().get("code"), response.json().get("queue_ticket_id")) == (
+        409, "partita_would_be_empty", ticket.id)
+    second.refresh_from_db()
+    assert second.queue_ticket_id == ticket.id
 
 
 @pytest.mark.django_db

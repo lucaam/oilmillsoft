@@ -8,7 +8,8 @@ from decimal import Decimal
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
-from ...models import AuditEvent, OilCorrection, SianOperation
+from ... import oil_categories
+from ...models import AdminPolicy, AuditEvent, OilCorrection, SianOperation
 from ..common import day_iso, iso, quantize, text, username
 from . import (
     ACCEPTED,
@@ -94,6 +95,17 @@ def editable_fields(line, *, spec=None) -> list:
     if line.certification:
         fields.extend(sources.DOP_FIELD_NAMES)  # guida v6 §11.2: the office completes them
     return fields
+
+
+def category_choices(line, editable) -> list:
+    """The categories a PATCH of the line's ``category`` takes ([] where it is derived), as ``review._edits`` checks them."""
+    from .review import MILLED_OIL_CODES, milled_category_choices
+
+    if "category" not in editable:
+        return []
+    if ledger.code_of(line) not in MILLED_OIL_CODES:
+        return list(oil_categories.CODES)
+    return milled_category_choices(line, AdminPolicy.get_current())
 
 
 def _time(value):
@@ -239,6 +251,7 @@ def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, d
             body["suggested_code"] = spec["suggested_code"] or None
         # the fact is still in the system: a line sent is corrected (update), a cancellation would
         # be undone by the next sync (409 source_present); gone: it is cancelled
+        body["category_choices"] = category_choices(line, body["editable_fields"])
         body["source_present"] = spec is not None
         body["rettifica_actions"] = (["update"] if spec is not None else ["cancel"]) if "rettifica" in body["actions"] else []
         body["source"] = source_body(line)
@@ -273,6 +286,7 @@ def source_body(line) -> dict:
         # ``labelling``: the TL2 of the lot (``run:<id>:TL2``), else its TL/TL1
         return {"kind": "run", "bottling_run_id": int(groups["run"]),
                 "lot_code": line.bottling_run.lot_code if line.bottling_run_id else None,
+                "order_id": line.bottling_run.order_id if line.bottling_run_id else None,
                 "labelling": bool(groups.get("run_step"))}
     if groups.get("ddt"):
         return {"kind": "ddt", "delivery_note_id": int(groups["ddt"]), "bottling_run_id": int(groups["ddt_run"])}

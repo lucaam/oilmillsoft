@@ -96,6 +96,8 @@ def settlement_data(settlement):
         "delivered_at": settlement.delivered_at.isoformat() if settlement.delivered_at else None,
         "delivered_by": settlement.delivered_by.username if settlement.delivered_by_id else None,
         "notes": settlement.notes,
+        # the undo reopens the charges this delivery closed (those closed before stay closed)
+        "charges_closed_by_delivery": settlement.charges_closed_by_delivery,
         "covered_line_ids": list(settlement.ticket.charges.filter(settled_in_oil=True).order_by("id").values_list("id", flat=True)),
         "movement_ids": list(TankMovement.objects.filter(settlement=settlement).order_by("id").values_list("id", flat=True)),
     }
@@ -147,8 +149,9 @@ class DeliveryUndoView(APIView):
     @idempotent(projection=without_free_texts)
     def post(self, request, pk):
         get_object_or_404(QueueTicket, pk=pk)
-        ticket, reversals = molenda.undo(pk, actor=request.user)
-        return Response({"ticket_id": ticket.id, "status": ticket.status, "reversals": _rows(reversals)})
+        ticket, reversals, reopened = molenda.undo(pk, actor=request.user)
+        return Response({"ticket_id": ticket.id, "status": ticket.status, "reversals": _rows(reversals),
+                         "charges_reopened": reopened})
 
 
 urlpatterns = [

@@ -360,6 +360,23 @@ class PortalKeyRequired(BasePermission):
         return True
 
 
+class DisplayTokenRequired(BasePermission):
+    """The page of the TV's QR: public, the credential is the URL's ``token`` that services.portal
+    signed for a partita on the TV. A token not signed here: 404; a partita that left the TV: 410.
+    The partita is left on ``request.display_ticket`` for the view."""
+
+    def has_permission(self, request, view):
+        from .services.portal import DISPLAY_STATUSES, display_ticket
+
+        ticket = display_ticket((getattr(view, "kwargs", None) or {}).get("token"))
+        if ticket is None:
+            raise NotFound("Link non trovato.")
+        if ticket.status not in DISPLAY_STATUSES:
+            raise PortalLinkGone()
+        request.display_ticket = ticket
+        return True
+
+
 # The public pages of the booking: no user is needed (anonymous visitors); the credential of a
 # booking's own pages is its management token.
 

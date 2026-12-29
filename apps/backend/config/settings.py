@@ -354,6 +354,9 @@ REST_FRAMEWORK = {
     # throttling bucket (rotating the header used to reset the login limit).
     "NUM_PROXIES": int(os.getenv("OILMILL_NUM_PROXIES", "0")),
 }
+if not DEBUG:
+    # the browsable API is an HTML page with forms and the serializers' metadata on the app's origin
+    REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = ["rest_framework.renderers.JSONRenderer"]
 
 # Wave H (WH-B, privacy review): the verification codes the public booking may send in a local day,
 # by SMS or e-mail (a cost and an abuse of the channels): every contact together, and one contact (its

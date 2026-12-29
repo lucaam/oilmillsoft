@@ -87,3 +87,27 @@ def test_the_generated_file_passes_the_official_xsd():
     ], payment_method="MP05"))
     validator = xmlschema.XMLSchema(str(Path(XSD_DIR) / "Schema_VFPR12_v1.2.3.xsd"))
     validator.validate(bytes(einvoice.xml_file.content))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_unique_live_replacement_is_added_only_without_duplicates():
+    from oilmill.models import EInvoice
+    from oilmill.tests import einvoice_helpers as h
+
+    h.reseed()
+    h.configure_mill()
+    customer = h.company_customer()
+    lines = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+    first = h.generated(h.free_draft(customer, lines))
+    copies = [h.free_draft(customer, lines), h.free_draft(customer, lines)]
+    leaf = _leaf()
+    try:
+        _migrate("0148_audit_queue_oil_regulatory")
+        EInvoice.objects.filter(pk__in=[copy.pk for copy in copies]).update(replaces=first)
+        with pytest.raises(RuntimeError, match=f"id \\[{first.id}\\]"):
+            _migrate(leaf)
+        EInvoice.objects.filter(pk=copies[1].pk).delete()
+    finally:
+        _migrate(leaf)
+    with connection.cursor() as cursor:
+        assert "uq_einvoice_live_replacement" in connection.introspection.get_constraints(cursor, "oilmill_einvoice")

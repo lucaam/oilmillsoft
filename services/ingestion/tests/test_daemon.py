@@ -124,3 +124,15 @@ def test_truncated_or_rotated_log_restarts_from_the_beginning(paths):
     log.write_text(_line("150.0"))  # new file (rotation): new inode, shorter
     daemon.poll_once()
     assert [float(r.gross_kg) for r in client.received] == [412.5, 300.0, 150.0]
+
+
+def test_a_batch_never_exceeds_the_records_the_backend_accepts(paths):
+    log, _ = paths
+    log.write_text("".join(_line(f"{100 + index}.0") for index in range(501)))
+    client = FakeClient()
+    sizes = []
+    original = client.post_weighings
+    client.post_weighings = lambda records: sizes.append(len(records)) or original(records)
+    _daemon(paths, client, batch_size=2000).poll_once()
+    assert sizes == [500, 1]
+    assert len(client.received) == 501

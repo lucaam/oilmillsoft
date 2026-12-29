@@ -269,6 +269,12 @@ def _sign_owner(view) -> dict:
     }
 
 
+def _as_printed(content) -> dict:
+    """``content`` as the PDF prints it: an owner's kg per category only with two categories or more (``_categories``)."""
+    return {**content, "owners": [{**owner, "categories": owner["categories"] if len(owner.get("categories") or []) > 1 else []}
+                                  for owner in content.get("owners", [])]}
+
+
 def sign_content(tank, owners) -> dict:
     """What the sign of ``tank`` shows with the owner views ``owners`` (codes and quantities only)."""
     return {
@@ -298,7 +304,7 @@ def tank_view(tank, *, policy=None, today=None, summaries=None, lots=None) -> di
               for owner_id, kg in stocked]
     content = sign_content(tank, owners)
     printed = (tank.sign_snapshot or {}).get("content") if isinstance(tank.sign_snapshot, dict) else None
-    outdated = (printed != content) if printed is not None else bool(owners)
+    outdated = (_as_printed(printed) != _as_printed(content)) if printed is not None else bool(owners)
     warnings = [warning for view in owners for warning in view["warnings"]]
     if outdated:
         warnings.insert(0, {"code": "tank_sign_outdated", "severity": "warning", "printed_at": iso(tank.sign_printed_at)})

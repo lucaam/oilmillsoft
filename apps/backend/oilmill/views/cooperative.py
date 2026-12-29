@@ -4,8 +4,6 @@ the audit), the members' deliveries and contributions ``purchases.write``, the o
 ``cooperative_mode=on`` and accepts ``Idempotency-Key``; a ``confirmation_required`` is confirmed with ``acknowledge``
 and a ``reason``. The payments to the members are also ``supplier-payments/``, for the ADMINS only."""
 
-import json
-
 from django.db.models import Prefetch, Sum
 from django.http import HttpResponse
 from django.urls import path
@@ -34,7 +32,7 @@ from ..services import cooperative, cooperative_settlement, purchases
 from ..services.common import day_iso, iso, text
 from ..services.purchases import PurchaseError, kg_text, price_text
 from .archive import ProtectedFileView, no_store
-from .common import file_ref, flag, int_param, paginate_rows
+from .common import file_ref, flag, form_body, int_param, paginate_rows, row_or_404
 from .policy_sections import section_view
 
 MEMBERS = capability("cooperative.members")
@@ -42,24 +40,6 @@ SETTLEMENT = capability("cooperative.settlement")
 DELIVERIES = capability("purchases.write")
 STAFF_READ = roles_required(*STAFF)
 JSON_FIELDS = frozenset({"pools", "allocations", "acknowledge"})
-
-
-def _body(request):
-    data = request.data
-    if hasattr(data, "getlist"):
-        body = {}
-        for key in data.keys():
-            if key == "file":
-                continue
-            value = data.get(key)
-            if key in JSON_FIELDS and isinstance(value, str):
-                try:
-                    value = json.loads(value)
-                except ValueError:
-                    pass
-            body[key] = value
-        return body
-    return data if isinstance(data, dict) else {}
 
 
 def _campaign(request):
@@ -260,13 +240,6 @@ def ristorno_payload(ristorno, *, warnings=None, memo=None):
     }
 
 
-def _one(queryset, pk, detail):
-    row = queryset.filter(pk=pk).first()
-    if row is None:
-        raise PurchaseError(404, "not_found", detail)
-    return row
-
-
 # --- overview -----------------------------------------------------------------------------------------------
 
 
@@ -309,7 +282,7 @@ class MembersView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request):
-        member, warnings = cooperative.admit_member(_body(request), actor=request.user)
+        member, warnings = cooperative.admit_member(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(member_payload(_members().get(pk=member.pk), detail=True, warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -318,11 +291,11 @@ class MemberDetailView(APIView):
     permission_classes = [MEMBERS]
 
     def get(self, request, pk):
-        return Response(member_payload(_one(_members(), pk, "Socio non trovato."), detail=True))
+        return Response(member_payload(row_or_404(_members(), pk, "Socio non trovato."), detail=True))
 
     @idempotent(projection=("id", "number", "status"))
     def patch(self, request, pk):
-        cooperative.update_member(pk, _body(request), actor=request.user)
+        cooperative.update_member(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(member_payload(_members().get(pk=pk), detail=True))
 
 
@@ -333,7 +306,7 @@ class MemberExitView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request, pk):
-        cooperative.exit_member(pk, _body(request), actor=request.user)
+        cooperative.exit_member(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(member_payload(_members().get(pk=pk), detail=True))
 
 
@@ -344,7 +317,7 @@ class MemberSharesView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request, pk):
-        _movement, warnings = cooperative.record_share_movement(pk, _body(request), actor=request.user)
+        _movement, warnings = cooperative.record_share_movement(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(member_payload(_members().get(pk=pk), detail=True, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -353,7 +326,7 @@ class ShareMovementVoidView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request, pk):
-        movement = cooperative.void_share_movement(pk, _body(request), actor=request.user)
+        movement = cooperative.void_share_movement(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(member_payload(_members().get(pk=movement.member_id), detail=True))
 
 
@@ -379,9 +352,9 @@ class MemberStatementView(APIView):
 
     def get(self, request, pk):
         try:
-            member = _one(Member.objects.select_related("customer"), pk, "Socio non trovato.")
+            member = row_or_404(Member.objects.select_related("customer"), pk, "Socio non trovato.")
             campaign = _campaign(request)
-        except DomainError as exc:  # PurchaseError, and int_param's 400
+        except DomainError as exc:  # the 404 of the member, and int_param's 400
             return no_store(Response(exc.as_dict(), status=exc.status))
         if (request.query_params.get("output") or "").lower() == "pdf":
             response = HttpResponse(cooperative_settlement.statement_pdf(member, campaign), content_type="application/pdf")
@@ -407,7 +380,7 @@ class CommitmentsView(APIView):
 
     @idempotent(projection=("id",))
     def post(self, request):
-        commitment = cooperative.save_commitment(_body(request), actor=request.user)
+        commitment = cooperative.save_commitment(form_body(request, JSON_FIELDS), actor=request.user)
         commitment = MemberCommitment.objects.select_related("member__customer", "campaign").get(pk=commitment.pk)
         return Response(commitment_payload(commitment), status=status.HTTP_201_CREATED)
 
@@ -417,7 +390,7 @@ class CommitmentDetailView(APIView):
 
     @idempotent(projection=("id",))
     def patch(self, request, pk):
-        cooperative.save_commitment(_body(request), actor=request.user, commitment_id=pk)
+        cooperative.save_commitment(form_body(request, JSON_FIELDS), actor=request.user, commitment_id=pk)
         return Response(commitment_payload(MemberCommitment.objects.select_related("member__customer", "campaign").get(pk=pk)))
 
 
@@ -431,7 +404,7 @@ class WeighingDeliveryView(APIView):
 
     @idempotent(projection=("id", "account", "member_delivery", "version"))
     def post(self, request, pk):
-        weighing = cooperative.set_weighing_delivery(pk, _body(request), actor=request.user)
+        weighing = cooperative.set_weighing_delivery(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response({"id": weighing.id, "account": weighing.account, "member_delivery": weighing.member_delivery,
                          "version": weighing.version})
 
@@ -454,7 +427,7 @@ class ContributionsView(APIView):
 
     @idempotent(projection=("id", "kind"))
     def post(self, request):
-        intake = cooperative.record_contribution(_body(request), actor=request.user)
+        intake = cooperative.record_contribution(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(contribution_payload(cooperative.contributions(campaign=intake.campaign).get(pk=intake.pk),
                                              show_value=False), status=status.HTTP_201_CREATED)
 
@@ -486,7 +459,7 @@ class PlansView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request):
-        plan = cooperative_settlement.create_plan(_body(request), actor=request.user)
+        plan = cooperative_settlement.create_plan(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(plan_payload(_plans().get(pk=plan.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -494,11 +467,11 @@ class PlanDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(plan_payload(_one(_plans(), pk, "Piano non trovato.")))
+        return Response(plan_payload(row_or_404(_plans(), pk, "Piano non trovato.")))
 
     @idempotent(projection=("id", "status"))
     def patch(self, request, pk):
-        cooperative_settlement.update_plan(pk, _body(request), actor=request.user)
+        cooperative_settlement.update_plan(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(plan_payload(_plans().get(pk=pk)))
 
     def delete(self, request, pk):
@@ -522,7 +495,7 @@ class PlanApproveView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        plan, warnings = cooperative_settlement.approve_plan(pk, _body(request), actor=request.user)
+        plan, warnings = cooperative_settlement.approve_plan(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(plan_payload(_plans().get(pk=plan.pk), result={"warnings": warnings, "errors": []}))
 
 
@@ -531,7 +504,7 @@ class PlanAdjustmentView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        plan = cooperative_settlement.create_adjustment(pk, _body(request), actor=request.user)
+        plan = cooperative_settlement.create_adjustment(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(plan_payload(_plans().get(pk=plan.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -546,7 +519,7 @@ class AdvancesView(APIView):
 
     @idempotent(projection=("id", "kind", "amount"))
     def post(self, request):
-        settlement, warnings = cooperative_settlement.create_advance(_body(request), actor=request.user)
+        settlement, warnings = cooperative_settlement.create_advance(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(settlement_payload(_settlements().get(pk=settlement.pk), warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -573,7 +546,7 @@ class SettlementDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(settlement_payload(_one(_settlements(), pk, "Liquidazione non trovata.")))
+        return Response(settlement_payload(row_or_404(_settlements(), pk, "Liquidazione non trovata.")))
 
 
 def _settlement_action(name, call, doc, *, created=False):
@@ -583,7 +556,7 @@ def _settlement_action(name, call, doc, *, created=False):
 
         @idempotent(projection=("id", "kind", "amount", "voided_at"))
         def post(self, request, pk):
-            warnings = call(pk, _body(request), request.user)
+            warnings = call(pk, form_body(request, JSON_FIELDS), request.user)
             return Response(settlement_payload(_settlements().get(pk=pk), warnings=warnings),
                             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
@@ -620,7 +593,7 @@ class PaymentInvoiceView(APIView):
 
     @idempotent(projection=("einvoice_id", "supplier_payment_id"))
     def post(self, request, pk):
-        einvoice, warnings = cooperative_settlement.create_payment_invoice(pk, _body(request), actor=request.user)
+        einvoice, warnings = cooperative_settlement.create_payment_invoice(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response({"einvoice_id": einvoice.id, "supplier_payment_id": pk, "status": einvoice.status,
                          "total_amount": text(einvoice.total_amount), "taxable_amount": text(einvoice.taxable_amount),
                          "vat_amount": text(einvoice.vat_amount), "result_warnings": warnings},
@@ -646,7 +619,7 @@ class RistorniView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request):
-        ristorno = cooperative_settlement.create_ristorno(_body(request), actor=request.user)
+        ristorno = cooperative_settlement.create_ristorno(form_body(request, JSON_FIELDS), actor=request.user)
         return Response(ristorno_payload(_ristorni().get(pk=ristorno.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -654,7 +627,7 @@ class RistornoDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(ristorno_payload(_one(_ristorni(), pk, "Ristorno non trovato.")))
+        return Response(ristorno_payload(row_or_404(_ristorni(), pk, "Ristorno non trovato.")))
 
     def delete(self, request, pk):
         cooperative_settlement.delete_ristorno(pk, actor=request.user)
@@ -668,7 +641,7 @@ class RistornoAllocateView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        ristorno, warnings = cooperative_settlement.allocate_ristorno(pk, _body(request), actor=request.user)
+        ristorno, warnings = cooperative_settlement.allocate_ristorno(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(ristorno_payload(_ristorni().get(pk=ristorno.pk), warnings=warnings))
 
 
@@ -677,7 +650,7 @@ class RistornoApproveView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        ristorno, warnings = cooperative_settlement.approve_ristorno(pk, _body(request), actor=request.user)
+        ristorno, warnings = cooperative_settlement.approve_ristorno(pk, form_body(request, JSON_FIELDS), actor=request.user)
         return Response(ristorno_payload(_ristorni().get(pk=ristorno.pk), warnings=warnings))
 
 

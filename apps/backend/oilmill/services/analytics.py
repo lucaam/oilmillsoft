@@ -49,8 +49,9 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
         prices = []
         for weighing in weighings:
             price = weighing.applied_price_per_kg
-            if price is None:  # as the charges value it: the list of its day, else the configuration
-                price = _listed_price(weighing, customer, catalog) or fallback
+            if price is None:  # as the charges value it: the list of its day, else the configuration (0 is a price)
+                listed = _listed_price(weighing, customer, catalog)
+                price = listed if listed is not None else fallback
             prices.append(price)
             amount = quantize(weighing.net_kg * price)
             lines.append({

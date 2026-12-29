@@ -189,3 +189,15 @@ def test_the_tv_payload_has_no_unlock_links(client):
     _ticket_with_weighing()
     entry = client.get("/api/v1/public-queue/").json()["queue"][0]
     assert "public_unlock_url" not in entry and entry["public_token"]
+
+def test_the_tv_qr_answers_as_its_page_for_a_forged_token_or_a_partita_off_the_tv(client):
+    ticket, _weighing = _ticket_with_weighing()
+    token = next(item for item in client.get("/api/v1/public-queue/").json()["queue"] if item["id"] == ticket.id)["public_token"]
+    forged = client.get(f"/api/v1/public/partite/{ticket.id}:nope/qr/")
+    assert (forged.status_code, forged.json(), forged["Cache-Control"]) == (
+        404, {"detail": "Link non trovato.", "code": "not_found"}, "no-store")
+    QueueTicket.objects.filter(pk=ticket.pk).update(status=QueueTicket.STATUS_COLLECTED)
+    for url in (f"/api/v1/public/partite/{token}/", f"/api/v1/public/partite/{token}/qr/"):
+        gone = client.get(url)
+        assert (gone.status_code, gone.json(), gone["Cache-Control"]) == (
+            410, {"detail": "Link scaduto o revocato.", "code": "link_gone"}, "no-store"), url

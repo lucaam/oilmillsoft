@@ -900,7 +900,9 @@ def analyses(params):
                 match |= Q(**{field: int(value)})
             items = items.filter(match)
     if (params.get("owner") or "").strip() == "mill":
-        items = items.filter(sample__owner__isnull=True, sample__tank__isnull=False)
+        # the mill's oil: its tank's samples and those of its own partite
+        items = items.filter(Q(sample__owner__isnull=True, sample__tank__isnull=False)
+                             | Q(sample__ticket__account=QueueTicket.ACCOUNT_OWN))
     category = (params.get("proposed_category") or "").strip()
     if category:
         items = items.filter(proposed_category=parse_choice(category, "proposed_category", (*CATEGORIES, "none")).replace("none", ""))
@@ -989,9 +991,11 @@ def _subject_matches(sample, tank, owner) -> bool:
     if sample.tank_id is not None:
         return sample.tank_id == tank.id and sample.owner_id == owner_id
     if sample.ticket_id is not None:
-        batch = getattr(sample.ticket, "batch", None)
-        return (owner_id is not None and sample.ticket.customer_id == owner_id and batch is not None
-                and batch.storage_tank_id == tank.id)
+        ticket = sample.ticket
+        batch = getattr(ticket, "batch", None)
+        # a customer's partita, or an own partita for the mill's oil
+        of_owner = ticket.customer_id == owner_id if owner_id is not None else ticket.account == QueueTicket.ACCOUNT_OWN
+        return of_owner and batch is not None and batch.storage_tank_id == tank.id
     return False
 
 

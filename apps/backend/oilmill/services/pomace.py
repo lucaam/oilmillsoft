@@ -444,6 +444,11 @@ def record_missing_production(data, *, actor):
         if batch is None:
             raise PomaceError(400, "invalid_milling", "Molitura completata non trovata.", field="milling_batch_id")
         ticket = _lock_partita(batch.ticket_id)
+        # the list offers the current campaign only: a production dated in a closed campaign would change its register
+        current = Campaign.current()
+        if ticket.campaign_id != current.id:
+            raise PomaceError(409, "milling_other_campaign", "La molitura è di un'altra campagna.", milling_batch_id=batch.pk,
+                              campaign=ticket.campaign.label, current_campaign=current.label)
         if _live_production(batch.pk).exists():
             raise PomaceError(409, "production_exists", "La molitura ha già la sua sansa.", milling_batch_id=batch.pk)
         movement = _record_production(batch, ticket, owner=owner_of(ticket, policy), actor=actor,
@@ -804,8 +809,9 @@ def summary(policy=None) -> dict:
     customer_ids = [owner for owner, amount in stocks.items() if owner is not None and amount != 0]
     numbers = dict(Customer.objects.filter(pk__in=customer_ids).values_list("id", "customer_number"))
     last = PomaceInventory.objects.filter(voided_at__isnull=True).order_by("-counted_on", "-id").first()
+    # an owner changed reverses the production and records it again: only the live rows count
     produced = (
-        PM.objects.filter(kind=PM.KIND_THEORETICAL_PRODUCTION, campaign=Campaign.current()).order_by()
+        PM.objects.filter(kind=PM.KIND_THEORETICAL_PRODUCTION, campaign=Campaign.current(), reversed_by__isnull=True).order_by()
         .aggregate(total=Coalesce(Sum("kg"), Value(ZERO)))["total"]
     )
     return {
@@ -833,8 +839,8 @@ def value_warning(ticket, *, cash_amount=None, policy=None):
     policy = policy or AdminPolicy.get_current()
     if policy.pomace_value_per_tonne is None or cash_amount in (None, "") or customer_keeps(ticket, policy):
         return None
-    produced = (PM.objects.filter(ticket_id=ticket.pk, kind=PM.KIND_THEORETICAL_PRODUCTION, owner__isnull=True)
-                .order_by().aggregate(total=Sum("kg"))["total"])
+    produced = (PM.objects.filter(ticket_id=ticket.pk, kind=PM.KIND_THEORETICAL_PRODUCTION, owner__isnull=True,
+                                  reversed_by__isnull=True).order_by().aggregate(total=Sum("kg"))["total"])
     if not produced:
         return None
     value = quantize(Decimal(produced) / Decimal(1000) * policy.pomace_value_per_tonne)

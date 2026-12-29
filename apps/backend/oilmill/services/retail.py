@@ -64,7 +64,6 @@ PERIOD_SALE_PREFIX = "sale-"
 RETAIL_WITHOUT_RT_DOCUMENT = "RETAIL_WITHOUT_RT_DOCUMENT"
 RT_DAILY_TOTAL_MISMATCH = "RT_DAILY_TOTAL_MISMATCH"
 RETAIL_NOT_COLLECTED = "RETAIL_NOT_COLLECTED"
-CATEGORY_PENDING = "sale_category_pending"
 CASH_SPLIT = "cash_split_suspect"
 INVOICE_AFTER_SALE = "invoice_requested_after_sale"
 RETURN_IN_QUARANTINE = "return_in_quarantine"
@@ -323,12 +322,11 @@ def _check_lot(run, article, fmt, to_confirm):
     if not run.labelled and run.labelled_at is None:
         raise RetailError(409, "lot_unlabelled", f"Le confezioni del lotto {run.lot_code} non sono etichettate.",
                           run_id=run.id, lot_code=run.lot_code)
+    try:
+        finished_goods.require_classified(run)
+    except finished_goods.FinishedGoodsError as exc:
+        raise _from(exc) from None
     category = _lot_category(run)
-    if category == oc.PENDING:
-        # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is the oil not yet put on sale
-        raise RetailError(409, "sale_category_not_retail",
-                          f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende.",
-                          run_id=run.id, category=category, problem=CATEGORY_PENDING)
     if category not in oc.PACKAGEABLE:
         raise RetailError(409, "sale_category_not_retail", f"Il lotto {run.lot_code} ({oc.label(category)}) non si vende al consumatore.",
                           run_id=run.id, category=category)
@@ -434,8 +432,7 @@ def create_sale(data, *, actor):
             window = policy.cash_split_window_days
             cumulated = quantize(credits.cash_in_window(customer, today, window) + cash)
             if cumulated >= limit:
-                to_confirm.append({"code": CASH_SPLIT, "severity": "warning", "total": text(cumulated), "limit": text(limit),
-                                   "window_days": window})
+                to_confirm.append(credits.cash_split_warning(cumulated, limit, today, window))
         if any(warning["code"] not in acknowledge for warning in to_confirm):
             raise RetailError(409, "confirmation_required", "La vendita richiede una conferma.", warnings=to_confirm)
         if any(warning["code"] == CASH_SPLIT for warning in to_confirm) and not notes:

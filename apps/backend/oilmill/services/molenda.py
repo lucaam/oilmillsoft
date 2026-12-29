@@ -545,7 +545,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
 
 
 def undo(ticket_id, *, actor):
-    """``(ticket, reversals)``: the partita back to the state it had before the delivery."""
+    """``(ticket, reversals, charges reopened)``: the partita back to the state it had before the delivery."""
     with transaction.atomic():
         ticket, _batch = _lock(ticket_id)
         require_third_party(ticket)
@@ -583,4 +583,4 @@ def undo(ticket_id, *, actor):
               {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "customer_number": ticket.customer.customer_number,
                "reversal_ids": [reversal.id for reversal in reversals], "status": ticket.status},
               actor=actor, target=ticket, before=snapshot)
-        return ticket, reversals
+        return ticket, reversals, reopen

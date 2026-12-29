@@ -176,6 +176,8 @@ class LotLabelDataView(APIView):
     def _payload(self, run):
         analysis = labels.lot_analysis(run)
         return {"run_id": run.id, "lot_code": run.lot_code, **labels.lot_data(run),
+                # the TMC is printed by the first label: from then on it is read only (409 lot_has_prints)
+                "best_before_editable": not run.label_prints.exists(),
                 "analysis": ({"id": analysis.id, "report_number": analysis.report_number,
                               "report_date": analysis.report_date.isoformat() if analysis.report_date else None,
                               **{field: (None if getattr(analysis, field) is None else str(getattr(analysis, field)))

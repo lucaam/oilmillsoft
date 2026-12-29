@@ -4108,6 +4108,9 @@ class BottlingRun(models.Model):
     liters_obtained = models.DecimalField(max_digits=10, decimal_places=2)
     density_implied = models.DecimalField(max_digits=5, decimal_places=4)
     category = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # the classification of the tank's oil that took the lot out of "in attesa": its reversal puts it back
+    reclassified_by = models.ForeignKey("OilClassification", on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name="reclassified_lots")
     is_organic = models.BooleanField(default=False, db_default=False)
     certification = models.CharField(
         max_length=3, choices=Weighing.CERTIFICATION_CHOICES, blank=True, default="", db_default=""
@@ -6235,8 +6238,9 @@ class SpreadingEvent(models.Model):
     water_movement = models.OneToOneField(
         VegetationWaterMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_event"
     )
-    pomace_movement = models.OneToOneField(
-        PomaceMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_event"
+    # one live event per exit: a voided event keeps its exit, which a new event may take
+    pomace_movement = models.ForeignKey(
+        PomaceMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_events"
     )
     transport_document = models.CharField(max_length=60, blank=True, default="", db_default="")
     vehicle_plate = models.CharField(max_length=16, blank=True, default="", db_default="")
@@ -6270,6 +6274,9 @@ class SpreadingEvent(models.Model):
             ),
             models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
                                    name="spreading_event_void_reason"),
+            models.UniqueConstraint(fields=["pomace_movement"],
+                                    condition=models.Q(pomace_movement__isnull=False, voided_at__isnull=True),
+                                    name="uq_spreading_event_live_pomace_movement"),
         ]
         indexes = [models.Index(fields=["parcel", "spread_on"], name="spreading_event_parcel_day")]
 
@@ -6508,6 +6515,9 @@ class EInvoice(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["series", "year", "number"], condition=models.Q(number__isnull=False),
                                     name="uq_einvoice_number_per_series_year"),
+            # one live replacement of a discarded invoice (drafts._replaced holds the original's lock)
+            models.UniqueConstraint(fields=["replaces"], condition=models.Q(replaces__isnull=False) & ~models.Q(status="discarded"),
+                                    name="uq_einvoice_live_replacement"),
             models.CheckConstraint(condition=~models.Q(status="discarded") | models.Q(discarded_at__isnull=False),
                                    name="einvoice_discarded_at"),
             # a draft has no number; from the generation on it has its number, date, file and document

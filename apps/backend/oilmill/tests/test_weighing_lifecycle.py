@@ -277,6 +277,60 @@ def test_editing_the_tare_derives_the_net_and_keeps_the_measured_gross(client):
     assert (weighing.gross_kg, weighing.tare_kg) == (Decimal("105.000"), Decimal("10.000"))
 
 
+@pytest.mark.parametrize("change", [{"tare_kg": "105.000"}, {"net_kg": "0.000"}])
+def test_a_correction_of_the_weights_never_leaves_a_net_of_zero(client, change):
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False, source="manual", gross_kg=Decimal("105.000"), tare_kg=Decimal("5.000"),
+                               net_kg=Decimal("100.000"))
+    refused = _patch(client, weighing, change)
+    assert (refused.status_code, refused.json().get("code")) == (400, "invalid_weights")
+    weighing.refresh_from_db()
+    assert (weighing.tare_kg, weighing.net_kg) == (Decimal("5.000"), Decimal("100.000"))
+    assert not AuditEvent.objects.filter(event_type="weighing.edited").exists()
+
+
+def test_the_reason_of_a_correction_of_the_weights_is_in_its_audit(client):
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False, source="manual", gross_kg=Decimal("105.000"), tare_kg=Decimal("5.000"),
+                               net_kg=Decimal("100.000"))
+    assert _patch(client, weighing, {"tare_kg": "15.000", "reason": "  Cassette ricontate allo scarico  "}).status_code == 200
+    event = AuditEvent.objects.get(event_type="weighing.edited")
+    assert (event.payload["reason"], event.payload["fields"]) == ("Cassette ricontate allo scarico", ["net_kg", "tare_kg"])
+    assert _patch(client, weighing, {"tare_kg": "10.000"}).status_code == 200  # the reason is optional
+    assert "reason" not in AuditEvent.objects.filter(event_type="weighing.edited").latest("id").payload
+    too_long = _patch(client, weighing, {"tare_kg": "12.000", "reason": "x" * 301})
+    assert (too_long.status_code, too_long.json().get("code"), too_long.json().get("field")) == (400, "invalid_reason", "reason")
+
+
+def test_the_validation_answers_its_price_warnings_and_where_the_delivery_queued(client):
+    config = AppConfiguration.get_current()
+    config.auto_enqueue_validated_weighings = True
+    config.save()
+    _as(client, UserProfile.ROLE_OFFICE)
+    customer = CustomerFactory()
+    weighing = WeighingFactory(customer=customer, is_validated=False, source="manual", applied_price_per_kg=Decimal("0.2500"),
+                               price_source=Weighing.PRICE_MANUAL)
+    body = _post(client, f"/api/v1/weighings/{weighing.id}/validate/").json()
+    ticket = QueueTicket.objects.get(weighings=weighing)
+    assert body.get("queue") == {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "attached": False,
+                                 "event_id": AuditEvent.objects.get(event_type="queue.enqueued", target_id=str(ticket.id)).id}
+    assert [warning["code"] for warning in body.get("warnings", [])] == ["manual_price_kept"]
+
+
+def test_the_replay_of_an_assignment_keeps_its_warnings(client):
+    import uuid
+
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(customer=None, is_validated=False, source="manual", applied_price_per_kg=Decimal("0.2500"),
+                               price_source=Weighing.PRICE_MANUAL)
+    key, body = str(uuid.uuid4()), json.dumps({"customer_id": CustomerFactory().id})
+    url = f"/api/v1/weighings/{weighing.id}/assign-customer/"
+    first = client.post(url, body, content_type="application/json", headers={"Idempotency-Key": key}).json()
+    replay = client.post(url, body, content_type="application/json", headers={"Idempotency-Key": key}).json()
+    assert [warning["code"] for warning in first["warnings"]] == ["manual_price_kept"]
+    assert replay.get("warnings") == first["warnings"]
+
+
 def test_weighings_can_be_searched_beyond_the_first_page(client):
     client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
     old_customer = CustomerFactory(full_name="Oleificio Antico", customer_number="C9001")

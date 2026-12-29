@@ -36,11 +36,16 @@ def is_valid_company_tax_code(value):
     return len(code) == 11 and str(value or "").strip().isdigit() and is_valid_vat_number(code)
 
 
+# a person's code: surname and name, year, month letter, day, place, with omocodia on the digits (DM 23/12/1976);
+# the same rule as services/ingestion (legacy_customers.PERSON_CODE_PATTERN)
+_PERSON_CODE = re.compile(r"[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]")
+
+
 def is_valid_tax_code(value):
     code = normalize_tax_code(value)
     if len(code) == 11 and code.isdigit():
         return is_valid_company_tax_code(code)
-    if len(code) != 16 or not re.fullmatch(r"[A-Z0-9]{16}", code):
+    if not _PERSON_CODE.fullmatch(code):
         return False
     checksum = sum(
         (_CF_ODD_VALUES if index % 2 == 0 else _CF_EVEN_VALUES)[character]

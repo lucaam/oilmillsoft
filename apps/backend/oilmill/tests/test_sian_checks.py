@@ -114,9 +114,9 @@ def test_a_code_no_longer_valid_on_the_date_blocks(admin):
 
 def test_p05_a_pending_correction_blocks(admin):
     _ticket, batch = complete(kg=None, liters="41.25", actor=admin)
-    OilCorrectionFactory(batch=batch)
+    correction = OilCorrectionFactory(batch=batch)
     result = _results(batch_line(batch), admin)["pending_correction"]
-    assert (result["passed"], result["severity"]) == (False, "block")
+    assert (result["passed"], result["severity"], result.get("correction_id")) == (False, "block", correction.id)
 
 
 def test_p05_a_tank_without_its_sian_code_blocks(admin):

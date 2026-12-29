@@ -410,3 +410,17 @@ def test_a_weighing_without_a_price_is_valued_with_the_list_of_its_day_like_the_
     (row,) = _get(client).json()["customers"]
 
     assert (row["price_per_kg"], row["amount_due"]) == ("0.1500", "30.00")
+
+
+def test_a_milling_item_of_zero_euro_is_a_price_not_a_missing_one(client):
+    config = AppConfiguration.get_current()
+    config.non_member_price_per_kg = Decimal("0.18")
+    config.save()
+    today = timezone.localdate()
+    PriceListItemFactory(price_list=PriceListFactory(valid_from=today.replace(day=1)), code="MOL",
+                         price_member=Decimal("0"), price_non_member=Decimal("0"))
+    customer = CustomerFactory(is_member=False)
+    WeighingFactory(customer=customer, net_kg=Decimal("100.000"), occurred_at=_at(today), applied_price_per_kg=None)
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    (row,) = _get(client).json()["customers"]
+    assert ([line["price_per_kg"] for line in row["weighings"]], row["amount_due"]) == (["0.0000"], "0.00")

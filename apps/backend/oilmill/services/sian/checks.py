@@ -652,12 +652,13 @@ def _correction_check(results, lines):
     ticket_ids = {line.ticket_id for line in lines if line.ticket_id}
     if not ticket_ids:
         return
-    pending = set(OilCorrection.objects.filter(status=OilCorrection.STATUS_PENDING, batch__ticket_id__in=ticket_ids)
-                  .values_list("batch__ticket_id", flat=True))
+    pending = dict(OilCorrection.objects.filter(status=OilCorrection.STATUS_PENDING, batch__ticket_id__in=ticket_ids)
+                   .order_by("id").values_list("batch__ticket_id", "id"))
     for line in lines:
         if line.ticket_id:
             results.add(line, "pending_correction", line.ticket_id not in pending,
-                        "Una correzione dell'olio della partita è in attesa di approvazione.", ticket_id=line.ticket_id)
+                        "Una correzione dell'olio della partita è in attesa di approvazione.", ticket_id=line.ticket_id,
+                        correction_id=pending.get(line.ticket_id))
 
 
 def _fascicolo_check(results, lines):

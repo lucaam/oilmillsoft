@@ -88,6 +88,15 @@ def test_p04_the_category_of_a_load_is_editable_the_code_is_derived(client):
     assert patch(office, f"{URL}{operation.id}/", {"code": "T0B", "reason": REASON}).json()["code"] == "field_derived"
 
 
+def test_the_category_at_the_end_of_a_load_is_derived_with_its_own_hint(client):
+    operation, _batch = _draft()
+    office = login(client, "office")
+    refused = patch(office, f"{URL}{operation.id}/", {"category_end": "evo", "reason": REASON})
+    assert (refused.status_code, refused.json()["code"], refused.json()["field"], refused.json().get("hint")) == (
+        400, "field_derived", "category_end", "category_end")
+    assert refused.json()["detail"] == "La categoria finale cambia solo con un travaso (T12, M1, M2) o un cambio di categoria."
+
+
 def test_the_office_does_not_classify_the_oil_of_a_milling_in_its_draft_without_the_analysis(client):
     storage = tank()
     _ticket, batch = deposit(storage)
@@ -101,6 +110,46 @@ def test_the_office_does_not_classify_the_oil_of_a_milling_in_its_draft_without_
     t0b.refresh_from_db()
     assert t0b.category == "pending"
     assert not AuditEvent.objects.filter(event_type="sian.draft_edited").exists()
+
+
+def test_with_the_analysis_of_its_partita_the_office_classifies_the_milled_oil_in_its_draft(client):
+    from oilmill.services import quality
+    from oilmill.tests import quality_helpers as qh
+    from oilmill.tests.factories import LaboratoryFactory, TastingPanelFactory
+
+    qh.seed()
+    ticket, batch = deposit(tank())
+    t0b = batch_line(batch, "T0B")
+    office = login(client, "office")
+    # the choices of the draft follow the same rule: without the analysis the policy blocks evo and virgin
+    assert office.get(f"{URL}{t0b.id}/").json().get("category_choices") == ["lampante", "pending"]
+    sample = quality.create_sample({"ticket_id": ticket.id, "purpose": "classification", "laboratory_id": LaboratoryFactory().id,
+                                    "sent_to_lab_on": TODAY.isoformat()}, actor=None)
+    analysis, _warnings = quality.create_analysis({"sample_id": sample.id, "report_number": "RdP-P1", "report_date": TODAY.isoformat(),
+                                                   "panel_id": TastingPanelFactory().id, **qh.EVO_AT_LIMIT}, actor=None)
+    assert office.get(f"{URL}{t0b.id}/").json()["category_choices"] == ["evo", "virgin", "lampante", "pending"]
+    response = patch(office, f"{URL}{t0b.id}/", {"category": "evo", "reason": REASON})
+    assert (response.status_code, response.json().get("category")) == (200, "evo"), response.content
+    # a voided analysis is no analysis
+    patch(office, f"{URL}{t0b.id}/", {"category": "pending", "reason": REASON})
+    quality.void_analysis(analysis.id, reason="Rapporto sostituito dal laboratorio", actor=None)
+    refused = patch(office, f"{URL}{t0b.id}/", {"category": "evo", "reason": REASON})
+    assert (refused.status_code, refused.json()["code"]) == (409, "category_requires_classification")
+
+
+def test_an_analysis_of_the_tank_after_the_load_justifies_the_category_of_the_milled_oil(client):
+    from oilmill.tests import quality_helpers as qh
+
+    qh.seed()
+    customer = producer()
+    storage = tank()
+    _ticket, batch = deposit(storage, customer=customer)
+    t0b = batch_line(batch, "T0B")
+    qh.sample_and_analysis(storage, customer)
+    office = login(client, "office")
+    assert office.get(f"{URL}{t0b.id}/").json()["category_choices"] == ["evo", "virgin", "lampante", "pending"]
+    response = patch(office, f"{URL}{t0b.id}/", {"category": "evo", "reason": REASON})
+    assert (response.status_code, response.json().get("category")) == (200, "evo"), response.content
 
 
 def test_the_milling_s_category_follows_the_analysis_policy_of_the_classification(client):

@@ -287,7 +287,7 @@ class ManualRtAdapter(RtAdapter):
                             "reason": f"{'Annullo' if kind == FiscalDocument.RT_VOID else 'Reso'} RT {number} del "
                                       f"{issued_on.strftime('%d/%m/%Y')}",
                             "corrective_number": number, "corrective_date": issued_on,
-                        }, actor=actor)
+                        }, actor=actor, allow_counter=True)
                     except credits.CreditError as exc:
                         raise _credit_error(exc) from None
                     voided = original.id

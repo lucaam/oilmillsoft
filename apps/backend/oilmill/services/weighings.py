@@ -25,6 +25,9 @@ VALIDATION_UNDO_WINDOW = timedelta(minutes=15)
 WEIGHT_FIELDS = frozenset({"gross_kg", "tare_kg", "net_kg"})
 # what the charges of the weighing's partita are computed on, besides the weights
 CHARGED_FIELDS = frozenset({"applied_price_per_kg"})
+REASON_MAX = 300
+# a member's delivery chosen for the previous customer, cleared at a change of customer before the price follows
+DELIVERY_CHOICE = ("account", "member_delivery")
 
 
 class LifecycleError(DomainError):
@@ -35,11 +38,12 @@ class LifecycleError(DomainError):
 
 
 class ValidationResult(tuple):
-    """``(weighing, ticket or None)`` of validate(); ``already_applied``: validated before this call."""
+    """``(weighing, ticket or None)`` of validate(); ``already_applied``: validated before this call; ``warnings``: the
+    price's (``manual_price_kept``); ``event``: the automatic enqueue's audit event."""
 
-    def __new__(cls, weighing, ticket, already_applied=False):
+    def __new__(cls, weighing, ticket, already_applied=False, warnings=(), event=None):
         result = super().__new__(cls, (weighing, ticket))
-        result.already_applied = already_applied
+        result.already_applied, result.warnings, result.event = already_applied, list(warnings), event
         return result
 
 
@@ -182,8 +186,9 @@ def provenance_snapshot(weighing):
     }
 
 
-def edit(pk, changes, *, actor, expected_version=None):
-    """Apply already-validated ``changes`` to weighing ``pk`` under its lock."""
+def edit(pk, changes, *, actor, expected_version=None, reason=None):
+    """Apply already-validated ``changes`` to weighing ``pk`` under its lock; ``reason`` goes to the audit."""
+    reason = _reason(reason)
     with transaction.atomic():
         weighing = _locked(pk)
         check_version(weighing, expected_version)
@@ -192,7 +197,10 @@ def edit(pk, changes, *, actor, expected_version=None):
         if typed_price and weighing.price_source != Weighing.PRICE_MANUAL:
             changes["price_source"] = Weighing.PRICE_MANUAL
         elif "applied_price_per_kg" in changes and changes["applied_price_per_kg"] is None:
-            changes["price_source"] = Weighing.PRICE_AUTO  # cleared: the list applies again
+            # cleared: the list applies again, at once (a validated weighing would stay without a price)
+            changes["price_source"] = Weighing.PRICE_AUTO
+            if weighing.account != Weighing.ACCOUNT_OWN:  # the mill charges no milling of its own olives
+                changes["applied_price_per_kg"] = default_price(changes.get("customer", weighing.customer), price_day(weighing))
         if not changes:
             weighing.public_link_reissued = False
             return weighing
@@ -217,10 +225,17 @@ def edit(pk, changes, *, actor, expected_version=None):
 
         follows = "customer" in changes and "price_source" not in changes
         before = _snapshot(weighing, {*changes, *(["applied_price_per_kg"] if follows else [])})
+        choice = _snapshot(weighing, DELIVERY_CHOICE)
         previous_customer_id = weighing.customer_id
         for field, value in changes.items():
             setattr(weighing, field, value)
         fields = set(changes)
+        if "customer" in changes:
+            from . import cooperative
+
+            cleared = cooperative.on_customer_changed(weighing)
+            before.update({field: choice[field] for field in cleared})
+            fields.update(cleared)
         if follows:
             fields.update(_follow_the_list(weighing)[0])
         if {"net_kg", "tare_kg"} & fields:
@@ -239,6 +254,8 @@ def edit(pk, changes, *, actor, expected_version=None):
                     raise LifecycleError("Il netto non può superare il peso lordo.", code="invalid_weights")
                 weighing.tare_kg = weighing.gross_kg - weighing.net_kg
                 fields.add("tare_kg")
+            if weighing.net_kg <= 0:
+                raise LifecycleError("Il netto deve essere maggiore di zero.", code="invalid_weights")
         weighing.save(update_fields=sorted(fields))
         weighing.public_link_reissued = pins.customer_changed(weighing, previous_customer_id, actor=actor)
         if ticket is not None:
@@ -246,7 +263,8 @@ def edit(pk, changes, *, actor, expected_version=None):
             ticket.save(update_fields=["olives_kg", "updated_at"])
         audit(
             "weighing.edited",
-            {"weighing_id": weighing.id, "fields": sorted(fields), "validated": weighing.is_validated},
+            {"weighing_id": weighing.id, "fields": sorted(fields), "validated": weighing.is_validated,
+             **({"reason": reason} if reason else {})},
             actor=actor,
             target=weighing,
             before=before,
@@ -254,6 +272,15 @@ def edit(pk, changes, *, actor, expected_version=None):
         )
         own_intake_edited(intake, weighing, fields, actor=actor)
         return weighing
+
+
+def _reason(value):
+    """The optional reason of an edit (300 characters at most), None when not given."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or len(value.strip()) > REASON_MAX:
+        raise LifecycleError(f"Il motivo è un testo di al massimo {REASON_MAX} caratteri.", code="invalid_reason", field="reason")
+    return value.strip() or None
 
 
 def lock_own_intake(weighing):
@@ -302,6 +329,8 @@ def own_intake_edited(intake, weighing, fields, *, actor):
 
 def assign_customer(pk, customer, *, actor, expected_version=None):
     """Give weighing ``pk`` its customer (an automatic price follows its list): ``(weighing, warnings)``."""
+    from . import cooperative
+
     with transaction.atomic():
         weighing = _locked(pk)
         if weighing.is_validated:
@@ -313,10 +342,14 @@ def assign_customer(pk, customer, *, actor, expected_version=None):
         check_version(weighing, expected_version)
         snapshot = ["applied_price_per_kg", "customer"]
         before = _snapshot(weighing, snapshot)
+        choice = _snapshot(weighing, DELIVERY_CHOICE)
         previous_customer_id = weighing.customer_id
         weighing.customer = customer
+        cleared = cooperative.on_customer_changed(weighing) if customer.pk != previous_customer_id else []
+        before.update({field: choice[field] for field in cleared})
+        snapshot += cleared
         fields, warnings = _follow_the_list(weighing)
-        weighing.save(update_fields=["customer", *fields])
+        weighing.save(update_fields=["customer", *cleared, *fields])
         weighing.public_link_reissued = pins.customer_changed(weighing, previous_customer_id, actor=actor)
         audit(
             "weighing.customer_assigned",
@@ -357,7 +390,8 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         weighing.validated_at = timezone.now()
         weighing.validated_by = actor if getattr(actor, "is_authenticated", False) else None
         # the price is fixed from here on: an automatic one takes the list in force on the day weighed
-        fields = ["is_validated", "validated_at", "validated_by", *_follow_the_list(weighing)[0]]
+        followed, warnings = _follow_the_list(weighing)
+        fields = ["is_validated", "validated_at", "validated_by", *followed]
         weighing.save(update_fields=fields)
         audit(
             "weighing.validated",
@@ -367,7 +401,7 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
             target=weighing,
             undoable=True,
         )
-        ticket = None
+        ticket = event = None
         if own:
             # the olives become the mill's (the OliveIntake and its A1/AP): services.purchases
             # builds their own partita, never the third-party auto-enqueue below
@@ -379,11 +413,11 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
                 raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         elif auto_enqueue and weighing.queue_ticket_id is None:
             try:
-                ticket, _event = queue.enqueue_automatic(weighing.customer, [weighing], actor=actor)
+                ticket, event = queue.enqueue_automatic(weighing.customer, [weighing], actor=actor)
             except PartitaError:
                 ticket = None  # enqueued meanwhile by someone else: nothing to do
         weighing.refresh_from_db()
-        return ValidationResult(weighing, ticket)
+        return ValidationResult(weighing, ticket, warnings=warnings, event=event)
 
 
 def invalidate(pk, *, actor):

@@ -93,6 +93,30 @@ def test_the_internal_hosts_are_added_once_and_a_wildcard_is_left_alone():
     """, OILMILL_ALLOWED_HOSTS="*") == ["*"]
 
 
+
+def test_the_api_renders_json_only_in_production():
+    snippet = """
+        import json
+        from rest_framework.response import Response
+        from rest_framework.test import APIRequestFactory
+        from rest_framework.views import APIView
+
+        class Probe(APIView):
+            authentication_classes = permission_classes = throttle_classes = []
+
+            def get(self, request):
+                return Response({"ok": True})
+
+        browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        response = Probe.as_view()(APIRequestFactory().get("/api/v1/probe/", HTTP_ACCEPT=browser))
+        response.render()
+        print(json.dumps([response.status_code, response["Content-Type"]]))
+    """
+    assert _run(snippet) == [200, "application/json"]
+    status, content_type = _run(snippet, OILMILL_DEBUG="true")
+    assert (status, content_type.split(";")[0]) == (200, "text/html")  # the browsable API of development
+
+
 # A Redis that cannot be used, three ways: a closed port (its container stopped: refused at once), a
 # listener whose accept queue is full (an unreachable host: Linux drops the SYNs, the connection
 # never completes) and a listener that accepts and never answers (a stalled Redis).

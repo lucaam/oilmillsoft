@@ -145,3 +145,36 @@ def test_push_payload_contains_no_personal_data(monkeypatch):
     [(_endpoint, message)] = service.sent
     assert "Mario Rossi" not in json.dumps(message) and "RSSMRA80A01H501U" not in json.dumps(message)
     assert message["data"] == {"event": "weighing.created", "id": 7, "weighing_id": 7}
+
+
+def _media_answer(client, settings, *, debug):
+    import importlib
+
+    from django.urls import clear_url_caches
+
+    import config.urls
+
+    settings.DEBUG = debug
+    importlib.reload(config.urls)  # the URL patterns are decided at import
+    clear_url_caches()
+    return client.get("/media/logo.png")
+
+
+def test_django_serves_the_uploads_only_in_development(client, settings, tmp_path):
+    # in production nginx serves /media from the volume: the backend never answers for it
+    import importlib
+
+    from django.urls import clear_url_caches
+
+    import config.urls
+
+    settings.MEDIA_ROOT = tmp_path
+    (tmp_path / "logo.png").write_bytes(PNG_1PX)
+    try:
+        assert _media_answer(client, settings, debug=False).status_code == 404
+        served = _media_answer(client, settings, debug=True)
+        assert (served.status_code, b"".join(served.streaming_content)) == (200, PNG_1PX)
+    finally:
+        settings.DEBUG = False
+        importlib.reload(config.urls)
+        clear_url_caches()

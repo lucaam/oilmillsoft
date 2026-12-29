@@ -12,7 +12,7 @@ from ...permissions import has_capability
 from .. import delivery_notes, numbering
 from ..audit import record as audit
 from ..common import day_iso, user_or_none
-from .common import EInvoiceError, parse_day, reason_text
+from .common import MEMBER_SERIES, EInvoiceError, parse_day, reason_text, sees_member_invoices
 from .fatturapa import ALPHABET, file_name, progressive_text
 from .parties import transmitter
 
@@ -27,9 +27,11 @@ def _key(series, year):
     return delivery_notes.key(year) if series == DDT_SERIES else f"einvoice:{series}:{year}"
 
 
-def _series(value):
+def _series(value, user=None):
     code = value.strip().upper() if isinstance(value, str) else ""
-    if code != DDT_SERIES and not EInvoiceSeries.objects.filter(code=code).exists():
+    # the members' series says whether invoices on their behalf exist: unknown to who does not see them
+    hidden = user is not None and code == MEMBER_SERIES and not sees_member_invoices(user)
+    if hidden or (code != DDT_SERIES and not EInvoiceSeries.objects.filter(code=code).exists()):
         raise EInvoiceError(400, "invalid_series", "Serie non valida.", field="series")
     return code
 
@@ -59,7 +61,7 @@ def _start_payload(series, year, counter, *, user, in_use):
 
 def series_start(series, year, *, user):
     """What was declared for ``series`` in ``year``; ``editable`` only before its first document."""
-    series, year = _series(series), _year(year)
+    series, year = _series(series, user), _year(year)
     counter = Counter.objects.filter(key=_key(series, year)).first()
     return _start_payload(series, year, counter, user=user, in_use=_in_use(series, year, counter))
 

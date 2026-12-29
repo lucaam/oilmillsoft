@@ -83,9 +83,10 @@ ODD_MAP = {str(i): [1,0,5,7,9,13,15,17,19,21][i] for i in range(10)}
 ODD_MAP.update({'A':1,'B':0,'C':5,'D':7,'E':9,'F':13,'G':15,'H':17,'I':19,'J':21,'K':2,'L':4,'M':18,'N':20,'O':11,'P':3,'Q':6,'R':8,'S':12,'T':14,'U':16,'V':10,'W':22,'X':25,'Y':24,'Z':23})
 CHECK_CHAR = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
-# omocodia: the digits of a fiscal code may be replaced by L M N P Q R S T U V (0-9)
+# omocodia: the digits of a fiscal code may be replaced by L M N P Q R S T U V (0-9); the month is a letter of
+# ABCDEHLMPRST. The same rule as the backend (apps/backend/oilmill/customer_quality.py)
 OMOCODE_DIGIT = "[0-9LMNPQRSTUV]"
-PERSON_CODE_PATTERN = re.compile(rf"[A-Z]{{6}}{OMOCODE_DIGIT}{{2}}[A-Z]{OMOCODE_DIGIT}{{2}}[A-Z]{OMOCODE_DIGIT}{{3}}[A-Z]")
+PERSON_CODE_PATTERN = re.compile(rf"[A-Z]{{6}}{OMOCODE_DIGIT}{{2}}[ABCDEHLMPRST]{OMOCODE_DIGIT}{{2}}[A-Z]{OMOCODE_DIGIT}{{3}}[A-Z]")
 
 
 def is_valid_codice_fiscale(cf):
@@ -511,11 +512,29 @@ def open_session(backend_url, username, password, timeout=30):
     return session
 
 
+MEMBER_BOOK_WARNING = "Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci."
+
+
+def _code(response):
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("code") if isinstance(body, dict) else None
+
+
 def create_customer(session, backend_url, payload, timeout=30):
+    """POST the customer: ``(body, warning)``. With the cooperative on the members' book decides who is a member
+    (409 member_book_managed): the customer is created without ``is_member``, the warning says to register it."""
     url = f"{backend_url.rstrip('/')}/customers/"
     response = session.post(url, json=payload, headers=_csrf_headers(session), timeout=timeout)
+    warning = None
+    if response.status_code == 409 and payload.get("is_member") and _code(response) == "member_book_managed":
+        payload = {key: value for key, value in payload.items() if key != "is_member"}
+        response = session.post(url, json=payload, headers=_csrf_headers(session), timeout=timeout)
+        warning = MEMBER_BOOK_WARNING
     response.raise_for_status()
-    return response.json()
+    return response.json(), warning
 
 # ----------------------------------------------------------------------
 # Detailed error/warning entry builders
@@ -849,7 +868,10 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
 
     # Chiamata API
     try:
-        create_customer(args.session, args.backend_url, cleaned)
+        _body, member_warning = create_customer(args.session, args.backend_url, cleaned)
+        if member_warning:
+            warnings.append(make_warning_entry(line=line_num, customer_code=customer_code, warning_msg=member_warning,
+                                               stage="member_book", raw=raw, payload=cleaned))
         logger.info(f"[OK] {cleaned['customer_number']}")
         return 1
     except requests.exceptions.RequestException as e:

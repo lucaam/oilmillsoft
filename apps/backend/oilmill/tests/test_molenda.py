@@ -234,6 +234,17 @@ def test_the_undo_leaves_closed_the_charges_closed_before_the_delivery(office, l
     assert not OilSettlement.objects.filter(ticket=ticket).exists()
 
 
+@pytest.mark.parametrize("closed_before", [False, True])
+def test_the_delivery_says_whether_its_undo_reopens_the_charges(office, listed, closed_before):
+    ticket, _batch = milled()
+    if closed_before:
+        pricing.close(ticket, login(Client(), R.ROLE_ADMIN).user)
+    _deliver(office, ticket, acknowledge=["molenda_without_tank"])
+    assert office.get(_url(ticket)).json().get("charges_closed_by_delivery") is (not closed_before)
+    undone = post(office, _url(ticket, "undo/"))
+    assert (undone.status_code, undone.json().get("charges_reopened")) == (200, not closed_before)
+
+
 def test_p01_the_molenda_into_a_tank_is_kg_over_the_batch_density_within_the_capacity(office, listed):
     storage = tank(capacity_liters=D("4.00"))
     ticket, _batch = milled()

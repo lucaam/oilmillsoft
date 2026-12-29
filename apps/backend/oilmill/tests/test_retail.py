@@ -230,6 +230,31 @@ def test_r05_a_return_of_one_bottle_goes_to_quarantine_with_its_c8(admin):
     assert refused.extra["action"] == "retail_return"
 
 
+def test_the_fiscal_cancellation_of_a_counter_document_is_the_counters_an_entry_error_waits_for_it_again(admin):
+    run, fmt, article, _item = h.counter(units=20)
+    sale = h.sold(run, article, 2)
+    original = sale.fiscal_document
+    url = f"/api/v1/fiscal-documents/{original.id}/void/"
+    refused = h.post(admin, url, {"void_kind": "fiscal_cancellation", "reason": "Scontrino annullato al registratore",
+                                  "corrective_number": "0001-0099", "corrective_date": timezone.localdate().isoformat()})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("retail_sale_id"), refused.json().get("action")) == (
+        409, "use_source_action", sale.id, "void_retail_sale")
+    sold_on = RetailSale.objects.get(pk=sale.id).sold_on.isoformat()
+    assert refused.json().get("sold_on") == sold_on
+    assert FiscalDocument.objects.get(pk=original.id).voided_at is None
+    # the row of the document says it too, so the list disables what the server refuses
+    row = next(item for item in admin.get("/api/v1/fiscal-documents/", {"page_size": 100}).json()["results"] if item["id"] == original.id)
+    assert (row.get("retail_sale_id"), row.get("sold_on")) == (sale.id, sold_on)
+    # the document entered wrong in the program (the till's slip is right): the sale waits for its document again
+    voided = h.post(admin, url, {"void_kind": "entry_error", "reason": "Documento registrato con il numero sbagliato"})
+    assert voided.status_code == 200, voided.content
+    assert (RetailSale.objects.get(pk=sale.id).rt_document_pending, RetailSale.objects.get(pk=sale.id).status, _stock(run, fmt)) == (
+        True, "confirmed", 18)
+    recorded = h.post(admin, f"{h.SALES}{sale.id}/document/", h.document())
+    assert recorded.status_code == 200, recorded.content
+    assert (recorded.json()["sale"]["rt_document_pending"], recorded.json()["sale"]["fiscal_document"]["id"] != original.id) == (False, True)
+
+
 def test_the_document_of_a_counter_sale_is_voided_or_returned_only_from_the_counter(office):
     from oilmill.services.einvoicing.common import EInvoiceError
 
@@ -324,6 +349,9 @@ def test_the_cash_of_a_known_customer_in_the_window_asks_a_confirmation_with_a_n
     # 1440.00 more: 5040.00 of the customer's cash within the window
     refused = _refused(lambda: h.draft([line(run, article, 120)], customer_id=customer.id), 409, "confirmation_required")
     assert (refused.extra["warnings"][0]["code"], refused.extra["warnings"][0]["total"]) == ("cash_split_suspect", "5040.00")
+    today = timezone.localdate()
+    assert (refused.extra["warnings"][0].get("window_from"), refused.extra["warnings"][0].get("window_to")) == (
+        (today - timedelta(days=7)).isoformat(), (today + timedelta(days=7)).isoformat())
     _refused(lambda: h.draft([line(run, article, 120)], customer_id=customer.id, acknowledge=["cash_split_suspect"]), 400, "note_required")
     sale, warnings = h.draft([line(run, article, 120)], customer_id=customer.id, acknowledge=["cash_split_suspect"],
                              notes="Due acquisti distinti per la festa")
@@ -502,13 +530,14 @@ def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category(
     h.price(virgin)
     _refused(lambda: h.draft([line(run, virgin, 1)]), 409, "article_category_mismatch")
     BottlingRun.objects.filter(pk=run.pk).update(category="lampante")
-    _refused(lambda: h.draft([line(run, article, 1)]), 409, "sale_category_not_retail")
+    _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_lampante_sale")
     BottlingRun.objects.filter(pk=run.pk).update(category="pending")
-    # domain fix of wave H (M-5, guida v6 §7.7 p. 56): the oil "in attesa di classificazione" is not put on
-    # sale, never with a confirmation, and the counter does not offer it
-    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "sale_category_not_retail")
-    assert (refused.extra["problem"], refused.extra["category"]) == ("sale_category_pending", "pending")
-    _refused(lambda: h.draft([line(run, article, 1)], acknowledge=["sale_category_pending"]), 409, "sale_category_not_retail")
+    # guida v6 §7.7 p. 56: the oil "in attesa di classificazione" is not put on sale, never with a
+    # confirmation, with the code of the warehouse and the DDT; the counter does not offer it
+    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_unclassified_sale")
+    assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "pending"}
+    _refused(lambda: h.draft([line(run, article, 1)], acknowledge=["category_unclassified_sale"]), 409,
+             "category_unclassified_sale")
     office_client = login(Client(), R.ROLE_OFFICE)
     assert not [row for row in office_client.get(h.CATALOGUE).json()["products"] if row["run"]["id"] == run.id]
     BottlingRun.objects.filter(pk=run.pk).update(category="evo", labelled=False)

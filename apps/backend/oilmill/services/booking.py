@@ -1370,6 +1370,9 @@ def _attach_partita(booking, *, actor):
     is read again."""
     from . import queue
 
+    # the queue's lock order (capacity, then the partita): the slot order reads the positions of the waiting
+    # partite, which every queue operation changes under the capacity
+    queue.lock_capacity()
     customer = booking.customer
     open_ticket = _open_partita(customer)
     if open_ticket is not None:
@@ -1387,7 +1390,12 @@ def _attach_partita(booking, *, actor):
                 return _convert(booking, held, actor=actor), None
         return None, {"code": exc.code}
     booking.refresh_from_db()
-    return (ticket, None) if booking.status == B.STATUS_CONVERTED else (None, None)
+    if booking.status == B.STATUS_CONVERTED:
+        return ticket, None
+    # the deliveries joined an existing partita (same day): the booking follows it, as it follows a new one
+    joined = QueueTicket.objects.select_for_update(of=("self",)).filter(pk=ticket.pk, booking__isnull=True,
+                                                                         status__in=WAITING).first()
+    return (_convert(booking, joined, actor=actor), None) if joined is not None else (None, None)
 
 
 def _attachable(customer_id) -> bool:
@@ -1518,6 +1526,10 @@ ACTIONS = {
 
 def allowed_actions(booking) -> list:
     """The buttons of a booking for the office (the tablet: ``check_in`` only, by its permissions)."""
+    if is_held(booking):
+        # the contact was answered as confirmed (its no-shows never show): the office confirms or cancels it, the
+        # arrival is registered as any other's
+        return ["confirm", "check_in", "cancel"]
     return list(ACTIONS.get(booking.status, ()))
 
 

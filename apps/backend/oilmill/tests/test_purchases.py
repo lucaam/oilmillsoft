@@ -682,6 +682,58 @@ def test_p17_voiding_an_intake_cancels_its_a1_and_a_milled_one_is_in_use():
     assert refused.value.code == "weighing_has_intake"
 
 
+def test_a_contribution_approved_as_a_purchase_is_revoked_and_never_self_invoiced():
+    from oilmill.tests.factories import OliveIntakeFactory
+
+    seller = supplier()
+    admin = UserFactory(role="admin")
+    # approved before the valuation was the purchases' only
+    legacy = OliveIntakeFactory(weighing=own_weighing(seller, "300.000", validate=False), supplier=seller,
+                                kind=OliveIntake.KIND_CONTRIBUTION, price_status=OliveIntake.PRICE_APPROVED,
+                                amount=D("240.00"), approved_at=NOW)
+    bought = intake_of(own_weighing(seller, "100.000"))
+    OliveIntake.objects.filter(pk=bought.pk).update(price_status=OliveIntake.PRICE_APPROVED, amount=D("80.00"), approved_at=NOW)
+    offered = [row["intake_id"] for row in drafts.candidates(seller, "purchase") if row["kind"] == "intake"]
+    assert offered == [bought.id]
+    purchases.revoke_approval(legacy.id, {"reason": "Conferimento approvato come acquisto"}, actor=admin)
+    assert OliveIntake.objects.get(pk=legacy.pk).price_status == OliveIntake.PRICE_PRICED
+
+
+def test_an_own_partita_takes_one_dop_whatever_the_case_of_its_name():
+    seller = supplier()
+    first = own_weighing(seller, "300.000", certification="dop", certification_name="Terra di Bari")
+    second = own_weighing(seller, "200.000", certification="dop", certification_name="terra di  BARI")
+    ticket = own_partita([first, second])
+    assert sorted(Weighing.objects.filter(queue_ticket=ticket).values_list("id", flat=True)) == sorted([first.id, second.id])
+
+
+def test_an_approved_intake_is_voided_only_after_revoking_its_approval(client):
+    seller = supplier()
+    _contract(seller, prices=[{"unit_price": "0.8000"}])
+    weighing = own_weighing(seller, "100.000")
+    intake = intake_of(weighing)
+    purchases.price_intake(intake.id, {}, actor=office())
+    admin = UserFactory(role="admin")
+    purchases.approve_intake(intake.id, actor=admin)
+    client.force_login(admin)
+    url = f"/api/v1/purchases/intakes/{intake.id}/void/"
+    refused = _json(client, "post", url, {"reason": "Olive restituite al fornitore"})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("intake_id")) == (409, "intake_approved", intake.id)
+    assert refused.json()["detail"] == "Revoca prima l'approvazione del prezzo."
+    intake.refresh_from_db()
+    assert (intake.voided_at, intake.price_status) == (None, OliveIntake.PRICE_APPROVED)
+    assert not AuditEvent.objects.filter(event_type="purchase.intake_voided").exists()
+    # the invalidation of its weighing voids the intake: refused the same way
+    with pytest.raises(LifecycleError) as invalidated:
+        weighings.invalidate(weighing.pk, actor=admin)
+    assert (invalidated.value.status, invalidated.value.code) == (409, "intake_approved")
+    assert Weighing.objects.get(pk=weighing.pk).is_validated
+    purchases.revoke_approval(intake.id, {"reason": "Prezzo da correggere col fornitore"}, actor=admin)
+    voided = _json(client, "post", url, {"reason": "Olive restituite al fornitore"})
+    assert voided.status_code == 200, voided.content
+    assert OliveIntake.objects.get(pk=intake.id).voided_at is not None
+
+
 def test_the_invalidation_of_a_paid_intake_is_refused():
     seller = supplier()
     _contract(seller, prices=[{"unit_price": "0.8000"}])

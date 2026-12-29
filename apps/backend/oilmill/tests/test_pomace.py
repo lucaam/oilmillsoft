@@ -478,6 +478,19 @@ def test_summary_and_movements_list(office):
     assert office.get("/api/v1/pomace/movements/?kind=nope").status_code == 400
 
 
+def test_the_partite_of_the_pomace_are_found_by_queue_or_customer_number(office):
+    first, _batch = h.complete(customer=h.sian_helpers.producer(customer_number="70001"))
+    second, _batch = h.complete(customer=h.sian_helpers.producer(customer_number="70002"))
+
+    def found(term):
+        return [row["ticket_id"] for row in office.get("/api/v1/pomace/partite/", {"search": term}).json()["results"]]
+
+    assert found(str(first.queue_number)) == [first.id]
+    assert found("70002") == [second.id]
+    assert found("nessuno") == []
+    assert sorted(found("")) == sorted([first.id, second.id])
+
+
 def test_the_pomace_value_warning_is_informative(office):
     AdminPolicy.objects.filter(pk=1).update(pomace_value_per_tonne=D("30.00"))
     ticket, _batch = h.complete(olives="1000.00")  # 400 kg of pomace: 12.00 €
@@ -485,6 +498,17 @@ def test_the_pomace_value_warning_is_informative(office):
         "code": "pomace_value_over_5pct", "severity": "info", "ticket_id": ticket.id, "pomace_value": "12.00",
         "cash_amount": "200.00"}
     assert pomace.value_warning(ticket, cash_amount=D("240.00")) is None  # exactly 5 %
+
+
+def test_a_production_reversed_by_an_owner_changed_twice_is_counted_once(office):
+    AdminPolicy.objects.filter(pk=1).update(pomace_value_per_tonne=D("30.00"))
+    ticket, _batch = h.complete(customer=h.sian_helpers.producer(), olives="1000.00")  # 400 kg of the mill: 12.00 €
+    for keeps in (True, False):  # mill -> customer -> mill: two productions of the mill, one reversed
+        assert h.patch(office, f"/api/v1/pomace/partite/{ticket.id}/", {"customer_keeps_pomace": keeps}).status_code == 200
+    assert PM.objects.filter(ticket=ticket, kind=PM.KIND_THEORETICAL_PRODUCTION, owner__isnull=True).count() == 2
+    assert pomace.value_warning(ticket, cash_amount=D("200.00"))["pomace_value"] == "12.00"
+    assert pomace.value_warning(ticket, cash_amount=D("400.00")) is None  # 3 %
+    assert office.get("/api/v1/pomace/summary/").json()["campaign_production_kg"] == "400.00"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -578,6 +602,19 @@ def test_the_missing_pomace_needs_the_percentage_and_a_completed_milling(admin):
     AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=D("40.00"))
     assert h.post(admin, MISSING, {"milling_batch_id": 999999, "reason": h.REASON}).json()["code"] == "invalid_milling"
     assert h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": "corto"}).json()["code"] == "reason_required"
+    assert not PM.objects.filter(milling_batch=batch).exists()
+
+
+def test_the_missing_pomace_of_a_milling_of_another_campaign_is_refused(admin):
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=None)
+    ticket, batch = h.complete(olives="1000.00")
+    previous = Campaign.for_date(date(2026, 3, 1))  # 2025/2026: its register is closed
+    QueueTicket.objects.filter(pk=ticket.pk).update(campaign=previous)
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=D("40.00"))
+    assert admin.get(MISSING).json()["count"] == 0
+    refused = h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": h.REASON})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("campaign")) == (
+        409, "milling_other_campaign", previous.label)
     assert not PM.objects.filter(milling_batch=batch).exists()
 
 

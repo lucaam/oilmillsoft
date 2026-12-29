@@ -824,7 +824,12 @@ def lot_origin(given, policy, *, certified) -> str:
     if given in CERTIFIED_ORIGINS:
         raise BottlingError(400, "invalid_origin_code", "Le origini DOP/IGP (12, 13, 14) sono di un lotto DOP/IGP.",
                             field="origin_code")
-    return given or policy.sian_default_origin_code or "1"
+    default = policy.sian_default_origin_code or "1"
+    if not given and default in CERTIFIED_ORIGINS:
+        # the rules' default only with the checks of an origin sent: never a DOP/IGP origin in silence
+        raise BottlingError(400, "origin_required", "Indica l'origine: quella predefinita è DOP/IGP e questa botte non lo è.",
+                            field="origin_code", default_origin_code=default)
+    return given or default
 
 
 def _best_before(value, performed_on):
@@ -1152,28 +1157,42 @@ def _nothing_to_label(run) -> bool:
 ANY_OWNER = object()
 
 
-def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_OWNER):
+def _pending_lots(tank_id, owner, classified_at):
+    """The live lots of the tank "in attesa" bottled up to the day of ``classified_at``, and its last load before then."""
+    day = classified_at if not isinstance(classified_at, datetime) else timezone.localtime(classified_at).date()
+    until = start_of(day + timedelta(days=1))
+    last_load = (TankMovement.objects.filter(storage_tank_id=tank_id, kind__in=stock.LOAD_KINDS, moved_at__lt=until,
+                                             reversed_by__isnull=True)
+                 .order_by("-moved_at", "-id").values_list("moved_at", flat=True).first())
+    lots = BottlingRun.objects.filter(tank_id=tank_id, category=oc.PENDING, reversed_at__isnull=True, performed_at__lt=until)
+    if owner is not ANY_OWNER:
+        lots = lots.filter(owner_id=_pk(owner))
+    return lots, last_load, day
+
+
+def lots_left_pending(tank, *, classified_at, owner=ANY_OWNER) -> list:
+    """The ids of the live lots of ``tank`` "in attesa" a classification of its oil does not reach (bottled before its
+    last load: other oil than the one the analysis sampled)."""
+    lots, last_load, _day = _pending_lots(_pk(tank), owner, classified_at)
+    if last_load is None:
+        return []
+    return list(lots.filter(performed_at__lte=last_load).order_by("id").values_list("id", flat=True))
+
+
+def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_OWNER, classification=None):
     """The live lots of ``tank`` bottled "in attesa di classificazione" after its last load and up to
     the day of ``classified_at`` take ``category`` (the classification of the tank's oil): their ids."""
     category = oc.normalize(category)
     if category == oc.PENDING or not oc.is_known(category):
         return []
     tank_id = _pk(tank)
-    day = classified_at if not isinstance(classified_at, datetime) else timezone.localtime(classified_at).date()
-    until = start_of(day + timedelta(days=1))
     with transaction.atomic():
         # 7, then 11: the caller (the classification) holds the tank already
         stock.lock_tanks(tank_id)
+        lots, last_load, day = _pending_lots(tank_id, owner, classified_at)
         # a lot bottled before a later load holds other oil than the one the analysis sampled
-        last_load = (TankMovement.objects.filter(storage_tank_id=tank_id, kind__in=stock.LOAD_KINDS, moved_at__lt=until,
-                                                 reversed_by__isnull=True)
-                     .order_by("-moved_at", "-id").values_list("moved_at", flat=True).first())
-        lots = BottlingRun.objects.filter(tank_id=tank_id, category=oc.PENDING, reversed_at__isnull=True,
-                                          performed_at__lt=until)
         if last_load is not None:
             lots = lots.filter(performed_at__gt=last_load)
-        if owner is not ANY_OWNER:
-            lots = lots.filter(owner_id=_pk(owner))
         from . import finished_goods
 
         locked = finished_goods.lock_runs(*lots.values_list("id", flat=True))
@@ -1181,16 +1200,39 @@ def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_O
         for run in locked.values():
             if run.category != oc.PENDING or run.reversed_at is not None:
                 continue
-            run.category = category
-            run.save(update_fields=["category"])
+            run.category, run.reclassified_by = category, classification
+            run.save(update_fields=["category", "reclassified_by"])
             updated.append(run.id)
             audit("bottling.lot_reclassified", {
                 "run_id": run.id, "lot_code": run.lot_code, "tank_id": tank_id, "category_from": oc.PENDING,
                 "category_to": category, "classified_on": day.isoformat(),
+                **({"classification_id": classification.pk} if classification is not None else {}),
             }, actor=actor, target=run, before={"category": oc.PENDING}, after={"category": category})
         if updated:
             staff_alerts.publish(EVENT, actor=actor, run_ids=updated)
     return updated
+
+
+def restore_pending_lots(classification, *, actor):
+    """The lots ``classification`` reclassified, back "in attesa" at its reversal (the caller holds the tank): their ids."""
+    from . import finished_goods
+
+    ids = list(BottlingRun.objects.filter(reclassified_by=classification, reversed_at__isnull=True,
+                                          category=classification.category_to).values_list("id", flat=True))
+    restored = []
+    for run in finished_goods.lock_runs(*ids).values():  # 11
+        if run.reclassified_by_id != classification.pk or run.category != classification.category_to:
+            continue
+        run.category, run.reclassified_by = oc.PENDING, None
+        run.save(update_fields=["category", "reclassified_by"])
+        restored.append(run.id)
+        audit("bottling.lot_reclassified", {
+            "run_id": run.id, "lot_code": run.lot_code, "tank_id": run.tank_id, "category_from": classification.category_to,
+            "category_to": oc.PENDING, "classification_id": classification.pk, "reversal": True,
+        }, actor=actor, target=run, before={"category": classification.category_to}, after={"category": oc.PENDING})
+    if restored:
+        staff_alerts.publish(EVENT, actor=actor, run_ids=restored)
+    return restored
 
 
 # --- the sign of an unlabelled lot (TL1) ----------------------------------------------------------

@@ -41,6 +41,7 @@ from .common import (
     GRAM,
     MAX_QUANTITY,
     MAX_UNIT_PRICE,
+    MEMBER_SERIES,
     PRICE_STEP,
     ZERO,
     EInvoiceError,
@@ -50,6 +51,7 @@ from .common import (
     parse_id,
     quantity_text,
     reason_text,
+    sees_member_invoices,
 )
 from .parties import latin
 
@@ -150,9 +152,16 @@ def default_types(rows):
     return found
 
 
-def series_for(code, document_type, *, self_invoice):
+def series_for(code, document_type, *, self_invoice, member=False):
+    """The series ``code`` (else the default) of ``document_type``; the members' series only for ``member`` (an invoice
+    on a member's behalf): its documents are hidden from those without cooperative.settlement."""
     queryset = EInvoiceSeries.objects.filter(is_active=True, self_invoice=self_invoice,
                                              document_types__contains=[document_type])
+    if not member:
+        if code == MEMBER_SERIES:
+            raise EInvoiceError(400, "member_series_reserved", "La serie dei soci numera solo le fatture per conto dei soci.",
+                                field="series")
+        queryset = queryset.exclude(code=MEMBER_SERIES)
     if code not in (None, ""):
         series = queryset.filter(code=code).first() if isinstance(code, str) else None
         if series is None:
@@ -166,9 +175,15 @@ def series_for(code, document_type, *, self_invoice):
     return series
 
 
-def _default_series_id(document_type, *, self_invoice):
+def _for_member(einvoice) -> bool:
+    return einvoice.source == EInvoice.SOURCE_MEMBER_SETTLEMENT
+
+
+def _default_series_id(document_type, *, self_invoice, member=False):
     """The id of the series ``series_for(None, ...)`` would give ``document_type``, or None."""
     rows = EInvoiceSeries.objects.filter(is_active=True, self_invoice=self_invoice, document_types__contains=[document_type])
+    if not member:
+        rows = rows.exclude(code=MEMBER_SERIES)
     series = default_series(list(rows.order_by("code")), document_type, self_invoice=self_invoice)
     return series.pk if series is not None else None
 
@@ -186,7 +201,8 @@ def _header(data, einvoice, *, allow_type=True):
                                 allowed=list(allowed))
         type_changed = einvoice.series_id is not None and kind != einvoice.document_type
         if type_changed and "series" not in data:
-            previous_default = _default_series_id(einvoice.document_type, self_invoice=einvoice.self_invoice)
+            previous_default = _default_series_id(einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                                  member=_for_member(einvoice))
         einvoice.document_type = kind
     if "issued_on" in data:
         einvoice.issued_on = parse_day(data.get("issued_on"), "issued_on") if data.get("issued_on") not in (None, "") else None
@@ -201,11 +217,13 @@ def _header(data, einvoice, *, allow_type=True):
         value = data.get("payment_due_date")
         einvoice.payment_due_date = parse_day(value, "payment_due_date", allow_future=True) if value not in (None, "") else None
     if "series" in data or einvoice.series_id is None:
-        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
+        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                     member=_for_member(einvoice))
     elif (type_changed and einvoice.series_id == previous_default) or (
             einvoice.document_type not in (einvoice.series.document_types or [])):
         # the new type's default series (a TD24 goes to D, back to A as a TD01)
-        einvoice.series = series_for(None, einvoice.document_type, self_invoice=einvoice.self_invoice)
+        einvoice.series = series_for(None, einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                     member=_for_member(einvoice))
     if einvoice.payment_due_date is not None and not einvoice.payment_method:
         raise EInvoiceError(400, "invalid_payment_method", "La scadenza richiede la modalità di pagamento.",
                             field="payment_method")
@@ -344,8 +362,10 @@ def _purchase_candidates(customer, limit):
     priced oil purchases (not voided), the newest first, with the live self-invoice that bills each."""
     from ...models import OilPurchase, OliveIntake
 
+    # the purchases only: a contribution is the cooperative's settlement, the own harvest has no supplier
     intakes = list(OliveIntake.objects.filter(supplier=customer, price_status=OliveIntake.PRICE_APPROVED, voided_at__isnull=True,
-                                              amount__isnull=False).select_related("campaign").order_by("-received_at", "-id")[:limit])
+                                              amount__isnull=False, kind=OliveIntake.KIND_PURCHASE)
+                   .select_related("campaign").order_by("-received_at", "-id")[:limit])
     purchases = list(OilPurchase.objects.filter(supplier=customer, amount__isnull=False, voided_at__isnull=True)
                      .select_related("campaign").order_by("-purchased_at", "-id")[:limit])
     busy = {}
@@ -994,8 +1014,9 @@ def create(data, *, actor):
             lines = _build_source(einvoice, data, policy=policy, actor=actor)
         if not lines:
             raise EInvoiceError(400, "lines_required", "Niente da fatturare: nessuna riga con un importo.")
-        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
-        einvoice.replaces = _replaced(data, einvoice, lines)
+        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                     member=_for_member(einvoice))
+        einvoice.replaces = _replaced(data, einvoice, lines, actor=actor)
         if einvoice.issued_on is None:
             einvoice.issued_on = default_date(einvoice, lines)
         lines, warnings = apply_amounts(einvoice, lines, policy)
@@ -1018,12 +1039,27 @@ def _not_replaced():
     return ~Exists(EInvoice.objects.filter(replaces_id=OuterRef("pk")).exclude(status=EInvoice.STATUS_DISCARDED))
 
 
-def _replaced(data, einvoice, lines):
-    """The discarded invoice the new draft replaces: ``replaces_id``, else the only discarded invoice of
+def _locked_original(pk):
+    # the original under its lock: two drafts made together never both replace it
+    return EInvoice.objects.select_for_update(of=("self",)).select_related("series").filter(pk=pk).first()
+
+
+def _hidden(original, actor) -> bool:
+    """An invoice on a member's behalf for one who does not see them (``sees_member_invoices``)."""
+    return original.source == EInvoice.SOURCE_MEMBER_SETTLEMENT and not sees_member_invoices(actor)
+
+
+def _live_replacement(original):
+    return EInvoice.objects.filter(replaces=original).exclude(status=EInvoice.STATUS_DISCARDED).first()
+
+
+def _replaced(data, einvoice, lines, *, actor):
+    """The discarded invoice the new draft replaces, locked: ``replaces_id``, else the only discarded invoice of
     the customer, not replaced yet, that billed the same operations; None."""
     if data.get("replaces_id") not in (None, ""):
-        original = EInvoice.objects.filter(pk=parse_id(data["replaces_id"], "replaces_id")).first()
-        if original is None:
+        original = _locked_original(parse_id(data["replaces_id"], "replaces_id"))
+        # one the user does not see answers as one that does not exist, before any other check (no hint it exists)
+        if original is None or _hidden(original, actor):
             raise EInvoiceError(400, "invalid_id", "Fattura da sostituire non trovata.", field="replaces_id")
         if original.status != EInvoice.STATUS_DISCARDED:
             raise EInvoiceError(409, "replaces_not_discarded", "Si sostituisce solo una fattura scartata.",
@@ -1031,7 +1067,11 @@ def _replaced(data, einvoice, lines):
         if original.customer_id != einvoice.customer_id:
             raise EInvoiceError(400, "replaces_customer_mismatch", "La fattura da sostituire è di un altro cliente.",
                                 field="replaces_id")
-        replacement = EInvoice.objects.filter(replaces=original).exclude(status=EInvoice.STATUS_DISCARDED).first()
+        if original.document_type == EInvoice.TD04 or original.self_invoice != einvoice.self_invoice:
+            raise EInvoiceError(400, "replaces_kind_mismatch",
+                                "Una fattura si sostituisce con un documento dello stesso tipo, mai una nota di credito.",
+                                field="replaces_id")
+        replacement = _live_replacement(original)
         if replacement is not None:
             raise EInvoiceError(409, "already_replaced", "La fattura scartata ha già una fattura che la sostituisce.",
                                 field="replaces_id", einvoice_id=replacement.id)
@@ -1046,9 +1086,15 @@ def _replaced(data, einvoice, lines):
             billed |= Q(**{field: getattr(einvoice, field)})
     if not billed:
         return None
-    found = list(EInvoice.objects.filter(billed, status=EInvoice.STATUS_DISCARDED, customer_id=einvoice.customer_id)
-                 .filter(_not_replaced()).distinct().order_by("id")[:2])
-    return found[0] if len(found) == 1 else None
+    candidates = EInvoice.objects.filter(billed, status=EInvoice.STATUS_DISCARDED, customer_id=einvoice.customer_id,
+                                         self_invoice=einvoice.self_invoice).exclude(document_type=EInvoice.TD04)
+    if not sees_member_invoices(actor):
+        candidates = candidates.exclude(source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
+    found = list(candidates.filter(_not_replaced()).distinct().order_by("id").values_list("id", flat=True)[:2])
+    if len(found) != 1:
+        return None
+    original = _locked_original(found[0])
+    return original if _live_replacement(original) is None else None
 
 
 def default_deferred_date(lines):
@@ -1182,6 +1228,10 @@ def update(einvoice_id, data, *, actor):
                 customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
                 if customer is None:
                     raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+                # the invoice it replaces stays the customer's: a draft for another customer is another draft
+                if einvoice.replaces_id and customer.id != einvoice.replaces.customer_id:
+                    raise EInvoiceError(400, "replaces_customer_mismatch", "La fattura da sostituire è di un altro cliente.",
+                                        field="customer_id")
                 einvoice.customer = customer
             if "prices_include_vat" in data:
                 if not isinstance(data.get("prices_include_vat"), bool):
