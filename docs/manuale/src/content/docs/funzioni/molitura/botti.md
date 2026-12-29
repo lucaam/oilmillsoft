@@ -63,6 +63,8 @@ Nella colonna **Stato** possono comparire:
 
 <!-- screenshot: tanks-elenco | /tanks | office | Elenco delle botti con riempimento, proprietari e stato -->
 
+![Elenco delle botti con riempimento, proprietari e stato](../../../../assets/screenshot/tanks-elenco.png)
+
 ### Dettagli di una botte
 
 Scegli **Dettagli** sulla riga della botte. La finestra mostra:
@@ -80,6 +82,8 @@ Scegli **Dettagli** sulla riga della botte. La finestra mostra:
 - **Ritira la botte** o **Rimetti in uso**, per gli amministratori.
 
 <!-- screenshot: tanks-dettaglio | /tanks | admin | Dettagli di una botte con proprietari e movimenti -->
+
+![Dettagli di una botte con proprietari e movimenti](../../../../assets/screenshot/tanks-dettaglio.png)
 
 ### Movimenti recenti
 

@@ -13,6 +13,8 @@ del **Mulettista**; la usano anche il **Tablet** e il personale d'ufficio. Dal m
 
 <!-- screenshot: tablet-customers | /tablet_customers | forklift | Vista tablet a schermo intero con la ricerca e il pulsante Nuova pesata -->
 
+![Vista tablet a schermo intero con la ricerca e il pulsante Nuova pesata](../../../../assets/screenshot/tablet-customers.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |

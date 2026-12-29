@@ -18,6 +18,8 @@ incassi del giorno sono in **Crediti aperti**, riquadro **Incassi di oggi** (ved
 
 <!-- screenshot: revenue-periodo | /revenue_today | office | Ricavi stimati per cliente della settimana -->
 
+![Ricavi stimati per cliente della settimana](../../../../assets/screenshot/revenue-periodo.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -92,6 +94,8 @@ esempio un prezzo concordato diverso dal listino.
 5. Premi **Applica il prezzo**. Compare "Prezzo aggiornato".
 
 <!-- screenshot: revenue-modifica-prezzo | /revenue_today | admin | Modifica del prezzo al kg delle pesate di un cliente -->
+
+![Modifica del prezzo al kg delle pesate di un cliente](../../../../assets/screenshot/revenue-modifica-prezzo.png)
 
 Il nuovo prezzo vale per tutte le pesate del periodo o per nessuna. Se anche una sola pesata è in
 una partita con gli addebiti chiusi, il prezzo non cambia e la finestra elenca le partite e le

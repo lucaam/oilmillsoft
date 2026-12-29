@@ -19,6 +19,8 @@ d'ufficio. Gli amministratori confermano gli "altri" documenti e stornano quelli
 
 <!-- screenshot: credits-documenti-fiscali | /credits?tab=documents | office | La scheda Documenti fiscali con l'elenco dei documenti e i filtri -->
 
+![La scheda Documenti fiscali con l'elenco dei documenti e i filtri](../../../../assets/screenshot/credits-documenti-fiscali.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -305,6 +307,8 @@ una vendita al banco si fa dal Banco.
 <!-- DA VERIFICARE: scelta provvisoria, del coordinatore e non del titolare: sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento (UI, FiscalDocumentsTab.jsx:395) e il server rifiuta l'annullamento fiscale con 409 use_source_action, mentre l'errore di inserimento rimette la vendita «documento da registrare» (services/credits.py:1507-1544). Da confermare con il titolare. -->
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
+
+![La finestra di storno di un documento con il tipo di storno e il documento rettificativo](../../../../assets/screenshot/credits-storno-documento.png)
 
 ## Regole e controlli
 

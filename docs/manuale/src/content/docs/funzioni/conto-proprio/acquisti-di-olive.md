@@ -60,6 +60,8 @@ Il conto si sceglie solo prima della convalida e fuori da una partita. Dopo la c
 
 <!-- screenshot: weighing-conto-proprio | /weighings | office | La sezione Conto della consegna di una pesata non convalidata -->
 
+![La sezione Conto della consegna di una pesata non convalidata](../../../../assets/screenshot/weighing-conto-proprio.png)
+
 ## Le assunzioni di olive
 
 La scheda **Assunzioni** elenca le olive delle pesate conto proprio. Per ogni assunzione vedi consegna, fornitore, chilogrammi, contratto, partita, stato della valorizzazione, importo e stato della scadenza.
@@ -77,6 +79,8 @@ Il filtro **Valorizzazione** mostra un solo stato. **Mostra anche gli stornati**
 Premi **Apri** su una riga per vedere l'assunzione: fornitore, tipo, consegna, olive, pesata e numero della ricevuta, partita, contratto, **Riga SIAN**, avvisi, valorizzazione e scadenza.
 
 <!-- screenshot: purchases-assunzioni | /purchases?tab=intakes | admin | Le assunzioni di olive con lo stato della valorizzazione -->
+
+![Le assunzioni di olive con lo stato della valorizzazione](../../../../assets/screenshot/purchases-assunzioni.png)
 
 ### Confermare gli avvisi di un'assunzione
 

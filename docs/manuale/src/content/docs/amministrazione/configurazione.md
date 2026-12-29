@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Configurazione**. La pagina è `/administration
 
 <!-- screenshot: admin-configurazione | /administration | superuser | Le quattro schede della pagina di configurazione -->
 
+![Le quattro schede della pagina di configurazione](../../../assets/screenshot/admin-configurazione.png)
+
 Chi apre la pagina senza essere superuser vede **Accesso riservato** con "Questa pagina è riservata al superuser." Le altre impostazioni del frantoio, per gli amministratori, sono in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/).
 
 ## Chi può fare cosa

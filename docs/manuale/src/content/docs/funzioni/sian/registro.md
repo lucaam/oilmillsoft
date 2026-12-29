@@ -43,6 +43,8 @@ dell'amministrazione.
 
 <!-- screenshot: sian-da-rivedere | /sian_registry?tab=drafts | admin | La scheda Da rivedere, ordinata per scadenza -->
 
+![La scheda Da rivedere, ordinata per scadenza](../../../../assets/screenshot/sian-da-rivedere.png)
+
 ## Chi può fare cosa
 
 I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non vedono il registro.

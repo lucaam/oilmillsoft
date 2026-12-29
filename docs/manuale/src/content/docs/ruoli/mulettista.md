@@ -19,6 +19,8 @@ se il dispositivo può installarla e l'app non è già installata. Vedi
 
 <!-- screenshot: ruolo-mulettista-vista-tablet | /tablet_customers | forklift | La vista tablet allo scarico -->
 
+![La vista tablet allo scarico](../../../assets/screenshot/ruolo-mulettista-vista-tablet.png)
+
 ## La giornata tipo
 
 1. Scarica i cassoni del cliente. Se il muletto è collegato, ogni pesata arriva da sola in

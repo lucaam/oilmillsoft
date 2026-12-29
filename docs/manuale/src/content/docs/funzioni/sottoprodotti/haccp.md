@@ -83,6 +83,8 @@ Gli avvisi della colonna **Avvisi** sono:
 
 <!-- screenshot: haccp-registri | /haccp?tab=registers | office | I registri dell'autocontrollo con stato e avvisi -->
 
+![I registri dell'autocontrollo con stato e avvisi](../../../../assets/screenshot/haccp-registri.png)
+
 ### Attivare un registro e fissarne la frequenza
 
 Lo fanno gli amministratori nelle
@@ -187,6 +189,8 @@ per ogni lotto coinvolto, i DDT che lo hanno restituito con destinatario, confez
 stato: servono a un eventuale ritiro o richiamo (Reg. CE 178/2002 artt. 18 e 19).
 
 <!-- screenshot: haccp-non-conformita | /haccp?tab=non_conformities | office | Una nuova non conformità con l'azione correttiva, la botte e la partita coinvolte -->
+
+![Una nuova non conformità con l'azione correttiva, la botte e la partita coinvolte](../../../../assets/screenshot/haccp-non-conformita.png)
 
 ## I documenti
 

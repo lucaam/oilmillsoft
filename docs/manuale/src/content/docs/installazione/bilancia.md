@@ -56,6 +56,8 @@ stabilità, alibi), PID (48: lordo e tara), READ (17: peso e stabilità).
 
 <!-- screenshot: admin-bilancia | /administration | superuser | Scheda Configurazione bilancia con la modalità server TCP -->
 
+![Scheda Configurazione bilancia con la modalità server TCP](../../../assets/screenshot/admin-bilancia.png)
+
 :::caution
 In modalità server TCP l'indicatore si collega alla porta `OILMILL_SCALE_PORT` del server,
 qualunque sia la **Porta TCP** della pagina: nel container il lettore ascolta sempre sulla 9001,

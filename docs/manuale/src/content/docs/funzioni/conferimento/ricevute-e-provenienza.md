@@ -50,6 +50,8 @@ La ricevuta è nella lingua del cliente indicata nella sua scheda (italiano o in
 
 <!-- screenshot: weighings-ricevuta | /weighings | office | Finestra della ricevuta con formato, copia e PIN dopo la stampa -->
 
+![Finestra della ricevuta con formato, copia e PIN dopo la stampa](../../../../assets/screenshot/weighings-ricevuta.png)
+
 ## Cosa c'è sulla ricevuta
 
 - logo e nome del frantoio;

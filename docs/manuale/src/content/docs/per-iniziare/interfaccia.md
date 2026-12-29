@@ -12,6 +12,8 @@ programma sta cambiando: qui trovi le funzioni, non la loro posizione sullo sche
 
 <!-- screenshot: interfaccia-dashboard | /dashboard | office | La barra in alto e il menu, dalla Dashboard -->
 
+![La barra in alto e il menu, dalla Dashboard](../../../assets/screenshot/interfaccia-dashboard.png)
+
 ## Il menu
 
 Il menu è diviso in cinque sezioni ed elenca solo le pagine che il tuo ruolo può aprire: due
