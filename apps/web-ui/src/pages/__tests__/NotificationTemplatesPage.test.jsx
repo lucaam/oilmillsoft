@@ -95,6 +95,27 @@ describe('NotificationTemplatesPage', () => {
     expect(calls.find((call) => call.method === 'POST').body).toEqual({ subject: '', body: 'Olio pronto: {oil_kg} kg', ticket_id: 41 })
   })
 
+  it('previews the sample link on a placeholder host, never the server\'s fallback address', async () => {
+    answers['POST /notification-templates/2/preview/'] = () => json({ subject: '',
+      body: 'Olio pronto: http://localhost:5173/public/weighing?t=esempio', warnings: [] })
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Olio pronto: {portal_url}' } })
+    fireEvent.click(within(flyout).getByTestId('notice-preview-run'))
+    expect(await within(flyout).findByTestId('notice-preview-body'))
+      .toHaveTextContent(/^Olio pronto: https:\/\/\[indirizzo pubblico\]\/public\/weighing\?t=esempio$/)
+  })
+
+  it('keeps the link of a real partita as the server writes it', async () => {
+    answers['POST /notification-templates/2/preview/'] = () => json({ subject: '', body: 'Olio pronto: https://frantoio.example/public/weighing?t=Ab12', warnings: [] })
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    fireEvent.click(within(flyout).getByTestId('notice-preview-run'))
+    expect(await within(flyout).findByTestId('notice-preview-body')).toHaveTextContent('https://frantoio.example/public/weighing?t=Ab12')
+  })
+
   it('says where a channel that is off gets turned on: the Configurazione page', async () => {
     answers['GET /notification-templates/'] = () => json([{ ...SMS, warnings: [{ code: 'channel_disabled' }] }, EMAIL])
     renderPage()

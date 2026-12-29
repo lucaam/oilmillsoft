@@ -140,6 +140,7 @@
     "bulk_summary_one": "{{count}} partita · notices being sent: {{queued}}, skipped: {{skipped}}",
     "bulk_summary_other": "{{count}} partite · notices being sent: {{queued}}, skipped: {{skipped}}",
     "reminder_results_sent_one": "Summaries being sent: {{queued}} ({{count}} credit selected)",
-    "reminder_results_sent_other": "Summaries being sent: {{queued}} ({{count}} credits selected)"
+    "reminder_results_sent_other": "Summaries being sent: {{queued}} ({{count}} credits selected)",
+    "preview_public_host": "[public address]"
   }
 }
