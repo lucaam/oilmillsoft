@@ -135,7 +135,8 @@
       "line_label": "Line",
       "line_booking": "The one of the booking",
       "line_none": "Not stated",
-      "on_line": "line {{line}}"
+      "on_line": "line {{line}}",
+      "end_soon": "ending any moment"
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

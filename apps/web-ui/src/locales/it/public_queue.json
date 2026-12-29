@@ -35,6 +35,8 @@
     "none_ready": "Nessuna partita pronta",
     "ready_since": "pronta dalle {{time}}",
     "milling_since": "dalle {{time}}",
-    "expected_end_at": "Fine prevista alle {{time}}"
+    "expected_end_at": "Fine prevista alle {{time}}",
+    "ending_soon": "A momenti",
+    "expected_end_soon": "Fine prevista a momenti"
   }
 }

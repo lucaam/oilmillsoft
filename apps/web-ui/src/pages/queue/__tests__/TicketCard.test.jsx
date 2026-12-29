@@ -105,6 +105,13 @@ describe('TicketCard of a partita on the board', () => {
     expect(screen.getByTestId('queue-action-completed')).toHaveTextContent('Completa…')
   })
 
+  it('says a milling longer than the estimate ends at any moment, never at a time already past', () => {
+    const prediction = { ticket_id: 12, status: 'milling', estimated_start_at: '2026-11-13T08:00:00+01:00', estimated_end_at: '2026-11-13T09:29:00+01:00' }
+    renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T08:00:00+01:00' } }), prediction, avgMillingMinutes: '50.00', now: NOW })
+    expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg · da 90 min · fine a momenti')
+    expect(screen.getByTestId('queue-card-details')).not.toHaveTextContent('09:29')
+  })
+
   it('names the line that mills the partita, when the batch has one', () => {
     renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00', line: { id: 2, code: 'L2', name: 'Linea 2' } } }), avgMillingMinutes: '50.00', now: NOW })
     expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg · linea L2 · da 30 min')

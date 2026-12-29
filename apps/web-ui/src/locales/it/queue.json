@@ -135,7 +135,8 @@
       "line_label": "Linea",
       "line_booking": "Quella della prenotazione",
       "line_none": "Non indicata",
-      "on_line": "linea {{line}}"
+      "on_line": "linea {{line}}",
+      "end_soon": "fine a momenti"
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",

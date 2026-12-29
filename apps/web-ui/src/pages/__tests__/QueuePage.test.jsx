@@ -243,7 +243,8 @@ describe('QueuePage board', () => {
   it('takes the next start from the queued partite, never the real start of one in milling', async () => {
     const { card } = await renderQueue()
     expect(await screen.findByTestId('queue-next-start')).toHaveTextContent('Prossimo avvio ~10:40')
-    expect(within(card('C0023')).getByTestId('queue-card-details')).toHaveTextContent('fine stimata 09:55')
+    // the end of the milling one's prediction, already past the clock of the test
+    expect(within(card('C0023')).getByTestId('queue-card-details')).toHaveTextContent('fine a momenti')
   })
 
   it('keeps "Avvia" disabled at full capacity, with the reason written under it', async () => {

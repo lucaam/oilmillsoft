@@ -87,6 +87,9 @@ export default function TicketCard({
   const elapsed = ticket.status === 'milling' ? millingMinutes(ticket, now) : null
   const avg = toNumber(avgMillingMinutes)
   const endAt = ticket.status === 'milling' && prediction?.estimated_end_at ? new Date(prediction.estimated_end_at) : null
+  // a milling longer than the estimate ends "a momenti", never at a time already past
+  let endText = null
+  if (endAt) endText = endAt > now ? t('queue.board.end_at', { time: formatTime(endAt) }) : t('queue.board.end_soon')
   const problem = syncProblem(t, sync)
   const act = (kind, extra) => onAction?.(kind, ticket, extra)
 
@@ -209,7 +212,7 @@ export default function TicketCard({
   if (ticket.status === 'milling') {
     details = (
       <>
-        {detailText([kilos, line, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endAt ? t('queue.board.end_at', { time: formatTime(endAt) }) : null])}
+        {detailText([kilos, line, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endText])}
         {elapsed !== null && avg ? <Progress size="sm" color="secondary" value={(Math.min(elapsed, avg) / avg) * 100} aria-label={t('queue.board.milling_progress')} /> : null}
       </>
     )
