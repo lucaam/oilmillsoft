@@ -406,7 +406,10 @@
       "date_from_original": "Not before {{date}}, the original document's date.",
       "customer_help_original": "The original document's customer: empty, it is taken from there.",
       "originals_none": "No commercial document found",
-      "date": "Document date"
+      "date": "Document date",
+      "counter_option": "{{label}} · counter sale",
+      "counter_hint": "Counter sales are voided and returned at the Counter.",
+      "counter_open": "Open the counter sales"
     },
     "customer": {
       "tab": "E-invoice",
@@ -629,7 +632,10 @@
       "replaces_customer_mismatch": "The invoice to replace is of another customer.",
       "series_in_use": "The series already has documents in the year: its starting point can no longer change.",
       "replaces_not_discarded": "Only an invoice voided after the SdI's rejection can be replaced.",
-      "already_replaced": "The rejected invoice is already replaced by another."
+      "already_replaced": "The rejected invoice is already replaced by another.",
+      "use_source_action": "The document belongs to a counter sale: its void and return are recorded at the Counter.",
+      "use_source_action_void_retail_sale": "The document belongs to counter sale no. {{retail_sale_id}}: void the sale at the Counter, which also records the void document.",
+      "use_source_action_retail_return": "The document belongs to counter sale no. {{retail_sale_id}}: record the return at the Counter, which also records the return document."
     },
     "link": {
       "open": "Open the e-invoice"

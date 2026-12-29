@@ -217,6 +217,37 @@ test('WH-R-5: bulk oil is never sold to a consumer and the rules of the counter 
 
 // measured until it holds (as responsive.spec.js): a layout switch can replace the element; the cart's
 // buttons sit below the catalogue on a tablet, scrolled to first
+test('WH-R-6: the document of a counter sale is voided and returned at the counter, never from the fiscal documents', async ({ page }) => {
+  const office = await apiAs('office')
+  let sale
+  try {
+    sale = await sold(office, lot, 1)
+  } finally {
+    await office.dispose()
+  }
+  const admin = await apiAs('admin')
+  try {
+    const refused = await admin.post('/api/v1/rt-documents/', { rt_document_kind: 'void', rt_serial: SERIAL, number: nextNumber(), issued_on: millDay(),
+      amount_cash: sale.total_amount, rt_original_id: sale.fiscal_document.id })
+    expect(refused.status(), await refused.text()).toBe(409)
+    expect(await refused.json()).toMatchObject({ code: 'use_source_action', retail_sale_id: sale.id, action: 'void_retail_sale' })
+  } finally {
+    await admin.dispose()
+  }
+  await loginAs(page, 'admin')
+  await page.goto('/einvoices')
+  await page.locator('[data-test-subj="einvoice-rt-open"]').click()
+  const rt = page.locator('[data-test-subj="einvoice-rt"]')
+  await rt.locator('[data-test-subj="einvoice-rt-kind-void"]').click()
+  await rt.locator('[data-test-subj="einvoice-rt-original"]').fill(sale.fiscal_document.number)
+  const option = page.getByRole('listbox').getByRole('option', { name: new RegExp(`${sale.fiscal_document.number}.*${SERIAL}`) })
+  await expect(option).toContainText(/vendita al banco|counter sale/)
+  await expect(option).toHaveAttribute('data-combobox-disabled', 'true')
+  await rt.locator('[data-test-subj="einvoice-rt-counter-open"]').click()
+  await expect(page).toHaveURL(/\/retail\?tab=sales/)
+  await expect(page.locator(`[data-test-subj="retail-sale-row-${sale.id}"]`)).toBeVisible()
+})
+
 async function expectTouchTarget(locator, what) {
   await locator.scrollIntoViewIfNeeded()
   await expect(locator, what).toBeInViewport()
