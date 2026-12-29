@@ -1,5 +1,5 @@
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -68,14 +68,14 @@ function Address() {
 
 function renderPage({ user = OFFICE, url = '/weighings' } = {}) {
   return render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[url]}>
         <ConnectivityProvider user={user}>
           <WeighingsPage user={user} />
           <Address />
         </ConnectivityProvider>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
 }
 

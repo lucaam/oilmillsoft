@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { describe, expect, it, vi } from 'vitest'
 
 // the picker reads the customers from the API: a button that picks C0022 is enough here
@@ -12,9 +12,9 @@ import AddToQueueFlyout from '../AddToQueueFlyout'
 function renderFlyout() {
   const onEnqueueManual = vi.fn(async () => true)
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <AddToQueueFlyout suggestions={[]} onEnqueueManual={onEnqueueManual} onEnqueueSuggestion={vi.fn()} onClose={vi.fn()} />
-    </EuiProvider>,
+    </UiProvider>,
   )
   fireEvent.click(screen.getByTestId('queue-add-tab-manual'))
   fireEvent.click(screen.getByTestId('queue-quick-enqueue-customer'))
@@ -55,9 +55,9 @@ const SUGGESTIONS = [
   { customer_id: 31, customer_number: 'C0031', masked: 'M*** R***', weighing_ids: [203], weighings_count: 1, total_kg: '90.000', group: null, due_date: null, is_overdue: false },
 ]
 const flyout = (props) => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <AddToQueueFlyout suggestions={SUGGESTIONS} onEnqueueManual={vi.fn()} onEnqueueSuggestion={vi.fn()} onRetry={vi.fn()} onClose={vi.fn()} {...props} />
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 describe('AddToQueueFlyout suggestions', () => {

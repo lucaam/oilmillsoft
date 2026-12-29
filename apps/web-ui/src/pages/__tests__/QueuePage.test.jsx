@@ -1,5 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
@@ -184,11 +184,11 @@ afterEach(() => {
 
 async function renderQueue(user = USER) {
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <ConnectivityProvider user={user}>
         <QueuePage user={user} />
       </ConnectivityProvider>
-    </EuiProvider>,
+    </UiProvider>,
   )
   await screen.findAllByTestId('queue-ticket-card')
   const lane = (name) => screen.getByTestId(`queue-lane-${name}`)
@@ -299,7 +299,7 @@ describe('QueuePage board', { timeout: 20_000 }, () => {
 
   it('says the board did not load instead of showing an empty queue', async () => {
     failQueue = true
-    render(<EuiProvider colorMode="light"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></EuiProvider>)
+    render(<UiProvider env="test"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></UiProvider>)
     expect(await screen.findByTestId('queue-error')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-board')).toBeNull()
     failQueue = false
@@ -561,11 +561,11 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
 
 describe('QueuePage opened from a staff notification', { timeout: 20_000 }, () => {
   const tree = () => (
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <ConnectivityProvider user={USER}>
         <QueuePage user={USER} />
       </ConnectivityProvider>
-    </EuiProvider>
+    </UiProvider>
   )
   const cardOf = (id) => screen.getAllByTestId('queue-ticket-card').find((item) => item.getAttribute('data-ticket-id') === String(id))
   const highlighted = () => screen.getAllByTestId('queue-ticket-card').filter((item) => item.getAttribute('data-highlighted') === 'true')

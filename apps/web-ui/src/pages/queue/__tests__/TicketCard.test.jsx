@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { describe, expect, it, vi } from 'vitest'
 import TicketCard from '../TicketCard'
 
@@ -22,9 +22,9 @@ const refused = (code) => ({
   sync: { state: 'failed', opId: 'op-1', item: { id: 'op-1', type: 'queue.set_status', lastError: { status: 409, code } } },
 })
 const renderCard = (props) => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <TicketCard user={office} capacity={{ used: 0, total: 2, full: false }} onAction={vi.fn()} {...props} />
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 describe('TicketCard and the refusals of the outbox', () => {

@@ -9,7 +9,7 @@ import NcFlyout from '../../haccp/NcFlyout'
 
 // Where each subject the E2E read lands in the DOM: a radio on its root (`... label` is clicked),
 // a checkbox and a file on their input (check(), setInputFiles()), a picker on its wrapper with the
-// combobox inside (as EuiComboBox put it).
+// combobox inside.
 const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
 const pit = { id: 3, code: 'NOC20', name: 'Nocciolino', kind: 'nocciolino', unit_weight_kg: '20.000', is_active: true, classification: 'by_product', stock_units: 5, stock_kg: '100.00' }
 

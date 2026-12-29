@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -40,7 +40,7 @@ function server(routes) {
   }))
   return { writes }
 }
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => render(<UiProvider env="test"><MemoryRouter>{node}</MemoryRouter></UiProvider>)
 
 const OWN = {
   id: 40, queue_number: 21, status: 'milling', account: 'own', customer: null, olives_kg: '2000.00', provenance: null,

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
@@ -17,7 +17,7 @@ const initialWidth = window.innerWidth
 
 function renderShell(user, { page = 'queue' } = {}) {
   return render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[`/${page}`]}>
         <Routes>
           <Route
@@ -40,7 +40,7 @@ function renderShell(user, { page = 'queue' } = {}) {
           </Route>
         </Routes>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
 }
 

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiButton, EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
+import { Button } from '@mantine/core'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { RESYNC_EVENT } from '../../lib/api'
@@ -48,7 +49,7 @@ function Probe() {
 
 function renderApp(children = null, { user = TABLET, refreshUser = vi.fn() } = {}) {
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter>
         <ConnectivityProvider user={user} refreshUser={refreshUser}>
           <SyncIndicator />
@@ -57,7 +58,7 @@ function renderApp(children = null, { user = TABLET, refreshUser = vi.fn() } = {
           {children}
         </ConnectivityProvider>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
   return { refreshUser }
 }
@@ -83,7 +84,7 @@ async function addOperation(overrides = {}) {
 
 describe('connectivity without the provider', () => {
   it('reads online, with nothing waiting, and shows no banner', () => {
-    render(<EuiProvider colorMode="light"><Probe /><SyncBanner /><SyncIndicator /></EuiProvider>)
+    render(<UiProvider env="test"><Probe /><SyncBanner /><SyncIndicator /></UiProvider>)
     expect(connectivity()).toEqual({ status: 'online', online: true, pending: 0, conflicts: 0 })
     expect(screen.queryByTestId('sync-banner')).not.toBeInTheDocument()
     expect(screen.getByTestId('sync-indicator')).toHaveTextContent('Online')
@@ -186,11 +187,11 @@ describe('review fixes in the UI', () => {
   it("clears the previous user's snapshots when another user signs in without a logout (BASSO 10)", async () => {
     stubApi()
     const view = (user) => (
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <MemoryRouter>
           <ConnectivityProvider user={user} refreshUser={vi.fn()}><Probe /></ConnectivityProvider>
         </MemoryRouter>
-      </EuiProvider>
+      </UiProvider>
     )
     const { rerender } = render(view(TABLET))
     await act(async () => { await saveSnapshot('queue', []) })
@@ -204,7 +205,7 @@ describe('review fixes in the UI', () => {
 describe('OnlineOnly', () => {
   it('disables its action offline, keeps its data-test-subj and writes the reason', () => {
     stubApi()
-    renderApp(<OnlineOnly><EuiButton data-test-subj="weighing-delete" onClick={vi.fn()}>Elimina</EuiButton></OnlineOnly>)
+    renderApp(<OnlineOnly><Button data-test-subj="weighing-delete" onClick={vi.fn()}>Elimina</Button></OnlineOnly>)
     expect(screen.getByTestId('weighing-delete')).toBeEnabled()
     goOffline()
     expect(screen.getByTestId('weighing-delete')).toBeDisabled()
@@ -215,7 +216,7 @@ describe('OnlineOnly', () => {
 describe('useOfflineOperation', () => {
   function Start() {
     const { submit, busy } = useOfflineOperation()
-    return <EuiButton data-test-subj="start" isLoading={busy} onClick={() => submit('queue.set_status', { ticketId: 7, status: 'milling', queueNumber: 12 })}>Avvia</EuiButton>
+    return <Button data-test-subj="start" loading={busy} onClick={() => submit('queue.set_status', { ticketId: 7, status: 'milling', queueNumber: 12 })}>Avvia</Button>
   }
 
   it('submits for the signed-in user, once per click while busy', async () => {

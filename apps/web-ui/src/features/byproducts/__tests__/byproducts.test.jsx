@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // the price list (another area) still toasts through the notification context
@@ -367,7 +367,7 @@ describe('PriceListPage, the by-product kind', { timeout: 20_000 }, () => {
       [/^GET \/price-lists\/4\/$/, detail],
       [/^POST \/price-lists\/4\/items\/$/, [{ id: 9, kind: 'by_product', code: 'NOC20', by_product: 3 }, 201]],
     ])
-    render(<EuiProvider colorMode="light"><PriceListPage user={admin} /></EuiProvider>)
+    render(<UiProvider env="test"><PriceListPage user={admin} /></UiProvider>)
     fireEvent.click(await screen.findByTestId('price-item-new'))
     const flyout = await screen.findByTestId('price-item-flyout')
     fireEvent.change(within(flyout).getByTestId('price-item-kind'), { target: { value: 'by_product' } })

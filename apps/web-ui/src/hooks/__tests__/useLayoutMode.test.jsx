@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import useLayoutMode, {
   breakpointFor,
@@ -73,7 +73,7 @@ function coarsePointer(matches) {
   }
 }
 
-const renderProbe = () => render(<EuiProvider colorMode="light"><Probe /></EuiProvider>)
+const renderProbe = () => render(<UiProvider env="test"><Probe /></UiProvider>)
 const mode = () => screen.getByTestId('mode').textContent
 const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
 
@@ -132,7 +132,7 @@ describe('useTouchModePreference', () => {
 
   it('is the stored choice; choosing saves it and switches every layout of the page', () => {
     coarsePointer(true) // a touch screen
-    render(<EuiProvider colorMode="light"><PreferenceProbe /></EuiProvider>)
+    render(<UiProvider env="test"><PreferenceProbe /></UiProvider>)
     expect(preference()).toBe('auto true')
     act(() => screen.getByTestId('choose-off').click())
     expect(preference()).toBe('off false')
@@ -141,7 +141,7 @@ describe('useTouchModePreference', () => {
 
   it('follows a choice made in another tab', () => {
     coarsePointer(false)
-    render(<EuiProvider colorMode="light"><PreferenceProbe /></EuiProvider>)
+    render(<UiProvider env="test"><PreferenceProbe /></UiProvider>)
     expect(preference()).toBe('auto false')
     act(() => {
       window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')

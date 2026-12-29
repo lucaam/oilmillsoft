@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DataTable from '../../ui/DataTable/DataTable'
@@ -39,7 +39,7 @@ describe('lists without prop-type warnings', { timeout: 30_000 }, () => {
   it('DataTable: a computed column that says sortable: false, and no initial sort', async () => {
     const rows = [{ id: 1, name: 'Rossi' }, { id: 2, name: 'Bianchi' }]
     render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <DataTable
           items={rows}
           columns={[
@@ -49,7 +49,7 @@ describe('lists without prop-type warnings', { timeout: 30_000 }, () => {
           actions={[{ name: 'Apri', description: 'Apri la riga', type: 'icon', icon: 'inspect', onClick: vi.fn(), 'data-test-subj': 'row-open' }]}
           rowProps={(row) => ({ 'data-test-subj': `row-${row.id}` })}
         />
-      </EuiProvider>,
+      </UiProvider>,
     )
     expect(within(screen.getByTestId('row-2')).getByTestId('badge-2')).toHaveTextContent('Bianchi')
     // still the server's order: nothing is sorted
@@ -71,13 +71,13 @@ describe('lists without prop-type warnings', { timeout: 30_000 }, () => {
       return answer({ results: [], next: null })
     }))
     render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <MemoryRouter initialEntries={['/weighings']}>
           <ConnectivityProvider user={office}>
             <WeighingsPage user={office} />
           </ConnectivityProvider>
         </MemoryRouter>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const row = await screen.findByTestId('weighing-row-10')
     expect(within(row).getByTestId('weighing-validate')).toBeInTheDocument()
@@ -96,7 +96,7 @@ describe('lists without prop-type warnings', { timeout: 30_000 }, () => {
       campaign: { id: 3, label: '2026/27', is_current: true }, campaigns: [{ id: 3, label: '2026/27', is_current: true }],
       threshold_kg: '350.00', legal_threshold_kg: '350.00', prewarning_kg: '280.00', monthly_reg_max_kg: '700.00', stats: { red: 1, yellow: 0, green: 0 },
     })))
-    render(<EuiProvider colorMode="light"><MemoryRouter><SelfUsePage user={{ role: 'office' }} /></MemoryRouter></EuiProvider>)
+    render(<UiProvider env="test"><MemoryRouter><SelfUsePage user={{ role: 'office' }} /></MemoryRouter></UiProvider>)
     expect(await screen.findByTestId('selfuse-status-9')).toHaveTextContent('Fascicolo richiesto')
     expect(screen.getByTestId('selfuse-stats-red')).toHaveTextContent('1')
     expect(logged()).toEqual([])

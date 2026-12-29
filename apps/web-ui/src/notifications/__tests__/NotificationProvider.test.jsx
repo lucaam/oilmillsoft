@@ -1,5 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
@@ -39,11 +39,11 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     const resync = vi.fn()
     window.addEventListener(RESYNC_EVENT, resync)
     const { unmount } = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <NotificationProvider user={{ id: 1, username: 'e2e.tablet', role: 'tablet' }} enabled>
           <span />
         </NotificationProvider>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const [first] = FakeSocket.instances
     expect(first.url).toMatch(/^ws:\/\/.+\/ws\/operations\/$/) // absolute: old tablet browsers
@@ -72,11 +72,11 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     vi.stubGlobal('WebSocket', FakeSocket)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
     const { findByText, unmount } = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <NotificationProvider user={{ id: 1, username: 'e2e.office', role: 'office', notification_preferences: ['weighing.created'] }} enabled>
           <span />
         </NotificationProvider>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const [socket] = FakeSocket.instances
     act(() => socket.emit('open'))
@@ -94,11 +94,11 @@ describe('NotificationProvider staff channel (/ws/staff/)', () => {
     vi.stubGlobal('WebSocket', FakeSocket)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
     const view = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <NotificationProvider user={{ id: 3, username: `e2e.${role}`, role, notification_preferences: ['queue.updated'], ...extra }} enabled>
           <span data-test-subj="child" />
         </NotificationProvider>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const channel = (path) => FakeSocket.instances.filter((socket) => socket.url.endsWith(path))
     return { ...view, channel }
@@ -212,7 +212,7 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
     const user = { id: 3, username: 'e2e.office', role: 'office', notification_preferences: preferences }
     const view = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <MemoryRouter initialEntries={['/dashboard']}>
           <NotificationProvider user={user} enabled>
             <Routes>
@@ -220,7 +220,7 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
             </Routes>
           </NotificationProvider>
         </MemoryRouter>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const staff = FakeSocket.instances.find((socket) => socket.url.endsWith('/ws/staff/'))
     act(() => staff.emit('open'))

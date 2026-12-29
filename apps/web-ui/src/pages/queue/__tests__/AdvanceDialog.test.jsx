@@ -1,5 +1,5 @@
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // the whole queue page renders in the second block: slow in jsdom when the suite runs in parallel
@@ -39,7 +39,7 @@ const MILLING = ticket(13, 9, 'milling', 'C0023', { batch: { id: 33, version: 1,
 const QUEUED = ticket(12, 8, 'queued', 'C0022')
 const QUEUED_2 = ticket(15, 10, 'queued', 'C0025')
 const office = { id: 4, role: 'office', username: 'e2e.office' }
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => render(<UiProvider env="test">{node}</UiProvider>)
 
 beforeEach(() => {
   fieldProps.length = 0
@@ -145,11 +145,11 @@ function stubQueue() {
 
 async function openAdvance() {
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <ConnectivityProvider user={office}>
         <QueuePage user={office} />
       </ConnectivityProvider>
-    </EuiProvider>,
+    </UiProvider>,
   )
   await screen.findAllByTestId('queue-ticket-card')
   await waitFor(() => expect(screen.getByTestId('queue-advance')).toBeEnabled())

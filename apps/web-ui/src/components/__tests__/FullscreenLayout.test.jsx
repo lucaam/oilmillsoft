@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
@@ -28,7 +28,7 @@ const initialWidth = window.innerWidth
 // home, a key pad with the role's other pages, and the logout.
 function renderAt(path, user, onLogout = vi.fn()) {
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<FullscreenLayout branding={{ mill_name: 'Frantoio', mill_logo_url: '' }} landingPath="/tablet_customers" user={user} onLogout={onLogout} />}>
@@ -37,7 +37,7 @@ function renderAt(path, user, onLogout = vi.fn()) {
           </Route>
         </Routes>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
   return onLogout
 }
