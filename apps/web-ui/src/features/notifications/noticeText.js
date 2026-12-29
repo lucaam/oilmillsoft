@@ -7,10 +7,10 @@ export const PLACEHOLDERS = Object.freeze([
   'oil_kg', 'oil_liters', 'yield_percent', 'completed_at', 'portal_url',
 ])
 // The placeholders each event fills in (services.notices.PLACEHOLDERS_BY_EVENT): the payment
-// reminders have the partita's residual and due date, the customer's open total and the ways to
-// pay (without cash when the open total reaches the cash limit). The booking's messages have the
-// booking's code, slot, line and kilos, and the verification code for its own message: never a
-// name or a link.
+// reminders have the partita's residual and due date, the customer's open total net of its
+// advances and the ways to pay (without cash when the open total reaches the cash limit). The
+// booking's messages have the booking's code, slot, line and kilos, and the verification code
+// for its own message: never a name or a link.
 const BOOKING_PLACEHOLDERS = Object.freeze(['mill_name', 'booking_code', 'slot_date', 'slot_time', 'line_name', 'estimated_kg'])
 export const PLACEHOLDERS_BY_EVENT = Object.freeze({
   oil_ready: PLACEHOLDERS,
