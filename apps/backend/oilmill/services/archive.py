@@ -14,6 +14,7 @@ from django.conf import settings
 from ..errors import DomainError
 from ..models import ProtectedFile
 from .audit import record as audit
+from .common import user_or_none
 
 CHUNK = 64 * 1024
 OCTET_STREAM = "application/octet-stream"
@@ -174,7 +175,7 @@ def store(content, *, kind, filename, actor, content_type=None) -> ProtectedFile
     row = ProtectedFile.objects.create(
         kind=kind, content=data, filename=name, content_type=stored_type,
         size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
-        created_by=actor if getattr(actor, "pk", None) else None,
+        created_by=user_or_none(actor),
     )
     audit("archive.stored", {"file_id": row.id, "kind": row.kind, "size_bytes": row.size_bytes, "sha256": row.sha256},
           actor=actor, target=row)

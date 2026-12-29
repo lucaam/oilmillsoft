@@ -35,7 +35,7 @@ from ..models import (
 )
 from . import byproducts, reconciliation_sian, staff_alerts
 from .audit import record as audit
-from .common import CENT, text
+from .common import CENT, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -651,7 +651,7 @@ def close_item(item_id, reason, *, actor):
             raise ReconciliationError(409, "item_not_closable", "Questo punto si chiude solo risolvendolo.", item_code=item.code)
         item.status = ReconciliationItem.STATUS_CLOSED
         item.closed_at = timezone.now()
-        item.closed_by = actor if getattr(actor, "pk", None) else None
+        item.closed_by = user_or_none(actor)
         item.close_reason = reason
         item.save(update_fields=["status", "closed_at", "closed_by", "close_reason"])
         audit("reconciliation.item_closed",

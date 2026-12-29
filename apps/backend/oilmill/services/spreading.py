@@ -38,7 +38,7 @@ from ..models import (
 )
 from . import numbering, staff_alerts, thresholds
 from .audit import record as audit
-from .common import as_id, user_or_none
+from .common import as_id, iso, user_or_none
 from .pomace import PomaceError, clean_reason, m3, m3_text, parse_day, parse_decimal, store_file, text_field
 
 VWM = VegetationWaterMovement
@@ -524,9 +524,9 @@ def ordinance_body(ordinance) -> dict:
         "valid_to": ordinance.valid_to.isoformat() if ordinance.valid_to else None, "suspended": ordinance.suspended,
         "limits": {material: m3_text(getattr(ordinance, field)) for material, field in ORDINANCE_LIMIT_FIELDS.items()},
         "notes": ordinance.notes,
-        "revoked_at": timezone.localtime(ordinance.revoked_at).isoformat() if ordinance.revoked_at else None,
+        "revoked_at": iso(ordinance.revoked_at),
         "revoke_reason": ordinance.revoke_reason,
-        "created_at": timezone.localtime(ordinance.created_at).isoformat() if ordinance.created_at else None,
+        "created_at": iso(ordinance.created_at),
     }
 
 

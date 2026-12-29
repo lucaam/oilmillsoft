@@ -35,7 +35,7 @@ from ..models import (
 )
 from . import archive, numbering, staff_alerts
 from .audit import record as audit
-from .common import years_before
+from .common import user_or_none, years_before
 
 EVENT = "haccp.updated"
 EXPIRED = "document_expired"
@@ -610,7 +610,7 @@ def record_entry(body, *, actor, attachment=None):
             register_type=register, occurred_at=occurred_at, area=area, tank=tank, values=values, outcome=outcome,
             operator=actor if getattr(actor, "pk", None) and not operator_text else None, operator_text=operator_text,
             notes=notes, attachment=stored, non_conformity=nc,
-            created_by=actor if getattr(actor, "pk", None) else None,
+            created_by=user_or_none(actor),
         )
         audit("haccp.entry_recorded",
               {"entry_id": entry.id, "register_id": register.id, "code": register.code, "occurred_on": _iso_day(occurred_at),
@@ -643,7 +643,7 @@ def void_entry(pk, body, *, actor):
         if entry.voided_at is not None:
             raise HaccpError(409, "already_voided", "Registrazione già annullata.")
         entry.voided_at = timezone.now()
-        entry.voided_by = actor if getattr(actor, "pk", None) else None
+        entry.voided_by = user_or_none(actor)
         entry.void_reason = reason
         entry.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("haccp.entry_voided", {"entry_id": entry.id, "register_id": entry.register_type_id,
@@ -778,7 +778,7 @@ def _create_non_conformity(body, *, opened_at, actor, entry_ids=()):
     number = numbering.allocate(f"nonconformity:{year}", floor=floor)
     nc = NonConformity.objects.create(
         year=year, number=number, opened_at=opened_at, description=description,
-        opened_by=actor if getattr(actor, "pk", None) else None, **texts,
+        opened_by=user_or_none(actor), **texts,
     )
     _record_version(nc, NonConformityVersion.EVENT_OPENED, [name for name in NC_VERSION_TEXTS if getattr(nc, name)])
     _apply_links(nc, links)
@@ -868,7 +868,7 @@ def close_non_conformity(pk, body, *, actor):
             fields.append("corrective_action")
         nc.status = NonConformity.STATUS_CLOSED
         nc.closed_at = timezone.now()
-        nc.closed_by = actor if getattr(actor, "pk", None) else None
+        nc.closed_by = user_or_none(actor)
         nc.save(update_fields=fields)
         version = None
         if "corrective_action" in fields:
@@ -891,7 +891,7 @@ def verify_non_conformity(pk, body, *, actor):
             raise HaccpError(409, "already_verified", "Non conformità già verificata.")
         nc.verification = verification
         nc.verified_at = timezone.now()
-        nc.verified_by = actor if getattr(actor, "pk", None) else None
+        nc.verified_by = user_or_none(actor)
         nc.save(update_fields=["verification", "verified_at", "verified_by"])
         audit("haccp.nc_verified", {"non_conformity_id": nc.id, "year": nc.year, "number": nc.number},
               actor=actor, target=nc)
@@ -1012,7 +1012,7 @@ def record_document(body, *, actor, file=None, personal=False):
                 raise HaccpError(exc.status, exc.code, str(exc), field="file", **exc.extra) from None
         document = ComplianceDocument.objects.create(
             kind=kind, register_type=register, title=title, file=stored,
-            created_by=actor if getattr(actor, "pk", None) else None, **fields,
+            created_by=user_or_none(actor), **fields,
         )
         superseded = None
         if supersedes_id:
@@ -1055,7 +1055,7 @@ def void_document(pk, body, *, actor, personal=False):
         if document.voided_at is not None:
             raise HaccpError(409, "already_voided", "Documento già annullato.")
         document.voided_at = timezone.now()
-        document.voided_by = actor if getattr(actor, "pk", None) else None
+        document.voided_by = user_or_none(actor)
         document.void_reason = reason
         document.save(update_fields=["voided_at", "voided_by", "void_reason"])
         # a document recorded by mistake: the one it superseded is in force again
