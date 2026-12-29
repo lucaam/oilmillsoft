@@ -164,10 +164,17 @@ test('WH-E-3: a lot of the mill produces its stock, and a movement out lowers it
     await flyout.locator('[data-test-subj="mill-lot-units-BOT075"]').fill('120')
     await expect(flyout.locator('[data-test-subj="mill-lot-liters"]')).toContainText(/90[.,]00 L/)
     await expect(flyout.locator('[data-test-subj="mill-lot-best-before"]')).not.toHaveValue('')  // the TMC proposed by the rules
+    // a tank without a DOP/IGP certification: its lot never gets a DOP/IGP origin (12, 13, 14)
+    const origin = flyout.locator('[data-test-subj="mill-lot-origin"]')
+    await expect(origin.locator('option[value="1"]')).toBeAttached()
+    await expect(origin.locator('option[value="13"]')).toHaveCount(0)
+    const chosen = (await origin.inputValue()) === '3' ? '4' : '3'
+    await origin.selectOption(chosen)
     const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/lots/'))
     await flyout.locator('[data-test-subj="mill-lot-save"]').click()
     const answer = await sent
-    expect(answer.status()).toBe(201)
+    expect(answer.status(), await answer.text()).toBe(201)
+    expect(answer.request().postDataJSON()).toMatchObject({ origin_code: chosen })
     const { lot_code: lot, run } = await answer.json()
     expect([run.mill_lot, run.customer, run.operation, run.liters_obtained]).toEqual([true, null, 'L', '90.00'])
     await expect(flyout).toHaveCount(0)

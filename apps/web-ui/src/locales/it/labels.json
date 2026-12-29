@@ -281,7 +281,10 @@
       "mix_help": "L'olio svuotato si mescola con olio di altra provenienza: la botte perde il biologico o la DOP/IGP.",
       "mix_confirm": "Conferma lo svuotamento",
       "reverse_lot": "Storna il lotto",
-      "reverse_lot_text": "L'olio torna sfuso nella botte del frantoio; il numero del lotto non si riusa."
+      "reverse_lot_text": "L'olio torna sfuso nella botte del frantoio; il numero del lotto non si riusa.",
+      "origin": "Origine dell'olio",
+      "origin_help": "Proposta dalle regole del registro SIAN.",
+      "origins_failed": "Origini del lotto non caricate: il lotto avrà quella di default delle regole."
     },
     "prints": {
       "new": "Nuova stampa",

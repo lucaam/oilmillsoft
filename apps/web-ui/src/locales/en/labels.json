@@ -281,7 +281,10 @@
       "mix_help": "The oil emptied mixes with oil of another provenance: the tank loses its organic or PDO/PGI status.",
       "mix_confirm": "Confirm the emptying",
       "reverse_lot": "Reverse the lot",
-      "reverse_lot_text": "The oil goes back as bulk into the mill's tank; the lot number is never reused."
+      "reverse_lot_text": "The oil goes back as bulk into the mill's tank; the lot number is never reused.",
+      "origin": "Origin of the oil",
+      "origin_help": "Proposed by the rules of the SIAN register.",
+      "origins_failed": "The lot's origins were not loaded: the lot gets the default of the rules."
     },
     "prints": {
       "new": "New print",
