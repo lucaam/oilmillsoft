@@ -110,6 +110,7 @@ successivo. Aperto in Safari, il programma dice
 
 | Stato | Significato |
 |---|---|
+| **Verifica in corso…** | Il programma controlla lo stato; alla prima apertura aspetta che l'app sia scaricata sul dispositivo. |
 | **Attive su questo dispositivo.** | Ricevi le notifiche push qui. |
 | **Non attive su questo dispositivo.** | Premi **Attiva** per riceverle. |
 | **Servono il collegamento sicuro (HTTPS).** | Il programma è aperto in HTTP: il tecnico deve attivare HTTPS (vedi [HTTPS](/manuale/installazione/https/)). |
@@ -128,11 +129,9 @@ successivo. Aperto in Safari, il programma dice
 
 ## Problemi frequenti
 
-**Alla prima apertura la scheda dice «Questo browser non riceve notifiche push.».** Mentre l'app si
-scarica sul dispositivo la scheda può sbagliare lo stato. Aspetta qualche secondo e riapri il
-**Centro notifiche**: deve dire **Verifica in corso…** e poi lo stato vero.
+**«Troppe richieste ravvicinate. Riprova tra un minuto.»** Hai superato le 6 prove al minuto o le 30 attivazioni all'ora.
 
-**«Troppe prove ravvicinate. Riprova tra un minuto.»** Hai superato le 6 prove al minuto.
+**«Questo dispositivo è registrato da un altro utente: attiva di nuovo le notifiche.»** Sul dispositivo le notifiche erano di un altro utente: premi **Attiva**.
 
 **«Il server non conosce questo dispositivo: disattiva e riattiva le notifiche.»** Il dispositivo è
 stato dimenticato (per esempio dopo un'uscita) o le chiavi del server sono cambiate: premi

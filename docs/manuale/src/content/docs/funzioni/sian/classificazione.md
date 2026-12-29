@@ -23,7 +23,9 @@ Per l'olio DOP/IGP del frantoio questa pagina spiega anche la certificazione del
 di controllo (C9) e i campi DOP/IGP delle righe.
 
 Dal menu, in **Amministrazione**, apri **Registro SIAN**, poi la scheda **Classificazioni** o **Certificazioni DOP/IGP**.
-Dalla scheda di una botte, **Classificazioni SIAN** apre le classificazioni di quella botte.
+Dalla scheda di una botte, **Classificazioni SIAN** apre le classificazioni di quella botte. Dalla
+bozza di una T0B o di una C4, **Classifica l'olio della botte** apre le classificazioni della sua
+botte (vedi [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)).
 
 ## Chi può fare cosa
 
@@ -74,7 +76,10 @@ La classificazione segue le regole della scheda **Qualità** delle Regole ammini
   default, se il campione è precedente all'ultimo carico della botte;
 - se mancano parametri chimici chiede una conferma con un motivo.
 
-I dettagli sono in [Qualità](/manuale/funzioni/molitura/qualita/).
+Le prime due regole valgono anche per la categoria di una bozza T0A, T0B o C4: una categoria che la
+regola blocca non compare nella bozza, e l'olio resta in attesa di classificazione (vedi
+[Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)). I dettagli sono in
+[Qualità](/manuale/funzioni/molitura/qualita/).
 
 ## Stornare una classificazione
 

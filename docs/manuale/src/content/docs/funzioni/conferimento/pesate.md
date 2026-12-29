@@ -94,8 +94,8 @@ La scheda **Pesata #N** mostra:
 - per il personale d'ufficio, il riquadro **Conto della consegna**: olive del cliente o del
   frantoio, da scegliere prima della validazione (vedi
   [Acquisti](/manuale/funzioni/conto-proprio/acquisti/)). Per un socio della cooperativa il
-  riquadro dice cosa diventerà la consegna alla validazione, e salvare **Conto terzi** ne fa un
-  servizio (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/#scegliere-il-servizio-per-una-pesata));
+  riquadro dice cosa diventerà la consegna alla validazione, e in **Consegna del socio** scegli
+  **Conferimento** o **Servizio** (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/#scegliere-conferimento-o-servizio-per-una-pesata));
 - per il personale d'ufficio il prezzo, con **Prezzo al kg**, **Totale** e **Salva prezzo**;
 - le azioni della riga come pulsanti: quella principale, poi **Cambia cliente**, **Togli dalla
   coda**, **Annulla validazione**, **Rigenera link pubblico**, **Elimina**, **Ricevuta**,

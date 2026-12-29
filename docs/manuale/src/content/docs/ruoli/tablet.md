@@ -28,7 +28,7 @@ grandi e nessuna informazione nascosta nei tooltip. Vedi
    Vedi [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 3. Metti in coda le pesate pronte e porta le partite **In molitura** quando entrano nelle
    macchine. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
-   passaggi sono nel menu della card. Con tutte le linee occupate la corsia **In coda** mostra
+   passaggi sono nel menu della card. Con la capienza piena la corsia **In coda** mostra
    **Capienza piena N/M**. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
 4. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi
    [Molitura](/manuale/funzioni/molitura/molitura/).

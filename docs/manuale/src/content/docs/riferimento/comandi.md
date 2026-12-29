@@ -126,7 +126,7 @@ dispositivi: gli utenti riattivano le notifiche. Vedi
 
 ### purge_audit_events
 
-Usa il valore di **Conservazione dello storico azioni** (**Impostazioni**) e cancella gli eventi
+Usa il valore di **Conservazione degli eventi tecnici** (**Impostazioni**) e cancella gli eventi
 tecnici più vecchi ([quali sono](/manuale/funzioni/controllo/registro-attivita/#conservazione)).
 Gli eventi normativi non li tocca. Con `0`:
 `Retention unlimited (audit_history_days=0): nothing purged.`; altrimenti

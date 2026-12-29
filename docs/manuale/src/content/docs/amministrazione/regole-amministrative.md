@@ -138,7 +138,7 @@ Formato del lotto, limiti del confezionato, densità del TL e chiusura delle ric
 
 ## Registro SIAN
 
-Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione. Nessuna registrazione parte senza la conferma di chi ha il permesso della regola **Chi conferma** (per default gli amministratori). Funzione: [Registro SIAN](/manuale/funzioni/sian/registro/).
+Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'olio misurato, i controlli e l'esportazione. Nessuna registrazione parte senza la conferma di chi ha il permesso della regola **Chi conferma** (per default gli amministratori). Funzione: [Registro SIAN](/manuale/funzioni/sian/registro/).
 
 | Campo | Default | Cosa decide |
 |---|---|---|
@@ -147,11 +147,12 @@ Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione. Ne
 | **Quattro occhi sulle rettifiche di righe già inviate** | acceso | |
 | **Giorni di preavviso** | 2 | Da 0 a 30: le righe che scadono entro questi giorni sono «in scadenza». Il termine di registrazione è quello della soglia di legge (6 giorni, o 7 senza banda larga). |
 | **Inizio del registro** | vuoto | Nessuna bozza per i fatti precedenti. Vuoto: tutti. |
+| **Tolleranza** (riquadro **Olio misurato**) | 0 % | Da 0 a 100, al massimo 2 decimali. Dopo una correzione dell'olio la riga del registro mostra **misurato ≠ registrato** se lo scostamento dall'olio misurato supera la tolleranza. Con 0 ogni correzione mostra il segnale. Serve solo a segnalare: non blocca la conferma né il file. Vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato). |
 | Controlli | per controllo | I controlli di integrità sono fissi; gli altri si configurano come blocco o avviso. |
 | **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |
 | **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo «impostato». |
-| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). |
+| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, anche quando è 12, 13 o 14 (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp)). |
 
 I codici delle operazioni SIAN non sono in questa scheda: li modifica solo il superuser dalla pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
 
@@ -168,7 +169,7 @@ Due riquadri, **Sottoprodotti** e **Sansa**. Funzione: [Sottoprodotti](/manuale/
 
 ## Qualità
 
-Le analisi su cui si basa una classificazione, i controlli su laboratorio e panel, il suggerimento «a freddo» sulle bozze T0A/T0B e la dichiarazione del frantoio. Funzione: [Qualità](/manuale/funzioni/molitura/qualita/).
+Le analisi su cui si basa una classificazione, i controlli su laboratorio e panel, il suggerimento «a freddo» sulle bozze T0A/T0B, la dichiarazione del frantoio e la conservazione dei rapporti di prova. Funzione: [Qualità](/manuale/funzioni/molitura/qualita/).
 
 | Campo | Default | Cosa decide |
 |---|---|---|
@@ -182,8 +183,25 @@ Le analisi su cui si basa una classificazione, i controlli su laboratorio e pane
 | **Panel non riconosciuto** | **Chiedi una conferma** | Comitati di assaggio riconosciuti. Oppure **Solo avviso**. |
 | **Menzione «a freddo» sulle bozze** | **Suggerita** | La bozza delle moliture idonee la riceve; l'ufficio può sempre toglierla. Oppure **Mai dal sistema**. |
 | **Punti di misura che contano** | nessuno | Le letture che devono restare sotto i 27 °C; nessuno spuntato: tutte le letture della molitura. |
-| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). Non cancella nulla e non dà avvisi. Il server sa contare i rapporti oltre il termine, ma nessuna pagina mostra ancora quel conteggio (vedi [Qualità](/manuale/funzioni/molitura/qualita/)). |
+| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). Non cancella nulla e non dà avvisi: quanto è oltre il termine lo conta il riquadro **Documenti oltre la conservazione**. |
 | **Dichiarazione a freddo presentata il**, **Riferimento della dichiarazione**, **Dichiarazione ritirata il** | vuoti | La «Dichiarazione a freddo» del frantoio sul Portale dell'olio (DM 8077/2009 art. 8). Dal giorno del ritiro nessuna molitura è idonea. |
+
+### Documenti oltre la conservazione
+
+Sotto le regole della scheda c'è il riquadro **Documenti oltre la conservazione**.
+
+- La prima riga dà la data limite, oggi meno gli **Anni di conservazione**: per esempio "Campagne
+  finite da oltre 5 anni (prima del …):".
+- Sotto ci sono tre conteggi: i campioni delle campagne finite prima di quella data, le loro analisi
+  e i rapporti di prova allegati a quelle analisi.
+- Se non c'è nulla compare **Nessun campione né analisi oltre il periodo di conservazione.**
+
+Sono solo numeri: il riquadro non elenca i documenti e non li cancella, e lo dice con **Il gestionale
+non cancella nulla in automatico.** Dopo ogni salvataggio della scheda i conteggi si rileggono con
+gli anni nuovi. Se la lettura non riesce compare **Impossibile leggere il riepilogo della
+conservazione.**: premi **Riprova**.
+
+<!-- screenshot: admin-policies-qualita-conservazione | /admin_policies?tab=quality | admin | Il riquadro Documenti oltre la conservazione sotto le regole della qualità -->
 
 ## Spandimento
 
@@ -259,7 +277,7 @@ Le regole per le olive e l'olio che il frantoio acquista e vende. Funzione: [Acq
 | **Olive deperibili** | acceso | Sì: pagamento entro 30 giorni; no: 60 (da verificare con il consulente). |
 | **Vendita di olio in attesa di classificazione** | **Blocco** | Unica scelta: l'olio in attesa di classificazione non si pone in commercio (guida SIAN v6 p. 56). |
 | **Fattura della vendita di sfuso** | **Chiedi** | Oppure **Fattura immediata (TD01)** entro 12 giorni o **Fattura differita (TD24)** con i DDT del mese. |
-| **Autofattura differita mensile** | **No** | Da verificare con il commercialista. |
+| **Autofattura differita mensile** | **No** | Fisso su **No**: il campo non si cambia e dice «Non ancora disponibile.». Da verificare con il commercialista quando arriverà. |
 | **ALI-COMP nelle fatture** | **No** | Per il frantoio in regime speciale: da verificare. |
 | **Avviso di scadenza (giorni prima)** | 5 | Da 1 a 60 giorni, per i pagamenti ai fornitori. |
 | **Chi storna un pagamento a un fornitore** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
@@ -275,7 +293,7 @@ Le funzioni della cooperativa sono spente di default. Accese, la pagina **Soci**
 | **Valore nominale della quota**, **Capitale minimo del socio**, **Capitale massimo del socio** | vuoti | Dallo statuto; nessun valore di legge precaricato. Fuori dai limiti serve una conferma. |
 | **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma. |
 | **Fattura del conferimento** | **La cooperativa per conto del socio** | Art. 34 c. 7 DPR 633/72 (dal 2027 art. 133 c. 6 TU IVA). Oppure **La emette il socio**. |
-| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa sulla parte a capitale dei soci persone fisiche. La percentuale non si scrive qui: è la [soglia normativa](/manuale/amministrazione/soglie-normative/) in vigore oggi. Su **No** sotto il campo compare «Facoltativa, sulla parte a capitale dei soci persone fisiche: accesa, mostra l'aliquota in vigore.». Appena scegli **Sì**, anche prima di salvare, il programma legge l'aliquota e la mostra con la sua fonte, per esempio «Aliquota 12,50 % dal …: DL 63/2002 art. 6 c. 2 (verificato)», con il link **Fonte** se la soglia lo indica. Senza una soglia in vigore compare «L'aliquota della ritenuta non è nelle soglie normative.»; se la lettura non riesce, «Impossibile leggere l'aliquota della ritenuta in vigore.»: ricarica la pagina. |
+| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa sulla parte a capitale dei soci persone fisiche. La percentuale non si scrive qui: è la [soglia normativa](/manuale/amministrazione/soglie-normative/) in vigore oggi. Su **No** sotto il campo compare «Facoltativa, sulla parte a capitale dei soci persone fisiche: accesa, mostra l'aliquota in vigore.». Appena scegli **Sì**, anche prima di salvare, il programma legge l'aliquota e la mostra con la sua fonte, per esempio «Aliquota 12,50 % dal …: DL 63/2002 art. 6 c. 2 (verificato)», con il link **Fonte** se la soglia lo indica. Senza una soglia in vigore compare «L'aliquota della ritenuta non è nelle soglie normative.»; se la lettura non riesce, sotto il campo compare «Impossibile leggere l'aliquota della ritenuta in vigore.» con **Riprova**, che la legge di nuovo. |
 | **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso. |
 | **IVA del prezzo deliberato** | **Imponibile, IVA in aggiunta** | Oppure **IVA compresa**. Da verificare con il commercialista. |
 | **Regime IVA della cooperativa** | **Non indicato** | Finché non è indicato si applica la compensazione, con un avviso. |

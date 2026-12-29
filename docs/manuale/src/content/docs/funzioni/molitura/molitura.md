@@ -199,7 +199,7 @@ correzioni non si cancellano: una correzione sbagliata si corregge con un'altra 
 | Completamento della partita del frantoio | Bozza B3 (o B0 e B2) | Carico nella botte del frantoio | |
 | Completamento senza olio | Nessuna riga | Nessun movimento | |
 | Olio registrato o modificato prima del blocco | La bozza segue l'olio | Carico mancante o **Correzione dell'olio** della differenza | |
-| Correzione applicata | La bozza segue il valore corretto; dopo l'invio nasce una rettifica | **Correzione dell'olio** della differenza (solo T0B) | Riconciliazione aggiornata |
+| Correzione applicata | La bozza segue il valore corretto; dopo l'invio nasce una rettifica. La riga mostra l'**Olio misurato** e, oltre la tolleranza, il badge **misurato ≠ registrato** (vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato)) | **Correzione dell'olio** della differenza (solo T0B) | Riconciliazione aggiornata |
 | Cambio di destinazione | La bozza diventa T0A o T0B | Carico stornato o caricato | |
 | Molitura riaperta | Le righe della partita non ancora inviate si eliminano | Il carico T0B si storna («Molitura riaperta») | L'idoneità «a freddo» torna **Non valutata** |
 

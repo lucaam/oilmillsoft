@@ -73,7 +73,7 @@ Due comparti non possono avere la stessa categoria, certificazione e biologico.
 
 Il calcolo di una bozza è un'anteprima: i valori si fissano solo all'approvazione.
 
-Il piano conta tutti i conferimenti della campagna ancora **Da valorizzare**. Un conferimento valorizzato o approvato in **Acquisti**, scheda **Assunzioni**, compare tra i conferimenti non liquidabili: "Socio n. …: il conferimento #… è già valorizzato come acquisto (…)". Finché c'è, il piano non si approva: vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli) per toglierlo.
+Il piano conta tutti i conferimenti della campagna. Il loro valore lo calcola solo il piano: in **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva.
 
 ## Registrare un acconto
 
@@ -190,10 +190,10 @@ Per collegare la fattura del socio al suo pagamento:
 
 1. Registra la fattura ricevuta dal socio in **Acquisti**, scheda **Documenti**, con il socio come **Fornitore** (vedi [Registrare un documento ricevuto](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-documento-ricevuto)).
 2. In **Da pagare ai soci**, colonna **Fatture**, premi **Collega la fattura del socio (…)** sul pagamento.
-3. In **Documento del socio** scegli la fattura. Se il socio non ha documenti compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti.".
+3. In **Documento del socio** scegli la fattura. L'elenco propone solo i documenti non annullati del socio, e il primo è già scelto. Se il socio non ha documenti, o li ha tutti annullati, compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti." e **Collega la fattura** resta disattivato.
 4. Premi **Collega la fattura**. Compare **Fattura del socio collegata al pagamento.**
 
-La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce. L'elenco offre solo i documenti non annullati del socio.
+La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce.
 
 ## IVA della fattura per conto del socio
 

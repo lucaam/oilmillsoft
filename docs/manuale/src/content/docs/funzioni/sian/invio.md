@@ -62,13 +62,25 @@ Al momento dell'esportazione il programma ripete i controlli:
 - il fatto non è cambiato dopo la conferma (**Sorgente invariata**);
 - una rettifica o un annullamento entra solo con la riga originale acquisita (**Riga originale
   acquisita**);
-- l'olio della partita non ha una correzione in attesa della seconda conferma (**Nessuna correzione
-  dell'olio in attesa**);
+- l'olio della partita non ha una correzione in attesa della seconda conferma (**Correzioni
+  dell'olio della partita**);
 - la giacenza del registro, con le righe già inviate più quelle del file, non scende sotto zero.
 
-Se una riga non li supera compare "Alcune righe non superano i controlli dell'esportazione." con
-l'elenco delle righe e dei controlli: nessun file nasce. Correggi o conferma di nuovo quelle righe,
-fai decidere le correzioni dell'olio in attesa e riprova.
+### Se l'esportazione è rifiutata
+
+Se una riga non supera i controlli compare "Alcune righe non superano i controlli
+dell'esportazione." e nessun file nasce. Sotto il messaggio c'è una voce per ogni riga rifiutata:
+codice, soggetto, data dell'operazione e, se c'è, la partita, con il pulsante **Apri**. Sotto la
+voce, ogni controllo non superato ha il suo nome, il messaggio del programma e i dettagli.
+
+1. Per **Correzioni dell'olio della partita** leggi "Si conferma o si annulla dalla partita nella
+   coda." e premi **Apri la coda**. Sulla card della partita un secondo utente conferma o respinge la
+   correzione, oppure chi l'ha chiesta la annulla (vedi
+   [Molitura](/manuale/funzioni/molitura/molitura/#confermare-o-respingere-una-correzione)).
+2. Per gli altri controlli premi **Apri** sulla riga: si apre il dettaglio della riga. Correggila
+   come dice il controllo (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/)).
+3. Conferma di nuovo le righe tornate in bozza nella scheda **Da rivedere**.
+4. Nella scheda **Confermate** seleziona le righe e premi di nuovo **Genera file**.
 
 <!-- screenshot: sian-invii | /sian_registry?tab=submissions | admin | La scheda Invii ed esiti con un file generato -->
 
@@ -103,7 +115,9 @@ soggetto SIAN o, se manca, il CUAA. Anche il committente è in `soggetti.csv`.
 
 :::note
 Segna il file come caricato lo stesso giorno in cui lo carichi. Finché non lo segni, le righe
-esportate con il termine passato contano tra le **Scadute** della dashboard.
+esportate contano nella dashboard tra quelle in scadenza o tra le **Scadute**, e la loro
+**Scadenza** dice "In scadenza: il file è esportato ma non ancora caricato sul portale." o
+"Scaduta: il file è esportato ma non ancora caricato sul portale."
 :::
 
 ## Importare l'esito
@@ -220,11 +234,12 @@ salvata." e la riga si apre.
 - **Le correzioni dell'olio in attesa fermano il file.** Finché una correzione dell'olio della
   partita aspetta la seconda conferma, la riga non si conferma e non entra nel file, anche se era
   confermata prima della correzione: **Genera file** risponde "Alcune righe non superano i controlli
-  dell'esportazione." con **Nessuna correzione dell'olio in attesa** sulla riga. Un secondo utente
-  conferma o respinge la correzione (in **Dashboard**, "Correzioni da confermare"), poi genera il
-  file. Il controllo è un blocco di default (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/#controlli-configurabili)).
+  dell'esportazione." con **Correzioni dell'olio della partita** sulla riga. **Apri la coda** porta
+  alla partita, dove un secondo utente conferma o respinge la correzione; poi genera il file (vedi
+  [Se l'esportazione è rifiutata](#se-lesportazione-è-rifiutata)). Il controllo è un blocco di
+  default (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/#controlli-configurabili)).
 - **Un file generato non si ritira.** Non c'è un modo per annullare un file generato per errore e
-  mai caricato: le sue righe restano **Esportata** e, passato il termine, contano tra le
+  mai caricato: le sue righe restano **Esportata** e contano tra quelle in scadenza o tra le
   **Scadute** finché il file non è segnato **Caricato sul portale**. Genera il file solo quando
   stai per caricarlo.
 - **Gli scaricamenti del file** (che contiene CUAA e nomi dei soggetti) restano nel

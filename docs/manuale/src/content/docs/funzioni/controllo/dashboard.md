@@ -71,11 +71,14 @@ proseguire con le pesate a mano. Come si attivano e disattivano i dispositivi è
 
 ## Scadenze del registro SIAN
 
-Il riquadro **Registro SIAN** conta le registrazioni da inviare:
+Il riquadro **Registro SIAN** conta le registrazioni non ancora inviate e quelle esportate in un
+file non ancora segnato **Caricato sul portale**:
 
 - **In scadenza (entro N giorni)**: registrazioni il cui termine scade entro i prossimi giorni (2
   per default, regola del registro SIAN);
 - **Scadute**: registrazioni oltre il termine.
+
+Vedi [Le scadenze](/manuale/funzioni/sian/registro/#le-scadenze).
 
 **Mostra** apre il registro filtrato su quelle registrazioni, **Apri il registro** il registro
 intero. Le registrazioni vanno inviate entro il termine dalla data dell'operazione: oggi 6 giorni

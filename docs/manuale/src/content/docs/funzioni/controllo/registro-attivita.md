@@ -39,7 +39,7 @@ Il registro copre tutte le aree. Tra gli eventi più utili:
 - olio e giacenze: olio registrato, correzioni dell'olio, movimenti di botte, storni;
 - denaro: addebiti, incassi, imputazioni, storni, documenti fiscali, riepiloghi di pagamento richiesti, riprezzature;
 - registri: SIAN (bozze, conferme, rettifiche, esportazioni, esiti), sansa, acque, spandimento con le versioni delle regole regionali (**Nuova versione delle regole di spandimento**), HACCP, qualità;
-- fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**. Oggi nessuna pagina del programma imposta questi due valori;
+- fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione impostato** (anche per i DDT) e **Progressivo d'invio allo SdI impostato**. Le imposta un amministratore dalle **Impostazioni**: vedi [Riprendere la numerazione da un altro programma](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma);
 - amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, modelli di notifica, dispositivi attivati o disattivati;
 - file: archiviazione e scaricamento di documenti protetti.
 
@@ -74,7 +74,7 @@ Il programma divide gli eventi in due classi. La classe dipende dal tipo di even
 
 | Classe | Quali eventi | Per quanto tempo |
 |---|---|---|
-| Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti); i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione dello storico azioni**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): 400 per default, 0 = sempre |
+| Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti); i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione degli eventi tecnici**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): 400 per default, 0 = sempre |
 | Normativi | tutti gli altri, compresi la modifica di una partita in coda (cliente e kg) e le consegne | sempre: il programma non li cancella mai in automatico |
 
 - Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del limite.
@@ -108,7 +108,7 @@ Restano invece i motivi scritti dagli operatori, per esempio quello di una confe
 
 ## Problemi frequenti
 
-**Non trovo un evento di due mesi fa.** La pagina carica solo gli ultimi 120 eventi. Scegli il **Tipo evento**, poi cerca nel testo. Un evento tecnico più vecchio dei giorni di **Conservazione dello storico azioni** è stato cancellato: vedi [Conservazione](#conservazione).
+**Non trovo un evento di due mesi fa.** La pagina carica solo gli ultimi 120 eventi. Scegli il **Tipo evento**, poi cerca nel testo. Un evento tecnico più vecchio dei giorni di **Conservazione degli eventi tecnici** è stato cancellato: vedi [Conservazione](#conservazione).
 
 **Il filtro Operatore non elenca un collega.** L'elenco contiene solo gli operatori degli eventi caricati. Scegli prima un **Tipo evento**.
 

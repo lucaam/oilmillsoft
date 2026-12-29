@@ -137,9 +137,9 @@ quella partita: vedi [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/a
 
 ### Imputare un acconto
 
-Un acconto è un incasso, o la sua parte, non ancora legato a una partita: per esempio quello
-versato alla consegna delle olive. Sull'incasso compare il distintivo "acconto …" con l'importo.
-Quando la partita ha il suo credito:
+Un acconto è un incasso, o la sua parte, non ancora legato a una partita o a una vendita di olio
+sfuso: per esempio quello versato alla consegna delle olive. Sull'incasso compare il distintivo
+"acconto …" con l'importo. Quando la partita ha il suo credito:
 
 1. Apri la scheda **Contabilità** del cliente.
 2. Sull'incasso con l'acconto premi **Imputa acconto**. Si apre **Imputa l'acconto di …**.
@@ -150,9 +150,16 @@ Quando la partita ha il suo credito:
    residuo della partita. Lascialo, oppure scrivi un importo più basso.
 5. Premi **Imputa acconto**. Compare "Acconto imputato".
 
+Se il cliente ha anche vendite di olio sfuso ancora da incassare, il campo del passo 3 si chiama
+**Partita o vendita di sfuso** e l'elenco ha due gruppi, **Partite** e **Vendite di sfuso**. Ogni
+vendita riporta numero, giorno della consegna e residuo. Scegli la vendita per imputarle l'acconto:
+l'importo proposto è il minore tra quanto resta dell'incasso e il residuo della vendita (vedi
+[Incassare una vendita](/manuale/funzioni/conto-proprio/olio-sfuso/#incassare-una-vendita)).
+
 Se resta una parte dell'acconto, l'incasso tiene il distintivo "acconto …" con il resto: ripeti i
-passi per un'altra partita. **Imputa acconto** compare solo se il cliente ha almeno un credito
-aperto.
+passi per un'altra partita o vendita. **Imputa acconto** compare su ogni incasso con una parte non
+imputata; se il cliente non ha né partite aperte né vendite di sfuso da incassare, la finestra dice
+«Nessuna partita aperta e nessuna vendita di sfuso da incassare.» e non si può confermare.
 
 Alla consegna dell'olio il programma imputa da solo al credito della consegna gli acconti del
 cliente non ancora imputati, dal più vecchio, fino al residuo. Un acconto in contanti si imputa
@@ -205,7 +212,8 @@ Solo gli amministratori, per una dilazione accordata al cliente.
 
 1. Apri la scheda **Contabilità** del cliente e premi **Concorda scadenza** sul credito.
 2. Scrivi la nuova data in **Scadenza** e la **Nota dell'accordo** (almeno 3 caratteri), poi premi
-   **Concorda scadenza**. Compare "Scadenza concordata".
+   **Concorda scadenza**. Compare "Scadenza concordata". Senza la data la finestra dice
+   «Indica la nuova scadenza.».
 
 Una scadenza concordata non si ricalcola più da sola. Se era scaduta, il credito torna non scaduto
 fino alla nuova data.
@@ -360,7 +368,13 @@ contanti che porterebbe i contanti della partita al limite. Apri la scheda **Con
 **Imputa acconto** e scegli quella partita (vedi [Imputare un acconto](#imputare-un-acconto)).
 
 **"Al massimo …: quanto resta dell'incasso e del residuo della partita."** L'importo supera la
-parte non imputata dell'incasso o il residuo della partita scelta. Scrivi un importo più basso.
+parte non imputata dell'incasso o il residuo della partita scelta. Scrivi un importo più basso. Per
+una vendita di sfuso il messaggio dice "Al massimo …: quanto resta dell'incasso e del residuo della
+vendita."
+
+**"Impossibile leggere le vendite di sfuso del cliente: si imputa solo alle partite."** Il
+programma non è riuscito a leggere le vendite di sfuso del cliente: l'elenco propone solo le
+partite. Chiudi la finestra e riapri **Imputa acconto**.
 
 ## Vedi anche
 

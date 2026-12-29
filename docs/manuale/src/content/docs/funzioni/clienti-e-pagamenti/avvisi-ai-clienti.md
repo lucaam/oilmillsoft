@@ -221,9 +221,8 @@ sezione **Notifiche**.
 **Il pulsante SMS è disattivato.** Il suggerimento dice il motivo. Di solito manca il consenso agli
 avvisi via SMS o il cellulare: registrali nella scheda del cliente.
 
-**"Canale non abilitato in Amministrazione".** Il canale è spento o senza server di posta o
-servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazione/configurazione/):
-il messaggio dice «Amministrazione», ma la voce di menu è **Configurazione**.
+**"Canale non abilitato in Configurazione".** Il canale è spento o senza server di posta o
+servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente).
 
 **"Nessun template attivo per questo canale".** Manca il modello attivo in italiano per quel
 messaggio e canale. Lo attiva un amministratore in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).

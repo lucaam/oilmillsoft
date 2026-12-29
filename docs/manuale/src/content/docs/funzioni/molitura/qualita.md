@@ -34,6 +34,7 @@ l'analisi registrata qui.
 | Classificare l'olio (Registro SIAN) | Sì | Sì | Sì | No | No | No |
 | Stornare una classificazione (Registro SIAN) | Sì | Sì | No | No | No | No |
 | Cambiare le regole della qualità | Sì | Sì | No | No | No | No |
+| Vedere i conteggi dei documenti oltre la conservazione | Sì | Sì | No | No | No | No |
 
 Le letture di una sonda di temperatura arrivano dal dispositivo, con la sua chiave: vedi
 [Dispositivi](/manuale/amministrazione/dispositivi/).
@@ -413,8 +414,8 @@ gli amministratori impostano:
 
 | Campo | Valori | Default |
 |---|---|---|
-| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria scritta in una bozza SIAN di T0A, T0B o C4 (vedi [Registro SIAN](/manuale/funzioni/sian/registro/)) |
-| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
+| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria di una bozza SIAN di T0A, T0B o C4: con **Blocca** la bozza non offre l'extravergine e il vergine, e l'olio resta in attesa di classificazione (vedi [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)) |
+| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma**. Con **Blocca** anche la bozza SIAN di T0A, T0B o C4 non offre il lampante |
 | **Campione della botte precedente a un carico** | **Blocca**, **Chiedi una conferma** | **Blocca** |
 | **Campione della partita in una botte con altri carichi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
 | **Parametro chimico mancante nell'analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
@@ -423,12 +424,20 @@ gli amministratori impostano:
 | **Panel non riconosciuto** | **Solo avviso**, **Chiedi una conferma** | **Chiedi una conferma** |
 | **Menzione «a freddo» sulle bozze** | **Suggerita**, **Mai dal sistema** | **Suggerita** |
 | **Punti di misura che contano** | i punti; nessuno = tutte le letture | nessuno |
-| **Anni di conservazione** | da 1 a 30, dalla fine della campagna: è un minimo, il programma non cancella nulla. Il conteggio di campioni, analisi e rapporti delle campagne finite da più anni non ha ancora una pagina | 5 (da verificare) |
+| **Anni di conservazione** | da 1 a 30, dalla fine della campagna: è un minimo, il programma non cancella nulla | 5 (da verificare) |
 | **Dichiarazione a freddo presentata il** | una data | vuoto |
 | **Riferimento della dichiarazione** | il numero o il protocollo del Portale dell'olio | vuoto |
 | **Dichiarazione ritirata il** | una data, non prima della presentazione | vuoto |
 
 Dal giorno del ritiro della dichiarazione nessuna molitura è idonea.
+
+### Documenti oltre la conservazione
+
+Nella stessa scheda, sotto le regole, gli amministratori vedono il riquadro **Documenti oltre la
+conservazione**. Conta i campioni delle campagne finite prima della data limite, le loro analisi e i
+rapporti di prova allegati. La data limite è oggi meno gli **Anni di conservazione**. Il riquadro
+mostra solo i numeri: non elenca i documenti e non li cancella. Vedi
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/#qualità).
 
 ## Problemi frequenti
 
