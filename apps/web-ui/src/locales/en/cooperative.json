@@ -5,7 +5,6 @@
     "cancel": "Cancel",
     "save": "Save",
     "open": "Open",
-    "actions": "Actions",
     "loading": "Loading…",
     "void": "Void",
     "voided": "Voided",
@@ -98,7 +97,6 @@
       "admitted": "Member no. {{number}} admitted.",
       "admit_failed": "Admission failed.",
       "customer": "Customer",
-      "customer_placeholder": "Search by number or name",
       "application_date": "Application date",
       "resolution": "Admission resolution",
       "resolution_help": "For instance \"Board resolution no. 12\".",
@@ -471,7 +469,8 @@
       "lines_required": "The payment pays no settlement of contributions.",
       "member_invoice_not_due": "Private member: no invoice on its behalf.",
       "contribution_priced_as_purchase": "Member no. {{member_number}}: contribution #{{intake_id}} is already priced as a purchase ({{state}}).",
-      "allowed": "Allowed: {{values}}."
+      "allowed": "Allowed: {{values}}.",
+      "member_settlement_admins_only": "The members' settlements are the administrators'."
     },
     "warnings": {
       "share_value_out_of_statute": "The member's capital {{subscribed}} € is outside the statute's values.",

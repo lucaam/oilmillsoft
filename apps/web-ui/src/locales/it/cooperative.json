@@ -5,7 +5,6 @@
     "cancel": "Annulla",
     "save": "Salva",
     "open": "Apri",
-    "actions": "Azioni",
     "loading": "Caricamento…",
     "void": "Storna",
     "voided": "Stornato",
@@ -98,7 +97,6 @@
       "admitted": "Socio n. {{number}} ammesso.",
       "admit_failed": "Ammissione non riuscita.",
       "customer": "Cliente",
-      "customer_placeholder": "Cerca per numero o nome",
       "application_date": "Data della domanda",
       "resolution": "Delibera di ammissione",
       "resolution_help": "Per esempio «Delibera del CdA n. 12».",
@@ -471,7 +469,8 @@
       "lines_required": "Il pagamento non paga liquidazioni di conferimenti.",
       "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto.",
       "contribution_priced_as_purchase": "Socio n. {{member_number}}: il conferimento #{{intake_id}} è già valorizzato come acquisto ({{state}}).",
-      "allowed": "Ammessi: {{values}}."
+      "allowed": "Ammessi: {{values}}.",
+      "member_settlement_admins_only": "Le liquidazioni dei soci sono degli amministratori."
     },
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} € fuori dai valori dello statuto.",

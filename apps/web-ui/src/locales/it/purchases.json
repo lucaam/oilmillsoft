@@ -20,7 +20,6 @@
       "void_reason": "Motivo dello storno",
       "open": "Apri",
       "download": "Scarica",
-      "actions": "Azioni",
       "all": "Tutti",
       "none": "Nessuno",
       "notes": "Note",
@@ -31,7 +30,6 @@
       "warnings": "Avvisi",
       "reason": "Motivo",
       "reason_help": "Da {{min}} a {{max}} caratteri, senza dati personali.",
-      "reason_short": "Indica un motivo da {{min}} a {{max}} caratteri.",
       "confirm_title": "Conferma questi avvisi per proseguire",
       "confirm_reason": "Motivo della conferma",
       "confirm_and_save": "Conferma e salva",
@@ -685,7 +683,8 @@
       "invalid_decimal": "Numero non valido.",
       "invalid_date": "Data non valida.",
       "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
-      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni."
+      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
+      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",

@@ -20,7 +20,6 @@
       "void_reason": "Reason of the void",
       "open": "Open",
       "download": "Download",
-      "actions": "Actions",
       "all": "All",
       "none": "None",
       "notes": "Notes",
@@ -31,7 +30,6 @@
       "warnings": "Warnings",
       "reason": "Reason",
       "reason_help": "{{min}} to {{max}} characters, no personal data.",
-      "reason_short": "Give a reason of {{min}} to {{max}} characters.",
       "confirm_title": "Confirm these warnings to go on",
       "confirm_reason": "Reason of the confirmation",
       "confirm_and_save": "Confirm and save",
@@ -685,7 +683,8 @@
       "invalid_decimal": "Invalid number.",
       "invalid_date": "Invalid date.",
       "permission_denied": "The members' settlements are paid from the Cooperative (administrators).",
-      "sale_paid": "The sale has payments allocated to it: remove the allocations first."
+      "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
+      "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators)."
     },
     "warnings": {
       "generic": "Warning ({{code}})",

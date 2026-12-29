@@ -88,7 +88,8 @@ test.describe('WH-C: cooperativa', () => {
       await panel.locator('[data-test-subj="policy-cooperative-cooperative_mode"]').selectOption('on')
       await panel.locator('[data-test-subj="policy-cooperative-share_nominal_value"]').fill('25.00')
       await panel.locator('[data-test-subj="policy-cooperative-save"]').click()
-      await expect(panel.locator('[data-test-subj="policy-cooperative-saved"]')).toBeVisible()
+      // the confirmation is a toast, outside the panel
+      await expect(page.locator('[data-test-subj="policy-cooperative-saved"]')).toBeVisible()
     })
 
     await test.step('The admission, with the board resolution', async () => {
