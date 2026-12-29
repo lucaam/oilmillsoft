@@ -244,4 +244,6 @@ Per tornare indietro:
   - 06:45: riconciliazione notturna;
   - 07:30: riepilogo dell'ufficio;
   - 17:00: promemoria delle prenotazioni del giorno dopo.
-- **Conservazione dello storico azioni (audit).** Di default è di **30 giorni**: ogni notte alle 03:15 si cancellano gli eventi più vecchi. È una scelta del titolare. Si cambia in Impostazioni, "Conservazione dello storico azioni" (`0` = conserva tutto). La stessa pulizia, a mano: `docker compose exec backend python manage.py purge_audit_events`.
+- **Conservazione dello storico azioni (audit).** Gli eventi sono di due classi:
+  - **tecnici** (riordini e avanzamenti della coda, link pubblici, prenotazioni, invio degli avvisi): ogni notte alle 03:15 si cancellano quelli più vecchi della conservazione, di default **400 giorni**. Si cambia in Impostazioni, "Conservazione dello storico azioni" (`0` = conserva tutto). La stessa pulizia, a mano: `docker compose exec backend python manage.py purge_audit_events`;
+  - **normativi** (tutti gli altri: SIAN, olio, fatture, incassi, consensi, utenti...): non si cancellano mai da soli, perché documentano obblighi con un termine (10 anni, art. 2220 c.c.). Solo a mano, oltre almeno 10 anni solari interi: `docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10` mostra quanti eventi si cancellerebbero; con `--yes` li cancella. Con 10 nel 2026 si cancellano gli eventi fino al 31/12/2015. La pulizia resta nello storico (`audit.regulatory_purged`, con il numero di eventi e la soglia).
