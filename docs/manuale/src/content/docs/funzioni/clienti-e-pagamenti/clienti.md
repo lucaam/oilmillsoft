@@ -26,6 +26,7 @@ Dal menu, in **Clienti e vendite**, apri **Clienti**.
 | Registrare il consenso agli avvisi e la lingua dei messaggi | sì | sì | sì | — | — | — |
 | Registrare l'opposizione ai riepiloghi di pagamento | sì | sì | sì | — | — | — |
 | Impostare il codice soggetto SIAN | sì | sì | sì | — | — | — |
+| Segnare **Commerciante di olive** e **Operatore dell'olio** | sì | sì | sì | — | — | — |
 | Vedere la scheda **Contabilità** (crediti e incassi del cliente) | sì | sì | sì | — | — | — |
 | Unire un cliente doppio in quello da tenere | sì | sì | — | — | — | — |
 
@@ -33,8 +34,8 @@ Il **Tablet** e il **Mulettista** vedono del cliente solo numero, nome, comune e
 selettori, nella [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/) e dentro pesate e
 partite. Nei selettori cercano per numero, nome, comune o badge, mai per codice fiscale, partita
 IVA o telefono. Codice fiscale, partita IVA, telefoni, email, indirizzo, data di nascita, stato di
-socio, consensi, qualità dei dati, codice SIAN, dati della fattura elettronica, crediti e regime
-IVA li vede solo il personale d'ufficio.
+socio, consensi, qualità dei dati, codice SIAN, **Commerciante di olive**, **Operatore dell'olio**,
+dati della fattura elettronica, crediti e regime IVA li vede solo il personale d'ufficio.
 
 ## Cercare un cliente
 
@@ -78,7 +79,9 @@ personali.
    funzioni della cooperativa accese **Socio** non si cambia da qui: sotto l'interruttore compare
    "Con la cooperativa attiva lo stato di socio si cambia dal libro soci." (vedi
    [Libro soci e quote](/manuale/funzioni/conto-proprio/cooperativa-soci/)). Accendi
-   **Commerciante di olive** per chi compra olive dai produttori e le conferisce: vedi
+   **Commerciante di olive** per chi compra olive dai produttori e le conferisce. Spunta
+   **Operatore dell'olio** per un'impresa che rivende o confeziona olio ma non ha il codice soggetto
+   SIAN: sotto la casella compare "Può comprare olio sfuso anche senza codice SIAN.". Vedi
    [Regole e controlli](#regole-e-controlli).
 10. Premi **Salva cliente**. Compare il messaggio "Cliente creato" con il numero assegnato.
 
@@ -163,7 +166,9 @@ Il codice con cui il cliente è registrato nell'anagrafica SIAN (ANAGFCTO). Serv
 registrazioni del [registro SIAN](/manuale/funzioni/sian/registro/) che lo richiedono e alla vendita
 di olio sfuso: un acquirente con il codice non chiede la conferma "L'acquirente non risulta un
 operatore dell'olio: conferma che lo rivende o lo confeziona." (vedi
-[Olio sfuso](/manuale/funzioni/conto-proprio/olio-sfuso/#regole-e-controlli)).
+[Olio sfuso](/manuale/funzioni/conto-proprio/olio-sfuso/#regole-e-controlli)). Per un'impresa
+dell'olio senza codice, spunta invece **Operatore dell'olio** nel modulo del cliente (vedi
+[Creare un cliente](#creare-un-cliente)).
 
 1. Apri il cliente con **Modifica**.
 2. Nel riquadro **Codice soggetto SIAN** scrivi il codice in **Codice soggetto**: lettere e cifre,
@@ -227,8 +232,8 @@ Il personale d'ufficio può creare e correggere clienti anche quando la rete man
   sincronizzazione)"): il numero arriva quando il server lo accetta.
 - Senza rete non puoi eliminare né unire un cliente, il campo **Cerca indirizzo** non compare e la
   ricerca dei comuni non funziona: il comune resta quello scritto.
-- Con le funzioni della cooperativa accese, un cambio di **Socio** salvato senza rete viene
-  rifiutato quando arriva al server: la riga mostra **Non accettato**.
+- L'interruttore **Socio** è bloccato e sotto compare "Si cambia con la rete: con la cooperativa
+  attiva lo decide il libro soci.". Cambialo quando torna la rete.
 
 Sulla riga del cliente compare lo stato dell'invio:
 
@@ -263,7 +268,9 @@ da tenere ed elimina il doppione. Serve la rete: senza, il pulsante resta disatt
 
 1. Trova il cliente da tenere e premi **Modifica** sulla sua riga.
 2. Nella scheda **Anagrafica** premi **Unisci un doppione…**, in basso accanto ad **Annulla**. Si
-   apre la finestra **Unisci un doppione a …**, con il numero del cliente da tenere.
+   apre la finestra **Unisci un doppione a …**, con il numero del cliente da tenere, e la frase "Le
+   pesate, le partite, tutti i crediti, i profili di conformità e le prenotazioni del doppione
+   passano a …; poi il doppione viene eliminato.".
 3. In **Doppione da unire** cerca il doppione per numero, nome o codice fiscale e sceglilo. Il
    programma controlla il doppione senza cambiare nulla e sotto **Da … passano a …** elenca quello
    che passerebbe, per esempio "3 pesate" e "1 partita".
@@ -277,10 +284,11 @@ da tenere ed elimina il doppione. Serve la rete: senza, il pulsante resta disatt
 
 <!-- screenshot: customers-unisci-doppione | /customers | admin | La finestra Unisci un doppione con quello che passa al cliente da tenere -->
 
-Passano al cliente da tenere le pesate, le partite, i crediti delle partite, i profili di
-conformità e le prenotazioni del doppione. Se il doppione si era opposto ai riepiloghi di
-pagamento, l'opposizione passa al cliente da tenere. Il resto della scheda da tenere resta
-com'è: anagrafica, consenso agli avvisi e codice soggetto SIAN del doppione non passano.
+Passano al cliente da tenere le pesate, le partite, tutti i crediti delle partite (aperti, saldati o
+annullati), i profili di conformità e le prenotazioni del doppione. Se il doppione si era opposto ai
+riepiloghi di pagamento, l'opposizione passa al cliente da tenere. Il resto della scheda da tenere
+resta com'è: anagrafica, consenso agli avvisi, codice soggetto SIAN, **Commerciante di olive** e
+**Operatore dell'olio** del doppione non passano.
 
 L'unione resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) con chi
 l'ha fatta. Il registro tiene i numeri dei due clienti e quante pesate, partite, crediti, profili e
@@ -326,7 +334,8 @@ clienti**. Se un doppione c'è già, un amministratore lo unisce alla scheda da 
 clienti se la risposta del server si perde: l'invio ripetuto viene riconosciuto.
 
 **Cosa blocca l'unione.** Passano al cliente da tenere solo le consegne e quello che le segue prima
-di un documento: pesate, partite, crediti delle partite, profili di conformità e prenotazioni. Ogni
+di un documento: pesate, partite, tutti i crediti delle partite, profili di conformità e
+prenotazioni. Ogni
 altra registrazione a nome del doppione riporta il cliente di quel giorno e blocca l'unione, per
 esempio operazioni SIAN, documenti fiscali, fatture elettroniche, incassi, DDT, movimenti di botte,
 libro soci, vendite e acquisti. La finestra le elenca in **Non si può unire**: "Il doppione non si
@@ -338,6 +347,12 @@ doppione che non si può unire resta in anagrafica: usa per il lavoro nuovo la s
 **Commerciante di olive.** Per chi compra olive dai produttori e le conferisce, ogni consegna
 richiede l'ora del primo acquisto dai produttori: le olive vanno conferite entro sei ore (DM MASAF
 18/9/2024).
+
+**Operatore dell'olio.** Nella vendita di olio sfuso un acquirente con la partita IVA ma senza codice
+soggetto SIAN chiede una conferma con il motivo. Con **Operatore dell'olio** spuntato la conferma non
+serve, come con il codice soggetto SIAN. La casella non toglie il controllo sul consumatore finale:
+a un cliente senza partita IVA o con il regime IVA **Privato** l'olio sfuso non si vende comunque
+(vedi [Olio sfuso](/manuale/funzioni/conto-proprio/olio-sfuso/#regole-e-controlli)).
 
 **Richieste sui dati personali.** Il programma non anonimizza un cliente con storico e non esporta
 i dati di un cliente: una richiesta di accesso o di cancellazione si gestisce fuori dal programma,

@@ -1,20 +1,21 @@
 ---
 title: Dashboard
-description: La pagina iniziale del personale d'ufficio, riquadro per riquadro, con le scadenze SIAN, i dispositivi e gli avvisi per l'ufficio.
+description: La pagina iniziale del personale d'ufficio, riquadro per riquadro, con la scelta della campagna, le scadenze SIAN, i dispositivi e gli avvisi per l'ufficio.
 sidebar:
   order: 1
 ---
 <!-- uc: UC-CTR-01, UC-COM-03 -->
 
 
-La **Dashboard** è la pagina che il personale d'ufficio vede appena entra: i numeri del
-giorno, la coda, le scadenze del [registro SIAN](/manuale/funzioni/sian/registro/), lo stato di
-bilancia e muletto, le previsioni della coda e il riempimento delle botti. Dal menu, in **Lavorazione**, apri
-**Dashboard**.
+La **Dashboard** è la pagina che il personale d'ufficio vede appena entra: i numeri della
+campagna e del giorno, la coda, le scadenze del [registro SIAN](/manuale/funzioni/sian/registro/),
+lo stato di bilancia e muletto, le previsioni della coda e il riempimento delle botti. Dal menu, in
+**Lavorazione**, apri **Dashboard**.
 
 La pagina si aggiorna da sola quando cambiano pesate, partite o clienti, e comunque ogni minuto.
-In testa c'è il saluto ("Benvenuto, …") con l'ora dell'ultimo aggiornamento ("aggiornata alle …"). Se un aggiornamento non
-riesce, i numeri restano quelli di prima con l'avviso "Dati delle …, non aggiornati.".
+In testa c'è la campagna mostrata, per esempio "Campagna 2026/27, in corso", con l'ora
+dell'ultimo aggiornamento ("aggiornata alle …"). Se un aggiornamento non riesce, i numeri restano
+quelli di prima con l'avviso "Dati delle …, non aggiornati.".
 
 <!-- screenshot: dashboard | /dashboard | office | Dashboard operativa con i riquadri e le scadenze SIAN -->
 
@@ -31,43 +32,58 @@ Gli altri ruoli entrano su un'altra pagina: il **Tablet** su **Coda**, il **Mule
 **Vista tablet**, il **Visualizzatore** su **Impostazioni**. La dashboard contiene nomi di clienti:
 non va mostrata al pubblico.
 
-## Scegliere il periodo
+## Scegliere la campagna e il periodo
 
-In testa scegli **Giorno**, **Settimana** (gli ultimi 7 giorni, oggi compreso) o **Mese** (gli ultimi
-30 giorni). La pagina si apre sulla **Settimana**. Il periodo cambia solo il riquadro delle pesate
-del periodo; gli altri numeri non dipendono dal periodo.
+La pagina si apre sulla [campagna](/manuale/riferimento/glossario/) SIAN in corso, dal 1° luglio
+al 30 giugno, e sulla **Settimana**.
 
-I totali della campagna sono quelli della [campagna](/manuale/riferimento/glossario/) SIAN in corso,
-dal 1° luglio al 30 giugno.
+1. In testa, nell'elenco delle campagne, scegli la campagna da guardare, per esempio 2025/26.
+   L'elenco parte dalla più recente e arriva almeno alla prima campagna con pesate validate o
+   moliture concluse. In testa compare "Campagna 2025/26", senza "in corso".
+2. Accanto, scegli **Giorno**, **Settimana** (gli ultimi 7 giorni, oggi compreso) o **Mese** (gli
+   ultimi 30 giorni).
+
+La campagna scelta cambia **Clienti della campagna**, **Pesate della campagna**, **Olio prodotto
+nella campagna** e le partite **Pronte** e **Ritirate** di [Coda per stato](#coda-per-stato). Il
+periodo cambia solo le [pesate del periodo](#pesate-del-periodo), che arrivano sempre fino a oggi,
+qualunque campagna sia scelta. Gli altri numeri sono quelli di adesso o di oggi. La campagna scelta
+resta nell'indirizzo della pagina: la ritrovi se ricarichi la pagina o apri un link copiato. Aperta dal
+menu, la pagina parte dalla campagna in corso e dalla **Settimana**.
+
+Dal 1° luglio la campagna nuova parte senza pesate. Finché non ne ha una validata, se esiste una
+campagna precedente, sopra i riquadri compare "Nessuna pesata ancora nella campagna 2026/27." con
+il pulsante **Mostra la campagna …**, che apre la campagna precedente.
 
 ## I riquadri dei totali
 
 | Riquadro | Cosa conta |
 |---|---|
-| **Clienti** | i clienti con almeno una pesata validata nella campagna in corso |
-| **Pesate** | le pesate validate della campagna in corso, per il giorno della pesata |
-| **In coda** | le partite che ora sono **In coda** |
-| **Olive oggi** | i kg netti delle pesate validate di oggi |
-| **Olio prodotto** | i litri delle moliture concluse nella campagna in corso, per il giorno di fine molitura |
-| **Olio in botte** | i litri che ora sono nelle botti, con il numero di botti che contengono olio |
+| **Clienti della campagna** | i clienti con almeno una pesata validata nella campagna scelta. Sotto, "su N in anagrafica": quanti clienti ha l'anagrafica in tutto |
+| **Pesate della campagna** | le pesate validate della campagna scelta, per il giorno della pesata |
+| **Olio prodotto nella campagna** | i kg di olio delle moliture concluse nella campagna scelta, per il giorno di fine molitura. Sotto, i litri e i kg divisi tra [conto terzi e conto proprio](/manuale/riferimento/glossario/): "… · conto terzi … · conto proprio …" |
+| **In coda ora** | le partite che ora sono **In coda** |
+| **Olive pesate oggi** | i kg netti delle pesate validate di oggi |
+| **Olio in botte ora** | i litri che ora sono nelle botti, con il numero di botti che contengono olio ("N botti attive") |
 
-**Clienti**, **Pesate** e **Olio prodotto** ripartono da zero il 1° luglio, con la nuova campagna.
-Contano come le [Statistiche](/manuale/funzioni/controllo/statistiche/#regole-e-controlli): una
-partita pesata a giugno e molita a luglio porta l'olio nella nuova campagna.
+I tre riquadri della campagna contano come le
+[Statistiche](/manuale/funzioni/controllo/statistiche/#regole-e-controlli): una partita pesata a
+giugno e molita a luglio porta l'olio nella nuova campagna. Nella campagna in corso ripartono da
+zero il 1° luglio.
 
-Non ancora disponibile: scegliere un'altra campagna nella dashboard. Per le campagne passate usa
+Per confrontare due campagne, anche alla stessa data, usa
 [Statistiche](/manuale/funzioni/controllo/statistiche/), scheda **Campagne**.
 
 ## Dispositivi
 
 Il riquadro **Dispositivi** compare quando il frantoio ha bilancia, muletto o altri dispositivi
-collegati. Per ognuno dice quando ha parlato l'ultima volta:
+con un token, anche revocato. Per ognuno dice, accanto a un pallino colorato, quando ha parlato
+l'ultima volta:
 
-| Stato | Significato |
-|---|---|
-| "visto N min fa", entro 12 minuti | il dispositivo risponde |
-| "visto N min fa" oltre i 12 minuti, o "mai visto" | fermo: nessun contatto da più di 12 minuti (i dispositivi si fanno sentire ogni 5 minuti) |
-| "disattivato" | il token del dispositivo è revocato: il tecnico ha svuotato la sua variabile, o il superuser lo ha disattivato (vedi [Dispositivi](/manuale/amministrazione/dispositivi/)) |
+| Stato | Pallino | Significato |
+|---|---|---|
+| "visto N min fa", entro 12 minuti | verde | il dispositivo risponde |
+| "visto N min fa" oltre i 12 minuti, o "mai visto" | rosso | fermo: nessun contatto da più di 12 minuti (i dispositivi si fanno sentire ogni 5 minuti) |
+| **Revocato** | grigio | il token del dispositivo è revocato e il server rifiuta il dispositivo: il tecnico ha svuotato la sua variabile, o il superuser lo ha disattivato (vedi [Dispositivi](/manuale/amministrazione/dispositivi/)) |
 
 Un dispositivo fermo non sta mandando pesate: controlla la bilancia o il muletto prima di
 proseguire con le pesate a mano. Come si attivano e disattivano i dispositivi è in
@@ -87,7 +103,7 @@ Vedi [Le scadenze](/manuale/funzioni/sian/registro/#le-scadenze).
 **Mostra** apre il registro filtrato su quelle registrazioni, **Apri il registro** il registro
 intero. Le registrazioni vanno inviate entro il termine dalla data dell'operazione: oggi 6 giorni
 (DM 23/12/2013 art. 5 c. 4, [soglia normativa](/manuale/amministrazione/soglie-normative/)
-`SIAN_REG_DAYS`). Il riquadro non segue il periodo scelto. Vedi
+`SIAN_REG_DAYS`). Il riquadro non segue né la campagna né il periodo scelti. Vedi
 [Registro SIAN](/manuale/funzioni/sian/registro/).
 
 ## Pesate del periodo
@@ -104,17 +120,26 @@ Il grafico mostra i kg per ora (giorno) o per giorno (settimana e mese).
 ## Coda per stato
 
 Quante partite ci sono in ogni stato: **Registrate**, **Accettate**, **In coda**, **In molitura**,
-**Pronte**, **Ritirate**.
+**Pronte**, **Ritirate**. Sotto il titolo la pagina lo ricorda: "Le partite in corso adesso; pronte
+e ritirate nella campagna …".
 
 - **Registrate**, **Accettate**, **In coda** e **In molitura** contano le partite che sono in quello
   stato adesso.
-- **Pronte** e **Ritirate** contano le partite della campagna in corso, per il giorno di fine
-  molitura: ripartono da zero il 1° luglio.
+- **Pronte** e **Ritirate** contano le partite della campagna scelta, per il giorno di fine
+  molitura. Nella campagna in corso ripartono da zero il 1° luglio.
 
 ## Previsioni operative
 
-Il riquadro dice sempre "Stime calcolate dai tempi attesi delle Impostazioni.", ma i primi tre
-tempi passano ai tempi misurati appena ce ne sono almeno 3:
+Le previsioni sono quelle di adesso, qualunque campagna sia scelta. Ognuno dei primi tre tempi
+passa dai tempi attesi delle impostazioni alla media misurata appena ci sono almeno 3 misure. Sotto
+il titolo una riga dice da dove vengono:
+
+- "Stime dalla media delle ultime operazioni registrate.": tutti e tre sono medie misurate;
+- "Stime dai tempi attesi delle Impostazioni, finché non ci sono almeno 3 operazioni registrate.":
+  tutti e tre vengono dalle impostazioni;
+- "Stime dalla media delle ultime operazioni dove ce ne sono almeno 3, altrimenti dai tempi attesi
+  delle Impostazioni.": sotto ognuno dei tre tempi compare **media misurata** o **dalle
+  Impostazioni**.
 
 | Riquadro | Da dove viene |
 |---|---|
@@ -131,8 +156,9 @@ default 15, 25 e 50 minuti).
 Sotto, "Prossimo avvio molitura previsto tra N minuti" e la tabella delle prime 8 partite in
 molitura e in coda, con **Attesa stimata**, **Inizio stimato** e **Fine stimata**:
 
-- prima le partite in molitura: attesa 0, inizio all'ora di avvio vera, fine all'avvio più la
-  **Durata molitura**. Se la molitura dura di più, la fine stimata è l'ora attuale;
+- prima le partite in molitura: **Attesa stimata** "—", **Inizio stimato** "In molitura dalle …"
+  con l'ora di avvio vera, **Fine stimata** all'avvio più la **Durata molitura**. Se la molitura
+  dura di più, la fine stimata è l'ora dell'ultimo aggiornamento della pagina;
 - poi le partite in coda, nell'ordine della coda: ognuna prende il primo posto che si libera tra le
   **Moliture contemporanee** delle impostazioni e lo tiene per la **Durata molitura**.
 
@@ -198,14 +224,23 @@ dell'ora indicata; la pagina riprova da sola ogni minuto.
 Controlla che siano accesi e in rete; vedi [Bilancia](/manuale/installazione/bilancia/) e
 [Muletto](/manuale/installazione/muletto/).
 
-**Le attese stimate non tornano.** Con meno di 3 moliture misurate le previsioni usano i tempi
-delle impostazioni: un amministratore li corregge in
-[Impostazioni](/manuale/amministrazione/impostazioni/). Dopo, usano la media delle ultime 20
-moliture: una molitura molto più lunga o più corta delle altre sposta le stime finché non esce dalle
-ultime 20.
+**Un dispositivo risulta Revocato.** Il suo token è revocato: il server rifiuta quello che manda.
+Se il dispositivo serve ancora, chiedi al tecnico di riattivarlo; vedi
+[Dispositivi](/manuale/amministrazione/dispositivi/#disattivare-un-dispositivo).
 
-**Clienti, Pesate e Olio prodotto sono a zero o quasi.** È cominciata una nuova campagna: i totali
-contano dal 1° luglio. I numeri delle campagne passate sono in
+**Le attese stimate non tornano.** Leggi la riga sotto **Previsioni operative**. Se le stime vengono
+dai tempi attesi delle impostazioni, un amministratore li corregge in
+[Impostazioni](/manuale/amministrazione/impostazioni/). Se vengono dalla media misurata, contano
+le ultime 20 operazioni: una molitura molto più lunga o più corta delle altre sposta le stime finché
+non esce dalle ultime 20.
+
+**I totali della campagna sono a zero o quasi.** È cominciata una nuova campagna: i totali contano
+dal 1° luglio. Se la campagna non ha ancora pesate validate, premi **Mostra la campagna …**
+nell'avviso sopra i riquadri; altrimenti scegli la campagna precedente nell'elenco in testa.
+
+**Con una campagna passata alcuni numeri non cambiano.** **In coda ora**, **Olive pesate oggi**,
+**Olio in botte ora**, le pesate del periodo, i dispositivi, le previsioni e le botti sono sempre
+quelli di adesso. Per i numeri completi di una campagna passata usa
 [Statistiche](/manuale/funzioni/controllo/statistiche/).
 
 **"Scadenze SIAN non disponibili."** Il riquadro non ha letto le scadenze: premi **Riprova**. Non

@@ -27,4 +27,5 @@ In sviluppo la UI trova il manuale con `VITE_MANUAL_URL=http://localhost:4321/ma
 - I commenti `<!-- DA VERIFICARE: ... -->` segnano i punti che chi ha scritto non ha potuto
   verificare nel codice: `grep -rn "DA VERIFICARE" src/content/docs`.
 - Le regole di scrittura sono in [STILE.md](STILE.md).
-- Gli screenshot (`src/assets/screenshot/`) si generano dallo stack E2E: vedi STILE.md §8.
+- Gli screenshot (`src/assets/screenshot/`) si generano dallo stack E2E; `npm run screenshot:immagini`
+  li mette nelle pagine sotto i loro marcatori: vedi STILE.md §8.

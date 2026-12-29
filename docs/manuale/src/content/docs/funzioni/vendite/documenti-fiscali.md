@@ -281,13 +281,23 @@ Anche un documento commerciale del registratore si corregge prima sul registrato
 l'annullo o il reso. Registra l'annullo o il reso in
 [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico).
 Per lo scontrino di una vendita al banco annullo e reso si registrano solo dal
-[Banco](/manuale/funzioni/vendite/banco/#annullare-una-vendita): da Fatture elettroniche il
-programma li rifiuta con "Il documento è di una vendita al banco: annullo e reso si registrano dal
-banco.".
+[Banco](/manuale/funzioni/vendite/banco/#annullare-una-vendita), che riporta anche la merce in
+giacenza: in Fatture elettroniche lo scontrino di una vendita al banco non si sceglie come documento
+originale.
 
-Lo **Storna** di questa scheda non annulla una vendita al banco: la vendita resta confermata e la
-merce resta scaricata. Se la vendita non ha resi, si apre il punto **Vendita al banco senza
-documento commerciale**. Per riportare la merce in giacenza annulla la vendita dal Banco.
+Per questo, nella riga del documento di una vendita al banco confermata, accanto a **Storna** c'è
+**Annulla dal banco**. Il pulsante apre la scheda **Vendite** del Banco sul giorno del documento:
+lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga. Passandoci
+sopra il puntatore compare "Il documento è di una vendita al banco: annullo e reso si registrano dal
+Banco, che riprende anche la merce.".
+
+**Storna** su quel documento serve solo per un documento registrato male: la finestra offre solo
+**Errore di inserimento** e dice "Solo per un documento registrato male: lo scontrino stampato resta
+valido e la vendita torna «documento da registrare». Per annullare la vendita usa «Annulla dal
+banco».". Dopo lo storno registra il documento giusto dal Banco con **Registra documento** (vedi
+[Banco](/manuale/funzioni/vendite/banco/)).
+
+<!-- DA VERIFICARE: «Storna» sugli scontrini del banco solo per un errore di inserimento è una scelta provvisoria dell'integratore (refactor/web-ui-int a01a370f), da confermare con il titolare. -->
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 

@@ -26,8 +26,8 @@ dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal me
 
 Il **DDT del cliente** segue le stesse regole della provenienza: chi registra le pesate fino alla
 validazione, il personale d'ufficio fino all'avvio della molitura, poi solo gli amministratori. Il
-pulsante compare a chi registra pesate; il server rifiuta la modifica quando la pesata non è più
-nella finestra del suo ruolo.
+pulsante compare solo a chi in quel momento può cambiarlo; agli altri il DDT già registrato compare
+in sola lettura nella scheda della pesata (vedi [Il DDT del cliente](#il-ddt-del-cliente)).
 
 Ricevuta, provenienza e DDT richiedono la rete.
 
@@ -182,6 +182,11 @@ pesata.
 Se la data è più di tre giorni prima della pesata, il documento si salva ma la finestra resta
 aperta con l'avviso **Il documento precede la pesata di N giorni: verificane la data.** Premi
 **Chiudi** dopo averla controllata.
+
+Quando il tuo ruolo non può più cambiare il DDT, per esempio il **Mulettista** dopo la validazione o
+l'**Ufficio** con la partita in molitura, il menu della pesata non offre **DDT del cliente**. Apri la
+pesata con **Apri la pesata**: nella scheda **DDT del cliente** riporta numero e data, in sola
+lettura. Per correggerlo chiedi a chi ha il ruolo per farlo.
 
 ## Annullare l'ultima operazione
 

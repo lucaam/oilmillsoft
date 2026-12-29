@@ -159,6 +159,10 @@ leggerà:
 Campi: identificativo (diventa `src/assets/screenshot/<id>.png`), route, ruolo con cui
 entrare, didascalia. Niente immagini fatte a mano, niente dati personali veri.
 
+I PNG li genera la skill `screenshot-manuale`. Poi `npm run screenshot:immagini` mette sotto ogni
+marcatore con il suo PNG la riga `![didascalia](../…/assets/screenshot/<id>.png)`, e la toglie se il
+PNG non c'è più: non scriverla a mano. Il marcatore resta, perché è la fonte dell'immagine.
+
 ## 9. Dati negli esempi
 
 Solo dati inventati e riconoscibili come tali: "Azienda agricola Esempio", "Cliente Prova".

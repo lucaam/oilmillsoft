@@ -159,8 +159,10 @@ inclusa.
 Il programma può chiedere una conferma prima di salvare, in **Conferma la vendita**:
 
 - l'articolo è **Da verificare** e la regola chiede la conferma dell'ufficio;
-- il cliente ha già pagato in contanti nei giorni precedenti e, con questa vendita, raggiunge il
-  limite del contante: scrivi una nota e premi **Conferma e registra**.
+- il cliente ha altri contanti nei giorni vicini alla vendita e, con questa, raggiunge il limite del
+  contante: compare "I contanti dello stesso cliente nei … giorni prima e dopo questa vendita
+  raggiungono la soglia (… su …): possibile frazionamento, conferma con una nota.". Scrivi una nota
+  e premi **Conferma e registra**.
 
 <!-- screenshot: sottoprodotti-vendita | /byproducts?tab=sales | office | La nuova vendita di nocciolino con prezzo, IVA e documento fiscale -->
 
@@ -221,8 +223,10 @@ La riga del totale riporta "Dal ... al ...: ... sacchi, ... kg, ...".
   aliquota.
 - **Il contante.** Un pagamento in contanti da 5.000 € in su è rifiutato (D.Lgs. 231/2007 art.
   49), controllato sull'importo lordo. Per un cliente noto il programma somma anche i suoi
-  pagamenti e le sue vendite in contanti degli ultimi giorni (di default 7): se insieme
-  raggiungono il limite chiede una conferma con nota, perché il limite vale "anche frazionato".
+  incassi, le sue vendite di sottoprodotti e le sue vendite al banco in contanti nei giorni prima e
+  dopo la data della vendita (7 di default, regola **Finestra dei contanti frazionati (giorni)**):
+  se insieme raggiungono il limite chiede una conferma con nota, perché il limite vale "anche
+  frazionato".
 - **Il prezzo.** Viene dal listino in vigore alla data della vendita. Senza una voce per
   l'articolo la vendita è rifiutata ("Nessun prezzo di listino per questo articolo alla data della
   vendita.").

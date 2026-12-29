@@ -15,11 +15,11 @@ Dal menu, in **Sistema**, apri **Registro attività**.
 
 ## Chi può fare cosa
 
-| Azione | Superuser | Amministratore | Ufficio | Tablet, Mulettista, Visualizzatore |
-|---|---|---|---|---|
-| Vedere i movimenti | sì | sì | sì | no |
-| Annullare un evento della coda | sì | sì | sì | no |
-| Cambiare per quanto tempo si conservano gli eventi tecnici | sì | sì | no | no |
+| Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
+|---|---|---|---|---|---|---|
+| Vedere i movimenti | sì | sì | sì | — | — | — |
+| Annullare un evento della coda | sì | sì | sì | — | — | — |
+| Cambiare per quanto tempo si conservano gli eventi tecnici | sì | sì | — | — | — | — |
 
 ## Cosa registra
 
@@ -33,14 +33,14 @@ Ogni riga è un evento, con quattro colonne:
 | **Data** | Giorno e ora, all'ora italiana. |
 
 Il registro copre tutte le aree. Tra gli eventi più utili:
-- clienti: creazione, modifica, consenso agli avvisi, termini di pagamento;
+- clienti: creazione, modifica, consenso agli avvisi, termini di pagamento, unione di due schede doppie (**Clienti doppi uniti**);
 - pesate: registrazione, modifica (con i campi cambiati), assegnazione del cliente, validazione, annullamento della validazione, eliminazione;
-- coda: inserimento, cambi di stato, rimozione, consegna e loro annullamenti;
-- olio e giacenze: olio registrato, correzioni dell'olio, movimenti di botte, storni;
+- coda: inserimento, pesate aggiunte a una partita esistente (**Pesate aggiunte a una partita**), cambi di stato, rimozione, consegna e loro annullamenti;
+- olio e giacenze: olio registrato, correzioni dell'olio, movimenti di botte, storni, e i lotti confezionati in attesa di classificazione che prendono la categoria dell'olio della botte (**Lotto confezionato riclassificato**);
 - denaro: addebiti, incassi, imputazioni, storni, documenti fiscali, riepiloghi di pagamento richiesti, riprezzature;
 - registri: SIAN (bozze, conferme, rettifiche, esportazioni, esiti), sansa, acque, spandimento con le versioni delle regole regionali (**Nuova versione delle regole di spandimento**), HACCP, qualità;
 - fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione impostato** (anche per i DDT) e **Progressivo d'invio allo SdI impostato**. Le imposta un amministratore dalle **Impostazioni**: vedi [Riprendere la numerazione da un altro programma](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma);
-- amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, modelli di notifica, dispositivi attivati o disattivati;
+- amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, anche quelle delle pesate (**Impostazioni delle pesate modificate**), configurazione della bilancia (**Configurazione della bilancia modificata**), modelli di notifica, dispositivi attivati o disattivati;
 - file: archiviazione e scaricamento di documenti protetti.
 
 Sulla pagina compaiono gli ultimi 120 eventi. Gli altri restano nel database: quelli normativi sempre, quelli tecnici fino alla scadenza della conservazione (vedi [Conservazione](#conservazione)).
@@ -57,7 +57,7 @@ Per cercare un evento vecchio, scegli prima il **Tipo evento**, poi cerca nel te
 
 ## Annullare un evento della coda
 
-Si annullano dal registro tre tipi di evento: l'inserimento di una partita in coda, un cambio di stato della partita, la rimozione di una partita dalla coda.
+Si annullano dal registro quattro tipi di evento: l'inserimento di una partita in coda, l'aggiunta di pesate a una partita esistente, un cambio di stato della partita, la rimozione di una partita dalla coda.
 
 1. Trova l'evento. Con il filtro **Annullabili** vedi solo quelli annullabili.
 2. Seleziona **Annulla** sulla riga. Compare "Evento annullato".
@@ -68,6 +68,17 @@ Il programma annulla solo se la partita è ancora come l'evento l'ha lasciata. P
 
 Le altre operazioni si correggono dalla pagina della loro funzione (storno, nuova versione, annullamento), non da qui.
 
+### Annullare l'aggiunta di pesate a una partita
+
+Quando una pesata validata entra in una partita del cliente non ancora in molitura, invece che in una partita nuova, il registro scrive **Pesate aggiunte a una partita**, con la descrizione "N pesate aggiunte alla partita #N (…)". Succede sia quando la accoda un operatore sia con l'accodamento automatico.
+
+1. Trova l'evento **Pesate aggiunte a una partita**.
+2. Seleziona **Annulla** sulla riga. Compare "Evento annullato".
+
+Il programma toglie dalla partita solo le pesate di quell'evento. La partita tiene il suo numero, il suo posto in coda e le altre pesate, e i suoi kg diventano quelli delle pesate rimaste; le pesate tolte restano validate, fuori da ogni partita, e si possono accodare di nuovo. Nel registro compare **Aggiunta di pesate annullata**, con "Tolte dal ticket #N le N pesate aggiunte".
+
+L'aggiunta si annulla finché la partita non è in molitura, i suoi addebiti non sono chiusi e le restano altre pesate oltre a quelle aggiunte. Subito dopo l'accodamento la annulli anche con il pulsante **Annulla** della barra in alto: vedi [Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione).
+
 ## Conservazione
 
 Il programma divide gli eventi in due classi. La classe dipende dal tipo di evento e si decide quando l'evento nasce.
@@ -75,7 +86,7 @@ Il programma divide gli eventi in due classi. La classe dipende dal tipo di even
 | Classe | Quali eventi | Per quanto tempo |
 |---|---|---|
 | Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti); i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione degli eventi tecnici**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): 400 per default, 0 = sempre |
-| Normativi | tutti gli altri, compresi la modifica di una partita in coda (cliente e kg) e le consegne | sempre: il programma non li cancella mai in automatico |
+| Normativi | tutti gli altri, compresi la modifica di una partita in coda (cliente e kg), le pesate aggiunte a una partita e il loro annullamento, e le consegne | sempre: il programma non li cancella mai in automatico |
 
 - Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del limite.
 - La pagina non mostra gli eventi tecnici oltre il limite, anche prima della cancellazione notturna.
@@ -100,7 +111,7 @@ Il registro è letto da tutto l'ufficio, per questo non contiene dati personali 
 - niente codice fiscale, CUAA, partita IVA, telefono, email, indirizzo o nome completo;
 - i clienti compaiono con il numero cliente, le partite con il numero e gli importi in euro;
 - il CUAA del frantoio, quando si cambia nelle regole del SIAN, compare solo come «impostato»;
-- le impostazioni modificate compaiono con i nomi dei campi, mai con i valori; password, token e segreti mai;
+- le impostazioni modificate compaiono solo con il tipo di evento, per esempio **Impostazioni delle pesate modificate**, mai con i valori; password, token e segreti mai;
 - degli avvisi ai clienti resta la richiesta con canale ed esito, mai il testo né il recapito;
 - dei file archiviati restano tipo, dimensione e impronta, mai il nome del file.
 
@@ -113,6 +124,12 @@ Restano invece i motivi scritti dagli operatori, per esempio quello di una confe
 **Il filtro Operatore non elenca un collega.** L'elenco contiene solo gli operatori degli eventi caricati. Scegli prima un **Tipo evento**.
 
 **Annulla risponde con un errore.** La partita è cambiata dopo l'evento: un altro operatore l'ha già spostata. Correggi dalla [Coda](/manuale/funzioni/conferimento/coda/).
+
+**«La partita è già in molitura: le pesate aggiunte restano.»** Hai annullato un'aggiunta di pesate dopo l'avvio della molitura. Le pesate restano nella partita: dopo l'avvio non si tolgono più.
+
+**«Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.»** Gli addebiti della partita sono chiusi. Chiedi a un amministratore di riaprirli, poi annulla di nuovo.
+
+**«Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.»** Le pesate di quell'evento sono già uscite dalla partita, per esempio con un altro annullamento, oppure sono le sole rimaste nella partita: il programma non lascia una partita senza pesate.
 
 ## Vedi anche
 

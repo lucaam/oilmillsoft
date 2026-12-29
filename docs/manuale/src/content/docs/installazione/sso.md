@@ -31,14 +31,24 @@ Due interruttori:
 - **Firma.** ID token firmati con una chiave asimmetrica (RS256, ES256, ...). Le firme HMAC
   (HS256) vengono rifiutate.
 
-:::caution
-Con l'installazione in HTTP la callback è un indirizzo `http://`. Alcuni provider accettano
-redirect URI in chiaro solo per `localhost`.
-<!-- DA VERIFICARE: Google ed Entra ID rifiutano redirect URI http:// diversi da localhost? Regola dei provider, non del repository. -->
-:::
-
 Se il provider è sulla LAN senza TLS e il titolare accetta il rischio (rete fidata, nessun
 dispositivo estraneo), `OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true` lo ammette. È spento per default.
+
+:::caution
+Con l'installazione in HTTP la callback è un indirizzo `http://`. Google ed Entra ID lo rifiutano:
+accettano `http://` solo per `localhost`. Con questi due provider serve l'[HTTPS](/manuale/installazione/https/).
+:::
+
+Le regole dei due provider, dalla loro documentazione:
+
+- Google (`developers.google.com/identity/protocols/oauth2/web-server`, "Redirect URI
+  validation rules"): la callback deve essere `https://`, non può essere un indirizzo IP e il
+  dominio deve finire con un suffisso pubblico (`.it`, `.com`, ...). `frantoio.lan` o
+  `192.168.1.10` non vanno bene: usa un nome di un dominio del frantoio, per esempio
+  `frantoio.example.it`. Google non contatta la callback: il nome può risolversi anche solo nella
+  rete del frantoio.
+- Microsoft Entra ID (`learn.microsoft.com/entra/identity-platform/reply-url`, "Supported
+  schemes"): la callback deve essere `https://`; `http://` vale solo per `localhost`.
 
 ## Configurare con le variabili d'ambiente
 
@@ -75,6 +85,8 @@ Con `OILMILL_OIDC_ISSUER` impostato le variabili descrivono tutta la configurazi
 riscrivono le impostazioni, e le modifiche fatte nella scheda **Impostazioni SSO** durano solo
 fino al riavvio successivo. La scheda lo dice con **Impostazioni gestite dall'ambiente**.
 
+<!-- screenshot: admin-sso | /administration | superuser | La scheda Impostazioni SSO con le impostazioni gestite dall'ambiente -->
+
 :::caution
 Una variabile sbagliata (per esempio un JSON malformato in `OILMILL_OIDC_ROLE_MAP`) non ferma il
 backend, anche in piena campagna: il log mostra `!!! SSO CONFIGURATION ERROR` e le impostazioni
@@ -90,8 +102,6 @@ salvate restano quelle di prima. Controlla il log dopo ogni modifica.
 5. Compila **Client ID**, **Client secret**, **URL di callback**, **Mappa gruppi → ruoli (JSON)** e **Ruolo di chi non è in nessun gruppo mappato**.
 6. Scegli le regole: **Consenti l'accesso locale (utente e password) quando l'SSO è attivo** e **Crea automaticamente i nuovi utenti SSO (con il ruolo dei loro gruppi)**.
 7. Premi **Salva impostazioni SSO**.
-
-<!-- screenshot: admin-sso | /administration | superuser | Scheda Impostazioni SSO con issuer e mappa dei ruoli -->
 
 Con `OILMILL_OIDC_ENABLED=false` la scheda mostra **SSO disattivato per questa installazione**:
 la configurazione resta salvata ma non viene usata.

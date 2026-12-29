@@ -11,7 +11,7 @@ La **Vista tablet** è l'elenco dei clienti pensato per lo scarico e la sala: si
 cliente in pochi tocchi e, per chi registra le pesate, si apre la sua pesata. È la pagina iniziale
 del **Mulettista**; la usano anche il **Tablet** e il personale d'ufficio. Dal menu, in **Lavorazione**, apri **Vista tablet**.
 
-<!-- screenshot: tablet-customers | /tablet_customers | forklift | Vista Tablet Clienti a schermo intero con la ricerca e il pulsante Nuova pesata -->
+<!-- screenshot: tablet-customers | /tablet_customers | forklift | Vista tablet a schermo intero con la ricerca e il pulsante Nuova pesata -->
 
 ## Chi può fare cosa
 
@@ -64,11 +64,13 @@ riconoscerlo in coda.
 solo questi comandi:
 
 - **Indietro** e **Home**, che riporta alla pagina iniziale del ruolo;
-- **Menu**, con le altre pagine che il ruolo può aprire;
+- **Menu**, con le altre pagine che il ruolo può aprire e, se il dispositivo può installare l'app,
+  **Installa app** (vedi [Installare l'app](/manuale/per-iniziare/installare-app/));
 - **Annulla** per l'ultima operazione e lo stato della rete;
 - **Esci**.
 
-Su uno schermo stretto **Indietro**, **Home** ed **Esci** sono dentro **Menu**.
+Su uno schermo stretto **Indietro**, **Home** ed **Esci** sono dentro **Menu**, dopo le pagine e
+**Installa app**.
 
 La vista si apre a schermo intero se nelle preferenze personali è attivo **Schermo intero
 automatico sulle viste tablet e pubblica**. È attivo all'inizio per **Tablet**, **Mulettista** e

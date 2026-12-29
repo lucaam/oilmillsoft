@@ -186,7 +186,7 @@ campi cambiati e mai il nome di chi li ha scritti. La sezione **Rintracciabilit�
 per ogni lotto coinvolto, i DDT che lo hanno restituito con destinatario, confezioni, litri e
 stato: servono a un eventuale ritiro o richiamo (Reg. CE 178/2002 artt. 18 e 19).
 
-<!-- screenshot: haccp-non-conformita | /haccp?tab=non_conformities | office | Una non conformità con l'azione correttiva e la rintracciabilità dei lotti -->
+<!-- screenshot: haccp-non-conformita | /haccp?tab=non_conformities | office | Una nuova non conformità con l'azione correttiva, la botte e la partita coinvolte -->
 
 ## I documenti
 

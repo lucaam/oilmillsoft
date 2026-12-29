@@ -137,9 +137,7 @@ Il collegamento non è possibile, e compare "Un account di OilMill usa già ques
 
 Se **Crea automaticamente i nuovi utenti SSO (con il ruolo dei loro gruppi)** è spento, chi non ha un account riceve "Il tuo account SSO non è abilitato in OilMill: chiedi all'amministratore.". Crea l'account da questa pagina con la stessa email, poi chiedi alla persona di rientrare con l'SSO e di collegarlo.
 
-Dalla pagina **Utenti** un'identità SSO non si scollega. Lo fa il superuser dall'amministrazione tecnica di Django (`/admin/`, elenco delle identità SSO), eliminando l'identità: al successivo accesso SSO la persona deve ricollegare l'account con la password.
-
-<!-- DA VERIFICARE: l'amministrazione Django (/admin/) è servita dal nginx dell'immagine web (apps/web-ui/nginx/default.conf); un Amministratore ha is_staff ma nessun permesso sui modelli, quindi in pratica la usa solo il superuser. Verificare se va citata nel manuale utente o solo nell'installazione. -->
+Dalla pagina **Utenti** un'identità SSO non si scollega. Lo fa il superuser dall'amministrazione tecnica di Django (`/admin/`, elenco delle identità SSO), eliminando l'identità: al successivo accesso SSO la persona deve ricollegare l'account con la password. Come si fa è in [SSO](/manuale/installazione/sso/#collegare-gli-account-esistenti). Un Amministratore può aprire `/admin/`, ma non vi trova nessun elenco.
 
 
 ### Account di emergenza
