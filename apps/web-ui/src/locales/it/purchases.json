@@ -346,7 +346,9 @@
       "void_help": "I movimenti della botte si stornano. Non si storna un acquisto pagato o in una fattura.",
       "void_failed": "Acquisto non stornato",
       "voided": "Acquisto #{{id}} stornato",
-      "tanks_failed": "Impossibile caricare le botti."
+      "tanks_failed": "Impossibile caricare le botti.",
+      "purchased_at_field": "Data e ora dell'acquisto",
+      "purchased_at_help": "Vuota: adesso."
     },
     "sales": {
       "new": "Nuova vendita",

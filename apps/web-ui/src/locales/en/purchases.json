@@ -346,7 +346,9 @@
       "void_help": "The tank movements are reversed. A paid or invoiced purchase cannot be voided.",
       "void_failed": "Purchase not voided",
       "voided": "Purchase #{{id}} voided",
-      "tanks_failed": "Could not load the tanks."
+      "tanks_failed": "Could not load the tanks.",
+      "purchased_at_field": "Day and time of the purchase",
+      "purchased_at_help": "Empty: now."
     },
     "sales": {
       "new": "New sale",

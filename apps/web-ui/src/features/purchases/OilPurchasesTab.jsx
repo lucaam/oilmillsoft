@@ -4,6 +4,7 @@ import { Box, Button, Checkbox, Group, Input, Loader, NativeSelect, SimpleGrid, 
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
+import { millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { ConfirmWarnings, WarningsCallout, reasonOk } from './Warnings'
@@ -16,7 +17,7 @@ import useList from './useList'
 import useWrite from './useWrite'
 
 const EMPTY = Object.freeze({
-  source: 'supplier', supplier_id: '', contract_id: '', tank_id: '', from_tank_id: '', ticket_id: '', kg: '', unit_price: '', category: 'evo',
+  source: 'supplier', supplier_id: '', purchased_at: '', contract_id: '', tank_id: '', from_tank_id: '', ticket_id: '', kg: '', unit_price: '', category: 'evo',
   origin_code: '', origin_specific: '', is_organic: false, certification: '', certification_name: '', ddt_number: '', ddt_date: '', notes: '',
 })
 const ORIGIN_CODES = Object.freeze(Array.from({ length: 14 }, (_, index) => String(index + 1)))
@@ -37,11 +38,13 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
   const [contracts, setContracts] = useState([])
   const [tickets, setTickets] = useState(null)
   const [error, setError] = useState(null)
+  const [dayError, setDayError] = useState(null)
   const [confirm, setConfirm] = useState(null) // the warnings asking a confirmation
   const [reason, setReason] = useState('')
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     setError(null)
+    setDayError(null)
     setConfirm(null)
   }
   const setText = (key) => (event) => set(key)(event.currentTarget.value)
@@ -86,6 +89,8 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
 
   const bodyOf = () => {
     const body = { source: form.source, kg, ...(unitPrice !== null ? { unit_price: unitPrice } : {}), ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+      // a naive time is the mill's local one for the server; none: now
+      ...(form.purchased_at ? { purchased_at: form.purchased_at } : {}),
       ...(form.contract_id ? { contract_id: Number(form.contract_id) } : {}) }
     if (supplierSource) {
       Object.assign(body, {
@@ -115,7 +120,8 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
         setError(null)
         return
       }
-      setError(errorText(result.error, 'purchases.oil.failed'))
+      if (result.error?.data?.field === 'purchased_at') setDayError(errorText(result.error, 'purchases.oil.failed'))
+      else setError(errorText(result.error, 'purchases.oil.failed'))
       return
     }
     onSaved(result.data)
@@ -150,7 +156,7 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
             <Button.Group role="group" aria-label={t('purchases.oil.source')} my={4} data-test-subj="oil-purchase-source">
               {OIL_SOURCES.map((id) => (
                 <Button key={id} flex={1} variant={form.source === id ? 'filled' : 'default'} aria-pressed={form.source === id}
-                  onClick={() => setForm({ ...EMPTY, source: id, supplier_id: form.supplier_id })} data-test-subj={`oil-purchase-source-${id}`}>
+                  onClick={() => setForm({ ...EMPTY, source: id, supplier_id: form.supplier_id, purchased_at: form.purchased_at })} data-test-subj={`oil-purchase-source-${id}`}>
                   {t(`purchases.oil_sources.${id}`)}
                 </Button>
               ))}
@@ -158,6 +164,8 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
           </Input.Wrapper>
           <CustomerPicker label={supplierSource ? t('purchases.common.supplier') : t('purchases.oil.customer')} withAsterisk value={form.supplier_id}
             onChange={(id) => set('supplier_id')(id ? String(id) : '')} data-test-subj="oil-purchase-supplier" />
+          <DateField withTime label={t('purchases.oil.purchased_at_field')} description={t('purchases.oil.purchased_at_help')} max={`${millToday()}T23:59`}
+            value={form.purchased_at} onChange={set('purchased_at')} error={dayError} disabled={write.busy} data-test-subj="oil-purchase-purchased-at" />
           {form.source === 'customer_milling' && form.supplier_id && (
             <NativeSelect label={t('purchases.oil.ticket')} description={tickets?.length === 0 ? t('purchases.oil.no_tickets') : undefined}
               rightSection={tickets === null ? <Loader size="xs" /> : undefined} value={form.ticket_id} onChange={setText('ticket_id')}

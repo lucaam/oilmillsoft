@@ -319,6 +319,40 @@ describe('the voids of the bulk oil and of the documents', () => {
   })
 })
 
+describe('the day of an oil purchase', () => {
+  it('sends the day and time of the purchase when given, and puts its refusal under the field', async () => {
+    let attempt = 0
+    const { writes } = server([
+      [/^POST \/purchases\/oil-purchases\/$/, () => {
+        attempt += 1
+        return attempt === 1 ? [{ code: 'invalid_date', detail: 'La data non può essere futura (purchased_at).', field: 'purchased_at' }, 400]
+          : [{ id: 3, kg: '500.00', result_warnings: [] }, 201]
+      }],
+      ['/storage-tanks/', page([{ id: 5, code: 'P1', name: 'Botte 1' }])],
+      ['/purchases/contracts/', page([])],
+      ['/purchases/oil-purchases/', page([])],
+    ])
+    wrap(<OilPurchasesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('oil-purchase-new'))
+    const flyout = await screen.findByTestId('oil-purchase-flyout')
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-supplier'))
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: 'P1 · Botte 1' })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-kg'), { target: { value: '500' } })
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-purchased-at'), { target: { value: '2026-11-20T09:30' } })
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ source: 'supplier', supplier_id: 7, tank_id: 5, kg: '500', purchased_at: '2026-11-20T09:30' })
+    const day = within(flyout).getByTestId('oil-purchase-purchased-at')
+    await waitFor(() => expect(day).toHaveAttribute('aria-invalid', 'true'))
+    expect(within(flyout).getByText('Data non valida.')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('oil-purchase-error')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-save'))
+    await waitFor(() => expect(screen.queryByTestId('oil-purchase-flyout')).toBeNull())
+    expect(writes[1].body.purchased_at).toBe('2026-11-20T09:30')
+  })
+})
+
 describe('one write per double click', () => {
   it('sends a bulk sale once while its answer is awaited', async () => {
     let answer
