@@ -27,7 +27,18 @@ from ..models import (
     Weighing,
     WeighingConfiguration,
 )
-from ..permissions import ADMINS, INTAKE, QUEUE_OPERATORS, STAFF, has_role, public_read, roles_required
+from ..permissions import (
+    ADMINS,
+    INTAKE,
+    QUEUE_OPERATORS,
+    STAFF,
+    SUPERUSER,
+    fields_require,
+    has_role,
+    public_read,
+    roles_or_device,
+    roles_required,
+)
 from ..public_payloads import decimal_text, public_absolute_url
 from ..serializers import (
     AppConfigurationSerializer,
@@ -42,7 +53,6 @@ from ..services.sso import sso_active
 
 User = get_user_model()
 from .common import (
-    _get_or_create_profile,
     _has_any_role,
     _role_forbidden,
 )
@@ -181,18 +191,8 @@ def dashboard_summary(request):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([roles_required(*QUEUE_OPERATORS)])  # the predictions name customers
 def operations_insights(request):
-    # Queue operators (tablet) and admins need the ETAs too; viewer/forklift do not
-    # (predictions contain customer names).
-    if not _has_any_role(
-        request.user,
-        UserProfile.ROLE_SUPERUSER,
-        UserProfile.ROLE_ADMIN,
-        UserProfile.ROLE_OFFICE,
-        UserProfile.ROLE_TABLET,
-    ):
-        return _role_forbidden("Permessi insufficienti per visualizzare le statistiche operative.")
     try:
         data = build_operations_insights()
     except (ProgrammingError, OperationalError):
@@ -289,30 +289,19 @@ class WeighingSettingsView(APIView):
 
 
 class AppSettingsView(APIView):
-    # Public GET (branding for the login page and the TV), writes for administrators;
-    # SSO/notification secrets additionally need a superuser (checked per field below).
-    permission_classes = [public_read(*ADMINS)]
+    # The GET is public (the branding of the login page and of the TV). The SSO settings and the
+    # notification channels decide who logs in and with which role: a superuser's.
+    permission_classes = [
+        public_read(*ADMINS),
+        fields_require((SUPERUSER,), prefixes=("oidc_", "notification_"),
+                       message="Solo un superuser modifica l'accesso SSO e i canali delle notifiche."),
+    ]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
-
-    def _require_settings_admin(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN):
-            return _role_forbidden("Solo gli amministratori possono gestire le impostazioni operative.")
-        return None
-
-    def _require_superuser(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-            return _role_forbidden("Solo i superuser possono gestire le impostazioni SSO/OAuth o di amministrazione avanzata.")
-        return None
 
     def get(self, request):
         config = AppConfiguration.get_current()
-        if request.user.is_authenticated:
-            profile = _get_or_create_profile(request.user)
-            if profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}:
-                return Response(AppConfigurationSerializer(config, context={"request": request}).data)
-            if profile.role == UserProfile.ROLE_OFFICE:
-                # the secrets are write-only in the serializer already
-                return Response(AppConfigurationSerializer(config, context={"request": request}).data)
+        if has_role(request.user, *STAFF):  # the secrets are write-only in the serializer
+            return Response(AppConfigurationSerializer(config, context={"request": request}).data)
         public_data = {
             "mill_name": config.mill_name,
             "mill_logo_url": public_absolute_url(request, config.mill_logo.url) if config.mill_logo else "",
@@ -331,17 +320,6 @@ class AppSettingsView(APIView):
         return Response(public_data)
 
     def patch(self, request):
-        # Every SSO setting (provider, roles, the "SSO only" policy) and every notification
-        # channel setting is for superusers: they decide who logs in and with which role.
-        if any(str(field).startswith(("oidc_", "notification_")) for field in request.data):
-            err = self._require_superuser(request)
-            if err:
-                return err
-        else:
-            err = self._require_settings_admin(request)
-            if err:
-                return err
-
         config = AppConfiguration.get_current()
         clear_logo_raw = request.data.get("clear_mill_logo")
         clear_mill_logo = False
@@ -371,37 +349,20 @@ class AppSettingsView(APIView):
 
 
 class ScaleConfigurationView(APIView):
-    """Configuration of the scale reader.
-
-    GET: superusers, or the scale reader itself with its device token (scope
-    "scale_config"); it used to be open to anyone on the network.
-    PATCH: superusers only.
-    """
+    """The configuration of the scale reader: a superuser's; the reader itself reads it with its token."""
 
     authentication_classes = [DeviceTokenAuthentication, SessionAuthentication]
-    permission_classes = [permissions.IsAuthenticated, device_scope(DeviceToken.SCOPE_SCALE_CONFIG)]
-
-    def _require_superuser(self, request):
-        if not request.user.is_authenticated:
-            return Response({"detail": "Autenticazione richiesta."}, status=status.HTTP_401_UNAUTHORIZED)
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-            return _role_forbidden("Solo i superuser possono gestire la configurazione bilancia.")
-        return None
+    permission_classes = [
+        permissions.IsAuthenticated,
+        device_scope(DeviceToken.SCOPE_SCALE_CONFIG),
+        roles_or_device(SUPERUSER, message="Solo un superuser gestisce la configurazione della bilancia."),
+    ]
 
     def get(self, request):
-        if not isinstance(request.auth, DeviceToken):
-            err = self._require_superuser(request)
-            if err:
-                return err
         config = ScaleConfiguration.get_current()
         return Response(ScaleConfigurationSerializer(config).data)
 
     def patch(self, request):
-        if isinstance(request.auth, DeviceToken):
-            return _role_forbidden("I dispositivi non possono modificare la configurazione.")
-        err = self._require_superuser(request)
-        if err:
-            return err
         config = ScaleConfiguration.get_current()
         serializer = ScaleConfigurationSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)

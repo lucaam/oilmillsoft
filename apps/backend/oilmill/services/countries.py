@@ -1,20 +1,7 @@
-"""The area of a counterparty for the SIAN codes that depend on it (wave H, H0-14; docs/specs/
-parere-ondata-h.md §0, §1.2 points 4, 6, 9): A1/A2/A3 for the olives bought, C0/C1/C2 for the bulk oil
-bought, S1/S2/S3 for the bulk oil sold, G3/G4 for the pomace; Italy, another Member State of the
-European Union, or a country outside it.
+"""The area of a counterparty (Italy, another EU Member State, outside the EU) for the SIAN codes that
+depend on it: A1/A2/A3, C0/C1/C2, S1/S2/S3, G3/G4.
 
-- ``EU_MEMBER_STATES``: the 27 Member States of the European Union, by their ISO 3166-1 alpha-2 code
-  (Greece is ``GR`` in ISO 3166 and ``EL`` in the EU's own lists: both read as the EU). **Da
-  riscontrare** at the implementation of every package that uses it: the list is the one of the
-  European Union's site, "Paesi dell'UE" (https://european-union.europa.eu/principles-countries-history/eu-countries_it),
-  as known on 26/11/2026; a change of the membership is a change of this constant. San Marino
-  (``SM``) and the Vatican City (``VA``) are outside the EU (guida v6: "extracomunitaria"), whatever
-  their customs agreements;
-- ``area_of(country_code) -> "it" | "eu" | "extra_eu"``: an empty code reads as ``IT``, the default
-  of ``Customer.country_code``;
-- ``counterparty_area(customer)``: the area of ``customer.country_code``; None without a customer
-  (the mill's own harvest, AP, has no counterparty).
-"""
+San Marino and the Vatican City are outside the EU (SIAN guida v6: "extracomunitaria")."""
 
 AREA_IT = "it"
 AREA_EU = "eu"
@@ -22,7 +9,8 @@ AREA_EXTRA_EU = "extra_eu"
 AREAS = (AREA_IT, AREA_EU, AREA_EXTRA_EU)
 
 ITALY = "IT"
-# the 27 Member States (da riscontrare: see the module doc), Italy included
+# The 27 Member States, Italy included, as listed on 26/11/2026 by
+# https://european-union.europa.eu/principles-countries-history/eu-countries_it (to be re-checked on changes).
 EU_MEMBER_STATES = frozenset({
     "AT",  # Austria
     "BE",  # Belgio
@@ -57,9 +45,7 @@ ALIASES = {"EL": "GR"}
 
 
 def italian_name(country_code) -> str:
-    """The Italian name of a country (ISO 3166-1 alpha-2, ``EL`` read as Greece): what the SIAN's "origine
-    specifica" names (guida v6 §7.6 pp. 55-56: "Spagna", "Tunisia, Marocco"); the code itself when unknown
-    (domain fix of wave H, B-3; the layout of the official record is to be verified)."""
+    """The Italian name of a country, as the SIAN's "origine specifica" writes it (guida v6 §7.6); the code when unknown."""
     from ..istat_data import COUNTRY_CODES
 
     code = normalize(country_code)
@@ -73,8 +59,6 @@ def normalize(country_code) -> str:
 
 
 def area_of(country_code) -> str:
-    """``it``, ``eu`` (another Member State) or ``extra_eu`` (any other code, San Marino and the
-    Vatican City included)."""
     code = normalize(country_code)
     if code == ITALY:
         return AREA_IT
@@ -82,7 +66,7 @@ def area_of(country_code) -> str:
 
 
 def counterparty_area(customer):
-    """The area of a counterparty (a ``Customer``) from its ``country_code``; None without one."""
+    """None without a counterparty (the mill's own harvest)."""
     if customer is None:
         return None
-    return area_of(getattr(customer, "country_code", ""))
+    return area_of(customer.country_code)

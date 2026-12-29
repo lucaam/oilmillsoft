@@ -22,6 +22,7 @@ R = UserProfile
 Q = QueueTicket
 NOW = datetime(2026, 11, 18, 10, 0, tzinfo=ROME)
 DOCUMENT = {"number": "DDT 45/2026", "date": "2026-11-17"}
+QUERIES = 26  # GET /weighings/ of the office, whatever the rows (with the seeded thresholds)
 
 
 @pytest.fixture(autouse=True)
@@ -135,3 +136,26 @@ def test_p20_the_deletion_snapshot_keeps_the_document():
     assert login(R.ROLE_OFFICE).delete(f"/api/v1/weighings/{weighing.id}/").status_code == 204
     event = AuditEvent.objects.get(event_type="weighing.deleted")
     assert (event.payload["customer_document_number"], event.payload["customer_document_date"]) == ("DDT 45/2026", "2026-11-17")
+
+
+def test_every_weighing_says_whether_its_reader_may_edit_the_customer_document(django_assert_max_num_queries):
+    pending = WeighingFactory(is_validated=False, occurred_at=NOW)
+    validated = WeighingFactory(is_validated=True, occurred_at=NOW)
+    milling = WeighingFactory(is_validated=True, occurred_at=NOW)
+    QueueTicketFactory(customer=milling.customer, status=Q.STATUS_MILLING, weighings=[milling])
+
+    def editable(role):
+        rows = login(role).get("/api/v1/weighings/?page_size=50").json()["results"]
+        return {row["id"]: row["customer_document_editable"] for row in rows}
+
+    assert editable(R.ROLE_FORKLIFT) == {pending.id: True, validated.id: False, milling.id: False}
+    office = login(R.ROLE_OFFICE)
+    with django_assert_max_num_queries(QUERIES):
+        office.get("/api/v1/weighings/?page_size=50&is_validated=false")  # one row
+    with django_assert_max_num_queries(QUERIES):
+        office.get("/api/v1/weighings/?page_size=50")  # three, one in a partita
+    assert editable(R.ROLE_OFFICE) == {pending.id: True, validated.id: True, milling.id: False}
+    assert editable(R.ROLE_ADMIN) == {pending.id: True, validated.id: True, milling.id: True}
+    # the same rule as the PUT
+    assert put(login(R.ROLE_OFFICE), milling, DOCUMENT).status_code == 409
+    assert put(login(R.ROLE_FORKLIFT), validated, DOCUMENT).status_code == 403

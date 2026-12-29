@@ -6,7 +6,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .customer_quality import customer_quality_issues
+from .customer_quality import data_quality
 from .models import (
     AppConfiguration,
     Customer,
@@ -29,21 +29,19 @@ NUMERIC_TAX_CODE_RE = re.compile(r"^[0-9]{11}$")  # codice fiscale of companies/
 VAT_NUMBER_RE = re.compile(r"^[0-9]{11}$")
 CUSTOMER_TYPE_PERSON = 1
 CUSTOMER_TYPE_COMPANY = 2
-# wave G (G0-6, docs/specs/parere-ondata-g.md §3.3): the customer's FatturaPA fields, for the STAFF only
+# the customer's FatturaPA fields, for the STAFF only
 EINVOICE_FIELDS = ("sdi_recipient_code", "pec", "fiscal_regime_code", "einvoice_checked_at")
-# and the mill's (AppConfiguration), in the settings for the STAFF, written by the administrators
+# the mill's, with its seat (Sede)
 MILL_EINVOICE_FIELDS = (
     "fiscal_regime_code", "rea_office", "rea_number", "share_capital", "sole_shareholder", "liquidation_status", "iban",
     "sdi_recipient_code", "pec",
-    # WG-F: the seat (Sede) of the mill in the FatturaPA's fields
     "seat_address", "seat_street_number", "seat_postal_code", "seat_city", "seat_province", "seat_country_code",
 )
 
 
 class CustomerSerializer(serializers.ModelSerializer):
     data_quality = serializers.SerializerMethodField(read_only=True)
-    # Desk/weighing-area quick creation: the address may be completed later
-    # (the record is flagged by data_quality instead of storing a fake address).
+    # the quick creation (desk, weighing area): the address is completed later, data_quality flags it
     quick_create = serializers.BooleanField(write_only=True, required=False, default=False)
 
     def to_internal_value(self, data):
@@ -84,8 +82,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         if isinstance(value, str):
             mutable["vat_number"] = value.replace(" ", "")
 
-        # wave G (G0-6): the FatturaPA codes in upper case without spaces, the PEC trimmed; then the
-        # model's validators (7 characters [A-Z0-9], RFxx, an e-mail address)
+        # the FatturaPA codes in upper case without spaces, before the model's validators
         for key in ("sdi_recipient_code", "fiscal_regime_code"):
             value = mutable.get(key)
             if isinstance(value, str):
@@ -100,7 +97,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         if not value:
             return value
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", value):
-            raise serializers.ValidationError("Numero cliente: ammessi solo lettere, cifre, '.', '-' e '_' (max 32).")
+            raise serializers.ValidationError("Ammessi solo lettere, cifre, '.', '-' e '_' (massimo 32).")
         return value
 
     def _is_italian(self, data):
@@ -122,9 +119,9 @@ class CustomerSerializer(serializers.ModelSerializer):
                 errors["vat_number"] = "Partita IVA non valida: servono 11 cifre."
         else:
             if tax_code and not tax_code.isalnum():
-                errors["tax_code"] = "Identificativo fiscale: solo lettere e cifre."
+                errors["tax_code"] = "Solo lettere e cifre."
             if vat_number and not vat_number.isalnum():
-                errors["vat_number"] = "Partita IVA: solo lettere e cifre."
+                errors["vat_number"] = "Solo lettere e cifre."
         if errors:
             raise serializers.ValidationError(errors)
 
@@ -132,14 +129,14 @@ class CustomerSerializer(serializers.ModelSerializer):
         if not value:
             return value
         if len(value) > 6 or not value.isalnum():
-            raise serializers.ValidationError("Codice comune: massimo 6 caratteri alfanumerici.")
+            raise serializers.ValidationError("Massimo 6 caratteri alfanumerici.")
         return value
 
     def validate_conferitore(self, value):
         if not value:
             return value
         if value not in {"S", "N", "Y"}:
-            raise serializers.ValidationError("Conferitore deve essere S, N o Y.")
+            raise serializers.ValidationError("Valori ammessi: S, N o Y.")
         return value
 
     MERGED_FIELDS = (
@@ -223,7 +220,7 @@ class CustomerSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"full_name": "Ragione sociale richiesta per le società."})
         elif not str(merged.get("first_name") or "").strip() or not str(merged.get("last_name") or "").strip():
             raise serializers.ValidationError(
-                {"non_field_errors": "Per le persone fisiche sono obbligatori 'first_name' e 'last_name'."}
+                {"non_field_errors": "Per le persone fisiche servono nome e cognome."}
             )
 
         if not quick_create:
@@ -232,32 +229,32 @@ class CustomerSerializer(serializers.ModelSerializer):
             address_field = (merged.get("address") or "").strip()
             if not street_name and not address_field:
                 raise serializers.ValidationError(
-                    {"address": "Indirizzo mancante: fornire via e numero civico (o SNC) oppure l'indirizzo."}
+                    {"address": "Manca l'indirizzo: indica via e numero civico (o SNC)."}
                 )
             # the number is checked on the structured fields as soon as they change (the address
             # rebuilt without it used to satisfy the check)
             if street_name and not has_number and (street_fields_changed or not address_field):
                 raise serializers.ValidationError(
-                    {"address": "Indirizzo incompleto: indicare il numero civico oppure SNC."}
+                    {"address": "Manca il numero civico: indicalo oppure scegli SNC."}
                 )
 
         return data
 
     def get_data_quality(self, obj):
-        issues = customer_quality_issues(obj)
-        return {
-            "needs_correction": len(issues) > 0,
-            "issues": sorted(set(issues)),
-        }
+        return data_quality(obj)
 
-    # wave H (WH-P): whether the customer is an olive trader (the six hours of DM 18/9/2024, written by
-    # the office) and its VAT regime (read-only here: written by ``PUT /customers/{id}/payment-terms/``)
     STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "is_oil_operator", "vat_regime")
+    # What the tablet and the forklift read, nested payloads included: who the customer is and where,
+    # nothing else (GDPR art. 5 c. 1 lett. c, minimisation). Any other field is the office's.
+    OPERATIONAL_FIELDS = ("id", "customer_number", "first_name", "middle_name", "last_name", "full_name", "city", "province")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if reader_is_staff(self):
+            return data
+        return {name: data[name] for name in self.OPERATIONAL_FIELDS}
 
     def get_fields(self):
-        """The SIAN subject code, the FatturaPA fields (wave G), the olive trader and the VAT regime
-        (wave H) for the office (STAFF) only: never for the tablet, the forklift or a nested payload
-        read by them (the queue of the tablet)."""
         fields = super().get_fields()
         if not reader_is_staff(self):
             for name in self.STAFF_ONLY:
@@ -314,12 +311,8 @@ class CustomerSerializer(serializers.ModelSerializer):
             "created_at",
             "version",
         ]
-        # notice consent (F8) and the objection to the reminders (review D1): written only by their
-        # own endpoints, which audit them; version: the If-Match of an edit
-        # (models.VersionedModel), never written by a client; the SIAN subject code (ADM-4) only
-        # by PUT /customers/{id}/sian-subject/, and read by the office only (get_fields); the
-        # FatturaPA fields (wave G) written by the office in the customer's edit, read by it only,
-        # ``einvoice_checked_at`` set by WG-F's services
+        # consents, objection to the reminders, SIAN subject code and VAT regime have their own
+        # audited endpoints; version is the If-Match of an edit
         read_only_fields = [
             "consent_email", "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out",
             "reminders_opt_out_at", "sian_subject_code", "einvoice_checked_at", "vat_regime", "version",
@@ -352,6 +345,8 @@ def staff_summaries_context(request, customer_ids, *, staff=None) -> dict:
 
         staff = request is not None and has_role(request.user, *STAFF)
     context = {STAFF_READER: bool(staff)}
+    if request is not None:
+        context["request"] = request
     if staff:
         from .services import compliance, credits
 
@@ -686,9 +681,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
 
     def validate_oidc_provider_url(self, value):
         if sso.transport_error(sso.issuer_of(value)):
+            # in clear text anyone on the network could forge the tokens
             raise serializers.ValidationError(
-                "Con il debug spento il provider SSO deve usare https: in chiaro chiunque in rete può "
-                "falsificare i token (per una LAN fidata: OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true)."
+                "Il provider SSO deve usare https (su una LAN fidata: OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true)."
             )
         return value
 
@@ -710,7 +705,7 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
 
-    # the mill's legal data (wave F, the sender of the DDT): an Italian VAT number and tax code
+    # the mill's legal data (the sender of the DDT): an Italian VAT number and tax code
     def validate_vat_number(self, value):
         value = (value or "").replace(" ", "")
         if value and not VAT_NUMBER_RE.fullmatch(value):
@@ -726,8 +721,7 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         return value
 
     def to_internal_value(self, data):
-        # wave G (G0-6): the mill's FatturaPA codes and IBAN in upper case without spaces, before the
-        # model's validators (RFxx, the REA office's province, the IBAN's mod-97, 7 characters)
+        # the mill's FatturaPA codes and IBAN in upper case without spaces, before the model's validators
         if hasattr(data, "get"):
             cleaned = {key: data.get(key).replace(" ", "").upper()
                        for key in ("fiscal_regime_code", "rea_office", "iban", "sdi_recipient_code", "seat_province",
@@ -863,12 +857,28 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     receipt_number = serializers.SerializerMethodField()
     public_token = serializers.SerializerMethodField()
     customer_document = serializers.SerializerMethodField()
+    # whether the reader may write the customer's document now (the rules of its PUT)
+    customer_document_editable = serializers.SerializerMethodField()
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
 
     def get_customer_document(self, obj):
         date = obj.customer_document_date
         return {"number": obj.customer_document_number, "date": date.isoformat() if date else None}
+
+    def get_customer_document_editable(self, obj):
+        from .services.compliance import customer_document_editable
+
+        return customer_document_editable(obj, self._reader_role())
+
+    def _reader_role(self):
+        """The reader's role, once per serializer (with many=True one child serializes every row)."""
+        if not hasattr(self, "_role"):
+            from .permissions import user_role
+
+            request = self.context.get("request")
+            self._role = user_role(request.user) if request is not None else None
+        return self._role
 
     def get_provenance(self, obj):
         return {
@@ -935,6 +945,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "receipt_number",
             "public_token",
             "customer_document",
+            "customer_document_editable",
             "compliance",
             "customer_credit",
             # wave H (H0-2), read-only: "third_party" or "own" (set by the own account's services), and
@@ -1111,7 +1122,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     last_name = serializers.CharField(source="user.last_name", read_only=True)
     is_superuser = serializers.BooleanField(source="user.is_superuser", read_only=True)
     auto_close_fullscreen_views = serializers.SerializerMethodField()
-    # wave E (§1.3): {field: "admins"|"staff"} of the configurable role fields, for can()
+    # {field: "admins"|"staff"} of the configurable role fields, for the UI's can()
     policy_roles = serializers.SerializerMethodField()
 
     def get_auto_close_fullscreen_views(self, obj):

@@ -181,3 +181,17 @@ def test_the_plant_gateway_gets_no_token_until_its_endpoint_exists(monkeypatch):
     issue_device_token("plant", "plant-key-0123456789abcdefghij", scopes=["plant"])  # issued before
     call_command("ensure_device_tokens")
     assert DeviceToken.objects.get(name="plant").is_active is False
+
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET])
+def test_the_scale_config_is_a_superusers_only_among_the_people(client, role):
+    config = ScaleConfiguration.get_current()
+    port = config.scale_port
+    client.force_login(UserFactory(role=role))
+    assert client.get("/api/v1/admin/scale-config/").status_code == 403
+    assert client.patch("/api/v1/admin/scale-config/", json.dumps({"scale_port": 4001}), content_type="application/json").status_code == 403
+    assert ScaleConfiguration.get_current().scale_port == port
+
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    assert client.patch("/api/v1/admin/scale-config/", json.dumps({"scale_port": 4001}), content_type="application/json").status_code == 200
+    assert ScaleConfiguration.get_current().scale_port == 4001
