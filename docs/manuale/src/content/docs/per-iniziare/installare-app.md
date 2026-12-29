@@ -13,22 +13,29 @@ store.
 Per installarla serve il collegamento sicuro (HTTPS): l'indirizzo deve cominciare con `https://`.
 Se comincia con `http://`, chiedi al tecnico (vedi [HTTPS](/manuale/installazione/https/)).
 
+## Dove si trova Installa app
+
+- Nelle pagine normali: nel **Menu utente**, sopra **Guida** ed **Esci**.
+- Nelle viste a schermo intero, come la **Vista tablet** e la **Vista pubblica**: nel **Menu**, dopo
+  le pagine. Su uno schermo stretto viene prima di **Indietro**, **Home** ed **Esci**. Il
+  **Mulettista**, che entra nella **Vista tablet**, installa l'app da qui.
+
 ## Android, e computer con Chrome o Edge
 
 1. Apri il programma nel browser ed entra.
-2. Apri il **Menu utente** e premi **Installa app**.
+2. Premi **Installa app** (vedi [Dove si trova Installa app](#dove-si-trova-installa-app)).
 3. Conferma nella finestra di installazione del browser.
 
 L'icona di OilMill compare tra le app del telefono o del computer.
 
 **Installa app** compare solo quando il browser può installare l'app: con HTTPS, e se l'app non è
 già installata su quel dispositivo. Con i browser che non installano, per esempio Firefox sul
-computer, la voce non c'è: il programma funziona lo stesso nel browser.
+computer, **Installa app** non c'è: il programma funziona lo stesso nel browser.
 
 ## iPhone e iPad
 
 1. Apri il programma in **Safari** ed entra.
-2. Apri il **Menu utente** e premi **Installa app**: si apre **Installa OilMill** con le istruzioni.
+2. Premi **Installa app**: si apre **Installa OilMill** con le istruzioni.
 3. Tocca Condividi nella barra di Safari.
 4. Scegli Aggiungi alla schermata Home.
 5. Riapri il programma dall'icona sulla schermata Home, non da Safari.
@@ -62,8 +69,8 @@ attesa di invio.
 
 ## Problemi frequenti
 
-**Nel menu utente non c'è «Installa app».** L'app è già installata, oppure il browser non la
-installa, oppure l'indirizzo è in `http://`.
+**Né nel Menu utente né nel Menu della vista a schermo intero c'è «Installa app».** L'app è già
+installata, oppure il browser non la installa, oppure l'indirizzo è in `http://`.
 
 **Su iPhone le notifiche non si attivano.** Il programma è aperto da Safari: aggiungilo alla
 schermata Home e riaprilo dall'icona.

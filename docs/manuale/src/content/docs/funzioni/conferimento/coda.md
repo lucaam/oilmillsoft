@@ -265,7 +265,9 @@ in coda, nell'ordine, fino alla capienza. Serve solo con la rete.
 Se intanto un altro dispositivo ha già fatto avanzare la coda, il programma non completa una
 partita diversa da quella dell'anteprima: ricarica la pagina e riprova. Le partite che il
 controllo del fascicolo non lascia partire restano in coda e il riepilogo le elenca in **Partite
-non avviate**, con il motivo. Se su
+non avviate**, con il motivo. Gli avvisi della partita completata, per esempio una resa fuori
+dalle rese previste, sono nel riepilogo con il numero della partita (vedi
+[Quantità, densità e resa](/manuale/funzioni/molitura/molitura/#quantità-densità-e-resa)). Se su
 questo dispositivo ci sono operazioni non ancora inviate, l'anteprima lo segnala: mostra lo stato
 del server. **Avanza…** non chiede la linea delle partite che avvia: vale quella della
 prenotazione, se c'è.

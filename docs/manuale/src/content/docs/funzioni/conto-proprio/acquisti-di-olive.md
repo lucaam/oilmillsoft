@@ -207,9 +207,7 @@ L'assunzione passa ad **Approvata**. Da questo momento compare nelle scadenze de
 La valorizzazione torna modificabile. Il programma non revoca l'approvazione di un'assunzione:
 
 - pagata: "L'assunzione ha pagamenti: storna prima i pagamenti." Storna il pagamento (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#stornare-un-pagamento));
-- in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento." Annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)), oppure elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)).
-
-Un'autofattura già generata libera l'assunzione solo se lo SdI la scarta e un amministratore la porta in **Annullata dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)). Il messaggio cita la nota di credito, ma la nota di credito di un'autofattura non è ancora gestita: il programma la rifiuta con "La rettifica di un'autofattura non è ancora gestita.".
+- in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." Elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)), fai annullare a un amministratore l'autofattura scartata dallo SdI con **Annulla dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)), oppure annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)).
 
 ## Stornare un'assunzione
 
@@ -222,7 +220,7 @@ La riga A1 si annulla: se era già stata inviata al SIAN, il registro prepara la
 - le olive sono in una partita ancora in coda: "Le olive sono in una partita in coda: toglile dalla partita prima.";
 - le olive sono già state molite: "Le olive sono già state molite (B3): l'assunzione non si storna.";
 - l'assunzione ha pagamenti: "L'assunzione ha pagamenti: storna prima i pagamenti.";
-- l'assunzione è in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento." (vedi [Revocare l'approvazione](#revocare-lapprovazione));
+- l'assunzione è in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." (vedi [Revocare l'approvazione](#revocare-lapprovazione));
 - per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato ("Il conferimento è in un piano di liquidazione approvato: non si storna più.") o il socio ha acconti nella campagna ("Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni."). Vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento).
 
 Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.

@@ -29,7 +29,7 @@ niente.
 |---|---|
 | **Kg / ora (reale)** | i kg di olive moliti per ora di molitura, su tutte le moliture concluse. Sotto, il ritmo atteso delle impostazioni: "Attesi: …/h, … al giorno", oppure "Valori attesi non impostati nelle Impostazioni" se **Kg moliti all'ora** e **Kg moliti al giorno** sono a zero |
 | **Litri / ora (reale)** | i litri di olio prodotti per ora di molitura |
-| **Tempo medio molitura (min)** | la durata media reale di una molitura |
+| **Tempo medio molitura (min)** | la durata media reale di una molitura, su tutte le moliture concluse. Con meno di 3 moliture concluse mostra la **Durata di una molitura** delle impostazioni, e sotto "Dalle Impostazioni, fino a 3 moliture completate" |
 
 **Andamento degli ultimi 14 giorni** ha tre grafici, giorno per giorno:
 
@@ -41,13 +41,14 @@ niente.
 liberi** restano: le linee di molitura delle [impostazioni](/manuale/amministrazione/impostazioni/)
 meno quelle occupate.
 
-Questi tempi sono reali e contano tutte le moliture concluse. Le previsioni della
+I tre riquadri sono reali e contano tutte le moliture concluse; **Tempo medio molitura (min)** lo
+è dalla terza molitura conclusa. Le previsioni della
 [dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative) e della coda usano invece la
-media delle ultime 20 moliture, quando ce ne sono almeno 3, e prima i tempi previsti delle
-impostazioni: per questo **Tempo medio molitura (min)** può essere diverso dalla **Durata molitura**
-della dashboard. La dashboard scrive sotto **Previsioni operative** se le sue stime vengono dalla
-media misurata o dai tempi delle impostazioni. Il ritmo atteso si imposta in
-[Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi).
+media delle ultime 20 moliture: per questo **Tempo medio molitura (min)** può essere diverso dalla
+**Durata molitura** della dashboard. Con meno di 3 moliture concluse tutti e due mostrano la
+**Durata di una molitura** delle impostazioni. La dashboard scrive sotto **Previsioni operative**
+se le sue stime vengono dalla media misurata o dai tempi delle impostazioni. Il ritmo atteso si
+imposta in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi).
 
 ## La scheda Campagne
 
@@ -128,9 +129,10 @@ la campagna intera.
 **"Non è stato possibile caricare le statistiche di campagna."** Il server non ha risposto. Premi
 **Riprova**: rilegge anche l'elenco delle campagne, se non era stato letto.
 
-**Tempo medio molitura (min) dice 50 e non c'è ancora nessuna molitura.** Senza moliture concluse
-il riquadro mostra 50 minuti, un valore fisso del programma: non è un tempo misurato né la
-**Durata di una molitura** delle impostazioni. Cambia con la prima molitura conclusa.
+**Sotto Tempo medio molitura (min) compare "Dalle Impostazioni, fino a 3 moliture completate".**
+Le moliture concluse sono meno di 3: il riquadro mostra la **Durata di una molitura** delle
+[impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi), non un tempo
+misurato. Dalla terza molitura conclusa mostra la media reale.
 
 **Il tablet non apre la pagina.** Le statistiche sono solo per il personale d'ufficio.
 

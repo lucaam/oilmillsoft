@@ -10,8 +10,12 @@ allo scarico. Registra e valida le pesate e le assegna al cliente, senza vedere 
 
 ## Cosa vedi quando entri
 
-Entri nella **Vista tablet**, a schermo intero. Nel menu hai anche **Pesate**,
+Entri nella **Vista tablet**, a schermo intero. Nel **Menu** hai anche **Pesate**,
 **Vista pubblica** e **Impostazioni**. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
+
+Per installare l'app sul dispositivo dello scarico premi **Installa app** nel **Menu**: c'è solo
+se il dispositivo può installarla e l'app non è già installata. Vedi
+[Installare l'app](/manuale/per-iniziare/installare-app/).
 
 <!-- screenshot: ruolo-mulettista-vista-tablet | /tablet_customers | forklift | La vista tablet allo scarico -->
 

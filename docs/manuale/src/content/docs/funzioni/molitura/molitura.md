@@ -236,8 +236,10 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
   **Resa …, sotto la minima prevista (…): controlla l'olio registrato.** oppure **Resa …, sopra la
   massima prevista (…): controlla l'olio registrato.** Il titolo è **Partita #N completata, con
   avvisi** dopo **Completa…** e **Olio della partita #N salvato, con avvisi** dopo **Modifica litri**;
-  con **Avanza…** il testo è nel messaggio finale, preceduto dal numero della partita. Serve a
-  trovare gli errori di battitura, per esempio litri scritti al posto dei kg.
+  con **Avanza…** il testo è nel messaggio finale, preceduto dal numero della partita. Se con
+  **Avanza…** alcune partite non partono, il riepilogo resta aperto con **Partite non avviate** e
+  il testo della resa è nel riquadro **Avvisi**, con il numero e il proprietario della partita.
+  Serve a trovare gli errori di battitura, per esempio litri scritti al posto dei kg.
 - Le due rese le cambia un amministratore. Un campo vuoto toglie quel limite: con tutti e due vuoti
   il programma non controlla la resa.
 - Il programma rifiuta l'olio solo oltre 999 litri per kg di olive (per esempio grammi scritti al
@@ -369,11 +371,6 @@ La resa della partita è fuori dalle rese previste delle Impostazioni (all'inizi
 Controlla l'olio scritto: se è sbagliato, correggilo con **Modifica litri** o, se l'olio è già
 bloccato, con **Correggi olio**. Se è giusto, non serve fare niente. Vale lo stesso per **Resa …,
 sopra la massima prevista (…): controlla l'olio registrato.**
-
-**Nel riepilogo di Avanza compare «Avviso (yield_out_of_range)».**
-Succede quando alcune partite non sono partite e il riepilogo resta aperto con **Partite non
-avviate**: l'avviso è quello della resa fuori dalle rese previste. Controlla l'olio della partita
-completata come sopra.
 
 ## Vedi anche
 

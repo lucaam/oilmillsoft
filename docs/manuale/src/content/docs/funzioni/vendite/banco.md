@@ -92,9 +92,9 @@ Matricola e numero sono già proposti: il programma prende la matricola dell'ult
 registrato e il numero successivo. Confrontali sempre con lo scontrino prima di confermare.
 :::
 
-Se il programma chiede una conferma (per esempio i contanti di un cliente vicini alla soglia, o un
-sottoprodotto non verificato), leggi gli avvisi in **Da confermare prima di prenotare**, scrivi la
-**Nota** se è richiesta e premi **Confermo e prenoto**.
+Se il programma chiede una conferma (per esempio i contanti di un cliente che nei giorni vicini
+raggiungono la soglia, o un sottoprodotto non verificato), leggi gli avvisi in **Da confermare
+prima di prenotare**, scrivi la **Nota** se è richiesta e premi **Confermo e prenoto**.
 
 ### Scartare una bozza
 
@@ -139,7 +139,9 @@ fare. Se la vendita ha un cliente, compare il suo numero, mai il nome.
 Altre pagine aprono questa scheda già sul giorno giusto: **Apri le vendite del banco** nei punti della
 [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) la apre sul giorno della
 vendita, **Annulla dal banco** nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento)
-sul giorno del documento.
+e **Apri le vendite del banco** nel
+[documento commerciale del registratore](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico)
+sul giorno dello scontrino.
 
 Dopo un'azione (documento, fattura, reso, annullo) la scheda mostra l'esito e gli avvisi del
 programma. Leggili e premi **Chiudi**.
@@ -312,8 +314,9 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - Se la vendita ha un cliente, il programma somma i suoi contanti nei 7 giorni prima e dopo oggi
   (regola **Finestra dei contanti frazionati (giorni)**): incassi, vendite di sottoprodotti e altre
   vendite al banco. Se con questa vendita arrivano alla soglia, chiede una conferma con una nota:
-  "Contanti dello stesso cliente nei … giorni prima e dopo oggi vicini alla soglia (…): conferma con
-  una nota.". Una vendita anonima non ha questo controllo.
+  "I contanti dello stesso cliente nei … giorni prima e dopo oggi raggiungono la soglia (… su …):
+  conferma con una nota.". Il primo importo è la somma dei contanti, il secondo la soglia. Una
+  vendita anonima non ha questo controllo.
 - Il frantoio deve accettare le carte di debito e di credito (DL 179/2012 art. 15).
 
 ### Cosa si vende e cosa no
@@ -435,9 +438,11 @@ stornala con una nota di credito, dalle
 
 **"Il documento è della vendita al banco n. …: annulla la vendita dal Banco, che registra anche il
 documento di annullo."** Hai registrato l'annullo dello scontrino da **Fatture elettroniche**. Premi
-**Apri le vendite del banco** sotto il messaggio, scegli il **Giorno** della vendita e premi
-**Annulla** sulla sua riga. Per un reso il messaggio è "Il documento è della vendita al banco n. …:
-registra il reso dal Banco, che registra anche il documento di reso.": premi **Reso** sulla riga.
+**Apri le vendite del banco** sotto il messaggio: la scheda **Vendite** si apre sul giorno dello
+scontrino. Premi **Annulla** sulla riga della vendita. Se la vendita non è nell'elenco, lo scontrino
+è stato registrato in un giorno successivo alla vendita: scegli il **Giorno** della vendita. Per un
+reso il messaggio è "Il documento è della vendita al banco n. …: registra il reso dal Banco, che
+registra anche il documento di reso.": premi **Reso** sulla riga.
 
 **Un punto di riconciliazione per una vendita con il non riscosso.** Il punto è **Vendita al banco
 non riscossa**: la vendita ha una parte **Non riscosso**. Quando il cliente ha pagato, chiudi il

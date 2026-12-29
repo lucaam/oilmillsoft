@@ -99,7 +99,8 @@ La scheda **Pesata #N** mostra:
   [Acquisti](/manuale/funzioni/conto-proprio/acquisti/)). Per un socio della cooperativa il
   riquadro dice cosa diventerà la consegna alla validazione, e in **Consegna del socio** scegli
   **Conferimento** o **Servizio** (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/#scegliere-conferimento-o-servizio-per-una-pesata));
-- per il personale d'ufficio il prezzo, con **Prezzo al kg**, **Totale** e **Salva prezzo**;
+- per il personale d'ufficio il prezzo, con **Prezzo al kg**, **Totale** e **Salva prezzo**. Sotto
+  il prezzo la scheda dice da dove viene: **Dal listino del cliente** oppure **Scritto a mano**;
 - le azioni della riga come pulsanti: quella principale, poi **Cambia cliente**, **Togli dalla
   coda**, **Annulla validazione**, **Rigenera link pubblico**, **Elimina**, **Ricevuta**,
   **Provenienza** e **DDT del cliente**, secondo lo stato della pesata e il tuo ruolo.
@@ -262,7 +263,7 @@ Quando si apre la finestra:
 
 - si apre solo se il cliente ha in coda una partita che può ricevere la pesata (le condizioni sono
   in [Regole e controlli](#regole-e-controlli)). Altrimenti la pesata entra subito in una partita
-  nuova;
+  nuova. Fa eccezione l'elenco letto dal dispositivo, senza rete: vedi [Senza rete](#senza-rete);
 - le partite con pesate dello stesso giorno vengono per prime, e la prima è già scelta. Se
   nessuna ha pesate dello stesso giorno, niente è già scelto: la finestra dice **Scegli dove
   accodare la pesata.** e il pulsante di conferma resta disattivato finché non scegli;
@@ -270,7 +271,8 @@ Quando si apre la finestra:
   stesso cliente** è su **Chiedi all'operatore (l'accodamento automatico crea una partita
   nuova)**, il personale d'ufficio non trova mai niente di già scelto. Il **Mulettista** trova
   comunque già scelta la partita dello stesso giorno, se c'è;
-- con **Sempre in una partita nuova** la finestra non si apre: ogni pesata fa una partita nuova.
+- con **Sempre in una partita nuova** la finestra non si apre: ogni pesata fa una partita nuova,
+  tranne con l'elenco letto dal dispositivo.
 
 **Annulla**, nella finestra, la chiude senza mettere in coda la pesata.
 
@@ -317,8 +319,14 @@ cliente o validi la pesata.
    decimali): l'altro campo si aggiorna da solo.
 3. Premi **Salva prezzo**. Compare **Prezzo salvato**.
 
+Sotto **Prezzo al kg** compare da dove viene il prezzo salvato: **Dal listino del cliente** oppure
+**Scritto a mano**. Appena cambi il prezzo nel campo compare **Scritto a mano**: dopo **Salva
+prezzo** la pesata tiene quel prezzo e non segue più il listino. Una pesata senza prezzo non ha la
+dicitura.
+
 Su una pesata validata il prezzo lo modifica solo un amministratore: gli altri lo vedono in sola
-lettura con la nota **Pesata validata: il prezzo lo modifica un amministratore.**
+lettura, con sotto da dove viene e la nota **Pesata validata: il prezzo lo modifica un
+amministratore.**
 
 ## Eliminare una pesata
 
@@ -375,9 +383,17 @@ Prezzi, correzione dei pesi, eliminazioni, **Annulla validazione**, **Togli dall
 del QR richiedono la rete: senza, il pulsante è disattivato e dice perché. Tutto il resto è in
 [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 
-Le pesate salvate sul dispositivo non conservano le partite del cliente. Se hai riaperto la pagina
-senza rete, **Inserisci in coda** non apre la scelta della partita: quando l'operazione parte, la
-pesata va dove decide **Pesate successive dello stesso cliente**.
+Le pesate salvate sul dispositivo non conservano le partite del cliente. Quando l'elenco viene dal
+dispositivo, per il personale d'ufficio **Inserisci in coda** apre sempre la finestra **In quale
+partita va la pesata N?** con **Senza rete la partita la decide il server secondo le Impostazioni.**
+
+1. In **Partita** lascia **Secondo le Impostazioni**, già scelta, oppure scegli **Crea una partita
+   nuova**.
+2. Conferma con **Inserisci in coda** oppure con **Crea una partita nuova**.
+
+L'operazione resta sul dispositivo e parte quando il server risponde. Con **Secondo le
+Impostazioni** la pesata va dove decide **Pesate successive dello stesso cliente**; con **Crea una
+partita nuova** fa una partita a sé.
 
 ## Regole e controlli
 
@@ -430,9 +446,10 @@ per chi è socio attivo nel libro soci il giorno della pesata.
 associ un altro cliente, né alla validazione, anche se il listino del cliente è diverso. Vale anche
 per un prezzo salvato uguale a quello del listino. Dopo un cambio di cliente il personale d'ufficio
 vede **Prezzo scritto a mano mantenuto**, con il prezzo della pesata e quello del listino del nuovo
-cliente; alla validazione il prezzo resta senza avviso. Non ancora disponibile: vedere nella pagina
-se un prezzo è scritto a mano, e riportarlo al listino. Per tornare al prezzo del listino scrivilo
-tu con **Modifica prezzo**.
+cliente; alla validazione il prezzo resta senza avviso. Nella scheda della pesata un prezzo
+scritto a mano ha sotto **Scritto a mano**, anche se è uguale a quello del listino. Non ancora
+disponibile: riportare al listino un prezzo scritto a mano. Per tornare al prezzo del listino
+scrivilo tu con **Modifica prezzo**: la pesata resta **Scritto a mano**.
 
 **Pesata validata.** È la base degli addebiti: per questo solo un amministratore ne cambia pesi e
 prezzo o la elimina, e l'**Ufficio** ne annulla la validazione solo nei primi 15 minuti. Ogni
@@ -519,9 +536,7 @@ chiede all'ufficio.
 **La finestra «In quale partita va la pesata N?» non si apre.** Il cliente non ha in coda una
 partita che può ricevere la pesata: è già in molitura, ha olive di provenienza diversa, è di
 un'altra campagna, è inserita a mano, ha gli addebiti chiusi o righe nel registro SIAN. Oppure
-l'impostazione è **Sempre in una partita nuova**, o hai riaperto la pagina senza rete (vedi
-[Senza rete](#senza-rete)). La pesata entra in una partita nuova; dopo una riapertura senza rete
-decide invece l'impostazione, quando l'operazione parte.
+l'impostazione è **Sempre in una partita nuova**. La pesata entra in una partita nuova.
 
 **La partita scelta non riceve più la pesata.** Tra l'apertura della finestra e la conferma la
 partita è entrata in molitura, o non può più ricevere pesate. Il **Mulettista** legge, per esempio,

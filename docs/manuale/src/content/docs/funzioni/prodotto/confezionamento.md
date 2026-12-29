@@ -436,7 +436,8 @@ partita IVA nessun DDT si emette.
 - Per un lotto del cliente il modulo non propone la TMC e la accetta vuota, ma senza TMC
   l'etichetta non si stampa, nemmeno quella di solo lotto e TMC.
 - La TMC di un lotto già confezionato si aggiunge o si cambia nel modulo della stampa delle
-  etichette, nel riquadro **Dati del lotto …**, fino alla prima stampa del lotto (vedi
+  etichette, nel campo **TMC del lotto** del riquadro **Dati del lotto …**, fino alla prima
+  stampa del lotto (vedi
   [La TMC e i valori massimi del lotto](/manuale/funzioni/prodotto/etichette/#la-tmc-e-i-valori-massimi-del-lotto)).
   Dopo la prima stampa non cambia più: "Il lotto … ha già etichette stampate: la TMC non cambia
   più.".

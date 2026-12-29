@@ -18,6 +18,10 @@ Sul tablet conviene la **Modalità touch** (**Menu utente** → **Modalità touc
 grandi e nessuna informazione nascosta nei tooltip. Vedi
 [Muoversi nel programma](/manuale/per-iniziare/interfaccia/#le-preferenze).
 
+Per installare l'app sul tablet premi **Installa app** nel **Menu utente** della **Coda**, oppure
+nel **Menu** delle viste a schermo intero, come la **Vista tablet**. Vedi
+[Installare l'app](/manuale/per-iniziare/installare-app/).
+
 <!-- screenshot: ruolo-tablet-coda | /queue | tablet | La coda attiva vista dal tablet -->
 
 ## La giornata tipo

@@ -518,8 +518,9 @@ Regole dell'annullo e del reso:
 Lo scontrino di una vendita al [banco](/manuale/funzioni/vendite/banco/) non si annulla e non si
 rende da qui. In **Documento originale** compare disattivato, con "· vendita al banco" dopo numero,
 matricola, data e importo, e sotto il campo compare "Le vendite al banco si annullano e si rendono
-dal Banco." con il link **Apri le vendite del banco**. Registra l'annullo o il
-reso dalla scheda **Vendite** del banco, con **Annulla** o **Reso** sulla riga della vendita: il
+dal Banco." con il link **Apri le vendite del banco**. Il link apre la scheda **Vendite** del
+banco sul giorno degli scontrini del banco dell'elenco; se sono di giorni diversi, su oggi.
+Registra l'annullo o il reso da lì, con **Annulla** o **Reso** sulla riga della vendita: il
 banco registra anche il documento di annullo o di reso, riporta la merce in magazzino e aggiorna il
 registro SIAN.
 :::
@@ -690,7 +691,8 @@ generare altri documenti della serie.
 
 **«Il documento è della vendita al banco n. …: annulla la vendita dal Banco, che registra anche il
 documento di annullo.»** Il documento originale scelto è lo scontrino di una vendita al banco. Premi
-**Apri le vendite del banco** sotto il messaggio e annulla la vendita dalla scheda **Vendite** (vedi
+**Apri le vendite del banco** sotto il messaggio: la scheda **Vendite** si apre sul giorno dello
+scontrino. Annulla la vendita da lì (vedi
 [Annullare una vendita](/manuale/funzioni/vendite/banco/#annullare-una-vendita)). Per un reso il
 messaggio dice "registra il reso dal Banco, che registra anche il documento di reso.": registralo
 con **Reso** sulla riga della vendita.
