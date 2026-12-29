@@ -5,7 +5,7 @@ import { LineChart } from '@mantine/charts'
 import { IconArrowDownRight, IconArrowUpRight, IconDownload, IconRefresh } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatKg, formatNumber, formatPercent, toCsv } from '../../lib/format'
-import { DataTable, EmptyState, ErrorAlert, StatusBadge } from '../../ui'
+import { DataTable, EmptyState, ErrorAlert, StatTile, StatusBadge } from '../../ui'
 import {
   CHART_METRICS,
   KPIS,
@@ -19,7 +19,6 @@ import {
   todayAsOf,
   withSortValues,
 } from './campaignStats'
-import { StatTile } from './figures'
 
 const NO_COMPARE = 'none'
 const ZONE_KINDS = ['customer_comune', 'customer_province', 'origin_comune']
