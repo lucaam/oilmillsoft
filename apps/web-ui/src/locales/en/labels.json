@@ -284,7 +284,7 @@
       "reverse_lot_text": "The oil goes back as bulk into the mill's tank; the lot number is never reused.",
       "origin": "Origin of the oil",
       "origin_help": "Proposed by the rules of the SIAN register.",
-      "origins_failed": "The lot's origins were not loaded: the lot gets the default of the rules."
+      "origins_failed": "The lot's origins were not loaded: try again to choose the origin."
     },
     "prints": {
       "new": "New print",
