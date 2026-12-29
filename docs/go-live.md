@@ -69,9 +69,9 @@ Da fare dopo l'installazione, prima di aprire la campagna:
    - token nel `.env`;
    - in dashboard ognuno deve risultare "visto N min fa".
 4. **Listino**: prezzi di molitura e dei servizi, modalità IVA (prezzi IVA inclusa di default) e aliquote, da confermare col commercialista.
-5. **Regole amministrative**: i default del §4 di [piano-ripresa.md](piano-ripresa.md) (1-28: blocchi, conferme, cooperativa e prenotazione spente) vanno confermati o cambiati dal titolare.
+5. **Regole amministrative**: le scelte provvisorie del §4.2 di [piano-ripresa.md](piano-ripresa.md) (blocchi, conferme, cooperativa e prenotazione spente) vanno confermate o cambiate dal titolare, con le domande del §8.
 6. **Notifiche ai clienti** (facoltative): SMTP e webhook SMS si configurano nell'interfaccia. La password SMTP sta nel database (il backup è cifrato).
-7. **Numerazione**: fatture, DDT e file SdI ripartono da 1. Un frantoio che ha già trasmesso allo SdI con la stessa partita IVA rischia nomi di file duplicati (scarto 00002): va risolto prima della prima fattura, perché oggi non c'è un comando per impostare il numero iniziale.
+7. **Numerazione**: senza indicazioni, fatture, DDT e file SdI ripartono da 1. Un frantoio che ha già trasmesso allo SdI con la stessa partita IVA rischierebbe nomi di file duplicati (scarto 00002). Prima della prima fattura un amministratore apre nelle **Impostazioni** il riquadro **Numerazione da un altro programma** e inserisce l'ultimo documento di ogni serie dell'anno e l'ultimo progressivo dei file inviati allo SdI.
 8. **Backup pianificato** e una **prova di restore** su una copia isolata (§3), prima di caricare i dati veri.
 
 ### 1.2 Dati verso servizi esterni
