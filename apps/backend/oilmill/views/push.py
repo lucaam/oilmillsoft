@@ -9,11 +9,12 @@ Paths relative to /api/v1/ (included by config/urls.py before the router). Permi
   switch off or for a role that receives no push (viewer); ``push_events`` lists the events the
   server may push to this user (``push_notifications.push_state``).
 - ``POST notifications/push/`` (``notifications.push``) ``{subscription: {endpoint, keys: {p256dh, auth}}}``
-  -> ``{subscribed: true}``: upsert by endpoint, the row passes to the current user. 400
-  ``push_subscription_invalid`` or ``push_endpoint_not_allowed``.
+  -> ``{subscribed: true}``: upsert by the endpoint normalized, the row passes to the current user;
+  at most 10 per user, the least recent replaced. 400 ``push_subscription_invalid`` or
+  ``push_endpoint_not_allowed``, 429 ``throttled`` (scope ``push_subscribe``).
 - ``DELETE notifications/push/`` (every role) ``{endpoint}`` -> 204: the user's row of that endpoint.
 - ``POST notifications/push/test/`` (``notifications.push``) ``{endpoint?}`` -> ``{sent, failed}``: the
-  test push to the user's devices (only ``endpoint``'s when given), sent from the request. 409
+  test push to the user's 5 most recent devices (only ``endpoint``'s when given), sent from the request. 409
   ``push_not_configured``, 404 ``push_no_subscription``, 429 ``throttled`` (scope ``push_test``).
 """
 
@@ -25,7 +26,7 @@ from rest_framework.views import APIView
 
 from .. import push_notifications as push
 from ..permissions import PushRoles
-from ..throttling import PushTestRateThrottle
+from ..throttling import PushSubscribeRateThrottle, PushTestRateThrottle
 
 
 def _body(request):
@@ -45,6 +46,9 @@ class PushApiView(APIView):
 
 
 class PushSubscriptionView(PushApiView):
+    def get_throttles(self):
+        return [PushSubscribeRateThrottle()] if self.request.method == "POST" else []
+
     def get(self, request):
         return Response(push.push_state(request.user))
 

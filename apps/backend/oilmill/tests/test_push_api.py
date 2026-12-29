@@ -25,15 +25,13 @@ from oilmill.models import PushSubscription, UserProfile
 from oilmill.permissions import CAPABILITIES, PushRoles
 from oilmill.tests import push_helpers
 from oilmill.tests.factories import PUSH_AUTH, PUSH_P256DH, AdminPolicyFactory, PushSubscriptionFactory, UserFactory
+from oilmill.tests.push_helpers import FCM, TEST_URL, URL, login, send, subscription_body
 
 pytestmark = pytest.mark.django_db
 
 R = UserProfile
-URL = "/api/v1/notifications/push/"
-TEST_URL = "/api/v1/notifications/push/test/"
 ROLES = [R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE, R.ROLE_TABLET, R.ROLE_FORKLIFT, R.ROLE_VIEWER]
 PUSH_ROLES = [R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE, R.ROLE_TABLET, R.ROLE_FORKLIFT]
-FCM = "https://fcm.googleapis.com/fcm/send/abc123"
 OPERATIONS = ["weighing.created", "queue.created", "queue.updated"]
 OFF = {"public_key": "", "enabled": False, "push_events": []}
 
@@ -46,23 +44,6 @@ def push(monkeypatch):
 @pytest.fixture
 def unconfigured(monkeypatch):
     return push_helpers.install(monkeypatch, configured=False)
-
-
-def _login(client, role):
-    user = UserFactory(role=role)
-    client.force_login(user)
-    client.user = user
-    return client
-
-
-def _send(client, method, url, body=None):
-    if method == "get":
-        return client.get(url)
-    return getattr(client, method)(url, json.dumps(body) if body is not None else "", content_type="application/json")
-
-
-def _subscription(endpoint=FCM, p256dh=PUSH_P256DH, auth=PUSH_AUTH):
-    return {"subscription": {"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}}}
 
 
 # --- the allowlist ----------------------------------------------------------------------------
@@ -189,7 +170,7 @@ def test_the_push_roles_are_the_capability_of_the_frontend_mirror():
 def test_enabled_by_role_with_the_keys(client, push, role):
     """With the office's pushes off (the policy's default) every push role gets the operational
     events; the viewer nothing."""
-    response = _login(client, role).get(URL)
+    response = login(client, role).get(URL)
     assert response.status_code == 200
     if role == R.ROLE_VIEWER:
         assert response.json() == OFF
@@ -200,7 +181,7 @@ def test_enabled_by_role_with_the_keys(client, push, role):
 @pytest.mark.parametrize("role", ROLES)
 def test_the_office_events_are_listed_only_for_the_staff_with_the_policy_on(client, push, role):
     AdminPolicyFactory(push_staff_events=True)
-    body = _login(client, role).get(URL).json()
+    body = login(client, role).get(URL).json()
     if role == R.ROLE_VIEWER:
         assert body == OFF
     elif role in (R.ROLE_TABLET, R.ROLE_FORKLIFT):
@@ -212,7 +193,7 @@ def test_the_office_events_are_listed_only_for_the_staff_with_the_policy_on(clie
 def test_the_events_do_not_depend_on_the_preferences(client, push):
     """push_events tells the app which notifications of the socket the push brings: the
     preferences filter both alike, so they are not applied here."""
-    office = _login(client, R.ROLE_OFFICE)
+    office = login(client, R.ROLE_OFFICE)
     UserProfile.objects.filter(user=office.user).update(notification_preferences=[])
     assert office.get(URL).json()["push_events"] == OPERATIONS
 
@@ -230,7 +211,7 @@ def test_every_listed_event_can_really_be_pushed():
 def test_disabled_without_both_keys(client, push, monkeypatch, missing):
     AdminPolicyFactory(push_staff_events=True)
     monkeypatch.delenv(missing)
-    assert _login(client, R.ROLE_OFFICE).get(URL).json() == OFF
+    assert login(client, R.ROLE_OFFICE).get(URL).json() == OFF
 
 
 def test_the_outbound_switch_turns_push_off(client, push, settings):
@@ -238,12 +219,12 @@ def test_the_outbound_switch_turns_push_off(client, push, settings):
     browsers, no test push, no event pushed."""
     settings.OUTBOUND_MESSAGES_ENABLED = False
     AdminPolicyFactory(push_staff_events=True)
-    assert _login(type(client)(), R.ROLE_OFFICE).get(URL).json() == OFF
-    tablet = _login(client, R.ROLE_TABLET)
+    assert login(type(client)(), R.ROLE_OFFICE).get(URL).json() == OFF
+    tablet = login(client, R.ROLE_TABLET)
     PushSubscriptionFactory(user=tablet.user)
     UserProfile.objects.filter(user=tablet.user).update(notification_preferences=["weighing.created"])
     assert tablet.get(URL).json() == OFF
-    response = _send(tablet, "post", TEST_URL)
+    response = send(tablet, "post", TEST_URL)
     assert (response.status_code, response.json()["code"]) == (409, "push_not_configured")
     assert push_notifications.send_push_event({"event": "weighing.created", "id": 1}) == 0
     assert push.calls == []
@@ -277,7 +258,7 @@ def test_the_outbound_switch_of_the_settings_turns_enabled_off():
 
 def test_anonymous_is_refused(client, push):
     for method, url in (("get", URL), ("post", URL), ("delete", URL), ("post", TEST_URL)):
-        response = _send(client, method, url, {})
+        response = send(client, method, url, {})
         assert response.status_code in (401, 403)
         assert response.json()["code"] == "not_authenticated"
 
@@ -287,15 +268,15 @@ def test_anonymous_is_refused(client, push):
 
 @pytest.mark.parametrize("role", PUSH_ROLES)
 def test_a_push_role_subscribes(client, push, role):
-    office = _login(client, role)
-    response = _send(office, "post", URL, _subscription())
+    office = login(client, role)
+    response = send(office, "post", URL, subscription_body())
     assert (response.status_code, response.json()) == (200, {"subscribed": True})
     row = PushSubscription.objects.get()
     assert (row.user_id, row.endpoint, row.p256dh, row.auth) == (office.user.id, FCM, PUSH_P256DH, PUSH_AUTH)
 
 
 def test_the_viewer_cannot_subscribe(client, push):
-    response = _send(_login(client, R.ROLE_VIEWER), "post", URL, _subscription())
+    response = send(login(client, R.ROLE_VIEWER), "post", URL, subscription_body())
     assert response.status_code == 403
     assert response.json()["code"] == "permission_denied"
     assert not PushSubscription.objects.exists()
@@ -304,25 +285,25 @@ def test_the_viewer_cannot_subscribe(client, push):
 def test_the_upsert_by_endpoint_gives_the_row_to_the_last_user(client, push):
     first = UserFactory(role=R.ROLE_TABLET)
     PushSubscriptionFactory(user=first, endpoint=FCM)
-    second = _login(client, R.ROLE_TABLET)
+    second = login(client, R.ROLE_TABLET)
     new_auth = _b64(bytes(range(16, 32)))
-    assert _send(second, "post", URL, _subscription(auth=new_auth)).status_code == 200
+    assert send(second, "post", URL, subscription_body(auth=new_auth)).status_code == 200
     row = PushSubscription.objects.get()
     assert (row.user_id, row.auth) == (second.user.id, new_auth)
 
 
 def test_the_subscription_at_the_top_level_is_accepted(client, push):
-    office = _login(client, R.ROLE_OFFICE)
-    assert _send(office, "post", URL, _subscription()["subscription"]).status_code == 200
+    office = login(client, R.ROLE_OFFICE)
+    assert send(office, "post", URL, subscription_body()["subscription"]).status_code == 200
     assert PushSubscription.objects.filter(user=office.user, endpoint=FCM).exists()
 
 
 @pytest.mark.parametrize(("body", "code"), [
-    (_subscription("http://10.0.0.1/push"), "push_endpoint_not_allowed"),
-    (_subscription("https://evil.example/push"), "push_endpoint_not_allowed"),
-    (_subscription("https://fcm.googleapis.com:8443/push"), "push_endpoint_not_allowed"),
-    (_subscription(p256dh="k"), "push_subscription_invalid"),
-    (_subscription(auth="a"), "push_subscription_invalid"),
+    (subscription_body("http://10.0.0.1/push"), "push_endpoint_not_allowed"),
+    (subscription_body("https://evil.example/push"), "push_endpoint_not_allowed"),
+    (subscription_body("https://fcm.googleapis.com:8443/push"), "push_endpoint_not_allowed"),
+    (subscription_body(p256dh="k"), "push_subscription_invalid"),
+    (subscription_body(auth="a"), "push_subscription_invalid"),
     ({"subscription": {"endpoint": FCM}}, "push_subscription_invalid"),
     ({"subscription": {"endpoint": FCM, "keys": "p256dh"}}, "push_subscription_invalid"),
     ({"subscription": "https://fcm.googleapis.com/x"}, "push_subscription_invalid"),
@@ -330,7 +311,7 @@ def test_the_subscription_at_the_top_level_is_accepted(client, push):
     ([FCM], "push_subscription_invalid"),
 ])
 def test_a_refused_subscription_is_400_with_its_code(client, push, body, code):
-    response = _send(_login(client, R.ROLE_OFFICE), "post", URL, body)
+    response = send(login(client, R.ROLE_OFFICE), "post", URL, body)
     assert response.status_code == 400
     assert response.json() == {"detail": response.json()["detail"], "code": code}
     assert response.json()["detail"]
@@ -342,24 +323,24 @@ def test_a_refused_subscription_is_400_with_its_code(client, push, body, code):
 
 @pytest.mark.parametrize("role", ROLES)
 def test_every_role_removes_only_its_own_row(client, push, role):
-    me = _login(client, role)
+    me = login(client, role)
     mine = PushSubscriptionFactory(user=me.user)
     other = PushSubscriptionFactory()
-    assert _send(me, "delete", URL, {"endpoint": other.endpoint}).status_code == 204
-    assert _send(me, "delete", URL, {"endpoint": mine.endpoint}).status_code == 204
+    assert send(me, "delete", URL, {"endpoint": other.endpoint}).status_code == 204
+    assert send(me, "delete", URL, {"endpoint": mine.endpoint}).status_code == 204
     assert list(PushSubscription.objects.values_list("id", flat=True)) == [other.id]
-    assert _send(me, "delete", URL, {}).status_code == 204
+    assert send(me, "delete", URL, {}).status_code == 204
 
 
 # --- the test push --------------------------------------------------------------------------------
 
 
 def test_the_test_push_reaches_only_the_callers_devices(client, push):
-    office = _login(client, R.ROLE_OFFICE)
+    office = login(client, R.ROLE_OFFICE)
     phone = PushSubscriptionFactory(user=office.user)
     tablet = PushSubscriptionFactory(user=office.user)
     PushSubscriptionFactory()  # a colleague's
-    response = _send(office, "post", TEST_URL)
+    response = send(office, "post", TEST_URL)
     assert (response.status_code, response.json()) == (200, {"sent": 2, "failed": 0})
     assert push.endpoints() == sorted([phone.endpoint, tablet.endpoint])
     for message in push.messages():
@@ -370,54 +351,54 @@ def test_the_test_push_reaches_only_the_callers_devices(client, push):
 
 
 def test_the_endpoint_limits_the_test_to_this_device(client, push):
-    forklift = _login(client, R.ROLE_FORKLIFT)
+    forklift = login(client, R.ROLE_FORKLIFT)
     here = PushSubscriptionFactory(user=forklift.user)
     PushSubscriptionFactory(user=forklift.user)
-    assert _send(forklift, "post", TEST_URL, {"endpoint": here.endpoint}).json() == {"sent": 1, "failed": 0}
+    assert send(forklift, "post", TEST_URL, {"endpoint": here.endpoint}).json() == {"sent": 1, "failed": 0}
     assert push.endpoints() == [here.endpoint]
 
 
 def test_the_test_counts_the_failures_and_drops_a_gone_device(client, push):
-    office = _login(client, R.ROLE_OFFICE)
+    office = login(client, R.ROLE_OFFICE)
     gone = PushSubscriptionFactory(user=office.user)
     broken = PushSubscriptionFactory(user=office.user)
     PushSubscriptionFactory(user=office.user)
     push.answers[gone.endpoint] = push_helpers.refused(410)
     push.answers[broken.endpoint] = push_helpers.refused(500)
-    assert _send(office, "post", TEST_URL).json() == {"sent": 1, "failed": 2}
+    assert send(office, "post", TEST_URL).json() == {"sent": 1, "failed": 2}
     assert not PushSubscription.objects.filter(pk=gone.pk).exists()
     assert PushSubscription.objects.filter(pk=broken.pk).exists()
 
 
 def test_the_test_without_the_keys_is_409(client, unconfigured):
-    office = _login(client, R.ROLE_OFFICE)
+    office = login(client, R.ROLE_OFFICE)
     PushSubscriptionFactory(user=office.user)
-    response = _send(office, "post", TEST_URL)
+    response = send(office, "post", TEST_URL)
     assert (response.status_code, response.json()["code"]) == (409, "push_not_configured")
     assert unconfigured.calls == []
 
 
 def test_the_test_without_a_subscription_is_404(client, push):
-    office = _login(client, R.ROLE_OFFICE)
+    office = login(client, R.ROLE_OFFICE)
     other = PushSubscriptionFactory()  # someone else's device
     for body in (None, {"endpoint": other.endpoint}, {"endpoint": "https://fcm.googleapis.com/fcm/send/unknown"}):
-        response = _send(office, "post", TEST_URL, body)
+        response = send(office, "post", TEST_URL, body)
         assert (response.status_code, response.json()["code"]) == (404, "push_no_subscription")
     assert push.calls == []
 
 
 def test_the_test_with_a_malformed_endpoint_is_400(client, push):
-    office = _login(client, R.ROLE_OFFICE)
+    office = login(client, R.ROLE_OFFICE)
     PushSubscriptionFactory(user=office.user)
-    response = _send(office, "post", TEST_URL, {"endpoint": 42})
+    response = send(office, "post", TEST_URL, {"endpoint": 42})
     assert (response.status_code, response.json()["code"]) == (400, "push_subscription_invalid")
     assert push.calls == []
 
 
 def test_the_viewer_gets_no_test_push(client, push):
-    viewer = _login(client, R.ROLE_VIEWER)
+    viewer = login(client, R.ROLE_VIEWER)
     PushSubscriptionFactory(user=viewer.user)  # a row from before
-    response = _send(viewer, "post", TEST_URL)
+    response = send(viewer, "post", TEST_URL)
     assert (response.status_code, response.json()["code"]) == (403, "permission_denied")
     assert push.calls == []
 
@@ -427,17 +408,17 @@ def test_the_test_push_is_throttled_per_user(client, push, monkeypatch):
 
     cache.clear()
     monkeypatch.setattr(PushTestRateThrottle, "rate", "2/min", raising=False)
-    office = _login(client, R.ROLE_OFFICE)
+    office = login(client, R.ROLE_OFFICE)
     PushSubscriptionFactory(user=office.user)
-    statuses = [_send(office, "post", TEST_URL).status_code for _ in range(3)]
+    statuses = [send(office, "post", TEST_URL).status_code for _ in range(3)]
     assert statuses == [200, 200, 429]
-    throttled = _send(office, "post", TEST_URL)
+    throttled = send(office, "post", TEST_URL)
     assert throttled.json()["code"] == "throttled"
     assert len(push.calls) == 2
     # another user has its own budget
-    colleague = _login(type(client)(), R.ROLE_OFFICE)
+    colleague = login(type(client)(), R.ROLE_OFFICE)
     PushSubscriptionFactory(user=colleague.user)
-    assert _send(colleague, "post", TEST_URL).status_code == 200
+    assert send(colleague, "post", TEST_URL).status_code == 200
     cache.clear()
 
 
@@ -497,7 +478,7 @@ def test_the_generated_keys_turn_push_on(client, monkeypatch):
     public, private = _generated()
     monkeypatch.setenv("OILMILL_VAPID_PUBLIC_KEY", public)
     monkeypatch.setenv("OILMILL_VAPID_PRIVATE_KEY", private)
-    assert _login(client, R.ROLE_TABLET).get(URL).json() == {"public_key": public, "enabled": True, "push_events": OPERATIONS}
+    assert login(client, R.ROLE_TABLET).get(URL).json() == {"public_key": public, "enabled": True, "push_events": OPERATIONS}
 
 
 # --- the system check ---------------------------------------------------------------------------

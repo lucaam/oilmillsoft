@@ -40,5 +40,6 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,  # noqa: F405
     "DEFAULT_THROTTLE_RATES": {"login": "1000/min", "public_unlock": "1000/min", "sso": "1000/min",
-                               "public_booking": "1000/min", "public_booking_read": "1000/min", "push_test": "1000/min"},
+                               "public_booking": "1000/min", "public_booking_read": "1000/min", "push_subscribe": "1000/min",
+                               "push_test": "1000/min"},
 }

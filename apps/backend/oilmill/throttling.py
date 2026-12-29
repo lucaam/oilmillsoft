@@ -73,6 +73,13 @@ class SSORateThrottle(ClientIPRateThrottle):
     scope = "sso"
 
 
+class PushSubscribeRateThrottle(UserRateThrottle):
+    """The push subscriptions per user (``OILMILL_THROTTLE_PUSH_SUBSCRIBE``, 30 an hour): each one
+    is a row and, beyond the cap, replaces another device of the user."""
+
+    scope = "push_subscribe"
+
+
 class PushTestRateThrottle(UserRateThrottle):
     """The test push per user (``OILMILL_THROTTLE_PUSH_TEST``, 6 a minute): it contacts the push
     services from the request."""

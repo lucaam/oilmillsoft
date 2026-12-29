@@ -329,7 +329,8 @@ REST_FRAMEWORK = {
         # wave H (WH-B): the public booking per client IP, requests and resends, and reads
         "public_booking": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING", "10/hour"),
         "public_booking_read": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING_READ", "120/min"),
-        # the test push per user (oilmill.throttling.PushTestRateThrottle)
+        # the push subscriptions and the test push per user (oilmill.throttling)
+        "push_subscribe": os.getenv("OILMILL_THROTTLE_PUSH_SUBSCRIBE", "30/hour"),
         "push_test": os.getenv("OILMILL_THROTTLE_PUSH_TEST", "6/min"),
     },
     # Trusted reverse proxies in front of Django (nginx, Vite) that append to X-Forwarded-For.

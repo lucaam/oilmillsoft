@@ -32,12 +32,15 @@ import logging
 import os
 import re
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import pywebpush
 import requests
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 
 from .models import PushSubscription
 from .notification_prefs import STAFF_TYPES, types_for
@@ -47,6 +50,11 @@ logger = logging.getLogger(__name__)
 
 PUSH_TIMEOUT_SECONDS = 5
 PUSH_TTL_SECONDS = 3600  # an event older than an hour is no news on a lock screen
+# a delivery task stops at the soft limit (the push services left are skipped) and is killed at the hard one
+PUSH_TASK_SOFT_LIMIT_SECONDS = 60
+PUSH_TASK_LIMIT_SECONDS = 90
+SUBSCRIPTIONS_PER_USER = 10  # beyond, a new subscription replaces the user's least recent one
+TEST_PUSH_DEVICES = 5  # the test push reaches the caller's most recent devices only
 DEFAULT_VAPID_SUBJECT = "mailto:admin@example.com"
 
 # (title, body) of each office event: counts only, never who or how much
@@ -173,6 +181,37 @@ def _base64url_bytes(value):
         return None
 
 
+def _control(char) -> bool:
+    return char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F
+
+
+DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
+def normalize_endpoint(endpoint) -> str:
+    """``endpoint`` in the one form stored and compared: scheme and host in lower case, no default
+    port, no fragment; the path and the query as sent (so ``HTTPS://FCM.googleapis.com:443/x#a``
+    and ``https://fcm.googleapis.com/x`` are one subscription). ``PushError`` (400) when it is no
+    URL; whether it may be contacted is ``check_endpoint``'s."""
+    # before urlsplit, which silently drops tabs and newlines
+    if not isinstance(endpoint, str) or not endpoint or len(endpoint) > ENDPOINT_MAX_LENGTH or any(map(_control, endpoint)):
+        raise _invalid()
+    try:
+        parts = urlsplit(endpoint)
+        port = parts.port
+    except ValueError:
+        raise _invalid() from None
+    host = parts.hostname
+    if not host:
+        raise _invalid()
+    scheme = parts.scheme.lower()
+    userinfo = parts.netloc.rpartition("@")[0]  # kept: check_endpoint refuses credentials
+    netloc = (f"{userinfo}@" if "@" in parts.netloc else "") + (f"[{host}]" if ":" in host else host)
+    if port is not None and port != DEFAULT_PORTS.get(scheme):
+        netloc += f":{port}"
+    return urlunsplit((scheme, netloc, parts.path, parts.query, ""))
+
+
 def _ip_literal(host) -> bool:
     """``host`` is an IP address, in any form a resolver would take (``127.1``, ``0x7f000001``)."""
     try:
@@ -203,9 +242,7 @@ def check_endpoint(endpoint) -> None:
     """The endpoint is one the server may contact, else ``PushError`` (400): ``https`` on port
     443, a host name (never an IP) in ``PUSH_ALLOWED_HOSTS``, no credentials. With ``DEBUG``,
     ``http`` on any port too (the fake push receiver of the E2E stack)."""
-    if not isinstance(endpoint, str) or not endpoint or len(endpoint) > ENDPOINT_MAX_LENGTH:
-        raise _invalid()
-    if any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in endpoint):
+    if not isinstance(endpoint, str) or not endpoint or len(endpoint) > ENDPOINT_MAX_LENGTH or any(map(_control, endpoint)):
         raise _invalid()
     try:
         parts = urlsplit(endpoint)
@@ -242,26 +279,58 @@ def check_subscription(endpoint, p256dh, auth) -> None:
 
 def subscribe(user, data) -> PushSubscription:
     """Store the browser subscription ``{subscription: {endpoint, keys: {p256dh, auth}}}`` (or the
-    subscription itself) for ``user``: upsert by endpoint, so a shared tablet's row passes to
-    whoever subscribed last."""
+    subscription itself) for ``user``, its endpoint normalized: upsert by endpoint, so a shared
+    tablet's row passes to whoever subscribed last. At most ``SUBSCRIPTIONS_PER_USER`` per user:
+    the least recent go. Locks: the user's row (one subscription of a user at a time), the row of
+    the endpoint, then the user's rows."""
     subscription = (data.get("subscription") or data) if isinstance(data, dict) else None
     if not isinstance(subscription, dict):
         raise _invalid()
     keys = subscription.get("keys")
     if not isinstance(keys, dict):
         raise _invalid()
-    endpoint, p256dh, auth = subscription.get("endpoint"), keys.get("p256dh"), keys.get("auth")
+    endpoint = normalize_endpoint(subscription.get("endpoint"))
+    p256dh, auth = keys.get("p256dh"), keys.get("auth")
     check_subscription(endpoint, p256dh, auth)
-    row, _created = PushSubscription.objects.update_or_create(
-        endpoint=endpoint, defaults={"user": user, "p256dh": p256dh, "auth": auth},
-    )
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().only("pk").get(pk=user.pk)
+        row = PushSubscription.objects.select_for_update().filter(endpoint=endpoint).first()
+        created = False
+        if row is None:
+            try:
+                with transaction.atomic():
+                    row = PushSubscription.objects.create(user=user, endpoint=endpoint, p256dh=p256dh, auth=auth)
+                created = True
+            except IntegrityError:  # created meanwhile by another request
+                row = PushSubscription.objects.select_for_update().get(endpoint=endpoint)
+        if not created:
+            row.user, row.p256dh, row.auth = user, p256dh, auth
+            row.save()  # updated_at: now the user's most recent subscription
+        _trim(user)
     return row
+
+
+def _trim(user) -> None:
+    """Keep ``user``'s ``SUBSCRIPTIONS_PER_USER`` most recent subscriptions (locked, newest first)."""
+    ids = list(PushSubscription.objects.select_for_update().filter(user=user)
+               .order_by("-updated_at", "-id").values_list("id", flat=True))
+    if len(ids) > SUBSCRIPTIONS_PER_USER:
+        PushSubscription.objects.filter(pk__in=ids[SUBSCRIPTIONS_PER_USER:]).delete()
+
+
+def _endpoints(endpoint) -> set:
+    """``endpoint`` as sent and normalized (none when it is no URL)."""
+    try:
+        return {endpoint, normalize_endpoint(endpoint)}
+    except PushError:
+        return set()
 
 
 def unsubscribe(user, endpoint) -> None:
     """Remove the row of ``endpoint`` if it is ``user``'s."""
-    if isinstance(endpoint, str) and endpoint:
-        PushSubscription.objects.filter(user=user, endpoint=endpoint).delete()
+    endpoints = _endpoints(endpoint)
+    if endpoints:
+        PushSubscription.objects.filter(user=user, endpoint__in=endpoints).delete()
 
 
 def recipients(event, *, exclude_user_id=None):
@@ -307,6 +376,8 @@ def _send(subscription, data, subject, options) -> bool:
             **options,
         )
         return True
+    except SoftTimeLimitExceeded:
+        raise  # the task's time is up: no more push services
     except pywebpush.WebPushException as error:
         status = getattr(getattr(error, "response", None), "status_code", None)
         if status in {404, 410}:
@@ -418,16 +489,18 @@ def send_staff_push(payload) -> int:
 
 
 def send_test_push(user, endpoint=None) -> dict:
-    """The test push to ``user``'s subscriptions (only ``endpoint``'s when given), now:
-    ``{sent, failed}``. ``PushError`` 409 without the VAPID keys, 404 without a subscription."""
+    """The test push to ``user``'s ``TEST_PUSH_DEVICES`` most recent subscriptions (only
+    ``endpoint``'s when given), now: ``{sent, failed}``. ``PushError`` 409 without the VAPID keys,
+    404 without a subscription."""
     if not push_configured():
         raise PushError(409, NOT_CONFIGURED, "Le notifiche push non sono configurate su questo server.")
-    if endpoint is not None and (not isinstance(endpoint, str) or not endpoint):
-        raise _invalid()
-    subscriptions = PushSubscription.objects.filter(user=user).order_by("id")
+    subscriptions = PushSubscription.objects.filter(user=user)
     if endpoint is not None:
-        subscriptions = subscriptions.filter(endpoint=endpoint)
-    subscriptions = list(subscriptions)
+        endpoints = _endpoints(endpoint)
+        if not endpoints:
+            raise _invalid()
+        subscriptions = subscriptions.filter(endpoint__in=endpoints)
+    subscriptions = list(subscriptions.order_by("-updated_at", "-id")[:TEST_PUSH_DEVICES])
     if not subscriptions:
         raise PushError(404, NO_SUBSCRIPTION, "Nessun dispositivo con le notifiche attive.")
     sent, failed = _deliver(subscriptions, TEST_PUSH, push_topic=topic("push.test"))
@@ -437,16 +510,25 @@ def send_test_push(user, endpoint=None) -> dict:
 # --- the tasks: the pushes leave the request -----------------------------------------------------
 
 
-@shared_task(ignore_result=True)
+PUSH_TASK = {"ignore_result": True, "soft_time_limit": PUSH_TASK_SOFT_LIMIT_SECONDS, "time_limit": PUSH_TASK_LIMIT_SECONDS}
+
+
+@shared_task(**PUSH_TASK)
 def deliver_push_event(payload):
-    """``send_push_event`` in a worker."""
-    send_push_event(payload)
+    """``send_push_event`` in a worker, within the task's time limits."""
+    try:
+        send_push_event(payload)
+    except SoftTimeLimitExceeded:
+        logger.warning("Push %s stopped at the time limit", payload.get("event"))
 
 
-@shared_task(ignore_result=True)
+@shared_task(**PUSH_TASK)
 def deliver_staff_push(payload):
-    """``send_staff_push`` in a worker."""
-    send_staff_push(payload)
+    """``send_staff_push`` in a worker, within the task's time limits."""
+    try:
+        send_staff_push(payload)
+    except SoftTimeLimitExceeded:
+        logger.warning("Staff push %s stopped at the time limit", payload.get("event"))
 
 
 def _queue(task, payload) -> None:

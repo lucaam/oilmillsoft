@@ -5,10 +5,13 @@ import json
 import pywebpush
 
 from oilmill.models import PushSubscription, UserProfile
-from oilmill.tests.factories import PushSubscriptionFactory, UserFactory
+from oilmill.tests.factories import PUSH_AUTH, PUSH_P256DH, PushSubscriptionFactory, UserFactory
 
 VAPID_PUBLIC = "BPublicKeyOfTheTests"
 VAPID_PRIVATE = "private-key-of-the-tests"
+URL = "/api/v1/notifications/push/"
+TEST_URL = "/api/v1/notifications/push/test/"
+FCM = "https://fcm.googleapis.com/fcm/send/abc123"
 
 
 class FakePushService:
@@ -76,3 +79,22 @@ def names(service):
 
 def subscription_of(user) -> PushSubscription:
     return PushSubscription.objects.get(user=user)
+
+
+def login(client, role):
+    """``client`` signed in as a new user in ``role`` (``client.user``)."""
+    user = UserFactory(role=role)
+    client.force_login(user)
+    client.user = user
+    return client
+
+
+def send(client, method, url, body=None):
+    if method == "get":
+        return client.get(url)
+    return getattr(client, method)(url, json.dumps(body) if body is not None else "", content_type="application/json")
+
+
+def subscription_body(endpoint=FCM, p256dh=PUSH_P256DH, auth=PUSH_AUTH):
+    """The body of the POST of a browser subscription."""
+    return {"subscription": {"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}}}
