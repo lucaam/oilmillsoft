@@ -163,7 +163,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
     <FormDrawer
       title={t('compliance.correction.title')}
       subtitle={t('compliance.correction.subtitle', { number: ticket.queue_number, customer: partitaOwnerText(t, ticket, '') })}
-      size="lg"
+      size="xl"
       onClose={() => onClose(changed)}
       data-test-subj="oilcorr-flyout"
     >

@@ -164,7 +164,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
   )
 
   return (
-    <FormDrawer title={tank.name ? `${label} · ${tank.name}` : label} size="lg" onClose={onClose} footer={footer} data-test-subj={`tanks-detail-${tank.code}`}>
+    <FormDrawer title={tank.name ? `${label} · ${tank.name}` : label} size="xl" onClose={onClose} footer={footer} data-test-subj={`tanks-detail-${tank.code}`}>
       {(retired || (tank.origins || []).length > 0) && (
         <Group gap="xs">
           {retired && (
