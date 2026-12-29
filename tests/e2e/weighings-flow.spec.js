@@ -3,7 +3,7 @@
 // undo. Data reserved to WP6: customers C0041-C0045 and the weighings without a customer
 // e2e-W9 ... e2e-W12, restored in `finally`.
 const { test, expect } = require('@playwright/test')
-const { apiAs, loginAs } = require('./authHelper')
+const { apiAs, loginAs, withSetting } = require('./authHelper')
 const { goOffline, goOnline } = require('./helpers/offline')
 const {
   WEIGHINGS_PAGE,
@@ -280,6 +280,41 @@ test.describe('Pesate: tara, cliente, validazione', () => {
       } finally {
         await admin.dispose()
       }
+    }
+  })
+
+  test('la validazione di più pesate dice in quale partita le ha accodate l\'accodamento automatico', async ({ page }) => {
+    // two deliveries of today of a customer of this test, validated together with the automatic enqueue on
+    const client = api(page)
+    const customer = await client.createCustomer('P23BV')
+    const ids = []
+    let ticketId = null
+    try {
+      for (const grossKg of ['300', '320']) {
+        const created = await client.post('/weighings/manual/', { customer_id: customer.id, occurred_at: new Date().toISOString(), gross_kg: grossKg, movement_type: 1 })
+        expect(created.status(), await created.text()).toBe(201)
+        ids.push((await created.json()).id)
+      }
+      await withSetting(page.request, { auto_enqueue_validated_weighings: true, partita_join_mode: 'same_day' }, async () => {
+        await page.goto(WEIGHINGS_PAGE)
+        await page.locator('[data-test-subj="data-table-search"]').first().fill(customer.customer_number)
+        for (const id of ids) await page.locator(`[data-test-subj="checkboxSelectRow-${id}"]`).check()
+        await page.locator('[data-test-subj="weighings-bulk-validate"]').click()
+        const toast = page.locator('[data-test-subj="toast"]').filter({ hasText: /Partita in coda|Batch in the queue/ })
+        await expect(toast).toBeVisible()
+        // the same day's partita takes the second delivery: one partita, named once
+        const [first, second] = await Promise.all(ids.map((id) => weighingById(page.request, id)))
+        expect(first.queue_ticket_id).toBeTruthy()
+        expect(second.queue_ticket_id).toBe(first.queue_ticket_id)
+        ticketId = first.queue_ticket_id
+        await expect(toast).toContainText(new RegExp(`(n\\. |#)${first.queue_ticket_number}(\\D|$)`))
+        await expect(toast).toContainText(/Registro attività|Activity log/)
+      })
+    } finally {
+      if (ticketId && (await page.request.get(`/api/v1/queue-tickets/${ticketId}/`)).ok()) {
+        expect((await client.post(`/queue-tickets/${ticketId}/remove/`, {})).ok()).toBeTruthy()
+      }
+      await deleteWeighings(page.request, ids)
     }
   })
 
