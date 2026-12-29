@@ -275,6 +275,40 @@
       "spreading_parcels": "spreading parcels",
       "einvoices": "e-invoices",
       "bookings": "bookings"
+    },
+    "merge": {
+      "open": "Merge a duplicate…",
+      "title": "Merge a duplicate into {{number}}",
+      "help": "The duplicate's weighings, partite, open credits, compliance profiles and bookings move to {{number}}; then the duplicate is deleted.",
+      "duplicate": "Duplicate to merge",
+      "moves": "From {{duplicate}} to {{number}}:",
+      "moved": {
+        "weighings_one": "{{count}} weighing",
+        "weighings_other": "{{count}} weighings",
+        "partite_one": "{{count}} partita",
+        "partite_other": "{{count}} partite",
+        "credits_one": "{{count}} credit",
+        "credits_other": "{{count}} credits",
+        "campaign_profiles_one": "{{count}} compliance profile",
+        "campaign_profiles_other": "{{count}} compliance profiles",
+        "bookings_one": "{{count}} booking",
+        "bookings_other": "{{count}} bookings"
+      },
+      "nothing_moves": "no weighing, partita, credit, profile or booking.",
+      "blocked_title": "It cannot be merged",
+      "fields_title": "Data only in the duplicate",
+      "fields_help": "{{fields}}: copy them into this customer before merging, because the duplicate is deleted.",
+      "fields": {
+        "cuaa": "CUAA",
+        "pec": "PEC",
+        "sdi_recipient_code": "SdI recipient code",
+        "sian_subject_code": "SIAN subject code"
+      },
+      "confirm": "Merge and delete {{duplicate}}",
+      "confirm_empty": "Merge",
+      "done": "{{duplicate}} merged into {{number}}",
+      "check_failed": "The duplicate could not be checked.",
+      "failed": "The merge did not succeed."
     }
   }
 }

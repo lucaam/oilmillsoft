@@ -6,6 +6,7 @@ import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { getCountryOptions } from '../../lib/countries'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
+import OnlineOnly from '../../offline/OnlineOnly'
 import { getOutbox } from '../../offline/runtime'
 import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
 import ConsentPanel from '../../features/notifications/ConsentPanel'
@@ -28,6 +29,7 @@ import {
   validateCustomer,
 } from './customerValidation'
 import { qualityIssues } from './customerQuality'
+import CustomerMergeModal from './CustomerMergeModal'
 import useCustomerSave from './useCustomerSave'
 import { FIELD_CODES, customerErrorText } from './customerErrors'
 import { loadOverview } from '../../features/cooperative/cooperativeApi'
@@ -109,6 +111,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
   // what the server finds wrong in the record, and what is only missing (data_quality.issues)
   const quality = editing ? qualityIssues(slotCustomer) : { corrections: [], warnings: [] }
   const issueText = (codes) => codes.map((code) => t(`customers.quality.issues.${code}`, { defaultValue: code })).join(', ')
+  const [merging, setMerging] = useState(false)
+  const canMerge = editing && Boolean(original?.id) && can(user, 'customers.merge')
   const [tabId, setTabId] = useState(FORM_TAB)
   const activeTab = customerTabs.find((entry) => entry.tab.id === tabId)
 
@@ -330,7 +334,14 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       busy={saving}
       footer={(
         <Group justify="space-between">
-          <Button variant="default" onClick={close} disabled={saving} data-test-subj="customer-form-cancel">{t('customers.form.cancel')}</Button>
+          <Group gap="sm">
+            <Button variant="default" onClick={close} disabled={saving} data-test-subj="customer-form-cancel">{t('customers.form.cancel')}</Button>
+            {canMerge && !activeTab && (
+              <OnlineOnly showReason={false}>
+                <Button variant="subtle" onClick={() => setMerging(true)} disabled={saving} data-test-subj="customer-form-merge-open">{t('customers.merge.open')}</Button>
+              </OnlineOnly>
+            )}
+          </Group>
           {!activeTab && (
             <Button type="submit" form={FORM_ID} loading={saving} disabled={saveBlocked} data-test-subj="customer-form-save">
               {t('customers.form.save')}
@@ -562,6 +573,17 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
           </Fieldset>
         </Stack>
       </Box>
+      {merging && (
+        <CustomerMergeModal
+          customer={original}
+          onClose={() => setMerging(false)}
+          onMerged={() => {
+            setMerging(false)
+            onChanged?.()
+            onClose()
+          }}
+        />
+      )}
       {/* outside the form: their own saves must not submit the customer */}
       {editing && slotCustomer && !activeTab && <ConsentPanel customer={slotCustomer} user={user} onChanged={onChanged} />}
       {editing && slotCustomer && !activeTab && <SianSubjectCodeField customer={slotCustomer} user={user} />}

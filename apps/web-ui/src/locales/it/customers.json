@@ -275,6 +275,40 @@
       "spreading_parcels": "particelle di spandimento",
       "einvoices": "fatture elettroniche",
       "bookings": "prenotazioni"
+    },
+    "merge": {
+      "open": "Unisci un doppione…",
+      "title": "Unisci un doppione a {{number}}",
+      "help": "Le pesate, le partite, i crediti aperti, i profili di conformità e le prenotazioni del doppione passano a {{number}}; poi il doppione viene eliminato.",
+      "duplicate": "Doppione da unire",
+      "moves": "Da {{duplicate}} passano a {{number}}:",
+      "moved": {
+        "weighings_one": "{{count}} pesata",
+        "weighings_other": "{{count}} pesate",
+        "partite_one": "{{count}} partita",
+        "partite_other": "{{count}} partite",
+        "credits_one": "{{count}} credito",
+        "credits_other": "{{count}} crediti",
+        "campaign_profiles_one": "{{count}} profilo di conformità",
+        "campaign_profiles_other": "{{count}} profili di conformità",
+        "bookings_one": "{{count}} prenotazione",
+        "bookings_other": "{{count}} prenotazioni"
+      },
+      "nothing_moves": "nessuna pesata, partita, credito, profilo o prenotazione.",
+      "blocked_title": "Non si può unire",
+      "fields_title": "Dati solo nel doppione",
+      "fields_help": "{{fields}}: copiali in questo cliente prima di unire, perché il doppione viene eliminato.",
+      "fields": {
+        "cuaa": "CUAA",
+        "pec": "PEC",
+        "sdi_recipient_code": "Codice destinatario SdI",
+        "sian_subject_code": "Codice soggetto SIAN"
+      },
+      "confirm": "Unisci ed elimina {{duplicate}}",
+      "confirm_empty": "Unisci",
+      "done": "{{duplicate}} unito a {{number}}",
+      "check_failed": "Impossibile controllare il doppione.",
+      "failed": "Unione non riuscita."
     }
   }
 }

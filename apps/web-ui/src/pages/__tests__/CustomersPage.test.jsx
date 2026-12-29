@@ -85,9 +85,9 @@ function installApi(overrides = {}) {
 }
 const writes = () => calls.filter((call) => call.method !== 'GET')
 
-function renderPage(width = 1024) {
+function renderPage(width = 1024, user = OFFICE) {
   window.innerWidth = width
-  return renderUi(<CustomersPage user={OFFICE} />)
+  return renderUi(<CustomersPage user={user} />)
 }
 
 const flyout = () => document.querySelector('[data-test-subj="customer-form"]')
@@ -302,6 +302,17 @@ describe('saving', { timeout: 60_000 }, () => {
     const panel = await openEdit()
     await waitFor(() => expect(calls.some((call) => call.path === '/cooperative/overview/')).toBe(true))
     expect(field(panel, 'is_member')).toBeEnabled()
+  })
+
+  it('offers the merge of a duplicate to the administrators only', async () => {
+    const { unmount } = renderPage()
+    const office = await openEdit()
+    expect(within(office).queryByTestId('customer-form-merge-open')).toBeNull()
+    unmount()
+    renderPage(1024, { id: 2, role: 'admin', username: 'e2e.admin' })
+    const admin = await openEdit()
+    fireEvent.click(within(admin).getByTestId('customer-form-merge-open'))
+    expect(await screen.findByTestId('customer-merge-modal')).toHaveTextContent('Unisci un doppione a C0007')
   })
 
   it('hides the olive trader switch from a customer the server sends without the field', async () => {
