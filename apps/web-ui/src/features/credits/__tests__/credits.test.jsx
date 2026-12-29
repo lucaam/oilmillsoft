@@ -152,6 +152,56 @@ describe('the money writes of the account panel carry an Idempotency-Key', () =>
   })
 })
 
+describe('the allocation of an advance to a partita the user chooses', () => {
+  const later = { ...credit, id: 12, ticket_id: 4, queue_number: 52, residual: '30.00', amount_due: '30.00', due_date: '2026-12-20', overdue_days: 0,
+    created_at: '2026-12-01T10:00:00+01:00' }
+  const advance = { id: 5, customer_id: 7, received_on: '2026-12-18', amount: '50.00', method: 'pos', has_document: true, voided_at: null,
+    fiscal_document: { id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-12-18', amount: '50.00', voided: false },
+    recorded_by_username: 'office', allocated: '0.00', unallocated: '50.00', allocations: [] }
+  const panel = () => wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+
+  it('proposes the oldest credit with what fits, and sends the partita and the amount chosen', async () => {
+    const { fetchMock, writes } = server([
+      [/^POST \/payments\/5\/allocations\/$/, [{ ...advance, allocation_ids: [80] }, 201]],
+      ['/customers/7/account/', account({ credits: [later, credit], payments: [advance] })],
+    ])
+    panel()
+    fireEvent.click(await screen.findByTestId('credits-account-allocate-5'))
+    expect(await screen.findByTestId('credits-allocate-modal')).toHaveTextContent("Imputa l'acconto di 50,00 €")
+    expect(screen.getByTestId('credits-allocate-credit')).toHaveValue('11') // due 2026-11-10, before 12's 2026-12-20
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('50.00')
+    fireEvent.change(screen.getByTestId('credits-allocate-credit'), { target: { value: '12' } })
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('30.00') // the residual of 52 is smaller
+    fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '20' } })
+    expect(writes).toEqual([])
+    fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/payments/5/allocations/', body: { credit_id: 12, amount: '20.00' } })
+    expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Acconto imputato')
+    await waitFor(() => expect(screen.queryByTestId('credits-allocate-modal')).toBeNull())
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/customers/7/account/'))).toHaveLength(2))
+  })
+
+  it('refuses more than the residual before any request, and says the refusal of the server', async () => {
+    const { writes } = server([
+      [/^POST \/payments\/5\/allocations\/$/, [{ detail: 'Contanti', code: 'cash_limit', limit: '5000.00' }, 400]],
+      ['/customers/7/account/', account({ credits: [credit, later], payments: [advance] })],
+    ])
+    panel()
+    fireEvent.click(await screen.findByTestId('credits-account-allocate-5'))
+    fireEvent.change(await screen.findByTestId('credits-allocate-credit'), { target: { value: '12' } })
+    fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '40' } })
+    fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
+    expect(await screen.findByTestId('credits-allocate-error')).toHaveTextContent('Al massimo 30,00 €')
+    expect(writes).toEqual([])
+    fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '30' } })
+    fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
+    expect(await screen.findByTestId('credits-allocate-error')).toHaveTextContent('5000,00')
+    expect(screen.getByTestId('credits-allocate-modal')).toBeInTheDocument()
+  })
+})
+
 describe('the undo of an allocation and of a document link', () => {
   const allocated = { id: 5, customer_id: 7, received_on: '2026-11-18', amount: '20.00', method: 'pos', has_document: true, voided_at: null,
     fiscal_document: { id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-11-18', amount: '20.00', voided: false },

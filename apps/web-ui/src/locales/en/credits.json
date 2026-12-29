@@ -451,6 +451,15 @@
       "channel": "Channel",
       "outcome": "Outcome",
       "by": "Sent by"
+    },
+    "allocate": {
+      "title": "Allocate the advance of {{amount}}",
+      "help": "The partita due first is proposed: choose another one or change the amount.",
+      "credit": "Partita",
+      "credit_option": "Partita {{number}} · {{campaign}} · residual {{residual}} · due {{due}}",
+      "amount": "Amount to allocate",
+      "invalid": "Choose the partita and type an amount above zero.",
+      "too_much": "At most {{available}}: what is left of the payment and of the partita's residual."
     }
   }
 }

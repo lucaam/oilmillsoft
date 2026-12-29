@@ -451,6 +451,15 @@
       "channel": "Canale",
       "outcome": "Esito",
       "by": "Inviato da"
+    },
+    "allocate": {
+      "title": "Imputa l'acconto di {{amount}}",
+      "help": "Proposta la partita con la scadenza più vecchia: scegline un'altra o cambia l'importo.",
+      "credit": "Partita",
+      "credit_option": "Partita {{number}} · {{campaign}} · residuo {{residual}} · scadenza {{due}}",
+      "amount": "Importo da imputare",
+      "invalid": "Scegli la partita e scrivi un importo maggiore di zero.",
+      "too_much": "Al massimo {{available}}: quanto resta dell'incasso e del residuo della partita."
     }
   }
 }
