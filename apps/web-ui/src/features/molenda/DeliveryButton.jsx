@@ -23,10 +23,13 @@ function undoConfirmKey(ticket, settlement) {
   return closedHere ? 'molenda.undo_confirm_reopen' : 'molenda.undo_confirm_keep'
 }
 
-// The charges after the undo, from its answer (charges_reopened): reopened, still closed, or nothing to say.
-function undoneChargesKey(ticket, answer) {
+// The charges after the undo, from its answer (charges_reopened): reopened, or still closed when
+// they were closed before the delivery. Closed by the delivery and not reopened, they were already
+// open (reopened since, on a ticket older than the server's): nothing to say.
+function undoneChargesKey(ticket, settlement, answer) {
   if (answer?.charges_reopened === true) return 'molenda.undone_charges_reopened'
-  return answer?.charges_reopened === false && ticket.charges_closed_at ? 'molenda.undone_charges_kept' : null
+  const closedBefore = settlement?.charges_closed_by_delivery === false && Boolean(ticket.charges_closed_at)
+  return answer?.charges_reopened === false && closedBefore ? 'molenda.undone_charges_kept' : null
 }
 
 // What refuses an undo, named: the payments allocated to the delivery's credit (an advance is
@@ -73,7 +76,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
       const answer = await apiFetch(`/queue-tickets/${ticket.id}/delivery/undo/`, { method: 'POST' })
       // a partita collected before its delivery stays collected
       const key = answer?.status === 'collected' ? 'molenda.undone_collected' : 'molenda.undone'
-      const charges = undoneChargesKey(ticket, answer)
+      const charges = undoneChargesKey(ticket, settlement, answer)
       addToast({ title: t(key, { number }), text: charges ? t(charges) : undefined, color: 'success' })
       onChanged?.()
     } catch (failure) {
