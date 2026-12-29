@@ -647,7 +647,8 @@ test.describe('Fatturazione elettronica', () => {
         const response = await saved
         expect(response.status()).toBe(200)
         expect(response.request().postDataJSON()).toEqual({ seat_street_number: '12' })
-        await expect(panel.locator('[data-test-subj="settings-einvoice-saved"]')).toBeVisible()
+        // a toast, outside the panel
+        await expect(page.locator('[data-test-subj="settings-einvoice-saved"]')).toBeVisible()
       })
 
       await test.step('The e-invoicing policy refuses an adapter that does not exist', async () => {
