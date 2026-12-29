@@ -207,7 +207,7 @@ test.describe('Anagrafica sul telefono @phone', () => {
     await expect(flyout).toBeVisible()
     const viewport = page.viewportSize()
     const flyoutBox = await flyout.boundingBox()
-    // EUI's "fill" flyout: the whole screen but the strip that closes it
+    // on a phone the form's drawer takes the whole screen
     expect(flyoutBox.width).toBeGreaterThanOrEqual(viewport.width * 0.88)
     await expect(formField(page, 'last_name')).toHaveValue('Rossi')
     await page.locator('[data-test-subj="customer-form-cancel"]').tap()
