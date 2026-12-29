@@ -114,7 +114,9 @@ docker compose logs backend | grep -A 3 "setup code"
 
 ### purge_audit_events
 
-Usa il valore di **Conservazione dello storico azioni** (**Impostazioni**). Con `0`:
+Usa il valore di **Conservazione dello storico azioni** (**Impostazioni**) e cancella tutti gli
+eventi più vecchi, anche quelli che servono per i controlli
+([cosa si perde](/manuale/funzioni/controllo/movimenti/#conservazione)). Con `0`:
 `Retention unlimited (audit_history_days=0): nothing purged.`; altrimenti
 `Purged <n> audit events older than <data>`. Lo stesso lavoro lo fa ogni notte alle 3:15 il
 servizio `beat`.
