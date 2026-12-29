@@ -1078,10 +1078,7 @@ def reverse_run(run_id, *, reason, actor):
             # the production of a lot of the mill leaves the warehouse
             from . import finished_goods
 
-            try:
-                finished_goods.on_run_reversed(run, reason=reason, actor=actor)
-            except finished_goods.FinishedGoodsError as exc:
-                raise BottlingError(exc.status, exc.code, str(exc), **exc.extra) from None
+            finished_goods.on_run_reversed(run, reason=reason, actor=actor)
         (reversal,) = stock.reverse_all([run.tank_movement], reason=reason, actor=actor)
         run.reversed_at = timezone.now()
         run.reversed_by = user_or_none(actor)

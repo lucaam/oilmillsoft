@@ -968,10 +968,7 @@ def _retail_sale_lines(einvoice, data):
     einvoice.prices_include_vat = True
     if not einvoice.notes:
         einvoice.notes = retail.invoice_note(sale)
-    try:
-        rows = retail.invoice_lines(sale)
-    except retail.RetailError as exc:
-        raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    rows = retail.invoice_lines(sale)
     return [EInvoiceLine(kind=EInvoiceLine.KIND_FREE, description=row["description"], quantity=row["quantity"],
                          unit_of_measure=row["unit"], unit_price=None, total_price=ZERO, vat_rate=row["vat_rate"], vat_nature="",
                          amount_gross=row["amount_gross"]) for row in rows]

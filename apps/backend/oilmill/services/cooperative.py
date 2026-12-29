@@ -372,10 +372,7 @@ def attach_member_document(member_id, slot, upload, *, actor):
         member = _locked_member(member_id)
         if slot == "exit" and member.status == Member.STATUS_ACTIVE:
             raise CooperativeError(409, "member_not_exited", "Il socio è attivo: nessun documento di uscita.")
-        try:
-            stored = archive.store(upload, kind="member_document", filename=getattr(upload, "name", ""), actor=actor)
-        except archive.ArchiveError as exc:
-            raise CooperativeError(exc.status, exc.code, str(exc), **exc.extra) from None
+        stored = archive.store(upload, kind="member_document", filename=getattr(upload, "name", ""), actor=actor)
         setattr(member, f"{slot}_file", stored)
         member.save(update_fields=[f"{slot}_file", "updated_at"])
         audit("cooperative.member_document_attached", {"member_id": member.id, "member_number": member.number, "slot": slot,

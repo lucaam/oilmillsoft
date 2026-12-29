@@ -849,11 +849,8 @@ def attach_certificate(pk, upload, *, actor):
             raise QualityError(409, "analysis_voided", "L'analisi è stornata.", analysis_id=analysis.id)
         if analysis.certificate_id is not None:
             raise QualityError(409, "certificate_present", "Il rapporto di prova è già allegato.", analysis_id=analysis.id)
-        try:
-            stored = archive.store(upload, kind=ProtectedFile.KIND_QUALITY_CERTIFICATE, filename=getattr(upload, "name", ""),
-                                   actor=actor)
-        except archive.ArchiveError as exc:
-            raise QualityError(exc.status, exc.code, str(exc), **exc.extra) from None
+        stored = archive.store(upload, kind=ProtectedFile.KIND_QUALITY_CERTIFICATE, filename=getattr(upload, "name", ""),
+                               actor=actor)
         analysis.certificate = stored
         analysis.save(update_fields=["certificate"])
         audit("quality.certificate_attached", {"analysis_id": analysis.id, "file_id": stored.id, "size_bytes": stored.size_bytes,

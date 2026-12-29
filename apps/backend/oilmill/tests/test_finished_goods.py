@@ -258,7 +258,7 @@ def test_the_reversals_follow_their_source():
     assert _stock(run, fmt) == 20
     # the lot is reversed only without other live movements; its production goes away with it
     other = _move(run, fmt, "gift", 1)
-    with pytest.raises(bottling.BottlingError) as blocked:
+    with pytest.raises(finished_goods.FinishedGoodsError) as blocked:
         bottling.reverse_run(run.id, reason="Lotto registrato due volte", actor=office_user())
     assert (blocked.value.code, blocked.value.extra["movement_ids"]) == ("lot_has_movements", [other.id])
     finished_goods.reverse_movement(other.id, {"reason": "Omaggio non consegnato"}, actor=office_user())

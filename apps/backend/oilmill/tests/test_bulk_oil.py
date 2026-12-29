@@ -157,7 +157,7 @@ def test_p08_a_customers_oil_in_deposit_bought_by_the_mill():
     customer = sian_helpers.producer()
     sian_helpers.deposit(s1, customer=customer, kg="500.00")
     body = {"source": "customer_tank", "customer_id": customer.id, "from_tank_id": s1.id, "kg": "600.00"}
-    with pytest.raises(PurchaseError) as refused:
+    with pytest.raises(stock.StockError) as refused:
         bulk_oil.record_oil_purchase(body, actor=office())
     assert (refused.value.code, refused.value.extra["available_kg"]) == ("stock_negative", "500.00")
     purchase, _warnings = bulk_oil.record_oil_purchase({**body, "kg": "200.00", "unit_price": "7.0000"}, actor=office())
@@ -261,7 +261,7 @@ def test_p09_a_french_buyer_is_s2_and_oil_in_attesa_is_not_sold():
     with pytest.raises(PurchaseError) as refused:
         _sale(buyer, p2, "100.00", acknowledge=["category_unclassified_sale"], reason=REASON)
     assert refused.value.code == "category_unclassified_sale"
-    with pytest.raises(PurchaseError) as refused:
+    with pytest.raises(stock.StockError) as refused:
         _sale(buyer, p1, "5000.00")
     assert refused.value.code == "stock_negative"
 

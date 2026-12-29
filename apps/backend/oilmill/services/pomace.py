@@ -143,19 +143,13 @@ def parse_moment(value, field="occurred_at"):
     never in the future (400 ``invalid_date``)."""
     from . import byproducts
 
-    try:
-        return byproducts.parse_moment(value, field)
-    except byproducts.ByProductError as exc:
-        raise PomaceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    return byproducts.parse_moment(value, field)
 
 
 def parse_day(value, field, *, default=None, allow_future=False):
     from . import credits
 
-    try:
-        return credits.parse_day(value, field, default=default, allow_future=allow_future)
-    except credits.CreditError as exc:
-        raise PomaceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    return credits.parse_day(value, field, default=default, allow_future=allow_future)
 
 
 def text_field(data, field, maximum=TEXT_MAX, *, required=False, code=None):
@@ -189,10 +183,7 @@ def end_of(day):
 
 def store_file(upload, *, kind, actor):
     """``upload`` kept in the protected archive (ArchiveError → PomaceError 400)."""
-    try:
-        return archive.store(upload, kind=kind, filename=getattr(upload, "name", "") or "file", actor=actor)
-    except archive.ArchiveError as exc:
-        raise PomaceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    return archive.store(upload, kind=kind, filename=getattr(upload, "name", "") or "file", actor=actor)
 
 
 def waste_form(data, files, *, field_prefix=""):
@@ -785,17 +776,13 @@ def void_inventory(inventory_id, data, *, actor):
 def issue_ddt(movement_id, data, *, actor):
     """The DDT of a pomace exit (services.delivery_notes.issue_pomace): ``(note, warnings)``."""
     from . import delivery_notes
-    from .bottling import BottlingError
 
     data = data if isinstance(data, dict) else {}
-    try:
-        return delivery_notes.issue_pomace(
-            movement_id, issued_on=data.get("issued_on"), backdate_reason=data.get("backdate_reason"),
-            reason=data.get("reason"), transport_by=data.get("transport_by"), carrier_name=data.get("carrier_name"),
-            packages_count=data.get("packages_count"), notes=data.get("notes"), actor=actor,
-        )
-    except BottlingError as exc:
-        raise PomaceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    return delivery_notes.issue_pomace(
+        movement_id, issued_on=data.get("issued_on"), backdate_reason=data.get("backdate_reason"),
+        reason=data.get("reason"), transport_by=data.get("transport_by"), carrier_name=data.get("carrier_name"),
+        packages_count=data.get("packages_count"), notes=data.get("notes"), actor=actor,
+    )
 
 
 # --- the summary --------------------------------------------------------------------------------

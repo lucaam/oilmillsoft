@@ -11,12 +11,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..device_auth import DeviceTokenAuthentication
+from ..errors import DomainError
 from ..idempotency import idempotent
 from ..models import MillingBatch, OilAnalysis, OilSample, ProcessingLine, StorageTank
 from ..pagination import StandardPagination
 from ..permissions import QUEUE_OPERATORS, STAFF, capability, device_required, has_role
 from ..services import quality, quality_cold, quality_tanks, vegetation_water
-from ..services.quality_common import QualityError, parse_day
+from ..services.quality_common import parse_day
 from .archive import ProtectedFileView, no_store
 from .common import flag, paginate, request_body
 from .policy_sections import section_view
@@ -247,7 +248,7 @@ class AnalysisCertificateView(ProtectedFileView):
     def post(self, request, pk):
         try:
             analysis = quality.attach_certificate(pk, request.FILES.get("file"), actor=request.user)
-        except QualityError as exc:
+        except DomainError as exc:  # the archive's refusals too
             return no_store(_error(exc))
         return no_store(Response(quality.analysis_bodies([_analysis(analysis.pk)])[0], status=status.HTTP_201_CREATED))
 

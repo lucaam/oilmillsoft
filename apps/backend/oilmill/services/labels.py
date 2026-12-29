@@ -451,10 +451,7 @@ def attach_organic_logo(article_id, upload, *, actor):
         article = ProductArticle.objects.select_for_update().filter(pk=article_id).first()
         if article is None:
             raise LabelError(404, "not_found", "Articolo non trovato.")
-        try:
-            stored = archive.store(upload, kind="label_asset", filename=getattr(upload, "name", "") or "logo.png", actor=actor)
-        except archive.ArchiveError as exc:
-            raise LabelError(exc.status, exc.code, str(exc), **exc.extra) from None
+        stored = archive.store(upload, kind="label_asset", filename=getattr(upload, "name", "") or "logo.png", actor=actor)
         try:
             ImageReader(BytesIO(bytes(stored.content))).getSize()
         except Exception:  # not an image reportlab can draw: refused, the archive row rolls back
@@ -520,10 +517,7 @@ def _lot_best_before(run, value):
     if run.label_prints.exists():
         raise LabelError(409, "lot_has_prints", f"Il lotto {run.lot_code} ha etichette stampate: il termine minimo non cambia.",
                          run_id=run.id, lot_code=run.lot_code)
-    try:
-        day = bottling._best_before(value, run.performed_on)
-    except bottling.BottlingError as exc:
-        raise LabelError(exc.status, exc.code, str(exc), **exc.extra) from None
+    day = bottling._best_before(value, run.performed_on)
     if day is None:
         raise LabelError(400, "invalid_best_before", "Indica il termine minimo di conservazione.", field="best_before")
     return day
