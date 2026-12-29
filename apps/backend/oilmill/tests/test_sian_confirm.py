@@ -152,6 +152,34 @@ def test_an_analysis_of_the_tank_after_the_load_justifies_the_category_of_the_mi
     assert (response.status_code, response.json().get("category")) == (200, "evo"), response.content
 
 
+def test_the_draft_takes_only_the_category_its_analysis_proves_and_names_that_analysis(client):
+    from oilmill.tests import quality_helpers as qh
+
+    qh.seed()
+    customer = producer()
+    storage = tank()
+    _ticket, batch = deposit(storage, customer=customer)
+    t0b = batch_line(batch, "T0B")
+    _sample, analysis = qh.sample_and_analysis(storage, customer, body=qh.values(free_acidity="1.50"))  # a virgin oil
+    office = login(client, "office")
+    url = f"{URL}{t0b.id}/"
+    assert office.get(url).json()["category_choices"] == ["virgin", "lampante", "pending"]
+    refused = patch(office, url, {"category": "evo", "reason": REASON})
+    assert (refused.status_code, refused.json()["code"], refused.json()["category"], refused.json()["analysis_ids"]) == (
+        409, "analysis_does_not_support_category", "evo", [analysis.id])
+    assert SianOperation.objects.get(pk=t0b.pk).category == "pending"
+    assert not AuditEvent.objects.filter(event_type="sian.draft_edited").exists()
+    accepted = patch(office, url, {"category": "virgin", "reason": REASON})
+    assert (accepted.status_code, accepted.json()["category"], accepted.json()["category_analysis_id"]) == (
+        200, "virgin", analysis.id), accepted.content
+    assert SianOperation.objects.get(pk=t0b.pk).category_analysis_id == analysis.id
+    edited = AuditEvent.objects.get(event_type="sian.draft_edited")
+    assert (edited.payload["fields"], edited.after) == (["category", "category_analysis_id"],
+                                                        {"category": "virgin", "category_analysis_id": analysis.id})
+    # back "in attesa": no analysis behind it
+    assert patch(office, url, {"category": "pending", "reason": REASON}).json()["category_analysis_id"] is None
+
+
 def test_the_milling_s_category_follows_the_analysis_policy_of_the_classification(client):
     _ticket, batch = complete()
     t0a = batch_line(batch)

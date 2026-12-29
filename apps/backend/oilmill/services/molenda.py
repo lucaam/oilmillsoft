@@ -544,6 +544,11 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         return settlement, movements, warnings
 
 
+def status_after_undo(settlement) -> str:
+    """The partita's state once its delivery is undone: still collected when it was picked up before the delivery."""
+    return QueueTicket.STATUS_COLLECTED if settlement.collected_before else QueueTicket.STATUS_COMPLETED
+
+
 def undo(ticket_id, *, actor):
     """``(ticket, reversals, charges reopened)``: the partita back to the state it had before the delivery."""
     with transaction.atomic():
@@ -562,20 +567,20 @@ def undo(ticket_id, *, actor):
                 stock.refuse_in_ddt(movement)  # an issued DDT would carry oil back in deposit
         reversals = stock.reverse_all(movements, reason=stock.REASON_DELIVERY_UNDONE, actor=actor)
         snapshot = settlement_snapshot(settlement)
-        collected_before = settlement.collected_before
+        back_to = status_after_undo(settlement)
         reopen = settlement.charges_closed_by_delivery and ticket.charges_closed_at is not None
         PartitaCharge.objects.filter(ticket=ticket, settled_in_oil=True).update(settled_in_oil=False)
         settlement.delete()  # its movements stay, with the partita (settlement SET_NULL)
         if reopen:  # charges closed before the delivery stay closed: reopening them is the ADMINS'
             pricing.reopen(ticket, actor)
-        if collected_before:
+        if back_to == QueueTicket.STATUS_COLLECTED:
             # picked up before the delivery: it stays collected, with the provisional credit of a
             # pickup without delivery back (credits.on_collected), on the charges as reopened
             ticket.refresh_from_db()
             credits.on_collected(ticket, actor=actor)
             queue_service.publish_ticket_updated(ticket, actor=actor)
         else:
-            ticket, _event = queue_service.transition(ticket.id, QueueTicket.STATUS_COMPLETED, actor=actor,
+            ticket, _event = queue_service.transition(ticket.id, back_to, actor=actor,
                                                       event_type="queue.delivery_undone", expect_status=QueueTicket.STATUS_COLLECTED)
         sian_hooks.on_delivery_undone(ticket, actor=actor)
         reconciliation.refresh(ticket=ticket)

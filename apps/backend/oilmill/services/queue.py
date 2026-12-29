@@ -42,6 +42,7 @@ from .partita import (
     group_of,
     is_third_party,
     matches_group,
+    partita_ref,
     total_kg,
 )
 
@@ -414,7 +415,7 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
 ADVANCE_UNCHECKED = object()  # the client sent no ``expected_completed_id`` at all
 
 
-def _start_queued(free_slots, *, actor, now):
+def _start_queued(free_slots, *, actor, now, line=None):
     """Start up to ``free_slots`` queued partite in order, skipping those the compliance guard refuses."""
     started, skipped, warnings = [], [], []
     tried = []
@@ -437,21 +438,25 @@ def _start_queued(free_slots, *, actor, now):
             before_started = _snapshot(ticket)
             ticket.status = Q.STATUS_MILLING
             ticket.save(update_fields=["status", "updated_at"])
-            batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now, "line": _line(ticket)})
+            batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now,
+                                                                                     "line": line or _line(ticket)})
             if not created and batch.started_at is None:
                 batch.started_at = now
                 batch.save(update_fields=["started_at"])
             started.append(ticket)
-            audit("queue.advanced", {"ticket_id": ticket.id, "previous_status": Q.STATUS_QUEUED, "current_status": Q.STATUS_MILLING},
+            audit("queue.advanced", {"ticket_id": ticket.id, **partita_ref(ticket), "previous_status": Q.STATUS_QUEUED,
+                                     "current_status": Q.STATUS_MILLING},
                   actor=actor, target=ticket, before=before_started, after=_snapshot(ticket))
     return started, skipped, warnings
 
 
 def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=ADVANCE_UNCHECKED,
-            destination=None, tank_id=None):
-    """Complete the longest milling and start the queued partite the free capacity allows: (result, event)."""
+            destination=None, tank_id=None, line_id=None):
+    """Complete the longest milling and start the queued partite the free capacity allows: (result, event).
+    ``line_id``: the tablet's line, on the millings it starts and on the completed one without a line."""
     with transaction.atomic():
         capacity = lock_capacity()
+        line = _line(None, line_id) if line_id is not None else None
         now = timezone.now()
         milling = list(
             Q.objects.select_for_update(of=("self",))
@@ -478,6 +483,8 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             batch = MillingBatch.objects.select_for_update().filter(ticket=completed).first()
             batch = batch or MillingBatch(ticket=completed, started_at=None)
             batch.completed_at = now
+            if line is not None and batch.line_id is None:  # before the hooks: the "a freddo" reads the line
+                batch.line = line
             _record_on(batch, completed, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
             completion = stock.on_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
@@ -486,13 +493,13 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
                                                    *oil_service.yield_warnings(batch.oil_kg, completed.olives_kg)]]
             milling_hooks.on_milling_completed(batch, actor=actor)
             sian_hooks.on_milling_completed(batch, actor=actor)
-            audit("queue.advanced", {"ticket_id": completed.id, "previous_status": Q.STATUS_MILLING, "current_status": Q.STATUS_COMPLETED,
-                                     **_oil_payload(oil_kg, oil_liters)},
+            audit("queue.advanced", {"ticket_id": completed.id, **partita_ref(completed), "previous_status": Q.STATUS_MILLING,
+                                     "current_status": Q.STATUS_COMPLETED, **_oil_payload(oil_kg, oil_liters)},
                   actor=actor, target=completed, before=before_completed, after=_snapshot(completed))
 
         running = len(milling) - (1 if completed is not None else 0)
         free_slots = max(capacity - running, 0)
-        started, skipped, warnings = _start_queued(free_slots, actor=actor, now=now) if free_slots else ([], [], [])
+        started, skipped, warnings = _start_queued(free_slots, actor=actor, now=now, line=line) if free_slots else ([], [], [])
         if completed is not None:
             warnings = completion_warnings + warnings  # the completed milling's first
 
@@ -514,8 +521,9 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             return {**result, "detail": "Nessun ticket in coda da avanzare."}, None
         event = audit(
             "queue.advance",
-            {"completed_id": result["completed_id"], "started_ids": result["started_ids"],
-             "started_queue_numbers": result["started_queue_numbers"], **_oil_payload(oil_kg, oil_liters)},
+            {"completed_id": result["completed_id"], "completed_queue_number": result["completed_queue_number"],
+             "started_ids": result["started_ids"], "started_queue_numbers": result["started_queue_numbers"],
+             **_oil_payload(oil_kg, oil_liters)},
             actor=actor,
         )
         return result, event
@@ -613,11 +621,13 @@ def group_joinable(rows):
     return sorted(common.values(), key=lambda item: (not item["same_day"], item["queue_number"]))
 
 
-def _automatic_partita(customer, weighings):
+def _automatic_partita(customer, weighings, *, unbooked_only=False):
     """With ``same_day``, the first queued partita with a delivery of the same day as each of ``weighings``."""
     if _join_mode() != AppConfiguration.JOIN_SAME_DAY:
         return None
     for ticket in _open_partite([customer.pk]):
+        if unbooked_only and ticket.booking_id is not None:
+            continue
         if all(_same_day(ticket, weighing) for weighing in weighings):
             return ticket
     return None
@@ -711,7 +721,8 @@ def _detach(payload, *, actor):
     ticket.olives_kg = total_kg(ticket)
     ticket.milling_due_date = milling_due_date(list(ticket.weighings.all()))
     ticket.save(update_fields=["olives_kg", "milling_due_date", "updated_at"])
-    audit("queue.undo.weighings_attached", {"ticket_id": ticket.id, "weighing_ids": [weighing.id for weighing in attached]},
+    audit("queue.undo.weighings_attached", {"ticket_id": ticket.id, **partita_ref(ticket),
+                                            "weighing_ids": [weighing.id for weighing in attached]},
           actor=actor, target=ticket, before=before, after=_snapshot(ticket))
 
 
@@ -749,8 +760,9 @@ def _nothing_to_enqueue(detail="Il cliente non ha pesate validate da accodare.")
     return QueueError(detail, 400, code="nothing_to_enqueue")
 
 
-def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=None):
-    """POST enqueue-weighings: the free deliveries asked for into a partita, decided under their locks."""
+def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=None, unbooked_only=False):
+    """POST enqueue-weighings: the free deliveries asked for into a partita, decided under their locks
+    (``unbooked_only``: never joined to a partita with a booking)."""
     with transaction.atomic():
         lock_capacity()  # one choice of the partita at a time: two requests never both create one
         if weighing_ids is not None:
@@ -793,7 +805,7 @@ def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=No
             return enqueue_weighings(customer, free, actor=actor)
         if target is not None:
             return _join(target, free, actor=actor)
-        ticket = _automatic_partita(customer, free)
+        ticket = _automatic_partita(customer, free, unbooked_only=unbooked_only)
         if ticket is not None:
             return _join(ticket.id, free, actor=actor)
         return enqueue_weighings(customer, free, actor=actor)
@@ -977,7 +989,8 @@ def undo(event_id, *, actor):
             detail = "Pesate tolte dalla partita."
         else:  # queue.removed
             restored, weighing_ids = _restore_removed(payload, event, actor=actor)
-            audit("queue.undo.removed", {"ticket_id": restored.id, "weighing_ids": weighing_ids}, actor=actor, target=restored, after=_snapshot(restored))
+            audit("queue.undo.removed", {"ticket_id": restored.id, **partita_ref(restored), "weighing_ids": weighing_ids},
+                  actor=actor, target=restored, after=_snapshot(restored))
             detail = "Ticket rimosso ripristinato."
 
         event.undone_at = timezone.now()

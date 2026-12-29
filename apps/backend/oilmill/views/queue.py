@@ -33,7 +33,7 @@ from ..services import compliance, credits, stock
 from ..services import oil as oil_service
 from ..services import queue as queue_service
 from ..services.audit import record as audit
-from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of
+from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of, partita_ref
 from .common import (
     error_response,
     int_param,
@@ -115,8 +115,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                 for field, value in changes.items():
                     setattr(ticket, field, value)
                 ticket.save(update_fields=[*changes, "updated_at"])
-                audit("queue.edited", {"ticket_id": ticket.id, "fields": sorted(changes)}, actor=request.user, target=ticket,
-                      before=before, after={field: str(getattr(ticket, field)) for field in changes})
+                audit("queue.edited", {"ticket_id": ticket.id, **partita_ref(ticket), "fields": sorted(changes)},
+                      actor=request.user, target=ticket, before=before,
+                      after={field: str(getattr(ticket, field)) for field in changes})
         return Response(self.get_serializer(ticket).data)
 
     def _queue_call(self, operation, *args, **kwargs):
@@ -386,6 +387,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         try:
             oil = _oil_inputs(request)
             destination = _destination_from(request.data)
+            line_id = _line_id_from(request.data)
         except _BadRequest as exc:
             return exc.response()
         except oil_service.OilError as exc:
@@ -401,7 +403,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                 return error_response("La partita da completare non è valida: indica il suo id o null.",
                                       "invalid_expected_completed_id", field="expected_completed_id")
         result, error = self._queue_call(queue_service.advance, actor=request.user, **oil, **destination,
-                                         expected_completed_id=expected)
+                                         expected_completed_id=expected, line_id=line_id)
         if error:
             return error
         result, event = result

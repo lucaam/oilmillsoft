@@ -65,6 +65,11 @@ def customer_number_of(ticket):
     return ticket.customer.customer_number if ticket.customer_id is not None else None
 
 
+def partita_ref(ticket) -> dict:
+    """The partita's number and campaign for the audit (the number restarts every campaign)."""
+    return {"queue_number": ticket.queue_number, "campaign": ticket.campaign.label}
+
+
 class PartitaError(ValueError):
     """The weighings cannot form or join this partita (400 ``invalid_partita``, or a 409 with its ``code``)."""
 
