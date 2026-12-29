@@ -4727,6 +4727,8 @@ class SianOperation(models.Model):
     category = models.CharField(max_length=16, blank=True, default="", db_default="")
     # the category at the end of the operation (the codes with ``requires_category_end``)
     category_end = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # the analysis that proves the category the office chose for a milling's oil (services.sian.review)
+    category_analysis = models.ForeignKey("OilAnalysis", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     certification = models.CharField(
         max_length=3, choices=Weighing.CERTIFICATION_CHOICES, blank=True, default="", db_default=""
     )

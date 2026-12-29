@@ -198,6 +198,7 @@ def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, d
         "is_pomace": is_pomace(line),
         "category": line.category,
         "category_end": line.category_end,
+        "category_analysis_id": line.category_analysis_id,
         "certification": line.certification,
         "is_organic": line.is_organic,
         "origin_code": line.origin_code,

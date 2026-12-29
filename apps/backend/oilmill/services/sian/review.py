@@ -712,14 +712,34 @@ def _dop_value(field, value):
     return value.strip()
 
 
-def _has_analysis(line) -> bool:
-    """A live analysis of a live sample of the line's partita or milling, or of its tank and owner from its day on."""
+def _line_analyses(line) -> list:
+    """The live analyses of a live sample of the line's partita or milling, or of its tank and owner from its day on,
+    the latest sampled first."""
     subject = Q(sample__ticket_id=line.ticket_id) if line.ticket_id else Q()
     if line.milling_batch_id:
         subject |= Q(sample__milling_batch_id=line.milling_batch_id)
     if line.tank_id and line.operation_date:
         subject |= Q(sample__tank_id=line.tank_id, sample__owner_id=line.customer_id, sample__sampled_at__gte=start_of(line.operation_date))
-    return bool(subject) and OilAnalysis.objects.filter(subject, voided_at__isnull=True, sample__voided_at__isnull=True).exists()
+    if not subject:
+        return []
+    return list(OilAnalysis.objects.filter(subject, voided_at__isnull=True, sample__voided_at__isnull=True)
+                .select_related("sample").order_by("-sample__sampled_at", "-id"))
+
+
+def _proving(line, analyses) -> dict:
+    """``{category: analysis}``: the latest of ``analyses`` that proves each category, with the limits of its
+    sampling and of the line's day, the stricter (as the classification reads them)."""
+    from .. import quality
+
+    proved = {}
+    for analysis in analyses:
+        days = [quality.sampling_day(analysis.sample), *([line.operation_date] if line.operation_date else [])]
+        status = quality.evaluate_stricter(quality.analysis_values(analysis), days)["status"]
+        for category in quality.DECIDING:
+            if status.get(category) == "met":
+                proved.setdefault(category, analysis)
+        proved.setdefault(oil_categories.LAMPANTE, analysis)  # the lowest category: any analysis allows it
+    return proved
 
 
 def requires_analysis(category, policy) -> bool:
@@ -730,19 +750,28 @@ def requires_analysis(category, policy) -> bool:
 
 
 def milled_category_choices(line, policy) -> list:
-    """The categories the draft of a milling's oil takes: those the policy blocks only with an analysis."""
-    analysed = _has_analysis(line)
+    """The categories the draft of a milling's oil takes: those the policy blocks only with an analysis that proves them."""
+    proved = _proving(line, _line_analyses(line))
     return [category for category in oil_categories.CODES
-            if category in (oil_categories.PENDING, line.category) or analysed or not requires_analysis(category, policy)]
+            if category in (oil_categories.PENDING, line.category) or category in proved or not requires_analysis(category, policy)]
 
 
-def _refuse_unanalysed_category(category, policy, line):
-    # guida v6 p. 77: the oil of a milling stays "in attesa di classificazione" until its analysis;
-    # the draft follows the same policy as the classification (services.quality.classification_check)
-    if requires_analysis(category, policy) and not _has_analysis(line):
+def _category_analysis(category, policy, line):
+    """The analysis that proves ``category`` on the milled oil of ``line`` (None without one), or the refusal."""
+    if category == oil_categories.PENDING:
+        return None
+    analyses = _line_analyses(line)
+    analysis = _proving(line, analyses).get(category)
+    if analysis is None and requires_analysis(category, policy):
+        # guida v6 p. 77: the oil of a milling stays "in attesa di classificazione" until an analysis proves its
+        # category; the draft follows the policy and the limits of the classification (quality.classification_check)
+        if analyses:
+            raise SianError(409, "analysis_does_not_support_category", "Le analisi dell'olio non dimostrano questa categoria.",
+                            field="category", category=category, analysis_ids=[item.id for item in analyses])
         raise SianError(409, "category_requires_classification",
                         "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
                         field="category", category=category)
+    return analysis
 
 
 def _edits(line, data, policy):
@@ -799,8 +828,9 @@ def _edits(line, data, policy):
             unknown_stock = spec() is not None and spec()["category_mode"] == "derived" and not spec()["category"]
             if code not in CATEGORY_EDITABLE_CODES and not unknown_stock:
                 raise SianError(400, "field_derived", DERIVED_HINTS["category"], field=field, hint="category")
-            if code in MILLED_OIL_CODES and category not in (oil_categories.PENDING, line.category):
-                _refuse_unanalysed_category(category, policy, line)
+            if code in MILLED_OIL_CODES and category != line.category:
+                # the line keeps the analysis its category rests on
+                changes["category_analysis_id"] = getattr(_category_analysis(category, policy, line), "id", None)
             changes[field] = category
         elif field == "category_end":
             # the category at the end: a transfer (T12, M1/M2) or a change chosen by hand may change
