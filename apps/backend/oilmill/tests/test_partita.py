@@ -363,6 +363,23 @@ def test_attach_weighings_adds_deliveries_to_a_partita_and_can_be_undone(client)
 
 
 @pytest.mark.django_db
+def test_the_undo_of_an_attach_that_would_empty_the_partita_says_so(client):
+    ticket = _partita_of_nine()
+    first = ticket.weighings.get()
+    second = _second(ticket)
+    office = login(client, UserProfile.ROLE_OFFICE)
+    event_id = post(office, ATTACH.format(ticket.id), {"weighing_ids": [second.id]}).json()["event_id"]
+    Weighing.objects.filter(pk=first.pk).update(queue_ticket=None)  # the first delivery left the partita meanwhile
+
+    response = post(office, "/api/v1/queue-tickets/undo/", {"event_id": event_id})
+
+    assert (response.status_code, response.json().get("code"), response.json().get("queue_ticket_id")) == (
+        409, "partita_would_be_empty", ticket.id)
+    second.refresh_from_db()
+    assert second.queue_ticket_id == ticket.id
+
+
+@pytest.mark.django_db
 def test_the_undo_of_an_attach_is_refused_once_milling(client):
     ticket = _partita_of_nine()
     second = _second(ticket)

@@ -688,8 +688,11 @@ def _detach(payload, *, actor):
     if ticket.charges_closed_at is not None:
         raise QueueError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.", code="charges_closed",
                          queue_ticket_id=ticket.id)
-    if not attached or not ticket.weighings.exclude(pk__in=[weighing.id for weighing in attached]).exists():
+    if not attached:
         raise QueueError("Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.", code="not_undoable")
+    if not ticket.weighings.exclude(pk__in=[weighing.id for weighing in attached]).exists():
+        raise QueueError("La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.",
+                         code="partita_would_be_empty", queue_ticket_id=ticket.id)
     before = _snapshot(ticket)
     Weighing.objects.filter(pk__in=[weighing.id for weighing in attached]).update(queue_ticket=None, version=F("version") + 1)
     ticket.olives_kg = total_kg(ticket)
