@@ -18,7 +18,7 @@ from ..models import PublicLink
 from ..permissions import DisplayTokenRequired, PortalKeyRequired, PortalLinkGone
 from ..public_payloads import public_absolute_url
 from ..services import portal
-from ..throttling import PublicUnlockRateThrottle
+from ..throttling import PublicUnlockRateThrottle, ThrottleFirstMixin
 
 
 class PortalLinkValid(BasePermission):
@@ -37,7 +37,7 @@ class PortalLinkValid(BasePermission):
         return True
 
 
-class PortalView(APIView):
+class PortalView(ThrottleFirstMixin, APIView):
     authentication_classes = []
 
     def handle_exception(self, exc):
