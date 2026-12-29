@@ -80,6 +80,19 @@ def test_the_data_migration_keeps_the_oil_written_in_the_queue_events():
     assert AuditEvent.objects.get(pk=oil.pk).retention_class == "technical"
 
 
+def test_the_data_migration_keeps_the_oil_written_by_an_advance():
+    migration = importlib.import_module("oilmill.migrations.0153_audit_queue_advance_oil_regulatory")
+    oil = AuditEvent.objects.create(event_type="queue.advance", payload={"completed_id": 7, "oil_kg": "48.00",
+                                                                         "oil_liters": "52.40"}, retention_class="technical")
+    plain = AuditEvent.objects.create(event_type="queue.advance", payload={"completed_id": None, "oil_kg": None,
+                                                                           "oil_liters": None}, retention_class="technical")
+    migration.forward(django_apps, None)
+    assert set(AuditEvent.objects.filter(pk__in=[oil.pk, plain.pk]).values_list("pk", "retention_class")) == {
+        (oil.pk, "regulatory"), (plain.pk, "technical")}
+    migration.backward(django_apps, None)
+    assert AuditEvent.objects.get(pk=oil.pk).retention_class == "technical"
+
+
 def test_the_class_is_decided_by_the_event_type_when_the_event_is_written():
     assert audit.record("queue.status_changed", {}, actor=None).retention_class == "technical"
     for regulatory in ("sian.confirmed", "weighing.deleted", "policy.changed", "threshold.changed",
