@@ -381,7 +381,7 @@ describe('PriceListPage, the by-product kind', () => {
     fireEvent.change(within(flyout).getByTestId('price-item-price-non-member'), { target: { value: '4' } })
     fireEvent.change(product, { target: { value: '3' } })
     expect(within(flyout).getByTestId('price-item-save')).toBeDisabled() // no VAT rate yet
-    expect(flyout).toHaveTextContent("l'aliquota di default è quella dell'olio")
+    expect(flyout).toHaveTextContent("l'aliquota predefinita è quella dell'olio")
     fireEvent.change(within(flyout).getByTestId('price-item-vat-rate'), { target: { value: '22' } })
     fireEvent.click(within(flyout).getByTestId('price-item-save'))
     await waitFor(() => expect(writes).toHaveLength(1))

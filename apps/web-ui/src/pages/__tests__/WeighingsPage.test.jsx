@@ -171,6 +171,55 @@ describe('WeighingsPage', () => {
       expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla coda la partita n. 4', undo: { body: { event_id: 502 } } })
     })
 
+    describe('of the selected weighings', () => {
+      const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12' }
+      const W13 = { ...WEIGHINGS[1], id: 13, version: 1, source_ref: 'e2e-W13' }
+      const validated = (weighing, queue) => ({ ...weighing, is_validated: true, version: weighing.version + 1, already_applied: false, warnings: [],
+        ...(queue ? { queue } : {}) })
+      const toastOf = (title) => {
+        const { notifications, queue } = notificationsStore.getState()
+        return [...notifications, ...queue].find((toast) => toast.title === title)
+      }
+      const validateSelected = async (ids) => {
+        for (const id of ids) fireEvent.click(within(await row(id)).getByRole('checkbox'))
+        fireEvent.click(screen.getByTestId('weighings-bulk-validate'))
+      }
+      beforeEach(() => {
+        routes['GET /weighings/'] = { count: 3, next: null, results: [WEIGHINGS[1], W12, W13] }
+      })
+
+      it('names in one toast the partite it made or joined, each once, and registers no undo', async () => {
+        routes['POST /weighings/10/validate/'] = validated(WEIGHINGS[1], { queue_ticket_id: 7, queue_number: 3, attached: true, event_id: 501 })
+        routes['POST /weighings/12/validate/'] = validated(W12, { queue_ticket_id: 8, queue_number: 4, attached: false, event_id: 502 })
+        routes['POST /weighings/13/validate/'] = validated(W13, { queue_ticket_id: 7, queue_number: 3, attached: true, event_id: 503 })
+        renderPage()
+        await validateSelected([10, 'e2e-W12', 'e2e-W13'])
+        await waitFor(() => expect(toastTitles()).toContain('Partite in coda: n. 3, n. 4'))
+        expect(toastOf('Partite in coda: n. 3, n. 4').message).toBe('Ogni inserimento in coda si annulla dal Registro attività.')
+        expect(undoStore.getLastAction()).toBeNull()
+      })
+
+      it('counts only the validations the server answered, and says nothing of a queue it did not touch', async () => {
+        routes['POST /weighings/10/validate/'] = validated(WEIGHINGS[1], { queue_ticket_id: 7, queue_number: 3, attached: true, event_id: 501 })
+        routes['POST /weighings/12/validate/'] = () => answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400)
+        routes['POST /weighings/13/validate/'] = validated(W13)
+        renderPage()
+        await validateSelected([10, 'e2e-W12', 'e2e-W13'])
+        await waitFor(() => expect(toastTitles()).toContain('Partita in coda: n. 3'))
+        expect(toastTitles().filter((title) => /^Partit[ae] in coda/.test(title))).toEqual(['Partita in coda: n. 3'])
+        expect(undoStore.getLastAction()).toBeNull()
+      })
+
+      it('gives the forklift the partite without the activity log it cannot open', async () => {
+        routes['GET /auth/state/'] = { authenticated: true, user: FORKLIFT }
+        routes['POST /weighings/10/validate/'] = validated(WEIGHINGS[1], { queue_ticket_id: 8, queue_number: 4, attached: false, event_id: 502 })
+        renderPage({ user: FORKLIFT })
+        await validateSelected([10])
+        await waitFor(() => expect(toastTitles()).toContain('Partita in coda: n. 4'))
+        expect(toastOf('Partita in coda: n. 4').message).toBeNull()
+      })
+    })
+
     it('gives the forklift the partita without an undo it could not run', async () => {
       routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false,
         queue: { queue_ticket_id: 8, queue_number: 4, attached: false, event_id: 502 } }
@@ -179,6 +228,48 @@ describe('WeighingsPage', () => {
       fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
       await waitFor(() => expect(toastTitles()).toContain('Pesata 10 validata e accodata nella partita n. 4'))
       expect(undoStore.getLastAction()).toBeNull()
+    })
+  })
+
+  describe('an invalidation the olive intake refuses', () => {
+    const OWN = { ...WEIGHINGS[1], id: 14, version: 6, source_ref: 'e2e-W14', account: 'own', is_validated: true, validated_by_username: 'e2e.admin',
+      validated_at: new Date().toISOString() }
+    const ADMIN = { id: 1, username: 'e2e.admin', role: 'admin' }
+    const invalidate = async () => {
+      fireEvent.click(within(await row('e2e-W14')).getByTestId('weighing-open-details'))
+      fireEvent.click(within(await screen.findByTestId('weighing-detail-flyout')).getByTestId('weighing-detail-invalidate'))
+    }
+    const refuse = (data) => {
+      routes['GET /weighings/'] = { count: 1, next: null, results: [OWN] }
+      routes['POST /weighings/14/invalidate/'] = () => answer({ detail: 'Testo del server', intake_id: 3, ...data }, 409)
+    }
+
+    it('says to revoke the approved price first, as the purchases page does', async () => {
+      refuse({ code: 'intake_approved' })
+      renderPage()
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent("Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.")
+      expect(screen.getByTestId('weighings-error')).not.toHaveTextContent('Testo del server')
+    })
+
+    it('tells an administrator to void the member\'s advances, the office to ask one', async () => {
+      refuse({ code: 'intake_settled', plan_ids: [], settlement_ids: [9] })
+      routes['GET /auth/state/'] = { authenticated: true, user: ADMIN }
+      const { unmount } = renderPage({ user: ADMIN })
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent(/^Il socio ha acconti nella campagna: storna prima quelli non pagati \(Soci › Liquidazioni\)\.$/)
+      unmount()
+      routes['GET /auth/state/'] = { authenticated: true, user: OFFICE }
+      renderPage()
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent('chiedi a un amministratore di stornare quelli non pagati')
+    })
+
+    it('keeps the server\'s text for the other refusals', async () => {
+      refuse({ code: 'not_editable' })
+      renderPage()
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Testo del server')
     })
   })
 
@@ -718,6 +809,8 @@ describe('WeighingsPage', () => {
     await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
+    // the crates' tare the server would take (3 × 5,5 kg), with the comma
+    expect(within(flyout).getByTestId('manual-weighing-tare')).toHaveAttribute('placeholder', '16,5')
     fireEvent.change(within(flyout).getByTestId('manual-weighing-tare'), { target: { value: '20' } })
     fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-confirmed'))
     expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '380.000')

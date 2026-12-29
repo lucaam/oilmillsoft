@@ -119,6 +119,13 @@ const QUEUE_STATUSES = ['registered', 'accepted', 'queued', 'milling', 'complete
 const typeKey = (eventType) => eventType.replace(/\./g, '_')
 export const eventTypeLabel = (t, eventType) => t(`audit.types.${typeKey(eventType)}`, { defaultValue: eventType })
 
+// the reason a person wrote (an edit's, a void's), never a code the services put there ("weighing.invalidated")
+const MACHINE_CODE = /^[a-z0-9]+([._][a-z0-9]+)+$/
+export const eventReason = (event) => {
+  const reason = typeof event.payload?.reason === 'string' ? event.payload.reason.trim() : ''
+  return reason && !MACHINE_CODE.test(reason) ? reason : ''
+}
+
 // weighing kilos: a decimal string from the services, a number from older signal payloads
 const kgText = (value) => (value === null || value === undefined || value === '' ? '' : formatKg(value, 3))
 const statusText = (t, status) => (QUEUE_STATUSES.includes(status) ? t(`audit.statuses.${status}`) : (status || '?'))
@@ -327,6 +334,7 @@ export default function AuditPage() {
     description: describeAuditEvent(event, t),
     type_label: eventTypeLabel(t, event.event_type),
     operator: event.actor_username || event.payload?.performed_by || '',
+    reason: eventReason(event),
     undoable_now: isUndoable(event),
   })), [events, t])
 
@@ -341,12 +349,19 @@ export default function AuditPage() {
       hideable: false,
       mobileOptions: { header: false, enlarge: true },
       // «Pesata aggiornata C0001» needs no «Pesata aggiornata» under it, «Partita n. 7 in coda» its type
-      render: (description, row) => (row.type_label && !String(description).startsWith(row.type_label) ? (
-        <Stack gap={0}>
-          <span>{description}</span>
-          <Text size="xs" c="dimmed" data-test-subj="audit-event-type">{row.type_label}</Text>
-        </Stack>
-      ) : description),
+      render: (description, row) => {
+        const typed = row.type_label && !String(description).startsWith(row.type_label)
+        if (!typed && !row.reason) return description
+        return (
+          <Stack gap={0}>
+            <span>{description}</span>
+            {typed && <Text size="xs" c="dimmed" data-test-subj="audit-event-type">{row.type_label}</Text>}
+            {row.reason && (
+              <Text size="xs" c="dimmed" data-test-subj="audit-event-reason">{t('audit.reason', { reason: row.reason })}</Text>
+            )}
+          </Stack>
+        )
+      },
     },
     { id: 'type', field: 'type_label', name: t('audit.type'), defaultHidden: true },
     { field: 'operator', name: t('audit.operator'), render: (value) => value || '—' },

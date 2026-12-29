@@ -370,7 +370,8 @@
       "uploaded_done": "Invio #{{id}} segnato come caricato.",
       "uploaded_failed": "Non è stato possibile segnare l'invio come caricato.",
       "uploaded_confirm_one": "Confermi di aver caricato il file ({{count}} riga) sul portale SIAN? Il ritardo della riga si misura da questo momento.",
-      "uploaded_confirm_other": "Confermi di aver caricato il file ({{count}} righe) sul portale SIAN? Il ritardo delle righe si misura da questo momento."
+      "uploaded_confirm_other": "Confermi di aver caricato il file ({{count}} righe) sul portale SIAN? Il ritardo delle righe si misura da questo momento.",
+      "adapter_version": "Versione {{version}}"
     },
     "outcome": {
       "title": "Esito dell'invio #{{id}}",
@@ -452,7 +453,8 @@
       "rettifica_source_present": "Il fatto c'è ancora: la riga si rettifica con i valori attuali. Per annullarla, storna il fatto alla sorgente.",
       "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla.",
       "category_milled_help": "Senza analisi l'olio molito resta in attesa di classificazione.",
-      "category_classify": "Classifica l'olio della botte"
+      "category_classify": "Classifica l'olio della botte",
+      "date_bounds_day": "Solo il {{day}} (dalla prima pesata alla fine della molitura)."
     },
     "manual": {
       "title": "Registrata a mano sul portale",

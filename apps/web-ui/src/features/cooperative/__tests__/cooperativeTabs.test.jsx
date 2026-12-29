@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
+import i18n from '../../../i18n'
 
 
 import { millToday } from '../../../lib/format'
@@ -299,7 +300,7 @@ describe('RistorniTab', () => {
     ])
     wrap(<RistorniTab campaign={CAMPAIGN} />)
     fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
-    expect(await screen.findByText('Ritenuta di 12.50 € da versare entro il 16/04/2027 (TUIR art. 266).')).toBeInTheDocument()
+    expect(await screen.findByText('Ritenuta di 12,50 € da versare entro il 16/04/2027 (TUIR art. 266).')).toBeInTheDocument()
     expect(await screen.findByTestId('cooperative-ristorno-withholding-3')).toHaveTextContent(/^Ritenuta da versare: 12,50\s€ entro il 16\/04\/2027\.$/)
     const source = screen.getByTestId('cooperative-ristorno-reference-3')
     expect(source).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
@@ -357,6 +358,56 @@ describe('SettlementsTab', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toEqual({ method: 'POST', path: '/cooperative/plans/', body: { campaign_id: 4, pools: [
       { category: '', is_organic: false, certification: '', method: 'per_kg_olives', unit_price: '1.2', quality_grid: [] }] } })
+  })
+
+  it('takes the coefficient grid with a comma and sends it with dots', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/plans\/$/, [PLAN, 201]],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [] }],
+      ['/cooperative/settlements/', page([])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    const form = await screen.findByTestId('cooperative-plan-form')
+    fireEvent.change(within(form).getByTestId('cooperative-pool-0-method'), { target: { value: 'per_quality' } })
+    fireEvent.change(within(form).getByTestId('cooperative-pool-0-price'), { target: { value: '8,5' } })
+    const grid = within(form).getByTestId('cooperative-pool-0-grid')
+    expect(within(form).getByText('Acidità massima = coefficiente, per fascia: «0,50=1,00; 0,80=0,95».')).toBeInTheDocument()
+    fireEvent.change(grid, { target: { value: '0,50=1,00; 0.80 = 0,95' } })
+    fireEvent.click(within(form).getByTestId('cooperative-plan-create'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.pools).toEqual([{ category: '', is_organic: false, certification: '', method: 'per_quality', unit_price: '8.5',
+      quality_grid: [{ acidity_max: '0.50', coefficient: '1.00' }, { acidity_max: '0.80', coefficient: '0.95' }] }])
+  })
+
+  it('shows a plan\'s grid with the language\'s separator when its prices are edited', async () => {
+    const graded = { ...PLAN, pools: [{ ...PLAN.pools[0], method: 'per_quality', unit_price: '8.0000',
+      quality_grid: [{ acidity_max: '0.50', coefficient: '1.0000' }, { acidity_max: '0.80', coefficient: '0.9500' }] }] }
+    const { writes } = server([
+      [/^PATCH \/cooperative\/plans\/2\/$/, graded],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [graded] }],
+      ['/cooperative/settlements/', page([])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-plan-prices'))
+    expect(screen.getByTestId('cooperative-pool-0-grid')).toHaveValue('0,50=1,0000; 0,80=0,9500')
+    fireEvent.click(screen.getByTestId('cooperative-plan-prices-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.pools[0].quality_grid).toEqual([{ acidity_max: '0.50', coefficient: '1.0000' }, { acidity_max: '0.80', coefficient: '0.9500' }])
+  })
+
+  it('shows the grid with dots in English', async () => {
+    const graded = { ...PLAN, pools: [{ ...PLAN.pools[0], method: 'per_quality', quality_grid: [{ acidity_max: '0.50', coefficient: '1.0000' }] }] }
+    server([['/cooperative/plans/', { campaign: CAMPAIGN, results: [graded] }], ['/cooperative/settlements/', page([])], ['/cooperative/members/', page([MEMBER])]])
+    await i18n.changeLanguage('en')
+    try {
+      wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+      fireEvent.click(await screen.findByTestId('cooperative-plan-prices'))
+      expect(screen.getByTestId('cooperative-pool-0-grid')).toHaveValue('0.50=1.0000')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 
   it('computes the draft and voids an unpaid advance with its reason', async () => {

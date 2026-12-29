@@ -236,6 +236,7 @@ describe('ReconciliationPage: the open items', () => {
     const modal = await screen.findByTestId('recon-link-credit-modal')
     const select = await within(modal).findByTestId('recon-link-credit-select')
     expect([...select.querySelectorAll('option')].map((option) => option.textContent.replace(/\s/g, ' '))).toEqual(['Partita 41 (228,52 €)'])
+    expect(within(modal).getByTestId('recon-link-credit-amount')).toHaveAttribute('placeholder', '104,00')
     fireEvent.change(within(modal).getByTestId('recon-link-credit-amount'), { target: { value: '100.5' } })
     fireEvent.click(within(modal).getByTestId('recon-link-credit-save'))
     await waitFor(() => expect(writes).toHaveLength(1))

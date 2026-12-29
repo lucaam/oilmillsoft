@@ -298,7 +298,7 @@
         "BOLLO_THRESHOLD": "Soglia dell'imposta di bollo",
         "COLD_EXTRACTION_MAX_C": "Temperatura massima dell'estrazione a freddo",
         "COOP_RISTORNO_WITHHOLDING_PERCENT": "Ritenuta sui ristorni dei soci",
-        "DEFAULT_VAT_RATE": "Aliquota IVA di default",
+        "DEFAULT_VAT_RATE": "Aliquota IVA predefinita",
         "DEFERRED_INVOICE_DAY": "Giorno della fattura differita",
         "INVOICE_ISSUE_DAYS": "Termine di emissione della fattura",
         "LABEL_ORIGIN_MIN_X_HEIGHT_MM": "Altezza minima della dicitura d'origine in etichetta",

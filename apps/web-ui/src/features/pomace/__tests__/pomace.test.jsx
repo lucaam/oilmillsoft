@@ -139,6 +139,7 @@ describe('PomaceTab', () => {
     expect(within(row).getByTestId('pomace-sian-7')).toHaveTextContent('G3 · bozza')
     expect(within(row).getByTestId('pomace-ddt-7')).toBeInTheDocument()
     expect(within(row).queryByTestId('pomace-reverse-7')).toBeNull()
+    expect(screen.getByText(/^Se non si indica altro, la sansa del conto terzi resta al frantoio\./)).toBeInTheDocument()
   })
 
   it('an exit to a pomace plant needs the counterparty and warns beyond the book stock', async () => {

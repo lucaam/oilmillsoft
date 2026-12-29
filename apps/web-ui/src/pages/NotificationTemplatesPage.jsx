@@ -9,6 +9,10 @@ import { DataTable, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } 
 import { CHANNELS, LANGUAGES, PLACEHOLDERS_BY_EVENT, SMS_WARNING_LENGTH, insertPlaceholder, placeholdersFor } from '../features/notifications/noticeText'
 
 const keyOf = (template) => `${template.event}-${template.channel}-${template.language}`
+// The sample link of a preview: its host is the server's fallback base (no API names the public address), which
+// may be a development one, so the preview shows a placeholder that cannot pass for a real address.
+const SAMPLE_LINK = /\bhttps?:\/\/[^\s/]+(\/public\/weighing\?t=esempio)/g
+const sampleLinkShown = (body, host) => String(body ?? '').replace(SAMPLE_LINK, (_link, path) => `https://${host}${path}`)
 const EVENTS = Object.keys(PLACEHOLDERS_BY_EVENT)
 
 // The templates in the order of the events (oil ready first), then channel and language: the
@@ -303,7 +307,7 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
       )}
       {preview && !preview.error && (
         <Notice tone="info" title={preview.subject || t('notices.preview')} data-test-subj="notice-preview" data-state="ok">
-          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }} data-test-subj="notice-preview-body">{preview.body}</Text>
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }} data-test-subj="notice-preview-body">{sampleLinkShown(preview.body, t('notices.preview_public_host'))}</Text>
         </Notice>
       )}
       {warnings.some((item) => item.code === 'public_base_url_missing') && (

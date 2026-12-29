@@ -210,6 +210,11 @@ describe('the intakes that are not purchases', () => {
     expect(settled({ plan_ids: [4], settlement_ids: [] })).toBe('Il conferimento è in un piano di liquidazione approvato: non si storna più.')
     // the members' settlements are the administrators': the office asks one
     expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).')
+    // an administrator settles the members: the text says to void them
+    const advances = new ApiError('x', 409, { code: 'intake_settled', intake_id: 11, detail: 'x', plan_ids: [], settlement_ids: [9] })
+    expect(errorText(advances, 'purchases.intakes.void_failed', { user: { role: 'admin' } }))
+      .toBe('Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci › Liquidazioni).')
+    expect(errorText(advances, 'purchases.intakes.void_failed', { user: { role: 'office' } })).toMatch(/chiedi a un amministratore/)
   })
 
   it('says to revoke the approval of a priced intake before voiding it (409 intake_approved)', async () => {

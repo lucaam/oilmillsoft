@@ -561,7 +561,7 @@
       },
       "help": {
         "own_milling_pooling": "Per fornitore: la resa del prezzo è del singolo fornitore. Cumulative: niente prezzi a resa o a qualità.",
-        "own_milling_codes": "B3 di default; per l'olio DOP/IGP sempre B3 (guida SIAN v6 p. 64).",
+        "own_milling_codes": "Predefinito: B3; per l'olio DOP/IGP sempre B3 (guida SIAN v6 p. 64).",
         "a1_aggregation": "Una riga per pesata, o una riepilogativa giornaliera per fornitore (guida SIAN v6 p. 63).",
         "purchase_contract_required": "D.Lgs. 198/2021 art. 3: avviso, conferma con motivo o blocco della convalida.",
         "perishable_olives": "Sì: pagamento entro 30 giorni; no: 60 (da verificare con il consulente).",
@@ -570,7 +570,7 @@
         "self_invoice_deferred": "Da verificare con il commercialista.",
         "einvoice_ali_comp": "Per il frantoio in regime speciale (Guida FE dell'Agenzia delle Entrate, pp. 41-42): da verificare.",
         "supplier_payment_due_warning_days": "Da 1 a 60 giorni.",
-        "supplier_payment_void_roles": "Amministratori di default. Vale per i fornitori: i pagamenti ai soci li storna solo un amministratore."
+        "supplier_payment_void_roles": "Predefinito: amministratori. Vale per i fornitori: i pagamenti ai soci li storna solo un amministratore."
       },
       "choices": {
         "own_milling_pooling": {
@@ -702,7 +702,8 @@
       "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende.",
       "intake_settled_plan": "Il conferimento è in un piano di liquidazione approvato: non si storna più.",
       "intake_settled_advances": "Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).",
-      "intake_approved": "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala."
+      "intake_approved": "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.",
+      "intake_settled_advances_admin": "Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci › Liquidazioni)."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",

@@ -232,6 +232,6 @@ describe('the refusal of an item without its own VAT rate', () => {
     fireEvent.change(within(flyout).getByTestId('price-item-vat-rate'), { target: { value: '4' } })
     fireEvent.click(within(flyout).getByTestId('price-item-save'))
     expect(await within(flyout).findByTestId('price-item-error'))
-      .toHaveTextContent("Indica l'aliquota IVA della voce: per sottoprodotti e prodotti finiti non vale quella di default.")
+      .toHaveTextContent("Indica l'aliquota IVA della voce: per sottoprodotti e prodotti finiti non vale quella predefinita.")
   })
 })

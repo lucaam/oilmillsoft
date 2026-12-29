@@ -505,7 +505,7 @@
       "invalid_recipient_code": "Il codice destinatario ha 7 caratteri, lettere maiuscole e cifre.",
       "mill_fiscal_data_missing": "Mancano dati fiscali del frantoio nelle impostazioni: {{fields}}.",
       "fiscal_regime_invalid": "Il regime fiscale {{fiscal_regime}} non vale con lo schema {{schema_version}}.",
-      "vat_rate_required": "Una voce non ha un'aliquota IVA propria: quella di default vale solo per la molitura.",
+      "vat_rate_required": "Una voce non ha un'aliquota IVA propria: quella predefinita vale solo per la molitura.",
       "vat_nature_required": "Una voce ad aliquota zero richiede la natura IVA.",
       "vat_nature_invalid": "Natura IVA {{nature}} non valida a questa data.",
       "vat_nature_not_allowed": "La natura IVA si indica solo con aliquota zero.",

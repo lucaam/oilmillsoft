@@ -78,13 +78,13 @@
       "activated": "Cultivar activated: {{name}}",
       "deactivated": "Cultivar deactivated: {{name}}",
       "deleted": "Cultivar deleted: {{name}}",
-      "rename_question": "The name also changes on the weighings that already have «{{name}}», past campaigns included. For a different cultivar create a new one and turn this one off.",
-      "rename_confirm": "Rename on the weighings too",
+      "rename_question": "«{{name}}» is not used by weighings or contracts: renaming it changes nothing else.",
+      "rename_confirm": "Rename",
       "replace": "Create new, turn this off",
       "replaced": "Cultivar created: {{name}}. The previous one is turned off.",
       "replace_failed": "The new cultivar could not be created.",
-      "rename_in_use": "«{{name}}» is already used on some weighings: its name cannot change. Create a new cultivar and turn this one off.",
-      "delete_in_use": "«{{name}}» is already used on some weighings: turn it off instead of deleting it.",
+      "rename_in_use": "«{{name}}» is already used by weighings or contracts: its name cannot change. Create a new cultivar and turn this one off.",
+      "delete_in_use": "«{{name}}» is already used by weighings or contracts: turn it off instead of deleting it.",
       "replace_half_done": "\"{{name}}\" was created, but \"{{old}}\" is still active: turn it off yourself ({{reason}})."
     }
   }

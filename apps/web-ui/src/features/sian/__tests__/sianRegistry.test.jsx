@@ -233,6 +233,31 @@ describe('SianRegistryPage: the lines to review', () => {
 })
 
 describe('SianRegistryPage: the flyout of a line', () => {
+  it('keeps a lot code on one line next to its tank', async () => {
+    server([
+      [/^GET \/sian\/operations\/\?/, page([line({ id: 11, tank: { id: 4, code: 'S1', sian_code: '' }, lot: { bottling_run_id: 9, lot_code: 'L26-0001' } })])],
+      ...COMMON,
+    ])
+    renderPage()
+    const row = await screen.findByTestId('sian-op-row-11')
+    expect(row).toHaveTextContent('S1 · L26-0001')
+    const lot = within(row).getByTestId('sian-op-lot-11')
+    expect(lot).toHaveTextContent(/^L26-0001$/)
+    expect(lot.className).toMatch(/code/)
+  })
+
+  it('names the one day an operation may take once, as people read it', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ date_bounds: ['2026-12-29', '2026-12-29'] })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByText('Solo il 29/12/26 (dalla prima pesata alla fine della molitura).')).toBeInTheDocument()
+    expect(within(flyout).queryByText(/2026-12-29/)).toBeNull()
+  })
+
   it('shows the derived fields read-only and saves the document with a reason (only what changed)', async () => {
     let current = detail()
     const { writes } = server([
@@ -252,6 +277,7 @@ describe('SianRegistryPage: the flyout of a line', () => {
     // quantities are not inputs: only the editable fields of the draft
     expect(within(flyout).queryByTestId('sian-op-code')).toBeNull()
     expect(within(flyout).getByTestId('sian-op-date')).toHaveAttribute('min', '2026-11-23')
+    expect(within(flyout).getByText('Dal 23/11/26 al 24/11/26 (dalla prima pesata alla fine della molitura).')).toBeInTheDocument()
     // the office edits, never confirms
     expect(within(flyout).queryByTestId('sian-op-confirm')).toBeNull()
     expect(within(flyout).queryByTestId('sian-op-discard')).toBeNull()
@@ -395,6 +421,10 @@ describe('SianRegistryPage: the export', () => {
     expect(write.headers['Idempotency-Key']).toBeTruthy()
     expect(screen.getByTestId('where')).toHaveTextContent('tab=submissions')
     expect(screen.getByTestId('sian-submission-provisional')).toBeInTheDocument()
+    // the format by the name the rules give it, the version under it, never the code
+    expect(screen.getByTestId('sian-submission-format-3')).toHaveTextContent(/^CSV per la revisione e l'inserimento a mano$/)
+    expect(screen.getByTestId('sian-submission-row-3')).toHaveTextContent('Versione 0')
+    expect(screen.getByTestId('sian-submission-row-3')).not.toHaveTextContent('provisional_csv_v0')
   })
 
   it('lists the lines a check at the export refused, and exports nothing', async () => {

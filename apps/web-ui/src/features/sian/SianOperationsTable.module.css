@@ -1,0 +1,4 @@
+/* A lot code («L26-0001») never breaks at its hyphen. */
+.code {
+  white-space: nowrap;
+}

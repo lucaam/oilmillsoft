@@ -187,6 +187,8 @@ describe('OwnAccountPolicyPanel', () => {
     const onSaved = vi.fn()
     wrap(<OwnAccountPolicyPanel user={admin} onSaved={onSaved} />)
     const codes = await screen.findByTestId('policy-own-account-own_milling_codes')
+    expect(screen.getByText(/^Predefinito: B3; per l'olio DOP\/IGP sempre B3/)).toBeInTheDocument()
+    expect(screen.getByText(/^Predefinito: amministratori\. Vale per i fornitori/)).toBeInTheDocument()
     expect(screen.getByTestId('policy-own-account-save')).toBeDisabled()
     fireEvent.change(codes, { target: { value: 'b0_b1_b2' } })
     fireEvent.change(screen.getByTestId('policy-own-account-supplier_payment_due_warning_days'), { target: { value: '61' } })

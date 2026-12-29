@@ -129,6 +129,23 @@ describe('AuditPage', () => {
     expect(screen.queryByRole('columnheader', { name: /Tipo/ })).toBeNull()
   })
 
+  it('writes under the event the reason a person gave, of any type, never a code of the services', async () => {
+    const edited = { id: 14, event_type: 'weighing.edited', payload: { weighing_id: 31, fields: ['net_kg'], validated: true, reason: '  Tara sbagliata  ' },
+      created_at: '2026-11-13T08:30:00Z', actor_username: 'e2e.admin', undoable: false }
+    const voided = { id: 15, event_type: 'purchase.intake_voided', payload: { intake_id: 4, reason: 'Pesata doppia del fornitore' },
+      created_at: '2026-11-13T08:31:00Z', actor_username: 'e2e.admin', undoable: false }
+    const removed = { id: 16, event_type: 'queue.removed', payload: { ticket_id: 5, queue_number: 7, customer_number: 'C0051', reason: 'weighing.invalidated' },
+      created_at: '2026-11-13T08:32:00Z', actor_username: 'e2e.office', undoable: true }
+    fetchMock.mockImplementation(async (url) => (String(url).includes('/audit-events/types/')
+      ? types()
+      : { ok: true, status: 200, json: async () => [...EVENTS, edited, voided, removed] }))
+    renderPage()
+    expect(within(await screen.findByTestId('audit-row-14')).getByTestId('audit-event-reason')).toHaveTextContent(/^Motivo: Tara sbagliata$/)
+    expect(within(screen.getByTestId('audit-row-15')).getByTestId('audit-event-reason')).toHaveTextContent(/^Motivo: Pesata doppia del fornitore$/)
+    expect(within(screen.getByTestId('audit-row-16')).queryByTestId('audit-event-reason')).toBeNull()
+    expect(within(screen.getByTestId('audit-row-10')).queryByTestId('audit-event-reason')).toBeNull()
+  })
+
   it('filters the undoable events with the chip', async () => {
     renderPage()
     await screen.findByTestId('audit-row-10')

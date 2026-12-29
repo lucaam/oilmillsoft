@@ -2,6 +2,7 @@
 // while the same body is sent again after no answer, a new one after any answer (useWrite). Kilos,
 // prices and amounts stay the API's decimal strings (kg 2 decimals, an intake's kg 3, prices 4,
 // amounts 2).
+import { can } from '../../capabilities'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll, nextPagePath } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
@@ -234,14 +235,18 @@ export function codeValues(data) {
 
 // The codes with a text per case: purchases.errors.<code>_<variant> first.
 const VARIANTS = Object.freeze({
-  // a contribution in an approved plan stays in it; the member's advances are voided first
-  intake_settled: (data) => (Array.isArray(data?.plan_ids) && data.plan_ids.length ? 'plan' : 'advances'),
+  // a contribution in an approved plan stays in it; the member's advances are voided first, by whoever settles the members
+  intake_settled: (data, user) => {
+    if (Array.isArray(data?.plan_ids) && data.plan_ids.length) return 'plan'
+    return can(user, 'cooperative.settlement') ? 'advances_admin' : 'advances'
+  },
 })
 
-// The text of a refusal: purchases.errors.<code> (then the stock's), else describeError.
-export function errorText(error, fallbackKey) {
+// The text of a refusal: purchases.errors.<code> (then the stock's), else describeError. `user`: the
+// texts that say who can remedy it.
+export function errorText(error, fallbackKey, { user = null } = {}) {
   if (error instanceof ApiError && error.code) {
-    const variant = VARIANTS[error.code]?.(error.data)
+    const variant = VARIANTS[error.code]?.(error.data, user)
     for (const key of [...(variant ? [`purchases.errors.${error.code}_${variant}`] : []), `purchases.errors.${error.code}`, `stock.errors.${error.code}`]) {
       if (i18n.exists(key)) return i18n.t(key, codeValues(error.data))
     }

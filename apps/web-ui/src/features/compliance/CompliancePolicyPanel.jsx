@@ -4,7 +4,7 @@ import { IconDeviceFloppy } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatKg, formatPercent } from '../../lib/format'
+import { formatKg, formatNumber, formatPercent } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, notify } from '../../ui'
 import { changedFields, complianceErrorText, decimalOrNull, warningHelp } from './complianceModel'
@@ -162,7 +162,7 @@ export default function CompliancePolicyPanel({ user, onSaved }) {
             <Text size="sm" c="dimmed">{t('compliance.policy.threshold_description', { legal: formatKg(policy.legal_threshold_kg) })}</Text>
             {decimal('self_use_cap_kg', t('compliance.policy.cap'), {
               description: t('compliance.policy.cap_help', { legal: formatKg(policy.legal_threshold_kg) }),
-              placeholder: policy.legal_threshold_kg, unit: 'kg', 'data-test-subj': 'policy-selfuse-cap',
+              placeholder: policy.legal_threshold_kg ? formatNumber(policy.legal_threshold_kg) : undefined, unit: 'kg', 'data-test-subj': 'policy-selfuse-cap',
             })}
             {decimal('self_use_prewarning_ratio', t('compliance.policy.ratio'), { description: t('compliance.policy.ratio_help'), 'data-test-subj': 'policy-selfuse-ratio' })}
             <Radio.Group label={t('compliance.policy.mode')} value={form.self_use_policy} onChange={(value) => set('self_use_policy', value)}
