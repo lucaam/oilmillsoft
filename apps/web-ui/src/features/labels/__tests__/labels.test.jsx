@@ -91,6 +91,10 @@ describe('labels helpers', () => {
     expect(labelsErrorText(t, refused, 'labels.prints.failed')).toBe("Mancano dati obbligatori dell'etichetta: Testo della categoria, Testo dell'origine.")
     expect(labelsWarningText(t, { code: 'tmc_long', months: 30, warning_months: 24 })).toBe('TMC a 30 mesi, oltre i 24 delle regole.')
     expect(labelsWarningText(t, { code: 'something_new' })).toBe('Avviso (something_new)')
+    expect(labelsErrorText(t, new ApiError('x', 409, { code: 'lot_has_prints', run_id: 11, lot_code: 'L26-0012' }), 'labels.prints.tmc_failed'))
+      .toBe('Il lotto L26-0012 ha già etichette stampate: la TMC non cambia più.')
+    expect(labelsErrorText(i18n.getFixedT('en'), new ApiError('x', 409, { code: 'category_unclassified_sale', lot_code: 'L26-0012' }), 'labels.stock.movement_failed'))
+      .toBe('Lot L26-0012 is awaiting classification: it is neither sold nor given away until it is classified.')
   })
 })
 

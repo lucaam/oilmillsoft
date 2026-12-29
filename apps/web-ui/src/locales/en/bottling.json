@@ -164,7 +164,7 @@
       "certified": "{{certification}} {{name}}",
       "labelled_on": "Labelled on {{date}}",
       "label": "Labelled on…",
-      "label_title": "Labelling of lot {{lot}} (TL2)",
+      "label_title": "Labelling of lot {{lot}} ({{code}})",
       "label_text": "Record the day the packages were labelled: the lot's sign will no longer be needed.",
       "label_date": "Labelling date",
       "label_date_help": "Never in the future nor before the bottling.",
@@ -385,7 +385,8 @@
       "already_labelled": "The packages of the lot are already labelled.",
       "lot_delivered": "The whole lot has already been returned: nothing is left to label.",
       "ddt_before_withdrawal": "The delivery note cannot come before the bulk withdrawal ({{not_before}}).",
-      "tmc_before_bottling": "The best-before date cannot precede the bottling."
+      "tmc_before_bottling": "The best-before date cannot precede the bottling.",
+      "ddt_invoiced": "The delivery note is in an e-invoice: delete the draft or cancel it with a credit note, then void the delivery note."
     },
     "warnings": {
       "density_out_of_range": "Density {{density}} outside the range {{min}}-{{max}}.",

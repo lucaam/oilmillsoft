@@ -74,6 +74,8 @@ describe('texts of the codes', () => {
     expect(bottlingErrorText(t, { code: 'mill_data_missing', data: { fields: ['legal_name', 'vat_number'] } }, 'bottling.ddt.failed'))
       .toBe('The mill data is missing (Company name, VAT number): an administrator completes it in the Settings.')
     expect(bottlingErrorText(t, { code: 'tank_capacity_exceeded', data: { free_liters: '3.00' } }, 'bottling.ddt.failed')).toMatch(/3[.,]00 L/)
+    expect(bottlingErrorText(t, { code: 'ddt_invoiced', data: { note_id: 3, einvoice_id: 9 } }, 'bottling.ddt.void_failed'))
+      .toBe('The delivery note is in an e-invoice: delete the draft or cancel it with a credit note, then void the delivery note.')
     expect(bottlingWarningText(t, { code: 'density_out_of_range', density: '0.9400', min: '0.9000', max: '0.9300' }))
       .toBe('Density 0.9400 outside the range 0.9000-0.9300.')
     expect(bottlingWarningText(t, { code: 'late_registration', days: 8, term_days: 6 })).toBe('Late registration: 8 days after the fact (term 6). The reason is noted.')
