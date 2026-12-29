@@ -612,4 +612,42 @@ test.describe('iOS install', () => {
       await iosCtx.close()
     }
   })
+
+  test('the forklift installs from the key pad of its fullscreen view', async ({ browser }) => {
+    const iosCtx = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      serviceWorkers: 'allow',
+      viewport: { width: 1280, height: 800 },
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) ' +
+        'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+      storageState: `${AUTH_DIR}/pwa-forklift.json`,
+    })
+    const page = await iosCtx.newPage()
+
+    try {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', { get: () => undefined, configurable: true })
+        try { window.localStorage.setItem('oilmill-push-prompt', 'answered') } catch { /**/ }
+      })
+
+      // the forklift's landing page, without the user menu
+      await page.goto('/tablet_customers', { waitUntil: 'domcontentloaded' })
+      await expect(page.getByTestId('fullscreen-nav-menu')).toBeVisible()
+      await expect(page.getByTestId('shell-user-menu')).toHaveCount(0)
+
+      await test.step('the key pad offers "Installa app"', async () => {
+        await page.getByTestId('fullscreen-nav-menu').click()
+        await expect(page.getByTestId('fullscreen-nav-keypad').getByTestId('fullscreen-install')).toBeVisible()
+      })
+
+      await test.step('it opens the Home Screen instructions', async () => {
+        await page.getByTestId('fullscreen-install').click()
+        await expect(page.getByTestId('pwa-install-ios')).toBeVisible()
+        await expect(page.getByTestId('fullscreen-nav-keypad')).toHaveCount(0)
+      })
+    } finally {
+      await iosCtx.close()
+    }
+  })
 })
