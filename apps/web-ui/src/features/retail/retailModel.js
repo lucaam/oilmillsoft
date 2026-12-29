@@ -132,9 +132,7 @@ function translated(t, code, namespaces, data) {
 
 // What to tell about a failed request: its code translated, else describeError.
 export function retailErrorText(t, error, fallbackKey) {
-  // a lot still to classify is refused with the category's code, its category "pending"
-  const code = error?.code === 'sale_category_not_retail' && error?.data?.category === 'pending' ? 'sale_category_pending' : error?.code
-  return translated(t, code, NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
+  return translated(t, error?.code, NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
 }
 
 // The text of a warning ({code, severity, ...}); an unknown one keeps its code.

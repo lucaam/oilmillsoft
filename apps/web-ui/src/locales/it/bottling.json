@@ -387,7 +387,9 @@
       "ddt_before_withdrawal": "Il DDT non può precedere il ritiro dello sfuso ({{not_before}}).",
       "tmc_before_bottling": "Il termine minimo di conservazione non può precedere il confezionamento.",
       "ddt_invoiced": "Il DDT è in una fattura elettronica: elimina la bozza o stornala con una nota di credito, poi annulla il DDT.",
-      "origin_required": "Scegli l'origine del lotto: quella di default delle regole (DOP/IGP) non vale per questa botte."
+      "origin_required": "Scegli l'origine del lotto: quella di default delle regole (DOP/IGP) non vale per questa botte.",
+      "category_unclassified_sale": "Il lotto {{lot}} è in attesa di classificazione: non esce finché non è classificato.",
+      "category_lampante_sale": "Il lotto {{lot}} è olio lampante: non si vende né si regala."
     },
     "warnings": {
       "density_out_of_range": "Densità {{density}} fuori dall'intervallo {{min}}-{{max}}.",
