@@ -162,7 +162,14 @@
       "own_partita_not_supported": "Operazione non prevista per una partita conto proprio (del frantoio, senza cliente).",
       "weighing_has_intake": "La pesata ha un'assunzione di olive approvata, pagata o fatturata: revoca prima l'approvazione, il pagamento o il documento.",
       "own_partita_mixed_supplier": "Una partita conto proprio raccoglie le olive di un solo fornitore.",
-      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni."
+      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
+      "not_authenticated": "La sessione è scaduta: accedi di nuovo.",
+      "permission_denied": "Non hai i permessi per questa operazione.",
+      "not_found": "Non trovato: forse è stato eliminato.",
+      "method_not_allowed": "Operazione non disponibile.",
+      "throttled": "Troppe richieste: riprova tra poco.",
+      "parse_error": "La richiesta non è valida.",
+      "unsupported_media_type": "Formato del file non accettato."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",

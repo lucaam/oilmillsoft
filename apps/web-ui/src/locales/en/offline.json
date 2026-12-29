@@ -162,7 +162,14 @@
       "own_partita_not_supported": "Not available for an own partita (the mill's, without a customer).",
       "weighing_has_intake": "The weighing has an olive intake approved, paid or invoiced: revoke the approval, the payment or the document first.",
       "own_partita_mixed_supplier": "An own partita gathers the olives of one supplier.",
-      "sale_paid": "Payments are allocated to the sale: remove the allocations first."
+      "sale_paid": "Payments are allocated to the sale: remove the allocations first.",
+      "not_authenticated": "Your session has expired: sign in again.",
+      "permission_denied": "You are not allowed to do this.",
+      "not_found": "Not found: it may have been deleted.",
+      "method_not_allowed": "This operation is not available.",
+      "throttled": "Too many requests: try again shortly.",
+      "parse_error": "The request is not valid.",
+      "unsupported_media_type": "File format not accepted."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",
