@@ -3,12 +3,13 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+// the toasts as the user sees them, whatever shows them (addToast or notify of src/ui)
+vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
 // the picker searches the customers on the server: a button that picks the customer 7 is enough here
 vi.mock('../../../components/CustomerComboBox', () => ({
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+}))
+vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
@@ -28,6 +29,7 @@ import OwnPartiteTab from '../OwnPartiteTab'
 import PaymentsTab from '../PaymentsTab'
 import WeighingAccountPanel from '../WeighingAccountPanel'
 import { centsOf, decimalInput, isOwnPartita, partitaOwnerText } from '../purchasesModel'
+import { expectNoToast, findToast } from '../../sian/__tests__/toasts'
 
 // WH-P (parere-ondata-h.md §1): the purchases page and its tabs (contracts, intakes, own partite, oil
 // purchases, bulk sales, suppliers' documents, payments and payables), the own-account policy, the
@@ -96,7 +98,6 @@ const PRICED = intake({
 })
 
 afterEach(() => {
-  toasts.length = 0
   undoStore.clearLastAction()
   vi.unstubAllGlobals()
   restoreDownloads()
@@ -269,8 +270,7 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.queryByTestId('contract-flyout')).toBeNull())
     expect(writes[1].body.acknowledge).toEqual(['contract_duration_below_minimum'])
     expect(writes[1].headers['Idempotency-Key']).not.toBe(writes[0].headers['Idempotency-Key'])
-    expect(toasts.at(-1)).toMatchObject({ title: 'Contratto 2/2026 salvato', color: 'success' })
-    expect(toasts.at(-1).text).toContain('sotto i 12 mesi di legge')
+    expect(await findToast('Contratto 2/2026 salvato', 'green')).toHaveTextContent('sotto i 12 mesi di legge')
   })
 
   it('a motivated derogation needs no confirmation', async () => {
@@ -306,7 +306,9 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
     expect(writes[0]).toMatchObject({ path: '/purchases/contracts/4/prices/', body: { kind: 'base', unit_price: '0.85' } })
     fireEvent.click(within(flyout).getByTestId('contract-void'))
     const modal = await screen.findByTestId('contract-void-modal')
-    await waitFor(() => expect(within(modal).getByTestId('contract-void-cancel')).toHaveFocus())
+    // the focus in the modal, never on the void: Enter or a stray tap keeps the contract
+    await waitFor(() => expect(modal).toContainElement(document.activeElement))
+    expect(within(modal).getByTestId('contract-void-confirm')).not.toHaveFocus()
     fireEvent.change(within(modal).getByTestId('contract-void-reason'), { target: { value: 'Contratto sostituito' } })
     fireEvent.click(within(modal).getByTestId('contract-void-confirm'))
     expect(await within(modal).findByTestId('contract-void-error')).toHaveTextContent('Il contratto è usato da assunzioni, acquisti o vendite.')
@@ -391,7 +393,7 @@ describe('IntakesTab', { timeout: 20_000 }, () => {
     fireEvent.click(await screen.findByTestId('intake-open-11'))
     fireEvent.click(await screen.findByTestId('intake-approve'))
     await waitFor(() => expect(writes).toEqual([expect.objectContaining({ path: '/purchases/intakes/11/approve/', body: {} })]))
-    expect(toasts.at(-1)).toMatchObject({ title: "Prezzo dell'assunzione #11 approvato" })
+    await findToast("Prezzo dell'assunzione #11 approvato", 'green')
   })
 
   it('says when the intakes cannot be read, never "no intakes"', async () => {
@@ -660,7 +662,7 @@ describe('DocumentsTab', { timeout: 20_000 }, () => {
     // the object URL is of a copy typed as a download: a navigation to it could only save it
     expect(downloads.made[0].type).toBe('application/octet-stream')
     await waitFor(() => expect(screen.getByTestId('document-download-2')).not.toBeDisabled())
-    expect(toasts).toEqual([])
+    expectNoToast()
   })
 
   it('says when the file cannot be downloaded', async () => {
@@ -672,7 +674,7 @@ describe('DocumentsTab', { timeout: 20_000 }, () => {
     ])
     wrap(<DocumentsTab user={office} />)
     fireEvent.click(await screen.findByTestId('document-download-2'))
-    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'danger', title: 'Non trovato.' }))
+    await findToast('Non trovato.', 'red')
     expect(downloads.saved).toEqual([])
     expect(downloads.open).not.toHaveBeenCalled()
   })
@@ -759,7 +761,8 @@ describe('PaymentsTab', { timeout: 20_000 }, () => {
     expect(writes[0].body).toMatchObject({ auto_allocate: false, allocations: [{ intake_id: 11, amount: '1000.00' }] })
     fireEvent.click(await screen.findByTestId('payment-void-6'))
     const modal = await screen.findByTestId('payment-void-modal')
-    await waitFor(() => expect(within(modal).getByTestId('payment-void-cancel')).toHaveFocus())
+    await waitFor(() => expect(modal).toContainElement(document.activeElement))
+    expect(within(modal).getByTestId('payment-void-confirm')).not.toHaveFocus()
     fireEvent.change(within(modal).getByTestId('payment-void-reason'), { target: { value: 'Bonifico doppio' } })
     fireEvent.click(within(modal).getByTestId('payment-void-confirm'))
     expect(await within(modal).findByTestId('payment-void-error')).toBeInTheDocument() // the kind first

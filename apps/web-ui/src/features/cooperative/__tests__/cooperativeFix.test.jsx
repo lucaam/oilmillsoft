@@ -3,10 +3,8 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+// the toasts as the user sees them, whatever shows them (addToast or notify of src/ui)
+vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
 const downloads = []
 vi.mock('../../../lib/download', () => ({
   downloadApiFile: vi.fn(async (path, name) => {
@@ -22,6 +20,7 @@ import MembersTab from '../MembersTab'
 import SettlementsTab from '../SettlementsTab'
 import { cooperativeWarningText } from '../cooperativeModel'
 import { LIST_SOURCES, SOURCES } from '../../einvoicing/einvoicingApi'
+import { findToast } from '../../sian/__tests__/toasts'
 
 // WH-C fix round on the cooperative's pages: the payment with its Idempotency-Key (B6) and the VAT owed on the
 // member's behalf (domain review B-1), the invoice of a payment recorded without it (M-2), the statement and
@@ -64,7 +63,6 @@ const PAID = { ...BALANCE, id: 16, payments: [{ supplier_payment_id: 31, paid_on
   einvoice_id: null, einvoice_status: null, einvoice_number: null }], payable: { ...PAYABLE, id: 16, paid: '500.00', residual: '564.00' } }
 
 afterEach(() => {
-  toasts.length = 0
   downloads.length = 0
   vi.unstubAllGlobals()
 })
@@ -105,8 +103,7 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual(expect.objectContaining({ member_vat_rate: '4' }))
     expect(writes[0].body).not.toHaveProperty('amount')
-    await waitFor(() => expect(toasts.map((toast) => toast.title)).toContain(
-      'Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la indica il commercialista. Creala dopo dalla liquidazione.'))
+    await findToast('Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la indica il commercialista. Creala dopo dalla liquidazione.', 'yellow')
   })
 
   it('creates later the invoice of a payment recorded without it', async () => {
@@ -120,7 +117,7 @@ describe('the payment of a settlement', { timeout: 20_000 }, () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/cooperative/payments/31/member-invoice/', body: {} })
     expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
-    await waitFor(() => expect(toasts.at(-1)?.title).toBe('Pagamento registrato: bozza di fattura n. 88 per conto del socio.'))
+    await findToast('Pagamento registrato: bozza di fattura n. 88 per conto del socio.', 'green')
   })
 
   it('downloads the statement through lib/download.js, never opening it', async () => {

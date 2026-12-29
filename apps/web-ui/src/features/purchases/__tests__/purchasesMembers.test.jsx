@@ -3,11 +3,12 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+// the toasts as the user sees them, whatever shows them (addToast or notify of src/ui)
+vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
 vi.mock('../../../components/CustomerComboBox', () => ({
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+}))
+vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
@@ -48,10 +49,7 @@ const SETTLEMENT = { kind: 'member_settlement', id: 15, supplier_id: 7, settleme
 const ORDINARY = { ...SETTLEMENT, id: 16, amount: '500.00', residual: '500.00', vat_rate: null, vat_pending: true, vat_regime: 'ordinary',
   warnings: [{ code: 'member_vat_rate_pending', severity: 'warning', reason: 'vat_rate_required' }] }
 
-afterEach(() => {
-  toasts.length = 0
-  vi.unstubAllGlobals()
-})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('the payables of the members', () => {
   it('maps every kind to its own field and text', () => {

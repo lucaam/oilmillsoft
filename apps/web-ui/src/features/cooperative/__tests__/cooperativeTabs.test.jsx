@@ -1,0 +1,306 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
+
+import { millToday } from '../../../lib/format'
+import CooperativePage from '../../../pages/CooperativePage'
+import ContributionsTab from '../ContributionsTab'
+import MembersTab from '../MembersTab'
+import RistorniTab from '../RistorniTab'
+import SettlementsTab from '../SettlementsTab'
+import SharesTab from '../SharesTab'
+import { findToast } from '../../sian/__tests__/toasts'
+
+// What the tabs of the cooperative send and show, written before their move to Mantine: the campaign
+// of the page, the shares and their voids, a contribution and a commitment, a member's exit, a ristorno
+// from its resolution to its approval, a plan created and computed, an advance voided, one payment per
+// double click. Library-independent: subjects, roles and the requests at the fetch boundary.
+const office = { id: 3, role: 'office' }
+const admin = { id: 1, role: 'admin' }
+const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+const page = (results) => ({ count: results.length, next: null, previous: null, results })
+const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/cooperative']}>{node}</MemoryRouter></EuiProvider>)
+const pause = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+function server(routes) {
+  const writes = []
+  const reads = []
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, '')
+    const method = init.method || 'GET'
+    if (method === 'GET') reads.push(path)
+    else writes.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : null })
+    for (const [pattern, answer] of routes) {
+      if (typeof pattern === 'string' ? path.startsWith(pattern) && method === 'GET' : pattern.test(`${method} ${path}`)) {
+        const value = typeof answer === 'function' ? answer({ path }) : answer
+        if (value instanceof Promise) return value
+        return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
+      }
+    }
+    return response({ detail: 'not mocked' }, 404)
+  }))
+  return { writes, reads }
+}
+
+const CAMPAIGN = { id: 4, label: '2026/27', start_date: '2026-07-01', end_date: '2027-06-30' }
+const EARLIER = { id: 3, label: '2025/26', start_date: '2025-07-01', end_date: '2026-06-30' }
+const OVERVIEW = { cooperative_mode: 'on', enabled: true, member_delivery_default: 'contribution', member_invoice_mode: 'cooperative_issues',
+  advance_max_ratio: '0.80', ristorno_withholding: 'off', share_nominal_value: '25.00', share_value_min: null, share_value_max: null,
+  campaign: CAMPAIGN, campaigns: [CAMPAIGN, EARLIER] }
+const REF = { id: 9, number: 1, full_name: 'Socio Uno', customer_id: 30, status: 'active' }
+const MOVEMENT = { id: 5, kind: 'subscription', occurred_on: '2026-11-20', shares: 4, amount: '100.00', voided_at: null }
+const MEMBER = { id: 9, number: 1, category: 'cooperator', status: 'active', customer: { id: 30, customer_number: 'C0030', full_name: 'Socio Uno' },
+  admission_date: '2026-05-01', exit_date: null, admission_resolution: 'Delibera n. 1',
+  shares: { shares: 4, subscribed: '100.00', paid: '100.00', outstanding: '0.00' }, files: { application: null, admission: null, exit: null },
+  share_movements: [MOVEMENT], commitments: [], withholding_eligible: null, withholding_proposal: { proposed: null, reason: 'vat_regime_unknown' } }
+const RISTORNO = { id: 3, campaign: CAMPAIGN, resolution_date: '2026-11-20', resolution_ref: 'Assemblea del 20/11', total_amount: '1000.00',
+  basis: 'value', capital_percent: '0.00', status: 'draft', allocated: '0.00', legal_note: 'art. 12 DPR 601/1973', allocations: [] }
+const PLAN = { id: 2, kind: 'regular', status: 'draft', campaign: CAMPAIGN, adjusts_id: null, warnings: [], pools: [
+  { id: 5, category: null, is_organic: false, certification: null, method: 'per_kg_olives', unit_price: '1.0000', quality_grid: [] }],
+members: [{ member: REF, kg: '1000.000', value: '1000.00', advances: '300.00', balance: '700.00' }], lines: [], total_kg: '1000.000', total_value: '1000.00' }
+const ADVANCE = { id: 15, kind: 'advance', member: REF, campaign: '2026/27', amount: '300.00', due_on: '2026-11-25', warnings: [], payments: [],
+  nature: 'contribution', payable: { kind: 'member_settlement', id: 15, amount: '300.00', paid: '0.00', residual: '300.00', state: 'open', warnings: [] } }
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('CooperativePage', () => {
+  it('reads the tabs for the campaign chosen', async () => {
+    const { reads } = server([['/cooperative/overview/', OVERVIEW], ['/cooperative/contributions/', page([])]])
+    wrap(<CooperativePage user={office} />)
+    expect(await screen.findByTestId('cooperative-contributions-table')).toBeInTheDocument()
+    await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/contributions/?campaign_id=4'))).toBe(true))
+    fireEvent.change(screen.getByTestId('cooperative-campaign'), { target: { value: '3' } })
+    await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/contributions/?campaign_id=3'))).toBe(true))
+  })
+
+  it('says when the cooperative cannot be read, and reads it again on request', async () => {
+    let calls = 0
+    server([['/cooperative/overview/', () => {
+      calls += 1
+      return calls === 1 ? [{ detail: 'Errore interno.' }, 500] : { ...OVERVIEW, enabled: false, cooperative_mode: 'off' }
+    }]])
+    wrap(<CooperativePage user={admin} />)
+    expect(await screen.findByTestId('cooperative-error')).toHaveTextContent('Errore interno.')
+    expect(screen.queryByTestId('cooperative-off')).toBeNull()
+    fireEvent.click(screen.getByTestId('cooperative-retry'))
+    expect(await screen.findByTestId('cooperative-off')).toBeInTheDocument()
+    expect(screen.queryByTestId('cooperative-error')).toBeNull()
+  })
+})
+
+describe('SharesTab', () => {
+  it('records a subscription by shares at the nominal value, then voids a movement with its reason', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/members\/9\/shares\/$/, [MEMBER, 201]],
+      [/^POST \/cooperative\/share-movements\/5\/void\/$/, { ...MEMBER, share_movements: [{ ...MOVEMENT, voided_at: '2026-11-27T10:00:00+01:00' }] }],
+      ['/cooperative/members/9/', MEMBER],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SharesTab user={admin} overview={OVERVIEW} />)
+    expect(await screen.findByTestId('cooperative-shares-row-1')).toHaveTextContent('100,00')
+    expect(screen.getByTestId('cooperative-shares-statute')).toHaveTextContent('25,00')
+    fireEvent.click(screen.getByTestId('cooperative-shares-record-1'))
+    const modal = await screen.findByTestId('cooperative-shares-modal')
+    fireEvent.change(within(modal).getByTestId('cooperative-shares-count'), { target: { value: '4' } })
+    fireEvent.click(within(modal).getByTestId('cooperative-shares-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'POST', path: '/cooperative/members/9/shares/', body: { kind: 'subscription', occurred_on: millToday(), shares: 4 } })
+    await waitFor(() => expect(screen.queryByTestId('cooperative-shares-modal')).toBeNull())
+    await findToast('Movimento registrato.', 'green')
+    const movements = await screen.findByTestId('cooperative-shares-movements')
+    fireEvent.click(within(movements).getByTestId('cooperative-share-void-5'))
+    const confirm = await screen.findByTestId('cooperative-share-void-modal')
+    fireEvent.change(within(confirm).getByTestId('cooperative-share-void-modal-reason'), { target: { value: 'No' } })
+    fireEvent.click(within(confirm).getByTestId('cooperative-share-void-modal-confirm'))
+    await pause()
+    expect(writes).toHaveLength(1)
+    fireEvent.change(within(confirm).getByTestId('cooperative-share-void-modal-reason'), { target: { value: 'Doppio' } })
+    fireEvent.click(within(confirm).getByTestId('cooperative-share-void-modal-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1]).toEqual({ method: 'POST', path: '/cooperative/share-movements/5/void/', body: { reason: 'Doppio' } })
+  })
+
+  it('asks a reason for a movement outside the statute, then sends it acknowledged', async () => {
+    let calls = 0
+    const { writes } = server([
+      [/^POST \/cooperative\/members\/9\/shares\/$/, () => {
+        calls += 1
+        return calls === 1
+          ? [{ code: 'confirmation_required', detail: 'Conferma', warnings: [{ code: 'share_value_out_of_statute', confirm: true, subscribed: '5000.00' }] }, 409]
+          : [MEMBER, 201]
+      }],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SharesTab user={admin} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-shares-record-1'))
+    const modal = await screen.findByTestId('cooperative-shares-modal')
+    fireEvent.change(within(modal).getByTestId('cooperative-shares-kind'), { target: { value: 'payment' } })
+    fireEvent.change(within(modal).getByTestId('cooperative-shares-amount'), { target: { value: '5000' } })
+    fireEvent.click(within(modal).getByTestId('cooperative-shares-save'))
+    expect(await within(modal).findByTestId('cooperative-shares-confirm-warning-share_value_out_of_statute')).toBeInTheDocument()
+    fireEvent.change(within(modal).getByTestId('cooperative-shares-confirm-reason'), { target: { value: 'Deliberato dal consiglio' } })
+    fireEvent.click(within(modal).getByTestId('cooperative-shares-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[0].body).toEqual({ kind: 'payment', occurred_on: millToday(), amount: '5000' })
+    expect(writes[1].body).toEqual({ kind: 'payment', occurred_on: millToday(), amount: '5000', acknowledge: ['share_value_out_of_statute'],
+      reason: 'Deliberato dal consiglio' })
+  })
+})
+
+describe('ContributionsTab', () => {
+  it('records a validated own weighing as a contribution, and an administrator adds a commitment', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/contributions\/$/, [{ id: 6, kg: '320.000' }, 201]],
+      [/^POST \/cooperative\/commitments\/$/, [{ id: 2 }, 201]],
+      ['/cooperative/contributions/', page([])],
+      ['/cooperative/prevalence/', { kg_ratio_percent: null, value_ratio_percent: null, members_kg: '0.000', purchases_kg: '0.000', warnings: [] }],
+      ['/cooperative/commitments/', { results: [] }],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    fireEvent.change(await screen.findByTestId('cooperative-contribution-weighing'), { target: { value: '101' } })
+    fireEvent.click(screen.getByTestId('cooperative-contribution-record'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'POST', path: '/cooperative/contributions/', body: { weighing_id: 101 } })
+    await findToast('Conferimento di 320 kg registrato.', 'green')
+    fireEvent.click(screen.getByTestId('cooperative-commitment-new'))
+    const modal = await screen.findByTestId('cooperative-commitment-modal')
+    await waitFor(() => expect(within(modal).getByRole('option', { name: '1 - Socio Uno' })).toBeInTheDocument())
+    fireEvent.change(within(modal).getByTestId('cooperative-commitment-hectares'), { target: { value: '2,5' } })
+    fireEvent.change(within(modal).getByTestId('cooperative-commitment-expected'), { target: { value: '8000' } })
+    fireEvent.change(within(modal).getByTestId('cooperative-commitment-mode'), { target: { value: 'service' } })
+    fireEvent.click(within(modal).getByTestId('cooperative-commitment-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1]).toEqual({ method: 'POST', path: '/cooperative/commitments/', body: {
+      member_id: 9, campaign_id: 4, obligation: 'all_production', delivery_mode: 'service', hectares: '2.5', expected_kg: '8000' } })
+  })
+})
+
+describe('MembersTab', () => {
+  it('records the exit of a member with its cause and resolution', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/members\/9\/exit\/$/, { ...MEMBER, status: 'withdrawn', exit_date: millToday() }],
+      ['/cooperative/members/9/', MEMBER],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<MembersTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('cooperative-member-open-1'))
+    const flyout = await screen.findByTestId('cooperative-member-flyout')
+    const cause = await within(flyout).findByTestId('cooperative-exit-cause')
+    expect(within(flyout).getByTestId('cooperative-exit-save')).toBeDisabled()
+    fireEvent.change(cause, { target: { value: 'Recesso volontario' } })
+    fireEvent.change(within(flyout).getByTestId('cooperative-exit-resolution'), { target: { value: 'Delibera del CdA n. 7' } })
+    fireEvent.click(within(flyout).getByTestId('cooperative-exit-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'POST', path: '/cooperative/members/9/exit/', body: {
+      status: 'withdrawn', exit_date: millToday(), exit_cause: 'Recesso volontario', exit_resolution: 'Delibera del CdA n. 7' } })
+    await findToast('Uscita registrata.', 'green')
+  })
+})
+
+describe('RistorniTab', () => {
+  it('records a ristorno from its resolution, allocates, approves and deletes a draft', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/ristorni\/$/, [RISTORNO, 201]],
+      [/^POST \/cooperative\/ristorni\/3\/allocate\/$/, { ...RISTORNO, result_warnings: [] }],
+      [/^POST \/cooperative\/ristorni\/3\/approve\/$/, { ...RISTORNO, status: 'approved', result_warnings: [] }],
+      [/^DELETE \/cooperative\/ristorni\/3\/$/, [null, 204]],
+      ['/cooperative/ristorni/', { results: [{ ...RISTORNO, allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
+        cash_amount: '1000.00', withholding_amount: '0.00' }], allocated: '1000.00' }] }],
+    ])
+    wrap(<RistorniTab campaign={CAMPAIGN} />)
+    expect(await screen.findByTestId('cooperative-ristorno-note-3')).toHaveTextContent('art. 12 DPR 601/1973')
+    fireEvent.change(screen.getByTestId('cooperative-ristorno-ref'), { target: { value: 'Assemblea del 20/11' } })
+    fireEvent.change(screen.getByTestId('cooperative-ristorno-total'), { target: { value: '1000' } })
+    fireEvent.click(screen.getByTestId('cooperative-ristorno-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'POST', path: '/cooperative/ristorni/', body: { campaign_id: 4, resolution_date: millToday(),
+      resolution_ref: 'Assemblea del 20/11', total_amount: '1000', basis: 'value', capital_percent: '0' } })
+    fireEvent.click(screen.getByTestId('cooperative-ristorno-allocate-3'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('cooperative-ristorno-approve-3'))
+    await waitFor(() => expect(writes).toHaveLength(3))
+    fireEvent.click(screen.getByTestId('cooperative-ristorno-delete-3'))
+    await waitFor(() => expect(writes).toHaveLength(4))
+    expect(writes.slice(1).map(({ method, path }) => `${method} ${path}`)).toEqual([
+      'POST /cooperative/ristorni/3/allocate/', 'POST /cooperative/ristorni/3/approve/', 'DELETE /cooperative/ristorni/3/'])
+    expect(writes[1].body).toEqual({})
+    expect(writes[2].body).toEqual({})
+  })
+
+  it('says why a ristorno is refused', async () => {
+    server([
+      [/^POST \/cooperative\/ristorni\/3\/approve\/$/, [{ code: 'cooperative_mode_off', detail: 'x' }, 409]],
+      ['/cooperative/ristorni/', { results: [{ ...RISTORNO, allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
+        cash_amount: '1000.00', withholding_amount: '0.00' }] }] }],
+    ])
+    wrap(<RistorniTab campaign={CAMPAIGN} />)
+    fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
+    expect(await screen.findByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
+  })
+})
+
+describe('SettlementsTab', () => {
+  it('creates the plan of the campaign with its pools', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/plans\/$/, [PLAN, 201]],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [] }],
+      ['/cooperative/settlements/', page([])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    const form = await screen.findByTestId('cooperative-plan-form')
+    expect(within(form).getByTestId('cooperative-plan-create')).toBeDisabled()
+    fireEvent.change(within(form).getByTestId('cooperative-pool-0-price'), { target: { value: '1,2' } })
+    fireEvent.click(within(form).getByTestId('cooperative-plan-create'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'POST', path: '/cooperative/plans/', body: { campaign_id: 4, pools: [
+      { category: '', is_organic: false, certification: '', method: 'per_kg_olives', unit_price: '1.2', quality_grid: [] }] } })
+  })
+
+  it('computes the draft and voids an unpaid advance with its reason', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/plans\/2\/compute\/$/, { ...PLAN, result: { warnings: [], errors: [] } }],
+      [/^POST \/cooperative\/settlements\/15\/void\/$/, { ...ADVANCE, voided_at: '2026-11-27T10:00:00+01:00' }],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([ADVANCE])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    expect(await screen.findByTestId('cooperative-plan-member-1')).toHaveTextContent('700,00')
+    fireEvent.click(screen.getByTestId('cooperative-plan-compute'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/cooperative/plans/2/compute/', body: {} }]))
+    await findToast('Piano ricalcolato.', 'green')
+    fireEvent.click(await screen.findByTestId('cooperative-settlement-void-15'))
+    const modal = await screen.findByTestId('cooperative-settlement-void-modal')
+    fireEvent.change(within(modal).getByTestId('cooperative-settlement-void-modal-reason'), { target: { value: 'Acconto doppio' } })
+    fireEvent.click(within(modal).getByTestId('cooperative-settlement-void-modal-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1]).toEqual({ method: 'POST', path: '/cooperative/settlements/15/void/', body: { reason: 'Acconto doppio' } })
+    await waitFor(() => expect(screen.queryByTestId('cooperative-settlement-void-modal')).toBeNull())
+  })
+
+  it('pays a settlement once while its answer is awaited', async () => {
+    let answer
+    const { writes } = server([
+      [/^POST \/cooperative\/settlements\/15\/pay\/$/, () => new Promise((resolve) => { answer = resolve })],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([ADVANCE])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-settlement-pay-15'))
+    const modal = await screen.findByTestId('cooperative-pay-modal')
+    const save = within(modal).getByTestId('cooperative-pay-save')
+    fireEvent.click(save)
+    fireEvent.click(save)
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ method: 'bank_transfer', paid_on: millToday(), amount: '300.00' })
+    answer(response({ ...ADVANCE, result_warnings: [] }, 201))
+    await waitFor(() => expect(screen.queryByTestId('cooperative-pay-modal')).toBeNull())
+    expect(writes).toHaveLength(1)
+  })
+})

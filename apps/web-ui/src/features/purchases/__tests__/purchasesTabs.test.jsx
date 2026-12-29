@@ -1,0 +1,248 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
+vi.mock('../../../components/CustomerComboBox', () => ({
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+}))
+vi.mock('../../../ui/CustomerPicker', () => ({
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+}))
+
+import PurchasesPage from '../../../pages/PurchasesPage'
+import BulkSalesTab from '../BulkSalesTab'
+import ContractsTab from '../ContractsTab'
+import DocumentsTab from '../DocumentsTab'
+import IntakesTab from '../IntakesTab'
+import OilPurchasesTab from '../OilPurchasesTab'
+import { findToast } from '../../sian/__tests__/toasts'
+
+// What the tabs of the purchases page send and show, written before their move to Mantine: the
+// filters of the lists, an intake recorded from a validated weighing, the contract of an intake, a
+// contract edited, the voids with their reason, one write per double click. Library-independent:
+// subjects, roles and the requests at the fetch boundary.
+const office = { id: 3, role: 'office', policy_roles: { supplier_payment_void_roles: 'admins' } }
+const admin = { id: 1, role: 'admin', policy_roles: { supplier_payment_void_roles: 'admins' } }
+const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+const page = (results) => ({ count: results.length, next: null, previous: null, results })
+const wrap = (node, path = '/purchases') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const REASON = 'Registrata per errore di battitura'
+
+// routes: [[pattern, answer]]: a string matches a GET whose path starts with it, a RegExp "METHOD path?query"
+function server(routes) {
+  const writes = []
+  const reads = []
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const full = String(url).replace(/^.*\/api\/v1/, '')
+    const method = init.method || 'GET'
+    if (method === 'GET') reads.push(full)
+    else writes.push({ method, path: full, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body ?? null })
+    for (const [pattern, answer] of routes) {
+      if (typeof pattern === 'string' ? method === 'GET' && full.startsWith(pattern) : pattern.test(`${method} ${full}`)) {
+        const value = typeof answer === 'function' ? answer() : answer
+        if (value instanceof Promise) return value
+        return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
+      }
+    }
+    return response({ detail: 'not mocked' }, 404)
+  }))
+  return { writes, reads }
+}
+
+const SUPPLIER = { id: 7, customer_number: 'C0007', full_name: 'Rossi Mario', is_olive_trader: false }
+const CONTRACT = {
+  id: 4, number_text: '1/2026', counterparty: SUPPLIER, subject: 'olives', start_date: '2026-10-01', end_date: '2027-09-30', expected_kg: null,
+  max_kg: '50000.000', is_organic: false, certification: '', certification_name: '', harvest_method: '', max_days_harvest_to_delivery: null,
+  price_mode: 'per_kg_olives', price_criterion: '', price_fixing_date: null, yield_basis: 'industrial', conventional_yield_percent: null,
+  payment_terms_days: null, payment_terms: '', delivery_terms: '', signed_on: '2026-09-30', signed_file: null, derogation_reason: '', notes: '',
+  duration_warning: null, prices: [], voided_at: null, void_reason: '',
+}
+const intake = (fields = {}) => ({
+  id: 11, weighing_id: 101, kind: 'purchase', supplier: SUPPLIER, contract_id: null, contract_number: null, kg: '1250.000',
+  received_at: '2026-11-26T10:20:00+01:00', queue_ticket_id: null, receipt_number: 12, trader_acquired_at: null, price_status: 'open',
+  price_mode: null, yield_percent: null, yield_basis: null, oil_kg: null, category: null, unit_price: null, amount: null, amount_fixed_on: null,
+  price_lines: [], warnings: [], pending_confirmations: [], confirmation_reason: '', sian_key: 'intake:11', payable: null, document_missing: null,
+  voided_at: null, void_reason: '', ...fields,
+})
+const SALE = {
+  id: 8, destination: 'sale', buyer: SUPPLIER, recipient: null, delivered_at: '2026-11-26T09:00:00+01:00', taxable_amount: '650.00',
+  total_amount: '676.00', delivery_note: null, lines: [{ tank_id: 5, tank_code: 'P1', kg: '100.00', category: 'evo' }], voided_at: null,
+}
+
+// the query of the reads of `path` (the page size of a list aside), one object each
+const queriesOf = (reads, path) => reads.filter((read) => read.split('?')[0] === path).map((read) => {
+  const query = Object.fromEntries(new URLSearchParams(read.split('?')[1] ?? ''))
+  delete query.page_size
+  return query
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('PurchasesPage', () => {
+  it('gives the office its seven tabs in order and opens the one asked by ?tab=', async () => {
+    server([['/supplier-payments/payables/', { count: 0, results: [] }], ['/supplier-payments/', page([])]])
+    wrap(<PurchasesPage user={office} />, '/purchases?tab=payments')
+    expect(screen.getAllByTestId(/^purchases-tab-/).map((tab) => tab.getAttribute('data-test-subj'))).toEqual([
+      'purchases-tab-intakes', 'purchases-tab-partite', 'purchases-tab-contracts', 'purchases-tab-oil', 'purchases-tab-sales',
+      'purchases-tab-documents', 'purchases-tab-payments'])
+    expect(screen.getByTestId('purchases-tab-payments')).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('payables-table')).toBeInTheDocument()
+  })
+})
+
+describe('IntakesTab', () => {
+  it('reads the intakes by their valuation and with the voided ones on request', async () => {
+    const { reads } = server([['/purchases/intakes/', page([intake()])]])
+    wrap(<IntakesTab user={office} />)
+    expect(await screen.findByTestId('intake-row-11')).toBeInTheDocument()
+    expect(queriesOf(reads, '/purchases/intakes/')).toEqual([{}])
+    fireEvent.change(screen.getByTestId('intake-filter-status'), { target: { value: 'priced' } })
+    await waitFor(() => expect(queriesOf(reads, '/purchases/intakes/')).toContainEqual({ price_status: 'priced' }))
+    fireEvent.click(screen.getByTestId('intake-include-voided'))
+    await waitFor(() => expect(queriesOf(reads, '/purchases/intakes/')).toContainEqual({ price_status: 'priced', include_voided: 'true' }))
+  })
+
+  it('records the intake of a validated own weighing with its kind, then opens it', async () => {
+    const { writes } = server([
+      [/^POST \/purchases\/intakes\/$/, [intake({ id: 12, weighing_id: 101, kind: 'own_harvest', supplier: null }), 201]],
+      ['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', page([])],
+    ])
+    wrap(<IntakesTab user={office} />)
+    const weighing = await screen.findByTestId('intake-record-weighing')
+    fireEvent.change(weighing, { target: { value: 'abc' } })
+    fireEvent.click(screen.getByTestId('intake-record'))
+    expect(await screen.findByText('Indica il numero della pesata.')).toBeInTheDocument()
+    expect(writes).toEqual([])
+    fireEvent.change(weighing, { target: { value: '101' } })
+    fireEvent.change(screen.getByTestId('intake-record-kind'), { target: { value: 'own_harvest' } })
+    fireEvent.click(screen.getByTestId('intake-record'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/purchases/intakes/', body: { weighing_id: 101, kind: 'own_harvest' } })
+    expect(await screen.findByTestId('intake-flyout')).toHaveTextContent('#12')
+    await findToast('Assunzione #12 registrata', 'green')
+  })
+
+  it('saves the contract of an intake, and voids it with a reason, a short one sending nothing', async () => {
+    const { writes } = server([
+      [/^PATCH \/purchases\/intakes\/11\/$/, intake({ contract_id: 4, contract_number: '1/2026' })],
+      [/^POST \/purchases\/intakes\/11\/void\/$/, intake({ voided_at: '2026-11-27T10:00:00+01:00', void_reason: REASON })],
+      ['/purchases/contracts/', page([CONTRACT])],
+      ['/purchases/intakes/', page([intake()])],
+    ])
+    wrap(<IntakesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    const flyout = await screen.findByTestId('intake-flyout')
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: /^1\/2026/ })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('intake-contract'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('intake-contract-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'PATCH', path: '/purchases/intakes/11/', body: { contract_id: 4 } })
+    fireEvent.click(within(screen.getByTestId('intake-flyout')).getByTestId('intake-void'))
+    const modal = await screen.findByTestId('intake-void-modal')
+    fireEvent.change(within(modal).getByTestId('intake-void-reason'), { target: { value: 'Errore' } })
+    fireEvent.click(within(modal).getByTestId('intake-void-confirm'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(writes).toHaveLength(1)
+    fireEvent.change(within(modal).getByTestId('intake-void-reason'), { target: { value: REASON } })
+    fireEvent.click(within(modal).getByTestId('intake-void-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1]).toMatchObject({ method: 'POST', path: '/purchases/intakes/11/void/', body: { reason: REASON } })
+    await waitFor(() => expect(screen.queryByTestId('intake-void-modal')).toBeNull())
+  })
+})
+
+describe('ContractsTab', () => {
+  it('sends only the changed fields of a contract, and reads the voided ones on request', async () => {
+    const { writes, reads } = server([
+      [/^PATCH \/purchases\/contracts\/4\/$/, { ...CONTRACT, max_kg: '60000.000', warnings: [] }],
+      ['/purchases/contracts/', page([CONTRACT])],
+    ])
+    wrap(<ContractsTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('contract-open-4'))
+    const flyout = await screen.findByTestId('contract-flyout')
+    expect(within(flyout).getByTestId('contract-save')).toBeDisabled()
+    fireEvent.change(within(flyout).getByTestId('contract-max_kg'), { target: { value: '60000' } })
+    fireEvent.click(within(flyout).getByTestId('contract-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'PATCH', path: '/purchases/contracts/4/', body: { max_kg: '60000' } })
+    fireEvent.click(within(screen.getByTestId('contract-flyout')).getByTestId('contract-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('contract-flyout')).toBeNull())
+    fireEvent.click(screen.getByTestId('contract-include-voided'))
+    await waitFor(() => expect(queriesOf(reads, '/purchases/contracts/')).toContainEqual({ include_voided: 'true' }))
+  })
+})
+
+describe('the voids of the bulk oil and of the documents', () => {
+  it('voids an oil purchase with its reason', async () => {
+    const { writes } = server([
+      [/^POST \/purchases\/oil-purchases\/3\/void\/$/, { id: 3, voided_at: '2026-11-27T10:00:00+01:00' }],
+      ['/purchases/oil-purchases/', page([{ id: 3, source: 'supplier', supplier: SUPPLIER, tank_code: 'P1', kg: '500.00', category: 'evo',
+        origin_code: '', unit_price: '6.5000', amount: '3250.00', purchased_at: '2026-11-20T09:00:00+01:00', voided_at: null }])],
+    ])
+    wrap(<OilPurchasesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('oil-purchase-void-3'))
+    const modal = await screen.findByTestId('oil-purchase-void-modal')
+    fireEvent.change(within(modal).getByTestId('oil-purchase-void-reason'), { target: { value: REASON } })
+    fireEvent.click(within(modal).getByTestId('oil-purchase-void-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/purchases/oil-purchases/3/void/', body: { reason: REASON } }]))
+    await findToast('Acquisto #3 stornato', 'green')
+  })
+
+  it('voids a bulk sale with its reason', async () => {
+    const { writes } = server([
+      [/^POST \/purchases\/bulk-sales\/8\/void\/$/, { ...SALE, voided_at: '2026-11-27T10:00:00+01:00' }],
+      ['/purchases/bulk-sales/', page([SALE])],
+    ])
+    wrap(<BulkSalesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('bulk-sale-void-8'))
+    const modal = await screen.findByTestId('bulk-sale-void-modal')
+    fireEvent.change(within(modal).getByTestId('bulk-sale-void-reason'), { target: { value: REASON } })
+    fireEvent.click(within(modal).getByTestId('bulk-sale-void-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/purchases/bulk-sales/8/void/', body: { reason: REASON } }]))
+  })
+
+  it('voids a supplier\'s document with a reason of three characters', async () => {
+    const { writes } = server([
+      [/^POST \/purchases\/documents\/2\/void\/$/, { id: 2, voided_at: '2026-11-27T10:00:00+01:00' }],
+      ['/purchases/documents/missing/', { count: 0, results: [] }],
+      ['/purchases/documents/', page([{ id: 2, supplier: SUPPLIER, document_type: 'TD01', number: 'F-12', issued_on: '2026-11-20',
+        taxable_amount: '1000.00', total_amount: '1040.00', intake_ids: [], oil_purchase_ids: [], file: null, voided_at: null }])],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('document-void-2'))
+    const modal = await screen.findByTestId('document-void-modal')
+    fireEvent.change(within(modal).getByTestId('document-void-reason'), { target: { value: 'Dup' } })
+    fireEvent.click(within(modal).getByTestId('document-void-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/purchases/documents/2/void/', body: { reason: 'Dup' } }]))
+  })
+})
+
+describe('one write per double click', () => {
+  it('sends a bulk sale once while its answer is awaited', async () => {
+    let answer
+    const { writes } = server([
+      [/^POST \/purchases\/bulk-sales\/$/, () => new Promise((resolve) => { answer = resolve })],
+      ['/storage-tanks/', page([{ id: 5, code: 'P1', name: '' }])],
+      ['/purchases/contracts/', page([])],
+      ['/purchases/bulk-sales/', page([])],
+    ])
+    wrap(<BulkSalesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('bulk-sale-new'))
+    const flyout = await screen.findByTestId('bulk-sale-flyout')
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-destination-own_site'))
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: 'P1' })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-kg'), { target: { value: '100' } })
+    const save = within(flyout).getByTestId('bulk-sale-save')
+    fireEvent.click(save)
+    fireEvent.click(save)
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ destination: 'own_site', lines: [{ tank_id: 5, kg: '100' }] })
+    answer(response({ ...SALE, destination: 'own_site', result_warnings: [] }, 201))
+    await waitFor(() => expect(screen.queryByTestId('bulk-sale-flyout')).toBeNull())
+    expect(writes).toHaveLength(1)
+  })
+})
