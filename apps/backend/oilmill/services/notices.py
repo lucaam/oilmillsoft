@@ -435,22 +435,6 @@ def _publish(notification) -> None:
     })
 
 
-def _mark_broker_unavailable(notification_id) -> None:
-    try:
-        with transaction.atomic():
-            notification = CustomerNotification.objects.select_for_update().filter(
-                pk=notification_id, status=CustomerNotification.STATUS_QUEUED
-            ).first()
-            if notification is None:
-                return
-            notification.status = CustomerNotification.STATUS_FAILED
-            notification.error_code = BROKER_UNAVAILABLE
-            notification.save(update_fields=["status", "error_code"])
-            _publish(notification)
-    except Exception:
-        logger.exception("Notice %s: could not record the broker failure", notification_id)
-
-
 def _enqueue_after_commit(notification_id) -> None:
     def _send():
         try:
@@ -458,7 +442,7 @@ def _enqueue_after_commit(notification_id) -> None:
             send_notification_task.apply_async((notification_id,), retry=False)
         except Exception:
             logger.warning("Notice %s: broker unavailable, not queued", notification_id)
-            _mark_broker_unavailable(notification_id)
+            mark_failed(notification_id, BROKER_UNAVAILABLE)
 
     transaction.on_commit(_send)
 
@@ -1001,8 +985,9 @@ def deliver(channel, config, recipient, subject, body) -> str:
     return code
 
 
-def _mark_failed(notification_id, code) -> None:
-    """``failed`` with ``code`` in a transaction of its own (the task's was rolled back)."""
+def mark_failed(notification_id, code) -> None:
+    """A ``queued`` notice (a booking's too) ``failed`` with ``code``, in a transaction of its own (the task's was rolled
+    back)."""
     try:
         with transaction.atomic():
             notification = CustomerNotification.objects.select_for_update().filter(
@@ -1029,7 +1014,7 @@ def send_notification_task(notification_id: int) -> str | None:
     except Exception:
         # no detail: the error may carry the recipient
         logger.error("Notice %s: unexpected error while sending", notification_id)
-        _mark_failed(notification_id, TASK_ERROR)
+        mark_failed(notification_id, TASK_ERROR)
         return CustomerNotification.STATUS_FAILED
 
 
