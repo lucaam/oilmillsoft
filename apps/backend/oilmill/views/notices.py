@@ -184,8 +184,8 @@ class NotificationTemplatePreviewView(APIView):
         return Response({
             "subject": notices.render_text(subject, values),
             "body": rendered,
-            # the length of the SMS that would leave
-            "warnings": notices.warnings_for(template.channel, rendered),
+            # the length of the SMS that would leave; the placeholders on the text before its rendering
+            "warnings": notices.warnings_for(template.channel, body, rendered=rendered),
         })
 
 
