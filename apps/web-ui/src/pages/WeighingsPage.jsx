@@ -367,13 +367,15 @@ export default function WeighingsPage({ user }) {
   const enqueue = (weighing) => {
     // a customer change still waiting: the partita would go to the server's customer
     if (weighing.pending_customer) return
-    if (!weighing.joinable_partite?.length) {
+    // rows from the device's snapshot have no partite: the server's rule decides, or a new one
+    const offlineChoice = perms.queue && Boolean(data.savedAt)
+    if (!offlineChoice && !weighing.joinable_partite?.length) {
       sendEnqueue(weighing, null)
       return
     }
-    // the customer has partite that can take it: the operator chooses (the modal replaces the detail)
+    // the operator chooses (the modal replaces the detail)
     setDetailId(null)
-    setEnqueueFor(weighing)
+    setEnqueueFor({ weighing, offline: offlineChoice })
   }
 
   const unqueue = async (weighing) => {
@@ -853,12 +855,13 @@ export default function WeighingsPage({ user }) {
       )}
       {enqueueFor && (
         <EnqueueTargetModal
-          weighing={enqueueFor}
+          weighing={enqueueFor.weighing}
+          offline={enqueueFor.offline}
           joinMode={joinMode}
           onClose={() => setEnqueueFor(null)}
           onConfirm={(target) => {
             setEnqueueFor(null)
-            sendEnqueue(enqueueFor, target)
+            sendEnqueue(enqueueFor.weighing, target)
           }}
         />
       )}

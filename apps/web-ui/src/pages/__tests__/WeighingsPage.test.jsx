@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+import { bindReadCacheUser, saveSnapshot } from '../../offline/readCache'
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
@@ -523,6 +524,48 @@ describe('WeighingsPage', () => {
       fireEvent.click(within(modal).getByTestId('weighing-enqueue-cancel'))
       await waitFor(() => expect(screen.queryByTestId('weighing-enqueue-modal')).not.toBeInTheDocument())
       expect(requests().some((request) => request.method === 'POST')).toBe(false)
+    })
+
+    describe('with the rows read from the device', () => {
+      // the list from the device's snapshot (the server is unreachable): it has no partite to join
+      const fromDevice = async () => {
+        bindReadCacheUser(OFFICE.id)
+        await saveSnapshot('weighings', { count: 1, next: null, results: [W12] })
+        routes['GET /weighings/'] = () => { throw new TypeError('Failed to fetch') }
+        renderPage()
+        // the snapshot keeps no source_ref: the row goes by its id
+        const line = await row('12')
+        expect(await screen.findByTestId('data-table-stale')).toBeInTheDocument()
+        return line
+      }
+
+      it("says the server's rule decides the partita, and sends no target", async () => {
+        routes['POST /queue-tickets/enqueue-weighings/'] = { id: 7, queue_ticket_id: 7, queue_number: 3, event_id: 88, attached: true }
+        const line = await fromDevice()
+        fireEvent.click(within(line).getByTestId('weighing-enqueue'))
+        const modal = await screen.findByTestId('weighing-enqueue-modal')
+        expect(within(modal).getByTestId('weighing-enqueue-offline')).toHaveTextContent('Senza rete la partita la decide il server secondo le Impostazioni.')
+        expect(within(modal).queryByTestId('weighing-enqueue-target-7')).not.toBeInTheDocument()
+        expect(optionInput(modal, 'rule')).toBeChecked()
+        expect(requests().some((request) => request.url.endsWith('/enqueue-weighings/'))).toBe(false)
+
+        fireEvent.click(within(modal).getByTestId('weighing-enqueue-submit'))
+        await waitFor(() => expect(requests().some((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))).toBe(true))
+        const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
+        expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12] })
+      })
+
+      it('sends a new partita when the operator asks for one', async () => {
+        routes['POST /queue-tickets/enqueue-weighings/'] = () => answer({ id: 9, queue_ticket_id: 9, queue_number: 9, event_id: 89, attached: false }, 201)
+        const line = await fromDevice()
+        fireEvent.click(within(line).getByTestId('weighing-enqueue'))
+        const modal = await screen.findByTestId('weighing-enqueue-modal')
+        fireEvent.click(optionInput(modal, 'new'))
+        fireEvent.click(within(modal).getByTestId('weighing-enqueue-submit'))
+        await waitFor(() => expect(requests().some((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))).toBe(true))
+        const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
+        expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12], target: 'new' })
+      })
     })
 
     it("sends the forklift's choice to the weighing's own enqueue", async () => {
