@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { IconCirclePlus, IconPlayerPlay, IconRefresh, IconSearch } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import undoStore from '../lib/undoStore'
+import undoStore, { withUndo } from '../lib/undoStore'
 import { apiFetch, describeError, errorCodeMessage } from '../lib/api'
 import { formatTime } from '../lib/format'
 import { ConfirmModal, ErrorAlert, Page, StatusBadge, notify } from '../ui'
@@ -27,6 +27,8 @@ import QueueArchive from './queue/QueueArchive'
 import QueueBoard from './queue/QueueBoard'
 import LineDialog from './queue/LineDialog'
 import useQueueData, { useMillingLines } from './queue/useQueueData'
+import EnqueueTargetModal from './weighings/EnqueueTargetModal'
+import { usePartitaJoinMode } from './weighings/useWeighingsData'
 import { LANES, advancePreview, capacityOf, dueState, groupByLane, isDecimalText, matchesSearch, suggestionKey } from './queue/queueModel'
 
 // Device keys of the old page: the per-device archive (the server's archive replaced it) and the
@@ -144,6 +146,8 @@ export default function QueuePage({ user }) {
   // handledRefusal), until the outbox list no longer has it (submit removed it already)
   const [startRefusal, setStartRefusal] = useState(null)
   const millingLines = useMillingLines(user)
+  const joinMode = usePartitaJoinMode(can(user, 'queue.manage'))
+  const [targetFor, setTargetFor] = useState(null) // a suggestion whose partita the operator chooses
   const [lineChoice, setLineChoice] = useState(null) // { ticket, resolve }
 
   useEffect(() => {
@@ -224,10 +228,8 @@ export default function QueuePage({ user }) {
     return next
   })
 
-  // The undo of the header, only after the server accepted (and applied) the operation. A new
-  // operation drops the undo of the one before as it starts: while it is on its way "Annulla"
-  // would undo the older action, not this one.
-  const startUndoable = () => undoStore.suspend()
+  // The undo of the header, only after the server accepted (and applied) the operation; each
+  // operation runs withUndo, so "Annulla" never undoes the one before while it is on its way.
   const registerUndo = (type, eventId, description) => {
     if (!eventId) return
     undoStore.setLastAction({ type, page: 'queue', description, undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: Number(eventId) } } })
@@ -237,13 +239,11 @@ export default function QueuePage({ user }) {
   const runOnCard = async (ticket, operation) => {
     if (inFlight.current) return null
     inFlight.current = true
-    const restoreUndo = startUndoable()
     setBusyId(ticket.id)
     setError(ticket.id, null)
     try {
-      return await operation()
+      return await withUndo(operation)
     } finally {
-      restoreUndo()
       inFlight.current = false
       setBusyId(null)
     }
@@ -373,43 +373,45 @@ export default function QueuePage({ user }) {
     setOilDialogError(null)
     setDestinationError(null)
     try {
-      if (oilDialog.mode === 'complete') {
-        // the oil and the destination in ONE set-status (one operation, one undo)
-        const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
-        const warnings = result?.ok ? result.data?.warnings || [] : []
-        if (warnings.length > 0) {
-          toast({
-            title: t('queue.board.completed_warnings', { number: ticket.queue_number }),
-            text: warningsText(warnings),
-            color: warningsColor(warnings),
-          })
-        }
-        if (result) setOilDialog(null)
-      } else {
-        const before = previousOil(ticket.batch)
-        const result = await submit('batch.record_oil', {
-          ticketId: ticket.id,
-          batchId: ticket.batch.id,
-          version: ticket.batch.version ?? null,
-          queueNumber: ticket.queue_number,
-          ...oilParams(oil),
-        }, { user })
-        if (result?.ok) {
-          const warnings = result.data?.warnings || []
+      await withUndo(async () => {
+        if (oilDialog.mode === 'complete') {
+          // the oil and the destination in ONE set-status (one operation, one undo)
+          const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
+          const warnings = result?.ok ? result.data?.warnings || [] : []
           if (warnings.length > 0) {
-            toast({ title: t('queue.board.oil_warnings', { number: ticket.queue_number }), text: warningsText(warnings), color: warningsColor(warnings) })
+            toast({
+              title: t('queue.board.completed_warnings', { number: ticket.queue_number }),
+              text: warningsText(warnings),
+              color: warningsColor(warnings),
+            })
           }
-          undoStore.setLastAction({
-            type: 'batch_patch',
-            page: 'queue',
-            description: t('queue.board.undo_oil', { number: ticket.queue_number }),
-            // only if nobody corrected the oil since (If-Match: the version this save left)
-            undo: { endpoint: `/milling-batches/${ticket.batch.id}/`, method: 'PATCH', body: before, ifMatch: result.data?.version ?? null },
-          })
+          if (result) setOilDialog(null)
+        } else {
+          const before = previousOil(ticket.batch)
+          const result = await submit('batch.record_oil', {
+            ticketId: ticket.id,
+            batchId: ticket.batch.id,
+            version: ticket.batch.version ?? null,
+            queueNumber: ticket.queue_number,
+            ...oilParams(oil),
+          }, { user })
+          if (result?.ok) {
+            const warnings = result.data?.warnings || []
+            if (warnings.length > 0) {
+              toast({ title: t('queue.board.oil_warnings', { number: ticket.queue_number }), text: warningsText(warnings), color: warningsColor(warnings) })
+            }
+            undoStore.setLastAction({
+              type: 'batch_patch',
+              page: 'queue',
+              description: t('queue.board.undo_oil', { number: ticket.queue_number }),
+              // only if nobody corrected the oil since (If-Match: the version this save left)
+              undo: { endpoint: `/milling-batches/${ticket.batch.id}/`, method: 'PATCH', body: before, ifMatch: result.data?.version ?? null },
+            })
+          }
+          data.reload()
+          if (result) setOilDialog(null)
         }
-        data.reload()
-        if (result) setOilDialog(null)
-      }
+      })
     } catch (err) {
       // the oil locked after the completion changes only through the formal correction, which
       // opens with the value typed here (for who may correct it)
@@ -496,31 +498,38 @@ export default function QueuePage({ user }) {
     () => data.suggestions.filter((suggestion) => !dismissed.has(suggestionKey(suggestion)) && !data.enqueuing.has(Number(suggestion.customer_id))),
     [data.suggestions, data.enqueuing, dismissed],
   )
-  const enqueueSuggestion = async (suggestion) => {
+  // `target`: 'new' or the id of a partita the operator chose; a suggestion its deliveries may add to
+  // a partita in the queue (joinable_partite) asks first
+  const enqueueSuggestion = async (suggestion, target) => {
     const key = suggestionKey(suggestion)
     if (suggestionBusy) return
+    if (target === undefined && suggestion.joinable_partite?.length) {
+      setTargetFor(suggestion)
+      return
+    }
     setSuggestionBusy(key)
     setSuggestionErrors((previous) => ({ ...previous, [key]: null }))
-    const restoreUndo = startUndoable()
     try {
-      const result = await submit('queue.enqueue_weighings', {
-        customerId: Number(suggestion.customer_id),
-        weighingIds: suggestion.weighing_ids,
-        group: suggestion.group,
-        customerNumber: suggestion.customer_number,
-      }, { user })
-      if (!result) return
-      if (result.ok && result.alreadyApplied && result.data?.queue_number) {
-        notify.info(t('queue.board.already_enqueued', { number: result.data.queue_number }))
-      } else if (result.ok) {
-        afterEnqueue(result.data, suggestion.weighings_count)
-      }
-      setDismissed((previous) => new Set([...previous, key]))
-      data.reload()
+      await withUndo(async () => {
+        const result = await submit('queue.enqueue_weighings', {
+          customerId: Number(suggestion.customer_id),
+          weighingIds: suggestion.weighing_ids,
+          group: suggestion.group,
+          customerNumber: suggestion.customer_number,
+          ...(target ? { target } : {}),
+        }, { user })
+        if (!result) return
+        if (result.ok && result.alreadyApplied && result.data?.queue_number) {
+          notify.info(t('queue.board.already_enqueued', { number: result.data.queue_number }))
+        } else if (result.ok) {
+          afterEnqueue(result.data, suggestion.weighings_count)
+        }
+        setDismissed((previous) => new Set([...previous, key]))
+        data.reload()
+      })
     } catch (err) {
       setSuggestionErrors((previous) => ({ ...previous, [key]: errorText(err, 'queue.enqueue_failed') }))
     } finally {
-      restoreUndo()
       setSuggestionBusy(null)
     }
   }
@@ -533,22 +542,22 @@ export default function QueuePage({ user }) {
     }
     setManualBusy(true)
     setManualError(null)
-    const restoreUndo = startUndoable()
     try {
-      const result = await submit('queue.enqueue_manual', {
-        customerId,
-        olivesKg: kg,
-        customerNumber: recall('customers', customerId)?.customer_number,
-      }, { user })
-      if (!result) return false
-      if (result.ok) afterEnqueue(result.data)
-      data.reload()
-      return true
+      return await withUndo(async () => {
+        const result = await submit('queue.enqueue_manual', {
+          customerId,
+          olivesKg: kg,
+          customerNumber: recall('customers', customerId)?.customer_number,
+        }, { user })
+        if (!result) return false
+        if (result.ok) afterEnqueue(result.data)
+        data.reload()
+        return true
+      })
     } catch (err) {
       setManualError(errorText(err, 'queue.enqueue_failed'))
       return false
     } finally {
-      restoreUndo()
       setManualBusy(false)
     }
   }
@@ -716,6 +725,17 @@ export default function QueuePage({ user }) {
           onEnqueueManual={enqueueManual}
           onRetry={data.reload}
           onClose={() => setAddOpen(false)}
+        />
+      )}
+      {targetFor && (
+        <EnqueueTargetModal
+          suggestion={targetFor}
+          joinMode={joinMode}
+          onClose={() => setTargetFor(null)}
+          onConfirm={(target) => {
+            setTargetFor(null)
+            enqueueSuggestion(targetFor, target)
+          }}
         />
       )}
       {removing && (

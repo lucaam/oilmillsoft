@@ -4,7 +4,7 @@ import { Button, CloseButton, Group, List, NativeSelect, SimpleGrid, Skeleton, S
 import { IconCircleCheck, IconDownload, IconFileImport, IconFileText, IconRefresh, IconReplace } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, CustomerPicker, DateField, ErrorAlert, FormDrawer, ReasonModal, StatusBadge as Badge, notify } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
@@ -13,10 +13,7 @@ import {
 } from './EInvoiceSections'
 import FreeLinesEditor, { linesFromDraft, validateLines } from './FreeLinesEditor'
 import ReceiptsUploadModal from './ReceiptsUploadModal'
-import {
-  INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SOURCES, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails,
-  errorText, formatDay, isReplaceable, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, transmissionXmlPath, xmlPath,
-} from './einvoicingApi'
+import { INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SOURCES, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails, errorText, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, seriesForSource, transmissionXmlPath, xmlPath } from './einvoicingApi'
 import RetryButton from './RetryButton'
 
 const HEADER_FIELDS = Object.freeze(['document_type', 'issued_on', 'series', 'notes', 'payment_method', 'payment_due_date'])
@@ -170,7 +167,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   const actions = useMemo(() => new Set(einvoice?.actions ?? []), [einvoice])
   const allowed = (name) => actions.has(name) && (['credit_note', 'discard'].includes(name) ? canVoid : canIssue)
   // a source the new draft's drawer makes: a credit note, a counter sale's or a member's invoice are made elsewhere
-  const replaceable = Boolean(onReplace) && canIssue && isReplaceable(einvoice) && SOURCES.includes(einvoice.source)
+  const replaceable = Boolean(onReplace) && canIssue && actions.has('replace') && SOURCES.includes(einvoice.source)
 
   // --- the writes ------------------------------------------------------------------------------
 
@@ -374,7 +371,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   const seriesOptions = useMemo(() => {
     if (!einvoice || !form) return []
     const usable = series.filter((row) => row.is_active && row.self_invoice === Boolean(einvoice.self_invoice)
-      && (row.document_types ?? []).includes(form.document_type))
+      && (row.document_types ?? []).includes(form.document_type) && seriesForSource(row, einvoice.source))
     const codes = usable.map((row) => row.code)
     if (form.series && !codes.includes(form.series)) usable.unshift({ code: form.series, description: '' })
     const options = usable.map((row) => ({ value: row.code, label: row.description ? `${row.code} · ${row.description}` : row.code }))
@@ -431,7 +428,9 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
         value={form.notes} onChange={fromEvent('notes')} data-test-subj="einvoice-form-notes" />
       {free && (
         <>
-          <CustomerPicker label={t('einvoicing.columns.customer')} value={form.customer_id}
+          {/* a replacement stays the customer's of the invoice it replaces (400 replaces_customer_mismatch) */}
+          <CustomerPicker label={t('einvoicing.columns.customer')} value={form.customer_id} disabled={Boolean(einvoice.replaces)}
+            description={einvoice.replaces ? t('einvoicing.detail.customer_of_replaced', { number: einvoiceLabel(einvoice.replaces) }) : undefined}
             onChange={(value) => { if (value) set('customer_id')(Number(value)) }} data-test-subj="einvoice-form-customer" />
           <Switch label={t('einvoicing.fields.prices_include_vat')} checked={form.prices_include_vat}
             onChange={(event) => {
@@ -445,11 +444,11 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   )
 
   const facts = (snapshot) => [
-    [t('einvoicing.fields.issued_on'), einvoice.issued_on ? formatDay(einvoice.issued_on) : t('einvoicing.detail.date_at_generation')],
+    [t('einvoicing.fields.issued_on'), einvoice.issued_on ? formatDate(einvoice.issued_on) : t('einvoicing.detail.date_at_generation')],
     [t('einvoicing.fields.series'), einvoice.number_text ?? `${einvoice.series} · ${t('einvoicing.detail.number_at_generation')}`],
     [t('einvoicing.fields.prices_include_vat'), einvoice.prices_include_vat ? t('einvoicing.detail.gross') : t('einvoicing.detail.net')],
     [t('einvoicing.fields.payment_method'), einvoice.payment_method
-      ? `${paymentMethodText(einvoice.payment_method)}${einvoice.payment_due_date ? ` · ${formatDay(einvoice.payment_due_date)}` : ''}` : '—'],
+      ? `${paymentMethodText(einvoice.payment_method)}${einvoice.payment_due_date ? ` · ${formatDate(einvoice.payment_due_date)}` : ''}` : '—'],
     einvoice.file_name && [t('einvoicing.transmissions.file'), <span key="file" data-test-subj="einvoice-file-name">{einvoice.file_name}</span>],
     einvoice.sdi_id && [t('einvoicing.columns.sdi_id'), einvoice.sdi_id],
     einvoice.schema_version && [t('einvoicing.transmissions.schema'), `${einvoice.schema_version} · ${einvoice.spec_version}`],
@@ -529,7 +528,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
         <LinksList einvoice={einvoice} onOpen={(other) => onOpen?.(other)} />
         {einvoice.retention?.until && (
           <Text size="xs" c="dimmed" data-test-subj="einvoice-retention">
-            {t('einvoicing.detail.retention', { years: einvoice.retention.years, until: formatDay(einvoice.retention.until) })}
+            {t('einvoicing.detail.retention', { years: einvoice.retention.years, until: formatDate(einvoice.retention.until) })}
           </Text>
         )}
       </>

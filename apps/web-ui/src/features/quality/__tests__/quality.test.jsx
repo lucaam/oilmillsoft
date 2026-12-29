@@ -345,7 +345,7 @@ describe('the quality page', () => {
     renderPage(office)
     const row = await screen.findByTestId('quality-tank-row-S1')
     expect(within(row).getByTestId('quality-tank-category-4-0')).toHaveTextContent('In attesa di classificazione')
-    expect(within(row).getByTestId('quality-tank-due-4-0')).toHaveTextContent('Entro il 2027-01-10')
+    expect(within(row).getByTestId('quality-tank-due-4-0')).toHaveTextContent('Entro il 10/01/27')
     expect(within(row).getByTestId('quality-tank-stage-4-0')).toHaveTextContent('Campione inviato')
     expect(within(row).getByTestId('quality-tank-cold-4')).toHaveTextContent('Estratto a freddo')
     expect(within(row).getByTestId('quality-tank-sign-state-4')).toHaveTextContent('Da aggiornare')

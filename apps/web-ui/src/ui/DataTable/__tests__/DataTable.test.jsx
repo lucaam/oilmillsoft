@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -344,6 +345,62 @@ describe('DataTable selection', () => {
   })
 })
 
+describe('DataTable selection kept by the page', () => {
+  function Chosen({ cards = false, onChange = () => {} }) {
+    const [selected, setSelected] = useState(() => new Set([4]))
+    return (
+      <>
+        <DataTable
+          columns={columns}
+          rowProps={rowProps}
+          items={customers}
+          cards={cards}
+          selection={{
+            selected,
+            onChange: (next) => { onChange(next); setSelected(next) },
+            isSelectable: (row) => row.status === 'active',
+            notSelectableLabel: 'Cliente bloccato',
+          }}
+        />
+        <output data-test-subj="chosen">{[...selected].sort().join(',')}</output>
+      </>
+    )
+  }
+
+  it('shows the rows the page chose and tells it every change, without bulk actions', () => {
+    const onChange = vi.fn()
+    renderUi(<Chosen onChange={onChange} />)
+    expect(screen.getByTestId('checkboxSelectRow-4')).toBeChecked()
+    expect(screen.getByTestId('checkboxSelectRow-1')).not.toBeChecked()
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-1'))
+    expect(onChange.mock.calls[0][0]).toEqual(new Set([4, 1]))
+    expect(screen.getByTestId('chosen')).toHaveTextContent('1,4')
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-4'))
+    expect(screen.getByTestId('chosen')).toHaveTextContent(/^1$/)
+  })
+
+  it('keeps the rows it cannot select out, the page checkbox too, and says why', async () => {
+    renderUi(<Chosen />)
+    expect(screen.getByTestId('checkboxSelectRow-5')).toBeDisabled()
+    expect(screen.getByTestId('checkboxSelectRow-3')).toBeDisabled()
+    expect(screen.getByTestId('checkboxSelectRow-2')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('checkboxSelectAll'))
+    expect(screen.getByTestId('chosen')).toHaveTextContent('1,2,4')
+    expect(screen.getByTestId('checkboxSelectAll')).toBeChecked()
+    fireEvent.click(screen.getByTestId('checkboxSelectAll'))
+    expect(screen.getByTestId('chosen')).toBeEmptyDOMElement()
+    fireEvent.mouseEnter(screen.getByTestId('checkboxSelectRow-5').closest('span'))
+    expect(await screen.findByText('Cliente bloccato')).toBeInTheDocument()
+  })
+
+  it('selects on the cards of a phone the same way', () => {
+    renderUi(<Chosen cards />)
+    expect(within(screen.getByTestId('data-table-cards')).getByTestId('checkboxSelectRow-5')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-2'))
+    expect(screen.getByTestId('chosen')).toHaveTextContent('2,4')
+  })
+})
+
 describe('DataTable row actions', () => {
   it('shows isPrimary actions in the row and the others in the ⋯ menu, each with its subject', () => {
     const onEdit = vi.fn()
@@ -428,6 +485,20 @@ describe('DataTable on a phone', () => {
     expect(within(card).getByTestId('row-validate')).toHaveAttribute('data-block', 'true') // full width
   })
 
+  it('cuts a text value of a card to its line, never a badge: a state is read whole', () => {
+    const columns = [
+      { field: 'name', name: 'Cliente' },
+      { field: 'note', name: 'Nota' },
+      { field: 'status', name: 'Stato', render: (value) => <span data-test-subj="status-badge">{value}</span> },
+    ]
+    renderTable({ items: rows, columns, cards: true })
+    const card = screen.getByTestId('row-1')
+    const valueOf = (label) => within(card).getByText(label).nextElementSibling
+    expect(valueOf('Nota')).toHaveAttribute('data-truncate', 'end')
+    expect(valueOf('Stato')).not.toHaveAttribute('data-truncate')
+    expect(within(valueOf('Stato')).getByTestId('status-badge')).toHaveTextContent('Da validare')
+  })
+
   it('is a table on a desktop, with the card-only columns left out', () => {
     renderTable({ items: rows, columns: cardColumns })
     expect(screen.getByRole('table')).toBeInTheDocument()
@@ -505,6 +576,84 @@ describe('DataTable states', () => {
     renderTable({ items: customers.slice(0, 2), itemIdToExpandedRowMap: { 2: <p data-test-subj="details-2">Dettagli</p> } })
     const details = screen.getByTestId('details-2')
     expect(details.closest('tr').previousElementSibling).toBe(screen.getByTestId('row-2'))
+  })
+
+  const expander = { name: 'Mostra i dettagli', isExpander: true, render: (row) => <button type="button" data-test-subj={`toggle-${row.id}`}>›</button> }
+
+  it('reads the name of the expander column out without showing it, and never offers to hide it', () => {
+    renderTable({ tableId: 'expandable', items: customers.slice(0, 1), columns: [expander, ...columns, { field: 'province', name: 'Provincia' }] })
+    const header = screen.getByRole('columnheader', { name: 'Mostra i dettagli' })
+    expect(header.firstElementChild).toHaveClass('mantine-VisuallyHidden-root')
+    fireEvent.click(screen.getByTestId('data-table-columns'))
+    const chooser = screen.getByTestId('data-table-columns-list')
+    expect(within(chooser).getByRole('checkbox', { name: 'Provincia' })).toBeInTheDocument()
+    expect(within(chooser).queryByRole('checkbox', { name: 'Mostra i dettagli' })).toBeNull()
+  })
+
+  it('never makes the expander the title of a card', () => {
+    renderTable({ items: customers.slice(0, 1), columns: [expander, ...columns], cards: true })
+    const card = screen.getByTestId('row-1')
+    expect(card.querySelector('.mantine-Text-root[data-size="sm"]')).toHaveTextContent('Rossi Mario')
+    expect(within(card).getByTestId('toggle-1')).toBeInTheDocument()
+    expect(within(card).queryByText('Mostra i dettagli')).toBeNull()
+  })
+})
+
+describe('DataTable width', () => {
+  const rows = [{ id: 1, name: 'Rossi Mario', net_kg: '210.000', occurred_at: '2026-12-29T14:41:00+01:00' }]
+  const wideColumns = [
+    { field: 'name', name: 'Cliente' },
+    { field: 'net_kg', name: 'Netto', dataType: 'number' },
+    { field: 'occurred_at', name: 'Data', dataType: 'date' },
+  ]
+  const props = {
+    items: rows,
+    columns: wideColumns,
+    primaryAction: () => ({ name: 'Assegna', onClick: () => {}, 'data-test-subj': 'row-assign' }),
+    actions: [{ name: 'Elimina', onClick: () => {}, 'data-test-subj': 'row-delete' }],
+  }
+
+  // jsdom lays nothing out: the table measures `tableWidth` in a box of 600 px
+  function laidOut(tableWidth) {
+    const observers = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { observers.push(callback) }
+      observe() {}
+      disconnect() {}
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function width() { return this.tagName === 'TABLE' ? tableWidth : 0 })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    return () => act(() => observers.forEach((callback) => callback([])))
+  }
+
+  it('puts the primary action and the ⋯ in one last column, numbers and dates on one line', () => {
+    renderTable(props)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(4)
+    const cells = screen.getByTestId('row-1').children
+    expect(cells).toHaveLength(4)
+    expect(within(cells[3]).getByTestId('row-assign')).toBeInTheDocument()
+    expect(within(cells[3]).getByTestId('data-table-row-menu')).toBeInTheDocument()
+    expect(cells[1].className).toMatch(/whole/)
+    expect(cells[2].className).toMatch(/whole/)
+    expect(cells[0].className).not.toMatch(/whole/)
+  })
+
+  it('keeps the row actions in view only when the table is wider than its box', () => {
+    const measure = laidOut(900)
+    renderTable(props)
+    measure()
+    const last = screen.getByTestId('row-1').lastElementChild
+    expect(last.className).toMatch(/end/)
+    expect(screen.getAllByRole('columnheader').at(-1).className).toMatch(/end/)
+    expect(screen.getByRole('table').parentElement.parentElement).toHaveStyle({ overflowX: 'auto' })
+  })
+
+  it('leaves a table that fits as it is', () => {
+    const measure = laidOut(600)
+    renderTable(props)
+    measure()
+    expect(screen.getByTestId('row-1').lastElementChild.className).not.toMatch(/end/)
+    expect(screen.getByRole('table').parentElement.parentElement).toHaveStyle({ overflowX: 'visible' })
   })
 })
 

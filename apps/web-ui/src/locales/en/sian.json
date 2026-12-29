@@ -104,7 +104,6 @@
     },
     "check_details": {
       "stock": "Available {{available}}, required {{required}}.",
-      "deadline": "{{count}} days late (deadline {{date}}).",
       "suggested_code": "Suggested code: {{code}}.",
       "needs_code": "Choose the operation code.",
       "code_validity": "Code {{code}} valid from {{from}} to {{to}}.",
@@ -145,7 +144,9 @@
       "invoice_reference_missing": "The notes lack the reference of the purchase invoice of the oil sold (molenda).",
       "olive_stock": "Olives available {{available}}, required {{required}} (on {{day}}).",
       "operation_in_future": "Operation of {{date}}, after today.",
-      "pending_correction": "It is approved or cancelled from the partita in the queue."
+      "pending_correction": "It is approved or cancelled from the partita in the queue.",
+      "deadline_one": "{{count}} day late (deadline {{date}}).",
+      "deadline_other": "{{count}} days late (deadline {{date}})."
     },
     "derived_hints": {
       "quantity": "Correct the measured oil (oil correction).",
@@ -155,7 +156,8 @@
       "state": "The state changes only with the register's actions.",
       "category": "The category of an unload comes from the tank's stock.",
       "date": "Correct the date of the fact.",
-      "code": "The code is chosen only for lines without one."
+      "code": "The code is chosen only for lines without one.",
+      "category_end": "The final category changes only with a transfer (T12, M1, M2) or a change of category."
     },
     "categories": {
       "evo": "Extra virgin olive oil",
@@ -341,9 +343,10 @@
     "export": {
       "confirm_title": "Generate the file for the SIAN",
       "confirm_text": "Generate the file of the selected lines ({{count}})? Once exported they are corrected only with a revision.",
-      "done": "Submission #{{id}} generated with {{count}} lines: download it, upload it to the portal and mark it as uploaded.",
       "failed": "Generating the file failed.",
-      "partita": "partita {{number}}"
+      "partita": "partita {{number}}",
+      "done_one": "Submission #{{id}} generated with {{count}} line: download it, upload it to the portal and mark it as uploaded.",
+      "done_other": "Submission #{{id}} generated with {{count}} lines: download it, upload it to the portal and mark it as uploaded."
     },
     "submissions": {
       "caption": "Submissions to the SIAN",
@@ -364,9 +367,10 @@
       "load_failed": "Loading the submissions failed.",
       "download_failed": "Downloading the file failed.",
       "uploaded_title": "Submission #{{id}} uploaded to the portal",
-      "uploaded_confirm": "Do you confirm you uploaded the file ({{count}} lines) to the SIAN portal? The lateness of the lines is measured from now.",
       "uploaded_done": "Submission #{{id}} marked as uploaded.",
-      "uploaded_failed": "The submission could not be marked as uploaded."
+      "uploaded_failed": "The submission could not be marked as uploaded.",
+      "uploaded_confirm_one": "Do you confirm you uploaded the file ({{count}} line) to the SIAN portal? The lateness of the line is measured from now.",
+      "uploaded_confirm_other": "Do you confirm you uploaded the file ({{count}} lines) to the SIAN portal? The lateness of the lines is measured from now."
     },
     "outcome": {
       "title": "Outcome of submission #{{id}}",
@@ -583,7 +587,8 @@
       "measured_title": "Oil measured",
       "measured_help": "After an oil correction the line shows \"measured ≠ registered\" when the deviation is beyond the tolerance.",
       "measured_tolerance": "Tolerance",
-      "measured_tolerance_help": "From 0 to 100, at most 2 decimals. With 0 every correction shows the mark."
+      "measured_tolerance_help": "From 0 to 100, at most 2 decimals. With 0 every correction shows the mark.",
+      "updated_no_author": "Last changed on {{date}}"
     },
     "subject": {
       "title": "SIAN subject code",
@@ -643,7 +648,6 @@
     "retry": "Retry",
     "cancel": "Cancel",
     "close": "Close",
-    "loading": "Loading…",
     "load_failed": "Loading the SIAN register failed.",
     "reason": "Reason",
     "reason_help": "From {{min}} to {{max}} characters.",
@@ -756,7 +760,9 @@
       "reverse_help": "Its draft is cancelled; a line already sent gets a cancellation to confirm.",
       "reverse_done": "Classification #{{id}} reversed.",
       "reverse_failed": "The reversal failed.",
-      "from_tank": "SIAN classifications"
+      "from_tank": "SIAN classifications",
+      "pending_lots_left_one": "A lot bottled before the tank's last load stays awaiting classification.",
+      "pending_lots_left_other": "{{count}} lots bottled before the tank's last load stay awaiting classification."
     },
     "principal_customer_id": "Customer no. {{id}} (triangulation)",
     "principal_customer_number": "Customer {{number}} (triangulation)",
@@ -799,6 +805,10 @@
       "badge": "measured ≠ registered",
       "value": "{{kg}} · deviation {{deviation}} ({{percent}})",
       "help": "Measured {{measured}}, registered {{registered}}: deviation {{deviation}} ({{percent}}). Tolerance: {{tolerance}}."
+    },
+    "adapters": {
+      "provisional_csv_v0": "CSV for the review and the manual entry",
+      "other": "Unknown format"
     }
   }
 }

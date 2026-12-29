@@ -38,7 +38,7 @@
     },
     "warnings": {
       "byproduct_unverified": "{{code}} non è ancora verificato come sottoprodotto (art. 184-bis, Allegato X).",
-      "cash_split_suspect": "I contanti dello stesso cliente nei {{days}} giorni prima e dopo questa vendita raggiungono la soglia ({{total}} su {{limit}}): possibile frazionamento, conferma con una nota."
+      "cash_split_suspect": "I contanti dello stesso cliente dal {{from}} al {{to}} raggiungono la soglia ({{total}} su {{limit}}): possibile frazionamento, conferma con una nota."
     },
     "errors": {
       "kind_not_solid_byproduct": "Sansa e acque di vegetazione non sono sottoprodotti solidi di questo registro: hanno i loro codici SIAN (G*/TG*) e le loro regole. Cambia il nome o il tipo.",
@@ -107,7 +107,6 @@
       "units_help": "Un sacco pesa {{kg}}.",
       "date": "Data",
       "reason": "Motivo",
-      "available": "In giacenza: {{units}} sacchi.",
       "invalid_units": "Indica un numero intero di sacchi.",
       "save": "Registra",
       "save_failed": "Movimento non registrato.",
@@ -117,7 +116,9 @@
       "reverse_text": "{{kind}} di {{units}} sacchi di {{code}}: lo storno registra il movimento opposto.",
       "reverse_failed": "Storno non registrato.",
       "reversed": "Movimento stornato.",
-      "reversed_label": "Stornato"
+      "reversed_label": "Stornato",
+      "available_one": "In giacenza: {{count}} sacco.",
+      "available_other": "In giacenza: {{count}} sacchi."
     },
     "sale": {
       "title": "Nuova vendita",
@@ -225,7 +226,8 @@
       "sales": "Vendite",
       "empty": "Nessuna vendita nel periodo.",
       "load_failed": "Impossibile caricare il riepilogo.",
-      "total": "Dal {{from}} al {{to}}: {{units}} sacchi, {{kg}}, {{amount}}"
+      "total_one": "Dal {{from}} al {{to}}: {{count}} sacco, {{kg}}, {{amount}}",
+      "total_other": "Dal {{from}} al {{to}}: {{count}} sacchi, {{kg}}, {{amount}}"
     }
   }
 }

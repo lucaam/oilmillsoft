@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import { apiDecimal, millToday } from '../../lib/format'
-import { DateField, Notice } from '../../ui'
+import { DateField, DecimalInput, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce } from './haccpApi'
 
@@ -103,8 +103,8 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
           <>
             {row('person_name')}
             {row('course')}
-            <TextInput label={t('haccp.documents.fields.hours')} inputMode="decimal" value={form.hours}
-              error={submitted && badHours ? t('haccp.entry.invalid_number') : undefined} onChange={(event) => set('hours')(event.currentTarget.value)}
+            <DecimalInput label={t('haccp.documents.fields.hours')} value={form.hours}
+              error={submitted && badHours ? t('haccp.entry.invalid_number') : undefined} onChange={set('hours')}
               data-test-subj="haccp-document-hours" />
           </>
         ) : row('title')}

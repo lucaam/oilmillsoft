@@ -3,16 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { Anchor, Box, Button, Checkbox, Group, List, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro, formatKg, millToday } from '../../lib/format'
+import { formatDate, formatEuro, formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
-import {
-  CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, MEMBER_SOURCES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, einvoiceLabel,
-  errorDetails, errorText, formatDay, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadReplaceable, loadSeries, parsePrice,
-  paymentMethodText, statusText,
-} from './einvoicingApi'
+import { CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, MEMBER_SOURCES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, einvoiceLabel, errorDetails, errorText, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadReplaceable, loadSeries, parsePrice, paymentMethodText, seriesForSource, statusText } from './einvoicingApi'
 import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purchasesApi'
 
 // A new draft, from what it bills:
@@ -185,9 +181,9 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
 
   const seriesOptions = useMemo(() => [
     { value: '', label: t('einvoicing.new.default_series') },
-    ...series.filter((row) => row.is_active && row.self_invoice === selfBilled && (row.document_types ?? []).includes(type))
+    ...series.filter((row) => row.is_active && row.self_invoice === selfBilled && (row.document_types ?? []).includes(type) && seriesForSource(row, source))
       .map((row) => ({ value: row.code, label: row.description ? `${row.code} · ${row.description}` : row.code })),
-  ], [series, selfBilled, t, type])
+  ], [series, selfBilled, source, t, type])
 
   const bodyOf = () => {
     const body = {
@@ -306,7 +302,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
             return (
               <Box key={sale.id}>
                 <Checkbox checked={bulkSaleIds.includes(sale.id)} disabled={Boolean(sale.billing)} onChange={() => toggle(setBulkSaleIds)(sale.id)}
-                  label={t('einvoicing.new.bulk_sale_label', { id: sale.id, date: formatDay(String(sale.delivered_at ?? '').slice(0, 10)), kg, amount: formatEuro(sale.taxable_amount), note })}
+                  label={t('einvoicing.new.bulk_sale_label', { id: sale.id, date: formatDate(String(sale.delivered_at ?? '').slice(0, 10)), kg, amount: formatEuro(sale.taxable_amount), note })}
                   data-test-subj={testSubj} />
                 {billedNote(sale.billing, testSubj)}
               </Box>
@@ -325,11 +321,11 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
               <Box key={intake ? `i${row.id}` : `o${row.id}`}>
                 {intake ? (
                   <Checkbox checked={intakeIds.includes(row.id)} disabled={Boolean(row.billing)} onChange={() => toggle(setIntakeIds)(row.id)}
-                    label={t('einvoicing.new.intake_label', { id: row.id, date: formatDay(String(row.received_at ?? '').slice(0, 10)), kg: formatKg(row.kg, 3), amount: formatEuro(row.amount) })}
+                    label={t('einvoicing.new.intake_label', { id: row.id, date: formatDate(String(row.received_at ?? '').slice(0, 10)), kg: formatKg(row.kg, 3), amount: formatEuro(row.amount) })}
                     data-test-subj={testSubj} />
                 ) : (
                   <Checkbox checked={oilPurchaseIds.includes(row.id)} disabled={Boolean(row.billing)} onChange={() => toggle(setOilPurchaseIds)(row.id)}
-                    label={t('einvoicing.new.oil_purchase_label', { id: row.id, date: formatDay(String(row.purchased_at ?? '').slice(0, 10)), kg: formatKg(row.kg), amount: formatEuro(row.amount) })}
+                    label={t('einvoicing.new.oil_purchase_label', { id: row.id, date: formatDate(String(row.purchased_at ?? '').slice(0, 10)), kg: formatKg(row.kg), amount: formatEuro(row.amount) })}
                     data-test-subj={testSubj} />
                 )}
                 {billedNote(row.billing, testSubj)}
@@ -344,7 +340,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
         <Stack gap={6} data-test-subj="einvoice-new-sales">
           {candidates.map((sale) => (
             <Radio key={sale.id} checked={saleId === String(sale.id)} onChange={() => setSaleId(String(sale.id))}
-              label={t('einvoicing.new.sale_label', { date: formatDay(sale.sold_on), amount: formatEuro(sale.amount), kg: formatKg(sale.kg) })}
+              label={t('einvoicing.new.sale_label', { date: formatDate(sale.sold_on), amount: formatEuro(sale.amount), kg: formatKg(sale.kg) })}
               wrapperProps={{ 'data-test-subj': `einvoice-new-sale-${sale.id}` }} />
           ))}
         </Stack>

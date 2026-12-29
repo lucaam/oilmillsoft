@@ -111,7 +111,7 @@
     "panel": {
       "load_failed": "Could not load the customer's compliance.",
       "save_failed": "Saving the profile failed.",
-      "undo": "Profile of {{number}} ({{campaign}})",
+      "undo": "Restore the profile of {{number}} ({{campaign}})",
       "profile": "Profile of the campaign {{campaign}}",
       "saved": "Profile saved.",
       "saved_with_warnings": "Saved, with warnings.",
@@ -197,7 +197,7 @@
       "cancel": "Cancel",
       "save": "Save",
       "save_failed": "Saving the document failed.",
-      "undo": "DDT of weighing no. {{id}}",
+      "undo": "Restore the DDT of weighing no. {{id}}",
       "date_early": "The document is {{days}} days older than the weighing: check its date."
     },
     "policy": {
@@ -220,7 +220,6 @@
         "block": "Block"
       },
       "forecast_title": "Prudent yield",
-      "forecast_description": "Used only for the forecast, never sent to the SIAN. Mill history: {{history}} over {{count}} millings.",
       "no_history": "not available",
       "forecast_mode": "Mode",
       "forecast_modes": {
@@ -250,7 +249,9 @@
       "previous_weighings": "Weighings at the end of the previous campaign",
       "previous_weighings_help": "The validated weighings not yet in a batch of the last days of the previous campaign count in the forecast (0: none).",
       "days": "days",
-      "oil_lock_help": "\"At the completion\": after the completion the oil changes only through the formal correction (reason, history, four eyes)."
+      "oil_lock_help": "\"At the completion\": after the completion the oil changes only through the formal correction (reason, history, four eyes).",
+      "forecast_description_one": "Used only for the forecast, never sent to the SIAN. Mill history: {{history}} over {{count}} milling.",
+      "forecast_description_other": "Used only for the forecast, never sent to the SIAN. Mill history: {{history}} over {{count}} millings."
     },
     "thresholds": {
       "title": "Legal thresholds",
@@ -315,7 +316,36 @@
       "edited": "Threshold corrected",
       "edit_failed": "The threshold could not be corrected.",
       "to_set": "To set",
-      "set": "Set the value"
+      "set": "Set the value",
+      "units": {
+        "EUR": "€{{value}}",
+        "KG": "{{value}} kg",
+        "DAYS_one": "{{value}} day",
+        "DAYS_other": "{{value}} days",
+        "KG_L": "{{value}} kg/L",
+        "RATIO": "{{value}}",
+        "PERCENT": "{{value}}%",
+        "CELSIUS": "{{value}} °C",
+        "M3_HA": "{{value}} m³/ha",
+        "HOURS_one": "{{value}} hour",
+        "HOURS_other": "{{value}} hours",
+        "MONTHS_one": "{{value}} month",
+        "MONTHS_other": "{{value}} months",
+        "MM": "{{value}} mm"
+      },
+      "unit_symbols": {
+        "EUR": "€",
+        "KG": "kg",
+        "DAYS": "days",
+        "KG_L": "kg/L",
+        "RATIO": "",
+        "PERCENT": "%",
+        "CELSIUS": "°C",
+        "M3_HA": "m³/ha",
+        "HOURS": "hours",
+        "MONTHS": "months",
+        "MM": "mm"
+      }
     },
     "selfuse": {
       "description": "Oil per producer and campaign toward the fascicolo threshold ({{threshold}}): loaded at this mill, milled elsewhere and forecast.",
@@ -362,6 +392,7 @@
       "version_mismatch": "The weighing changed meanwhile: reload and try again.",
       "invalid_filters": "Invalid filters.",
       "fascicolo_no_sale": "Molenda not allowed: the producer has no farm file. Record the delivery in cash or update the profile."
-    }
+    },
+    "code_other": "Compliance warning"
   }
 }

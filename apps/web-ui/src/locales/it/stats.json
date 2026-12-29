@@ -16,6 +16,8 @@
     "load_failed": "Impossibile caricare le statistiche.",
     "expected_throughput": "Attesi: {{hour}}/h, {{day}} al giorno",
     "expected_unset": "Valori attesi non impostati nelle Impostazioni",
-    "milling_from_settings": "Dalle Impostazioni, fino a 3 moliture completate"
+    "milling_from_settings": "Le stime della coda usano {{minutes}} min dalle Impostazioni, fino a 3 moliture completate",
+    "milling_measured_one": "Su una molitura misurata",
+    "milling_measured_other": "Su {{count}} moliture misurate"
   }
 }

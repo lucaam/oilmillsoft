@@ -136,7 +136,7 @@ describe('OilCorrectionFlyout (A2, A3)', () => {
     const preview = await screen.findByTestId('oilcorr-deviation')
     await waitFor(() => expect(preview).toHaveTextContent('1,34'))
     expect(preview).toHaveTextContent('2,62') // from 37.79: the second user is needed
-    expect(screen.getByTestId('oilcorr-value')).toHaveValue('36.80')
+    expect(screen.getByTestId('oilcorr-value')).toHaveValue('36,80')
     expect(screen.getByTestId('oilcorr-history-cumulative-1')).toHaveTextContent('1,30')
   })
 

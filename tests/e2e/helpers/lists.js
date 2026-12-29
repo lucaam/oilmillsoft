@@ -58,4 +58,11 @@ async function dismissToasts(page) {
   }).toPass({ timeout: 20_000 })
 }
 
-module.exports = { deleteWeighing, dismissToasts, expectNoHorizontalScroll, okJson, openRowMenu, undoLast, validatedWeighing }
+// Shows columns a DataTable hides by default, from its column chooser (`keys`: the fields).
+async function showColumns(table, keys) {
+  await table.locator('[data-test-subj="data-table-columns"]').click()
+  for (const key of keys) await table.page().locator(`[data-test-subj="data-table-column-${key}"]`).check()
+  await table.page().keyboard.press('Escape')
+}
+
+module.exports = { deleteWeighing, dismissToasts, expectNoHorizontalScroll, okJson, openRowMenu, showColumns, undoLast, validatedWeighing }

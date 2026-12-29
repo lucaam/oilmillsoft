@@ -46,7 +46,8 @@ export default function Page({
       <Box>
         <Group justify="space-between" align="flex-start" gap="md" wrap="wrap">
           <Box miw={0} style={{ flex: '1 1 18rem' }}>
-            <Group gap="sm" align="center" wrap="nowrap">
+            {/* the badge goes under the title rather than over the actions */}
+            <Group gap="sm" align="center" wrap="wrap">
               <Title order={1} size="h2" lh={1.2}>{title}</Title>
               {badge}
             </Group>

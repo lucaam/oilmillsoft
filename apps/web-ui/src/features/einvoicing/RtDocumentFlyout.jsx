@@ -4,14 +4,12 @@ import { Link } from 'react-router-dom'
 import { ActionIcon, Anchor, Box, Button, Checkbox, Group, SegmentedControl, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro, millToday } from '../../lib/format'
+import { ApiError, apiFetch, fetchAll } from '../../lib/api'
+import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
-import { fetchCounted, loadAccount, newIdempotencyKey, parseAmount, sumAmounts } from '../credits/creditsApi'
-import {
-  RT_DOCUMENTS_PATH, RT_KINDS, RT_NUMBER_RE, RT_SERIAL_RE, codeText, errorText, formatDay, isZeroRate, itemText, parseMoney, parseRate,
-} from './einvoicingApi'
+import { loadAccount, newIdempotencyKey, parseAmount, sumAmounts } from '../credits/creditsApi'
+import { RT_DOCUMENTS_PATH, RT_KINDS, RT_NUMBER_RE, RT_SERIAL_RE, codeText, errorText, isZeroRate, itemText, parseMoney, parseRate } from './einvoicingApi'
 
 let rowKey = 1
 const emptyRow = () => ({ key: `vat-${rowKey++}`, vat_rate: '', nature: '', taxable: '', vat: '' })
@@ -20,8 +18,9 @@ const AMOUNT_FIELDS = Object.freeze(['amount_cash', 'amount_electronic', 'amount
 const FIELD_ERRORS = Object.freeze(['issued_on', 'customer_id'])
 // an original is a sale of the cash register (a void or a return is never voided or returned)
 const isSale = (row) => !row?.rt_document_kind || row.rt_document_kind === 'sale'
-// the document of a counter sale: its void and its return are the counter's (409 use_source_action)
-const isCounterSale = (row) => row?.retail_sales_count > 0
+// the document of a counter sale, of any state of the sale: its void and its return are the
+// counter's (409 use_source_action)
+const isCounterSale = (row) => row?.retail_sale_id != null
 // the counter's sales of a document's day: the sale's own, else the document's
 const counterSalesPath = (row) => {
   const day = row?.sold_on ?? row?.issued_on
@@ -83,7 +82,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
     let cancelled = false
     Promise.all([
       loadAccount(customerId),
-      fetchCounted(`/payments/?customer_id=${customerId}&without_document=1`),
+      fetchAll(`/payments/?customer_id=${customerId}&without_document=1`),
     ]).then(([account, rowsPaid]) => {
       if (cancelled) return
       setCredits((account?.credits ?? []).filter((credit) => credit.status !== 'cancelled'))
@@ -104,7 +103,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
       // the rows by id: an option carries only its label and value
       setOriginalRows((previous) => ({ ...previous, ...Object.fromEntries(sales.map((row) => [row.id, row])) }))
       setOriginalOptions(sales.map((row) => {
-        const label = t('einvoicing.rt.original_option', { number: row.number, serial: row.rt_serial || '—', date: formatDay(row.issued_on), amount: formatEuro(row.amount) })
+        const label = t('einvoicing.rt.original_option', { number: row.number, serial: row.rt_serial || '—', date: formatDate(row.issued_on), amount: formatEuro(row.amount) })
         return isCounterSale(row) ? { value: row.id, label: t('einvoicing.rt.counter_option', { label }), disabled: true } : { value: row.id, label }
       }))
     } catch (err) {
@@ -274,7 +273,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
         <TextInput miw={140} label={t('einvoicing.rt.number')} description={t('einvoicing.rt.number_help')} maxLength={9} placeholder="0001-0001" value={number}
           onChange={(event) => setNumber(event.currentTarget.value)} data-test-subj="einvoice-rt-number" />
         <DateField miw={150} label={t('einvoicing.rt.date')} error={fieldErrors.issued_on || null}
-          description={originalRow ? t('einvoicing.rt.date_from_original', { date: formatDay(originalRow.issued_on) }) : undefined}
+          description={originalRow ? t('einvoicing.rt.date_from_original', { date: formatDate(originalRow.issued_on) }) : undefined}
           min={originalRow?.issued_on || undefined} max={millToday()} value={issuedOn}
           onChange={(value) => { setIssuedOn(value); clearField('issued_on') }} data-test-subj="einvoice-rt-date" />
       </Group>
@@ -333,7 +332,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
           <Title order={4} size="h6">{t('einvoicing.rt.payments')}</Title>
           {payments.map((payment) => (
             <Checkbox key={payment.id} checked={paymentIds.includes(payment.id)}
-              label={t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) })}
+              label={t('reconciliation.link.payment_option', { date: formatDate(payment.received_on), amount: formatEuro(payment.amount) })}
               onChange={() => setPaymentIds((previous) => (previous.includes(payment.id) ? previous.filter((id) => id !== payment.id) : [...previous, payment.id]))}
               data-test-subj={`einvoice-rt-payment-${payment.id}`} />
           ))}

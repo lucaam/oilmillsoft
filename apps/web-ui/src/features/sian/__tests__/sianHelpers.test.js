@@ -36,7 +36,7 @@ describe('the registry helpers', () => {
     expect(subjectLabel(line({ customer: null }), t)).toBe('Frantoio (conto proprio)')
     expect(placeLabel({ tank: { code: 'S1', sian_code: 'SIL1' }, tank_to: { code: 'S2', sian_code: '' }, lot: { lot_code: 'L2611-03' } })).toBe('S1 (SIL1) → S2 · L2611-03')
     expect(placeLabel({})).toBe('—')
-    expect(documentLabel(line({ document_type: 'customer_ddt', document_number: 'DDT-7', document_date: '2026-11-24' }), t)).toBe('DDT del cliente · DDT-7 · 2026-11-24')
+    expect(documentLabel(line({ document_type: 'customer_ddt', document_number: 'DDT-7', document_date: '2026-11-24' }), t)).toBe('DDT del cliente · DDT-7 · 24/11/26')
     expect(documentLabel(line(), t)).toBe('—')
   })
 
@@ -72,6 +72,9 @@ describe('the registry helpers', () => {
     expect(sianErrorText(refusal, 'sian.flyout.save_failed')).toBe('The line was already sent: it is corrected with a revision.')
     const derived = new ApiError('x', 400, { detail: 'oil_kg: campo derivato.', code: 'field_derived', field: 'oil_kg', hint: 'quantity' })
     expect(sianErrorText(derived, 'sian.flyout.save_failed')).toBe('The field oil_kg comes from the source. Correct the measured oil (oil correction).')
+    const end = new ApiError('x', 400, { detail: 'La categoria finale cambia solo con un travaso.', code: 'field_derived', field: 'category_end', hint: 'category_end' })
+    expect(sianErrorText(end, 'sian.flyout.save_failed'))
+      .toBe('The field category_end comes from the source. The final category changes only with a transfer (T12, M1, M2) or a change of category.')
     expect(sianErrorText(new ApiError('x', 500, null), 'sian.flyout.save_failed')).toBe('Saving failed. (HTTP 500)')
     const unanalysed = new ApiError('x', 409, { detail: 'Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.',
       code: 'category_requires_classification', field: 'category', category: 'evo' })

@@ -287,11 +287,11 @@
       "load_failed": "Impossibile caricare le partite",
       "to_queue": "Vai alla coda",
       "create": "Crea partita conto proprio",
-      "created": "Partita #{{number}} creata ({{kg}})",
+      "created": "Partita n. {{number}} creata ({{kg}})",
       "create_failed": "Partita non creata",
-      "undo": "Partita #{{number}} creata",
+      "undo": "Annulla l'inserimento della partita n. {{number}}",
       "attach": "Aggiungi alla partita",
-      "attached": "Olive aggiunte alla partita #{{number}} ({{kg}})",
+      "attached": "Olive aggiunte alla partita n. {{number}} ({{kg}})",
       "attach_failed": "Olive non aggiunte",
       "target": "Partita in coda",
       "choose_target": "Scegli una partita",
@@ -701,7 +701,8 @@
       "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate.",
       "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende.",
       "intake_settled_plan": "Il conferimento è in un piano di liquidazione approvato: non si storna più.",
-      "intake_settled_advances": "Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni."
+      "intake_settled_advances": "Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).",
+      "intake_approved": "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",

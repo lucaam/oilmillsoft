@@ -9,7 +9,7 @@ import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 // the toasts are read on screen
 const { notification } = vi.hoisted(() => ({ notification: { focusTarget: null, clearFocusTarget: null } }))
 vi.mock('../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../queue/__tests__/testToasts')
+  const { addToast } = await import('../../test/toasts')
   return {
     useNotificationContext: () => ({
       addToast,
@@ -58,7 +58,7 @@ vi.mock('../../ui/CustomerPicker', () => ({
 }))
 
 import QueuePage from '../QueuePage'
-import { clearToasts, toastWith } from '../queue/__tests__/testToasts'
+import { clearToasts, findToast } from '../../test/toasts'
 
 const USER = { id: 4, role: 'office', username: 'e2e.office' }
 const TRANSITIONS = {
@@ -105,6 +105,8 @@ let weighingRows
 let writes
 // the active processing lines (GET /processing-lines/?active=true)
 let lines
+// the mill's rule for a delivery that may join a partita in the queue (GET /app-settings/)
+let joinMode
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -128,6 +130,7 @@ beforeEach(() => {
   weighingRows = {}
   writes = []
   lines = []
+  joinMode = 'same_day'
   clearToasts()
   notification.focusTarget = null
   // a stable function, as the provider's useCallback
@@ -160,6 +163,7 @@ beforeEach(() => {
     }
     if (/\/milling-batches\/\d+\/$/.test(url) && options.method === 'PATCH' && batchAnswers.length > 0) {
       const answer = batchAnswers.shift()
+      if (answer.until) await answer.until
       return reply(answer.body, answer.status)
     }
     if (/\/queue-tickets\/(\d+)\/remove\/$/.test(url) || /\/enqueue-(weighings|customer)\/$/.test(url)) {
@@ -184,7 +188,7 @@ beforeEach(() => {
         { ticket_id: 12, queue_number: 8, status: 'queued', estimated_wait_minutes: 40, estimated_start_at: '2026-11-13T10:40:00+01:00', estimated_end_at: '2026-11-13T11:30:00+01:00' },
       ] })
     }
-    if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160', expected_yield_percent: null })
+    if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160', expected_yield_percent: null, partita_join_mode: joinMode })
     if (url.includes('/auth/state/')) return reply({ authenticated: true, user: USER })
     return reply({})
   }))
@@ -380,7 +384,7 @@ describe('QueuePage and the milling lines', () => {
     await linesRead()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
     const dialog = await screen.findByTestId('queue-line-dialog')
-    expect(dialog).toHaveTextContent('Su quale linea va la partita #8?')
+    expect(dialog).toHaveTextContent('Su quale linea va la partita n. 8?')
     expect(within(dialog).getByTestId('queue-line-option-2')).toHaveTextContent('L2 · Linea sinistra')
     expect(within(dialog).getByTestId('queue-line-confirm')).toBeDisabled()
     expect(statusRequests).toHaveLength(0)
@@ -452,12 +456,17 @@ describe('QueuePage and the milling lines', () => {
     expect(screen.queryByTestId('queue-line-dialog')).toBeNull()
   })
 
-  it('reads no lines for the tablet', async () => {
-    lines = TWO_LINES
+  it('lets the tablet choose the line too, from the id, code and name it reads', async () => {
+    lines = TWO_LINES.map(({ id, code, name }) => ({ id, code, name }))
     const { card } = await renderQueue({ id: 7, role: 'tablet', username: 'e2e.tablet' })
+    await linesRead()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(within(dialog).getByTestId('queue-line-option-2')).toHaveTextContent('L2 · Linea sinistra')
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-2')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
     await waitFor(() => expect(statusRequests).toHaveLength(1))
-    expect(fetch.mock.calls.some(([url]) => String(url).includes('/processing-lines/'))).toBe(false)
+    expect(statusRequests[0].body).toMatchObject({ status: 'milling', line_id: 2 })
   })
 })
 
@@ -665,7 +674,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
     await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
-    const toast = await toastWith('Partita #9 completata, con avvisi')
+    const toast = await findToast('Partita n. 9 completata, con avvisi')
     expect(toast).toHaveTextContent('La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)')
     expect(toast).toHaveAttribute('data-toast-color', 'blue')
   })
@@ -696,7 +705,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     const dialog = await screen.findByTestId('queue-complete-dialog')
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '21.8' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
-    const toast = await toastWith('Partita #9 completata, con avvisi')
+    const toast = await findToast('Partita n. 9 completata, con avvisi')
     expect(toast).toHaveTextContent("Resa 6,00 %, sotto la minima prevista (8,00 %): controlla l'olio registrato.")
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
   })
@@ -710,7 +719,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     const dialog = await screen.findByTestId('queue-edit-oil-dialog')
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '130' } })
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
-    const toast = await toastWith('Olio della partita #7 salvato, con avvisi')
+    const toast = await findToast('Olio della partita n. 7 salvato, con avvisi')
     expect(toast).toHaveTextContent("Resa 35,71 %, sopra la massima prevista (30,00 %): controlla l'olio registrato.")
     expect(undoStore.getLastAction()).toMatchObject({ type: 'batch_patch' })
   })
@@ -722,7 +731,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.click(screen.getByTestId('queue-advance'))
     const dialog = await screen.findByTestId('queue-advance-dialog')
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
-    expect(await toastWith('#9: Resa 6,00 %, sotto la minima prevista (8,00 %)')).toHaveAttribute('data-toast-color', 'yellow')
+    expect(await findToast('#9: Resa 6,00 %, sotto la minima prevista (8,00 %)')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('tells the warnings of "Avanza…" with the partita they are about', async () => {
@@ -733,7 +742,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     const dialog = await screen.findByTestId('queue-advance-dialog')
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
     await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
-    expect(await toastWith('#9: La botte contiene olio di più proprietari.')).toHaveAttribute('data-toast-color', 'blue')
+    expect(await findToast('#9: La botte contiene olio di più proprietari.')).toHaveAttribute('data-toast-color', 'blue')
   })
 })
 
@@ -869,7 +878,7 @@ describe('QueuePage and the domain review of wave E', () => {
       warnings: [{ code: 'MOLENDA_WITHOUT_FASCICOLO', severity: 'warning', ticket_id: 12, policy: 'confirm', molenda_mode: 'percent' }] } }]
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
-    const toast = await toastWith('Partita n. 8 avviata con avvisi')
+    const toast = await findToast('Partita n. 8 avviata con avvisi')
     expect(toast).toHaveTextContent('Molenda senza fascicolo')
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 503 } } }))
@@ -896,7 +905,7 @@ describe('QueuePage and the domain review of wave E', () => {
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
     const flyout = await screen.findByTestId('oilcorr-flyout')
     expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull()
-    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue('40.65')
+    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue('40,65')
     expect(undoStore.getLastAction()).toBeNull()
   })
 
@@ -932,7 +941,7 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
       type: 'remove',
       page: 'queue',
-      description: 'Rimetti in coda la partita #8',
+      description: 'Rimetti in coda la partita n. 8',
       undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 601 } },
     }))
   })
@@ -949,7 +958,7 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     expect(item).toHaveTextContent('Pesate della partita (2)')
     fireEvent.click(item)
     const modal = await screen.findByTestId('queue-weighings-modal')
-    expect(modal).toHaveTextContent('Pesate della partita #8')
+    expect(modal).toHaveTextContent('Pesate della partita n. 8')
     expect(await within(modal).findByText('1234,567 kg')).toBeInTheDocument()
     expect(within(modal).getByText('80 kg')).toBeInTheDocument()
     expect(within(modal).getByText('Validata')).toBeInTheDocument()
@@ -1008,7 +1017,7 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ path: '/queue-tickets/enqueue-weighings/', method: 'POST', body: { customer_id: 30, weighing_ids: [201, 202], is_organic: true } })
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
-      type: 'enqueue', description: "Annulla l'inserimento della partita #15", undo: { body: { event_id: 701 } },
+      type: 'enqueue', description: "Annulla l'inserimento della partita n. 15", undo: { body: { event_id: 701 } },
     }))
   })
 
@@ -1024,8 +1033,59 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
     fireEvent.click(screen.getByTestId('queue-add-open'))
     fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
-    await toastWith('2 pesate aggiunte alla partita #8')
-    expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', description: 'Togli dalla partita #8', undo: { body: { event_id: 702 } } })
+    await findToast('2 pesate aggiunte alla partita n. 8')
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', description: 'Togli dalla partita n. 8', undo: { body: { event_id: 702 } } })
+  })
+
+  describe('a suggestion whose deliveries may join a partita in the queue', () => {
+    const JOINABLE = {
+      customer_id: 22, customer_number: 'C0022', full_name: 'Cliente C0022', weighing_ids: [203, 204], weighings_count: 2,
+      total_kg: '361.000', group: { is_organic: false, certification: '' }, due_date: null, is_overdue: false,
+      joinable_partite: [{ id: 12, queue_number: 8, status: 'queued', same_day: true }, { id: 14, queue_number: 10, status: 'queued', same_day: false }],
+    }
+    const openChoice = async () => {
+      await renderQueue()
+      await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
+      await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('/app-settings/'))).toBe(true))
+      fireEvent.click(screen.getByTestId('queue-add-open'))
+      fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
+      return screen.findByTestId('queue-suggestion-target-modal')
+    }
+    const radio = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('radio')
+
+    it('asks the partita first, the same day\'s chosen by the rule, and sends the one chosen', async () => {
+      suggestions = [JOINABLE]
+      enqueueAnswer = { status: 200, body: { queue_ticket_id: 14, queue_number: 10, event_id: 703, attached: true } }
+      const modal = await openChoice()
+      expect(modal).toHaveTextContent('In quale partita vanno le pesate di C0022?')
+      expect(writes).toHaveLength(0)
+      expect(radio(modal, 'queue-suggestion-target-12')).toBeChecked()
+      fireEvent.click(radio(modal, 'queue-suggestion-target-14'))
+      fireEvent.click(within(modal).getByTestId('queue-suggestion-target-submit'))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0].body).toMatchObject({ customer_id: 22, weighing_ids: [203, 204], target_ticket_id: 14 })
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla partita n. 10', undo: { body: { event_id: 703 } } }))
+    })
+
+    it('chooses nothing in advance when the settings say to ask, and makes a new partita when asked', async () => {
+      suggestions = [JOINABLE]
+      joinMode = 'ask'
+      const modal = await openChoice()
+      expect(radio(modal, 'queue-suggestion-target-12')).not.toBeChecked()
+      expect(within(modal).getByTestId('queue-suggestion-target-submit')).toBeDisabled()
+      fireEvent.click(radio(modal, 'queue-suggestion-target-new'))
+      fireEvent.click(within(modal).getByTestId('queue-suggestion-target-submit'))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0].body).toMatchObject({ customer_id: 22, target: 'new' })
+    })
+
+    it('sends nothing when the operator closes the choice', async () => {
+      suggestions = [JOINABLE]
+      const modal = await openChoice()
+      fireEvent.click(within(modal).getByTestId('queue-suggestion-target-cancel'))
+      await waitFor(() => expect(screen.queryByTestId('queue-suggestion-target-modal')).toBeNull())
+      expect(writes).toHaveLength(0)
+    })
   })
 
   it('drops the earlier undo while a suggestion is enqueued, then registers the enqueue', async () => {
@@ -1058,15 +1118,32 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(within(flyout).getByTestId('queue-quick-enqueue-kg')).toHaveValue(''))
   })
 
+  it('hides the earlier undo while the oil is on its way, and gives it back when it is refused', async () => {
+    let release
+    const until = new Promise((resolve) => { release = resolve })
+    batchAnswers = [{ status: 400, until, body: { detail: 'Litri non validi.', code: 'invalid' } }]
+    undoStore.setLastAction({ type: 'enqueue', page: 'queue', description: 'Annulla l\'accodamento', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    await waitFor(() => expect(fetch.mock.calls.some(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')).toBe(true))
+    expect(undoStore.getLastAction()).toBeNull()
+    release()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } }))
+  })
+
   it('corrects the oil of a completed partita with If-Match, and its undo restores what was measured', async () => {
     batchAnswers = [{ status: 200, body: { id: 31, version: 3, oil_liters: '30.00', oil_kg: '27.48', oil_measured_unit: 'l' } }]
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
     fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
     const dialog = await screen.findByTestId('queue-edit-oil-dialog')
-    expect(dialog).toHaveTextContent('Olio della partita #7')
+    expect(dialog).toHaveTextContent('Olio della partita n. 7')
     // a correction starts from the recorded quantity
-    expect(within(dialog).getByTestId('queue-batch-liters')).toHaveDisplayValue('41.25')
+    expect(within(dialog).getByTestId('queue-batch-liters')).toHaveDisplayValue('41,25')
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
     await waitFor(() => expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull())
@@ -1075,7 +1152,7 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     expect(patch[1].headers['If-Match']).toBe('"2"')
     expect(undoStore.getLastAction()).toMatchObject({
       type: 'batch_patch',
-      description: "Ripristina l'olio della partita #7",
+      description: "Ripristina l'olio della partita n. 7",
       undo: { endpoint: '/milling-batches/31/', method: 'PATCH', body: { oil_liters: '41.25' }, ifMatch: 3 },
     })
   })

@@ -220,7 +220,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
         await line.locator('[data-test-subj="weighing-validate"]').click()
         await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Validata|Validated/)
         await expect(undo).toBeEnabled()
-        await expect(undo).toContainText(new RegExp(`(Annulla validazione pesata|Undo validation of weighing) ${w11.id}`))
+        await expect(undo).toContainText(new RegExp(`(Annulla la validazione della pesata|Undo the validation of weighing) ${w11.id}`))
         const invalidated = page.waitForResponse((response) => response.url().endsWith(`/weighings/${w11.id}/invalidate/`))
         await undo.click()
         expect((await invalidated).status()).toBe(200)

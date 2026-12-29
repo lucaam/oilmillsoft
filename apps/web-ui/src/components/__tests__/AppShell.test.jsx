@@ -60,7 +60,7 @@ describe('AppShell', () => {
     act(() => undoStore.setLastAction({ type: 'customer_create', page: 'customers', description: 'Elimina il cliente C0099', undo: { endpoint: '/customers/99/', method: 'DELETE' } }))
     renderShell(OFFICE)
     expect(screen.getAllByTestId('undo-button')).toHaveLength(1)
-    expect(screen.getByTestId('undo-button')).toHaveTextContent('Annulla: Elimina il cliente C0099')
+    expect(screen.getByTestId('undo-button')).toHaveTextContent('Elimina il cliente C0099')
     expect(within(screen.getByTestId('app-sidebar')).queryByTestId('undo-button')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('shell-user-menu'))
     expect(screen.getByTestId('shell-logout')).toBeInTheDocument()
@@ -69,7 +69,7 @@ describe('AppShell', () => {
 
   it('keeps the undo in the header on compact screens, next to the menu button', () => {
     setWidth(430)
-    act(() => undoStore.setLastAction({ type: 'x', page: 'queue', description: 'Riporta la partita #3 a «In coda»', undo: { endpoint: '/queue-tickets/undo/' } }))
+    act(() => undoStore.setLastAction({ type: 'x', page: 'queue', description: 'Riporta la partita n. 3 a «In coda»', undo: { endpoint: '/queue-tickets/undo/' } }))
     renderShell(OFFICE)
     expect(screen.getByTestId('shell-nav-toggle')).toBeInTheDocument()
     expect(screen.queryByTestId('app-sidebar')).not.toBeInTheDocument()

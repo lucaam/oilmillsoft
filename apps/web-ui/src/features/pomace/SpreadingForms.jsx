@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, FileInput, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatDateTime, formatKg, millToday } from '../../lib/format'
+import { formatDate, formatKg, millToday } from '../../lib/format'
 import { CustomerPicker, DateField, DecimalInput, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import {
-  DECLARATIONS, EXCLUSIONS, MATERIALS, POMACE, PROFESSIONALS, REPORT_MISSING, SPREADING, SPREADING_EXIT_DESTINATIONS, TENURES, cadastre, errorText,
+  DECLARATIONS, EXCLUSIONS, MATERIALS, POMACE, PROFESSIONALS, REPORT_MISSING, SPREADING, TENURES, cadastre, errorText,
   m3Text, parseHa, parseM3, writeBody,
 } from './pomaceApi'
 
@@ -264,15 +264,14 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
     reset()
     setDeclared((previous) => ({ ...previous, [field]: checked }))
   }
-  // wet pomace: the exits of the pomace register to its own plots or to a third party's, not
-  // reversed and in no other spreading, read when the material is chosen
+  // wet pomace: the exits of the pomace register a spreading may take (to its own plots or to a third
+  // party's, not reversed, in no other spreading: the server's ?spreadable), read when the material is chosen
   useEffect(() => {
     if (water || pomaceExits) return undefined
     let alive = true
-    apiFetch(`${POMACE.movements}?kind=exit&page_size=100`)
+    apiFetch(`${POMACE.movements}?spreadable=1&page_size=100`)
       .then((data) => {
-        if (!alive) return
-        setPomaceExits((data.results ?? []).filter((row) => SPREADING_EXIT_DESTINATIONS.includes(row.destination) && !row.reversed_by_id && !row.spreading_event_id))
+        if (alive) setPomaceExits(data.results ?? [])
       })
       .catch((err) => { if (alive) setPomaceExitsError(errorText(err, 'pomace.spreading.pomace_exits_failed')) })
     return () => { alive = false }
@@ -299,7 +298,7 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
         <NativeSelect label={t('pomace.spreading.notice')} description={t('pomace.spreading.notice_auto')} value={chosenNotice}
           onChange={(event) => changed(setNoticeId)(event.currentTarget.value)}
           data={[{ value: '', label: t('pomace.spreading.notice_any') },
-            ...covering.map((notice) => ({ value: String(notice.id), label: `#${notice.id} · ${notice.sent_on}${notice.protocol_number ? ` · ${notice.protocol_number}` : ''}` }))]}
+            ...covering.map((notice) => ({ value: String(notice.id), label: `#${notice.id} · ${formatDate(notice.sent_on)}${notice.protocol_number ? ` · ${notice.protocol_number}` : ''}` }))]}
           data-test-subj="spreading-event-notice" />
         {water && (
           <NativeSelect label={t('pomace.water.container')} description={t('pomace.spreading.container_help')} value={containerId}
@@ -311,7 +310,7 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
           <NativeSelect label={t('pomace.spreading.pomace_exit')} description={t('pomace.spreading.pomace_exit_help')} value={pomaceExitId}
             error={pomaceExitsError || undefined} onChange={(event) => changed(setPomaceExitId)(event.currentTarget.value)}
             data={[{ value: '', label: t('pomace.spreading.pomace_exit_none') }, ...(pomaceExits ?? []).map((row) => ({ value: String(row.id),
-              label: `${formatDateTime(row.occurred_at, { dateStyle: 'short' })} · ${formatKg(row.kg)} · ${t(`pomace.destinations.${row.destination}`)}` }))]}
+              label: `${formatDate(row.occurred_at)} · ${formatKg(row.kg)} · ${t(`pomace.destinations.${row.destination}`)}` }))]}
             data-test-subj="spreading-event-pomace-exit" />
         )}
         <Group grow align="flex-start" gap="sm">

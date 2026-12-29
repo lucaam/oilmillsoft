@@ -1,19 +1,22 @@
 import { useState } from 'react'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { DEFAULT_THEME, mergeMantineTheme } from '@mantine/core'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { DEFAULT_THEME, MantineProvider, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
+import i18n from '../../i18n'
 import { contrastRatio, readableShade, scale } from '../color'
 import { brandColors, buildTheme, DEFAULT_BRAND_COLORS } from '../theme'
 import { helpUrlFor, manualUrl } from '../../helpLinks'
 import ConfirmModal from '../ConfirmModal'
-import DecimalInput from '../DecimalInput'
+import DateField from '../DateField'
+import DecimalInput, { pastedDecimal } from '../DecimalInput'
 import ErrorAlert from '../ErrorAlert'
 import FormDrawer from '../FormDrawer'
 import Notice from '../Notice'
 import Page from '../Page'
 import ReasonModal from '../ReasonModal'
+import StatusBadge from '../StatusBadge'
 
 describe('theme', () => {
   it('puts the brand colour at shade 6 and keeps it as primary', () => {
@@ -52,6 +55,11 @@ describe('theme', () => {
     expect(buildTheme({ touch: false }).components.Button.defaultProps.size).toBe('sm')
     expect(buildTheme({ touch: true }).components.Tabs.styles.tab.minHeight).toBe(48)
     expect(buildTheme({ touch: false }).components.Tabs).toBeUndefined()
+  })
+
+  it('never lets a badge shrink below its text, so a crowded row cannot cut a state', () => {
+    renderUi(<StatusBadge data-test-subj="state">Attende la seconda conferma</StatusBadge>)
+    expect(screen.getByTestId('state')).toHaveStyle({ minWidth: 'max-content' })
   })
 })
 
@@ -171,19 +179,117 @@ describe('helpLinks', () => {
 })
 
 describe('DecimalInput', () => {
-  function Probe() {
-    const [value, setValue] = useState('')
-    return <DecimalInput label="Netto" unit="kg" value={value} onChange={setValue} data-test-subj="net" />
+  function Probe({ initial = '', allowNegative = false, onValue = () => {} }) {
+    const [value, setValue] = useState(initial)
+    const change = (next) => {
+      onValue(next)
+      setValue(next)
+    }
+    return <DecimalInput label="Netto" unit="kg" value={value} onChange={change} allowNegative={allowNegative} data-test-subj="net" />
   }
 
-  it('keeps the text as typed and ignores what is not a decimal', () => {
-    renderUi(<Probe />)
+  it('shows the API value with the decimal comma, without thousands separators', () => {
+    renderUi(<Probe initial="5500.000" />)
+    expect(screen.getByTestId('net')).toHaveValue('5500,000')
+  })
+
+  it('takes a comma or a dot and gives the page the API form with a dot', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe onValue={onValue} />)
     const input = screen.getByTestId('net')
     fireEvent.change(input, { target: { value: '12,5' } })
+    expect(onValue).toHaveBeenLastCalledWith('12.5')
     expect(input).toHaveValue('12,5')
+    fireEvent.change(input, { target: { value: '0.9160' } })
+    expect(onValue).toHaveBeenLastCalledWith('0.9160')
+    expect(input).toHaveValue('0,9160')
+  })
+
+  it('keeps a trailing separator while typing and an empty field empty', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe onValue={onValue} />)
+    const input = screen.getByTestId('net')
+    fireEvent.change(input, { target: { value: '5,' } })
+    expect(onValue).toHaveBeenLastCalledWith('5.')
+    expect(input).toHaveValue('5,')
+    fireEvent.change(input, { target: { value: '' } })
+    expect(onValue).toHaveBeenLastCalledWith('')
+    expect(input).toHaveValue('')
+  })
+
+  it('ignores what is not a decimal, and a minus unless the field allows one', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe initial="12.5" onValue={onValue} />)
+    const input = screen.getByTestId('net')
     fireEvent.change(input, { target: { value: '12,5a' } })
-    expect(input).toHaveValue('12,5')
     fireEvent.change(input, { target: { value: '-3' } })
+    fireEvent.change(input, { target: { value: '1,2,3' } })
+    expect(onValue).not.toHaveBeenCalled()
     expect(input).toHaveValue('12,5')
+  })
+
+  it('takes a negative value where the field allows one', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe allowNegative onValue={onValue} />)
+    const input = screen.getByTestId('net')
+    fireEvent.change(input, { target: { value: '-' } })
+    expect(onValue).toHaveBeenLastCalledWith('-')
+    fireEvent.change(input, { target: { value: '-2,5' } })
+    expect(onValue).toHaveBeenLastCalledWith('-2.5')
+    expect(input).toHaveValue('-2,5')
+  })
+
+  it('reads a pasted number with thousands separators', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe onValue={onValue} />)
+    const input = screen.getByTestId('net')
+    fireEvent.paste(input, { clipboardData: { getData: () => '1.234,56' } })
+    expect(onValue).toHaveBeenLastCalledWith('1234.56')
+    expect(input).toHaveValue('1234,56')
+    fireEvent.paste(input, { clipboardData: { getData: () => 'dodici' } })
+    expect(onValue).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the dot in English', async () => {
+    await i18n.changeLanguage('en')
+    try {
+      renderUi(<Probe initial="0.9160" />)
+      expect(screen.getByTestId('net')).toHaveValue('0.9160')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
+  })
+})
+
+describe('DateField', () => {
+  const minWidthOf = (subj) => screen.getByTestId(subj).closest('.mantine-TextInput-root').style.minWidth
+
+  it('never gets narrower than the browser\'s own field in the font of its size', () => {
+    renderUi(<>
+      <DateField label="Data" value="2026-12-29" onChange={() => {}} data-test-subj="day" />
+      <DateField label="Data" size="lg" value="2026-12-29" onChange={() => {}} data-test-subj="day-lg" />
+      <DateField label="Data e ora" withTime value="2026-12-29T15:02" onChange={() => {}} data-test-subj="moment" />
+    </>)
+    expect(minWidthOf('day')).toBe('calc(var(--mantine-font-size-sm) * 11.25)')
+    expect(minWidthOf('day-lg')).toBe('calc(var(--mantine-font-size-lg) * 11.25)')
+    expect(minWidthOf('moment')).toMatch(/^calc\(var\(--mantine-font-size-sm\) \* (15|17)\.75\)$/)
+  })
+
+  it('takes the size of the touch theme', () => {
+    render(<MantineProvider theme={buildTheme({ touch: true })}><DateField label="Data" value="" onChange={() => {}} data-test-subj="day" /></MantineProvider>)
+    expect(minWidthOf('day')).toBe('calc(var(--mantine-font-size-lg) * 11.25)')
+  })
+})
+
+describe('pastedDecimal', () => {
+  it.each([
+    ['12,5', '12,5'],
+    [' 12.5 ', '12.5'],
+    ['1.234,56', '1234.56'],
+    ['1,234.56', '1234.56'],
+    ['1 234,56', '1234,56'],
+    ['1.234.567', '1234567'],
+  ])('%s -> %s', (text, expected) => {
+    expect(pastedDecimal(text)).toBe(expected)
   })
 })

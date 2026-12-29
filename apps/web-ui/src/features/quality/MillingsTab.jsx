@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, NativeSelect, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Box, Button, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconEye, IconRefresh, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, DetailList, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
 import { COLD_STATUSES, PAGE_SIZE, POINTS, REASON_MAX, REASON_MIN, celsiusLabel, celsiusText, codeText, listQuery, paths, qualityErrorText } from './qualityApi'
 
@@ -118,20 +118,13 @@ function MillingFlyout({ batchId, user, onClose }) {
       <ErrorAlert error={error} data-test-subj="quality-milling-error" />
       {detail && (
         <>
-          <SimpleGrid cols={2} spacing="xs" verticalSpacing={4} component="dl" m={0}>
-            {[
+          <DetailList items={[
               [t('quality.millings.columns.line'), detail.line ? `${detail.line.code} · ${t(`quality.systems.${detail.line.extraction_system || 'unset'}`)}` : '—'],
               [t('quality.millings.columns.status'), statusBadge(detail.cold_status, { 'data-test-subj': 'quality-milling-status', children: t(`quality.cold_status.${detail.cold_status}`) })],
               [t('quality.millings.columns.max'), <span key="max" data-test-subj="quality-milling-max">{celsiusLabel(detail.cold_max_c)}</span>],
               [t('quality.millings.allowed'), <span key="allowed" data-test-subj="quality-milling-allowed">{flagsText(t, detail.allowed_flags)}</span>],
               [t('quality.millings.threshold'), celsiusLabel(detail.current.threshold_c)],
-            ].map(([title, value]) => (
-              <Box key={title} display="contents">
-                <Text component="dt" size="sm" c="dimmed">{title}</Text>
-                <Text component="dd" size="sm" m={0}>{value}</Text>
-              </Box>
-            ))}
-          </SimpleGrid>
+            ].map(([title, description]) => ({ title, description }))} />
           {detail.cold_reasons.length > 0 && (
             <Group gap={4} wrap="wrap" data-test-subj="quality-milling-reasons">
               {detail.cold_reasons.map((code) => <StatusBadge key={code} tone="warning">{codeText(code)}</StatusBadge>)}

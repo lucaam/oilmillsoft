@@ -137,7 +137,6 @@
       "no_file": "No file: the invoice is not generated yet.",
       "open": "Open",
       "stamp_duty": "stamp duty {{amount}}",
-      "loading": "Loading the invoices…",
       "load_failed": "Could not load the e-invoices.",
       "empty_drafts": "No drafts.",
       "empty_issued": "No issued invoices.",
@@ -147,8 +146,7 @@
       "search_placeholder": "Number (A/12), customer",
       "empty_search": "No invoice found for “{{q}}”.",
       "source": "Source",
-      "all_sources": "All sources",
-      "select_page": "Choose the invoices of the page with a file"
+      "all_sources": "All sources"
     },
     "checks": {
       "errors_title_one": "{{count}} problem blocks the generation",
@@ -268,7 +266,8 @@
       "series_auto_code": "The type's default ({{code}}), chosen when saved",
       "date_auto": "Unless you type one, saving takes the new type's date.",
       "date_help_partita": "Default: the day the partite were supplied.",
-      "replace": "Issue the replacement invoice"
+      "replace": "Issue the replacement invoice",
+      "customer_of_replaced": "It replaces invoice {{number}}: the customer stays the same."
     },
     "transmissions": {
       "title": "Files generated",
@@ -498,7 +497,8 @@
       "load_failed": "Could not load the e-invoicing rules.",
       "save_failed": "Could not save the e-invoicing rules.",
       "updated": "Last changed {{when}} by {{who}}",
-      "available": "Available: {{names}}."
+      "available": "Available: {{names}}.",
+      "updated_no_author": "Last changed {{when}}"
     },
     "codes": {
       "customer_data_incomplete": "The customer's data are incomplete: {{fields}} missing.",
@@ -635,7 +635,9 @@
       "already_replaced": "The rejected invoice is already replaced by another.",
       "use_source_action": "The document belongs to a counter sale: its void and return are recorded at the Counter.",
       "use_source_action_void_retail_sale": "The document belongs to counter sale no. {{retail_sale_id}}: void the sale at the Counter, which also records the void document.",
-      "use_source_action_retail_return": "The document belongs to counter sale no. {{retail_sale_id}}: record the return at the Counter, which also records the return document."
+      "use_source_action_retail_return": "The document belongs to counter sale no. {{retail_sale_id}}: record the return at the Counter, which also records the return document.",
+      "member_series_reserved": "The members' series numbers only the invoices on a member's behalf: choose another series.",
+      "replaces_kind_mismatch": "An invoice is replaced by a document of the same kind, never by a credit note."
     },
     "link": {
       "open": "Open the e-invoice"

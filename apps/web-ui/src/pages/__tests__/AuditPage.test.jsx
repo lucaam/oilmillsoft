@@ -11,10 +11,14 @@ const EVENTS = [
   { id: 10, event_type: 'weighing.created', payload: { customer_number: 'C0051', net_kg: 383.5 }, created_at: '2026-11-13T07:59:00Z', actor_username: 'e2e.forklift', undoable: false },
 ]
 
+// GET /audit-events/types/: the types the role reads, sorted
+let types
 let fetchMock
 beforeEach(() => {
+  types = () => ({ ok: true, status: 200, json: async () => ['customer.created', 'queue.enqueued', 'weighing.created'] })
   fetchMock = vi.fn(async (url, options = {}) => {
     if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ detail: 'Inserimento in coda annullato.' }) }
+    if (String(url).includes('/audit-events/types/')) return types()
     const type = new URL(url, 'http://test').searchParams.get('event_type')
     return { ok: true, status: 200, json: async () => (type ? EVENTS.filter((event) => event.event_type === type) : EVENTS) }
   })
@@ -23,7 +27,7 @@ beforeEach(() => {
 
 const renderPage = (entry = '/audit') => renderUi(<AuditPage user={{ role: 'office', username: 'e2e.office' }} />, { route: entry })
 
-const auditCalls = () => fetchMock.mock.calls.filter(([url, options]) => String(url).includes('/audit-events/') && (options?.method ?? 'GET') === 'GET')
+const auditCalls = () => fetchMock.mock.calls.filter(([url, options]) => String(url).includes('/audit-events/?') && (options?.method ?? 'GET') === 'GET')
 
 describe('describeAuditEvent', () => {
   it('formats the kilos of a weighing whether they come as a decimal string or as a number', () => {
@@ -33,7 +37,7 @@ describe('describeAuditEvent', () => {
   })
 
   it('translates the queue statuses and falls back to the type label', () => {
-    expect(describeAuditEvent({ event_type: 'queue.status_changed', payload: { queue_number: 3, previous_status: 'queued', current_status: 'milling' } }, t)).toBe('Partita #3: In coda → In molitura')
+    expect(describeAuditEvent({ event_type: 'queue.status_changed', payload: { queue_number: 3, previous_status: 'queued', current_status: 'milling' } }, t)).toBe('Partita n. 3: In coda → In molitura')
     expect(describeAuditEvent({ event_type: 'sso.login', payload: {} }, t)).toBe('Accesso SSO')
     // the status an undo restored is the event's current_status
     expect(describeAuditEvent({ event_type: 'queue.undo.status_changed', payload: { ticket_id: 5, current_status: 'queued' } }, t)).toBe('Ripristinato stato ticket #5 a In coda')
@@ -66,12 +70,15 @@ describe('AuditPage', () => {
   it('undoes the weighings added to a partita, which the queue undoes like its other events', async () => {
     const attached = { id: 12, event_type: 'queue.weighings_attached', payload: { ticket_id: 5, queue_number: 7, customer_number: 'C0051', weighing_ids: [31, 32] },
       created_at: '2026-11-13T08:10:00Z', actor_username: 'e2e.office', undoable: true }
-    fetchMock.mockImplementation(async (url, options = {}) => (options.method === 'POST'
-      ? { ok: true, status: 200, json: async () => ({ detail: 'Pesate tolte.' }) }
-      : { ok: true, status: 200, json: async () => [attached] }))
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (String(url).includes('/audit-events/types/')) return types()
+      return options.method === 'POST'
+        ? { ok: true, status: 200, json: async () => ({ detail: 'Pesate tolte.' }) }
+        : { ok: true, status: 200, json: async () => [attached] }
+    })
     renderPage()
     const row = await screen.findByTestId('audit-row-12')
-    expect(row).toHaveTextContent('2 pesate aggiunte alla partita #7 (C0051)')
+    expect(row).toHaveTextContent('2 pesate aggiunte alla partita n. 7 (C0051)')
     expect(row).toHaveTextContent('Pesate aggiunte a una partita')
     fireEvent.click(within(row).getByTestId('audit-undo'))
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(true))
@@ -81,19 +88,45 @@ describe('AuditPage', () => {
     expect(describeAuditEvent({ event_type: 'queue.undo.weighings_attached', payload: { ticket_id: 5, weighing_ids: [31, 32] } }, t)).toBe('Tolte dal ticket #5 le 2 pesate aggiunte')
   })
 
-  it('sends the event type of the address to the server and keeps every type among the options', async () => {
+  it('sends the event type of the address to the server and offers the types the role reads', async () => {
     renderPage('/audit?audit.f.event_type=queue.enqueued')
     await waitFor(() => expect(auditCalls().some(([url]) => url.includes('event_type=queue.enqueued'))).toBe(true))
     expect(await screen.findByTestId('audit-server-filter')).toHaveTextContent('Inserimento in coda')
-    // the filtered list shows that type only, while the options stay the fixed list
+    // the filtered list shows that type only, while the options stay the server's types
     await waitFor(() => expect(screen.queryByTestId('audit-row-10')).toBeNull())
     expect(screen.getByTestId('audit-row-11')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Tipo evento/ }))
     const listbox = await screen.findByRole('listbox')
+    await waitFor(() => expect(within(listbox).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(['Cliente creato', 'Inserimento in coda', 'Pesata registrata']))
+    // a type of another family (the cooperative's, to the office) is never offered
+    expect(within(listbox).queryByText(i18n.t('audit.types.cooperative_member_admitted'))).toBeNull()
+  })
+
+  it('offers the fixed list of the types when the server\'s cannot be read', async () => {
+    types = () => ({ ok: false, status: 500, json: async () => ({ detail: 'down' }) })
+    renderPage()
+    await screen.findByTestId('audit-row-11')
+    fireEvent.click(screen.getByRole('button', { name: /^Tipo evento/ }))
+    const listbox = await screen.findByRole('listbox')
     // the list is virtualized: every option says how many there are
-    expect(within(listbox).getAllByRole('option')[0]).toHaveAttribute('aria-setsize', String(AUDIT_EVENT_TYPES.length))
-    expect(within(listbox).getByText('Cliente creato')).toBeInTheDocument()
-    expect(within(listbox).getByText('Pesata registrata')).toBeInTheDocument()
+    await waitFor(() => expect(within(listbox).getAllByRole('option')[0]).toHaveAttribute('aria-setsize', String(AUDIT_EVENT_TYPES.length)))
+  })
+
+  it('writes the type under the event only when it says more, the type column only on request', async () => {
+    const payment = { id: 13, event_type: 'payment.recorded', payload: {}, created_at: '2026-11-13T08:20:00Z', actor_username: 'e2e.office', undoable: false }
+    fetchMock.mockImplementation(async (url) => (String(url).includes('/audit-events/types/')
+      ? types()
+      : { ok: true, status: 200, json: async () => [...EVENTS, payment] }))
+    renderPage()
+    const queued = await screen.findByTestId('audit-row-11')
+    expect(queued).toHaveTextContent('Partita n. 7 in coda (C0051)')
+    expect(within(queued).getByTestId('audit-event-type')).toHaveTextContent(/^Inserimento in coda$/)
+    expect(screen.getByTestId('audit-row-10')).toHaveTextContent('Pesata registrata C0051')
+    expect(within(screen.getByTestId('audit-row-10')).queryByTestId('audit-event-type')).toBeNull()
+    expect(within(screen.getByTestId('audit-row-13')).queryByTestId('audit-event-type')).toBeNull()
+    expect(screen.getByTestId('audit-row-13')).toHaveTextContent('Incasso registrato')
+    expect(screen.queryByRole('columnheader', { name: /Tipo/ })).toBeNull()
   })
 
   it('filters the undoable events with the chip', async () => {
@@ -107,6 +140,7 @@ describe('AuditPage', () => {
   it('undoes the selected undoable events after the confirmation, newest first and one at a time', async () => {
     const older = { id: 9, event_type: 'queue.removed', payload: { ticket_id: 4, queue_number: 6, customer_number: 'C0050' }, created_at: '2026-11-13T07:00:00Z', actor_username: 'e2e.office', undoable: true }
     fetchMock.mockImplementation(async (url, options = {}) => {
+      if (String(url).includes('/audit-events/types/')) return types()
       if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ detail: 'ok' }) }
       return { ok: true, status: 200, json: async () => [...EVENTS, older] }
     })

@@ -230,7 +230,6 @@
     "undo_create": "Elimina il cliente {{number}}",
     "inline_saved": "Cliente aggiornato",
     "inline_failed": "Modifica non salvata",
-    "count": "{{count}} clienti",
     "caption": "Anagrafica clienti",
     "search": "Cerca clienti",
     "none": "Nessun cliente",
@@ -312,6 +311,8 @@
       "done": "{{duplicate}} unito a {{number}}",
       "check_failed": "Impossibile controllare il doppione.",
       "failed": "Unione non riuscita."
-    }
+    },
+    "count_one": "{{count}} cliente",
+    "count_other": "{{count}} clienti"
   }
 }

@@ -47,7 +47,7 @@ describe('the allocation of an advance to a bulk oil sale', () => {
     expect(within(select).getByRole('option', { name: /Vendita di sfuso #8/ })).toHaveTextContent('residuo 676,00')
     expect(within(select).queryByRole('option', { name: /#9|#10|#12/ })).toBeNull()
     fireEvent.change(select, { target: { value: 'sale-8' } })
-    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('50.00')
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('50,00')
     fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '60' } })
     fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
     expect(await screen.findByTestId('credits-allocate-error')).toHaveTextContent('residuo della vendita')
@@ -63,7 +63,7 @@ describe('the allocation of an advance to a bulk oil sale', () => {
     server([['/purchases/bulk-sales/', page([sale({ residual: '20.00' })])]])
     const { unmount } = renderUi(<AllocateModal payment={payment} credits={[]} submissions={submissions} onClose={vi.fn()} onAllocated={vi.fn()} />)
     await waitFor(() => expect(screen.getByTestId('credits-allocate-credit')).toHaveValue('sale-8'))
-    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('20.00')
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('20,00')
     unmount()
     const { writes } = server([
       [/^POST \/payments\/5\/allocations\/$/, [{ id: 5, allocation_ids: [80] }, 201]],

@@ -55,7 +55,7 @@ describe('a sale to a member', () => {
     fireEvent.click(screen.getByTestId('retail-pay-all-pos'))
     fireEvent.click(screen.getByTestId('retail-customer'))
     await waitFor(() => expect(screen.getByTestId('retail-total')).toHaveTextContent('20,00'))
-    expect(screen.getByTestId('retail-pay-cash')).toHaveValue('20.00')
+    expect(screen.getByTestId('retail-pay-cash')).toHaveValue('20,00')
     fireEvent.click(screen.getByTestId('retail-draft'))
     await waitFor(() => expect(requests.some((request) => request.method === 'POST')).toBe(true))
     expect(requests.find((request) => request.method === 'POST').body).toMatchObject({
@@ -70,10 +70,21 @@ describe('a lot still to classify', () => {
     await i18n.changeLanguage('it')
     const error = new ApiError('Il lotto è in attesa di classificazione.', 409, { code: 'category_unclassified_sale', lot_code: 'L26-0005' })
     expect(retailErrorText(i18n.t, error, 'retail.sale.draft_failed')).toBe('Il lotto L26-0005 è in attesa di classificazione: non si vende finché non è classificato.')
-    // the counter's own refusal: the category's code, with the category "pending"
-    const pending = new ApiError('Il lotto L26-0005 è in attesa di classificazione: non si vende.', 409, { code: 'sale_category_not_retail', run_id: 12, category: 'pending' })
-    expect(retailErrorText(i18n.t, pending, 'retail.sale.draft_failed')).toBe('Il lotto è in attesa di classificazione: non si vende finché non è classificato.')
-    const lampante = new ApiError('Il lotto L26-0006 (lampante) non si vende al consumatore.', 409, { code: 'sale_category_not_retail', run_id: 13, category: 'lampante' })
-    expect(retailErrorText(i18n.t, lampante, 'retail.sale.draft_failed')).toBe('Questa categoria di olio non si vende al consumatore.')
+  })
+
+  it('names a lot reclassified lampante by its own code', async () => {
+    await i18n.changeLanguage('it')
+    const lampante = new ApiError('Il lotto L26-0006 è olio lampante: non si vende né si regala.', 409, { code: 'category_lampante_sale', run_id: 13, lot_code: 'L26-0006', category: 'lampante' })
+    expect(retailErrorText(i18n.t, lampante, 'retail.sale.draft_failed')).toBe('Il lotto L26-0006 è olio lampante: non si vende al banco.')
+    expect(retailErrorText(i18n.getFixedT('en'), lampante, 'retail.sale.draft_failed')).toBe('Lot L26-0006 is lampante oil: it is not sold at the counter.')
+  })
+
+  it('keeps the category refusal for any other category, whatever it says', async () => {
+    await i18n.changeLanguage('it')
+    // what is left of sale_category_not_retail: a category neither packageable, pending nor lampante
+    const other = new ApiError('Il lotto L26-0007 () non si vende al consumatore.', 409, { code: 'sale_category_not_retail', run_id: 14, category: 'refined' })
+    expect(retailErrorText(i18n.t, other, 'retail.sale.draft_failed')).toBe('Questa categoria di olio non si vende al consumatore.')
+    const pending = new ApiError('x', 409, { code: 'sale_category_not_retail', run_id: 12, category: 'pending' })
+    expect(retailErrorText(i18n.t, pending, 'retail.sale.draft_failed')).toBe('Questa categoria di olio non si vende al consumatore.')
   })
 })

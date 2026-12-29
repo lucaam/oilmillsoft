@@ -54,7 +54,7 @@ const LOT = {
   cold_extraction: false, first_cold_pressing: false, reversed_at: null, lines: [{ format: FORMAT, units: 120, available_units: 110 }],
   stock: [{ format: FORMAT, produced_units: 120, available_units: 110, quarantine_units: 0 }],
 }
-const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', best_before: '2028-05-20', tmc_max_acidity: null, tmc_max_peroxides: '12.0', tmc_max_waxes: null, tmc_max_k232: null,
+const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', best_before: '2028-05-20', best_before_editable: true, tmc_max_acidity: null, tmc_max_peroxides: '12.0', tmc_max_waxes: null, tmc_max_k232: null,
   tmc_max_k270: null, analysis: { id: 5, report_number: 'RP-1', report_date: '2026-11-20', free_acidity: '0.25', peroxide_value: '7.5', waxes: '90',
     k232: '1.85', k_ext: '0.12' } }
 
@@ -121,7 +121,7 @@ describe('PrintsTab: the maximum values at the TMC', () => {
     expect(within(panel).queryByTestId('label-lot-tmc-tmc_max_acidity')).toBeNull()  // only for an article that declares the acidity
     fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
     expect(await within(panel).findByText('Analisi: 0.25')).toBeInTheDocument()
-    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue('12.0')
+    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue('12,0')
     expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled()  // nothing changed
     fireEvent.change(within(panel).getByTestId('label-lot-tmc-tmc_max_acidity'), { target: { value: '0.40' } })
     fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))
@@ -178,6 +178,21 @@ describe('PrintsTab: the maximum values at the TMC', () => {
     expect(await within(panel).findByText(refusal)).toBeInTheDocument()
     expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(within(panel).queryByTestId('label-lot-tmc-error')).toBeNull()
+  })
+
+  it('keeps the TMC of a lot already printed read only, saying why, and never sends it', async () => {
+    const { writes } = server([
+      ['/labels/lots/11/label-data/', { ...LABEL_DATA, best_before_editable: false }], ['/labels/prints/', page([])], ['/bottling/lots/', page([LOT])],
+      ['/labels/articles/', page([ARTICLE])], ['/labels/templates/', [TEMPLATE]]])
+    wrap(<PrintsTab user={office} />)
+    const panel = await openLot()
+    const field = await within(panel).findByTestId('label-lot-best_before')
+    expect(field).toHaveAttribute('readonly')
+    expect(field).toHaveAccessibleDescription('Stampata con le prime etichette del lotto: non cambia più.')
+    fireEvent.change(field, { target: { value: '2028-09-30' } })
+    expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled()
+    fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))
+    expect(writes).toEqual([])
   })
 
   it('shows the organic logo of a block in the preview', () => {

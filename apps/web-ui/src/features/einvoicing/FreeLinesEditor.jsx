@@ -5,6 +5,7 @@ import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { apiFetch } from '../../lib/api'
 import { DecimalInput } from '../../ui'
 import { divideDecimal, errorText, isZeroRate, parsePrice, parseQuantity, parseRate, trimDecimal } from './einvoicingApi'
+import { formatDate } from '../../lib/format'
 
 let nextKey = 1
 export const emptyLine = () => ({
@@ -87,7 +88,7 @@ export default function FreeLinesEditor({ lines, onChange, pricesIncludeVat, nat
   const update = (key, field, value) => onChange(lines.map((line) => (line.key === key ? { ...line, [field]: value } : line)))
   const remove = (key) => onChange(lines.filter((line) => line.key !== key))
   const natureOptions = [{ value: '', label: '—' }, ...natures.map((row) => ({ value: row.code, label: `${row.code} · ${row.description}` }))]
-  const noteOptions = [{ value: '', label: t('einvoicing.lines.no_ddt') }, ...notes.map((note) => ({ value: String(note.id), label: `${note.label} · ${note.issued_on}` }))]
+  const noteOptions = [{ value: '', label: t('einvoicing.lines.no_ddt') }, ...notes.map((note) => ({ value: String(note.id), label: `${note.label} · ${formatDate(note.issued_on)}` }))]
 
   return (
     <Stack gap="sm" data-test-subj="einvoice-lines-editor">

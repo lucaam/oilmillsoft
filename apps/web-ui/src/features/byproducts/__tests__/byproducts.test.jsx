@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // the price list (another area) still toasts through the notification context
 vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  const { addToast } = await import('../../../test/toasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
 // the customer picker searches the API: a button that picks customer 22 stands for it
@@ -21,7 +21,7 @@ import MovementModal from '../MovementModal'
 import ProductFlyout from '../ProductFlyout'
 import SaleFlyout from '../SaleFlyout'
 import { kgOf, parseUnits, parseWeight, signedUnits } from '../byproductsApi'
-import { toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
 
 // The by-products page with its tabs, the sale with its document and confirmations, the
@@ -117,7 +117,7 @@ describe('SaleFlyout', () => {
     expect(body.customer_id).toBeUndefined() // a passer-by
     expect(headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(await toastWith('Vendita di 40,00')).toHaveAttribute('data-toast-color', 'yellow')
+    expect(await findToast('Vendita di 40,00')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('never sends without a document under require, and the invoice needs a customer', async () => {
@@ -446,7 +446,7 @@ describe('the stock tab', () => {
     const modal = await screen.findByTestId('byprod-movement-modal')
     fireEvent.change(within(modal).getByTestId('byprod-movement-units'), { target: { value: '5' } })
     fireEvent.click(within(modal).getByTestId('byprod-movement-save'))
-    expect(await toastWith('Movimento registrato.')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Movimento registrato.')).toHaveAttribute('data-toast-color', 'green')
     expect(writes[0].body).toEqual({ kind: 'production', units: 5 })
     await waitFor(() => expect(screen.queryByTestId('byprod-movement-modal')).toBeNull())
   })
@@ -526,7 +526,7 @@ describe('the sales tab', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/byproducts/sales/21/void/', body: { reason: 'Venduto per errore' } })
     expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await toastWith('Vendita stornata.')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Vendita stornata.')).toHaveAttribute('data-toast-color', 'green')
     await waitFor(() => expect(screen.queryByTestId('byprod-void-modal')).toBeNull())
   })
 
@@ -559,7 +559,7 @@ describe('the sales tab', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual({ fiscal_document: { kind: 'commercial', number: '0012-0050', issued_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       rt_serial: '99MEX123', amount: '40.00' } })
-    expect(await toastWith('Documento collegato.')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Documento collegato.')).toHaveAttribute('data-toast-color', 'green')
   })
 })
 
@@ -597,7 +597,8 @@ describe('the sale of a customer', () => {
       [/^POST \/byproducts\/sales\/$/, () => {
         calls += 1
         return calls === 1
-          ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', total: '4500.00', limit: '5000.00', window_days: 7 }] }, 409]
+          ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', total: '4500.00', limit: '5000.00', window_days: 7,
+            window_from: '2026-11-13', window_to: '2026-11-27' }] }, 409]
           : [sale({ warnings: [] }), 201]
       }],
     ])
@@ -607,7 +608,7 @@ describe('the sale of a customer', () => {
     await waitFor(() => expect(fetchCount(/\/admin-policy\/credits\//)).toBe(1))
     fireEvent.click(screen.getByTestId('byprod-sale-save')) // the policy warn: no document needed
     const callout = await screen.findByTestId('byprod-sale-confirm-callout')
-    expect(callout).toHaveTextContent('I contanti dello stesso cliente nei 7 giorni prima e dopo questa vendita raggiungono la soglia (4500,00')
+    expect(callout).toHaveTextContent('I contanti dello stesso cliente dal 13/11/26 al 27/11/26 raggiungono la soglia (4500,00')
     fireEvent.click(within(callout).getByTestId('byprod-sale-confirm'))
     expect(await screen.findByTestId('byprod-sale-error')).toHaveTextContent('Per confermare scrivi una nota.')
     expect(writes).toHaveLength(1)
@@ -642,7 +643,7 @@ describe('the summary tab', () => {
     const row = await screen.findByTestId('byprod-report-row-2026-11-25-NOC20')
     expect(row).toHaveTextContent('240 kg')
     expect(row).toHaveTextContent('48,00')
-    expect(screen.getByTestId('byprod-report-total')).toHaveTextContent('Dal 2026-07-01 al 2026-11-25: 12 sacchi, 240 kg, 48,00')
+    expect(screen.getByTestId('byprod-report-total')).toHaveTextContent('Dal 01/07/26 al 25/11/26: 12 sacchi, 240 kg, 48,00')
   })
 
   it('a failed summary is an error with a retry', async () => {
@@ -678,7 +679,7 @@ describe('the article flyout', () => {
     expect(writes[0]).toMatchObject({ method: 'PATCH', path: '/byproducts/3/',
       body: { name: 'Nocciolino sacco da 20 kg', classification: 'unverified', classification_note: 'Scheda tecnica scaduta' } })
     expect(Object.keys(writes[0].body)).toHaveLength(3)
-    expect(await toastWith('Articolo NOC20 salvato.')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Articolo NOC20 salvato.')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('the admins create an article from the articles tab', async () => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, ErrorAlert, FormDrawer } from '../../ui'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
@@ -77,10 +77,13 @@ export default function OrderFormFlyout({ customer = null, balances = null, orde
           preferred_tank_id: order.preferred_tank?.id ?? null,
           notes: order.notes ?? '',
         }
-        const answer = await apiFetch(`/bottling/orders/${order.id}/`, { method: 'PATCH', body })
-        undoStore.setLastAction({
-          type: 'bottling_order_lines', page: 'bottling', description: t('bottling.form.undo', { id: order.id }),
-          undo: { endpoint: `/bottling/orders/${order.id}/`, method: 'PATCH', body: previous },
+        const answer = await withUndo(async () => {
+          const saved = await apiFetch(`/bottling/orders/${order.id}/`, { method: 'PATCH', body })
+          undoStore.setLastAction({
+            type: 'bottling_order_lines', page: 'bottling', description: t('bottling.form.undo', { id: order.id }),
+            undo: { endpoint: `/bottling/orders/${order.id}/`, method: 'PATCH', body: previous },
+          })
+          return saved
         })
         onSaved?.(answer, answer?.warnings || [])
       } else {

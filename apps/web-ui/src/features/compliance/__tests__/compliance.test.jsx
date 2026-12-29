@@ -2,6 +2,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-li
 import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import ComplianceBadges from '../ComplianceBadges'
 import CompliancePolicyPanel from '../CompliancePolicyPanel'
 import CustomerCompliancePanel, { customerComplianceTab } from '../CustomerCompliancePanel'
@@ -9,7 +10,8 @@ import OilCorrectionAction from '../OilCorrectionAction'
 import ThresholdsPanel from '../ThresholdsPanel'
 import useCustomerDocumentActions from '../useCustomerDocumentActions'
 import useMillingStartGuard from '../useMillingStartGuard'
-import { changedFields, correctionPreview, progressOf, reasonState } from '../complianceModel'
+import { changedFields, correctionPreview, progressOf, reasonState, thresholdValue } from '../complianceModel'
+import i18n from '../../../i18n'
 import { resetPendingCorrections } from '../pendingCorrections'
 
 const wrap = (ui) => ui
@@ -71,6 +73,16 @@ describe('ComplianceBadges', () => {
     expect(container.querySelector('[data-test-subj^="compliance-badge-"]')).toBeNull()
     rerender(wrap(<ComplianceBadges compliance={[]} user={OFFICE} context="weighing" />))
     expect(container.querySelector('[data-test-subj^="compliance-badge-"]')).toBeNull()
+  })
+
+  it('reads a code it does not know as a generic warning, the code only in the tooltip', async () => {
+    renderUi(wrap(<ComplianceBadges compliance={[{ code: 'NEW_SERVER_CODE', severity: 'warning' }]} user={OFFICE} context="queue" />))
+    const badge = screen.getByTestId('compliance-badge-NEW_SERVER_CODE')
+    expect(badge).toHaveTextContent('Avviso di conformità')
+    expect(badge).not.toHaveTextContent('NEW_SERVER_CODE')
+    // the tooltip's target is the focusable span around the badge
+    fireEvent.mouseEnter(badge.parentElement)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('NEW_SERVER_CODE')
   })
 })
 
@@ -172,6 +184,22 @@ describe('CustomerCompliancePanel', () => {
     expect(screen.queryByTestId('compliance-callout-required')).toBeNull()
   })
 
+  it('hides the undo before while the profile is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    stubApi([
+      [(path, method) => method === 'PATCH', () => answer.promise],
+      [(path) => path.includes('/customers/9/compliance/'), compliance()],
+    ])
+    registerEarlierUndo()
+    renderUi(wrap(<CustomerCompliancePanel customer={{ id: 9 }} user={OFFICE} onChanged={vi.fn()} />))
+    fireEvent.change(await screen.findByTestId('compliance-fascicolo'), { target: { value: 'present' } })
+    fireEvent.click(screen.getByTestId('compliance-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(new Response(JSON.stringify({ detail: 'Dati del profilo non validi.', code: 'invalid_profile' }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+    expect(await screen.findByTestId('compliance-save-error')).toBeInTheDocument()
+    expect(earlierUndoIsBack()).toBe(true)
+  })
+
   it('shows the field errors of a refused save and registers no undo', async () => {
     stubApi([
       [(path, method) => method === 'PATCH', () => respond({ detail: 'Dati del profilo non validi.', code: 'invalid_profile', errors: { cuaa: 'Il CUAA ha da 11 a 16 lettere o cifre.' } }, 400)],
@@ -256,6 +284,21 @@ describe('OilCorrectionAction', () => {
 })
 
 describe('useCustomerDocumentActions', () => {
+  it('hides the undo before while the document is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    stubApi([[(path, method) => path.includes('/weighings/5/customer-document/') && method === 'PUT', () => answer.promise]])
+    registerEarlierUndo()
+    const { result } = renderHook(() => useCustomerDocumentActions({ user: { role: 'forklift' }, onChanged: vi.fn() }))
+    act(() => result.current.actions[0].onClick({ id: 5, version: 3, customer_document: { number: '', date: null } }))
+    renderUi(wrap(result.current.element))
+    fireEvent.change(screen.getByTestId('custdoc-number'), { target: { value: 'DDT 45/2026' } })
+    fireEvent.click(screen.getByTestId('custdoc-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(new Response(JSON.stringify({ detail: 'Documento non valido.', code: 'invalid_document' }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+    await waitFor(() => expect(earlierUndoIsBack()).toBe(true))
+  })
+
+
   it('offers the row action to intake and saves with If-Match, the undo after ok', async () => {
     stubApi([[(path, method) => path.includes('/weighings/5/customer-document/') && method === 'PUT', (_path, init) => respond({
       weighing_id: 5, version: 4, customer_document: JSON.parse(init.body), changed: true,
@@ -334,7 +377,7 @@ describe('the administrative panels', () => {
       [(path) => path.includes('/regulatory-thresholds/'), rows],
     ])
     const { unmount } = renderUi(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
-    expect(await screen.findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 KG')
+    expect(await screen.findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 kg')
     expect(screen.getByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX-9')).toHaveTextContent('Futura')
     // the source of the law, an external link; a version without a source has none
     expect(screen.getByTestId('thresholds-source-link-1')).toHaveAttribute('href', 'https://www.normattiva.it/')
@@ -352,6 +395,49 @@ describe('the administrative panels', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ code: 'FASCICOLO_SELF_USE_MAX', value: '380', source_title: 'Legge di prova' })
     expect(renderUi(wrap(<ThresholdsPanel user={OFFICE} onSaved={vi.fn()} />)).container).toBeEmptyDOMElement()
+  })
+})
+
+describe('the units of the legal thresholds', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('it')
+  })
+
+  it('reads a value with its unit in words, singular or plural, in either language', async () => {
+    const t = i18n.t.bind(i18n)
+    expect(thresholdValue(t, '12', 'MONTHS')).toBe('12 mesi')
+    expect(thresholdValue(t, '1', 'MONTHS')).toBe('1 mese')
+    expect(thresholdValue(t, '30', 'DAYS')).toBe('30 giorni')
+    expect(thresholdValue(t, '6', 'HOURS')).toBe('6 ore')
+    expect(thresholdValue(t, '4', 'PERCENT')).toBe('4 %')
+    expect(thresholdValue(t, '0.6', 'RATIO')).toBe('0,6')
+    expect(thresholdValue(t, '5000.0000', 'EUR')).toBe('5000 €')
+    expect(thresholdValue(t, '1.2', 'MM')).toBe('1,2 mm')
+    expect(thresholdValue(t, '3', 'FURLONGS')).toBe('3')
+    await i18n.changeLanguage('en')
+    expect(thresholdValue(t, '12', 'MONTHS')).toBe('12 months')
+    expect(thresholdValue(t, '1', 'DAYS')).toBe('1 day')
+    expect(thresholdValue(t, '4', 'PERCENT')).toBe('4%')
+  })
+
+  it('shows the units of the list and of the value being corrected in words, never their codes', async () => {
+    const version = { period: 'operation', valid_to: null, source_title: '', source_url: '', notes: '', in_force: false, editable_value: true }
+    stubApi([[(path) => path.endsWith('/regulatory-thresholds/'), { results: [
+      { ...version, id: 1, code: 'AGRI_CONTRACT_MIN_MONTHS', value: '12', unit: 'MONTHS', valid_from: '2027-01-01' },
+      { ...version, id: 2, code: 'AGRI_PAYMENT_DAYS_PERISHABLE', value: '30', unit: 'DAYS', valid_from: '2027-01-01' },
+      { ...version, id: 3, code: 'AGRI_COMPENSATION_OLIVES', value: '4', unit: 'PERCENT', valid_from: '2027-01-01' },
+    ], to_set: [] }]])
+    renderUi(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={vi.fn()} />))
+    const panel = await screen.findByTestId('thresholds-panel')
+    await within(panel).findByTestId('thresholds-edit-3')
+    expect(panel).toHaveTextContent('12 mesi')
+    expect(panel).toHaveTextContent('30 giorni')
+    expect(panel).toHaveTextContent('4 %')
+    expect(panel).not.toHaveTextContent(/MONTHS|DAYS|PERCENT/)
+    fireEvent.click(within(panel).getByTestId('thresholds-edit-3'))
+    const flyout = await screen.findByTestId('thresholds-edit-flyout')
+    expect(flyout).toHaveTextContent('%')
+    expect(flyout).not.toHaveTextContent('PERCENT')
   })
 })
 

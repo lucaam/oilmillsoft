@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconCash, IconFileText, IconLink, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
 import { onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatPercent, formatPricePerKg, millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, formatPercent, formatPricePerKg, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useWrite from '../purchases/useWrite'
@@ -30,26 +30,7 @@ import {
   updatePlan,
   voidSettlement,
 } from './cooperativeApi'
-import {
-  CERTIFICATIONS,
-  METHODS,
-  OIL_CATEGORIES,
-  PAYMENT_METHODS,
-  REASON_MAX,
-  amountValue,
-  confirmationWarnings,
-  cooperativeErrorText,
-  cooperativeWarningText,
-  dayText,
-  decimalValue,
-  euro,
-  fieldRefusal,
-  kg,
-  planErrorText,
-  poolsBody,
-  priceValue,
-  reasonValid,
-} from './cooperativeModel'
+import { CERTIFICATIONS, METHODS, OIL_CATEGORIES, PAYMENT_METHODS, REASON_MAX, amountValue, confirmationWarnings, cooperativeErrorText, cooperativeWarningText, decimalValue, euro, fieldRefusal, kg, planErrorText, poolsBody, priceValue, reasonValid } from './cooperativeModel'
 
 const NEW_POOL = Object.freeze({ category: '', is_organic: false, certification: '', method: 'per_kg_olives', unit_price: '', grid: '' })
 // the warnings a settlement's row names
@@ -127,6 +108,9 @@ export default function SettlementsTab({ campaign, overview }) {
     }
   }, [load])
 
+  // the members' documents already linked to a live payment (409 member_invoice_in_use)
+  const linkedDocuments = useMemo(() => new Set(settlements.flatMap((row) => (row.payments ?? [])
+    .filter((payment) => !payment.voided && payment.member_document_id != null).map((payment) => payment.member_document_id))), [settlements])
   const regular = plans.find((plan) => plan.kind === 'regular')
   const adjustments = plans.filter((plan) => plan.kind === 'adjustment')
 
@@ -174,7 +158,7 @@ export default function SettlementsTab({ campaign, overview }) {
         </span>
       ),
     },
-    { field: 'due_on', name: t('cooperative.settlements.due_on'), render: dayText, defaultHidden: true },
+    { field: 'due_on', name: t('cooperative.settlements.due_on'), render: (day) => formatDate(day, FOUR_DIGIT_YEAR), defaultHidden: true },
     { id: 'paid', field: 'payable', name: t('cooperative.settlements.paid'), align: 'right', sortable: false, render: (payable) => euro(payable?.paid), defaultHidden: true },
     { id: 'residual', field: 'payable', name: t('cooperative.settlements.residual'), align: 'right', sortable: false, render: (payable) => euro(payable?.residual) },
     {
@@ -197,14 +181,14 @@ export default function SettlementsTab({ campaign, overview }) {
                 <OnlineOnly showReason={false}>
                   <Button variant="subtle" size="xs" leftSection={<IconLink size={14} />} onClick={() => setLinking({ settlement: row, payment })}
                     data-test-subj={`cooperative-payment-link-${payment.supplier_payment_id}`}>
-                    {t('cooperative.settlements.link_invoice', { date: dayText(payment.paid_on) })}
+                    {t('cooperative.settlements.link_invoice', { date: formatDate(payment.paid_on, FOUR_DIGIT_YEAR) })}
                   </Button>
                 </OnlineOnly>
               ) : invoiceDue(row) ? (
                 <OnlineOnly showReason={false}>
                   <Button variant="subtle" size="xs" leftSection={<IconFileText size={14} />} onClick={() => setInvoicing({ settlement: row, payment })}
                     data-test-subj={`cooperative-payment-invoice-${payment.supplier_payment_id}`}>
-                    {t('cooperative.settlements.create_invoice', { date: dayText(payment.paid_on) })}
+                    {t('cooperative.settlements.create_invoice', { date: formatDate(payment.paid_on, FOUR_DIGIT_YEAR) })}
                   </Button>
                 </OnlineOnly>
               ) : <span>—</span>}
@@ -243,7 +227,7 @@ export default function SettlementsTab({ campaign, overview }) {
       {paying && <PayModal settlement={paying} invoiceMode={overview?.member_invoice_mode} onClose={() => setPaying(null)}
         onSaved={() => { setPaying(null); load() }} />}
       {invoicing && <PaymentInvoiceModal {...invoicing} onClose={() => setInvoicing(null)} onSaved={() => { setInvoicing(null); load() }} />}
-      {linking && <LinkInvoiceModal {...linking} onClose={() => setLinking(null)} onSaved={() => { setLinking(null); load() }} />}
+      {linking && <LinkInvoiceModal {...linking} linkedIds={linkedDocuments} onClose={() => setLinking(null)} onSaved={() => { setLinking(null); load() }} />}
       {voiding && (
         <ReasonModal title={t('cooperative.settlements.void_title')} testSubj="cooperative-settlement-void-modal" modalTestSubj="cooperative-settlement-void-modal"
           label={t('cooperative.confirm.reason')} confirmLabel={t('cooperative.void')} minLength={VOID_REASON_MIN} maxLength={REASON_MAX}
@@ -660,7 +644,7 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
     onSaved()
   }
   return (
-    <Modal opened onClose={write.busy ? () => {} : onClose} title={t('cooperative.settlements.invoice_title', { number: settlement.member.number, date: dayText(payment.paid_on) })}
+    <Modal opened onClose={write.busy ? () => {} : onClose} title={t('cooperative.settlements.invoice_title', { number: settlement.member.number, date: formatDate(payment.paid_on, FOUR_DIGIT_YEAR) })}
       attributes={{ content: { 'data-test-subj': 'cooperative-payment-invoice-modal' } }}>
       <Stack gap="md">
         <Text size="sm" c="dimmed">{t('cooperative.settlements.invoice_note', { amount: euro(payment.amount) })}</Text>
@@ -684,7 +668,7 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
 
 // The member's own invoice of a payment (member_invoice_mode member_issues): a document of the member as
 // a supplier, recorded in Acquisti > Documenti, linked to the payment; MEMBER_INVOICE_MISSING then closes.
-function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
+function LinkInvoiceModal({ settlement, payment, linkedIds, onClose, onSaved }) {
   const { t } = useTranslation()
   const write = useWrite()
   const [documents, setDocuments] = useState(null)
@@ -696,7 +680,7 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
     const request = new AbortController()
     loadDocuments({ supplier_id: customerId }, { signal: request.signal })
       .then((rows) => {
-        const live = rows.filter((item) => !item.voided_at)
+        const live = rows.filter((item) => !item.voided_at && !linkedIds.has(item.id))
         setDocuments(live)
         setDocumentId((previous) => previous || String(live[0]?.id ?? ''))
       })
@@ -706,6 +690,8 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
         setError(cooperativeErrorText(t, failure, 'cooperative.settlements.documents_failed'))
       })
     return () => request.abort()
+    // the documents linked meanwhile are read with the settlements, not here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerId, t])
 
   const save = async () => {
@@ -723,7 +709,7 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
   }
 
   return (
-    <Modal opened onClose={write.busy ? () => {} : onClose} title={t('cooperative.settlements.link_title', { number: settlement.member.number, date: dayText(payment.paid_on) })}
+    <Modal opened onClose={write.busy ? () => {} : onClose} title={t('cooperative.settlements.link_title', { number: settlement.member.number, date: formatDate(payment.paid_on, FOUR_DIGIT_YEAR) })}
       attributes={{ content: { 'data-test-subj': 'cooperative-link-invoice-modal' } }}>
       <Stack gap="md">
         {documents && documents.length === 0 && !error && (
@@ -732,7 +718,7 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
         {documents && documents.length > 0 && (
           <NativeSelect label={t('cooperative.settlements.link_document')} value={documentId} onChange={(event) => setDocumentId(event.currentTarget.value)}
             data={documents.map((item) => ({
-              value: String(item.id), label: `${item.document_type} ${item.number} · ${dayText(item.issued_on)} · ${euro(item.total_amount)}`,
+              value: String(item.id), label: `${item.document_type} ${item.number} · ${formatDate(item.issued_on, FOUR_DIGIT_YEAR)} · ${euro(item.total_amount)}`,
             }))}
             data-test-subj="cooperative-link-invoice-document" />
         )}

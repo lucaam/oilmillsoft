@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, List, NativeSelect, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPrinter } from '@tabler/icons-react'
 import { apiFetch, fetchAll } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, ErrorAlert, FormDrawer, Notice, notify } from '../../ui'
 import { attemptKeys, tankLabel } from '../stock/stockFormat'
@@ -192,7 +192,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
                   setUnits((previous) => ({ ...previous, [key]: value }))
                   setError(null)
                 }}
-                error={bad ? t('bottling.ddt.units_invalid', { units: line.available_units }) : null}
+                error={bad ? t('bottling.ddt.units_invalid', { count: line.available_units }) : null}
                 disabled={locked}
                 data-test-subj={`ddt-line-${lot.lot_code}-${line.format.code}`}
               />
@@ -212,7 +212,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
                 setChosenBulk((previous) => ({ ...previous, [movement.movement_id]: checked }))
               }}
               disabled={locked}
-              label={t('bottling.ddt.bulk_line', { kg: kgText(movement.kg), tank: tankLabel(movement.tank), date: formatDateTime(movement.moved_at, { dateStyle: 'short' }) })}
+              label={t('bottling.ddt.bulk_line', { kg: kgText(movement.kg), tank: tankLabel(movement.tank), date: formatDate(movement.moved_at) })}
               data-test-subj={`ddt-bulk-${movement.movement_id}`}
             />
           ))}
@@ -221,7 +221,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
       {submitted && chosenLines.length + bulkLines.length === 0 && (
         <Text size="sm" c="red" data-test-subj="ddt-lines-required">{t('bottling.ddt.lines_required')}</Text>
       )}
-      <Text size="sm" fw={500} data-test-subj="ddt-total">{t('bottling.ddt.total', { liters: litersText(totalLiters), lines: chosenLines.length + bulkLines.length })}</Text>
+      <Text size="sm" fw={500} data-test-subj="ddt-total">{t('bottling.ddt.total', { liters: litersText(totalLiters), count: chosenLines.length + bulkLines.length })}</Text>
       <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
         <DateField
           label={t('bottling.ddt.date')}

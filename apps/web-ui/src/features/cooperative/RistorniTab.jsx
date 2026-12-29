@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Anchor, Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { onDataChanged } from '../../lib/api'
-import { millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { allocateRistorno, approveRistorno, createRistorno, deleteRistorno, loadRistorni } from './cooperativeApi'
-import { RISTORNO_BASES, amountValue, cooperativeErrorText, cooperativeWarningText, dayText, euro, percentValue, withholdingReferenceText } from './cooperativeModel'
+import ConfirmationFields from './ConfirmationFields'
+import { RISTORNO_BASES, amountValue, confirmationWarnings, cooperativeErrorText, cooperativeWarningText, euro, percentValue, reasonValid, withholdingReferenceText } from './cooperativeModel'
 
 // The ristorni (cooperative.settlement): the meeting's resolution with its total, basis and part to
 // capital, its allocation by the basis (never above the resolution), its approval (the shares to
@@ -17,6 +18,9 @@ export default function RistorniTab({ campaign }) {
   const [error, setError] = useState('')
   const [notes, setNotes] = useState({})
   const [busy, setBusy] = useState(null)
+  // the approval's warnings to confirm with a reason (409 confirmation_required): { id, warnings }
+  const [confirming, setConfirming] = useState(null)
+  const [reason, setReason] = useState('')
   const campaignId = campaign?.id
 
   const load = useCallback(async () => {
@@ -40,14 +44,25 @@ export default function RistorniTab({ campaign }) {
     try {
       const result = await call()
       setNotes((previous) => ({ ...previous, [ristorno.id]: result?.result_warnings ?? [] }))
+      if (name === 'approve') {
+        setConfirming(null)
+        setReason('')
+      }
       notify.success(t(successKey))
     } catch (failure) {
-      setError(cooperativeErrorText(t, failure, 'cooperative.request_failed'))
+      const pending = name === 'approve' ? confirmationWarnings(failure) : null
+      if (pending) setConfirming({ id: ristorno.id, warnings: pending })
+      else setError(cooperativeErrorText(t, failure, 'cooperative.request_failed'))
     } finally {
       setBusy(null)
       load()
     }
   }
+
+  // the approval sends again, confirmed, the warnings it was asked to confirm
+  const approvalBody = (ristorno) => (confirming?.id === ristorno.id
+    ? { acknowledge: confirming.warnings.map((warning) => warning.code), reason: reason.trim() }
+    : {})
 
   const allocationColumns = [
     { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
@@ -67,7 +82,7 @@ export default function RistorniTab({ campaign }) {
         <Paper key={ristorno.id} withBorder p="md" data-test-subj={`cooperative-ristorno-${ristorno.id}`}>
           <Stack gap="sm">
             <Group justify="space-between" align="center" wrap="wrap">
-              <Title order={3} size="h5">{t('cooperative.ristorni.title', { ref: ristorno.resolution_ref, date: dayText(ristorno.resolution_date) })}</Title>
+              <Title order={3} size="h5">{t('cooperative.ristorni.title', { ref: ristorno.resolution_ref, date: formatDate(ristorno.resolution_date, FOUR_DIGIT_YEAR) })}</Title>
               <StatusBadge tone={ristorno.status === 'approved' ? 'success' : 'warning'}>{t(`cooperative.plan_statuses.${ristorno.status}`)}</StatusBadge>
             </Group>
             <Text size="sm">{t('cooperative.ristorni.summary', { total: euro(ristorno.total_amount), allocated: euro(ristorno.allocated),
@@ -75,7 +90,7 @@ export default function RistorniTab({ campaign }) {
             {ristorno.legal_note && <Text size="sm" data-test-subj={`cooperative-ristorno-note-${ristorno.id}`}>{t('cooperative.ristorni.legal_note', { reference: ristorno.legal_note })}</Text>}
             {ristorno.withholding_total && (
               <Text size="sm" data-test-subj={`cooperative-ristorno-withholding-${ristorno.id}`}>
-                {t('cooperative.ristorni.withholding_due', { amount: euro(ristorno.withholding_total), date: dayText(ristorno.withholding_due_on) })}
+                {t('cooperative.ristorni.withholding_due', { amount: euro(ristorno.withholding_total), date: formatDate(ristorno.withholding_due_on, FOUR_DIGIT_YEAR) })}
               </Text>
             )}
             {(ristorno.withholding || ristorno.withholding_total) && ristorno.withholding_reference && (
@@ -97,8 +112,9 @@ export default function RistorniTab({ campaign }) {
                     data-test-subj={`cooperative-ristorno-allocate-${ristorno.id}`}>{t('cooperative.ristorni.allocate')}</Button>
                 </OnlineOnly>
                 <OnlineOnly>
-                  <Button color="green" size="xs" disabled={!ristorno.allocations.length} loading={busy === `approve-${ristorno.id}`}
-                    onClick={() => act(ristorno, 'approve', () => approveRistorno(ristorno.id, {}), 'cooperative.ristorni.approved_ok')}
+                  <Button color="green" size="xs" loading={busy === `approve-${ristorno.id}`}
+                    disabled={!ristorno.allocations.length || (confirming?.id === ristorno.id && !reasonValid(reason))}
+                    onClick={() => act(ristorno, 'approve', () => approveRistorno(ristorno.id, approvalBody(ristorno)), 'cooperative.ristorni.approved_ok')}
                     data-test-subj={`cooperative-ristorno-approve-${ristorno.id}`}>{t('cooperative.ristorni.approve')}</Button>
                 </OnlineOnly>
                 <OnlineOnly>
@@ -107,6 +123,9 @@ export default function RistorniTab({ campaign }) {
                     data-test-subj={`cooperative-ristorno-delete-${ristorno.id}`}>{t('cooperative.ristorni.delete')}</Button>
                 </OnlineOnly>
               </Group>
+            )}
+            {ristorno.status === 'draft' && confirming?.id === ristorno.id && (
+              <ConfirmationFields warnings={confirming.warnings} reason={reason} onReason={setReason} testSubj={`cooperative-ristorno-confirm-${ristorno.id}`} />
             )}
           </Stack>
         </Paper>

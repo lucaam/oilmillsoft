@@ -11,7 +11,7 @@ import HaccpPolicyPanel from '../HaccpPolicyPanel'
 import NcFlyout from '../NcFlyout'
 import TemperaturesTab from '../TemperaturesTab'
 import { celsiusText, instantOf, isFuture, parseCelsius } from '../haccpApi'
-import { toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
 
 // The HACCP page with its tabs, the entries with their structured fields and the KO warning with
@@ -168,7 +168,7 @@ describe('HaccpPage', () => {
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1].body).toMatchObject({ description: proposal.description, tank_ids: [5], lot_ids: [], entry_ids: [41],
       opened_at: '2026-11-20T09:00' })
-    expect(await toastWith('Non conformità 3/2026 aperta')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Non conformità 3/2026 aperta')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('sends an attachment as multipart and shows the server errors on their fields', async () => {
@@ -230,7 +230,7 @@ describe('HaccpPage', () => {
     fireEvent.change(within(modal).getByTestId('haccp-void-reason'), { target: { value: 'Registro sbagliato' } })
     fireEvent.click(within(modal).getByTestId('haccp-void-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/haccp/entries/41/void/', body: { reason: 'Registro sbagliato' }, form: false }]))
-    expect(await toastWith('Registrazione annullata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Registrazione annullata')).toHaveAttribute('data-toast-color', 'green')
 
     fireEvent.click(screen.getByTestId('haccp-register-open-temperature'))
     expect(await screen.findByTestId('haccp-register-inactive')).toBeInTheDocument()
@@ -417,7 +417,7 @@ describe('documents', () => {
     fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual({ kind: 'self_control_plan', title: 'Piano di autocontrollo', version: '4', valid_from: '2026-07-01' })
-    expect(await toastWith('Documento salvato: Piano di autocontrollo')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Documento salvato: Piano di autocontrollo')).toHaveAttribute('data-toast-color', 'green')
   })
 })
 
@@ -657,7 +657,7 @@ describe('the registers and their entries', () => {
       fireEvent.click(within(await screen.findByTestId('haccp-entry-row-41')).getByTestId('haccp-entry-download'))
       await waitFor(() => expect(saved).toEqual(['rapporto.pdf']))
       fireEvent.click(within(screen.getByTestId('haccp-entry-row-41')).getByTestId('haccp-entry-download'))
-      expect(await toastWith('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
+      expect(await findToast('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
     })
   })
 })
@@ -767,7 +767,7 @@ describe('the documents tab, its writes', () => {
     fireEvent.change(within(modal).getByTestId('haccp-void-reason'), { target: { value: 'Sostituita dalla nuova' } })
     fireEvent.click(within(modal).getByTestId('haccp-void-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/haccp/documents/4/void/', body: { reason: 'Sostituita dalla nuova' }, form: false }]))
-    expect(await toastWith('Documento annullato')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Documento annullato')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('a refused void says why in the modal', async () => {

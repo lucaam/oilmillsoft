@@ -4,7 +4,7 @@ import { Button, Checkbox, Group, List, NativeSelect, Paper, Skeleton, Stack, Te
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, millToday } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, notify } from '../../ui'
 import { POINTS, paths, qualityErrorText } from './qualityApi'
@@ -228,7 +228,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
                 <ErrorAlert error={saveError} data-test-subj="policy-quality-save-error" />
                 {policy?.updated_at && (
                   <Text size="xs" c="dimmed" data-test-subj="policy-quality-updated">
-                    {t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username || '—' })}
+                    {policy.updated_by_username ? t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username }) : t('quality.policy.updated_no_author', { date: formatDateTime(policy.updated_at) })}
                   </Text>
                 )}
                 {editable && (
@@ -278,7 +278,7 @@ function Retention({ reloadKey }) {
         {report && !error && (
           <Stack gap="xs">
             <Text size="sm" data-test-subj="policy-quality-retention-cutoff">
-              {t('quality.policy.retention_cutoff', { count: report.retention_years, date: formatDateTime(`${report.cutoff}T12:00:00`, { dateStyle: 'short' }) })}
+              {t('quality.policy.retention_cutoff', { count: report.retention_years, date: formatDate(report.cutoff) })}
             </Text>
             {none ? (
               <Text size="sm" c="dimmed" data-test-subj="policy-quality-retention-none">{t('quality.policy.retention_none')}</Text>

@@ -136,14 +136,14 @@ export default function SianManualModal({
       <Stack gap="sm">
         <Text size="sm">{t(withoutFact ? 'sian.manual.description_without_fact' : 'sian.manual.description')}</Text>
         {allowWithoutFact && (
-          <Button.Group aria-label={t('sian.manual.mode')} data-test-subj="sian-manual-mode">
+          <Group role="group" gap="xs" aria-label={t('sian.manual.mode')} data-test-subj="sian-manual-mode">
             {['without_fact', 'fact'].map((value) => (
-              <Button key={value} flex={1} variant={mode === value ? 'filled' : 'default'} aria-pressed={mode === value}
+              <Button key={value} variant={mode === value ? 'filled' : 'default'} aria-pressed={mode === value}
                 onClick={() => { setMode(value); setError(''); setField(null) }} data-test-subj={`sian-manual-mode-${value}`}>
                 {t(`sian.manual.modes.${value}`)}
               </Button>
             ))}
-          </Button.Group>
+          </Group>
         )}
         {!withoutFact && (
           <TextInput label={t('sian.manual.source_key')} description={t('sian.manual.source_key_help')} error={fieldError('source_key')}

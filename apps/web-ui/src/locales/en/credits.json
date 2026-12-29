@@ -44,8 +44,9 @@
     },
     "badge": {
       "open": "Open",
-      "overdue": "Overdue {{count}} days",
-      "residual": "Residual to collect: {{amount}}"
+      "residual": "Residual to collect: {{amount}}",
+      "overdue_one": "Overdue {{count}} day",
+      "overdue_other": "Overdue {{count}} days"
     },
     "warnings": {
       "cash_split_suspect": "Cash of the same customer from {{from}} to {{to}}: {{total}}, the limit is {{limit}}. An artificially split payment is still forbidden.",
@@ -180,7 +181,7 @@
       "vat_title": "VAT of the price list",
       "vat_help": "With price list prices excluding VAT, credits and payments use the gross amount with the rate of each item.",
       "default_vat_rate": "Default rate {{rate}} % since {{date}} ({{source}}), to be confirmed by the accountant.",
-      "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold DEFAULT_VAT_RATE."
+      "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold «Default VAT rate»."
     },
     "terms": {
       "title": "Payment terms and VAT regime",
@@ -308,7 +309,7 @@
       "load_more": "Show more ({{shown}} of {{total}})",
       "counter_void": "Void at the counter",
       "counter_void_help": "The document belongs to a counter sale: its void and return are recorded at the Counter, which also takes the goods back.",
-      "void_counter_help": "Only for a document recorded wrong: the printed receipt stays valid and the sale goes back to \"document to record\". To cancel the sale use \"Void at the counter\"."
+      "void_counter_help": "Only for a document recorded wrong: the printed receipt stays valid and the sale goes back to \"To be issued\". To cancel the sale use \"Void at the counter\"."
     },
     "page": {
       "description": "Credits of the partite, payments and fiscal documents.",
@@ -396,7 +397,8 @@
       "document_confirmed": "The document is already confirmed.",
       "einvoice_credit_note_required": "An e-invoice is voided by a credit note (TD04), from the e-invoices.",
       "document_not_linkable": "The document is a correction, a self-invoice, a void or a return: it certifies no payments, partite or sales.",
-      "einvoice_links_immutable": "The partite of an e-invoice are those it bills: they change only with a credit note and a new invoice."
+      "einvoice_links_immutable": "The partite of an e-invoice are those it bills: they change only with a credit note and a new invoice.",
+      "use_source_action": "The document belongs to counter sale no. {{retail_sale_id}}: its fiscal cancellation is recorded at the Counter."
     },
     "void": {
       "kind": "Kind of void",
@@ -445,7 +447,8 @@
       "title": "Certification",
       "summary": "To certify {{total}}, of which molenda {{oil}}; certified {{certified}}",
       "missing": "Still to certify {{amount}}",
-      "delay": "Certified {{days}} days late"
+      "delay_one": "Certified {{count}} day late",
+      "delay_other": "Certified {{count}} days late"
     },
     "reminders": {
       "open": "Summaries sent",
@@ -487,6 +490,7 @@
       "too_much": "At most {{available}}: what is left to link of the document.",
       "load_failed": "The customer's documents could not be read.",
       "failed": "The document could not be linked."
-    }
+    },
+    "warning_other": "Warning to check"
   }
 }

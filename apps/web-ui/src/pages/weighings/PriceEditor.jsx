@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Stack } from '@mantine/core'
-import { IconDeviceFloppy } from '@tabler/icons-react'
+import { IconArrowBackUp, IconDeviceFloppy } from '@tabler/icons-react'
 import { apiFetch, describeError, errorCodeMessage } from '../../lib/api'
-import { lineAmount, priceText } from '../../lib/format'
+import { formatPricePerKg, lineAmount, priceText } from '../../lib/format'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
+import ReasonField, { reasonBody, reasonRefusal } from './ReasonField'
 import { decimalInput, isDecimal, pricePerKgFromTotal } from './weighingMath'
 import { priceSourceOf } from './weighingModel'
 
@@ -19,6 +21,8 @@ import { priceSourceOf } from './weighingModel'
 // its save answers 412 instead of the refresh throwing the typed price away.
 // `onConflict(message)`: who shows the 412 (the drawer, so the message outlives the reload);
 // without it the editor shows it (`weighing-price-error`). After a 412 it starts from the server.
+// A price typed by hand goes back to the customer's list of the day weighed (PATCH null), with
+// the undo that types it again on the version that answer left.
 export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const { t } = useTranslation()
   const { disabled: offline } = useOnlineOnly()
@@ -29,6 +33,8 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const [total, setTotal] = useState(initialPrice !== '' && hasNet ? lineAmount(initialPrice, netKg) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState(null)
   // what the edit started from: the server's price and version when the editor last synced
   const [base, setBase] = useState({ price: initialPrice, version: weighing.version ?? null })
   const dirty = price !== base.price
@@ -69,27 +75,29 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
     else if (value === '') setPrice('')
   }
 
-  const save = async () => {
-    if (saving || !priceValid) return
+  // the PATCH of `price` (null: the list's) with the reason typed, If-Match on the version the
+  // edit started from; `onOk(saved)` with the answer
+  const send = async (value, fallbackKey, onOk) => {
     setSaving(true)
     setError('')
+    setReasonError(null)
     try {
       const saved = await apiFetch(`/weighings/${weighing.id}/`, {
         method: 'PATCH',
-        body: { applied_price_per_kg: decimalInput(price) },
+        body: { applied_price_per_kg: value, ...reasonBody(reason) },
         ifMatch: base.version,
       })
-      // the saved price is the new base: the reload that follows starts the editor from it. Without
-      // a version in the answer, the last one known: at worst a 412, never a save without If-Match
-      setBase({ price, version: saved?.version ?? latest.current.version ?? base.version })
-      notify.success(t('weighings.price_saved'))
+      onOk(saved)
+      setReason('')
       onConflict?.(null)
       onSaved?.()
     } catch (saveError) {
       // 412: someone else changed the weighing; the page reloads it, the operator decides again
       const changed = saveError?.code === 'version_mismatch'
-      if (changed && onConflict) onConflict(errorCodeMessage('version_mismatch') ?? describeError(saveError, t('weighings.price_save_failed')))
-      else setError(changed ? errorCodeMessage('version_mismatch') : describeError(saveError, t('weighings.price_save_failed')))
+      const onReason = reasonRefusal(t, saveError)
+      if (onReason) setReasonError(onReason)
+      else if (changed && onConflict) onConflict(errorCodeMessage('version_mismatch') ?? describeError(saveError, t(fallbackKey)))
+      else setError(changed ? errorCodeMessage('version_mismatch') : describeError(saveError, t(fallbackKey)))
       if (changed) {
         startFromServer(latest.current) // the edit was on an old version: the server's again
         onSaved?.({ conflict: true })
@@ -97,6 +105,43 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
     } finally {
       setSaving(false)
     }
+  }
+
+  // a saved price emptied: the server applies the list again (PATCH null), as «Torna al prezzo del listino»
+  const clearing = price === '' && base.price !== ''
+  const save = () => {
+    if (saving) return undefined
+    if (clearing) return restoreList()
+    if (!priceValid) return undefined
+    return send(decimalInput(price), 'weighings.price_save_failed', (saved) => {
+      // the saved price is the new base: the reload that follows starts the editor from it. Without
+      // a version in the answer, the last one known: at worst a 412, never a save without If-Match
+      setBase({ price, version: saved?.version ?? latest.current.version ?? base.version })
+      notify.success(t('weighings.price_saved'))
+    })
+  }
+
+  // the mill charges no milling of its own olives: an own delivery has no list to go back to
+  const listed = !dirty && priceSourceOf(weighing) === 'manual' && weighing.account !== 'own'
+  const restoreList = () => {
+    if (saving) return undefined
+    const manual = weighing.applied_price_per_kg
+    // only a price typed by hand comes back typed: an automatic one is the list's anyway
+    const typed = priceSourceOf(weighing) === 'manual'
+    return withUndo(() => send(null, 'weighings_lifecycle.list_price_failed', (saved) => {
+      startFromServer({ ...latest.current, ...saved })
+      notify.success(saved?.applied_price_per_kg == null
+        ? t('weighings.price_saved')
+        : t('weighings_lifecycle.list_price_done', { id: weighing.id, price: formatPricePerKg(saved.applied_price_per_kg) }))
+      if (!typed || saved?.version == null) return
+      undoStore.setLastAction({
+        type: 'weighing_list_price',
+        page: 'weighings',
+        weighingId: weighing.id,
+        description: t('weighings_lifecycle.undo_list_price', { id: weighing.id, price: formatPricePerKg(manual) }),
+        undo: { endpoint: `/weighings/${weighing.id}/`, method: 'PATCH', body: { applied_price_per_kg: manual }, ifMatch: saved.version },
+      })
+    }))
   }
 
   return (
@@ -129,20 +174,30 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
           data-test-subj="weighing-total"
         />
       </Group>
+      <ReasonField value={reason} error={reasonError} disabled={offline || saving} onChange={(value) => { setReason(value); setReasonError(null) }}
+        data-test-subj="weighing-price-reason" />
       <ErrorAlert error={error} data-test-subj="weighing-price-error" />
-      <div>
+      <Group gap="sm">
         <OnlineOnly>
           <Button
             leftSection={<IconDeviceFloppy size={16} />}
             onClick={save}
             loading={saving}
-            disabled={!priceValid || saving}
+            disabled={!(priceValid || clearing) || saving}
             data-test-subj="weighing-price-save"
           >
             {t('weighings_lifecycle.price_save')}
           </Button>
         </OnlineOnly>
-      </div>
+        {listed && (
+          <OnlineOnly showReason={false}>
+            <Button variant="default" leftSection={<IconArrowBackUp size={16} />} onClick={restoreList} disabled={saving}
+              data-test-subj="weighing-price-list">
+              {t('weighings_lifecycle.list_price')}
+            </Button>
+          </OnlineOnly>
+        )}
+      </Group>
     </Stack>
   )
 }

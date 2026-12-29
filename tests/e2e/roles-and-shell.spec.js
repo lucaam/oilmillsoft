@@ -50,7 +50,9 @@ test.describe('Roles and responsive shell', () => {
     { role: 'admin', visible: [/Stats/i, /Customers/i, /Weighings/i, /^Queue$/i, /Today's revenue/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
     { role: 'office', visible: [/Stats/i, /Customers/i, /^Queue$/i, /Today's revenue/i, /Public View/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i], deniedRoute: '/#/users' },
     { role: 'tablet', visible: [/^Queue$/i, /Tablet View/i, /Public View/i, /Settings/i], hidden: [/Weighings/i, /Stats/i, /Administration/i], deniedRoute: '/#/weighings' },
-    { role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/^Queue$/i, /Stats/i, /Administration/i], deniedRoute: '/#/queue' },
+    // the forklift's landing page (and the dashboard's redirect) is the fullscreen tablet view, whose
+    // links sit in a closed key pad: the shell's navigation is read from a page with the shell
+    { role: 'forklift', start: '/#/weighings', visible: [/Weighings/i, /Tablet View/i], hidden: [/^Queue$/i, /Stats/i, /Administration/i], deniedRoute: '/#/queue' },
   ]
 
   for (const account of ROLE_MATRIX) {
@@ -68,7 +70,9 @@ test.describe('Roles and responsive shell', () => {
 
       await login(page, username, password)
       await page.setViewportSize({ width: 1440, height: 900 })
-      await page.goto('/#/dashboard')
+      await page.goto(account.start ?? '/#/dashboard')
+      if (account.start) await expect(page).toHaveURL(new RegExp(`${account.start.slice(2)}$`))
+      await expect(page.locator('[data-test-subj="shell-nav"]')).toBeVisible()
       await expectNavVisible(page, account.visible)
       await expectNavHidden(page, account.hidden)
       await page.goto(account.deniedRoute)

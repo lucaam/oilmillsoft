@@ -10,7 +10,7 @@ import MembersTab from '../MembersTab'
 import RistorniTab from '../RistorniTab'
 import SettlementsTab from '../SettlementsTab'
 import SharesTab from '../SharesTab'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // What the tabs of the cooperative send and show, written before their move to Mantine: the campaign
 // of the page, the shares and their voids, a contribution and a commitment, a member's exit, a ristorno
@@ -33,7 +33,7 @@ function server(routes) {
     else writes.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : null })
     for (const [pattern, answer] of routes) {
       if (typeof pattern === 'string' ? path.startsWith(pattern) && method === 'GET' : pattern.test(`${method} ${path}`)) {
-        const value = typeof answer === 'function' ? answer({ path }) : answer
+        const value = typeof answer === 'function' ? answer({ path, body: typeof init.body === 'string' ? JSON.parse(init.body) : null }) : answer
         if (value instanceof Promise) return value
         return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
       }
@@ -224,7 +224,7 @@ describe('the change of a commitment', () => {
     fireEvent.click(await screen.findByTestId('cooperative-commitment-edit-1'))
     const modal = await screen.findByTestId('cooperative-commitment-modal')
     expect(within(modal).getByTestId('cooperative-commitment-member')).toHaveTextContent('1 - Socio Uno')
-    expect(within(modal).getByTestId('cooperative-commitment-hectares')).toHaveValue('2.50')
+    expect(within(modal).getByTestId('cooperative-commitment-hectares')).toHaveValue('2,50')
     expect(within(modal).getByTestId('cooperative-commitment-save')).toBeDisabled()
     fireEvent.change(within(modal).getByTestId('cooperative-commitment-expected'), { target: { value: '9000' } })
     fireEvent.change(within(modal).getByTestId('cooperative-commitment-mode'), { target: { value: 'service' } })
@@ -305,6 +305,28 @@ describe('RistorniTab', () => {
     expect(source).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
     expect(within(source).getByRole('link')).toHaveAttribute('href', 'https://example.org/tuir')
     expect(screen.getByTestId('cooperative-ristorno-3')).toHaveTextContent('87,50')
+  })
+
+  it('approves with a reason a ristorno whose withholding asks it, naming the members', async () => {
+    const { writes } = server([
+      [/^POST \/cooperative\/ristorni\/3\/approve\/$/, ({ body }) => (body?.acknowledge
+        ? { ...RISTORNO, status: 'approved', result_warnings: [] }
+        : [{ code: 'confirmation_required', detail: 'Conferma gli avvisi con un motivo.', warnings: [
+          { code: 'withholding_qualified_participation', severity: 'warning', confirm: true, member_numbers: [4, 7] }] }, 409])],
+      ['/cooperative/ristorni/', { results: [{ ...RISTORNO, allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
+        cash_amount: '1000.00', withholding_amount: '0.00' }] }] }],
+    ])
+    wrap(<RistorniTab campaign={CAMPAIGN} />)
+    fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
+    const warning = await screen.findByTestId('cooperative-ristorno-confirm-3-warning-withholding_qualified_participation')
+    expect(warning).toHaveTextContent('Ritenuta confermata per i soci n. 4, 7 prima che la loro partecipazione diventasse qualificata')
+    expect(screen.queryByTestId('cooperative-ristorni-error')).toBeNull()
+    expect(screen.getByTestId('cooperative-ristorno-approve-3')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('cooperative-ristorno-confirm-3-reason'), { target: { value: 'Delibera confermata dal CdA' } })
+    fireEvent.click(screen.getByTestId('cooperative-ristorno-approve-3'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toEqual({ acknowledge: ['withholding_qualified_participation'], reason: 'Delibera confermata dal CdA' })
+    await waitFor(() => expect(screen.queryByTestId('cooperative-ristorno-confirm-3-reason')).toBeNull())
   })
 
   it('says why a ristorno is refused', async () => {

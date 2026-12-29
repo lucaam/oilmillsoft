@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch,
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, onDataChanged } from '../../lib/api'
-import { formatDateTime, formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
@@ -50,7 +50,8 @@ export function RtDocumentFields({ value, onChange, prefix, disabled, withAmount
   const numberInvalid = value.number !== '' && !RT_NUMBER.test(value.number)
   const amountInvalid = withAmount && value.amount !== '' && centsOf(value.amount) === null
   return (
-    <SimpleGrid cols={{ base: 1, xs: 2, md: withAmount ? 4 : 3 }} spacing="sm">
+    // columns by the room it has: four across a drawer would cut the date
+    <SimpleGrid type="container" cols={{ base: 1, '28rem': 2, '54rem': withAmount ? 4 : 3 }} spacing="sm">
       <TextInput label={t('retail.rt.serial')} value={value.rt_serial} disabled={disabled} error={serialInvalid ? t('retail.rt.serial_invalid') : null}
         onChange={(event) => onChange({ ...value, rt_serial: event.currentTarget.value.toUpperCase().trim() })} data-test-subj={`${prefix}-rt-serial`} />
       <TextInput label={t('retail.rt.number')} description={t('retail.rt.number_help')} placeholder="0001-0001" value={value.number} disabled={disabled}
@@ -264,7 +265,7 @@ export default function SaleTab({ user }) {
         {article.format?.code && <StatusBadge variant="outline" size="sm">{article.format.code}</StatusBadge>}
       </Group>
     ) },
-    { field: 'run', name: t('retail.sale.lot'), render: (run) => `${run.lot_code}${run.best_before ? ` · ${t('retail.sale.tmc', { date: formatDateTime(run.best_before, { dateStyle: 'short' }) })}` : ''}` },
+    { field: 'run', name: t('retail.sale.lot'), render: (run) => `${run.lot_code}${run.best_before ? ` · ${t('retail.sale.tmc', { date: formatDate(run.best_before) })}` : ''}` },
     { field: 'available_units', name: t('retail.sale.available'), align: 'right', render: (units, row) => <span data-test-subj={`retail-available-${row.key}`}>{units}</span> },
     { field: 'unit_gross', name: t('retail.sale.unit_price'), align: 'right', render: (value) => formatEuro(value) },
     { id: 'add', name: t('retail.sale.add'), hideable: false, render: addButton },

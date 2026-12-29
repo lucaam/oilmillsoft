@@ -7,6 +7,7 @@ import { apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { errorField, paths, sianErrorText } from './sianApi'
+import { formatDate } from '../../lib/format'
 
 const FIELDS = ['verified', 'valid_to', 'source', 'description']
 
@@ -55,7 +56,7 @@ function CodeModal({ code, onClose, onSaved }) {
           onChange={(event) => set('description')(event.currentTarget.value)} data-test-subj="sian-code-description" />
         <TextInput label={t('sian.codes.source')} description={t('sian.codes.source_help')} maxLength={200} value={form.source} error={field === 'source'}
           onChange={(event) => set('source')(event.currentTarget.value)} data-test-subj="sian-code-source" />
-        <DateField label={t('sian.codes.valid_to')} description={t('sian.codes.valid_to_help', { from: code.valid_from })} min={code.valid_from} value={form.valid_to}
+        <DateField label={t('sian.codes.valid_to')} description={t('sian.codes.valid_to_help', { from: formatDate(code.valid_from) })} min={code.valid_from} value={form.valid_to}
           error={field === 'valid_to'} onChange={set('valid_to')} data-test-subj="sian-code-valid-to" />
         <ErrorAlert error={error} data-test-subj="sian-code-error" />
         <Group justify="flex-end" gap="sm">
@@ -89,7 +90,7 @@ export default function SianCodesTab({ user, codes, loading, error, onRetry, onC
         code.requires_document && t('sian.codes.requires_document'), code.requires_category_end && t('sian.codes.requires_category_end')].filter(Boolean).join(', ') || '—',
     },
     { field: 'third_party', name: t('sian.codes.third_party'), render: flag },
-    { field: 'valid_from', name: t('sian.codes.validity'), render: (from, code) => `${from} → ${code.valid_to ?? '…'}` },
+    { field: 'valid_from', name: t('sian.codes.validity'), render: (from, code) => `${formatDate(from)} → ${code.valid_to ? formatDate(code.valid_to) : '…'}` },
     {
       field: 'verified', name: t('sian.codes.verified'),
       render: (verified, code) => (

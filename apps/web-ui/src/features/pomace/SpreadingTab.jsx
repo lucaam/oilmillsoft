@@ -10,6 +10,7 @@ import { DataTable, EmptyState, ErrorAlert, Notice, ReasonModal, StatusBadge, no
 import { downloadCsv, useSubmissionKeys } from '../credits/creditsApi'
 import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, downloadFile, errorText, haText, m3Text, warningsText } from './pomaceApi'
 import { EventModal, NoticeFlyout, OrdinanceModal, ParcelFlyout, ReportModal, SendModal } from './SpreadingForms'
+import { formatDate } from '../../lib/format'
 
 const SUBTABS = Object.freeze(['parcels', 'notices', 'events', 'ordinances'])
 const NOTICE_TONES = { sent: 'success', draft: 'neutral', withdrawn: 'neutral' }
@@ -154,15 +155,15 @@ export default function SpreadingTab({ user }) {
       name: t('pomace.spreading.period'),
       render: (row) => (
         <Box data-test-subj={`spreading-notice-period-${row.id}`}>
-          <span>{`${row.period_from} → ${row.period_to}`}</span>
-          {row.year_from && <Text size="xs" c="dimmed">{t('pomace.spreading.notice_year', { from: row.year_from, to: row.year_to })}</Text>}
+          <span>{`${formatDate(row.period_from)} → ${formatDate(row.period_to)}`}</span>
+          {row.year_from && <Text size="xs" c="dimmed">{t('pomace.spreading.notice_year', { from: formatDate(row.year_from), to: formatDate(row.year_to) })}</Text>}
         </Box>
       ),
     },
     { field: 'form', name: t('pomace.spreading.form') },
     { field: 'status', name: t('pomace.spreading.status'), render: (value, row) => (
       <StatusBadge tone={NOTICE_TONES[value] ?? 'neutral'} data-test-subj={`spreading-notice-status-${row.id}`}>
-        {t(`pomace.spreading.statuses.${value}`)}{row.sent_on ? ` ${row.sent_on}` : ''}
+        {t(`pomace.spreading.statuses.${value}`)}{row.sent_on ? ` ${formatDate(row.sent_on)}` : ''}
       </StatusBadge>
     ) },
     { name: t('pomace.spreading.planned'), render: (row) => `${m3Text(row.planned_m3.vegetation_water)} · ${m3Text(row.planned_m3.wet_pomace)}` },
@@ -222,7 +223,7 @@ export default function SpreadingTab({ user }) {
     },
   ]
   const eventColumns = [
-    { field: 'spread_on', name: t('pomace.columns.date') },
+    { field: 'spread_on', name: t('pomace.columns.date'), render: (day) => formatDate(day) },
     { name: t('pomace.spreading.cadastre'), render: (row) => `${row.parcel.comune_code} · ${cadastre(row.parcel)}` },
     { field: 'material', name: t('pomace.spreading.material'), render: (value) => t(`pomace.spreading.materials.${value}`) },
     { field: 'm3', name: t('pomace.water.m3'), align: 'right', render: (value, row) => <span data-test-subj={`spreading-event-m3-${row.id}`}>{m3Text(value)}</span> },
@@ -249,8 +250,8 @@ export default function SpreadingTab({ user }) {
   ].filter(Boolean).join(' · ')
   const ordinanceColumns = [
     { field: 'comune_code', name: t('pomace.spreading.comune') },
-    { field: 'reference', name: t('pomace.spreading.ordinance_reference'), render: (value, row) => `${value} (${row.issued_on})` },
-    { name: t('pomace.spreading.period'), render: (row) => `${row.valid_from} → ${row.valid_to || t('pomace.spreading.until_revoked')}` },
+    { field: 'reference', name: t('pomace.spreading.ordinance_reference'), render: (value, row) => `${value} (${formatDate(row.issued_on)})` },
+    { name: t('pomace.spreading.period'), render: (row) => `${formatDate(row.valid_from)} → ${row.valid_to ? formatDate(row.valid_to) : t('pomace.spreading.until_revoked')}` },
     { name: t('pomace.spreading.ordinance_effect'), render: (row) => <span data-test-subj={`spreading-ordinance-effect-${row.id}`}>{effectOf(row)}</span> },
     { name: t('pomace.spreading.status'), render: (row) => (row.revoked_at
       ? <StatusBadge>{t('pomace.spreading.ordinance_revoked')}</StatusBadge>

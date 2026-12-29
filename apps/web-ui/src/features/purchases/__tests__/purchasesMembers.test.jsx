@@ -162,6 +162,29 @@ describe('the delivery of a member weighing, before its validation', () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ member_delivery: 'service' }))
   })
 
+  it('starts again from the server after a change of customer: its account, the new customer\'s checks', async () => {
+    let customer = 41
+    let release = null
+    server([['/purchases/weighings/101/checks/', () => (customer === 41
+      ? { weighing_id: 101, warnings: [], member_delivery: { member_number: 4, member_active: true, mode: 'contribution', source: 'chosen', sian: 'A1' } }
+      : new Promise((resolve) => { release = () => resolve({ weighing_id: 101, warnings: [], member_delivery: null }) }))]])
+    const before = { id: 101, customer: { id: 41 }, account: 'third_party', is_validated: false, queue_ticket_id: null, version: 1 }
+    const { rerender } = wrap(<WeighingAccountPanel weighing={before} user={admin} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('weighing-member-delivery')).toHaveAttribute('data-mode', 'contribution')
+    // chosen here and not saved, then the customer changes: the server's answer has the account it keeps
+    fireEvent.click(screen.getByTestId('weighing-account-own'))
+    expect(screen.getByTestId('weighing-account-own')).toHaveAttribute('aria-pressed', 'true')
+    customer = 52
+    rerender(<WeighingAccountPanel weighing={{ ...before, customer: { id: 52 }, version: 2 }} user={admin} onChanged={vi.fn()} />)
+    expect(screen.getByTestId('weighing-account-third_party')).toHaveAttribute('aria-pressed', 'true')
+    // the previous member's delivery is gone before the new checks come
+    expect(screen.queryByTestId('weighing-member-delivery')).toBeNull()
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    release()
+    await waitFor(() => expect(screen.getByTestId('weighing-account-save')).toBeDisabled())
+    expect(screen.queryByTestId('weighing-member-delivery')).toBeNull()
+  })
+
   it('says read only that the validation makes it a contribution with its A1', async () => {
     server([['/purchases/weighings/101/checks/', { weighing_id: 101, warnings: [],
       member_delivery: { member_number: 4, member_active: true, mode: 'contribution', source: 'policy', sian: 'A1' } }]])

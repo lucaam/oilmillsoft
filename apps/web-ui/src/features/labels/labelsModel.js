@@ -25,9 +25,11 @@ export const PAGES = Object.freeze(['a4', 'roll'])
 // the movements of the office (the wholesale has its DDT, the counter sale its own page)
 export const OFFICE_KINDS = Object.freeze(['gift', 'shop_transfer', 'emptying', 'breakage', 'return'])
 export const REASON_KINDS = Object.freeze(['emptying', 'breakage', 'return'])
-// a lot awaiting classification is not yet oil on sale (guida SIAN v6 §7.7 p. 56): neither sold nor given away
+// a lot awaiting classification is not yet oil on sale (guida SIAN v6 §7.7 p. 56), a lampante one
+// never is: neither sold nor given away (409 category_unclassified_sale, category_lampante_sale)
 export const SALE_KINDS = Object.freeze(['gift', 'sale'])
 export const unclassified = (lot) => !lot?.category || lot.category === 'pending'
+export const notForSale = (lot) => unclassified(lot) || lot.category === 'lampante'
 export const REASON_MIN = 10
 export const REASON_MAX = 200
 export const reasonValid = (text) => {
@@ -78,9 +80,6 @@ export const belowMinimum = (size, minimum) => {
   const least = toNumber(minimum)
   return value !== null && least !== null && value < least
 }
-
-// "20/05/2028" from "2028-05-20"
-export const dayText = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
 
 // The values a translated code may name (ids, units, fields, sizes: no personal data).
 export function labelValues(data, t) {

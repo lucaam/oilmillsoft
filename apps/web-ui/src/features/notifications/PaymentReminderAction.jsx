@@ -198,7 +198,7 @@ function ReminderModal({ credits, bulk, onClose, onSent }) {
         {(resultState === 'partial' || resultState === 'sent') && (
           <Notice
             tone={resultState === 'sent' ? 'success' : 'warning'}
-            title={t('notices.reminder_results_sent', { queued, credits: summary.credits })}
+            title={t('notices.reminder_results_sent', { queued, count: summary.credits })}
             data-test-subj="reminder-results"
             data-state={resultState}
           >

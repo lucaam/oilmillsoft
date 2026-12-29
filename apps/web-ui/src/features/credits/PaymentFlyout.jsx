@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Button, Divider, Group, NativeSelect, Radio, Select, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatDateTime, formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, notify } from '../../ui'
 import {
@@ -16,6 +16,7 @@ import {
   newIdempotencyKey,
   parseAmount,
   sumAmounts,
+  warningText,
 } from './creditsApi'
 
 // Record a payment: amount, method, date, reference, the allocation (automatic or per partita) and
@@ -31,7 +32,6 @@ import {
 const DOCUMENT_MODES = ['commercial', 'invoice', 'existing', 'pending']
 const CASH_LIMIT_CODES = new Set(['cash_limit'])
 const DOCUMENT_ERROR_CODES = new Set(['fiscal_document_required', 'document_reason_required', 'document_amount_required', 'invalid_document', 'document_not_found'])
-const dayText = (day) => (day ? formatDateTime(`${day}T12:00:00`, { dateStyle: 'short' }) : '—')
 
 export default function PaymentFlyout({ customer, presetCreditId = null, presetTicketId = null, onClose, onSaved }) {
   const { t } = useTranslation()
@@ -291,7 +291,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
             </Stack>
           </Radio.Group>
           {(documentMode === 'commercial' || documentMode === 'invoice') && (
-            <Group grow align="flex-start" wrap="wrap">
+            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
               <TextInput label={t('credits.payment.document_number')} value={documentNumber} maxLength={40}
                 onChange={(event) => setDocumentNumber(event.currentTarget.value)} data-test-subj="payment-document-number" />
               <DateField label={t('credits.payment.document_date')} value={documentDate} max={millToday()} onChange={setDocumentDate}
@@ -302,7 +302,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
               )}
               <DecimalInput label={t('credits.payment.document_amount')} description={documentMode === 'commercial' ? t('credits.payment.document_amount_help') : undefined}
                 value={documentAmount} unit="€" onChange={setDocumentAmount} data-test-subj="payment-document-amount" />
-            </Group>
+            </SimpleGrid>
           )}
           {documentMode === 'existing' && (
             <Select label={t('credits.payment.document_existing')} data={documentOptions} value={existing} onChange={setExisting} searchable
@@ -325,14 +325,14 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
           {confirmation && (
             <Notice tone="warning" title={t('credits.payment.confirm_title')} data-test-subj="payment-confirm-callout">
               <Stack gap="xs">
-                {confirmation.map((warning) => (
-                  <Text key={warning.code} size="sm">
-                    {t(`credits.warnings.${warning.code}`, {
-                      total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: dayText(warning.window_from), to: dayText(warning.window_to),
-                      defaultValue: warning.code,
-                    })}
-                  </Text>
-                ))}
+                {confirmation.map((warning) => {
+                  const text = warningText(t, warning, {
+                    total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: formatDate(warning.window_from), to: formatDate(warning.window_to),
+                  })
+                  return text
+                    ? <Text key={warning.code} size="sm">{text}</Text>
+                    : <Tooltip key={warning.code} label={warning.code}><Text size="sm" tabIndex={0}>{t('credits.warning_other')}</Text></Tooltip>
+                })}
                 <Text size="sm">{t('credits.payment.confirm_note')}</Text>
                 <Group>
                   <OnlineOnly>

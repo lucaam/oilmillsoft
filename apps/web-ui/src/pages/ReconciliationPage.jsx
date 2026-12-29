@@ -5,19 +5,16 @@ import { Box, Button, Group, List, Modal, NativeSelect, Skeleton, Stack, Switch,
 import { IconCircleCheck, IconFileExport, IconLock, IconRefresh, IconSearch } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import SaleDocumentFlyout from '../features/byproducts/SaleDocumentFlyout'
-import ServerTable from '../features/sian/ServerTable'
 import { SianReconCell, SIAN_RECON_ACTIONS, useSianReconActions } from '../features/sian/reconciliationSian'
 import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import VoidModal from '../features/credits/VoidModal'
 import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
-import {
-  RECON_CODES, REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
-} from '../features/credits/creditsApi'
-import { apiFetch, fetchPage, onDataChanged } from '../lib/api'
-import { formatEuro, formatKg } from '../lib/format'
+import { REASON_MIN, RECON_CODES, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
+import { apiFetch, fetchAll, fetchPage, onDataChanged } from '../lib/api'
+import { formatDate, formatEuro, formatKg } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
-import { ConfirmModal, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
+import { ConfirmModal, DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
 
 // The reconciliation, route /reconciliation for the STAFF. "Per partita": olives and oil measured
 // (corrected or not), the SIAN, due, paid and certified (every amount gross), the amount to
@@ -36,6 +33,7 @@ function PartiteTab({ user }) {
   const { t } = useTranslation()
   const [filters, setFilters] = useState({ campaign: '', with_items: false, code: '', q: '' })
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -53,7 +51,7 @@ function PartiteTab({ user }) {
     setLoading(true)
     const query = params().toString()
     try {
-      const answer = await fetchPage(`/reconciliation/partite/${query ? `?${query}` : ''}`, { page: page + 1, pageSize: PAGE_SIZE })
+      const answer = await fetchPage(`/reconciliation/partite/${query ? `?${query}` : ''}`, { page: page + 1, pageSize })
       setData(answer)
       // the list shrank under the page shown: its first page came instead
       if (answer.page !== page + 1) setPage(answer.page - 1)
@@ -63,7 +61,7 @@ function PartiteTab({ user }) {
     } finally {
       setLoading(false)
     }
-  }, [params, page])
+  }, [params, page, pageSize])
 
   useEffect(() => { load() }, [load])
   useEffect(() => onDataChanged(EVENTS, () => load()), [load])
@@ -84,8 +82,8 @@ function PartiteTab({ user }) {
   const columns = [
     { field: 'queue_number', name: t('reconciliation.columns.partita'), render: (number, row) => `${number} · ${row.campaign.label}` },
     { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => `${customer.customer_number} · ${customer.full_name}` },
-    { field: 'milling_date', name: t('reconciliation.columns.milling_date') },
-    { field: 'olives_kg', name: t('reconciliation.columns.olives'), render: (value) => formatKg(value) },
+    { field: 'milling_date', name: t('reconciliation.columns.milling_date'), defaultHidden: true, render: (day) => formatDate(day) },
+    { field: 'olives_kg', name: t('reconciliation.columns.olives'), defaultHidden: true, render: (value) => formatKg(value) },
     { field: 'oil_kg', name: t('reconciliation.columns.oil'), render: (value, row) => (
       <>{value ? formatKg(value) : '—'}{row.oil_corrected && <> <StatusBadge tone="secondary" data-test-subj="recon-badge-corrected">{t('reconciliation.corrected')}</StatusBadge></>}</>
     ) },
@@ -96,7 +94,7 @@ function PartiteTab({ user }) {
       <span data-test-subj="recon-cell-due">{formatEuro(value)}{row.amount_estimated && <> <StatusBadge variant="outline">{t('reconciliation.estimate')}</StatusBadge></>}</span>
     ) },
     { field: 'paid', name: t('reconciliation.columns.paid'), render: (value) => <span data-test-subj="recon-cell-paid">{formatEuro(value)}</span> },
-    { field: 'amount_to_certify', name: t('reconciliation.columns.to_certify'), render: (value, row) => (
+    { field: 'amount_to_certify', name: t('reconciliation.columns.to_certify'), defaultHidden: true, render: (value, row) => (
       <span data-test-subj="recon-cell-to-certify">
         {value == null ? '—' : formatEuro(value)}
         {Number(row.oil_value) > 0 && (
@@ -110,7 +108,7 @@ function PartiteTab({ user }) {
         {Number(row.certification_missing) > 0 && <> <StatusBadge tone="warning">{t('reconciliation.missing', { amount: formatEuro(row.certification_missing) })}</StatusBadge></>}
       </span>
     ) },
-    { field: 'certification_delay_days', name: t('reconciliation.columns.delay'), render: (days) => (
+    { field: 'certification_delay_days', name: t('reconciliation.columns.delay'), defaultHidden: true, render: (days) => (
       <span data-test-subj="recon-cell-delay">{days > 0 ? t('reconciliation.delay_days', { days }) : '—'}</span>
     ) },
     { field: 'items', name: t('reconciliation.columns.items'), render: (items) => (
@@ -140,14 +138,13 @@ function PartiteTab({ user }) {
       </Group>
       <Text size="xs" c="dimmed" data-test-subj="recon-vat-note">{t('reconciliation.vat_included')}</Text>
       <ErrorAlert error={error} onRetry={load} data-test-subj="recon-partite-error" />
-      <ServerTable
+      <DataTable
+        tableId="reconciliation-partite"
         items={data?.results || []}
-        total={data?.count ?? 0}
         columns={columns}
         loading={loading}
-        page={page}
-        pageSize={PAGE_SIZE}
-        onPage={(index) => setPage(index)}
+        searchable={false}
+        pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
         rowProps={(row) => ({ 'data-test-subj': `recon-partita-row-${row.ticket_id}` })}
         noItemsMessage={error ? t('reconciliation.load_failed') : t('reconciliation.no_partite')}
         data-test-subj="recon-partite-table"
@@ -194,12 +191,12 @@ function DocumentFlyout({ documentId, onClose }) {
             <Text size="sm"><EInvoiceLink id={document.einvoice_id} onNavigate={onClose} data-test-subj="recon-document-einvoice">{t('credits.fiscal.open_einvoice')}</EInvoiceLink></Text>
           )}
           <Title order={4} size="h6">{t('reconciliation.document.payments')}</Title>
-          <List size="sm">{document.payments.map((payment) => <List.Item key={payment.id}>{payment.received_on} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
+          <List size="sm">{document.payments.map((payment) => <List.Item key={payment.id}>{formatDate(payment.received_on)} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
           {/* the by-product and the counter sales it pays count in its paid amount */}
           {document.sales?.length > 0 && (
             <>
               <Title order={4} size="h6">{t('reconciliation.document.sales')}</Title>
-              <List size="sm" data-test-subj="recon-document-sales">{document.sales.map((sale) => <List.Item key={sale.id}>{sale.sold_on} · {t(`credits.methods.${sale.method}`)} · {formatEuro(sale.amount)}{sale.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
+              <List size="sm" data-test-subj="recon-document-sales">{document.sales.map((sale) => <List.Item key={sale.id}>{formatDate(sale.sold_on)} · {t(`credits.methods.${sale.method}`)} · {formatEuro(sale.amount)}{sale.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
             </>
           )}
           {document.retail_sales?.length > 0 && (
@@ -208,7 +205,7 @@ function DocumentFlyout({ documentId, onClose }) {
               <List size="sm" data-test-subj="recon-document-retail-sales">
                 {document.retail_sales.map((sale) => (
                   <List.Item key={sale.id}>
-                    {t('reconciliation.document.retail_sale', { id: sale.id, date: sale.sold_on ?? '—', amount: formatEuro(sale.amount) })}
+                    {t('reconciliation.document.retail_sale', { id: sale.id, date: formatDate(sale.sold_on), amount: formatEuro(sale.amount) })}
                     {sale.status !== 'confirmed' ? ` (${t(`retail.statuses.${sale.status}`)})` : ''}
                   </List.Item>
                 ))}
@@ -244,9 +241,9 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
       ? loadAccount(customerId).then((account) => account.credits.filter((credit) => credit.status !== 'cancelled').map((credit) => ({
         value: String(credit.id), label: t('reconciliation.link.credit_option', { number: credit.queue_number, amount: formatEuro(credit.amount_due) }),
       })))
-      // every page: the payments are paginated in the database (count = the real total)
-      : fetchCounted(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
-        value: String(payment.id), label: t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) }),
+      // every page of the customer's payments
+      : fetchAll(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
+        value: String(payment.id), label: t('reconciliation.link.payment_option', { date: formatDate(payment.received_on), amount: formatEuro(payment.amount) }),
       })))
     setLoadError('')
     request.then((list) => {
@@ -315,6 +312,7 @@ function ItemsTab({ user }) {
   const navigate = useNavigate()
   const [filters, setFilters] = useState({ status: 'open', code: '', older: '' })
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -335,7 +333,7 @@ function ItemsTab({ user }) {
     if (filters.code) query.set('code', filters.code)
     if (String(filters.older).trim()) query.set('older_than_days', String(filters.older).trim())
     try {
-      const answer = await fetchPage(`/reconciliation/items/?${query}`, { page: page + 1, pageSize: PAGE_SIZE })
+      const answer = await fetchPage(`/reconciliation/items/?${query}`, { page: page + 1, pageSize })
       setData(answer)
       if (answer.page !== page + 1) setPage(answer.page - 1)
       setError('')
@@ -344,7 +342,7 @@ function ItemsTab({ user }) {
     } finally {
       setLoading(false)
     }
-  }, [filters, page])
+  }, [filters, page, pageSize])
 
   useEffect(() => { load() }, [load])
   useEffect(() => onDataChanged(EVENTS, () => load()), [load])
@@ -410,18 +408,18 @@ function ItemsTab({ user }) {
 
   const subject = (item) => {
     const cause = item.details?.cause && i18n.exists(`reconciliation.causes.${item.details.cause}`) ? ` · ${t(`reconciliation.causes.${item.details.cause}`)}` : ''
-    if (item.payment) return `${t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
+    if (item.payment) return `${t('reconciliation.subject.payment', { date: formatDate(item.payment.received_on), amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
     // a counter sale with the amount it did not collect (details.amount), a sale without its commercial document
     if (item.code === 'RETAIL_NOT_COLLECTED' && item.retail_sale) {
-      return t('reconciliation.subject.retail_sale_not_collected', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.details?.amount) })
+      return t('reconciliation.subject.retail_sale_not_collected', { id: item.retail_sale.id, date: formatDate(item.retail_sale.sold_on), amount: formatEuro(item.details?.amount) })
     }
-    if (item.retail_sale) return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.retail_sale.total_amount) })}${cause}`
+    if (item.retail_sale) return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: formatDate(item.retail_sale.sold_on), amount: formatEuro(item.retail_sale.total_amount) })}${cause}`
     // a daily close of the register
     if (item.rt_daily_close) {
-      return `${t('reconciliation.subject.rt_daily_close', { z: item.rt_daily_close.z_number, serial: item.rt_daily_close.rt_serial, date: item.rt_daily_close.closed_on })} · ${formatEuro(item.details?.difference_total)}`
+      return `${t('reconciliation.subject.rt_daily_close', { z: item.rt_daily_close.z_number, serial: item.rt_daily_close.rt_serial, date: formatDate(item.rt_daily_close.closed_on) })} · ${formatEuro(item.details?.difference_total)}`
     }
     // a by-product sale without its document
-    if (item.sale) return `${t('byproducts.recon_subject', { date: item.sale.sold_on, amount: formatEuro(item.sale.amount), method: t(`credits.methods.${item.sale.method}`) })}${cause}`
+    if (item.sale) return `${t('byproducts.recon_subject', { date: formatDate(item.sale.sold_on), amount: formatEuro(item.sale.amount), method: t(`credits.methods.${item.sale.method}`) })}${cause}`
     if (item.code === 'MILLING_NOT_CERTIFIED' && item.ticket) {
       return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.missing', { amount: formatEuro(item.details?.missing) })}`
     }
@@ -491,7 +489,7 @@ function ItemsTab({ user }) {
     { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => (customer ? `${customer.customer_number} · ${customer.full_name}` : '—') },
     // an e-invoice changes its partite, and is voided, only with its credit note: the server
     // offers neither here, and it opens from the row
-    { name: t('reconciliation.columns.subject'), render: (item) => (
+    { id: 'subject', name: t('reconciliation.columns.subject'), render: (item) => (
       <>
         {subject(item)}
         {item.document?.einvoice_id && (
@@ -500,10 +498,10 @@ function ItemsTab({ user }) {
       </>
     ) },
     { field: 'age_days', name: t('reconciliation.columns.age'), render: (days) => t('reconciliation.age', { count: days }) },
-    { field: 'status', name: t('reconciliation.columns.status'), render: (value, item) => (
+    { field: 'status', name: t('reconciliation.columns.status'), defaultHidden: true, render: (value, item) => (
       <span title={item.close_reason || undefined}>{t(`reconciliation.statuses.${value}`)}</span>
     ) },
-    { name: t('reconciliation.columns.actions'), render: (item) => actionButtons(item) },
+    { id: 'actions', name: t('reconciliation.columns.actions'), hideable: false, render: (item) => actionButtons(item) },
   ]
 
   const rows = data?.results || []
@@ -529,14 +527,13 @@ function ItemsTab({ user }) {
       {!loading && !error && rows.length === 0 ? (
         <EmptyState icon={<IconCircleCheck size={40} stroke={1.5} aria-hidden />} title={t('reconciliation.empty')} data-test-subj="recon-empty" />
       ) : (
-        <ServerTable
+        <DataTable
+          tableId="reconciliation-items"
           items={rows}
-          total={data?.count ?? 0}
           columns={columns}
           loading={loading}
-          page={page}
-          pageSize={PAGE_SIZE}
-          onPage={(index) => setPage(index)}
+          searchable={false}
+          pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
           rowProps={(item) => ({ 'data-test-subj': `recon-item-row-${item.id}` })}
           data-test-subj="recon-items-table"
         />

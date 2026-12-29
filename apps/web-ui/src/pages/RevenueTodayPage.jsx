@@ -1,25 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text } from '@mantine/core'
+import { Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
-import {
-  averageDecimal,
-  formatDateTime,
-  formatEuro,
-  formatKg,
-  formatPricePerKg,
-  formatTime,
-  lineAmount,
-  millToday,
-  priceText,
-  sumDecimals,
-  toCsv,
-  toNumber,
-} from '../lib/format'
+import { FOUR_DIGIT_YEAR, averageDecimal, formatDate, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, notify } from '../ui'
 
@@ -37,7 +24,6 @@ export function shiftDay(iso, days) {
 // an API decimal string for an Italian spreadsheet: the decimal comma, the places as they are (never a float)
 const decimalCell = (value) => (value === null || value === undefined ? '' : String(value).replace('.', ','))
 const dayCount = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
-const formatDay = (iso) => formatDateTime(`${iso}T12:00:00Z`, { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 // The period presets of the toolbar: today, yesterday, the last 7 days (as on the dashboard).
 export function periodRange(period, today = millToday()) {
@@ -163,6 +149,7 @@ export default function RevenueTodayPage({ user }) {
   const totalAmount = totals?.amount_due ?? sumDecimals(rows.map((row) => row.amount_due), 2)
   const statsLoading = loading && !current
 
+  const oneDay = dateFrom === dateTo
   const isExpanded = (id) => (groupWeighings ? !toggled[id] : Boolean(toggled[id]))
   const toggleDetails = (row) => setToggled((previous) => ({ ...previous, [row.customer_id]: !previous[row.customer_id] }))
   const changeGrouping = (checked) => {
@@ -174,10 +161,10 @@ export default function RevenueTodayPage({ user }) {
     row.customer_id,
     <Box key={row.customer_id} data-test-subj="revenue-details-panel">
       <Table verticalSpacing={4} fz="sm" tabularNums>
-        <Table.Caption>{t('revenue_today.weighings')}</Table.Caption>
+        <caption><VisuallyHidden>{t('revenue_today.weighings')}</VisuallyHidden></caption>
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>{t('revenue_today.weighing_time')}</Table.Th>
+            <Table.Th>{oneDay ? t('revenue_today.weighing_time') : t('revenue_today.weighing_moment')}</Table.Th>
             <Table.Th ta="right">{t('revenue_today.weighing_kg')}</Table.Th>
             <Table.Th ta="right">{t('revenue_today.price_per_kg')}</Table.Th>
             <Table.Th ta="right">{t('revenue_today.amount')}</Table.Th>
@@ -189,7 +176,7 @@ export default function RevenueTodayPage({ user }) {
           )}
           {(row.weighings || []).map((line) => (
             <Table.Tr key={line.id}>
-              <Table.Td>{formatTime(line.occurred_at, { seconds: true })}</Table.Td>
+              <Table.Td>{oneDay ? formatTime(line.occurred_at) : formatDateTime(line.occurred_at)}</Table.Td>
               <Table.Td ta="right">{formatKg(line.net_kg, 3)}</Table.Td>
               <Table.Td ta="right">{formatPricePerKg(line.price_per_kg)}</Table.Td>
               <Table.Td ta="right">{formatEuro(line.amount ?? line.estimated_price)}</Table.Td>
@@ -329,7 +316,7 @@ export default function RevenueTodayPage({ user }) {
     const [from, to] = periodRange(period, today)
     return from === dateFrom && to === dateTo
   })
-  const title = dateFrom === dateTo ? formatDay(dateFrom) : `${formatDay(dateFrom)} – ${formatDay(dateTo)}`
+  const title = dateFrom === dateTo ? formatDate(dateFrom, FOUR_DIGIT_YEAR) : `${formatDate(dateFrom, FOUR_DIGIT_YEAR)} – ${formatDate(dateTo, FOUR_DIGIT_YEAR)}`
 
   const toolbar = (
     <Group gap="md" align="flex-end" wrap="wrap" data-test-subj="revenue-toolbar">

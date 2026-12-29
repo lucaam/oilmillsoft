@@ -4,9 +4,8 @@ import { Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { AreaChart } from '@mantine/charts'
 import { apiFetch, describeError } from '../lib/api'
 import { formatKg, formatNumber, toNumber } from '../lib/format'
-import { ErrorAlert, Page, useTabParam } from '../ui'
+import { ErrorAlert, Figures, Page, StatTile, useTabParam } from '../ui'
 import CampaignStatsTab from '../features/campaign-stats/CampaignStatsTab'
-import { Figures, StatTile } from '../features/campaign-stats/figures'
 
 const TRENDS = [
   { id: 'period_weights', titleKey: 'stats.trend_weighed', yKey: 'kg', color: 'brand.6' },
@@ -61,7 +60,9 @@ function OperationsTab() {
   const snapshot = insights?.queue_snapshot || {}
   // the expected throughput of the settings: 0 when nobody set it
   const expectedSet = [kpis.expected_kg_per_hour, kpis.expected_kg_per_day].some((value) => (toNumber(value) ?? 0) > 0)
-  // too few millings measured: the actual average may be a fixed default, the estimate is the settings'
+  // the average of the millings measured (null without any), and the queue's estimate, which the
+  // settings give until enough millings are measured
+  const millingMeasured = kpis.measured_counts?.milling ?? 0
   const millingConfigured = kpis.estimates_source?.milling === 'configured'
 
   return (
@@ -80,12 +81,17 @@ function OperationsTab() {
         <StatTile title={t('stats.kpi_liters_hour_actual')} value={kpiText(kpis.throughput_liters_per_hour_actual)} loading={loading} />
         <StatTile
           title={t('stats.kpi_avg_milling_minutes')}
-          value={kpiText(millingConfigured ? kpis.avg_milling_minutes : kpis.avg_milling_minutes_actual)}
+          value={kpiText(kpis.avg_milling_minutes_actual)}
           loading={loading}
           testSubj="stats-avg-milling"
         >
+          {insights && kpis.avg_milling_minutes_actual != null && millingMeasured > 0 && (
+            <Text size="xs" c="dimmed" data-test-subj="stats-avg-milling-count">{t('stats.milling_measured', { count: millingMeasured })}</Text>
+          )}
           {insights && millingConfigured && (
-            <Text size="xs" c="dimmed" data-test-subj="stats-avg-milling-source">{t('stats.milling_from_settings')}</Text>
+            <Text size="xs" c="dimmed" data-test-subj="stats-avg-milling-source">
+              {t('stats.milling_from_settings', { minutes: kpiText(kpis.avg_milling_minutes) })}
+            </Text>
           )}
         </StatTile>
       </SimpleGrid>

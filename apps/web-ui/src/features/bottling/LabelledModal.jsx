@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert } from '../../ui'
 import { attemptKeys, isLateDate } from '../stock/stockFormat'
@@ -60,7 +60,7 @@ export default function LabelledModal({ run, onClose, onDone }) {
 
   let dateError = null
   if (future) dateError = t('bottling.errors.invalid_date')
-  else if (early) dateError = t('bottling.lots.label_before_run', { date: formatDateTime(`${first}T12:00:00`, { dateStyle: 'short' }) })
+  else if (early) dateError = t('bottling.lots.label_before_run', { date: formatDate(first) })
   return (
     <Modal opened onClose={busy ? () => {} : onClose} title={t('bottling.lots.label_title', { lot: run.lot_code, code: run.mill_lot ? 'L2' : 'TL2' })}
       attributes={{ content: { 'data-test-subj': 'bottling-run-labelled-modal' } }}>

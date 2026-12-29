@@ -7,7 +7,7 @@ import { apiFetch } from '../../lib/api'
 import { formatKg, formatPercent } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, notify } from '../../ui'
-import { changedFields, complianceErrorText, decimalOrNull } from './complianceModel'
+import { changedFields, complianceErrorText, decimalOrNull, warningHelp } from './complianceModel'
 
 const FIELDS = [
   'self_use_cap_kg', 'self_use_prewarning_ratio', 'self_use_policy', 'forecast_yield_mode', 'forecast_yield_percent',
@@ -27,9 +27,7 @@ const payloadOf = (form, fields) => Object.fromEntries(fields.map((field) => {
   return [field, form[field]]
 }))
 
-const warningTexts = (t, warnings) => warnings.map((warning) => t(`compliance.warnings.${warning.code}_help`, {
-  yield: formatPercent(warning.yield_percent, 2), history: formatPercent(warning.history_yield_percent, 2), defaultValue: warning.code,
-})).join(' ')
+const warningTexts = (t, warnings) => warnings.map((warning) => warningHelp(t, warning)).join(' ')
 
 // The prudent yield of one campaign (PATCH /compliance/campaigns/{id}/, ADMINS): empty = none.
 function CampaignYield({ campaign, editable, onSaved }) {

@@ -6,8 +6,7 @@ import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ConfirmModal, ErrorAlert, StatusBadge, notify } from '../../ui'
-import ServerTable from './ServerTable'
+import { ConfirmModal, DataTable, ErrorAlert, StatusBadge, notify } from '../../ui'
 import SianOutcomeModal from './SianOutcomeModal'
 import { PAGE_SIZE, SIAN_EVENTS, downloadFile, paths, sianErrorText, useIdempotentSend } from './sianApi'
 
@@ -25,6 +24,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
   const { t } = useTranslation()
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -36,7 +36,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
 
   const load = useCallback(async (signal) => {
     setLoading(true)
-    const query = new URLSearchParams({ page: String(page + 1), page_size: String(PAGE_SIZE) })
+    const query = new URLSearchParams({ page: String(page + 1), page_size: String(pageSize) })
     if (status) query.set('status', status)
     try {
       setData(await apiFetch(`${paths.submissions}?${query}`, { signal }))
@@ -48,7 +48,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
     } finally {
       setLoading(false)
     }
-  }, [page, status])
+  }, [page, pageSize, status])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -184,20 +184,18 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
           <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-submissions-retry">{t('sian.retry')}</Button>
         </ErrorAlert>
       )}
-      <ServerTable
+      <DataTable
         caption={t('sian.submissions.caption')}
         items={rows}
-        total={data?.count ?? 0}
         columns={columns}
         loading={loading}
-        page={page}
-        pageSize={PAGE_SIZE}
-        onPage={(index) => setPage(index)}
+        searchable={false}
+        pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
         rowProps={(submission) => ({
           'data-test-subj': `sian-submission-row-${submission.id}`,
           ...(focusId === submission.id ? { bg: 'var(--mantine-primary-color-light)' } : {}),
         })}
-        noItemsMessage={error ? t('sian.submissions.load_failed') : loading ? t('sian.loading') : t('sian.submissions.none')}
+        noItemsMessage={error ? t('sian.submissions.load_failed') : t('sian.submissions.none')}
         data-test-subj="sian-submissions-table"
       />
       {uploading && (

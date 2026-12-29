@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Group, Radio, Select, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { Radio, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { fetchAll } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
 import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
-import { documentLabel, fetchCounted, parseAmount } from '../credits/creditsApi'
+import { documentLabel, parseAmount } from '../credits/creditsApi'
 import { REASON_MIN } from './byproductsApi'
 
 // The fiscal document of a by-product sale, shared by the new sale and the document linked later:
@@ -52,8 +53,8 @@ export function documentBody(value, { policy = 'require', t, allowPending = true
 // used yet; never one that certifies nothing (`linkable` false)
 async function usableDocuments(customerId) {
   const rows = customerId
-    ? await fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
-    : (await fetchCounted('/fiscal-documents/?include_voided=false&unlinked=true')).filter((document) => document.customer_id === null)
+    ? await fetchAll(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
+    : (await fetchAll('/fiscal-documents/?include_voided=false&unlinked=true')).filter((document) => document.customer_id === null)
   return rows.filter((document) => document.linkable !== false)
 }
 
@@ -98,7 +99,7 @@ export default function SaleDocumentSection({ value, onChange, customerId = null
       </Radio.Group>
       {!customerId && <Text size="xs" c="dimmed" data-test-subj="byprod-document-invoice-help">{t('byproducts.document.invoice_needs_customer')}</Text>}
       {(value.mode === 'commercial' || value.mode === 'invoice') && (
-        <Group grow align="flex-start" gap="sm" wrap="wrap">
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
           <TextInput label={t('credits.payment.document_number')} required maxLength={40} value={value.number}
             onChange={(event) => set('number', event.currentTarget.value)} data-test-subj="payment-document-number" />
           <DateField label={t('credits.payment.document_date')} value={value.date} max={millToday()} onChange={(next) => set('date', next)} data-test-subj="payment-document-date" />
@@ -108,7 +109,7 @@ export default function SaleDocumentSection({ value, onChange, customerId = null
           )}
           <DecimalInput label={t('credits.payment.document_amount')} description={t('byproducts.document.amount_help')} unit="€" value={value.amount}
             onChange={(next) => set('amount', next)} data-test-subj="payment-document-amount" />
-        </Group>
+        </SimpleGrid>
       )}
       {value.mode === 'existing' && (
         <Select

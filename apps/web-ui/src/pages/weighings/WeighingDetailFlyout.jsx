@@ -1,27 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Divider, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Box, Button, Divider, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import useLayoutMode from '../../hooks/useLayoutMode'
-import { formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
+import { formatDate, formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { FormDrawer, Notice, iconNode } from '../../ui'
+import { DetailList, FormDrawer, Notice, iconNode } from '../../ui'
 import PriceEditor from './PriceEditor'
 import WeightsEditor from './WeightsEditor'
 import { canEditPrice, canEditWeights, priceSourceOf } from './weighingModel'
 import { SyncBadge, WeighingStatusBadge } from './WeighingBadges'
-
-function DetailList({ items, cols = { base: 1, xs: 2 } }) {
-  return (
-    <SimpleGrid component="dl" cols={cols} spacing="sm" verticalSpacing="xs" m={0}>
-      {items.map((item) => (
-        <Box key={item.title} data-test-subj={item.testSubj}>
-          <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
-          <Text component="dd" size="sm" m={0}>{item.description}</Text>
-        </Box>
-      ))}
-    </SimpleGrid>
-  )
-}
 
 const kg = (value) => (value === null || value === undefined || value === '' ? '—' : `${formatWeight(value)} kg`)
 
@@ -63,7 +50,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
   if (weighing.customer_document_editable === false && document?.number) {
     details.push({
       title: t('weighings_lifecycle.customer_document_title'),
-      description: document.date ? t('weighings_lifecycle.customer_document', { number: document.number, date: formatDateTime(`${document.date}T12:00:00`, { dateStyle: 'short' }) }) : document.number,
+      description: document.date ? t('weighings_lifecycle.customer_document', { number: document.number, date: formatDate(document.date) }) : document.number,
       testSubj: 'weighing-detail-customer-document',
     })
   }
@@ -100,7 +87,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
         {weighing.sync && <SyncBadge state={weighing.sync} />}
       </Group>
       <Stack gap="md" data-test-subj="weighing-detail-list">
-        <DetailList items={details} />
+        <DetailList items={details} cols={{ base: 1, xs: 2 }} />
         <Paper withBorder p="sm">
           <DetailList items={weights} cols={{ base: 2, xs: 4 }} />
         </Paper>

@@ -3,7 +3,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  const { addToast } = await import('../../../test/toasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
 // The customer picker reads the customers from the API: a button that picks customer 22 (and
@@ -20,7 +20,7 @@ import { staffLink, staffToast } from '../../notifications/staffEvents'
 import i18n from '../../../i18n'
 import * as index from '..'
 import * as api from '../bookingApi'
-import { clearToasts, toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
 import BookingFlyout from '../BookingFlyout'
 import BookingPolicyPanel from '../BookingPolicyPanel'
@@ -261,7 +261,7 @@ describe('BookingsPage', () => {
     expect(document.activeElement?.tagName).not.toBe('INPUT') // no keyboard opened by itself
     fireEvent.click(within(modal).getByTestId('booking-checkin-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/check-in/', body: {} }]))
-    expect(await toastWith('PR-7K3Q: arrivata, in coda come partita n. 12.')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('PR-7K3Q: arrivata, in coda come partita n. 12.')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('the list filters by state from the link of the staff notification', async () => {
@@ -520,7 +520,7 @@ describe('the office types a booking, closes a line and checks a customer in', (
     fireEvent.click(within(modal).getByTestId('booking-checkin-consent-sms'))
     fireEvent.click(within(modal).getByTestId('booking-checkin-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/check-in/', body: { customer_id: 22, consent: { consent_sms: true, consent_email: false } } }]))
-    expect(await toastWith('PR-7K3Q: arrivata. La partita nascerà con la prima pesata del cliente.')).toBeInTheDocument()
+    expect(await findToast('PR-7K3Q: arrivata. La partita nascerà con la prima pesata del cliente.')).toBeInTheDocument()
   })
 
   it('searches the list by code and opens the booking of a row', async () => {

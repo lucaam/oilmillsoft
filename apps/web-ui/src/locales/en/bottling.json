@@ -152,7 +152,6 @@
       "reversed": "Reversed",
       "returned": "Returned",
       "summary": "{{date}} · tank {{tank}} · {{kg}} → {{liters}} · density {{density}} · {{category}}",
-      "line": "{{format}}: {{units}} units ({{liters}}), {{available}} still to return",
       "residual": "Litres still to return: {{liters}}",
       "sign": "Lot sign",
       "sign_failed": "Could not print the sign.",
@@ -171,7 +170,9 @@
       "label_before_run": "The labelling cannot come before the bottling of {{date}}.",
       "label_save": "Record the labelling",
       "labelled_ok": "Labelling of lot {{lot}} recorded.",
-      "label_failed": "Could not record the labelling."
+      "label_failed": "Could not record the labelling.",
+      "line_one": "{{format}}: {{count}} unit ({{liters}}), {{available}} still to return",
+      "line_other": "{{format}}: {{count}} units ({{liters}}), {{available}} still to return"
     },
     "ddt": {
       "new": "Issue delivery note",
@@ -183,9 +184,7 @@
       "bulk_line": "{{kg}} from tank {{tank}} ({{date}})",
       "no_lots": "No lot to return.",
       "available": "Available: {{units}}",
-      "units_invalid": "At most {{units}} units.",
       "lines_required": "Enter at least one line.",
-      "total": "Total: {{liters}} in {{lines}} lines.",
       "date": "Date",
       "date_help": "Today, never in the future.",
       "backdated_help": "A past date needs a reason.",
@@ -204,7 +203,6 @@
       "issued_text": "{{liters}} packaged, {{kg}} bulk.",
       "closed_orders": "Requests closed: {{count}}.",
       "print": "Print",
-      "print_copies": "Print ({{count}} copies)",
       "print_failed": "Could not print the delivery note.",
       "failed": "Could not issue the delivery note.",
       "load_failed": "Could not load the customer's lots.",
@@ -220,8 +218,15 @@
       "void": "Void the delivery note",
       "void_title": "Void delivery note {{label}}",
       "void_text": "The number is never reused: the lots are to return again and the closed requests reopen. Then issue a new delivery note.",
-      "voided_ok": "Delivery note {{label}} voided ({{count}} requests reopened).",
-      "void_failed": "Could not void the delivery note."
+      "void_failed": "Could not void the delivery note.",
+      "print_copies_one": "Print ({{count}} copy)",
+      "print_copies_other": "Print ({{count}} copies)",
+      "voided_ok_one": "Delivery note {{label}} voided ({{count}} request reopened).",
+      "voided_ok_other": "Delivery note {{label}} voided ({{count}} requests reopened).",
+      "total_one": "Total: {{liters}} in {{count}} line.",
+      "total_other": "Total: {{liters}} in {{count}} lines.",
+      "units_invalid_one": "At most {{count}} unit.",
+      "units_invalid_other": "At most {{count}} units."
     },
     "formats": {
       "caption": "Packaging formats",
@@ -304,7 +309,8 @@
       "saved": "Bottling rules saved.",
       "updated": "Last change {{date}} by {{user}}",
       "load_failed": "Could not load the bottling rules.",
-      "save_failed": "Could not save the bottling rules."
+      "save_failed": "Could not save the bottling rules.",
+      "updated_no_author": "Last change {{date}}"
     },
     "legal": {
       "title": "Mill data (sender of the delivery notes)",
@@ -387,7 +393,9 @@
       "ddt_before_withdrawal": "The delivery note cannot come before the bulk withdrawal ({{not_before}}).",
       "tmc_before_bottling": "The best-before date cannot precede the bottling.",
       "ddt_invoiced": "The delivery note is in an e-invoice: delete the draft or cancel it with a credit note, then void the delivery note.",
-      "origin_required": "Choose the origin of the lot: the default of the rules (DOP/IGP) does not apply to this tank."
+      "origin_required": "Choose the origin of the lot: the default of the rules (DOP/IGP) does not apply to this tank.",
+      "category_unclassified_sale": "Lot {{lot}} is awaiting classification: it does not leave until it is classified.",
+      "category_lampante_sale": "Lot {{lot}} is lampante oil: it is neither sold nor given away."
     },
     "warnings": {
       "density_out_of_range": "Density {{density}} outside the range {{min}}-{{max}}.",
