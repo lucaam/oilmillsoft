@@ -6919,17 +6919,15 @@ class ComplianceDocument(models.Model):
         return f"{self.get_kind_display()} {self.id}"
 
 
-# --- wave H, WH-B: the online booking of the milling (docs/specs/parere-ondata-h.md §3) ----------
+# --- The online booking of the milling ------------------------------------------------------------
 # Written only by services.booking (and services.booking_notices for the notices); the public
 # endpoints never show anything of these rows but the booking's own state, through its token.
 
 
 class PrivacyNotice(models.Model):
-    """The privacy information shown before a booking (§3.2 point 2; Reg. UE 2016/679 artt. 12-13, not
-    reread in the opinion), versioned: a publication is a new version, never edited or withdrawn, and
-    a booking keeps the version its contact read (``Booking.privacy_notice``). The text is the
-    owner's, written with the privacy consultant: none is seeded. ``purpose``: what it informs about
-    (only the booking now)."""
+    """The privacy information shown before a booking (Reg. UE 2016/679 artt. 12-13), versioned: a
+    publication is a new version, never edited or withdrawn, and a booking keeps the version its
+    contact read. The text is the owner's, written with the privacy consultant: none is seeded."""
 
     PURPOSE_BOOKING = "booking"
     PURPOSE_CHOICES = [(PURPOSE_BOOKING, "Online booking")]
@@ -6954,12 +6952,10 @@ class PrivacyNotice(models.Model):
 
 
 class BookingCalendar(models.Model):
-    """The bookable hours of a processing line (§3.2 point 1): the weekly hours (``weekly_hours``:
-    ``{"mon": [["08:00", "12:00"], ...], ...}``, local time), the slot length, the kilos a booking
-    may ask for and the dates it is open. A slot's capacity in kg is the line's
-    ``capacity_t_per_8h × 1000 / 8 × hours of the slot × AdminPolicy.booking_capacity_ratio``
-    (services.booking.slot_capacity): a line without capacity cannot take bookings. One calendar per
-    line; deactivated, never deleted (PROTECT from its slots)."""
+    """The bookable hours of a processing line: the weekly hours (``{"mon": [["08:00", "12:00"],
+    ...]}``, local time), the slot length, the kilos a booking may ask for and the dates it is open.
+    A slot's capacity comes from the line's ``capacity_t_per_8h`` (services.booking.slot_capacity).
+    One calendar per line; deactivated, never deleted (PROTECT from its slots)."""
 
     WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -6999,8 +6995,8 @@ class BookingCalendar(models.Model):
 
 
 class BookingClosure(models.Model):
-    """A period in which nothing is bookable (§3.2 point 1): of one calendar, or of every line
-    (``calendar`` null). ``reason``: for the office (never shown to the public, no personal data)."""
+    """A period in which nothing is bookable: of one calendar, or of every line (``calendar`` null).
+    ``reason``: for the office (never shown to the public, no personal data)."""
 
     calendar = models.ForeignKey(BookingCalendar, on_delete=models.CASCADE, null=True, blank=True, related_name="closures")
     starts_at = models.DateTimeField()
@@ -7020,10 +7016,9 @@ class BookingClosure(models.Model):
 
 
 class BookingSlot(models.Model):
-    """A slot of a calendar, materialised the first time a booking asks for it (§3.2 point 1): the
-    row the bookings lock (``select_for_update``) to decide its capacity. ``capacity_kg`` is
-    recomputed from the line and the policy at every lock; ``confirmed_kg`` is the sum of the
-    bookings that hold it (confirmed, checked in, converted), recomputed under the same lock."""
+    """A slot of a calendar, materialised the first time a booking asks for it: the row the
+    bookings lock (``select_for_update``) to decide its capacity. ``capacity_kg`` and
+    ``confirmed_kg`` are recomputed under the same lock."""
 
     calendar = models.ForeignKey(BookingCalendar, on_delete=models.PROTECT, related_name="slots")
     line = models.ForeignKey(ProcessingLine, on_delete=models.PROTECT, related_name="booking_slots")
@@ -7046,17 +7041,12 @@ class BookingSlot(models.Model):
 
 
 class Booking(models.Model):
-    """A booking of the milling (§3.2 point 2). ``code`` (``PR-7K3Q``) is the office's handle,
-    searchable by the STAFF only; the management link carries a random token of 22 characters of
-    which only the SHA-256 is kept (``token_hash``, null once anonymised). The contact (name as the
-    person writes it, phone and/or e-mail) is personal data: never in the audit, the events or the
-    public payloads (masked there); ``phone_hmac``/``email_hmac`` (HMAC with the server's secret)
-    match the same contact for the active bookings and the no-shows, never the contact in clear.
-    No tax code, VAT number or CUAA: the office collects them at the check-in, on the ``customer``.
-    ``confirmation_mode``: how this booking is confirmed (the policy, made ``manual`` without a
-    channel or after too many no-shows). Anonymised ``AdminPolicy.booking_retention_days`` after its
-    slot when never converted (contact, name and HMACs emptied, state and kg kept); a converted one
-    drops its contact as soon as it is linked to a customer."""
+    """A booking of the milling. ``code`` (``PR-7K3Q``) is the office's handle, staff only; the
+    management link carries a random token of which only the SHA-256 is kept. The contact is
+    personal data: never in the audit, the events or the public payloads; ``phone_hmac`` and
+    ``email_hmac`` match the same contact without keeping it in clear. No tax code, VAT number or
+    CUAA (collected at the check-in, on the ``customer``). Anonymised
+    ``AdminPolicy.booking_retention_days`` after its slot when never converted."""
 
     STATUS_PENDING = "pending_verification"
     STATUS_CONFIRMED = "confirmed"
@@ -7125,13 +7115,13 @@ class Booking(models.Model):
         ordering = ["slot__starts_at", "id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(estimated_kg__gt=0), name="booking_estimated_kg_positive"),
-            # a public request names the information its contact read (presa visione, §3.4)
+            # a public request names the information its contact read (presa visione)
             models.CheckConstraint(
                 condition=models.Q(source="office")
                 | models.Q(privacy_notice__isnull=False, privacy_acknowledged_at__isnull=False),
                 name="booking_public_privacy_notice",
             ),
-            # the mill cancels with a reason (§3.2 point 4)
+            # the mill cancels with a reason
             models.CheckConstraint(
                 condition=~models.Q(status="cancelled_by_mill") | ~models.Q(cancel_reason=""),
                 name="booking_mill_cancel_reason",
@@ -7144,10 +7134,9 @@ class Booking(models.Model):
 
 
 class BookingVerification(models.Model):
-    """A verification code of a booking's contact (§3.2 point 3): 6 digits valid 10 minutes, 5
-    attempts. Only its hash is kept (``code_hash``, as the receipt's PIN), written when the code is
-    issued by the sending task: the code never leaves the worker but towards the provider. A new code
-    (a resend) supersedes the previous ones (``superseded_at``)."""
+    """A verification code of a booking's contact: 6 digits valid 10 minutes, 5 attempts. Only its
+    hash is kept, written by the sending task: the code never leaves the worker but towards the
+    provider. A resend supersedes the previous ones (``superseded_at``)."""
 
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="verifications")
     channel = models.CharField(max_length=8, choices=NotificationTemplate.CHANNEL_CHOICES)
