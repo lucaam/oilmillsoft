@@ -111,7 +111,10 @@ test.describe('Modifica dei clienti', () => {
           await expect(cells.locator('[data-test-subj="customer-inline-mobile"]')).toContainText('+393330000047')
           await undoButton(page).click()
           await expect.poll(async () => (await api.get(customer.id)).mobile).toBe('+393337654321')
-          await showRow(page, 'C0047') // the undo reloads the page
+          // the page reloads once the browser has the undo's answer (its toast), which can come after
+          // the server's change: searching before would be wiped by the reload
+          await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: /Azione annullata|Action undone/ })).toBeVisible()
+          await showRow(page, 'C0047')
         })
 
         await test.step('Another office changes the mobile: the cell follows without a reload', async () => {
