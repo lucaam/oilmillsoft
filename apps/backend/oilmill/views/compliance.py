@@ -1,17 +1,6 @@
-"""ADM-1, customer position, self-use threshold and oil corrections
-(docs/specs/amministrazione-sian-pacchetti.md §3.4).
-
-Paths: /compliance/self-use/[export.csv], /customers/{id}/compliance/,
-/weighings/{id}/customer-document/, /milling-batches/{id}/oil-corrections/,
-/oil-corrections/[{id}/approve|reject|cancel/], /admin-policy/compliance/,
-/compliance/campaigns/{id}/, /regulatory-thresholds/[{id}/].
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): paths here
-are relative to it and do not overlap those of another module. Permissions are declarative
-(oilmill.permissions: ``roles_required``, ``policy_roles``); the rules stay in
-services.compliance, whose refusals are ``{"detail", "code", **extra}`` with their status.
-Everything here is for the office: names appear only in the "Autoconsumo" rows (the office's
-own list), never a CF, CUAA or VAT number except the CUAA of the customer's own form.
+"""Customer position, self-use threshold, oil corrections, the compliance policy, the campaign's yield
+and the legal thresholds. Everything is for the office: names appear only in its own self-use list,
+never a CF, CUAA or VAT number except the CUAA of the customer's own form.
 """
 
 import csv
@@ -134,7 +123,7 @@ class SelfUseExportView(APIView):
                 _csv_text(position.customer_number),
                 _csv_text(position.display_name),
                 position.group_size,
-                # A12: the group's totals repeat on every member; the group is named by its first
+                # the group's totals repeat on every member; the group is named by its first
                 # member's customer number (never the CUAA)
                 _csv_text(position.group_key),
                 position.oil_destination,
@@ -332,14 +321,14 @@ class ComplianceCampaignView(APIView):
 
 
 class RegulatoryThresholdListView(APIView):
-    """GET (ADMINS): every version with its source and validity (``in_force``: the one applied
-    today). POST (ADMINS, domain review A12): a new dated version, a past ``valid_from`` only with
-    a ``reason``; audit ``threshold.changed``. The PATCH of a version stays the superuser's."""
+    """Every version with its source and validity, and the known codes still to set; POST a new dated
+    version (a past ``valid_from`` only with a reason). The PATCH of a version is the superuser's."""
 
     permission_classes = [roles_required(*ADMINS)]
 
     def get(self, request):
-        return Response({"results": service.thresholds_body(), "today": timezone.localdate().isoformat()})
+        return Response({"results": service.thresholds_body(), "to_set": service.thresholds_to_set(),
+                         "today": timezone.localdate().isoformat()})
 
     def post(self, request):
         row = service.create_threshold(request.data, actor=request.user)

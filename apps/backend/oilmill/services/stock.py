@@ -648,7 +648,7 @@ def _pair_of(movement):
     return TM.objects.filter(pair_id=movement.id).first()
 
 
-def _refuse_in_ddt(movement):
+def refuse_in_ddt(movement):
     """409 ``movement_in_ddt`` for a withdrawal an issued DDT carries: the DDT is voided
     first. The movement's row is locked as the DDT's issue locks it (services.delivery_notes),
     so an issue and a reversal of the same withdrawal never both succeed."""
@@ -683,7 +683,7 @@ def reverse(movement, *, reason, actor):
             raise StockError(409, "use_source_action", "Questo movimento si annulla dall'operazione che lo ha generato.",
                              movement_id=movement.id, action=action)
         if movement.kind == TM.KIND_RETURN_BULK:
-            _refuse_in_ddt(movement)
+            refuse_in_ddt(movement)
         if not movement.kg or movement.kg <= 0:
             raise StockError(409, "not_reversible", "Il movimento non ha una quantità in kg da stornare.", movement_id=movement.id)
         # a transfer: the load of the destination first (its stock), then the unload of the source

@@ -228,6 +228,32 @@ def test_ac24_an_advance_before_the_delivery_is_allocated_automatically(office):
     assert (again.status_code, again.json()["code"]) == (409, "payment_fully_allocated")
 
 
+def test_an_advance_is_allocated_to_the_credit_its_delivery_opens(office):
+    customer = CustomerFactory()
+    advance = pay(office, customer, "50.00", method="pos").json()
+    later = pay(office, customer, "300.00", method="pos").json()
+    ticket = completed_partita(customer)
+    delivered = post(office, f"/api/v1/queue-tickets/{ticket.id}/delivery/", {"payment_mode": "cash"})
+    assert delivered.status_code == 201, delivered.content
+    credit = PartitaCredit.objects.get(ticket=ticket)
+    assert (residual(credit), credit.status) == ("0.00", PartitaCredit.STATUS_SETTLED)
+    # the oldest advance first, the second one for what is left of the 228.52
+    shares = dict(PaymentAllocation.objects.filter(credit=credit).values_list("payment_id", "amount"))
+    assert shares == {advance["id"]: D("50.00"), later["id"]: D("178.52")}
+    events = AuditEvent.objects.filter(event_type="payment.allocated", payload__cause="advance").order_by("id")
+    assert [(event.actor, event.payload["payment_id"], event.payload["amount"]) for event in events] == [
+        (office.user, advance["id"], "50.00"), (office.user, later["id"], "178.52")]
+    assert office.get(f"/api/v1/payments/{later['id']}/").json()["unallocated"] == "121.48"
+
+
+def test_an_advance_is_not_allocated_to_the_provisional_credit_of_a_pickup(office):
+    customer = CustomerFactory()
+    advance = pay(office, customer, "50.00", method="pos").json()
+    _ticket, credit = collected_partita(customer)
+    assert residual(credit) == "228.52"
+    assert office.get(f"/api/v1/payments/{advance['id']}/").json()["unallocated"] == "50.00"
+
+
 def test_a_manual_allocation_and_its_undo(office):
     customer = CustomerFactory()
     advance = pay(office, customer, "50.00", method="pos").json()
@@ -516,6 +542,16 @@ def test_the_credits_list_by_customer_with_filters(office):
     text = export.content.decode("utf-8-sig")
     assert "F2PAG01" in text and "228,52" in text
     assert AuditEvent.objects.get(event_type="credits.exported").payload == {"rows": 2, "status": "with_residual", "campaign": None}
+
+
+def test_the_credits_list_has_the_standard_pagination_and_totals_of_every_page(office):
+    for amount in ("10.00", "20.00", "30.00"):
+        PartitaCreditFactory(amount_due=D(amount), due_date=timezone.localdate() + timedelta(days=4))
+    body = office.get("/api/v1/credits/", {"page": 2, "page_size": 2}).json()
+    assert sorted(body) == ["count", "next", "previous", "results", "totals", "vat_included"]
+    assert (body["count"], len(body["results"]), body["next"]) == (3, 1, None)
+    assert body["previous"] == "http://testserver/api/v1/credits/?page_size=2"
+    assert body["totals"] == {"residual": "60.00", "overdue": "0.00", "customers_overdue": 0}
 
 
 def test_the_credits_list_costs_the_same_queries_with_1_and_20_customers(office):

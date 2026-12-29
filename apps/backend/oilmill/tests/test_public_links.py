@@ -5,8 +5,9 @@ import pytest
 from django.core.cache import cache
 from django.utils import timezone
 
-from oilmill.models import PublicLink, QueueTicket
-from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, WeighingFactory
+from oilmill.models import PublicLink, QueueTicket, UserProfile
+from oilmill.services import receipts
+from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -36,11 +37,53 @@ def test_public_queue_exposes_token_links_not_ids(client):
     ticket, weighing = _ticket_with_weighing()
     payload = client.get("/api/v1/public-queue/").json()
     entry = next(item for item in payload["queue"] if item["queue_number"] == ticket.queue_number)
-    token = PublicLink.objects.get(weighing=weighing).token
-    assert entry["public_token"] == token
-    assert entry["public_qr_url"] == f"/api/v1/public/links/{token}/qr/"
-    assert f"t={token}" in entry["public_weighing_url"]
+    token = entry["public_token"]
+    assert entry["public_qr_url"] == f"/api/v1/public/partite/{token}/qr/"
+    assert entry["public_weighing_url"].endswith(f"/public/partita?t={token}")
     assert "weighing_id" not in json.dumps(payload)
+    assert not PublicLink.objects.exists()  # the TV never makes a receipt's link
+
+
+def test_the_tv_qr_is_not_the_receipts_and_cannot_lock_its_pin(client):
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    ticket, weighing = _ticket_with_weighing()
+    printed = receipts.print_receipt(weighing.pk, actor=office)
+    queue = client.get("/api/v1/public-queue/").json()["queue"]
+    tv = next(item for item in queue if item["id"] == ticket.id)
+    assert tv["public_token"] != printed.token and printed.token not in json.dumps(queue)
+
+    page = client.get(f"/api/v1/public/partite/{tv['public_token']}/")
+    assert page.status_code == 200, page.content
+    body = page.json()
+    assert sorted(body) == ["branding", "customer", "partita"]
+    eta = body["partita"].pop("eta")
+    assert eta is None or sorted(eta) == ["estimated_end_at", "estimated_start_at", "estimated_wait_minutes"]
+    assert body["partita"] == {"queue_number": ticket.queue_number, "campaign": ticket.campaign.label, "status": "queued",
+                               "olives_kg": str(QueueTicket.objects.get(pk=ticket.pk).olives_kg)}
+    assert body["customer"] == {"customer_number": weighing.customer.customer_number, "masked": "M*** R***"}
+    assert page["Cache-Control"] == "no-store"
+    assert "Rossi" not in json.dumps(body)
+    for _ in range(5):
+        wrong = client.post(f"/api/v1/public/links/{tv['public_token']}/pin/", {"pin": "000000"}, content_type="application/json")
+        assert (wrong.status_code, wrong.json()["code"]) == (404, "not_found")
+    assert _unlock(client, tv["public_token"], "1980-05-04").status_code == 404
+    link = PublicLink.objects.get(weighing=weighing)
+    assert (link.unlock_failures, link.unlock_locked_until) == (0, None)
+    qr = client.get(tv["public_qr_url"])
+    assert qr.status_code == 200 and qr["Content-Type"] == "image/svg+xml"
+
+
+def test_a_tv_token_is_not_guessable_and_ends_with_the_pickup(client):
+    ticket, _weighing = _ticket_with_weighing()
+    other, _ = _ticket_with_weighing()
+    token = next(item for item in client.get("/api/v1/public-queue/").json()["queue"] if item["id"] == ticket.id)["public_token"]
+    signature = token.split(":", 1)[1]
+    for forged in (f"{other.id}:{signature}", f"{ticket.id}:{signature[:-2]}xx", str(ticket.id), "nope"):
+        refused = client.get(f"/api/v1/public/partite/{forged}/")
+        assert (refused.status_code, refused.json()["code"]) == (404, "not_found"), forged
+    QueueTicket.objects.filter(pk=ticket.pk).update(status=QueueTicket.STATUS_COLLECTED)
+    gone = client.get(f"/api/v1/public/partite/{token}/")
+    assert (gone.status_code, gone.json()["code"]) == (410, "link_gone")
 
 
 def test_old_id_based_urls_are_gone(client):

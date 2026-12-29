@@ -42,11 +42,19 @@ def _open(code="PAYMENT_WITHOUT_DOCUMENT"):
 # --- ADM5-P07: closing ----------------------------------------------------------------------------
 
 
+def _unmatched_document(customer):
+    """A document of 30 days ago that nothing pays nor links: ``DOCUMENT_UNMATCHED``."""
+    document = FiscalDocumentFactory(customer=customer, kind="invoice", amount=D("100.00"),
+                                     issued_on=timezone.localdate() - timedelta(days=30))
+    reconciliation.refresh(document=document)
+    return document
+
+
 def test_p07_closing_follows_the_policy_and_needs_a_reason(client):
     office = login(client, R.ROLE_OFFICE)
     customer = CustomerFactory()
-    payment = _without_document(office, customer)
-    (item,) = _open()
+    document = _unmatched_document(customer)
+    (item,) = _open("DOCUMENT_UNMATCHED")
     url = f"/api/v1/reconciliation/items/{item.id}/close/"
     assert post(office, url, {"reason": CLOSE_REASON}).status_code == 403
 
@@ -58,27 +66,43 @@ def test_p07_closing_follows_the_policy_and_needs_a_reason(client):
     assert (closed.json()["status"], closed.json()["close_reason"], closed.json()["actions"]) == ("closed", CLOSE_REASON, [])
     event = AuditEvent.objects.get(event_type="reconciliation.item_closed")
     assert event.actor == admin.user
-    assert event.payload == {"item_id": item.id, "code": "PAYMENT_WITHOUT_DOCUMENT", "subject_key": f"payment:{payment['id']}",
+    assert event.payload == {"item_id": item.id, "code": "DOCUMENT_UNMATCHED", "subject_key": f"document:{document.id}",
                              "reason": CLOSE_REASON}
     again = post(admin, url, {"reason": CLOSE_REASON})
     assert (again.status_code, again.json()["code"]) == (409, "item_not_open")
 
     reconciliation.scan()
     reconciliation.scan()
-    assert not _open().exists()  # a closed item is never reopened by a scan
-    other = _without_document(admin, customer)
-    (new,) = _open()
-    assert new.subject_key == f"payment:{other['id']}"
+    assert not _open("DOCUMENT_UNMATCHED").exists()  # a closed item is never reopened by a scan
+    other = _unmatched_document(customer)
+    (new,) = _open("DOCUMENT_UNMATCHED")
+    assert new.subject_key == f"document:{other.id}"
 
 
 def test_p07_with_the_staff_policy_the_office_closes(client):
     AdminPolicyFactory(reconciliation_close_roles="staff")
     office = login(client, R.ROLE_OFFICE)
-    _without_document(office, CustomerFactory())
-    (item,) = _open()
+    _unmatched_document(CustomerFactory())
+    (item,) = _open("DOCUMENT_UNMATCHED")
     listed = office.get("/api/v1/reconciliation/items/").json()
     assert listed["can_close"] is True and "close" in listed["results"][0]["actions"]
     assert post(office, f"/api/v1/reconciliation/items/{item.id}/close/", {"reason": CLOSE_REASON}).status_code == 200
+
+
+def test_a_payment_without_a_document_stays_open_until_it_is_resolved(client):
+    admin = login(client, R.ROLE_ADMIN)
+    payment = _without_document(admin, CustomerFactory())
+    (item,) = _open()
+    refused = post(admin, f"/api/v1/reconciliation/items/{item.id}/close/", {"reason": CLOSE_REASON})
+    assert (refused.status_code, refused.json()["code"]) == (409, "item_not_closable")
+    item.refresh_from_db()
+    assert (item.status, item.close_reason) == ("open", "")
+    assert not AuditEvent.objects.filter(event_type="reconciliation.item_closed").exists()
+    # an item closed by hand before the rule is opened again by the next scan while the cause stays
+    ReconciliationItem.objects.filter(pk=item.pk).update(status="closed", close_reason=CLOSE_REASON)
+    reconciliation.scan()
+    (reopened,) = _open()
+    assert reopened.id != item.id and reopened.subject_key == f"payment:{payment['id']}"
 
 
 def test_the_actions_of_an_item_depend_on_the_role(client):
@@ -89,7 +113,7 @@ def test_the_actions_of_an_item_depend_on_the_role(client):
     assert row["payment"]["amount"] == "27.00" and row["customer"]["id"] is not None
     admin = login(client, R.ROLE_ADMIN)
     (row,) = admin.get("/api/v1/reconciliation/items/").json()["results"]
-    assert row["actions"] == ["link_document", "create_document", "void_payment", "close"]
+    assert row["actions"] == ["link_document", "create_document", "void_payment"]
 
 
 def test_the_items_list_filters(client):
@@ -195,6 +219,20 @@ def test_p09_an_estimate_without_a_credit_and_the_corrected_oil(client):
     assert row["ticket_id"] == ticket.id and row["oil_corrected"] is True
     assert (row["credit_id"], row["amount_estimated"], row["paid"], row["certified"]) == (None, True, "0.00", "0.00")
     assert row["amount_due"] == "37.50"  # 250 kg at the configured 0.15 €/kg
+
+
+def test_the_reconciliation_lists_have_the_standard_pagination(client):
+    office = login(client, R.ROLE_OFFICE)
+    for _ in range(3):
+        collected_partita()
+        _unmatched_document(CustomerFactory())
+    partite = office.get("/api/v1/reconciliation/partite/", {"page_size": 2}).json()
+    assert sorted(partite) == ["campaign", "campaigns", "count", "next", "previous", "results", "sian_available"]
+    assert (partite["count"], len(partite["results"]), partite["previous"]) == (3, 2, None)
+    assert partite["next"] == "http://testserver/api/v1/reconciliation/partite/?page=2&page_size=2"
+    items = office.get("/api/v1/reconciliation/items/", {"page": 2, "page_size": 2, "code": "DOCUMENT_UNMATCHED"}).json()
+    assert sorted(items) == ["can_close", "count", "next", "previous", "results", "sian_available"]
+    assert (items["count"], len(items["results"]), items["next"]) == (3, 1, None)
 
 
 def test_p09_the_same_queries_with_1_and_20_partite(client):

@@ -2419,6 +2419,8 @@ class OilSettlement(models.Model):
     # the partita was already collected (picked up without a delivery) when the delivery was
     # recorded: its undo leaves it collected (services.molenda.undo)
     collected_before = models.BooleanField(default=False, db_default=False)
+    # the delivery closed the charges (they were open): only then its undo reopens them
+    charges_closed_by_delivery = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         constraints = [

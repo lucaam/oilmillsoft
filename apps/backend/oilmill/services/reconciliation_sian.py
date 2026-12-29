@@ -1,23 +1,7 @@
-"""SIAN side of the reconciliation (ADM-4, wave F; docs/specs/amministrazione-sian-pacchetti.md
-§1.5 and §9.3 "Riconciliazione"). The fiscal checks never read the SIAN, and these checks never
-read payments and documents.
-
-- ``detect(tickets) -> list[Finding]``, for the partite whose milling was completed with oil (from
-  ``sian_registry_start_date``):
-  - ``MILLING_WITHOUT_SIAN``: no line of its ``batch:<id>:T0A``/``T0B`` key that is not
-    ``cancelled``; details ``{batch_id, oil_kg, source_key}`` (the key of its destination: the
-    reconciliation's ``create_sian_draft`` is a ``rebuild`` of the partita, its
-    ``record_manual_sian`` a manual entry on that key);
-  - ``SIAN_OIL_MISMATCH``: what the SIAN has for the milling (the last line sent of each key, a
-    cancellation counting 0) differs from the batch's kg, e.g. while a revision is not sent yet;
-    details ``{batch_id, oil_kg, registered_kg, operation_id, source_key}`` (``open_sian_line``
-    opens ``operation_id``, the head of the key).
-- ``oil_registered(ticket_ids) -> dict[int, dict]``: per partita ``{available, source_key,
-  operation_id, status, draft_kg, confirmed_kg, exported_kg, accepted_kg}``, the kg of the head of
-  its key by state (strings; None when not in that state).
-
-``Finding`` (§1.5): ``{"code", "subject": ("ticket", id), "customer_id", "campaign_id",
-"details": {...}}``, with ids, kg and codes only in ``details``.
+"""SIAN side of the reconciliation: ``MILLING_WITHOUT_SIAN`` (a completed milling with no live line of
+its T0A/T0B key) and ``SIAN_OIL_MISMATCH`` (what the SIAN has for the milling differs from the batch's
+kg). The fiscal checks never read the SIAN, and these never read payments and documents; the details
+hold ids, kg and codes only.
 """
 
 from decimal import Decimal
@@ -56,7 +40,7 @@ def _batches(tickets):
     from ..models import MillingBatch
 
     ids = [getattr(ticket, "pk", ticket) for ticket in tickets]
-    # wave H (H0-1): the T0A/T0B of the third-party millings; an own one registers B3 (WH-P's checks)
+    # the T0A/T0B of the third-party millings: an own milling registers B3, checked elsewhere
     return {batch.ticket_id: batch for batch in MillingBatch.objects.filter(
         ticket_id__in=ids, completed_at__isnull=False, ticket__account="third_party")}
 

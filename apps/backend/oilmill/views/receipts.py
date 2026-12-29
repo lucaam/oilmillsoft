@@ -1,17 +1,8 @@
-"""F4, delivery receipt with QR and PIN (WP-RIC): GET/POST /weighings/{id}/receipt/.
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
-Permissions are declarative (oilmill.permissions): INTAKE (forklift and office staff).
-
-- ``POST`` ``{format: a4|t80|t58, copy: customer|mill, lang: it|en}`` (defaults t80, customer,
-  it): the PDF, with ``X-Receipt-Number``, ``X-Receipt-Campaign``, ``X-Public-Token`` and, for
-  the customer copy only, ``X-Receipt-Pin`` (the new PIN, in clear this once); always
-  ``Cache-Control: no-store``. 409 ``customer_required`` without a customer, 400
-  ``invalid_format``/``invalid_copy``/``invalid_lang``.
-  Not idempotent on purpose (no ``@idempotent``): a replayed response would have to store the
-  PIN, and a second print is a reprint anyway (a new PIN).
-- ``GET``: ``{number, campaign, print_count, last_printed_at, pin_issued_at}`` (nulls and 0
-  before the first print).
+"""Delivery receipt of a weighing: ``POST weighings/{id}/receipt/`` prints it (the PDF, with
+``X-Receipt-Number``, ``X-Receipt-Campaign``, ``X-Public-Token`` and, for the customer copy only,
+``X-Receipt-Pin`` in clear this once; always ``Cache-Control: no-store``), ``GET`` reads its state.
+Not idempotent on purpose: a replayed response would have to store the PIN, and a second print is a
+reprint anyway (a new PIN).
 """
 
 from django.http import HttpResponse

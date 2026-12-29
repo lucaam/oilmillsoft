@@ -279,6 +279,13 @@ def test_the_pdf_shows_state_provenance_and_partita(office, plain_pdf):
     assert f"n. {ticket.queue_number}".encode() in pdf
 
 
+def test_the_pdf_counts_the_bins_as_cassoni_like_the_weighing_page(office, plain_pdf):
+    weighing = WeighingFactory(box_count=7)
+    italian = receipts.print_receipt(weighing.pk, actor=office, fmt="a4").pdf
+    assert b"Cassoni" in italian and b"Cassette" not in italian
+    assert b"Crates" in receipts.print_receipt(weighing.pk, actor=office, fmt="a4", lang="en").pdf
+
+
 def test_the_alibi_is_printed_only_for_scale_weighings(office, plain_pdf):
     scale = WeighingFactory(source="scale_device", raw={"alibi": "A-778812"})
     forklift = WeighingFactory(source="forklift.log", raw={"alibi": "A-990001"})

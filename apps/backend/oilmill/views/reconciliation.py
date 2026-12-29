@@ -1,12 +1,5 @@
-"""WP-PAG+ADM-5, reconciliation per partita (docs/specs/amministrazione-sian-pacchetti.md §5.4).
-
-Paths: /reconciliation/partite/[export.csv], /reconciliation/items/[{id}/close/],
-/reconciliation/scan/.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions
-are declarative: reads for the STAFF, the closing of an item for the policy's roles
-(``reconciliation_close_roles``: ``admins`` by default), the immediate scan for the ADMINS. The
-logic stays in services.reconciliation. Amounts and kg are decimal strings with 2 decimals.
+"""Reconciliation per partita: the partite with their amounts and SIAN, the open points and their closing
+(the policy's roles), the immediate scan (ADMINS). Amounts and kg are decimal strings with 2 decimals.
 """
 
 import csv
@@ -28,10 +21,9 @@ from ..services.audit import record as audit
 from ..services.common import iso, text
 from ..services.credits import CreditError, parse_day
 from ..spreadsheet import number_cell, text_cell
+from .common import paginate, paginate_rows
 from .credits import document_link_fields
 
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 EXPORT_MAX_ROWS = 5000
 BOM = "﻿"  # Excel opens a UTF-8 CSV with the right accents only with it
 ITEM_STATUSES = ("open", "resolved", "closed", "all")
@@ -45,12 +37,6 @@ def _int(request, name, *, default=None):
         return int(value)
     except (TypeError, ValueError):
         raise CreditError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _paging(request):
-    page = max(1, _int(request, "page", default=1))
-    size = min(MAX_PAGE_SIZE, max(1, _int(request, "page_size", default=DEFAULT_PAGE_SIZE)))
-    return page, size
 
 
 def _filters(request):
@@ -87,21 +73,15 @@ class PartiteView(APIView):
 
     def get(self, request):
         filters = _filters(request)
-        page, size = _paging(request)
-        queryset = reconciliation.partite_queryset(**filters)
-        count = queryset.count()
-        start = (page - 1) * size
-        rows = reconciliation.partite_rows(queryset, offset=start, limit=size)
+        queryset = reconciliation.rows_queryset(reconciliation.partite_queryset(**filters))
+        response = paginate(self, request, queryset, reconciliation.partite_rows)
         campaign = filters["campaign"]
-        return Response({
-            "count": count,
-            "page": page,
-            "page_size": size,
-            "results": rows,
+        response.data.update({
             "sian_available": reconciliation_sian.AVAILABLE,
             "campaign": {"id": campaign.id, "label": campaign.label},
             "campaigns": [{"id": item.id, "label": item.label} for item in Campaign.objects.order_by("-start_date")],
         })
+        return response
 
 
 EXPORT_COLUMNS = (
@@ -131,15 +111,15 @@ def _sian_kg(sian):
 
 class PartiteExportView(APIView):
     """The same rows as CSV (``;``, decimal comma, UTF-8 BOM), with the audit
-    ``reconciliation.exported`` (no personal data in it nor in the file name). Amounts gross
-    (review C2), with the amount to certify, the molenda's value and the certification delay
-    for the commercialista (C1, C5)."""
+    ``reconciliation.exported`` (no personal data in it nor in the file name). Amounts gross, with the amount to certify, the molenda's value and the certification delay
+    for the commercialista."""
 
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
         filters = _filters(request)
-        rows = reconciliation.partite_rows(reconciliation.partite_queryset(**filters), limit=EXPORT_MAX_ROWS)
+        queryset = reconciliation.rows_queryset(reconciliation.partite_queryset(**filters))
+        rows = reconciliation.partite_rows(queryset[:EXPORT_MAX_ROWS])
         buffer = io.StringIO()
         writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
         writer.writerow(EXPORT_COLUMNS)
@@ -182,18 +162,18 @@ def _item_payload(item, *, can_close, admin, sian_confirm=False):
         "payment": {"id": payment.id, "received_on": payment.received_on.isoformat(), "amount": text(payment.amount),
                     "method": payment.method, "voided": payment.voided_at is not None,
                     "fiscal_document_id": payment.fiscal_document_id} if payment else None,
-        # wave G (WG-F): what the document allows (an SdI e-invoice keeps its links, a correction
+        # what the document allows (an SdI e-invoice keeps its links, a correction
         # certifies nothing), as the fiscal documents say it
         "document": {"id": document.id, "kind": document.kind, "number": document.number,
                      "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
                      "voided": document.voided_at is not None, **document_link_fields(document)} if document else None,
-        # wave F (ADM-6): the by-product sale of SALE_WITHOUT_DOCUMENT
+        # the by-product sale of SALE_WITHOUT_DOCUMENT
         "sale": {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
                  "voided": sale.voided_at is not None, "fiscal_document_id": sale.fiscal_document_id} if sale else None,
-        # wave G (WG-S): the vegetation water container of AV_STORAGE_OVER_30_DAYS
+        # the vegetation water container of AV_STORAGE_OVER_30_DAYS
         "vegetation_water_container": {"id": container.id, "code": container.code, "name": container.name}
         if container else None,
-        # wave H (WH-R): the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close of RT_DAILY_TOTAL_MISMATCH
+        # the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close of RT_DAILY_TOTAL_MISMATCH
         "retail_sale": {"id": counter.id, "status": counter.status, "sold_on": counter.sold_on.isoformat() if counter.sold_on else None,
                         "total_amount": text(counter.total_amount)} if counter else None,
         "rt_daily_close": {"id": close.id, "rt_serial": close.rt_serial, "closed_on": close.closed_on.isoformat(),
@@ -224,7 +204,6 @@ class ItemsView(APIView):
             raise CreditError(400, "invalid_parameter", "Codice non valido.", field="code")
         customer_id = _int(request, "customer_id")
         older = _int(request, "older_than_days")
-        page, size = _paging(request)
         queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document",
                                                              "document__einvoice", "sale", "vegetation_water_container",
                                                              "retail_sale", "rt_daily_close", "closed_by")
@@ -237,16 +216,14 @@ class ItemsView(APIView):
         if older is not None:
             queryset = queryset.filter(detected_at__lt=timezone.now() - timedelta(days=max(0, older)))
         queryset = queryset.order_by("-detected_at", "-id")
-        count = queryset.count()
-        start = (page - 1) * size
         role = user_role(request.user)
         can_close = role in policy_role_set("reconciliation_close_roles")
         admin = role in ADMINS
         sian_confirm = role in policy_role_set("sian_confirm_roles")
-        rows = [_item_payload(item, can_close=can_close, admin=admin, sian_confirm=sian_confirm)
-                for item in queryset[start:start + size]]
-        return Response({"count": count, "page": page, "page_size": size, "results": rows,
-                         "sian_available": reconciliation_sian.AVAILABLE, "can_close": can_close})
+        response = paginate_rows(self, request, queryset, lambda item: _item_payload(
+            item, can_close=can_close, admin=admin, sian_confirm=sian_confirm))
+        response.data.update({"sian_available": reconciliation_sian.AVAILABLE, "can_close": can_close})
+        return response
 
 
 class ItemCloseView(APIView):
