@@ -34,7 +34,7 @@ Lo script:
 | Variabile | Valori | Effetto |
 |---|---|---|
 | `E2E_PROJECT` | `<nome>-e2e` (default: `oilmill-e2e`) | Nome del progetto Compose isolato. Ogni worktree usa un nome diverso (`oilmill-wp4-e2e`, `oilmill-wp5-e2e`, …) per eseguire stack paralleli senza conflitti. Il suffisso `-e2e` è obbligatorio. |
-| `E2E_PROJECTS` | `chromium`, `tablet`, `phone` (virgola-separati) | Seleziona i progetti Playwright da eseguire. Omesso: tutti i progetti standard (setup + chromium + tablet + phone). |
+| `E2E_PROJECTS` | `chromium`, `tablet`, `phone` (virgola-separati), oppure `pwa` da solo | Seleziona i progetti Playwright da eseguire. Omesso: tutti i progetti standard (setup + chromium + tablet + phone). `pwa` non si mescola con gli altri: usa uno stack diverso (vedi sotto). |
 | `E2E_FRESH` | `1` | DB vuoto: salta `ensure_superuser` e `seed_e2e`, esegue solo `first-run-real.spec.js` nel progetto `fresh`. Legge il codice di avvio con `manage.py first_run_setup` e lo passa come `OILMILL_E2E_SETUP_CODE`. |
 | `KEEP_STACK` | `1` | Non smonta lo stack al termine. Utile per il debug (connessione manuale al DB, ispezione dei log). |
 
@@ -47,6 +47,24 @@ Lo script:
 | `tablet` | Con `E2E_PROJECTS=tablet` | 1280×800, `hasTouch`. Esegue solo i test con `@tablet` nel titolo. |
 | `phone` | Con `E2E_PROJECTS=phone` | Pixel 7. Esegue solo i test con `@phone` nel titolo. |
 | `fresh` | Solo con `E2E_FRESH=1` | Desktop 1440×900, DB vuoto. Esegue solo `first-run-real.spec.js`. |
+| `pwa-setup`, `pwa` | Solo con `E2E_PROJECTS=pwa` | Desktop 1440×900 su `https://pwa.e2e`, Chromium completo (`channel: 'chromium'`). `pwa-setup` scrive `.auth/pwa-<ruolo>.json`; `pwa` esegue `tests/e2e/pwa/*.spec.js` (manifest, service worker, push) come `pwa-admin`. |
+
+### Il progetto `pwa`
+Esiste dai branch che contengono il lavoro E2E della PWA (`feat/pwa-e2e`, poi `release/produzione`): controlla con `grep -n "name: 'pwa'" playwright.config.js`. Se non c'è, non esiste nel tuo checkout.
+
+```bash
+flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<cartella>-e2e E2E_PROJECTS=pwa dev/e2e/run.sh
+```
+
+- Con `E2E_PROJECTS=pwa`, `dev/e2e/run.sh` aggiunge `dev/e2e/pwa.compose.yml` e avvia, al posto di Vite:
+  - `web-ui-prod`, la build di produzione con l'nginx vero;
+  - `caddy`, con `tls internal` e l'alias `pwa.e2e`;
+  - `push-sink`, un ricevitore push finto (`GET`/`DELETE /log`).
+
+  Il backend ha chiavi VAPID solo di test e `OILMILL_PUSH_ALLOWED_HOSTS=push-sink`. `run.sh` esegue anche `collectstatic`.
+- **Chromium completo, non la headless shell** di default di Playwright: la shell non ha le notifiche, il permesso resta `denied` qualunque cosa dica `grantPermissions`, e `showNotification` fallisce. `--ignore-certificate-errors` più `ignoreHTTPSErrors` lasciano l'origine un contesto sicuro per il service worker.
+- I progetti standard hanno `testIgnore: /\/pwa\//`: gli spec di `tests/e2e/pwa/` girano solo qui.
+- Verificato il 2026-12-28 su `feat/pwa-e2e` `ee5646d`: 30 test passati in circa 1 minuto.
 
 ## Tag `@tablet` e `@phone`
 

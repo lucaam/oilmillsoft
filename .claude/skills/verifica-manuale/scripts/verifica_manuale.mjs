@@ -88,8 +88,32 @@ if (!localeFiles.length) {
 }
 const namespaces = Object.fromEntries(localeFiles.map((f) => [path.relative(localeDir, f).replace(/\.json$/, ''), JSON.parse(read(f))]))
 const translation = namespaces.translation || {}
+
+// i18next nesting: "Canale non abilitato in $t(nav.admin)" shows the text of nav.admin. The keys
+// form one tree; "$t(ns:key)" names the namespace explicitly. A reference that does
+// not resolve stays as a placeholder.
+// Each <namespace>.json of the redesign wraps its own branch ({"nav": {...}}): the tree is the union
+// of all the files at the root. A file that does not wrap its branch is also reachable by its name.
+const tree = Object.assign({}, ...Object.values(namespaces))
+for (const [name, content] of Object.entries(namespaces)) if (!(name in tree)) tree[name] = content
+const lookup = (node, keyPath) => keyPath.split('.').reduce((at, part) => (at && typeof at === 'object' ? at[part] : undefined), node)
+function expandNesting(value, depth = 0) {
+  return value.replace(/\$t\(([^)]+)\)/g, (whole, ref) => {
+    const key = ref.split(',')[0].trim().replace(/^['"]|['"]$/g, '')
+    const [ns, inner] = key.includes(':') ? key.split(':', 2) : [null, key]
+    const found = ns ? lookup(namespaces[ns], inner) : lookup(tree, key)
+    return typeof found === 'string' && depth < 3 ? expandNesting(found, depth + 1) : '{{nested}}'
+  })
+}
+;(function expandAll(node) {
+  for (const [key, value] of Object.entries(node)) {
+    if (typeof value === 'string' && value.includes('$t(')) node[key] = expandNesting(value)
+    else if (value && typeof value === 'object') expandAll(value)
+  }
+})(namespaces)
 const labelValues = [] // normalized values without placeholders
 const templates = [] // { re, value } for values with {{placeholders}}
+const NUMERIC_PLACEHOLDER = /^(count|n|num|number|kg|liters|litres|amount|total|days|hours|minutes|qty|quantity|units|percent|min|max|size|year|available|available_kg|threshold|value|seconds|liters|litres)$/i
 const labelSet = new Set()
 const labelLower = new Map()
 ;(function collect(node) {
@@ -99,9 +123,21 @@ const labelLower = new Map()
       // matching nearly anything: it is a template only with at least 4 fixed letters.
       const fixedLetters = value.replace(/\{\{[^}]+\}\}/g, '').replace(/[^\p{L}]/gu, '')
       if (/\{\{[^}]+\}\}/.test(value) && fixedLetters.length >= 4) {
-        const parts = normalizeLabel(value).split(/\{\{[^}]+\}\}/)
-        const pattern = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+?')
-        templates.push({ re: new RegExp(`^${pattern}$`, 'u'), value })
+        // a placeholder matches what it can hold: a number for {{count}}, {{kg}}, {{amount}}...
+        // ("{{count}} in attesa" must not swallow "Nessuna correzione dell'olio in attesa"),
+        // at most four words for a name or a term ("Limite ridotto: {{material}}")
+        const pieces = normalizeLabel(value).split(/\{\{\s*([^}]+?)\s*\}\}/)
+        const pattern = pieces.map((piece, index) => {
+          // text after a placeholder: "{{seconds}}s" also as "N s"
+          if (index % 2 === 0) return (index ? '\\s?' : '') + piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          const name = piece.split(/[,\s]/)[0]
+          // a number, or the manual's own placeholder for one (N, M, T, AAAA), with the unit the
+          // formatter may add ("{{kg}}" shows "12,500 kg")
+          return NUMERIC_PLACEHOLDER.test(name)
+            ? '(?:[-+]?[\\d.,]+|[A-Z]{1,4})(?:\\s*(?:%|€|kg|g|q|t|l|L|lt|litri|s|min|ore|h|gg|giorni))?'
+            : '\\S+(?:\\s+\\S+){0,3}'
+        }).join('')
+        templates.push({ re: new RegExp(`^${pattern}$`, 'u'), value, fixed: fixedLetters.length })
         const fixed = normalizeLabel(value.replace(/\{\{[^}]+\}\}/g, ' '))
         if (fixed) { labelSet.add(fixed); labelValues.push(fixed) }
       }
@@ -123,10 +159,15 @@ const roleLabels = new Set(Object.values(namespaces).flatMap((ns) => Object.entr
 // Text of the backend (the `detail` of the errors, the warnings, the titles of the PDFs): a bold
 // run may quote it instead of a UI label, a symptom of "Problemi frequenti" often does.
 // String literals of 3+ words.
-const backendMessages = walk(fromCode('apps/backend/oilmill'), (f) => f.endsWith('.py') && !/[\\/](tests|migrations)[\\/]/.test(f))
-  .flatMap((f) => [...read(f).matchAll(/(["'])((?:(?!\1)[^\\\n]){8,300})\1/g)].map((m) => m[2]))
+const backendSources = walk(fromCode('apps/backend/oilmill'), (f) => f.endsWith('.py') && !/[\\/](tests|migrations)[\\/]/.test(f)).map(read)
+const backendMessages = backendSources
+  .flatMap((text) => [...text.matchAll(/(["'])((?:(?!\1)[^\\\n]){8,300})\1/g)].map((m) => m[2]))
   .filter((text) => /\p{L}+\s+\p{L}+\s+\p{L}+/u.test(text))
   .map((text) => normalizeLabel(text.replace(/\{[^}]*\}|%\(?\w*\)?[sd]/g, '{{x}}')))
+// the titles of the PDFs (pdf.mill_header(..., title="Cartello del recipiente")): text the user
+// sees as it is, accepted anywhere
+const backendTitles = new Set(backendSources
+  .flatMap((text) => [...text.matchAll(/\btitle\s*=\s*(["'])([^"'\n]{3,120})\1/g)].map((m) => normalizeLabel(m[2]))))
 
 // "…" or "..." inside a quoted label stands for a value ("Giacenza insufficiente: disponibili …").
 // The pages also write a value as "N" ("Analisi N registrata", "#N") or as a word in «»
@@ -263,15 +304,17 @@ function checkLabel(raw, rel, lineNo, { leadIn = false, installation = false, sy
   if (/^[#\d\s.,%€kgl/—–-]+$/i.test(label) || new RegExp(`^${CODE}(\\s*[·/,]\\s*${CODE})*$`).test(label)) return
   if (roleLabels.has(label) || labelSet.has(label)) return
   if (templates.some(({ re }) => re.test(label))) return
-  // text the backend shows as it is: PDF titles (title= of pdf.mill_header, new_canvas), messages
-  if (backendMessages.includes(label)) return
+  if (backendTitles.has(label)) return
   if (symptoms) {
+    if (backendMessages.includes(label)) return
     return add('avviso', rel, lineNo, 'sintomo-non-trovato', label, 'sintomo di "Problemi frequenti": non è un\'etichetta né un messaggio del backend; se cita un messaggio, copialo dal codice')
   }
   const lower = labelLower.get(label.toLowerCase())
   if (lower) return add('avviso', rel, lineNo, 'etichetta-maiuscole', label, `nelle traduzioni (it): «${lower}»`)
   const sentence = inSentence(label)
   if (sentence) return add('avviso', rel, lineNo, 'etichetta-parziale', label, `compare solo dentro «${sentence.slice(0, 80)}»`)
+  // a message of an API, not a UI string: the UI may show its own text instead (an i18n key)
+  if (backendMessages.includes(label)) return add('avviso', rel, lineNo, 'testo-del-backend', label, 'esiste solo come messaggio del backend: controlla che la UI lo mostri così e non con un suo testo')
   const close = nearest(label, uniqueLabels)
   if (installation) return add('avviso', rel, lineNo, 'grassetto-non-etichetta', label, 'nell\'installazione programmi, file e comandi vanno tra backtick (STILE §3)')
   if (leadIn) return add('avviso', rel, lineNo, 'grassetto-titoletto', label, close ? `titoletto o etichetta? Se è un'etichetta, forse «${close}»` : 'titoletto del paragrafo, non un\'etichetta: va bene solo se non è un\'etichetta della UI')

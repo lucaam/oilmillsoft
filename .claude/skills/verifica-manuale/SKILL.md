@@ -41,12 +41,16 @@ Come lo script confronta le etichette:
 - legge tutti i `.json` di `apps/web-ui/src/locales/it/` del checkout passato con `--codice`, cioè `translation.json` o i file per namespace del redesign;
 - appaia i grassetti per paragrafo, quindi un grassetto che va a capo resta uno solo;
 - nel testo, "…", "...", "N", "#N" e una parola tra «» valgono come segnaposto: **Analisi N registrata**, **Aggiungi la cultivar «nome»**.
+- risolve l'annidamento di i18next (`$t(nav.admin)`, `$t(ns:chiave)`) prima del confronto;
+- un valore con segnaposto (`{{count}} in attesa`) vale come modello solo se il suo testo fisso copre almeno metà delle lettere dell'etichetta, altrimenti accetterebbe qualunque frase che finisce con "in attesa";
+- i titoli dei PDF del backend (`title="..."`) valgono come testi della UI; gli altri messaggi del backend valgono solo tra i sintomi di "Problemi frequenti", altrove sono l'avviso `testo-del-backend`.
 
 | Tipo | Livello | Cosa vuol dire | Cosa fare |
 |---|---|---|---|
 | `etichetta-inesistente` | errore | il grassetto non è un valore delle traduzioni italiane (`locales/it/*.json`) né un ruolo | Usa l'etichetta suggerita se è quella. Se è enfasi, togli il grassetto. Se l'etichetta è costruita dal codice, descrivi l'azione senza grassetto (STILE §3) |
 | `etichetta-maiuscole`, `etichetta-parziale` | avviso | esiste con maiuscole diverse, oppure solo dentro una frase più lunga | Controlla nella UI come compare davvero e copia la stringa esatta |
 | `sintomo-non-trovato` | avviso | grassetto sotto "## Problemi frequenti" che non è un'etichetta né un messaggio del backend | Se cita un messaggio, copialo dal codice (servizi, `detail` degli errori) con "…" al posto dei valori; se è la descrizione del sintomo, va bene |
+| `testo-del-backend` | avviso | il grassetto è un messaggio di un'API, non un testo della UI | La UI può mostrare un suo testo al posto del messaggio (una chiave di traduzione): controlla sullo schermo e copia quello |
 | `grassetto-titoletto` | avviso | grassetto a inizio paragrafo seguito da `.` o `:` che non è un'etichetta | Va bene come titoletto, ma solo se non è un'etichetta della UI scritta male |
 | `grassetto-non-etichetta` | avviso | grassetto nell'installazione che non è un'etichetta | Programmi, file e comandi vanno tra backtick |
 | `menu-inesistente` | errore | "Dal menu apri **X**" con X diverso da ogni voce `nav.*` | Usa la voce suggerita |
