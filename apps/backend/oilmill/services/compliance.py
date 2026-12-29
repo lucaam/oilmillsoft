@@ -37,7 +37,7 @@ from ..preconditions import check_version
 from . import oil as oil_service
 from . import reconciliation, sian_hooks, staff_alerts, stock, thresholds
 from .audit import record as audit
-from .common import CENT, quantize
+from .common import CENT, iso, quantize
 from .partita import customer_number_of, is_third_party
 
 logger = logging.getLogger(__name__)
@@ -1951,10 +1951,10 @@ def correction_body(correction, *, user=None, role=None, policy_roles=None):
         "requires_second_approval": correction.requires_second_approval,
         "requested_by_id": correction.requested_by_id,
         "requested_by_username": correction.requested_by_username,
-        "requested_at": timezone.localtime(correction.requested_at).isoformat() if correction.requested_at else None,
+        "requested_at": iso(correction.requested_at),
         "decided_by_id": correction.decided_by_id,
         "decided_by_username": correction.decided_by.get_username() if correction.decided_by_id else None,
-        "decided_at": timezone.localtime(correction.decided_at).isoformat() if correction.decided_at else None,
+        "decided_at": iso(correction.decided_at),
         "decision_note": correction.decision_note,
     }
     if user is not None:

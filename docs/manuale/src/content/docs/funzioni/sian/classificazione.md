@@ -70,6 +70,8 @@ altre.
 
 <!-- screenshot: sian-classifica | /sian_registry?tab=classifications | office | Il modulo Classifica l'olio con botte, proprietario e categoria -->
 
+![Il modulo Classifica l'olio con botte, proprietario e categoria](../../../../assets/screenshot/sian-classifica.png)
+
 ### Le regole della qualità
 
 La classificazione segue le regole della scheda **Qualità** delle Regole amministrative:
@@ -88,9 +90,10 @@ regola blocca non compare nella bozza, e l'olio resta in attesa di classificazio
 
 ## Stornare una classificazione
 
-Una classificazione sbagliata non si modifica: gli amministratori la stornano. Lo storno non
-riporta in attesa i lotti che avevano preso la categoria: se la classificazione era sbagliata,
-storna anche quei lotti e registrali di nuovo.
+Una classificazione sbagliata non si modifica: gli amministratori la stornano. Lo storno riporta a
+**Olio in attesa di classificazione** i lotti che la classificazione aveva aggiornato, se non sono
+stornati e hanno ancora quella categoria. Le righe del registro di quei lotti seguono, come quando
+cambia il fatto (vedi [Quando il fatto cambia](/manuale/funzioni/sian/registro/#quando-il-fatto-cambia)).
 
 1. Nella scheda **Classificazioni** trova la classificazione. Filtra per **Botte**,
    **Proprietario** (**Qualsiasi proprietario** oppure **Frantoio (conto proprio)**), **Cliente** e

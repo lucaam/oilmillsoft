@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Molitura, Titolare]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-PRP-02 · Molire le olive del frantoio
@@ -75,7 +75,8 @@ Una partita del frantoio non ha addebiti di molitura, consegna, molenda, crediti
 | R25 | Resa della partita = olio ÷ olive, 2 decimali. Con un solo fornitore, l'olio di ogni assunzione è in proporzione ai suoi kg. | Calcolo |
 | R26 | La riapertura di una molitura completata annulla il carico nella botte. | Automatico |
 | R27 | L'annullamento della creazione rimette in coda solo pesate con un'assunzione attiva e, con la regola per fornitore, di un solo fornitore. | Blocco |
-| R28 | In una partita del frantoio due denominazioni DOP/IGP scritte con maiuscole diverse, per esempio «Terra di Bari» e «terra di bari», contano come due denominazioni e non si mescolano (R5); gli spazi in più non contano. Nelle partite dei clienti sono invece la stessa denominazione. | Blocco · cambiata il 29/12/2026 |
+| R28 | Una denominazione DOP/IGP scritta con maiuscole o spazi diversi, per esempio «Terra di Bari» e «terra di  BARI», è la stessa denominazione: le pesate stanno nella stessa partita del frantoio, come nelle partite dei clienti (R5). | Automatico · cambiata il 29/12/2026 |
+| R29 | Per classificare l'olio del frantoio di una botte valgono anche le analisi dei campioni delle sue partite molite in quella botte, come per l'olio di un cliente valgono quelle delle sue partite ([UC-SIA-03](../sian/UC-SIA-03-classificare-olio.md)). | Calcolo · cambiata il 29/12/2026 |
 
 ## Esempio
 Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del frantoio di 1.250 kg, molita con 225 kg di olio nella botte P1.
@@ -112,13 +113,14 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Partite: `services/purchases.py` `create_own_partita`, `attach_to_own_partita`, `_own_weighings`, `pooling_check`, `_check_groups` (`partita_group_key`, con la denominazione a spazi compattati ma sensibile alle maiuscole); ripristino `services/queue.py` `_restore_removed` / `_own_restorable`. Endpoint `POST purchases/partite/`, `POST purchases/partite/{id}/weighings/` (`purchases.write`).
+- Partite: `services/purchases.py` `create_own_partita`, `attach_to_own_partita`, `_own_weighings`, `pooling_check`, `_check_groups` (da 55b71553 `partita.group_identity`, la chiave della coda: denominazione senza maiuscole e a spazi compattati; `partita_group_key` resta in `bulk_oil.py:313` e `stock.py:301`, che leggono la provenienza dell'olio e non confrontano gruppi); ripristino `services/queue.py` `_restore_removed` / `_own_restorable`. Endpoint `POST purchases/partite/`, `POST purchases/partite/{id}/weighings/` (`purchases.write`).
 - Completamento: `services/stock.py` `on_milling_completed` → `purchases.on_own_milling_completed` (400 `invalid_destination`, `tank_required`, `invalid_tank`; avviso `tank_reserved_mismatch`; info `dop_requires_b3`), `load_milling` (`KIND_OWN_MILLING_LOAD`); riapertura `on_own_milling_reopened`.
 - Guardie conto terzi: `services/partita.py` `is_third_party`, `require_third_party`, `require_third_party_weighing`, `OwnPartitaNotSupported` (409 `own_partita_not_supported`); usate da `molenda.py`, `credits.py`, `views/pricing.py`, `portal.py`, `receipts.py`, `notices.py`, `compliance.py`.
 - Prezzo: `services/weighings.validate` non fissa `applied_price_per_kg` per `own`; ricavi `services/analytics.py` filtrano `ACCOUNT_THIRD_PARTY`.
 - SIAN: `services/sian/sources.py` `own_batch_spec` (B3, B0+B2; `batch:<id>:B1` mai), `own_ticket_origin`, `taking_over_note`; controllo `olive_stock_non_negative` (B3 senza A1, P-04).
+- Analisi dell'olio del frantoio: da 2bfabc12 `services/quality.analyses` con `owner=mill` comprende i campioni delle partite `account=own`, e `_subject_matches` li accetta per la classificazione dell'olio del frantoio nella botte della molitura (prima `analysis_subject_mismatch`).
 - UI: `features/purchases/OwnPartiteTab.jsx`, `OwnDestinationField.jsx` (montato da `features/stock/MillingDestinationField.jsx`, capability `milling.destination`).
-- Test: `test_wave_h_own_partita.py`, `test_purchases.py` (P-03, P-04, P-05, `test_the_milling_of_an_own_partita_needs_a_tank_of_the_mill`), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
+- Test: `test_own_partita.py`, `test_purchases.py` (P-03, P-04, P-05, `test_the_milling_of_an_own_partita_needs_a_tank_of_the_mill`), `test_own_account_edits_bulk_sales.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` H0-1, H0-4, §1.2 punto 5; deviazioni accettate in `revisione-dominio-ondata-h.md` («B2 più O0 al posto di B1», `tank_reserved_mismatch` solo avviso). Scelta provvisoria 21. Domanda esterna Q-H-ICQRF-3 (B3 per partita o B0 giornaliero).
 
 ## Differenze trovate
@@ -127,4 +129,4 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 | X1 | R16 | La scelta si chiama «B0 poi B1 o B2», ma il codice non registra mai B1 (deviazione accettata: B2 più O0). Chi legge la regola si aspetta B1. | Rinominare la scelta, per esempio «B0 poi B2 (classificazione con O0)». |
 | X2 | R13 | Botte riservata ai clienti: alla molitura è un avviso, all'acquisto di olio (`bulk_oil._reserved_warning`) una conferma con motivo. | Un solo comportamento; da decidere con D3. |
 | X3 | R21 | Le olive proprie hanno il numero di ricevuta (documento dell'AP), ma la copia del frantoio non si stampa: `print_receipt` chiede un cliente (`customer_required`). | Permettere la copia del frantoio senza cliente. |
-| X4 | R5, R28 | Da 0ed5aac le partite dei clienti confrontano la denominazione senza maiuscole (`partita.group_identity`, `services/partita.py:91-95`), ma `purchases._check_groups` (`services/purchases.py:1288-1290`) usa ancora `partita_group_key`, che le distingue: la stessa DOP scritta in due modi è rifiutata con `invalid_partita` solo nelle partite del frantoio. Lo stesso in `bulk_oil.py:313` e `stock.py:301`. | Usare `group_identity` anche in `_check_groups`. |
+| X4 | R5, R28 | Da 0ed5aac le partite dei clienti confrontano la denominazione senza maiuscole (`partita.group_identity`, `services/partita.py:91-95`), ma `purchases._check_groups` (`services/purchases.py:1288-1290`) usa ancora `partita_group_key`, che le distingue: la stessa DOP scritta in due modi è rifiutata con `invalid_partita` solo nelle partite del frantoio. Lo stesso in `bulk_oil.py:313` e `stock.py:301`. **Risolta in 55b71553 il 29/12/2026**: `_check_groups` usa `group_identity` (R28); gli altri due punti leggono solo la provenienza e non confrontano gruppi. | Usare `group_identity` anche in `_check_groups`. |

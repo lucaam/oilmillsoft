@@ -16,6 +16,7 @@ from ..models import Cultivar, Weighing, WeighingParcel
 from ..permissions import ADMINS, CUSTOMER_READERS, INTAKE, roles_required
 from ..preconditions import expected_version, with_etag
 from ..services import provenance as service
+from .common import error_response
 
 PROVENANCE_PROJECTION = ("weighing_id", "version", "changed")
 
@@ -152,8 +153,7 @@ class CustomerParcelsView(APIView):
         try:
             customer_id = int(request.query_params.get("customer_id", ""))
         except ValueError:
-            return Response({"detail": "Indica il cliente.", "code": "customer_required", "field": "customer_id"},
-                            status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Indica il cliente.", code="customer_required", http_status=status.HTTP_400_BAD_REQUEST, field="customer_id")
         return Response(service.customer_parcels(customer_id))
 
 

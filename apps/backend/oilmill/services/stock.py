@@ -31,7 +31,7 @@ from ..models import (
 )
 from . import sian_hooks, staff_alerts, thresholds
 from .audit import record as audit
-from .common import CENT, quantize, start_of, text
+from .common import CENT, quantize, start_of, text, user_or_none
 from .oil import DEFAULT_DENSITY
 from .partita import customer_number_of, is_third_party, partita_group_key, require_third_party
 
@@ -541,7 +541,7 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
         if is_load:
             cold_after, cold_warnings = _cold_after(kind, tank.id, batch, pair, moment)
             warnings.extend(cold_warnings)
-        user = actor if getattr(actor, "pk", None) else None
+        user = user_or_none(actor)
         try:
             with transaction.atomic():
                 movement = TM.objects.create(

@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 3
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-PRP-03 · Comprare olio sfuso
@@ -114,7 +114,7 @@ Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio n
 - SIAN: `services/sian/sources.py` `purchase_load_spec` (`PURCHASE_CODES`), `sold_to_mill_spec` (T6, `PURCHASE_T6_NOTE`, `INVOICE_PLACEHOLDER`).
 - Scadenza: `services/purchases.py` `payable_of` (olio: `AGRI_PAYMENT_DAYS_NON_PERISHABLE` = 60).
 - UI: `features/purchases/OilPurchasesTab.jsx` (da 2a1e9b4 `source`, `origin_code` e `unit_price` hanno `defaultHidden`, lo stato stornato sta accanto al numero, `VoidedNumber`); etichette `purchases.oil.*`.
-- Test: `apps/backend/oilmill/tests/test_wave_h_bulk_oil.py` (P-08, P-15), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_bulk_oil.py` (P-08, P-15), `test_own_account_edits_bulk_sales.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 6-7, P-08, P-15. Domanda esterna Q-H-ICQRF-4 (T6 più C0 nella stessa botte).
 
 ## Differenze trovate

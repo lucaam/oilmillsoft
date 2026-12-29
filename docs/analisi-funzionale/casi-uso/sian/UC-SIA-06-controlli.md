@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-SIA-06 · Controlli delle registrazioni SIAN prima della conferma e dell'invio
@@ -86,7 +86,7 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 - Se a dicembre l'ufficio confeziona extra vergine dalla stessa botte senza una classificazione, il TL fallisce «Categoria coerente»: in botte c'è solo olio «in attesa» (R12, [UC-SIA-03](UC-SIA-03-classificare-olio.md)).
 
 ## Che cosa resta registrato
-- Sulla riga gli ultimi risultati dei controlli; alla conferma, nel registro attività, gli avvisi accettati con il nome, senza scadenza (vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38).
+- Sulla riga gli ultimi risultati dei controlli; alla conferma, nel registro attività, gli avvisi accettati con il nome, senza scadenza automatica (vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R38).
 - Ogni cambio dei controlli nel registro attività, con chi l'ha fatto.
 
 ## Impostazioni che cambiano il comportamento
@@ -112,9 +112,9 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- `apps/backend/oilmill/services/sian/checks.py`: tabella `CHECKS` (default e fissi), `CONFIGURABLE`, `FIXED`, `severity` (con `establishment_code` blocco se `adapter.official`), `run` (conferma e verifica), `export_checks` (`source_unchanged`, `original_registered`, `pending_correction` con la sua severità dal commit 79f4f14, giacenza solo se `severity(...) == BLOCK`). Giacenza: `services/sian/ledger.py` (`Simulation`, `base_stock`, `order_key`). `DOCUMENT_BLOCK_CODES={T9,C9}`, `DOCUMENT_WARN_CODES`, `INVOICE_PLACEHOLDER` in `sources.py`. Densità fissa `DENSITY_MIN/MAX` 0,9000-0,9300.
+- `apps/backend/oilmill/services/sian/checks.py`: tabella `CHECKS` (default e fissi), `CONFIGURABLE`, `FIXED`, `severity` (con `establishment_code` blocco se `adapter.official`), `run` (conferma e verifica), `export_checks` (`source_unchanged`, `original_registered`, `pending_correction` con la sua severità dal commit 79f4f14, giacenza solo se `severity(...) == BLOCK`). `_correction_check` (commit c3ab18ec) aggiunge al risultato `pending_correction` il `correction_id` della correzione in attesa (la prima per id); la UI non lo usa: «Apri la coda» (`SianChecks.jsx:178`) apre la coda, non la correzione. Giacenza: `services/sian/ledger.py` (`Simulation`, `base_stock`, `order_key`). `DOCUMENT_BLOCK_CODES={T9,C9}`, `DOCUMENT_WARN_CODES`, `INVOICE_PLACEHOLDER` in `sources.py`. Densità fissa `DENSITY_MIN/MAX` 0,9000-0,9300.
 - Politica: `AdminPolicy.sian_check_policies` (JSON `{codice: block|warn}`, `db_default={}`), validata in `review._policy_errors` (400 `invalid_policy`, i fissi rifiutati). Pannello `apps/web-ui/src/features/sian/SianPolicyPanel.jsx`; spiegazioni `sian.check_help.*`, `sian.check_details.*`.
-- Test: `apps/backend/oilmill/tests/test_sian_checks.py`, `test_sian_confirm.py`, `test_sian_export.py`, `test_hfd_sian.py`.
+- Test: `apps/backend/oilmill/tests/test_sian_checks.py`, `test_sian_confirm.py`, `test_sian_export.py`, `test_sian_qualifications.py`.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` §2 «Controlli prima della conferma» (prevale), `docs/specs/parere-ondata-h.md` §1.4 (conto proprio).
 
 ## Differenze trovate

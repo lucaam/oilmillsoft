@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Molitura]
 revisori: [Ufficio, Molitura]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-QUA-03 · Lotti e cartello della botte
@@ -44,12 +44,12 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 ## Regole
 | ID | Regola | Tipo |
 |---|---|---|
-| R1 | Le linee le creano e modificano solo gli amministratori; l'ufficio le vede. | Permesso |
+| R1 | Le linee le creano e modificano solo gli amministratori; l'ufficio le vede. Il tablet della molitura ne può leggere solo codice e nome, ma oggi nessuna sua pagina le mostra. | Permesso · cambiata il 29/12/2026 |
 | R2 | Il codice della linea ha lettere, cifre, «-» e «_», fino a 16 caratteri, è unico e non cambia. Il nome è obbligatorio. | Blocco |
 | R3 | La linea ha sistema di estrazione («Pressa idraulica», «Centrifuga a due fasi», «a tre fasi», «a due fasi e mezzo», «Percolamento» o «Non indicato»), «Attiva», «Potenzialità (t in 8 ore)», «Acque di vegetazione (m³/t)», «Sansa umida (kg/kg)», note. | Registro |
 | R4 | Una linea non si cancella: si disattiva. | Blocco |
 | R5 | «Sansa umida (kg/kg)» si salva ma non entra in nessun calcolo. | Registro |
-| R6 | La linea di una molitura è quella dell'orario prenotato, se la partita viene da una prenotazione; altrimenti l'unica linea attiva del frantoio. Con più linee attive una molitura senza prenotazione non ha una linea: nessuna pagina permette ancora di indicarla. | Automatico · cambiata il 29/12/2026 |
+| R6 | La linea di una molitura è quella che l'ufficio sceglie con «Avvia molitura» nella «Coda», quando le linee attive sono più di una; altrimenti quella dell'orario prenotato, se la partita viene da una prenotazione, o l'unica linea attiva del frantoio. Dal tablet la linea non si sceglie: con più linee attive una molitura senza prenotazione avviata dal tablet non ha una linea ([UC-QUA-02](UC-QUA-02-estratto-a-freddo.md) R6). | Automatico · cambiata il 29/12/2026 |
 | R7 | Per ogni botte e proprietario l'olio è una fila di carichi: le uscite prendono sempre dal carico più vecchio. | Calcolo |
 | R8 | Il carico di una molitura ha come giorno di produzione il completamento ed è «in attesa» finché la sua riga T0A/T0B dice «in attesa di classificazione». | Calcolo |
 | R9 | Una classificazione da «in attesa» classifica i suoi kg partendo dal carico in attesa più vecchio. | Calcolo |
@@ -64,7 +64,7 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 | R18 | Per ogni proprietario il cartello mostra la categoria del suo olio. Se nella botte ha olio di più categorie, le mostra tutte, ciascuna con i suoi kg, compreso l'olio in attesa: per esempio «Olio extra vergine di oliva: 600,00 kg» e «Olio in attesa di classificazione: 400,00 kg». | Calcolo · cambiata il 29/12/2026 |
 | R19 | Le indicazioni facoltative compaiono solo su extra vergine e vergine: la dicitura «a freddo» se la botte la ha, «Campagna di raccolta …» solo se tutto l'olio di quel proprietario viene da una sola campagna. | Calcolo |
 | R20 | Una botte senza olio stampa «Botte vuota»; una categoria non nota stampa «Da determinare». | Calcolo |
-| R21 | «Stampa cartello» registra il contenuto, chi l'ha stampato e quando. Il cartello è «Da aggiornare» appena cambia ciò che mostrerebbe (classificazione, carico, travaso, botte svuotata), finché non si ristampa. | Automatico |
+| R21 | «Stampa cartello» registra il contenuto, chi l'ha stampato e quando. Il cartello è «Da aggiornare» appena cambia ciò che stampa (i dati della botte, un proprietario, una categoria, l'origine, il biologico, le indicazioni facoltative, la botte svuotata), finché non si ristampa. I kg contano solo per un proprietario con più categorie, perché solo allora il cartello li stampa: un carico o un travaso che cambia i kg di un proprietario con una sola categoria non rende il cartello da aggiornare. | Automatico · cambiata il 29/12/2026 |
 | R22 | Una botte con olio e senza cartello mai stampato è «Da aggiornare». | Automatico |
 | R23 | Vedere la scheda e stampare il cartello: ufficio e amministratori. Tablet della molitura, mulettista e sola lettura no. | Permesso |
 | R24 | Con più categorie, le «Indicazioni facoltative» del proprietario (R19) seguono la categoria con più kg e si stampano una volta per tutto il suo riquadro, anche accanto all'olio in attesa. | Calcolo |
@@ -101,17 +101,17 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Quante linee avete, con che sistema di estrazione e che potenzialità? | Titolare | Decidono diciture «a freddo», acque e spandimento (R3). |
-| D2 | Il programma ora prende la linea dalla prenotazione della partita (R6). Se lavorano due linee, chi deve indicare la linea delle partite senza prenotazione, e quando: all'avvio o alla fine della molitura? | Molitura, Ufficio | La modifica ha risposto in parte: il sistema accetta la linea all'avvio o al completamento, ma nessuna pagina la chiede ancora. |
+| D2 | Il programma ora fa così (R6): con più linee attive l'ufficio sceglie la linea quando avvia la molitura dalla «Coda»; il tablet non la chiede. Va bene, o la deve indicare anche chi avvia la molitura dal tablet? | Molitura, Ufficio | La modifica ha risposto in parte alla domanda precedente: la linea si sceglie all'avvio, ma solo dall'ufficio. |
 | D3 | Il programma ora fa così (R18): se un cliente ha in botte olio classificato e olio in attesa, il cartello mostra tutte e due le categorie con i kg. Va bene? E le indicazioni facoltative, che seguono la categoria con più kg (R24), vanno stampate anche quando una parte è in attesa? | Titolare | La modifica ha risposto alla domanda precedente; le indicazioni valgono solo per extra vergine e vergine (R19). |
-| D4 | Chi stampa e appende i cartelli? Li stampate a ogni classificazione o travaso? | Molitura, Ufficio | Il cartello è «Da aggiornare» a ogni cambio (R21). |
+| D4 | Chi stampa e appende i cartelli? Li stampate a ogni classificazione o travaso? | Molitura, Ufficio | Il cartello è «Da aggiornare» a ogni cambio di ciò che stampa (R21). |
 | D5 | Bastano 3 giorni di preavviso sulla scadenza della classificazione? | Amministrazione | Il preavviso è fisso (R13). |
 | D6 | Sul cartello basta il numero del cliente? | Titolare | Oggi il nome non compare mai (R16). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/quality_tanks.py` (`due_date`, `due_state` con `DUE_SOON_DAYS=3`, `feeding_tanks`, `lots_by_owner`, `_classify`, `owner_lots`, `_stage`, `_owner_view` (riga 214) con `category = sorted(present.items(), key=-kg)[0]` e `categories` per categoria, `_sign_owner` (riga 258) con `categories` (daab4d3), `_categories` (riga 384: una riga «Categoria» con i kg per ciascuna quando sono più di una), `sign_content`, `tank_view`, `tank_views`, `visible`, `sign_pdf`, `print_sign`). Categorie da `services/sian/ledger.Simulation`; etichette in `apps/backend/oilmill/oil_categories.py`.
+- Servizio: `apps/backend/oilmill/services/quality_tanks.py` (`due_date`, `due_state` con `DUE_SOON_DAYS=3`, `feeding_tanks`, `lots_by_owner`, `_classify`, `owner_lots`, `_stage`, `_owner_view` (riga 214) con `category = sorted(present.items(), key=-kg)[0]` e `categories` per categoria, `_sign_owner` (riga 258) con `categories` (daab4d3), `_as_printed` (riga 272, commit 4ae21202: le `categories` di un proprietario contano solo se sono più di una), `tank_view` con `outdated = _as_printed(printed) != _as_printed(content)` (riga 307), `_categories` (riga 390: una riga «Categoria» con i kg per ciascuna quando sono più di una), `sign_content`, `tank_view`, `tank_views`, `visible`, `sign_pdf`, `print_sign`). Categorie da `services/sian/ledger.Simulation`; etichette in `apps/backend/oilmill/oil_categories.py`.
 - Linee: `services/quality_cold.py` (`save_line`, `LINE_FIELDS`, `PLANT_FIELDS`, `line_warnings`); `ProcessingLine.for_batch` (`models.py:5323`); `MillingBatch.line` scritta da `services/queue._line` (commit 7a07237, dbfa16f; vedi UC-QUA-02); linea `L1` seminata da `migrations/0089_g0_seed_line_cold_quality_limits.py`. `wet_pomace_kg_per_kg` non è letto da nessun servizio; `pomace.ESTIMATES` ha la sansa umida ma non è usata.
-- Viste: `apps/backend/oilmill/views/quality.py` (`quality/tanks/` con `due_state` e `outdated`, `quality/tanks/{id}/`, `quality/tanks/{id}/sign/` POST, `processing-lines/` con `capability("quality.policy", read=STAFF)`).
+- Viste: `apps/backend/oilmill/views/quality.py` (`quality/tanks/` con `due_state` e `outdated`, `quality/tanks/{id}/`, `quality/tanks/{id}/sign/` POST, `processing-lines/` con `capability("quality.policy", read=QUEUE_OPERATORS)`: chi non è STAFF riceve solo `id`, `code`, `name`, commit d462fbad).
 - UI: `apps/web-ui/src/features/quality/QualityTanksTab.jsx`, `LinesTab.jsx`.
 - Test: `apps/backend/oilmill/tests/test_quality_tanks.py`; E2E `tests/e2e/quality.spec.js` (Q-16).
 - Specifiche: `docs/specs/parere-ondata-g.md` §1.2 «Cartello del recipiente» e «Scadenzario della classificazione», §1.5 Q-16, Q-17; circolare ICQRF 0316321/2025.
@@ -119,8 +119,8 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R6 | `MillingBatch.line` non è mai assegnata (nessun servizio, vista o admin): con più linee attive le moliture non hanno linea, quindi niente «a freddo» né stima delle acque. **In parte risolta in 7a07237 e dbfa16f il 29/12/2026**: la molitura registra la linea della prenotazione, o quella indicata all'avvio o al completamento (R6). Resta che nessuna pagina la chiede: con più linee attive una molitura senza prenotazione è ancora senza linea ([UC-QUA-02](UC-QUA-02-estratto-a-freddo.md) X1). | Far scegliere la linea all'avvio o al completamento della molitura; da decidere con D2. |
+| X1 | R6 | `MillingBatch.line` non è mai assegnata (nessun servizio, vista o admin): con più linee attive le moliture non hanno linea, quindi niente «a freddo» né stima delle acque. **In parte risolta in 7a07237 e dbfa16f il 29/12/2026**: la molitura registra la linea della prenotazione, o quella indicata all'avvio o al completamento (R6). Resta che nessuna pagina la chiede: con più linee attive una molitura senza prenotazione è ancora senza linea ([UC-QUA-02](UC-QUA-02-estratto-a-freddo.md) X1). **In parte risolta in faffe590 il 29/12/2026**: la «Coda» la chiede all'ufficio all'avvio (R6); resta il tablet, che non la chiede ([UC-QUA-02](UC-QUA-02-estratto-a-freddo.md) X1). | Far scegliere la linea all'avvio o al completamento della molitura; da decidere con D2. |
 | X2 | R18 | Il cartello mostra per proprietario solo la categoria prevalente: l'olio in attesa o di altra categoria della stessa persona non compare, mentre l'art. 5-bis vuole la categoria del contenuto. **Risolta in daab4d3 il 29/12/2026**: R18. I cartelli stampati prima risultano «Da aggiornare» una volta, perché il contenuto registrato ha in più le categorie. Da confermare con D3. | Mostrare tutte le categorie con i kg (`categories` è già nella vista); da decidere con D3. |
 | X3 | R5 | `ProcessingLine.wet_pomace_kg_per_kg` si salva e si mostra ma non è usato: la sansa si calcola solo con la percentuale SIAN. | Usarlo per una stima della sansa umida o togliere il campo dalla UI. |
 | X4 | R13 | Il preavviso di 3 giorni è una costante, non un'impostazione. | Renderlo configurabile se D5 lo chiede. |
-| X5 | R24 | Con le categorie per riga (daab4d3), «Indicazioni facoltative» resta una riga per proprietario calcolata sulla categoria prevalente (`_owner_view`, `mention = category in MENTION_CATEGORIES`): «Estratto a freddo» o «Campagna di raccolta …» si stampano anche accanto a «Olio in attesa di classificazione», mentre valgono solo per extra vergine e vergine (Reg. UE 2022/2104 art. 11). | Stampare le indicazioni solo accanto alle righe extra vergine e vergine, o non stamparle con olio in attesa; da decidere con D3. |
+| X5 | R24 | Con le categorie per riga (daab4d3), «Indicazioni facoltative» resta una riga per proprietario calcolata sulla categoria prevalente (`_owner_view`, `mention = category in MENTION_CATEGORIES`, `services/quality_tanks.py:220`, ancora così a 57dd78b2: 4ae21202 cambia solo quando il cartello è da aggiornare): «Estratto a freddo» o «Campagna di raccolta …» si stampano anche accanto a «Olio in attesa di classificazione», mentre valgono solo per extra vergine e vergine (Reg. UE 2022/2104 art. 11). | Stampare le indicazioni solo accanto alle righe extra vergine e vergine, o non stamparle con olio in attesa; da decidere con D3. |

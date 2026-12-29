@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Regole amministrative**. La pagina è `/admin_p
 
 <!-- screenshot: admin-policies-conformita | /admin_policies | admin | La scheda Conformità con le soglie di legge -->
 
+![La scheda Conformità con le soglie di legge](../../../assets/screenshot/admin-policies-conformita.png)
+
 Le regole sono divise in schede, una per area: **Conformità**, **Giacenze**, **Crediti e incassi**, **Notifiche**, **Confezionamento**, **Registro SIAN**, **Sottoprodotti**, **Qualità**, **Spandimento**, **Fatturazione elettronica**, **HACCP**, **Conto proprio**, **Cooperativa**, **Prenotazioni**, **Etichette**, **Banco**. Questa pagina descrive ogni scheda e i suoi valori iniziali; come la regola cambia il lavoro di ogni giorno è spiegato nella pagina della funzione, indicata in ogni sezione.
 
 ## Chi può fare cosa
@@ -150,7 +152,9 @@ Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'
 | **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |
 | **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo «impostato». |
-| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento dei lotti dei clienti e dei lotti del frantoio è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp) e [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)). |
+| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento dei lotti dei clienti e dei lotti del frantoio è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp) e [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)). Il programma non dà mai in silenzio un'origine 12, 13 o 14 a un lotto di una botte senza certificazione: se il modulo era aperto quando hai cambiato l'origine predefinita, la registrazione del lotto è rifiutata e chiede l'origine sotto il campo. |
+
+<!-- DA VERIFICARE: scelta provvisoria (services/bottling.py:827-831, 400 origin_required): un'origine predefinita DOP/IGP su una botte senza certificazione non si applica e il lotto chiede l'origine. Da confermare con il titolare. -->
 
 I codici delle operazioni SIAN non sono in questa scheda: li modifica solo il superuser dalla pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
 
@@ -200,6 +204,8 @@ gli anni nuovi. Se la lettura non riesce compare **Impossibile leggere il riepil
 conservazione.**: premi **Riprova**.
 
 <!-- screenshot: admin-policies-qualita-conservazione | /admin_policies?tab=quality | admin | Il riquadro Documenti oltre la conservazione sotto le regole della qualità -->
+
+![Il riquadro Documenti oltre la conservazione sotto le regole della qualità](../../../assets/screenshot/admin-policies-qualita-conservazione.png)
 
 ## Spandimento
 
@@ -336,7 +342,7 @@ Il documento del registratore, il periodo della S0, i resi e chi annulla una ven
 | **Il reso torna subito in vendita** | spento | Spento: il reso va in quarantena (rimessa in vendita da verificare con l'ICQRF). |
 | **Chi annulla e registra i resi** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
 
-Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4): non è una regola configurabile.
+Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4): non è una regola configurabile. Non lo sono nemmeno i blocchi sui lotti in attesa di classificazione e sui lotti diventati lampante, che non si vendono né al banco né con un DDT e non si regalano (vedi [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli)).
 
 :::note
 Non ancora disponibile: la sezione dell'integrazione con gli impianti (letture dai PLC, sola lettura) esiste nel server ma non ha ancora una scheda.

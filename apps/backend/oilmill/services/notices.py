@@ -200,7 +200,7 @@ def warnings_for(channel: str, body: str, config=None) -> list:
         warnings.append({"code": "sms_too_long", "length": len(body)})
     if not channel_enabled(channel, config):
         warnings.append({"code": CHANNEL_DISABLED})
-    if "{portal_url}" in (body or "") and not getattr(settings, "PUBLIC_BASE_URL", ""):
+    if "{portal_url}" in (body or "") and not settings.PUBLIC_BASE_URL:
         # the worker has no request: without it the link falls back on the first trusted origin
         warnings.append({"code": "public_base_url_missing"})
     return warnings
@@ -239,7 +239,7 @@ def format_datetime(value, language: str) -> str:
 def public_base_url() -> str:
     """Base of the links in a message (no request in the worker): PUBLIC_BASE_URL, otherwise
     the first trusted origin."""
-    base = getattr(settings, "PUBLIC_BASE_URL", "") or next(iter(getattr(settings, "CSRF_TRUSTED_ORIGINS", []) or []), "")
+    base = settings.PUBLIC_BASE_URL or next(iter(settings.CSRF_TRUSTED_ORIGINS or []), "")
     return base.rstrip("/")
 
 
@@ -435,22 +435,6 @@ def _publish(notification) -> None:
     })
 
 
-def _mark_broker_unavailable(notification_id) -> None:
-    try:
-        with transaction.atomic():
-            notification = CustomerNotification.objects.select_for_update().filter(
-                pk=notification_id, status=CustomerNotification.STATUS_QUEUED
-            ).first()
-            if notification is None:
-                return
-            notification.status = CustomerNotification.STATUS_FAILED
-            notification.error_code = BROKER_UNAVAILABLE
-            notification.save(update_fields=["status", "error_code"])
-            _publish(notification)
-    except Exception:
-        logger.exception("Notice %s: could not record the broker failure", notification_id)
-
-
 def _enqueue_after_commit(notification_id) -> None:
     def _send():
         try:
@@ -458,7 +442,7 @@ def _enqueue_after_commit(notification_id) -> None:
             send_notification_task.apply_async((notification_id,), retry=False)
         except Exception:
             logger.warning("Notice %s: broker unavailable, not queued", notification_id)
-            _mark_broker_unavailable(notification_id)
+            mark_failed(notification_id, BROKER_UNAVAILABLE)
 
     transaction.on_commit(_send)
 
@@ -1001,8 +985,9 @@ def deliver(channel, config, recipient, subject, body) -> str:
     return code
 
 
-def _mark_failed(notification_id, code) -> None:
-    """``failed`` with ``code`` in a transaction of its own (the task's was rolled back)."""
+def mark_failed(notification_id, code) -> None:
+    """A ``queued`` notice (a booking's too) ``failed`` with ``code``, in a transaction of its own (the task's was rolled
+    back)."""
     try:
         with transaction.atomic():
             notification = CustomerNotification.objects.select_for_update().filter(
@@ -1029,7 +1014,7 @@ def send_notification_task(notification_id: int) -> str | None:
     except Exception:
         # no detail: the error may carry the recipient
         logger.error("Notice %s: unexpected error while sending", notification_id)
-        _mark_failed(notification_id, TASK_ERROR)
+        mark_failed(notification_id, TASK_ERROR)
         return CustomerNotification.STATUS_FAILED
 
 

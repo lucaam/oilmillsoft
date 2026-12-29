@@ -75,6 +75,8 @@ per esempio la botte contiene olio di altri proprietari, oppure la resa è fuori
 
 <!-- screenshot: queue-completa | /queue | tablet | Completamento di una partita con olio e destinazione -->
 
+![Completamento di una partita con olio e destinazione](../../../../assets/screenshot/queue-completa.png)
+
 Se non scegli la destinazione, il campo mostra quella che il programma applicherà: la destinazione
 precedente della molitura (se era stata riaperta), altrimenti la **Destinazione predefinita** delle
 regole delle giacenze (di default **Restituzione immediata**).
@@ -182,6 +184,8 @@ Se la seconda conferma non serve, la correzione si applica subito. Altrimenti la
 
 <!-- screenshot: queue-correzione-olio | /queue | admin | Correzione dell'olio misurato con la richiesta in attesa e lo storico -->
 
+![Correzione dell'olio misurato con la richiesta in attesa e lo storico](../../../../assets/screenshot/queue-correzione-olio.png)
+
 ### Confermare o respingere una correzione
 
 1. Sulla card tocca il badge **In attesa di seconda conferma**.
@@ -240,8 +244,8 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
   **Avanza…** alcune partite non partono, il riepilogo resta aperto con **Partite non avviate** e
   il testo della resa è nel riquadro **Avvisi**, con il numero e il proprietario della partita.
   Serve a trovare gli errori di battitura, per esempio litri scritti al posto dei kg.
-- Le due rese le cambia un amministratore. Un campo vuoto toglie quel limite: con tutti e due vuoti
-  il programma non controlla la resa.
+- Le due rese le cambia un amministratore. La minima non può superare la massima. Un campo vuoto
+  toglie quel limite: con tutti e due vuoti il programma non controlla la resa.
 - Il programma rifiuta l'olio solo oltre 999 litri per kg di olive (per esempio grammi scritti al
   posto dei kg). Controlla la resa che compare sotto il campo prima di salvare. Un valore sbagliato
   si cambia con **Modifica litri** finché l'olio non è bloccato, poi con **Correggi olio**.

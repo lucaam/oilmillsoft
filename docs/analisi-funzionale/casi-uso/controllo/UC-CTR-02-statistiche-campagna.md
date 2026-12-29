@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-CTR-02 · Statistiche della campagna
@@ -53,7 +53,7 @@ Una seconda scheda, «Operatività», riassume la produttività della molitura, 
 | R16 | Le zone sono «Comune del cliente», «Provincia del cliente» o «Comune di provenienza» (il comune del primo terreno indicato sulla pesata); senza il dato la riga è «Non indicato». | Calcolo |
 | R17 | Per zona e per cultivar, partite, olio e resa contano solo le partite in cui tutte le pesate hanno la stessa zona o la stessa cultivar. Le partite di più cultivar vanno nella riga «Miscela»; quelle di più zone non compaiono. | Calcolo |
 | R18 | «Esporta CSV» scarica tutte le righe della tabella, con il «;» come separatore e la virgola nei decimali, pronto per Excel; il file dei clienti contiene il loro nome. | Calcolo |
-| R19 | Nella scheda «Operatività», «Kg / ora (reale)», «Litri / ora (reale)» e «Tempo medio molitura (min)» si calcolano su tutte le moliture registrate, di tutte le campagne. | Calcolo |
+| R19 | Nella scheda «Operatività», «Kg / ora (reale)» e «Litri / ora (reale)» si calcolano su tutte le moliture registrate, di tutte le campagne. «Tempo medio molitura (min)» è la media delle ultime 20 moliture misurate; finché tra queste non ce ne sono almeno 3 mostra la «Durata di una molitura» delle Impostazioni, con «Dalle Impostazioni, fino a 3 moliture completate». | Calcolo · configurabile · cambiata il 29/12/2026 |
 | R20 | Nella scheda «Operatività», «Andamento degli ultimi 14 giorni» mostra per giorno i kg pesati (pesate validate), i kg moliti e i litri prodotti (moliture completate quel giorno). | Calcolo |
 | R21 | Le statistiche si leggono soltanto: nessun numero della pagina si modifica da qui. | Permesso |
 | R22 | Nella scheda «Operatività», sotto «Kg / ora (reale)», la pagina mostra i valori attesi delle Impostazioni: «Attesi: …/h, … al giorno»; se «Kg moliti all'ora» e «Kg moliti al giorno» sono tutti e due 0, «Valori attesi non impostati nelle Impostazioni». | Calcolo · configurabile · cambiata il 29/12/2026 |
@@ -72,6 +72,7 @@ A pari data il 15 novembre 2026: la campagna 2026/27 conta dal 1/7/2026 al 15/11
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Kg moliti all'ora», «Kg moliti al giorno» (Impostazioni › Molitura e tempi attesi) | 0 | Mostrati accanto ai valori reali nella scheda «Operatività» (R22). |
+| «Durata di una molitura» (Impostazioni › Molitura e tempi attesi) | 50 minuti | «Tempo medio molitura (min)» finché non ci sono 3 moliture misurate (R19). |
 
 ## Casi d'uso collegati
 - [UC-CTR-01 · La dashboard](UC-CTR-01-dashboard.md): i numeri della giornata.
@@ -90,9 +91,9 @@ A pari data il 15 novembre 2026: la campagna 2026/27 conta dal 1/7/2026 al 15/11
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/campaign_stats.py` (`window`, `kpis`, `compare`, `daily`, `customers`, `zones`, `cultivars`, `ensure_campaigns`; `MAX_CAMPAIGNS=2`, `MAX_LIMIT=500`): pesate per intervallo di `occurred_at` (mai `__date`), moliture per `MillingBatch.completed_at`, nessun filtro sul conto (`Weighing.account`); ricavi da `services/analytics.revenue_by_customer` (solo `ACCOUNT_THIRD_PARTY`).
+- Servizio: `apps/backend/oilmill/services/campaign_stats.py` (`window`, `kpis`, `compare`, `daily`, `customers`, `zones`, `cultivars`, `ensure_campaigns`; `MAX_CAMPAIGNS=2`, `MAX_LIMIT=500`): pesate per intervallo di `occurred_at` (mai `__date`), moliture per `MillingBatch.completed_at`, nessun filtro sul conto (`Weighing.account`); ricavi da `services/analytics.revenue_by_customer` (solo `ACCOUNT_THIRD_PARTY`; da c00e98e7 un prezzo di listino di 0 € vale 0, non il prezzo della configurazione).
 - Viste: `views/campaign_stats.py` (`/campaigns/`, `/stats/campaigns/?ids=&as_of=MM-GG`, `/stats/campaigns/{id}/daily|customers|zones|cultivars/`), tutte `roles_required(*STAFF)`; 400 `invalid_as_of`, `invalid_order`, `invalid_zone`, 404 `not_found`. `GET /campaigns/` crea le righe `Campaign` mancanti dalla prima pesata (`ensure_campaigns`).
-- Scheda Operatività: `GET /operations/insights/` (`services/insights.py`, vedi UC-CTR-01); da 89aedbd `pages/StatsPage.jsx` mostra `kpis.expected_kg_per_hour` ed `expected_kg_per_day` sotto il riquadro dei kg/ora (`stats.expected_throughput`, `stats.expected_unset` se sono entrambi 0).
+- Scheda Operatività: `GET /operations/insights/` (`services/insights.py`, vedi UC-CTR-01); da 2f7fba00 `pages/StatsPage.jsx` mostra in «Tempo medio molitura (min)» `kpis.avg_milling_minutes` con `stats.milling_from_settings` (`stats-avg-milling-source`) quando `estimates_source.milling` è `configured`, altrimenti `avg_milling_minutes_actual`, che da f8999afa è nullo senza misure (prima 50 fisso) e da ee895ff3 è la media delle ultime `MEASURED_RECENT` (20); da 89aedbd `pages/StatsPage.jsx` mostra `kpis.expected_kg_per_hour` ed `expected_kg_per_day` sotto il riquadro dei kg/ora (`stats.expected_throughput`, `stats.expected_unset` se sono entrambi 0).
 - UI: `apps/web-ui/src/pages/StatsPage.jsx`, `features/campaign-stats/CampaignStatsTab.jsx` (`fetchCustomers` pagina da 500 fino al totale; nella tabella dei clienti `partite` e `oil_kg` hanno `defaultHidden` da 24b01e2, il CSV le contiene; `toCsv` in `lib/format.js`: BOM, `;`, virgola decimale), `campaignStats.js`. La riga `mixed` delle zone arriva dal servizio ma la pagina non la mostra.
 - Test: `apps/backend/oilmill/tests/test_campaign_stats.py`; E2E `tests/e2e/campaign-stats.spec.js`.
 - Specifica: `docs/specs/fase-2-funzioni-competitor.md` F7; data di molitura per campagna da `docs/specs/amministrazione-sian.md` §6.
@@ -104,4 +105,4 @@ A pari data il 15 novembre 2026: la campagna 2026/27 conta dal 1/7/2026 al 15/11
 | X2 | R6, R11, D1 | Kg, conferimenti e clienti includono pesate `own` (acquisti e conferimenti dei soci), i ricavi no. | Filtrare per conto, o mostrare i kg divisi per conto, secondo D1. |
 | X3 | R15 | Il venditore di olive (cliente di una pesata `own`) compare in tabella con kg ma senza partite: le partite `own` non hanno cliente (`ticket__customer_id` nullo) e non si agganciano a lui. | Escludere le pesate `own` dalla tabella o aggiungere una colonna del conto. |
 | X4 | R17 | Per le zone le partite miste finiscono nella riga `mixed`, che la pagina non mostra: la somma delle partite per zona non torna con «Partite molite». | Mostrare una riga «Più zone», come «Miscela» per le cultivar. |
-| X5 | R19 | Gli indicatori della scheda «Operatività» sono calcolati su tutta la storia, non sulla campagna scelta. | Limitarli alla campagna, insieme a UC-CTR-01 D1. |
+| X5 | R19 | Gli indicatori della scheda «Operatività» sono calcolati su tutta la storia, non sulla campagna scelta. Il 29/12/2026 ee895ff3 ha portato il solo tempo medio alle ultime 20 moliture: kg e litri all'ora restano su tutta la storia, e nessuno segue la campagna, quindi la differenza resta. | Limitarli alla campagna, insieme a UC-CTR-01 D1. |

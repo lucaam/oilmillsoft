@@ -9,7 +9,7 @@ molenda from a producer without one also asks to confirm ADM-1's ``FASCICOLO_NO_
 the tests of the confirmation cover on their own (``test_adm1_*``).
 
 The F6 criteria run on T0A partite with the molenda allowed without a tank: since the domain
-review (B1) the tank is required by default, which test_review_stock.py covers."""
+review (B1) the tank is required by default, which test_stock_policy.py covers."""
 
 import json
 import threading
@@ -33,8 +33,7 @@ from oilmill.models import (
 )
 from oilmill.services import compliance, credits, pricing, reconciliation, sian_hooks, stock
 from oilmill.services import queue as queue_service
-from oilmill.tests import adm2_helpers
-from oilmill.tests.adm2_helpers import ROLES, D, Q, R, balance, login, post, price_list, tank
+from oilmill.tests import stock_helpers
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     CustomerCampaignProfileFactory,
@@ -42,6 +41,7 @@ from oilmill.tests.factories import (
     OilCorrectionFactory,
     UserFactory,
 )
+from oilmill.tests.stock_helpers import ROLES, D, Q, R, balance, login, post, price_list, tank
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement
@@ -55,11 +55,11 @@ def producer(fascicolo=CustomerCampaignProfile.FASCICOLO_PRESENT, **fields):
 
 
 def milled(*, customer=None, **options):
-    return adm2_helpers.milled(customer=customer or producer(), **options)
+    return stock_helpers.milled(customer=customer or producer(), **options)
 
 
 def t0b(storage_tank, *, customer=None, **options):
-    return adm2_helpers.t0b(storage_tank, customer=customer or producer(), **options)
+    return stock_helpers.t0b(storage_tank, customer=customer or producer(), **options)
 
 
 @pytest.fixture(autouse=True)
@@ -405,7 +405,7 @@ def test_p10_the_undo_fails_when_the_mill_already_used_its_molenda(office, liste
 
 
 def test_the_undo_is_refused_while_the_withdrawal_is_in_an_issued_ddt(office, listed):
-    from oilmill.tests.adm3_helpers import ddt, mill_data
+    from oilmill.tests.bottling_helpers import ddt, mill_data
 
     mill_data()
     storage = tank()

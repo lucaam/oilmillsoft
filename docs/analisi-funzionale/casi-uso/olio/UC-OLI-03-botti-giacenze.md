@@ -7,7 +7,7 @@ revisori: [Ufficio, Molitura, Titolare]
 stato: da revisionare
 versione: 2
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-OLI-03 · Gestire botti e giacenze
@@ -128,7 +128,7 @@ Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
 - `StorageTank.status` non è letto da `services/stock.py`; `capacity_kg` solo da `services/quality_tanks.py` e dal registro SIAN; `reserved_for` solo in `services/purchases.py` e `services/bulk_oil.py` (`tank_reserved_mismatch`, solo `RESERVED_THIRD_PARTY`).
 - UI: `pages/TanksPage.jsx` (solo creazione, `emptyTankForm` senza `reserved_for`; campi obbligatori e rifiuti per campo, d9048dd), `features/stock/TankDetailFlyout.jsx` (storno con `stock.adjust`, ritiro della botte con `stock.admin`), `StockOperationFlyout.jsx` (giacenza iniziale con `category` tra `OPENING_CATEGORIES`, 8ca60cb), `CustomerStockPanel.jsx`, `stockFormat.js` (`KIND_GROUPS` con `own_account`, `own_milling_load` tra `milling`, `emptying_load` tra `bottling`; `kindGroup` → `adjustments` per i tipi non elencati, e266c0a).
 - Etichette `stock.kinds.own_milling_load`, `purchase_load`, `sold_to_mill_unload`, `sale_unload` e `stock.source_action.reopen_milling`, `void_oil_purchase`, `void_bulk_sale` in `locales/it/stock.json` (e266c0a); filtro `tanks.chip_own_account`.
-- Test: `apps/backend/oilmill/tests/test_stock.py`, `test_tanks_api.py`, `test_destination.py`, `test_review_stock.py`; E2E `tests/e2e/stock.spec.js`, `tanks.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_stock.py`, `test_tanks_api.py`, `test_destination.py`, `test_stock_policy.py`; E2E `tests/e2e/stock.spec.js`, `tanks.spec.js`.
 - Specifica: `docs/specs/amministrazione-sian-pacchetti.md` §4 (F6+ADM-2).
 
 ## Differenze trovate

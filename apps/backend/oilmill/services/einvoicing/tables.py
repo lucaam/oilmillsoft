@@ -17,13 +17,10 @@ SCHEMA_ORDER = (SCHEMA_123, SCHEMA_124)
 # the concepts of TaxLegalReference used by the package
 EXCHANGE = "exchange"  # the molenda: permuta
 AGRI_EXEMPTION = "agri_exemption"  # the self-invoice of art. 34 c. 6
-GOODS_PRODUCTION_RATE = "goods_production_rate"  # the rate of the milling: the oil's
 DEFERRED_INVOICE = "deferred_invoice"
 CREDIT_NOTE = "credit_note"
 STAMP_DUTY_EXCLUSION = "stamp_duty_exclusion"  # the N1 line of the stamp duty's refund
 STAMP_DUTY_VIRTUAL = "stamp_duty_virtual"
-CONSERVATION = "conservation"
-FEES = "fees"
 # the concepts of the own account, the cooperative and the counter (migration 0112)
 AGRI_SPECIAL_REGIME = "agri_special_regime"  # art. 34 c. 1 / TU IVA art. 133 c. 1
 COOP_AS_PRODUCER = "coop_as_producer"  # art. 34 c. 2 lett. c) / art. 133 c. 2 lett. c)

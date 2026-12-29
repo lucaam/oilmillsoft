@@ -37,7 +37,7 @@ from ..models import (
 )
 from . import numbering, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .common import CENT, MILLI, as_id, quantize, start_of, text, user_or_none
+from .common import CENT, MILLI, as_id, iso, quantize, start_of, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -897,7 +897,7 @@ def run_snapshot(run, lines=None) -> dict:
         "certification": run.certification,
         "certification_name": run.certification_name,
         "origin_code": run.origin_code,
-        "labelled_at": timezone.localtime(run.labelled_at).isoformat() if run.labelled_at else None,
+        "labelled_at": iso(run.labelled_at),
         "lines": [{"format_code": line.format.code, "units": line.units, "liters": text(line.liters)}
                   for line in (lines if lines is not None else run.lines.select_related("format"))],
     }
@@ -1078,10 +1078,7 @@ def reverse_run(run_id, *, reason, actor):
             # the production of a lot of the mill leaves the warehouse
             from . import finished_goods
 
-            try:
-                finished_goods.on_run_reversed(run, reason=reason, actor=actor)
-            except finished_goods.FinishedGoodsError as exc:
-                raise BottlingError(exc.status, exc.code, str(exc), **exc.extra) from None
+            finished_goods.on_run_reversed(run, reason=reason, actor=actor)
         (reversal,) = stock.reverse_all([run.tank_movement], reason=reason, actor=actor)
         run.reversed_at = timezone.now()
         run.reversed_by = user_or_none(actor)

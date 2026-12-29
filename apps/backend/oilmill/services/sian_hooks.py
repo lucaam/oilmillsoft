@@ -9,8 +9,6 @@ from celery import shared_task
 
 logger = logging.getLogger(__name__)
 
-AVAILABLE = True
-
 
 def _sync(keys, *, actor, reason=""):
     from .sian import register

@@ -7,10 +7,10 @@ Un test di caratterizzazione fissa cosa fa il codice **oggi**, prima di un refac
 - pytest-django e factory_boy su **Postgres**: niente SQLite, niente mock dell'ORM o dei servizi del progetto.
 - Helper già pronti (non riscriverli):
   - `oilmill/tests/factories.py`: le factory (`UserFactory(role=...)`, clienti, pesate, partite, ...);
-  - `adm2_helpers.login(client, role)` (con `None` dà un client anonimo), `post`, `put`, `patch` con il JSON;
+  - `stock_helpers.login(client, role)` (con `None` dà un client anonimo), `post`, `put`, `patch` con il JSON;
   - `sian_helpers.setup_time(monkeypatch)`: fissa l'orologio (`NOW`) e semina soglie e codici SIAN; `sian_helpers.login`, `producer()`, `complete(...)`;
   - `lock_helpers.interleave(monkeypatch, leader, follower, refusals=...)`: due servizi in due thread sotto i loro lock, senza sleep;
-  - gli altri `*_helpers.py` dell'area (`whp_`, `whr_`, `whc_`, `whe_`, `wgs_`, `quality_`, `credit_`, `einvoice_`).
+  - gli altri `*_helpers.py` dell'area, che si chiamano come l'area: `own_account_`, `retail_`, `cooperative_`, `label_`, `pomace_`, `bottling_`, `quality_`, `credit_`, `einvoice_`, `push_`.
 - Orologio: congelalo quando il risultato dipende dalla data (campagna dal 1/7 al 30/6, termini SIAN di 6 giorni, mezzanotte in Europe/Rome). Nelle factory si scrive `factory.LazyFunction(lambda: timezone.now())`, così la patch vale.
 
 ## Cosa fissare di una risposta API
@@ -91,7 +91,7 @@ def test_lista_query_costanti(client, django_assert_max_num_queries):
 ```
 Il numero si misura sul codice vecchio, non si inventa. Un refactoring non lo alza.
 
-Ordine dei lock (modello: `test_wave_g_lock_order.py`), solo se il refactoring sposta un lock:
+Ordine dei lock (modello: `test_lock_order_payments.py`), solo se il refactoring sposta un lock:
 ```python
 @pytest.mark.django_db(transaction=True)
 def test_stesso_primo_lock(monkeypatch):

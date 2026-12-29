@@ -19,6 +19,8 @@ quelli di prima con l'avviso "Dati delle …, non aggiornati.".
 
 <!-- screenshot: dashboard | /dashboard | office | Dashboard operativa con i riquadri e le scadenze SIAN -->
 
+![Dashboard operativa con i riquadri e le scadenze SIAN](../../../../assets/screenshot/dashboard.png)
+
 ## Chi la vede
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |

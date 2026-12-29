@@ -87,6 +87,8 @@ fino al riavvio successivo. La scheda lo dice con **Impostazioni gestite dall'am
 
 <!-- screenshot: admin-sso | /administration | superuser | La scheda Impostazioni SSO con le impostazioni gestite dall'ambiente -->
 
+![La scheda Impostazioni SSO con le impostazioni gestite dall'ambiente](../../../assets/screenshot/admin-sso.png)
+
 :::caution
 Una variabile sbagliata (per esempio un JSON malformato in `OILMILL_OIDC_ROLE_MAP`) non ferma il
 backend, anche in piena campagna: il log mostra `!!! SSO CONFIGURATION ERROR` e le impostazioni

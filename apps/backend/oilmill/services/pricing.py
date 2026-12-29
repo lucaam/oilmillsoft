@@ -28,7 +28,7 @@ from ..models import (
 )
 from . import thresholds
 from .audit import record as audit
-from .common import CENT, quantize
+from .common import CENT, iso, quantize, user_or_none
 from .partita import require_third_party
 
 PRICE_STEP = Decimal("0.0001")  # €/unit: Weighing.applied_price_per_kg and PriceListItem prices
@@ -519,7 +519,7 @@ def summary(ticket, *, vat=None):
         "total": str(sum((Decimal(line["amount"]) for line in lines), Decimal("0.00"))),
         **vat_totals(lines, included=vat.included),
         "closed": ticket.charges_closed_at is not None,
-        "closed_at": timezone.localtime(ticket.charges_closed_at).isoformat() if ticket.charges_closed_at else None,
+        "closed_at": iso(ticket.charges_closed_at),
         "closed_by": closer.username if closer is not None else None,
     }
 
@@ -647,7 +647,7 @@ def _add_line(ticket, item_id, quantity, *, actor, note):
         description = f"{item.name} ({note})" if note else item.name
         charge = PartitaCharge.objects.create(
             ticket=ticket, item=item, description=description[:120], unit=item.unit, quantity=quantity,
-            unit_price=unit_price, amount=quantize(quantity * unit_price), created_by=actor if getattr(actor, "pk", None) else None,
+            unit_price=unit_price, amount=quantize(quantity * unit_price), created_by=user_or_none(actor),
         )
         line = _stored_line(charge)
         audit("charges.line_added", {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "line": _audit_line(line)},
@@ -708,7 +708,7 @@ def close(ticket, actor):
             price_list = PriceList.objects.select_for_update().get(pk=price_list.pk)
         before = summary(ticket)
         by_id = {item.id: item for item in price_list.items.all()} if price_list is not None else {}
-        user = actor if getattr(actor, "pk", None) else None
+        user = user_or_none(actor)
         # the VAT of every line is frozen with it: a later policy, item or threshold
         # never changes what a closed partita owes
         PartitaCharge.objects.bulk_create([

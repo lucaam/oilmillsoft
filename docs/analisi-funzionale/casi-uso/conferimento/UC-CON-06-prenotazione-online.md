@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Cliente, Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-CON-06 · Prenotare la molitura dalla pagina pubblica
@@ -79,6 +79,7 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | R30 | Nel registro e nelle notifiche dell'ufficio non compaiono mai nome o recapito di chi prenota: solo codice, stato e kg. | Registro |
 | R31 | Per una prenotazione trattenuta il messaggio di conferma parte subito, con la risposta alla richiesta; quando poi l'ufficio la conferma non parte un secondo messaggio. | Automatico · cambiata il 29/12/2026 |
 | R32 | Una prenotazione trattenuta senza arrivo diventa «Assente» come una confermata, 2 ore dopo la fine dello slot, e conta come assenza del recapito. | Automatico · cambiata il 29/12/2026 |
+| R33 | Una prenotazione trattenuta offre all'ufficio «Conferma», «Registra arrivo» e «Annulla prenotazione»; il tablet della molitura vede «Registra arrivo». Se la persona arriva prima che l'ufficio l'abbia confermata, l'arrivo si registra come per una confermata. | Permesso · scelta provvisoria |
 
 ## Esempio
 Oggi è lunedì 9/11 alle 18:00; preavviso 12 ore, finestra 14 giorni; il calendario apre alle 8:00. Gli slot prima delle 6:00 di martedì sono troppo vicini: il primo prenotabile è martedì 10/11 alle 8:00. L'ultimo giorno prenotabile è lunedì 23/11.
@@ -116,12 +117,14 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 | D5 | 300 codici al giorno in tutto e 6 per recapito sono limiti adatti al vostro numero di clienti? | Titolare | Scelta provvisoria (R16). |
 | D6 | L'informativa la pubblica solo il titolare, o anche l'ufficio? | Titolare | Oggi anche l'ufficio (R4). |
 | D7 | Va bene che le assenze si dimentichino dopo 90 giorni? | Titolare | Con la conservazione a 90 giorni si perdono (R29). |
+| D8 | Il programma ora fa così: una prenotazione trattenuta per le assenze si può registrare all'arrivo, anche dal tablet, senza che l'ufficio l'abbia confermata prima (R33). Va bene, o l'arrivo di chi ha già delle assenze lo deve registrare l'ufficio? | Titolare, Ufficio | È una scelta provvisoria: prima il tablet non vedeva «Registra arrivo» su queste prenotazioni, mentre alla persona erano state date come confermate (R22). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/booking.py` (`request_public`, `public_availability`, `availability_of` con `LIMITED_SHARE=0.25`, `check_time`, `_contact`, `normalize_phone` con `PHONE_RE`, `effective_mode`, `is_held`, `public_status`, `verify` con `VERIFICATION_TTL=10 min` e `VERIFICATION_ATTEMPTS=5`, `resend_code` con `VERIFICATION_CODES_PER_BOOKING=3`, `verification_cap`, `ACTIVE_PER_CONTACT=3`, `cancel_by_customer`, `publish_notice`, `purge_retention`, `send_reminders`, `_history`).
 - Messaggi: `services/booking_notices.py` (`EVENT_VERIFICATION`, `EVENT_CONFIRMED`, `EVENT_REMINDER`, `EVENT_CANCELLED`, `channel_for`; `_still_wanted` accetta una trattenuta per conferma e promemoria). Conferma da `_confirm_locked` e, per una trattenuta, da `request_public`; `confirm` di una trattenuta chiama `_confirm_locked(notify=False)`. `send_reminders` e `mark_no_shows` filtrano `Q(status=confirmed) | HELD` e ricontrollano con `_answered_confirmed`.
 - Viste e payload: `views/booking.py` (`PublicBookingView`, `PublicAvailabilityView`, `PublicBookingDetailView`, `PublicBookingVerifyView`, `PublicBookingResendView`, `PublicBookingCancelView`; `BookingEnabled`, `BookingTokenRequired`); `public_payloads.booking_info`, `booking_created`, `booking_public`, `booking_awaiting`.
+- Azioni di una trattenuta (R33, b54eb399): `services/booking.allowed_actions` restituisce `confirm`, `check_in`, `cancel` quando `is_held`; `check_in` accetta una trattenuta (`services/booking.py:1449`); i pulsanti in `features/booking/BookingDayTab.jsx` e `BookingFlyout.jsx` seguono `allowed_actions` e, per l'arrivo, `booking.checkin` (QUEUE_OPERATORS). Test `test_booking.py`.
 - Limiti: `config/settings.py` (`public_booking` 10/hour per IP del client, `PublicBookingRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:54`; il limite per recapito risponde con lo stesso `Throttled` e `Retry-After` di un'ora, `views/booking.py:415-419`; la pagina dice l'attesa con `lib/api.throttledMessage`, `offline.throttled.*`, 94efb140, e `booking.errors.throttled` solo senza `Retry-After`; `public_booking_read` 120/min, `public_unlock` 10/min, `BOOKING_VERIFICATIONS_PER_DAY=300`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY=6`); controllo dell'informativa in `services/policy_sections._booking_checks`.
 - Politica: sezione `booking` di `AdminPolicy` (default in `models.py`), vincolo `admin_policy_booking_limits`.
 - Conservazione del registro (ce8cc93b): gli eventi `booking.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `booking_calendar.*`, `booking_closure.*` e `privacy_notice.published` sono regolatori, mai cancellati.

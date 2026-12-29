@@ -28,8 +28,8 @@ from oilmill.models import (
 )
 from oilmill.services import pdf, spreading, vegetation_water
 from oilmill.services.pomace import PomaceError
-from oilmill.tests import wgs_helpers as h
-from oilmill.tests.adm3_helpers import mill_data
+from oilmill.tests import pomace_helpers as h
+from oilmill.tests.bottling_helpers import mill_data
 from oilmill.tests.factories import (
     CustomerFactory,
     ProcessingLineFactory,

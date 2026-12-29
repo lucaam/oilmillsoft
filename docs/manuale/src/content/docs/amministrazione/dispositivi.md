@@ -40,6 +40,8 @@ Dal menu, in **Lavorazione**, apri **Dashboard**. Il riquadro **Dispositivi** mo
 
 <!-- screenshot: dashboard-dispositivi | /dashboard | admin | Riquadro Dispositivi con lo stato della bilancia e del muletto -->
 
+![Riquadro Dispositivi con lo stato della bilancia e del muletto](../../../assets/screenshot/dashboard-dispositivi.png)
+
 La dashboard la vede il personale d'ufficio: **Superuser**, **Amministratore**, **Ufficio**.
 
 :::tip

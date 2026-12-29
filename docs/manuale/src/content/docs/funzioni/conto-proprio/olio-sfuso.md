@@ -51,6 +51,8 @@ Se il programma chiede una conferma, elenca gli avvisi. Scrivi il **Motivo della
 
 <!-- screenshot: purchases-acquisto-olio | /purchases?tab=oil | office | Il modulo di un acquisto di olio sfuso da un fornitore -->
 
+![Il modulo di un acquisto di olio sfuso da un fornitore](../../../../assets/screenshot/purchases-acquisto-olio.png)
+
 ## Comprare l'olio di un cliente
 
 Il frantoio può comprare l'olio di un cliente, in tutto o in parte. Il cliente resta proprietario del resto.
@@ -128,7 +130,7 @@ Il DDT prende il numero della serie dell'anno, la stessa dei DDT del confezionam
 Il programma rifiuta il DDT se:
 
 - la data precede la consegna: "Il DDT non può precedere la consegna del …";
-- la data precede quella dell'ultimo DDT dell'anno;
+- la data precede quella dell'ultimo DDT dell'anno, anche dell'ultimo DDT di un altro programma indicato nelle [Impostazioni](/manuale/amministrazione/impostazioni/#numerazione-da-un-altro-programma): "Il DDT precedente è del …: la data non può precederlo.";
 - mancano i dati del frantoio mittente nelle [impostazioni](/manuale/amministrazione/impostazioni/).
 
 Se il destinatario non ha un indirizzo, il DDT si emette con l'avviso "Il destinatario non ha un indirizzo: completalo prima di stampare il DDT."
@@ -180,7 +182,7 @@ I movimenti delle botti si stornano e le righe del registro seguono. Il programm
 - **Origine della botte** (guida SIAN v6 p. 56): l'olio introdotto in una botte prende la designazione della miscela di destinazione. Per questo un'origine diversa da quella della botte chiede una conferma e la riga C riporta l'origine proposta.
 - **Categoria dichiarata**: se è diversa dall'ultima analisi del frantoio sulla stessa botte, compare l'avviso "La categoria dichiarata (…) è diversa dall'ultima analisi della botte (…)."
 - **Aliquota IVA**: ogni riga venduta con un prezzo ha la sua aliquota esplicita; il programma non usa un'aliquota di default. L'aliquota dell'olio venduto sfuso è una domanda aperta al commercialista.
-- **Triangolazione** (guida SIAN v6 p. 83): l'acquirente è il committente, il destinatario riceve la merce. Se il codice S1, S2 o S3 vada scelto sul paese dell'acquirente o del destinatario è una domanda aperta all'ICQRF (Q-H-ICQRF-17).
+- **Triangolazione** (guida SIAN v6 p. 83): l'acquirente è il committente, il destinatario riceve la merce. Se il codice S1, S2 o S3 vada scelto sul paese dell'acquirente o del destinatario è una domanda aperta all'ICQRF.
 - **Giacenza**: non si vende né si compra dal cliente più olio di quello in giacenza: "Quantità oltre la giacenza disponibile (…)."
 - **Incassi delle vendite**: si imputano solo alle vendite vere e proprie, non stornate e con un importo; un trasferimento in **Altra sede** o un **Deposito presso terzi** non si incassa. L'imputazione non supera il residuo della vendita, IVA inclusa, né la parte non imputata dell'incasso: "Al massimo …: quanto resta dell'incasso e del residuo della vendita." I contanti imputati alla stessa vendita restano sotto il limite di legge: oltre, "Contanti non ammessi da … in su: usa il POS o il bonifico." Se il programma non riesce a leggere le vendite del cliente, la finestra lo dice ("Impossibile leggere le vendite di sfuso del cliente: si imputa solo alle partite.") e propone solo le partite.
 ## Problemi frequenti

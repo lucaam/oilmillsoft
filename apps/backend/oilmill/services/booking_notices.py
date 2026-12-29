@@ -100,24 +100,9 @@ def _enqueue_after_commit(notification_id) -> None:
             send_booking_notification_task.apply_async((notification_id,), retry=False)
         except Exception:
             logger.warning("Booking notice %s: broker unavailable, not queued", notification_id)
-            _mark(notification_id, CustomerNotification.STATUS_FAILED, notices.BROKER_UNAVAILABLE)
+            notices.mark_failed(notification_id, notices.BROKER_UNAVAILABLE)
 
     transaction.on_commit(_send_later)
-
-
-def _mark(notification_id, status, code) -> None:
-    try:
-        with transaction.atomic():
-            notification = CustomerNotification.objects.select_for_update().filter(
-                pk=notification_id, status=CustomerNotification.STATUS_QUEUED).first()
-            if notification is None:
-                return
-            notification.status = status
-            notification.error_code = code
-            notification.save(update_fields=["status", "error_code"])
-            publish(notification)
-    except Exception:
-        logger.exception("Booking notice %s: could not record the outcome", notification_id)
 
 
 def request(booking, event, *, actor, channel=None):
@@ -183,7 +168,7 @@ def send_booking_notification_task(notification_id: int) -> str | None:
         return send(notification_id)
     except Exception:
         logger.error("Booking notice %s: unexpected error while sending", notification_id)  # no detail: the recipient
-        _mark(notification_id, CustomerNotification.STATUS_FAILED, notices.TASK_ERROR)
+        notices.mark_failed(notification_id, notices.TASK_ERROR)
         return CustomerNotification.STATUS_FAILED
 
 

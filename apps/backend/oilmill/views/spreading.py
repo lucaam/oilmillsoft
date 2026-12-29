@@ -16,7 +16,7 @@ from ..services import spreading
 from ..services.common import day_iso, iso
 from ..services.pomace import m3_text
 from .archive import ProtectedFileView, no_store
-from .common import form_body, int_param, paginate_rows
+from .common import error_response, form_body, int_param, paginate_rows
 from .policy_sections import section_view
 
 WRITE = capability("spreading.write")
@@ -198,7 +198,7 @@ class ParcelDetailView(APIView):
     def get(self, request, pk):
         parcel = SpreadingParcel.objects.select_related("holder").filter(pk=pk).first()
         if parcel is None:
-            return Response({"detail": "Terreno non trovato.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Terreno non trovato.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return no_store(Response(parcel_payload(parcel, usage=True)))
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
@@ -270,7 +270,7 @@ class NoticeDetailView(APIView):
     def get(self, request, pk):
         notice = _notices().filter(pk=pk).first()
         if notice is None:
-            return Response({"detail": "Comunicazione non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Comunicazione non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(notice_payload(notice))
 
     @idempotent(projection=NOTICE_PROJECTION)

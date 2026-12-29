@@ -26,7 +26,7 @@ from ..models import (
 from . import compliance, credits, pricing, reconciliation, sian_hooks, stock
 from . import queue as queue_service
 from .audit import record as audit
-from .common import CENT, quantize, text
+from .common import CENT, quantize, text, user_or_none
 from .oil import yield_percent as oil_yield_percent
 from .partita import require_third_party
 
@@ -487,7 +487,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         covered_ids = [closed["lines"][index]["id"] for index in result["covered_indexes"]]
         if covered_ids:
             PartitaCharge.objects.filter(ticket=ticket, pk__in=covered_ids).update(settled_in_oil=True)
-        user = actor if getattr(actor, "pk", None) else None
+        user = user_or_none(actor)
         settlement = OilSettlement.objects.create(
             ticket=ticket,
             payment_mode=payment_mode,

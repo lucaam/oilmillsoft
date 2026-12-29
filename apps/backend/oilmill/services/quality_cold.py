@@ -40,7 +40,6 @@ INGEST_MAX = 500
 SOURCE_REF_MAX = 120
 LINE_CODE_PATTERN = r"^[A-Za-z0-9_-]{1,16}$"
 INCOMING_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_TRANSFER_IN, TM.KIND_OPENING_BALANCE, TM.KIND_LEGACY)
-REASONS = ("line_missing", "line_system_unset", "declaration_missing", "no_readings", "max_at_or_above", "threshold_missing")
 # the fields of a line whose change is a variation of the plant the cold declaration describes
 PLANT_FIELDS = ("extraction_system", "capacity_t_per_8h")
 

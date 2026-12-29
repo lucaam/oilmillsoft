@@ -100,7 +100,7 @@ Vedi [HTTPS](/manuale/installazione/https/).
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
-| `OILMILL_ADDRESS_LOOKUP_ENABLED` | no | `true` | Suggerimento degli indirizzi della scheda cliente, con i dati digitati inviati a `nominatim.openstreetmap.org`. `false`: `GET /api/v1/address/suggestions/` risponde 404 con il codice `address_lookup_disabled`, non esce niente e nella scheda cliente il campo **Cerca indirizzo** sparisce: l'indirizzo si scrive nei suoi campi. |
+| `OILMILL_ADDRESS_LOOKUP_ENABLED` | no | `true` | Suggerimento degli indirizzi della scheda cliente, con i dati digitati inviati a `nominatim.openstreetmap.org`. `false`: `GET /api/v1/address/suggestions/` risponde 404 con il codice `address_lookup_disabled`, non esce niente e nella scheda cliente il campo **Cerca indirizzo** sparisce: l'indirizzo si scrive nei suoi campi. La ricerca è solo del personale d'ufficio: per Tablet, Mulettista e Visualizzatore risponde 403 (`permission_denied`), con la variabile accesa o spenta. |
 | `OILMILL_OUTBOUND_MESSAGES_ENABLED` | no | `true` | Email e SMS degli avvisi (partite e prenotazioni) e notifiche push. `false`: un avviso finisce non inviato con il codice `channel_disabled`, la chiave privata VAPID viene ignorata, non parte niente. Per le copie ripristinate e gli stack di prova. |
 
 ## Dispositivi
@@ -166,7 +166,7 @@ sul `.env`: impostarle nel `.env` non ha effetto.
 
 | Variabile | Valore | Servizi | Effetto |
 |---|---|---|---|
-| `OILMILL_DEBUG` | `false` | backend, worker, beat, socket-reader | Debug spento. Con debug spento il backend rifiuta chiavi e segreti di sviluppo. |
+| `OILMILL_DEBUG` | `false` | backend, worker, beat, socket-reader | Debug spento. Con debug spento il backend rifiuta chiavi e segreti di sviluppo, l'API risponde solo in JSON (niente pagine HTML dell'API navigabile) e `/media/` lo serve solo nginx, dal volume. |
 | `OILMILL_ENABLE_DEBUG_ENDPOINTS` | `false` | idem | Strumenti di sviluppo (`oilmill_dev`, pagina **Debug**). Con `true` e debug spento il backend non parte; l'immagine non contiene comunque l'app. |
 | `OILMILL_USE_X_FORWARDED_HOST` | `true` | idem | Usa l'host inoltrato da nginx per i link assoluti. Default del codice: `false`. |
 | `OILMILL_DATABASE_URL` | `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}` | idem | Database. Default del codice: `postgresql://oilmill:oilmill@localhost:5432/oilmill`. |
@@ -193,7 +193,7 @@ default. Per cambiarle va aggiunto il blocco `environment` del servizio in un ov
 | `SCALE_TRANSPORT`, `SCALE_HOST`, `SCALE_PORT`, `SCALE_LISTEN_HOST`, `SCALE_SERIAL_PORT`, `SCALE_BAUDRATE`, `SCALE_PARITY`, `SCALE_DATA_BITS`, `SCALE_STOP_BITS` | `tcp_listen`, vuota, `9001`, `0.0.0.0`, vuota, `9600`, `N`, `8`, `1` | socket-reader | Usate solo per un campo vuoto della pagina **Configurazione bilancia**, o se il backend non fornisce la configurazione all'avvio (15 tentativi ogni 4 secondi). |
 | `SCALE_DEAD_LETTER_PATH` | `scale-rejected.jsonl` nella cartella dello spool | socket-reader | File delle pesate rifiutate. |
 | `INGEST_POLL_SECONDS` | `2` | forklift-daemon | Ogni quanti secondi il daemon guarda il log. |
-| `INGEST_BATCH_SIZE` | `100` | forklift-daemon | Righe inviate per blocco. |
+| `INGEST_BATCH_SIZE` | `100` | forklift-daemon | Righe inviate per blocco, da 1 a 500: un valore più alto vale 500, il massimo che il backend accetta in una richiesta. |
 
 ## Variabili degli strumenti
 

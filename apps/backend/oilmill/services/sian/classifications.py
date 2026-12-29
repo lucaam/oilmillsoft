@@ -110,11 +110,8 @@ def record(data, *, actor):
             left = bottling.lots_left_pending(tank, classified_at=day, owner=owner) if category_from == oil_categories.PENDING else []
             raise SianError(409, "no_stock", "Il proprietario non ha olio in questa botte in quella data.", tank_id=tank.id,
                             customer_id=customer_id, **({"pending_lots_not_reclassified": left} if left else {}))
-        try:
-            check = quality.classification_check(data, tank=tank, owner=owner, day=day, category_to=category_to,
-                                                 category_from=category_from, policy=policy)
-        except quality.QualityError as exc:
-            raise SianError(exc.status, exc.code, str(exc), **exc.extra) from None
+        check = quality.classification_check(data, tank=tank, owner=owner, day=day, category_to=category_to,
+                                             category_from=category_from, policy=policy)
         item = OilClassification.objects.create(
             tank=tank, owner=owner, classified_on=day, category_from=category_from, category_to=category_to, kg=kg,
             analysis_ref=check.analysis_ref or analysis.strip(), analysis=check.analysis, reason=reason, created_by=user_or_none(actor),

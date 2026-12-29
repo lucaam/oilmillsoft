@@ -13,8 +13,7 @@ from django.utils import timezone
 from oilmill.models import AdminPolicy, AuditEvent, SianOperation
 from oilmill.services import bottling, delivery_notes, molenda, sian_hooks, staff_alerts, stock
 from oilmill.services.sian import register, review
-from oilmill.tests.adm2_helpers import price_list
-from oilmill.tests.adm3_helpers import bottle_run, can, certified_deposit, criteria_lot, ddt, mill_data, request
+from oilmill.tests.bottling_helpers import bottle_run, can, certified_deposit, criteria_lot, ddt, mill_data, request
 from oilmill.tests.factories import BottlingRunFactory, UserFactory
 from oilmill.tests.lock_helpers import interleave
 from oilmill.tests.sian_helpers import (
@@ -31,6 +30,7 @@ from oilmill.tests.sian_helpers import (
     setup_time,
     tank,
 )
+from oilmill.tests.stock_helpers import price_list
 
 pytestmark = pytest.mark.django_db
 OPS = "/api/v1/sian/operations/"

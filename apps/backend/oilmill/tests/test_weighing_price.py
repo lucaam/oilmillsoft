@@ -101,8 +101,8 @@ class WeighingPriceTests(APITestCase):
 
 import pytest  # noqa: E402
 
-from oilmill.tests.adm2_helpers import login, post  # noqa: E402
 from oilmill.tests.factories import WeighingFactory  # noqa: E402
+from oilmill.tests.stock_helpers import login, post  # noqa: E402
 
 PRICE_FIELDS = {"applied_price_per_kg", "price_source"}
 
@@ -137,7 +137,7 @@ from django.utils import timezone  # noqa: E402
 
 from oilmill.models import AuditEvent, Campaign, Weighing  # noqa: E402
 from oilmill.services.ingest import ingest  # noqa: E402
-from oilmill.tests import whc_helpers  # noqa: E402
+from oilmill.tests import cooperative_helpers  # noqa: E402
 from oilmill.tests.factories import CustomerFactory, PriceListFactory, PriceListItemFactory, UserFactory  # noqa: E402
 
 MEMBER_PRICE, NON_MEMBER_PRICE = "0.1200", "0.1500"
@@ -261,18 +261,18 @@ def test_the_office_typing_a_price_makes_it_manual(client):
 
 @pytest.mark.django_db
 def test_with_the_cooperative_on_the_members_book_on_the_day_of_the_weighing_decides_the_price(monkeypatch):
-    whc_helpers.setup(monkeypatch)
-    _milling_list(valid_from=whc_helpers.TODAY - timedelta(days=400))
-    admitted = whc_helpers.member()  # admitted 200 days ago: Customer.is_member is true now
-    before_admission = whc_helpers.third_party_weighing(admitted.customer, when=whc_helpers.NOW - timedelta(days=250))
-    member_now = whc_helpers.third_party_weighing(admitted.customer)
+    cooperative_helpers.setup(monkeypatch)
+    _milling_list(valid_from=cooperative_helpers.TODAY - timedelta(days=400))
+    admitted = cooperative_helpers.member()  # admitted 200 days ago: Customer.is_member is true now
+    before_admission = cooperative_helpers.third_party_weighing(admitted.customer, when=cooperative_helpers.NOW - timedelta(days=250))
+    member_now = cooperative_helpers.third_party_weighing(admitted.customer)
     member_now.member_delivery = Weighing.MEMBER_DELIVERY_SERVICE
     member_now.save(update_fields=["member_delivery"])
     assert admitted.customer.is_member
 
-    assert whc_helpers.validate(before_admission)[0].applied_price_per_kg == Decimal(NON_MEMBER_PRICE)
+    assert cooperative_helpers.validate(before_admission)[0].applied_price_per_kg == Decimal(NON_MEMBER_PRICE)
     type(admitted.customer).objects.filter(pk=admitted.customer.pk).update(is_member=False)  # the flag says otherwise
-    assert whc_helpers.validate(member_now)[0].applied_price_per_kg == Decimal(MEMBER_PRICE)
+    assert cooperative_helpers.validate(member_now)[0].applied_price_per_kg == Decimal(MEMBER_PRICE)
 
 
 @pytest.mark.django_db

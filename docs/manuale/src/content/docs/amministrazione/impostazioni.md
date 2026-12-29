@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Impostazioni**. La pagina è `/settings`.
 
 <!-- screenshot: settings-operative | /settings | admin | Sezioni del frantoio nella pagina Impostazioni -->
 
+![Sezioni del frantoio nella pagina Impostazioni](../../../assets/screenshot/settings-operative.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet, Mulettista, Visualizzatore |
@@ -57,6 +59,7 @@ I valori nuovi valgono per le pesate registrate dopo il salvataggio: le pesate g
 Valori di base per le stime della coda (tempo di attesa sulla TV e sul QR) e per la capienza. I tre
 tempi attesi valgono finché il programma non ha almeno 3 misure: dopo, le stime usano la media
 delle ultime 20 (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative)).
+Ognuno dei tre tempi è di almeno 1 minuto: un valore più basso è rifiutato sotto il campo.
 
 | Campo | Default | Effetto |
 |---|---|---|
@@ -69,8 +72,8 @@ delle ultime 20 (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#previsi
 | **Kg moliti al giorno** | 0,00 kg/giorno | Come sopra, per giorno. |
 | **Densità dell'olio** | 0,9160 kg/L | Conversione tra kg e litri dell'olio, tra 0,8500 e 0,9500. Vale per le registrazioni successive: le moliture già registrate tengono la densità con cui sono state registrate. |
 | **Resa attesa** | vuoto | Percentuale di olio sulle olive. Sotto questo valore la partita mostra «Resa sotto l'attesa». Vuoto: nessun avviso. |
-| **Resa minima prevista** | 8,00 % | Sotto questa resa la registrazione dell'olio avvisa, senza bloccarla. Da 0 a 100, con due decimali. Vuoto: nessun limite. |
-| **Resa massima prevista** | 30,00 % | Sopra questa resa la registrazione dell'olio avvisa, senza bloccarla. Da 0 a 100, con due decimali. Vuoto: nessun limite. |
+| **Resa minima prevista** | 8,00 % | Sotto questa resa la registrazione dell'olio avvisa, senza bloccarla. Da 0 a 100, con due decimali, non oltre la massima. Vuoto: nessun limite. |
+| **Resa massima prevista** | 30,00 % | Sopra questa resa la registrazione dell'olio avvisa, senza bloccarla. Da 0 a 100, con due decimali, non sotto la minima. Vuoto: nessun limite. |
 
 Il SIAN usa i kg: i litri sono un dato di comodo calcolato con la densità. Il valore 0,916 è quello della guida SIAN.
 
@@ -79,6 +82,10 @@ registrazione dell'olio: completamento, **Avanza…** e **Modifica litri**. L'av
 della partita e il limite superato, per esempio **Resa …, sotto la minima prevista (…): controlla
 l'olio registrato.**, e serve a scoprire un errore di battitura (vedi
 [Molitura](/manuale/funzioni/molitura/molitura/#quantità-densità-e-resa)).
+
+Una resa minima più alta della massima non si salva: sotto **Resa minima prevista** compare «Il
+minimo della resa non può superare il massimo.», e in testa al riquadro "Alcuni valori non sono
+validi: correggi i campi segnati.".
 
 ## Prezzi
 
@@ -100,7 +107,7 @@ della coda. Le partite pronte restano sulla bacheca finché non sono ritirate.
 | **Pesate successive dello stesso cliente** | **Nella partita dello stesso giorno, da sole** | Cosa succede a una pesata quando il cliente ha già una partita in coda. Le tre scelte sono spiegate sotto la tabella. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
-| **Conservazione degli eventi tecnici** | 400 giorni | Dopo quanti giorni si cancellano gli eventi tecnici del [Registro attività](/manuale/funzioni/controllo/registro-attivita/): spostamenti della coda, link pubblici delle ricevute, prenotazioni online, richieste di invio degli avvisi. Gli altri eventi non si cancellano mai. 0 = conserva tutto. |
+| **Conservazione degli eventi tecnici** | 400 giorni | Dopo quanti giorni si cancellano gli eventi tecnici del [Registro attività](/manuale/funzioni/controllo/registro-attivita/): spostamenti della coda, link pubblici delle ricevute, prenotazioni online, richieste di invio degli avvisi. Gli spostamenti della coda che registrano l'olio di una molitura, al completamento o con **Avanza…**, non si cancellano. Gli altri eventi non si cancellano mai in automatico: solo il tecnico, a mano, quelli di almeno 10 anni solari interi prima (vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#cancellare-gli-eventi-normativi-più-vecchi)). 0 = conserva tutto. |
 
 **Pesate successive dello stesso cliente** vale per **Inserisci in coda** nella pagina Pesate,
 per **Accoda** nella coda e per l'accodamento automatico:
@@ -118,7 +125,7 @@ Quali partite possono ricevere una pesata (stessa provenienza, stessa campagna, 
 molitura) è in [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli). Il cambio vale
 per le pesate accodate dopo il salvataggio: le partite già formate non cambiano.
 
-Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del numero di giorni indicato. Gli eventi che servono a dimostrare un obbligo di legge sono normativi e restano, qualunque sia il valore: registro SIAN, pesate eliminate, incassi e documenti, regole e soglie, utenti. L'elenco delle due classi è in [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
+Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del numero di giorni indicato. Gli eventi che servono a dimostrare un obbligo di legge sono normativi e restano, qualunque sia il valore (li cancella solo il tecnico, a mano, dopo almeno 10 anni solari interi): registro SIAN, pesate eliminate, incassi e documenti, regole e soglie, utenti. L'elenco delle due classi è in [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 
 ## Vista pubblica
 

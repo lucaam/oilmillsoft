@@ -18,6 +18,8 @@ stessi dati del singolo cliente sono nella scheda **Contabilità** della sua
 
 <!-- screenshot: credits-elenco | /credits | office | Crediti aperti con i totali e gli incassi di oggi -->
 
+![Crediti aperti con i totali e gli incassi di oggi](../../../../assets/screenshot/credits-elenco.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -117,6 +119,8 @@ Puoi partire da tre punti:
 7. Se serve, scrivi le **Note** e premi **Registra**. Compare "Incasso di … registrato".
 
 <!-- screenshot: payment-flyout | /credits | office | Registrazione di un incasso con il documento commerciale -->
+
+![Registrazione di un incasso con il documento commerciale](../../../../assets/screenshot/payment-flyout.png)
 
 Se le partite pagate hanno una molenda ancora da certificare, la finestra lo dice: lo scontrino
 della consegna la comprende, quindi indica l'importo totale del documento (vedi

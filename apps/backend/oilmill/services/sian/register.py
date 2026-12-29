@@ -26,7 +26,7 @@ from ...models import (
 )
 from .. import numbering, staff_alerts
 from ..audit import record as audit
-from ..common import start_of, text
+from ..common import start_of, text, user_or_none
 from . import (
     AWAITING_SECOND,
     CANCEL,
@@ -338,7 +338,7 @@ def _new_line(spec, *, actor, revision=0, action=INSERT, corrects=None, reason="
     """A new line (unsaved) from ``spec`` (or, for a cancellation, from ``base``'s fields)."""
     line = SianOperation(source_key=spec["source_key"] if spec else base.source_key, revision=revision, action=action,
                          status=DRAFT, corrects=corrects, correction_reason=(reason or "")[:300],
-                         created_by=actor if getattr(actor, "pk", None) else None)
+                         created_by=user_or_none(actor))
     if base is not None:
         for field in COPY_FIELDS:
             setattr(line, field, getattr(base, field))

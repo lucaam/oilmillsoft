@@ -797,6 +797,44 @@ def test_the_reminder_leaves_once_the_day_before(office, sms, django_capture_on_
 
 
 @pytest.mark.django_db
+def test_a_booking_notice_the_broker_cannot_take_is_failed_and_told_to_the_staff(office, sms, alerts, monkeypatch,
+                                                                                    django_capture_on_commit_callbacks):
+    _enable()
+    booking, _token = _held(_calendar(), _start(days=1, hour=10), 300, office, contact_phone=PHONE)
+
+    def down(*args, **kwargs):
+        raise ConnectionError("broker down")
+
+    monkeypatch.setattr(booking_notices.send_booking_notification_task, "apply_async", down)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert service.send_reminders() == 1
+    notice = CustomerNotification.objects.get(booking=booking, event="booking_reminder")
+    assert (notice.status, notice.error_code) == ("failed", "broker_unavailable")
+    assert ("booking_notification.updated", {"id": notice.id, "booking_id": booking.id, "status": "failed"}) in alerts
+
+
+@pytest.mark.django_db
+def test_a_booking_notice_whose_task_breaks_is_failed_with_task_error(office, sms, alerts, monkeypatch,
+                                                                      django_capture_on_commit_callbacks):
+    _enable()
+    booking, _token = _held(_calendar(), _start(days=1, hour=10), 300, office, contact_phone=PHONE)
+    monkeypatch.setattr(booking_notices.send_booking_notification_task, "apply_async", lambda *args, **kwargs: None)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert service.send_reminders() == 1
+    notice = CustomerNotification.objects.get(booking=booking, event="booking_reminder")
+    assert notice.status == "queued"
+
+    def broken(notification_id):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(booking_notices, "send", broken)
+    assert booking_notices.send_booking_notification_task(notice.id) == "failed"
+    notice.refresh_from_db()
+    assert (notice.status, notice.error_code) == ("failed", "task_error")
+    assert ("booking_notification.updated", {"id": notice.id, "booking_id": booking.id, "status": "failed"}) in alerts
+
+
+@pytest.mark.django_db
 def test_the_booking_templates_are_seeded_with_their_placeholders():
     for event in booking_notices.EVENTS:
         for channel in ("sms", "email"):
@@ -1387,7 +1425,7 @@ def test_a_check_in_pressed_again_with_nothing_to_change_writes_nothing(office):
 
 @pytest.mark.django_db
 def test_a_check_in_links_the_partita_an_enqueue_made_between_its_two_reads(office, monkeypatch):
-    """The race of a check-in against an enqueue (test_wave_h_fix_races): the partita not seen by the first
+    """The race of a check-in against an enqueue (test_races_own_account_booking): the partita not seen by the first
     read, its deliveries not free any more at the second; its hook saw the booking not checked in yet."""
     from oilmill.services import queue as queue_service
     from oilmill.tests.factories import QueueTicketFactory

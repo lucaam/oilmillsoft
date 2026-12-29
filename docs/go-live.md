@@ -69,10 +69,14 @@ Da fare dopo l'installazione, prima di aprire la campagna:
    - token nel `.env`;
    - in dashboard ognuno deve risultare "visto N min fa".
 4. **Listino**: prezzi di molitura e dei servizi, modalità IVA (prezzi IVA inclusa di default) e aliquote, da confermare col commercialista.
-5. **Regole amministrative**: i default del §4 di [piano-ripresa.md](piano-ripresa.md) (1-28: blocchi, conferme, cooperativa e prenotazione spente) vanno confermati o cambiati dal titolare.
+5. **Regole amministrative**: le scelte provvisorie del §4.2 di [piano-ripresa.md](piano-ripresa.md) (blocchi, conferme, cooperativa e prenotazione spente) vanno confermate o cambiate dal titolare, con le domande del §8.
 6. **Notifiche ai clienti** (facoltative): SMTP e webhook SMS si configurano nell'interfaccia. La password SMTP sta nel database (il backup è cifrato).
-7. **Numerazione**: fatture, DDT e file SdI ripartono da 1. Un frantoio che ha già trasmesso allo SdI con la stessa partita IVA rischia nomi di file duplicati (scarto 00002): va risolto prima della prima fattura, perché oggi non c'è un comando per impostare il numero iniziale.
+7. **Numerazione**: senza indicazioni, fatture, DDT e file SdI ripartono da 1. Un frantoio che ha già trasmesso allo SdI con la stessa partita IVA rischierebbe nomi di file duplicati (scarto 00002). Prima della prima fattura un amministratore apre nelle **Impostazioni** il riquadro **Numerazione da un altro programma** e inserisce l'ultimo documento di ogni serie dell'anno e l'ultimo progressivo dei file inviati allo SdI.
 8. **Backup pianificato** e una **prova di restore** su una copia isolata (§3), prima di caricare i dati veri.
+9. **Fattura elettronica e XSD ufficiali**: gli XSD dell'Agenzia delle Entrate non si possono ridistribuire, quindi la suite salta la loro prova. Prima della prima fattura, da un checkout del sorgente:
+   - scarica da fatturapa.gov.it `Schema_VFPR12_v1.2.3.xsd` e `Schema_VFPR12_v1.2.4.xsd` in una cartella, con `xmldsig-core-schema.xsd` del W3C, e fai puntare lo `schemaLocation` dell'import di xmldsig alla copia locale;
+   - esegui `docker compose -p oilmill-xsd-test --profile test run --rm -v <cartella>:/xsd:ro -e OILMILL_FATTURAPA_XSD_DIR=/xsd backend-test sh -c "pip install -q xmlschema && pytest -q oilmill/tests/test_einvoice_migrations.py -k official_xsd"`;
+   - il test deve passare, non risultare saltato; poi `docker compose -p oilmill-xsd-test down -v`.
 
 ### 1.2 Dati verso servizi esterni
 L'installazione è on-prem, ma alcune funzioni mandano dati fuori dal server. Chi installa deve saperlo e dirlo al titolare:
@@ -249,5 +253,5 @@ Per tornare indietro:
   - 07:30: riepilogo dell'ufficio;
   - 17:00: promemoria delle prenotazioni del giorno dopo.
 - **Conservazione dello storico azioni (audit).** Gli eventi sono di due classi:
-  - **tecnici** (riordini e avanzamenti della coda, link pubblici, prenotazioni, invio degli avvisi): ogni notte alle 03:15 si cancellano quelli più vecchi della conservazione, di default **400 giorni**. Si cambia in Impostazioni, "Conservazione dello storico azioni" (`0` = conserva tutto). La stessa pulizia, a mano: `docker compose exec backend python manage.py purge_audit_events`;
+  - **tecnici** (riordini e avanzamenti della coda, link pubblici, prenotazioni, invio degli avvisi): ogni notte alle 03:15 si cancellano quelli più vecchi della conservazione, di default **400 giorni**. Si cambia in Impostazioni, "Conservazione degli eventi tecnici" (`0` = conserva tutto). La stessa pulizia, a mano: `docker compose exec backend python manage.py purge_audit_events`;
   - **normativi** (tutti gli altri: SIAN, olio, fatture, incassi, consensi, utenti...): non si cancellano mai da soli, perché documentano obblighi con un termine (10 anni, art. 2220 c.c.). Solo a mano, oltre almeno 10 anni solari interi: `docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10` mostra quanti eventi si cancellerebbero; con `--yes` li cancella. Con 10 nel 2026 si cancellano gli eventi fino al 31/12/2015. La pulizia resta nello storico (`audit.regulatory_purged`, con il numero di eventi e la soglia).

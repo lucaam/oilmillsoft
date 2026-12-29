@@ -32,13 +32,13 @@ from oilmill.models import (
 from oilmill.services import credits, finished_goods, reconciliation, retail
 from oilmill.services.einvoicing import rt
 from oilmill.services.sian import sources
-from oilmill.tests import whr_helpers as h
-from oilmill.tests.adm2_helpers import ROLES, login
-from oilmill.tests.adm3_helpers import STAFF, can, criteria_lot
+from oilmill.tests import retail_helpers as h
+from oilmill.tests.bottling_helpers import STAFF, can, criteria_lot
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill.tests.lock_helpers import interleave
+from oilmill.tests.retail_helpers import D, R, line, office_user
 from oilmill.tests.sian_helpers import mark_sent
-from oilmill.tests.whr_helpers import D, R, line, office_user
+from oilmill.tests.stock_helpers import ROLES, login
 
 pytestmark = pytest.mark.django_db
 FGM = FinishedGoodsMovement
@@ -295,11 +295,14 @@ def test_a_return_with_restock_on_goes_back_on_sale_and_the_last_unit_takes_the_
 
 
 def test_a_return_before_the_sale_and_a_document_of_another_customer_are_refused(office):
+    from oilmill.services.einvoicing.common import EInvoiceError
+
     run, _fmt, article, _item = h.counter(units=20, performed_at=timezone.now() - timedelta(days=3))
     sale = h.sold(run, article, 2, issued_on=timezone.localdate() - timedelta(days=1))
     body = {**h.document(), "lines": [{"line_id": sale.lines.get().id, "units": 1}], "reason": "Bottiglia restituita dal cliente",
             "issued_on": (timezone.localdate() - timedelta(days=2)).isoformat()}
-    refused = _refused(lambda: retail.return_sale(sale.id, body, actor=office_user()), 400, "date_before_original")
+    refused = _refused(lambda: retail.return_sale(sale.id, body, actor=office_user()), 400, "date_before_original",
+                       error=EInvoiceError)
     assert refused.extra["original_date"] == (timezone.localdate() - timedelta(days=1)).isoformat()
     # the generic RT endpoint naming another customer than the counter sale's
     draft, _warnings = h.draft([line(run, article, 1)])
@@ -522,7 +525,7 @@ def test_the_catalogue_says_whose_prices_it_shows_and_a_members_sale_takes_them(
 def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category():
     run, fmt, article, _item = h.counter(units=20)
     _customer, _storage, _order, customer_run, five, _one = criteria_lot()
-    _refused(lambda: h.draft([line(customer_run, article, 1)]), 409, "lot_not_of_mill")
+    _refused(lambda: h.draft([line(customer_run, article, 1)]), 409, "lot_not_of_mill", error=finished_goods.FinishedGoodsError)
     other_format = h.article(can())
     h.price(other_format)
     _refused(lambda: h.draft([line(run, other_format, 1)]), 409, "article_format_mismatch")
@@ -530,20 +533,21 @@ def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category(
     h.price(virgin)
     _refused(lambda: h.draft([line(run, virgin, 1)]), 409, "article_category_mismatch")
     BottlingRun.objects.filter(pk=run.pk).update(category="lampante")
-    _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_lampante_sale")
+    _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_lampante_sale", error=finished_goods.FinishedGoodsError)
     BottlingRun.objects.filter(pk=run.pk).update(category="pending")
     # guida v6 §7.7 p. 56: the oil "in attesa di classificazione" is not put on sale, never with a
     # confirmation, with the code of the warehouse and the DDT; the counter does not offer it
-    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_unclassified_sale")
+    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_unclassified_sale",
+                       error=finished_goods.FinishedGoodsError)
     assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "pending"}
     _refused(lambda: h.draft([line(run, article, 1)], acknowledge=["category_unclassified_sale"]), 409,
-             "category_unclassified_sale")
+             "category_unclassified_sale", error=finished_goods.FinishedGoodsError)
     office_client = login(Client(), R.ROLE_OFFICE)
     assert not [row for row in office_client.get(h.CATALOGUE).json()["products"] if row["run"]["id"] == run.id]
     BottlingRun.objects.filter(pk=run.pk).update(category="evo", labelled=False)
     _refused(lambda: h.draft([line(run, article, 1)]), 409, "lot_unlabelled")
     BottlingRun.objects.filter(pk=run.pk).update(labelled=True, reversed_at=timezone.now())
-    _refused(lambda: h.draft([line(run, article, 1)]), 409, "lot_reversed")
+    _refused(lambda: h.draft([line(run, article, 1)]), 409, "lot_reversed", error=finished_goods.FinishedGoodsError)
     article.is_active = False
     article.save(update_fields=["is_active"])
     _refused(lambda: h.draft([line(run, article, 1)]), 409, "article_inactive")

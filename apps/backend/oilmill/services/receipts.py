@@ -252,7 +252,7 @@ def _qr_url(link) -> str:
         return public_absolute_url(request, path)
     from django.conf import settings
 
-    base = getattr(settings, "PUBLIC_BASE_URL", "")
+    base = settings.PUBLIC_BASE_URL
     return f"{base}{path}" if base else path
 
 

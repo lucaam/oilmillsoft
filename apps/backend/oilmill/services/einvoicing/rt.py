@@ -61,10 +61,7 @@ def retail_branch(document, data, *, actor):
         return None
     from .. import retail  # at call time: services.retail calls this module
 
-    try:
-        return retail.attach_document(document, data.get(RETAIL_SALE_FIELD), actor=actor)
-    except retail.RetailError as exc:
-        raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    return retail.attach_document(document, data.get(RETAIL_SALE_FIELD), actor=actor)
 
 
 def _refuse_counter_document(original, kind, retail_sale):
@@ -90,10 +87,6 @@ def _retail_customer_id(data):
     if not isinstance(sale_id, int) or isinstance(sale_id, bool):
         return None
     return RetailSale.objects.filter(pk=sale_id).values_list("customer_id", flat=True).first()
-
-
-def _credit_error(exc):
-    return EInvoiceError(exc.status, exc.code, str(exc), **exc.extra)
 
 
 def _locked_original(document_id):
@@ -265,12 +258,9 @@ class ManualRtAdapter(RtAdapter):
                 if kind == FiscalDocument.RT_RETURN and amount > available:
                     raise EInvoiceError(400, "return_exceeds_original", "Il reso supera quanto resta del documento.",
                                         available=text(available))
-            try:
-                document = credits._create_document(
-                    {"kind": FiscalDocument.KIND_COMMERCIAL, "number": number, "rt_serial": serial, "issued_on": issued_on,
-                     "amount": amount, "notes": notes, "other_kind": ""}, customer=customer, actor=actor, cause="rt")
-            except credits.CreditError as exc:
-                raise _credit_error(exc) from None
+            document = credits._create_document(
+                {"kind": FiscalDocument.KIND_COMMERCIAL, "number": number, "rt_serial": serial, "issued_on": issued_on,
+                 "amount": amount, "notes": notes, "other_kind": ""}, customer=customer, actor=actor, cause="rt")
             document.rt_document_kind = kind
             document.rt_original = original
             document.amount_cash, document.amount_electronic = split["amount_cash"], split["amount_electronic"]
@@ -281,27 +271,21 @@ class ManualRtAdapter(RtAdapter):
             voided = None
             if original is not None:
                 if kind == FiscalDocument.RT_VOID or amount == available:
-                    try:
-                        credits.void_document(original.id, {
-                            "void_kind": "fiscal_cancellation",
-                            "reason": f"{'Annullo' if kind == FiscalDocument.RT_VOID else 'Reso'} RT {number} del "
-                                      f"{issued_on.strftime('%d/%m/%Y')}",
-                            "corrective_number": number, "corrective_date": issued_on,
-                        }, actor=actor, allow_counter=True)
-                    except credits.CreditError as exc:
-                        raise _credit_error(exc) from None
+                    credits.void_document(original.id, {
+                        "void_kind": "fiscal_cancellation",
+                        "reason": f"{'Annullo' if kind == FiscalDocument.RT_VOID else 'Reso'} RT {number} del "
+                                  f"{issued_on.strftime('%d/%m/%Y')}",
+                        "corrective_number": number, "corrective_date": issued_on,
+                    }, actor=actor, allow_counter=True)
                     voided = original.id
                 else:
                     warnings.append({"code": "partial_return", "severity": "warning", "original_id": original.id,
                                      "available": text(available - amount)})
             linked = []
-            try:
-                for entry in links:
-                    linked.append(credits.link_credit(document.id, entry, actor=actor).id)
-                for payment_id in payment_ids:
-                    credits.link_payment_document(payment_id, {"fiscal_document_id": document.id}, actor=actor)
-            except credits.CreditError as exc:
-                raise _credit_error(exc) from None
+            for entry in links:
+                linked.append(credits.link_credit(document.id, entry, actor=actor).id)
+            for payment_id in payment_ids:
+                credits.link_payment_document(payment_id, {"fiscal_document_id": document.id}, actor=actor)
             if kind == FiscalDocument.RT_SALE:
                 warnings.extend(retail_branch(document, data, actor=actor) or [])  # the counter sale it certifies
             audit("rt_document.recorded", {

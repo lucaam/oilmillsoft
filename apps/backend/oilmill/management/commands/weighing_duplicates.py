@@ -1,17 +1,7 @@
-"""Report (and optionally remove) duplicate weighings.
-
-Three kinds of duplicates exist:
-
-- *same reference*: ``(source, source_ref)`` stored twice before the unique constraint was
-  restored; migration 0045 renamed the extra copies to ``<ref>#dup-<id>``;
-- *scale repeats*: the old scale reader created a weighing every few seconds while a load
-  stayed on the platform (same scale and weight, seconds apart, different references);
-- *same event, different reference*: one producer event under two references (e.g. a K54
-  backup imported over weighings received with the old offset-based references).
-
-``--resolve`` deletes only safe copies: not validated, not in a partita and (for the same
-reference) with the same weight, time and customer as the record that is kept. Everything
-else is listed as MANUAL.
+"""Report (and with ``--resolve`` remove) duplicate weighings: the same reference (the ``#dup-<id>``
+copies of migration 0045), the scale's repeats of one load seconds apart, one producer event under two
+references. ``--resolve`` deletes only the copies not validated, not in a partita and (same reference)
+with the weight, time and customer of the record kept; the rest is listed as MANUAL.
 """
 
 from datetime import timedelta

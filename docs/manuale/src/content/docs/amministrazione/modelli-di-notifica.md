@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Modelli di notifica**. La pagina è `/notificat
 
 <!-- screenshot: notification-templates-elenco | /notification_templates | admin | Elenco dei modelli per evento, canale e lingua -->
 
+![Elenco dei modelli per evento, canale e lingua](../../../assets/screenshot/notification-templates-elenco.png)
+
 Questa pagina descrive i testi. Chi riceve gli avvisi, il consenso dei clienti e come l'ufficio li invia sono in [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/). I canali (server email e servizio SMS) li configura il superuser in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente).
 
 ## Chi può fare cosa
@@ -50,6 +52,8 @@ L'elenco parte dai modelli di **Olio pronto**, poi segue l'ordine degli eventi, 
 L'anteprima usa il testo che stai scrivendo, non quello salvato. Per gli eventi delle prenotazioni usa sempre i valori di esempio.
 
 <!-- screenshot: notification-template-modifica | /notification_templates | admin | Pannello di modifica con segnaposto e anteprima -->
+
+![Pannello di modifica con segnaposto e anteprima](../../../assets/screenshot/notification-template-modifica.png)
 
 ## Aggiungere un modello mancante
 

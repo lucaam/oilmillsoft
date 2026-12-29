@@ -9,9 +9,9 @@ import pytest
 from oilmill.models import AdminPolicy, ReconciliationItem, SianOperation
 from oilmill.services import reconciliation, reconciliation_sian, sian_hooks, staff_alerts
 from oilmill.services.sian import review
-from oilmill.tests.adm2_helpers import milled
 from oilmill.tests.factories import OilCorrectionFactory, SianOperationFactory, SianSubmissionFactory, UserFactory
 from oilmill.tests.sian_helpers import NOW, TODAY, batch_line, complete, login, mark_sent, post, producer, setup_time
+from oilmill.tests.stock_helpers import milled
 
 pytestmark = pytest.mark.django_db
 

@@ -4,7 +4,6 @@ commercial documents of the RT and the policy section. The invoices on a member'
 are only for ``cooperative.settlement``.
 """
 
-from datetime import date
 
 from django.db.models import CharField, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Cast, Concat
@@ -42,7 +41,7 @@ from ..services.einvoicing.common import (
     sees_member_invoices,
 )
 from .archive import ProtectedFileView, no_store
-from .common import int_param, paginate_rows, request_body
+from .common import date_param, error_response, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -56,16 +55,6 @@ LIST_STATUSES = {code for code, _label in EInvoice.STATUS_CHOICES}
 
 def _error(exc):
     return Response(exc.as_dict(), status=exc.status)
-
-
-def _date_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise EInvoiceError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -337,7 +326,7 @@ class EInvoicesView(APIView):
                 search_number=Concat(F("series__code"), Value("/"), Cast("number", CharField()), output_field=CharField()),
             ).filter(Q(search_number__icontains=term) | Q(customer__customer_number__icontains=term)
                      | Q(customer__full_name__icontains=term))
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         if date_from:
             queryset = queryset.filter(issued_on__gte=date_from)
         if date_to:
@@ -476,8 +465,7 @@ class CourtesyCopyPdfView(APIView):
     def get(self, request, pk):
         einvoice = _queryset(request.user).filter(pk=pk).first()
         if einvoice is None or einvoice.status == EInvoice.STATUS_DRAFT:
-            return no_store(Response({"detail": "Copia non disponibile: la fattura non è generata.", "code": "not_found"},
-                                     status=404))
+            return no_store(error_response("Copia non disponibile: la fattura non è generata.", code="not_found", http_status=404))
         filename, content = courtesy.courtesy_copy(einvoice)
         audit("einvoice.copy_printed", {"einvoice_id": einvoice.id, "number": einvoice.number, "series": einvoice.series.code,
                                         "year": einvoice.year, "size_bytes": len(content)}, actor=request.user,
@@ -516,14 +504,14 @@ class ReceiptsUploadView(APIView):
     def post(self, request):
         files = request.FILES.getlist("file") if hasattr(request, "FILES") else []
         if not files:
-            return Response({"detail": "Allega almeno un file di ricevuta.", "code": "file_required"}, status=400)
+            return error_response("Allega almeno un file di ricevuta.", code="file_required", http_status=400)
         if len(files) > 50:
-            return Response({"detail": "Al massimo 50 ricevute per volta.", "code": "too_many_files"}, status=400)
+            return error_response("Al massimo 50 ricevute per volta.", code="too_many_files", http_status=400)
         einvoice_id = request.data.get("einvoice_id")
         try:
             einvoice_id = int(einvoice_id) if einvoice_id not in (None, "") else None
         except (TypeError, ValueError):
-            return Response({"detail": "Identificativo della fattura non valido.", "code": "invalid_id", "field": "einvoice_id"}, status=400)
+            return error_response("Identificativo della fattura non valido.", code="invalid_id", http_status=400, field="einvoice_id")
         results = []
         limit = archive.max_bytes()
         for upload in files:
@@ -587,7 +575,7 @@ class CodeTablesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        day = _date_param(request, "date") or timezone.localdate()
+        day = date_param(request, "date") or timezone.localdate()
         schema, spec = tables.schema_for(day)
         regimes = []
         for code in sorted(set(FiscalRegimeCode.objects.values_list("code", flat=True))):
@@ -662,7 +650,7 @@ class CustomerCheckView(APIView):
     def get(self, request, customer_id):
         customer = Customer.objects.filter(pk=customer_id).first()
         if customer is None:
-            return Response({"detail": "Cliente non trovato.", "code": "not_found"}, status=404)
+            return error_response("Cliente non trovato.", code="not_found", http_status=404)
         return Response(customer_check_payload(issue.customer_check(customer)))
 
     def post(self, request, customer_id):

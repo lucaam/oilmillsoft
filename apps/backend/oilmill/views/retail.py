@@ -3,7 +3,6 @@ returns, quarantine and restock, daily closes, the day and the S0 lines. Amounts
 the writes accept an Idempotency-Key.
 """
 
-from datetime import date
 
 from django.db.models import Prefetch, Q
 from django.urls import path
@@ -33,7 +32,7 @@ from ..services.common import iso, text
 from ..services.einvoicing import rt
 from ..services.retail import RetailError
 from .bottling import format_ref, without_personal
-from .common import request_body
+from .common import date_param, error_response, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -41,16 +40,6 @@ SELL = capability("retail.sell")
 VOID = policy_roles("retail_void_roles")
 # what @idempotent keeps of an answer: ids, states, amounts and codes (never the customer's name)
 PROJECTION = without_personal
-
-
-def _date_param(request, name):
-    raw = request.query_params.get(name)
-    if raw in (None, ""):
-        return None
-    try:
-        return date.fromisoformat(raw)
-    except ValueError:
-        raise RetailError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
 
 
 def _id_param(request, name):
@@ -282,10 +271,10 @@ class SalesView(APIView):
             if any(value not in dict(RetailSale.STATUS_CHOICES) for value in statuses):
                 raise RetailError(400, "invalid_parameter", "Stato non valido.", field="status")
             queryset = queryset.filter(status__in=statuses)
-        day = _date_param(request, "date")
+        day = date_param(request, "date")
         if day is not None:
             queryset = queryset.filter(Q(sold_on=day) | Q(sold_on__isnull=True, created_at__date=day))
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         if date_from is not None:
             queryset = queryset.filter(sold_on__gte=date_from)
         if date_to is not None:
@@ -308,7 +297,7 @@ class SaleDetailView(APIView):
     def get(self, request, pk):
         sale = _sales().filter(pk=pk).first()
         if sale is None:
-            return Response({"detail": "Vendita non trovata.", "code": "not_found"}, status=404)
+            return error_response("Vendita non trovata.", code="not_found", http_status=404)
         return Response(sale_payload(sale))
 
 
@@ -395,7 +384,7 @@ class ClosesView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         queryset = RtDailyClose.objects.select_related("created_by").order_by("-closed_on", "-id")
         if date_from is not None:
             queryset = queryset.filter(closed_on__gte=date_from)
@@ -424,7 +413,7 @@ class DayView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        day = _date_param(request, "date") or timezone.localdate()
+        day = date_param(request, "date") or timezone.localdate()
         summary = retail.day_summary(day)
         registers = [{**{key: value for key, value in register.items() if key not in ("close", "difference")},
                       "close": close_payload(register["close"], register["difference"]) if register["close"] else None}
@@ -446,7 +435,7 @@ class S0View(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         queryset = retail.s0_lines(date_from=date_from, date_to=date_to).select_related("code")
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)

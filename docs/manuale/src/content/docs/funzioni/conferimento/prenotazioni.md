@@ -137,7 +137,9 @@ ha bisogno di lui.
 Alla conferma il contatto riceve il messaggio di conferma, se è attivo un canale SMS o email. Una
 prenotazione trattenuta per l'ufficio con la conferma **Automatica** (vedi le assenze in
 [Regole e controlli](#regole-e-controlli)) ha già avuto il messaggio alla richiesta: la tua
-conferma non ne manda un secondo.
+conferma non ne manda un secondo. Se il cliente arriva prima che tu la confermi, la prenotazione
+ha anche **Registra arrivo**: registra l'arrivo come per le altre (vedi
+[Registrare l'arrivo](#registrare-larrivo)).
 
 ### Superare la capienza
 
@@ -184,9 +186,12 @@ Quando il cliente prenotato arriva in frantoio.
 
 Il programma collega la prenotazione alla partita del cliente:
 
-- se il cliente ha già pesate validate non in coda, le mette in coda subito in una partita, e
-  compare **PR-XXXX: arrivata, in coda come partita n. N.**;
 - se il cliente ha già una partita in coda creata oggi, senza prenotazione, collega quella;
+- altrimenti, se il cliente ha pesate validate non in coda, le mette in coda subito. Le pesate
+  vanno in una partita nuova oppure, secondo l'impostazione **Pesate successive dello stesso
+  cliente** (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli)), in una
+  partita del cliente già in coda: la prenotazione prende la partita in cui sono entrate. In tutti
+  e due i casi compare **PR-XXXX: arrivata, in coda come partita n. N.**;
 - altrimenti compare **PR-XXXX: arrivata. La partita nascerà con la prima pesata del cliente.**:
   la prima partita del cliente creata in giornata prende la prenotazione.
 
@@ -205,7 +210,7 @@ finestra della linea propone **Quella della prenotazione** (vedi
 
 | Stato | Quando | Azioni |
 |---|---|---|
-| **In attesa di conferma** | appena creata: aspetta il codice del contatto o l'ufficio | **Conferma**, **Annulla prenotazione** |
+| **In attesa di conferma** | appena creata: aspetta il codice del contatto o l'ufficio | **Conferma**, **Annulla prenotazione**; se è trattenuta per l'ufficio con la conferma **Automatica**, anche **Registra arrivo** |
 | **Confermata** | confermata dal codice, dall'ufficio o in automatico | **Registra arrivo**, **Annulla prenotazione** |
 | **Arrivata** | arrivo registrato, partita non ancora collegata | **Registra arrivo**, **Annulla prenotazione** |
 | **Diventata partita** | collegata alla partita del cliente | — |
@@ -291,7 +296,8 @@ assente N volte in questa campagna.** Cosa vede il cliente dipende dal modo di c
 - in modalità **Automatica** non si accorge di nulla. La pagina gli mostra la prenotazione
   confermata, riceve come gli altri il messaggio di conferma alla richiesta e il promemoria del
   giorno prima, e senza arrivo la prenotazione diventa **Assente**. Per l'ufficio la prenotazione resta
-  **In attesa di conferma**, e i suoi kg occupano già lo slot;
+  **In attesa di conferma**, e i suoi kg occupano già lo slot. Se il cliente arriva, l'arrivo si
+  registra come per le altre, anche dal **Tablet**;
 - con **Codice al contatto**, dopo il codice giusto la pagina dice che la richiesta aspetta il
   frantoio, mentre per gli altri la prenotazione risulta subito confermata.
 

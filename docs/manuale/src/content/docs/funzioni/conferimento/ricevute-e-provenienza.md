@@ -50,6 +50,8 @@ La ricevuta è nella lingua del cliente indicata nella sua scheda (italiano o in
 
 <!-- screenshot: weighings-ricevuta | /weighings | office | Finestra della ricevuta con formato, copia e PIN dopo la stampa -->
 
+![Finestra della ricevuta con formato, copia e PIN dopo la stampa](../../../../assets/screenshot/weighings-ricevuta.png)
+
 ## Cosa c'è sulla ricevuta
 
 - logo e nome del frantoio;
@@ -148,10 +150,14 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
    riga compare la domanda: "Il nome cambia anche sulle pesate che hanno già «nome», comprese
    quelle delle campagne passate. Per una cultivar diversa creane una nuova e disattiva questa."
 3. Scegli una delle tre risposte:
-   - **Rinomina anche sulle pesate**, per correggere un errore di scrittura. Compare **Cultivar
-     rinominata: …** e il nuovo nome vale su tutte le pesate che hanno la cultivar;
-   - **Crea nuova e disattiva questa**, per una cultivar diversa. Il programma aggiunge una
-     cultivar con il nuovo nome e toglie la spunta da quella di prima. Compare **Cultivar creata:
+   - **Rinomina anche sulle pesate**, per correggere un errore di scrittura in una cultivar che
+     nessuna pesata e nessun contratto d'acquisto usano ancora. Compare **Cultivar rinominata:
+     …**. Se la cultivar è già usata il nome non cambia: sotto la riga compare "«…» è già usata in
+     alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa." e la
+     domanda resta aperta, con le altre due risposte;
+   - **Crea nuova e disattiva questa**, per una cultivar diversa o per correggere il nome di una
+     cultivar già usata. Il programma aggiunge una cultivar con il nuovo nome e toglie la spunta da
+     quella di prima. Compare **Cultivar creata:
      …. La precedente è disattivata.** Le pesate già registrate tengono la cultivar di prima. Se
      la nuova nasce ma la vecchia non si disattiva, sotto la riga compare "Creata «…», ma «…» è
      ancora attiva: disattivala tu (…).": togli tu la spunta come al passo 4;
@@ -160,13 +166,15 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
    cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…
    (disattivata)**.
 5. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
-   solo le cultivar che nessuna pesata usa.
+   solo le cultivar che nessuna pesata e nessun contratto d'acquisto usano.
 6. Premi **Chiudi**.
 
 Finché la domanda è aperta il **Nome** non si modifica. Ogni modifica aggiorna subito il campo
 **Cultivar** della provenienza che hai aperto.
 
-Due cultivar non possono avere lo stesso nome, nemmeno con maiuscole diverse. Le modifiche
+Il nome di una cultivar già usata da una pesata o da un contratto d'acquisto non cambia più: lo
+leggono le pesate, le ricevute ristampate, l'area del cliente e le statistiche per cultivar. Due
+cultivar non possono avere lo stesso nome, nemmeno con maiuscole diverse. Le modifiche
 richiedono la rete e restano nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
 
 ## Il DDT del cliente
@@ -276,8 +284,13 @@ link. **Rigenera link pubblico** e stampa una nuova copia cliente.
 la modifica passa all'ufficio o a un amministratore.
 
 **"«…» è già usata in alcune pesate: disattivala invece di eliminarla."** La cultivar è sulla
-provenienza di almeno una pesata. Togli la spunta da **Attiva: si può scegliere sulle pesate**
-invece di eliminarla.
+provenienza di almeno una pesata, oppure in un contratto d'acquisto. Togli la spunta da **Attiva:
+si può scegliere sulle pesate** invece di eliminarla.
+
+**"«…» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva
+questa."** Hai scelto **Rinomina anche sulle pesate** su una cultivar già usata da una pesata o da
+un contratto d'acquisto. Scegli **Crea nuova e disattiva questa**: le pesate già registrate tengono
+il nome di prima.
 
 **«Esiste già una cultivar con questo nome.»** Il nome è già nell'elenco, forse con maiuscole
 diverse. Usa la cultivar che c'è, oppure scegli un altro nome.

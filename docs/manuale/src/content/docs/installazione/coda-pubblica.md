@@ -36,6 +36,8 @@ e dopo 5 risposte sbagliate il link resta bloccato per un'ora. Cosa vedono i cli
 
 <!-- screenshot: tv-coda | /public_queue | viewer | Vista pubblica della coda sulla TV, con i QR delle partite -->
 
+![Vista pubblica della coda sulla TV, con i QR delle partite](../../../assets/screenshot/tv-coda.png)
+
 Il QR contiene `OILMILL_PUBLIC_BASE_URL`. Se la variabile è vuota contiene l'indirizzo con cui la
 TV ha aperto la pagina: con `localhost` o con un IP che i telefoni dei clienti non raggiungono, il
 QR non serve. Le immagini dei QR restano nella cache del browser per un'ora: dopo un cambio
@@ -99,12 +101,18 @@ il backend vedrebbe il suo IP al posto di quello dei clienti.
    ssl_certificate     /etc/letsencrypt/live/coda.example.it/fullchain.pem;
    ssl_certificate_key /etc/letsencrypt/live/coda.example.it/privkey.pem;
    ```
+   Il log di accesso dell'esempio maschera già i token dei link delle ricevute, delle partite e
+   delle prenotazioni e toglie la query string (`?t=…`), come il nginx dello stack
+   ([Log di accesso e token](/manuale/installazione/esercizio/#log-di-accesso-e-token)): non serve
+   cambiarlo.
+
    In fondo al file aggiungi il server della porta 80, che serve i rinnovi e rimanda il resto su
-   HTTPS:
+   HTTPS. Tienilo senza log di accesso: il rimando riceve l'indirizzo intero, con il token.
    ```nginx
    server {
        listen 80;
        server_name _;
+       access_log off;
 
        location /.well-known/acme-challenge/ {
            root /var/www/certbot;

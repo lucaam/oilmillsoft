@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-MOL-05 · Correggere l'olio dopo la molitura
@@ -120,9 +120,9 @@ Due correzioni piccole non aggirano la seconda conferma (C). Gli addebiti della 
 - Servizio: `apps/backend/oilmill/services/compliance.py` (`request_correction`, `approve_correction`, `reject_correction`, `cancel_correction`, `_apply`, `_baseline_kg`, `_threshold_crossing`, `correction_body`, `oil_edit_allowed`; `MIN_REASON` 10, `MAX_REASON` 300).
 - Viste: `apps/backend/oilmill/views/compliance.py` (`POST /api/v1/milling-batches/{id}/oil-corrections/`, `GET /api/v1/oil-corrections/`, `…/{id}/approve/`, `…/reject/` con `policy_roles("oil_correction_roles")`; `…/cancel/` STAFF, poi richiedente o ADMINS nel servizio).
 - Modello: `OilCorrection` in `models.py` (stati `pending`, `applied`, `rejected`, `cancelled`; `baseline_kg`, `cumulative_deviation_percent`, `crosses_fascicolo_threshold`); `AdminPolicy` sezione `compliance`: `oil_correction_roles` `admins`, `oil_correction_four_eyes_percent` 2.00 (null = mai), `oil_edit_lock` `completion`.
-- Effetti: `stock.on_oil_corrected` (movimento `correction`, 409 `stock_negative`), `sian_hooks.on_oil_corrected` (bozza o rettifica), `reconciliation.refresh`, `staff_alerts` (`oil_correction.requested`, `oil_correction.threshold_crossed`, `oil_correction.decided`); controllo SIAN `pending_correction` in `services/sian/checks.py`; consegna bloccata con `correction_pending` in `services/molenda.py`; destinazione con `destination_lock`.
+- Effetti: `stock.on_oil_corrected` (movimento `correction`, 409 `stock_negative`), `sian_hooks.on_oil_corrected` (bozza o rettifica), `reconciliation.refresh`, `staff_alerts` (`oil_correction.requested`, `oil_correction.threshold_crossed`, `oil_correction.decided`); controllo SIAN `pending_correction` in `services/sian/checks.py` (da c3ab18ec nomina la correzione in attesa, `correction_id`); consegna bloccata con `correction_pending` in `services/molenda.py`; destinazione con `destination_lock`.
 - UI: `apps/web-ui/src/features/compliance/OilCorrectionAction.jsx`, `OilCorrectionFlyout.jsx`, `pendingCorrections.js`; apertura da `QueuePage.submitOil` su `oil_locked`; capability `oil.correct` = `{ policy: 'oil_correction_roles' }`.
-- Test: `apps/backend/oilmill/tests/test_oil_corrections.py`, `test_compliance.py`, `test_review_compliance.py`; E2E `tests/e2e/compliance.spec.js`, `staff-notifications.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_oil_corrections.py`, `test_compliance.py`, `test_compliance_guards.py`; E2E `tests/e2e/compliance.spec.js`, `staff-notifications.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian.md` §4.1, `docs/specs/amministrazione-sian-pacchetti.md` §3 (ADM-1, ADM1-P14), `docs/specs/amministrazione-revisione-ondata-e.md` A2, A3, A4. Le tolleranze di misura sono una domanda per l'ICQRF (`docs/piano-ripresa.md` §7).
 
 ## Differenze trovate

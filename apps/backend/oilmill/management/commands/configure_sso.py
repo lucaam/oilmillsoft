@@ -59,7 +59,7 @@ class Command(BaseCommand):
         parser.add_argument("--strict", action="store_true", help="exit with an error on a wrong variable")
 
     def handle(self, *args, **options):
-        if getattr(settings, "OIDC_BACKCHANNEL_URL", "") and not settings.DEBUG:
+        if settings.OIDC_BACKCHANNEL_URL and not settings.DEBUG:
             self._report("OILMILL_OIDC_BACKCHANNEL_URL is for development only: ignored with OILMILL_DEBUG off.")
         issuer = sso.issuer_of(_env("OILMILL_OIDC_ISSUER"))
         if not issuer:

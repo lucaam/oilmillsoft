@@ -15,10 +15,10 @@ from oilmill.errors import DomainError
 from oilmill.models import BottlingOrder, IdempotencyKey
 from oilmill.services.bottling import BottlingError
 from oilmill.services.queue import QueueError
-from oilmill.tests import whc_helpers
-from oilmill.tests.adm2_helpers import R, login, post
-from oilmill.tests.adm3_helpers import TL_ORDERS
+from oilmill.tests import cooperative_helpers
+from oilmill.tests.bottling_helpers import TL_ORDERS
 from oilmill.tests.factories import CustomerFactory
+from oilmill.tests.stock_helpers import R, login, post
 from oilmill.views.common import flag, id_param, int_param
 
 pytestmark = pytest.mark.django_db
@@ -137,8 +137,8 @@ def test_a_domain_error_raised_by_a_view_outside_any_try_is_a_400_not_a_500(clie
 
 
 def test_a_bad_campaign_of_the_member_statement_is_a_400_that_is_not_cached(client, monkeypatch):
-    whc_helpers.setup(monkeypatch)
-    joined = whc_helpers.member()
+    cooperative_helpers.setup(monkeypatch)
+    joined = cooperative_helpers.member()
     login(client, R.ROLE_ADMIN)
     response = client.get(f"/api/v1/cooperative/members/{joined.id}/statement/", {"campaign_id": "abc"})
     assert response.status_code == 400 and response["Cache-Control"] == "no-store"
@@ -176,3 +176,22 @@ def test_flag_reads_the_usual_true_values_and_a_default():
         assert flag(_request({"active": raw}), "active") is False
     assert flag(_request({}), "active") is False
     assert flag(_request({"active": ""}), "active", default=True) is True
+
+
+@pytest.mark.parametrize("url, name", [
+    ("/api/v1/byproducts/sales/", "date_from"),
+    ("/api/v1/byproducts/report/", "date_to"),
+    ("/api/v1/einvoices/", "date_from"),
+    ("/api/v1/einvoices/code-tables/", "date"),
+    ("/api/v1/haccp/entries/", "date_to"),
+    ("/api/v1/haccp/temperatures/", "date_from"),
+    ("/api/v1/purchases/contracts/", "active_on"),
+    ("/api/v1/purchases/intakes/", "date_to"),
+    ("/api/v1/retail/sales/", "date"),
+    ("/api/v1/retail/closes/", "date_from"),
+    ("/api/v1/retail/day/", "date"),
+    ("/api/v1/retail/s0/", "date_to"),
+])
+def test_a_date_query_parameter_that_is_not_iso_is_a_400_invalid_date_with_its_field(client, url, name):
+    answer = login(client, R.ROLE_SUPERUSER).get(f"{url}?{name}=31/12/2026")
+    assert (answer.status_code, answer.json()["code"], answer.json()["field"]) == (400, "invalid_date", name)

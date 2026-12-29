@@ -43,6 +43,8 @@ dell'amministrazione.
 
 <!-- screenshot: sian-da-rivedere | /sian_registry?tab=drafts | admin | La scheda Da rivedere, ordinata per scadenza -->
 
+![La scheda Da rivedere, ordinata per scadenza](../../../../assets/screenshot/sian-da-rivedere.png)
+
 ## Chi può fare cosa
 
 I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non vedono il registro.
@@ -176,7 +178,7 @@ I tipi di documento sono:
 | **Ricevuta del frantoio (pesata o acquisto)** | la ricevuta di pesata o d'acquisto del frantoio, per esempio per un acquisto di olive (A1) senza il DDT del fornitore |
 | **Certificato dell'organismo di controllo** | il certificato della certificazione DOP/IGP (C9) |
 
-Due punti sono domande aperte all'ICQRF, riportate nelle specifiche: come si cita il rapporto di
+Due punti sono domande aperte all'ICQRF: come si cita il rapporto di
 prova sulla riga di una classificazione, e se la ricevuta di pesata del frantoio basta come
 giustificativo di un A1.
 
@@ -202,8 +204,10 @@ T0B o C4, che hanno la botte:
 La T0A non ha la botte, quindi non ha il pulsante.
 
 Se il programma non riesce a leggere le regole della qualità, l'elenco offre tutte le categorie. Una
-categoria che le regole bloccano viene rifiutata al salvataggio, e sotto il campo compare "Senza
-analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.".
+categoria che le regole bloccano si salva solo se c'è un'analisi valida di un campione della
+partita, della molitura, oppure della botte e del proprietario della riga prelevato dal giorno
+dell'operazione in poi. Senza, è rifiutata al salvataggio, e sotto il campo compare "Senza analisi
+l'olio molito resta in attesa: registra la classificazione con l'analisi.".
 
 ### Correggere un valore che viene dal fatto
 

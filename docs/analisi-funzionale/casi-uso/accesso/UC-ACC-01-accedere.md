@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione, Ufficio, Mulettista, Molitura]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: b5c45255
+codice: 57dd78b2
 ---
 
 # UC-ACC-01 · Accedere al gestionale
@@ -48,7 +48,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | V10 | Accesso SSO, prima volta, esiste già un account del gestionale con la stessa email | Si apre «Collega l'account SSO»: si scrive la password dell'account esistente e si preme «Collega e accedi». Da quel momento l'accesso SSO usa quell'account (R25). |
 | V11 | Accesso SSO acceso e accesso con password spento | Si vede solo «Accedi con SSO». Il collegamento «Accedi con credenziali locali» resta per i superuser (R26). |
 | V12 | Pagina di amministrazione tecnica | I superuser possono entrare anche nella pagina tecnica usata dall'installatore: valgono gli stessi limiti di tentativi e la stessa regola dell'accesso SSO (R31). |
-| V13 | Si vuole il gestionale come app sul dispositivo | Con il collegamento sicuro (HTTPS) il menu dell'utente offre «Installa app». Su iPhone e iPad si apre invece «Installa OilMill», con i due passi «Tocca Condividi nella barra di Safari.» e «Scegli Aggiungi alla schermata Home.». Dopo, il gestionale si apre dall'icona, con lo stesso accesso (R32). |
+| V13 | Si vuole il gestionale come app sul dispositivo | Con il collegamento sicuro (HTTPS) il menu dell'utente offre «Installa app»; nelle viste a schermo intero («Vista tablet», «Vista pubblica») lo offre il «Menu». Su iPhone e iPad si apre invece «Installa OilMill», con i due passi «Tocca Condividi nella barra di Safari.» e «Scegli Aggiungi alla schermata Home.». Dopo, il gestionale si apre dall'icona, con lo stesso accesso (R32). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -84,7 +84,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R29 | «Esci» non chiude la sessione presso il fornitore dell'account aziendale: premendo di nuovo «Accedi con SSO» sullo stesso dispositivo si può rientrare senza scrivere la password. | Automatico |
 | R30 | Gli accessi con l'SSO, i collegamenti e i rifiuti restano nel «Registro attività». Gli accessi con password, le uscite e i tentativi sbagliati **non** restano registrati. | Registro |
 | R31 | La pagina di amministrazione tecnica conta gli errori insieme alla pagina di accesso e segue le stesse regole R4, R5, R9 e R26. | Blocco |
-| R32 | «Installa app» compare solo dove il browser può installare il gestionale (collegamento sicuro, app non ancora installata). L'app installata usa lo stesso accesso, la stessa sessione e le stesse regole della pagina nel browser. | Automatico |
+| R32 | «Installa app» compare nel menu dell'utente e nel «Menu» delle viste a schermo intero, così anche il mulettista, che lavora nella «Vista tablet», può installare il gestionale. Compare solo dove il browser può installarlo (collegamento sicuro, app non ancora installata). L'app installata usa lo stesso accesso, la stessa sessione e le stesse regole della pagina nel browser. | Automatico · cambiata il 29/12/2026 |
 
 ## Esempio
 Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 minuti.
@@ -133,14 +133,14 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Accesso con password: `auth_login` in `apps/backend/oilmill/views/auth.py` (`POST /api/v1/auth/login/`, 400 senza credenziali, 401 «Credenziali non valide.», 403 solo SSO, 429 blocco per nome utente «Troppi tentativi di accesso: riprova tra qualche minuto.»; il 429 di `LoginRateThrottle` ha il testo italiano di `errors._throttled_detail`, «Troppe richieste: riprova tra N secondi.» o «… più tardi.» senza attesa, commit 6c92f79, per ogni throttle dell'API); stato: `auth_state` (`GET /api/v1/auth/state/`); uscita: `auth_logout` (chiude solo i socket della sessione, `signals.close_the_sockets_of_the_session`).
+- Accesso con password: `auth_login` in `apps/backend/oilmill/views/auth.py` (`POST /api/v1/auth/login/`, solo corpo JSON dal commit 1a0330d5: un corpo urlencoded o multipart è 415 `unsupported_media_type`, contro il login CSRF da un form di un altro sito; la pagina manda già JSON con `apiFetch`; 400 senza credenziali, 401 «Credenziali non valide.», 403 solo SSO, 429 blocco per nome utente «Troppi tentativi di accesso: riprova tra qualche minuto.»; il 429 di `LoginRateThrottle` ha il testo italiano di `errors._throttled_detail`, «Troppe richieste: riprova tra N secondi.» o «… più tardi.» senza attesa, commit 6c92f79, per ogni throttle dell'API); stato: `auth_state` (`GET /api/v1/auth/state/`); uscita: `auth_logout` (chiude solo i socket della sessione, `signals.close_the_sockets_of_the_session`).
 - Limiti: `apps/backend/oilmill/throttling.py` (`LoginRateThrottle` per IP, `reserve_login_attempt`, `clear_login_failures`, `LOGIN_FAILURE_WINDOW_SECONDS=900`, chiavi su username NFKC+casefold), impostazioni `OILMILL_LOGIN_MAX_FAILURES=10`, `OILMILL_LOGIN_MAX_FAILURES_TOTAL=50`, `OILMILL_THROTTLE_LOGIN=10/min`, `OILMILL_NUM_PROXIES` (1 in `docker-compose.prod.yml`). Sblocco: `manage.py unlock_login <username>` (azzera solo il contatore totale). Redis giù: fail-open.
 - Sessione: `SESSION_COOKIE_AGE` da `OILMILL_SESSION_DAYS=30`, `SESSION_SAVE_EVERY_REQUEST=True` (scorrevole), `SESSION_EXPIRE_AT_BROWSER_CLOSE=False` in `apps/backend/config/settings.py`; pulizia giornaliera `tasks.clear_expired_sessions` alle 3:45. Password: `AUTH_PASSWORD_VALIDATORS` (similarità, min 8, comuni, numeriche).
-- Primo avvio: `bootstrap_first_user` (`POST /api/v1/auth/bootstrap-first-user/`, lock su `AppConfiguration`), codice `services/accounts.first_run_setup_code` (HMAC di `SECRET_KEY`), comando `first_run_setup`; `people()` esclude gli utenti di servizio dei dispositivi.
+- Primo avvio: `bootstrap_first_user` (`POST /api/v1/auth/bootstrap-first-user/`, solo JSON come il login, 1a0330d5; lock su `AppConfiguration`), codice `services/accounts.first_run_setup_code` (HMAC di `SECRET_KEY`), comando `first_run_setup`; `people()` esclude gli utenti di servizio dei dispositivi.
 - Login dell'admin Django: `apps/backend/oilmill/admin_login.py` (`throttled_admin_login`, `PolicyAwareAdminAuthenticationForm`), montato su `/admin/login/` in `config/urls.py`. Politica solo SSO: `login_policy.py` (`sso_only_active`, `is_break_glass_account`, `spend_password_check_time`).
 - SSO: `services/sso.py` (PKCE, `STATE_TTL_SECONDS=600`, `PENDING_LINK_TTL_SECONDS=600`, `MAX_LINK_ATTEMPTS=5`, `ROLE_PRIORITY`, `role_for_groups`, `_apply_role`, `_finish_login` con `set_expiry` assoluto da `OILMILL_SSO_SESSION_HOURS=12`); viste `views/oidc_views.py` (404 con `OILMILL_OIDC_ENABLED=false`); campi `oidc_*` di `AppConfiguration` (`models.py`: `oidc_enabled=False`, `oidc_allow_local_login=True`, `oidc_auto_create_users=True`, `oidc_default_role=""`, `oidc_role_map={}`); PATCH dei campi `oidc_*` solo superuser in `views/settings_dashboard.AppSettingsView`; `manage.py configure_sso` dalle variabili `OILMILL_OIDC_*`. Audit `sso.login`, `sso.link`, `sso.refused`, `sso.unlinked` (`admin.SSOIdentityAdmin`).
 - UI: `apps/web-ui/src/pages/LoginPage.jsx` (nome e logo con `components/BrandMark.jsx`, commit 523f52c7), `SSOLinkConfirmPage.jsx`, `hooks/useCurrentUser.js` (snapshot di sessione offline, 24 h), `offline/logoutGuard.js`, `main.jsx` (`landingPathFor`, evento `oilmill:auth-lost`); chiavi `login.*`, `sso_link.*`, `offline.logout.*`.
-- App installabile (V13, R32; commit 79a30bcb, a19e609e): `features/pwa/InstallMenuItem.jsx` nel menu dell'utente di `components/AppShell.jsx`, `pwa/install.js` (`beforeinstallprompt`, iOS senza modalità standalone); chiavi `pwa.install.*`. L'apertura senza rete (V5) richiede il service worker di `src/sw/sw.js` (cd447986), che il browser registra solo con HTTPS (`docs/go-live.md` §2, «Offline con HTTPS»).
+- App installabile (V13, R32; commit 79a30bcb, a19e609e): `features/pwa/InstallMenuItem.jsx` nel menu dell'utente di `components/AppShell.jsx` e, dal commit f8ca98a2, `useInstallAction` nella tastiera del «Menu» di `components/FullscreenLayout.jsx` (`fullscreen-install`, con `InstallHelpModal` per iOS), `pwa/install.js` (`beforeinstallprompt`, iOS senza modalità standalone); chiavi `pwa.install.*`. L'apertura senza rete (V5) richiede il service worker di `src/sw/sw.js` (cd447986), che il browser registra solo con HTTPS (`docs/go-live.md` §2, «Offline con HTTPS»).
 - Test: `apps/backend/oilmill/tests/test_login_protection.py`, `test_first_run.py`, `test_sso.py`, `test_sso_kill_switch.py`, `test_permissions.py` (disattivazione con sessione aperta); E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `sso-login.spec.js`, `sso-link.spec.js`, `roles-and-shell.spec.js`.
 - Stato precedente: `docs/audit/2026-11-stato-progetto.md` §2 («sessioni scorrevoli di 30 giorni»), §5 (S5-S7, S14, corretti).
 

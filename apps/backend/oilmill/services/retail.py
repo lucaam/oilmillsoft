@@ -77,11 +77,6 @@ class RetailError(DomainError):
     default_detail = "Operazione del banco non consentita."
 
 
-def _from(exc):
-    """A RetailError from another service's error (same status, code and extra)."""
-    return RetailError(exc.status, exc.code, str(exc), **exc.extra)
-
-
 def _units(value, field="units"):
     if isinstance(value, str) and value.strip().isdigit():
         value = int(value.strip())
@@ -173,18 +168,11 @@ def _refresh(**subjects):
     reconciliation.refresh(**subjects)
 
 
-def _cash_limit(day) -> Decimal:
-    try:
-        return credits._cash_limit(day)
-    except credits.CreditError as exc:
-        raise _from(exc) from None
-
-
 def check_cash(amount_cash, day):
     """409 ``cash_limit {limit, amount_cash}`` for cash at or above ``CASH_LIMIT`` in force on ``day``."""
     if amount_cash is None or amount_cash <= 0:
         return None
-    limit = _cash_limit(day)
+    limit = credits._cash_limit(day)
     if amount_cash >= limit:
         raise RetailError(409, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.",
                           limit=text(limit), amount_cash=text(amount_cash))
@@ -247,13 +235,6 @@ def article_quote(article, customer, day, *, included):
             "vat_included": included}
 
 
-def _byproduct_quote(product, customer, day, *, included):
-    try:
-        return byproducts.quote(product, customer, day, included=included)
-    except byproducts.ByProductError as exc:
-        raise _from(exc) from None
-
-
 def unit_gross(price) -> Decimal:
     """What one unit costs the customer at ``price`` (VAT included)."""
     _amount_value, gross, _vat = byproducts.line_amounts(price, 1)
@@ -312,20 +293,14 @@ def _lot_category(run):
 
 
 def _check_lot(run, article, fmt, to_confirm):
-    try:
-        finished_goods.require_mill_lot(run)
-    except finished_goods.FinishedGoodsError as exc:
-        raise _from(exc) from None
+    finished_goods.require_mill_lot(run)
     if not any(line.format_id == fmt.id for line in run.lines.all()):
         raise RetailError(409, "article_format_mismatch", f"Il lotto {run.lot_code} non ha confezioni del formato dell'articolo {article.code}.",
                           article_id=article.id, run_id=run.id, format_id=fmt.id)
     if not run.labelled and run.labelled_at is None:
         raise RetailError(409, "lot_unlabelled", f"Le confezioni del lotto {run.lot_code} non sono etichettate.",
                           run_id=run.id, lot_code=run.lot_code)
-    try:
-        finished_goods.require_classified(run)
-    except finished_goods.FinishedGoodsError as exc:
-        raise _from(exc) from None
+    finished_goods.require_classified(run)
     category = _lot_category(run)
     if category not in oc.PACKAGEABLE:
         raise RetailError(409, "sale_category_not_retail", f"Il lotto {run.lot_code} ({oc.label(category)}) non si vende al consumatore.",
@@ -419,7 +394,7 @@ def create_sale(data, *, actor):
                 if units > free:
                     raise RetailError(409, "stock_negative", f"Giacenza insufficiente di {product.code}: {free} unità.",
                                       byproduct_id=product.id, available_units=free)
-                price = _byproduct_quote(product, customer, today, included=included)
+                price = byproducts.quote(product, customer, today, included=included)
                 amount, gross, _vat = byproducts.line_amounts(price, units)
                 priced.append({"kind": kind, "byproduct": product, "units": units, "price": price, "amount": amount,
                                "gross": gross, "liters": None})
@@ -603,12 +578,8 @@ def _document_body(sale, data, *, kind=FiscalDocument.RT_SALE, original=None, am
 
 def _record(body, *, actor, sale=None):
     from .einvoicing import rt
-    from .einvoicing.common import EInvoiceError
 
-    try:
-        return rt.record(body, actor=actor, retail_sale=sale)
-    except EInvoiceError as exc:
-        raise _from(exc) from None
+    return rt.record(body, actor=actor, retail_sale=sale)
 
 
 def confirm(sale_id, data, *, actor):
@@ -718,20 +689,14 @@ def _confirm(sale, *, document, day, actor):
         line.s0_period = s0_period(policy, day, sale)
         line.save(update_fields=["s0_period"])
     if byproduct_lines:
-        try:
-            byproducts.record_counter_sale(sale, byproduct_lines, document=document, actor=actor)
-        except byproducts.ByProductError as exc:
-            raise _from(exc) from None
+        byproducts.record_counter_sale(sale, byproduct_lines, document=document, actor=actor)
     finished_goods.lock_runs(*[line.run_id for line in product_lines])
     movement_ids = []
     for line in product_lines:
-        try:
-            movement, _warnings = finished_goods.record_movement(
-                line.run, line.format, kind=FGM.KIND_RETAIL_SALE, units=line.units, occurred_at=_moment(day), actor=actor,
-                retail_sale=sale,
-            )
-        except finished_goods.FinishedGoodsError as exc:
-            raise _from(exc) from None
+        movement, _warnings = finished_goods.record_movement(
+            line.run, line.format, kind=FGM.KIND_RETAIL_SALE, units=line.units, occurred_at=_moment(day), actor=actor,
+            retail_sale=sale,
+        )
         movement_ids.append(movement.id)
     sian_hooks.on_retail_sale(sale, actor=actor)
     warnings = []
@@ -749,12 +714,8 @@ def _confirm(sale, *, document, day, actor):
 
 def _invoice_draft(sale, *, actor, after_sale):
     from .einvoicing import drafts
-    from .einvoicing.common import EInvoiceError
 
-    try:
-        einvoice, warnings = drafts.create({"source": "retail_sale", "sale_id": sale.id}, actor=actor)
-    except EInvoiceError as exc:
-        raise _from(exc) from None
+    einvoice, warnings = drafts.create({"source": "retail_sale", "sale_id": sale.id}, actor=actor)
     warnings = list(warnings) + [{"code": INVOICE_DOUBLE_COUNT, "severity": "warning", "einvoice_id": einvoice.id}]
     if after_sale:
         warnings.append({"code": INVOICE_AFTER_SALE, "severity": "warning", "einvoice_id": einvoice.id})
@@ -863,15 +824,9 @@ def void(sale_id, data, *, actor):
         reversal_ids = []
         for movement_id in (FGM.objects.filter(retail_sale=sale, kind=FGM.KIND_RETAIL_SALE, reversed_by__isnull=True)
                             .order_by("id").values_list("id", flat=True)):
-            try:
-                reversal_ids.append(finished_goods.reverse_for_source(movement_id, reason=reason, actor=actor).id)
-            except finished_goods.FinishedGoodsError as exc:
-                raise _from(exc) from None
+            reversal_ids.append(finished_goods.reverse_for_source(movement_id, reason=reason, actor=actor).id)
         for bp_sale_id in bp_sales:
-            try:
-                byproducts.void_sale(bp_sale_id, {"reason": reason}, actor=actor)
-            except byproducts.ByProductError as exc:
-                raise _from(exc) from None
+            byproducts.void_sale(bp_sale_id, {"reason": reason}, actor=actor)
         sale.status = RetailSale.STATUS_VOIDED
         sale.voided_at = timezone.now()
         sale.voided_by = user_or_none(actor)
@@ -976,13 +931,10 @@ def return_sale(sale_id, data, *, actor):
         finished_goods.lock_runs(*[line.run_id for line, _units, _refund in planned])
         movement_ids, restock_ids = [], []
         for line, units, refund in planned:
-            try:
-                movement, _warnings = finished_goods.record_movement(
-                    line.run, line.format, kind=FGM.KIND_RETURN, units=units, occurred_at=_moment(document.issued_on), actor=actor,
-                    reason=f"Reso al banco: {reason}"[:200], retail_sale=sale,
-                )
-            except finished_goods.FinishedGoodsError as exc:
-                raise _from(exc) from None
+            movement, _warnings = finished_goods.record_movement(
+                line.run, line.format, kind=FGM.KIND_RETURN, units=units, occurred_at=_moment(document.issued_on), actor=actor,
+                reason=f"Reso al banco: {reason}"[:200], retail_sale=sale,
+            )
             RetailReturnLine.objects.create(retail_return=retail_return, sale_line=line, units=units, amount_gross=refund,
                                             movement=movement)
             # the C8 names the return's commercial document, linked now
@@ -1038,10 +990,7 @@ def restock(data, *, actor):
         run = locked.get(run_id)
         if run is None:
             raise RetailError(400, "invalid_run", "Lotto non trovato.", field="run_id")
-        try:
-            finished_goods.require_mill_lot(run)
-        except finished_goods.FinishedGoodsError as exc:
-            raise _from(exc) from None
+        finished_goods.require_mill_lot(run)
         left = finished_goods.quarantine_by_format(run.id).get(fmt.id, 0)
         if units > left:
             raise RetailError(409, "quarantine_insufficient", f"In quarantena ci sono {max(left, 0)} confezioni {fmt.code} del lotto {run.lot_code}.",

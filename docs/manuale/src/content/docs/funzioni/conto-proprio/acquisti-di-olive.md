@@ -60,6 +60,8 @@ Il conto si sceglie solo prima della convalida e fuori da una partita. Dopo la c
 
 <!-- screenshot: weighing-conto-proprio | /weighings | office | La sezione Conto della consegna di una pesata non convalidata -->
 
+![La sezione Conto della consegna di una pesata non convalidata](../../../../assets/screenshot/weighing-conto-proprio.png)
+
 ## Le assunzioni di olive
 
 La scheda **Assunzioni** elenca le olive delle pesate conto proprio. Per ogni assunzione vedi consegna, fornitore, chilogrammi, contratto, partita, stato della valorizzazione, importo e stato della scadenza.
@@ -77,6 +79,8 @@ Il filtro **Valorizzazione** mostra un solo stato. **Mostra anche gli stornati**
 Premi **Apri** su una riga per vedere l'assunzione: fornitore, tipo, consegna, olive, pesata e numero della ricevuta, partita, contratto, **Riga SIAN**, avvisi, valorizzazione e scadenza.
 
 <!-- screenshot: purchases-assunzioni | /purchases?tab=intakes | admin | Le assunzioni di olive con lo stato della valorizzazione -->
+
+![Le assunzioni di olive con lo stato della valorizzazione](../../../../assets/screenshot/purchases-assunzioni.png)
 
 ### Confermare gli avvisi di un'assunzione
 
@@ -133,7 +137,7 @@ Il programma crea la partita in coda, senza cliente, e risponde "Partita #… cr
 Si aggiungono olive solo a una partita ancora in coda.
 
 :::note
-Con la regola **Un solo fornitore per partita** una partita conto proprio raccoglie le olive di un solo fornitore. Una partita non mescola mai olive biologiche e convenzionali, né olive DOP/IGP con altre.
+Con la regola **Un solo fornitore per partita** una partita conto proprio raccoglie le olive di un solo fornitore. Una partita non mescola mai olive biologiche e convenzionali, né olive DOP/IGP con altre. Il nome della denominazione si confronta senza badare a maiuscole e spazi: «Terra di Bari» e «terra di  BARI» sono la stessa DOP.
 :::
 
 <!-- screenshot: purchases-partite | /purchases?tab=partite | office | Le partite conto proprio e le assunzioni ancora da mettere in partita -->
@@ -220,10 +224,11 @@ La riga A1 si annulla: se era già stata inviata al SIAN, il registro prepara la
 - le olive sono in una partita ancora in coda: "Le olive sono in una partita in coda: toglile dalla partita prima.";
 - le olive sono già state molite: "Le olive sono già state molite (B3): l'assunzione non si storna.";
 - l'assunzione ha pagamenti: "L'assunzione ha pagamenti: storna prima i pagamenti.";
+- il prezzo è approvato, per esempio perché un amministratore l'ha approvato mentre il dettaglio era aperto: "Revoca prima l'approvazione del prezzo.";
 - l'assunzione è in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." (vedi [Revocare l'approvazione](#revocare-lapprovazione));
 - per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato ("Il conferimento è in un piano di liquidazione approvato: non si storna più.") o il socio ha acconti nella campagna ("Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni."). Vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento).
 
-Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.
+Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti: nella pagina **Pesate** l'invalidazione è rifiutata con il motivo. Per un'assunzione con il prezzo approvato il messaggio è "Revoca prima l'approvazione del prezzo.": fai revocare l'approvazione a un amministratore (vedi [Revocare l'approvazione](#revocare-lapprovazione)), poi invalida la pesata.
 
 ## Regole e controlli
 
@@ -231,7 +236,7 @@ Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.
 - **Fascicolo aziendale**: un fornitore senza fascicolo valido nella campagna dà un avviso da confermare. Chi vende olive non gode dell'esonero dell'autoconsumo. Vedi [Autoconsumo](/manuale/funzioni/sian/autoconsumo/).
 - **Commerciante di olive** (DM MASAF 18/9/2024 art. 1 c. 2): il commerciante consegna al frantoio entro 6 ore dal suo primo acquisto dagli olivicoltori, contate dall'ora successiva. Una consegna in ritardo dà l'avviso "Consegna dopo … ore dall'acquisto del commerciante"; un'ora mancante dà "Manca l'ora di acquisto del commerciante di olive." Non è mai un blocco: l'obbligo è del commerciante. Il flag **Commerciante di olive** si imposta nella scheda del cliente (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)).
 - **Codice della riga** (guida SIAN v6 p. 62-63): A1 per un fornitore italiano, A2 per uno di un altro Stato UE, A3 per uno di un Paese terzo, secondo il **Paese** del cliente; AP per le olive proprie. Con **Un A1 al giorno per fornitore** le pesate dello stesso giorno fanno una sola riga, con i numeri delle ricevute ("da 12 a 14", oppure "12/13/15").
-- **Documento della riga A1**: il DDT del fornitore registrato sulla pesata; senza DDT, la ricevuta di pesata del frantoio. Che la ricevuta basti è una domanda aperta all'ICQRF (Q-H-ICQRF-2). La fattura o l'autofattura arrivano dopo.
+- **Documento della riga A1**: il DDT del fornitore registrato sulla pesata; senza DDT, la ricevuta di pesata del frantoio. Che la ricevuta basti è una domanda aperta all'ICQRF. La fattura o l'autofattura arrivano dopo.
 - **Olive DOP/IGP** (guida SIAN v6 pp. 64 e 106): l'ora di presa in carico va nelle note della riga; la molitura usa sempre il B3.
 - **Giacenza delle olive**: nel registro SIAN il controllo **Giacenza di olive non negativa** blocca la conferma di un B3 o di un B0 che porterebbe sotto zero le olive del frantoio caricate prima (A1, A2, A3, AP), per biologico e certificazione.
 - **Resa del prezzo e resa del registro**: la resa usata per il prezzo non cambia mai l'olio della molitura né la riga B3. Una resa diversa da quella del registro dà l'avviso "La resa del prezzo (…) è diversa da quella del registro (…)". Una resa lontana più di 5 punti da quella attesa dalle [impostazioni](/manuale/amministrazione/impostazioni/) dà un avviso informativo.

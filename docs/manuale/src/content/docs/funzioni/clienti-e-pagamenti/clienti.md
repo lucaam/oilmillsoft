@@ -14,6 +14,8 @@ Dal menu, in **Clienti e vendite**, apri **Clienti**.
 
 <!-- screenshot: customers-elenco | /customers | office | Elenco dei clienti con i filtri sulla qualità dei dati -->
 
+![Elenco dei clienti con i filtri sulla qualità dei dati](../../../../assets/screenshot/customers-elenco.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -200,6 +202,8 @@ Per sapere cosa manca a un cliente:
 
 <!-- screenshot: customers-da-correggere | /customers | office | I riquadri Da correggere e Da completare nella scheda di un cliente con dati mancanti -->
 
+![I riquadri Da correggere e Da completare nella scheda di un cliente con dati mancanti](../../../../assets/screenshot/customers-da-correggere.png)
+
 Quando i dati sono a posto, i riquadri non compaiono più e il cliente esce da **Da correggere**. I
 riquadri leggono i dati salvati: cambiano dopo il salvataggio, non mentre scrivi.
 
@@ -207,7 +211,7 @@ riquadri leggono i dati salvati: cambiano dopo il salvataggio, non mentre scrivi
 |---|---|---|
 | **codice fiscale o partita IVA** | **Da correggere** | mancano sia il codice fiscale sia la partita IVA |
 | **indirizzo** | **Da correggere** | manca la via |
-| **codice fiscale non valido** | **Da correggere** | per l'Italia, il carattere di controllo non torna |
+| **codice fiscale non valido** | **Da correggere** | per l'Italia, il codice di una persona non ha lettere e cifre al loro posto (per esempio la lettera del mese) o il carattere di controllo non torna; quello di 11 cifre di una società non ha la cifra di controllo giusta |
 | **partita IVA non valida** | **Da correggere** | per l'Italia, la cifra di controllo non torna |
 | **nome e cognome non corrispondono al codice fiscale** | **Da correggere** | per una persona, le lettere di cognome e nome, o la data di nascita se indicata, non corrispondono al codice fiscale |
 | **nome**, **cognome** | **Da correggere** | per una persona manca il nome o il cognome |
@@ -284,6 +288,8 @@ da tenere ed elimina il doppione. Serve la rete: senza, il pulsante resta disatt
 
 <!-- screenshot: customers-unisci-doppione | /customers | admin | La finestra Unisci un doppione con quello che passa al cliente da tenere -->
 
+![La finestra Unisci un doppione con quello che passa al cliente da tenere](../../../../assets/screenshot/customers-unisci-doppione.png)
+
 Passano al cliente da tenere le pesate, le partite, tutti i crediti delle partite (aperti, saldati o
 annullati), i profili di conformità e le prenotazioni del doppione. Se il doppione si era opposto ai
 riepiloghi di pagamento, l'opposizione passa al cliente da tenere. Il resto della scheda da tenere
@@ -324,8 +330,8 @@ cooperativa spenta lo segna l'ufficio dalla scheda del cliente: serve per il pre
 [listino](/manuale/funzioni/clienti-e-pagamenti/listino/).
 
 **Caratteri di controllo.** Al salvataggio il programma controlla solo la lunghezza del codice
-fiscale e della partita IVA. Il carattere di controllo sbagliato non blocca: il cliente finisce in
-**Da correggere**.
+fiscale e della partita IVA. Un codice fiscale con lettere e cifre fuori posto o con il carattere di
+controllo sbagliato non blocca: il cliente finisce in **Da correggere**.
 
 **Doppioni.** Il programma non impedisce due clienti con lo stesso codice fiscale o la stessa
 partita IVA. Prima di creare un cliente cercalo per codice fiscale o partita IVA in **Cerca
