@@ -208,3 +208,30 @@ describe('a finished product in the price list', () => {
     expect(await screen.findByTestId('price-item-row-EVO075')).toHaveTextContent('Prodotto finito')
   })
 })
+
+describe('the refusal of an item without its own VAT rate', () => {
+  it('names neither kind alone: a finished product needs it as much as a by-product', async () => {
+    const ARTICLE = { id: 12, code: 'EVO075', name: 'Olio del Frantoio 0,75 L', is_active: true }
+    server([
+      [/^GET \/price-lists\/$/, [LIST]],
+      [/^GET \/price-lists\/4\/$/, LIST],
+      [/^GET \/labels\/articles\/\?page_size=200$/, { count: 1, next: null, previous: null, results: [ARTICLE] }],
+      [/^POST \/price-lists\/4\/items\/$/, [{ detail: "La voce non ha l'aliquota IVA.", code: 'vat_rate_required', field: 'vat_rate' }, 400]],
+    ])
+    renderUi(<PriceListPage user={ADMIN} />)
+    await screen.findByTestId('price-item-row-MOL')
+    fireEvent.click(screen.getByTestId('price-item-new'))
+    const flyout = await screen.findByTestId('price-item-flyout')
+    fireEvent.change(within(flyout).getByTestId('price-item-kind'), { target: { value: 'finished_product' } })
+    await waitFor(() => expect(within(within(flyout).getByTestId('price-item-article')).getAllByRole('option').length).toBeGreaterThan(0))
+    fireEvent.change(within(flyout).getByTestId('price-item-article'), { target: { value: '12' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-code'), { target: { value: 'EVO075' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-name'), { target: { value: 'Olio' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-price-member'), { target: { value: '12' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-price-non-member'), { target: { value: '12' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-vat-rate'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('price-item-save'))
+    expect(await within(flyout).findByTestId('price-item-error'))
+      .toHaveTextContent("Indica l'aliquota IVA della voce: per sottoprodotti e prodotti finiti non vale quella di default.")
+  })
+})

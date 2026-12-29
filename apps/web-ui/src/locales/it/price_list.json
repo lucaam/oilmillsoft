@@ -6,7 +6,7 @@
     "by_product_vat_required": "Obbligatoria per un sottoprodotto: l'aliquota di default è quella dell'olio.",
     "by_product_load_failed": "Impossibile caricare gli articoli dei sottoprodotti.",
     "by_product_errors": {
-      "vat_rate_required": "Indica l'aliquota IVA della voce: per un sottoprodotto non vale quella di default dell'olio.",
+      "vat_rate_required": "Indica l'aliquota IVA della voce: per sottoprodotti e prodotti finiti non vale quella di default.",
       "by_product_required": "Scegli l'articolo del sottoprodotto.",
       "by_product_unit": "Un sottoprodotto si prezza a pezzo (sacco).",
       "by_product_not_automatic": "Un sottoprodotto non è una voce automatica della partita.",

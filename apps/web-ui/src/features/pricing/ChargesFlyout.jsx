@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Alert, Button, Group, Select, Skeleton, Stack, Table, Text, TextInput } from '@mantine/core'
-import { IconFileInvoice, IconLock, IconLockOpen, IconPlus, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Button, Group, Select, Skeleton, Stack, Table, Text, TextInput } from '@mantine/core'
+import { IconLock, IconLockOpen, IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { formatDateTime } from '../../lib/format'
 import { apiFetch, describeError } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ConfirmModal, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
+import { ConfirmModal, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge, notify } from '../../ui'
 import EInvoiceLink from '../einvoicing/EInvoiceLink'
 import { codeText, invoicedCharges } from '../einvoicing/einvoicingApi'
 import { amountText, lineDescription, parseQuantity, quantityText, unitPriceText } from './pricingFormat'
@@ -133,12 +133,12 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
       <FormDrawer title={t('price_list.charges.title', { number })} subtitle={subtitle} size="md" onClose={onClose} footer={footer} data-test-subj="charges-flyout">
         <ErrorAlert error={loadError} data-test-subj="charges-load-error" />
         {invoiced && (
-          <Alert color="yellow" variant="light" icon={<IconFileInvoice size={18} />} withCloseButton onClose={() => setInvoiced(null)}
+          <Notice tone="warning" withCloseButton onClose={() => setInvoiced(null)}
             title={codeText('charges_invoiced', { einvoice_status: invoiced.status })} data-test-subj="charges-invoiced">
             {invoiced.einvoiceId && (
               <EInvoiceLink id={invoiced.einvoiceId} onNavigate={onClose} data-test-subj="charges-invoiced-open">{t('einvoicing.link.open')}</EInvoiceLink>
             )}
-          </Alert>
+          </Notice>
         )}
         {!charges && !loadError && <Stack gap="xs">{[0, 1, 2, 3].map((row) => <Skeleton key={row} height={14} />)}</Stack>}
         {charges && (

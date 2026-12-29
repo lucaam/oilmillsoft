@@ -6,7 +6,7 @@
     "by_product_vat_required": "Required for a by-product: the default rate is the oil's.",
     "by_product_load_failed": "Could not load the by-product articles.",
     "by_product_errors": {
-      "vat_rate_required": "Give the VAT rate of the item: the oil's default rate does not apply to a by-product.",
+      "vat_rate_required": "Give the VAT rate of the item: the default rate does not apply to by-products and finished products.",
       "by_product_required": "Choose the by-product article.",
       "by_product_unit": "A by-product is priced per piece (bag).",
       "by_product_not_automatic": "A by-product is never an automatic line of a partita.",
