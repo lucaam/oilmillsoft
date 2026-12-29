@@ -812,7 +812,7 @@ def _edits(line, data, policy):
             fact_end = spec() is not None and spec()["category_mode"] == "fixed"
             if chosen not in CATEGORY_CHANGE_CODES or fact_end:
                 raise SianError(400, "field_derived", DERIVED_HINTS["category_end"], field=field,
-                                hint="category")
+                                hint="category_end")
             changes[field] = category
         elif field in DOP_EDITABLE_FIELDS:
             changes[field] = _dop_value(field, value)

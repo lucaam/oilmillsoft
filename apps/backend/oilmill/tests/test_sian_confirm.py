@@ -88,6 +88,15 @@ def test_p04_the_category_of_a_load_is_editable_the_code_is_derived(client):
     assert patch(office, f"{URL}{operation.id}/", {"code": "T0B", "reason": REASON}).json()["code"] == "field_derived"
 
 
+def test_the_category_at_the_end_of_a_load_is_derived_with_its_own_hint(client):
+    operation, _batch = _draft()
+    office = login(client, "office")
+    refused = patch(office, f"{URL}{operation.id}/", {"category_end": "evo", "reason": REASON})
+    assert (refused.status_code, refused.json()["code"], refused.json()["field"], refused.json().get("hint")) == (
+        400, "field_derived", "category_end", "category_end")
+    assert refused.json()["detail"] == "La categoria finale cambia solo con un travaso (T12, M1, M2) o un cambio di categoria."
+
+
 def test_the_office_does_not_classify_the_oil_of_a_milling_in_its_draft_without_the_analysis(client):
     storage = tank()
     _ticket, batch = deposit(storage)
