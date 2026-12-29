@@ -65,21 +65,15 @@ describe('a sale to a member', () => {
 })
 
 describe('a lot still to classify', () => {
-  it('is shown as such and cannot be added', async () => {
-    server([
-      [/^GET \/retail\/catalogue\/$/, catalogue([row(12, { ...RUN, id: 12, lot_code: 'L26-0005', category: 'pending' }), row(12)])],
-      [/^GET \/retail\/rt-status\//, { last_document: null }],
-    ])
-    renderUi(<SaleTab user={office} />)
-    expect(await screen.findByTestId('retail-product-4-12')).toHaveTextContent('In attesa di classificazione')
-    expect(screen.getByTestId('retail-add-4-12')).toBeDisabled()
-    expect(screen.getByTestId('retail-add-4-11')).not.toBeDisabled()
-    expect(screen.getByTestId('retail-product-4-11')).not.toHaveTextContent('In attesa di classificazione')
-  })
-
+  // the catalogue never lists it (its category is not the article's): only a refusal can say so
   it('is refused by the server with its own words', async () => {
     await i18n.changeLanguage('it')
     const error = new ApiError('Il lotto è in attesa di classificazione.', 409, { code: 'category_unclassified_sale', lot_code: 'L26-0005' })
     expect(retailErrorText(i18n.t, error, 'retail.sale.draft_failed')).toBe('Il lotto L26-0005 è in attesa di classificazione: non si vende finché non è classificato.')
+    // the counter's own refusal: the category's code, with the category "pending"
+    const pending = new ApiError('Il lotto L26-0005 è in attesa di classificazione: non si vende.', 409, { code: 'sale_category_not_retail', run_id: 12, category: 'pending' })
+    expect(retailErrorText(i18n.t, pending, 'retail.sale.draft_failed')).toBe('Il lotto è in attesa di classificazione: non si vende finché non è classificato.')
+    const lampante = new ApiError('Il lotto L26-0006 (lampante) non si vende al consumatore.', 409, { code: 'sale_category_not_retail', run_id: 13, category: 'lampante' })
+    expect(retailErrorText(i18n.t, lampante, 'retail.sale.draft_failed')).toBe('Questa categoria di olio non si vende al consumatore.')
   })
 })

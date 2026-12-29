@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notifications } from '@mantine/notifications'
 import { millToday } from '../../../lib/format'
 import { renderUi } from '../../../test/renderUi'
+import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
+import { resetNetworkForTests } from '../../../offline/network'
 import MillEInvoiceDataPanel from '../MillEInvoiceDataPanel'
 
 // Where the numbering continues from another program, from the mill's FatturaPA data: the
@@ -45,10 +47,21 @@ const base = (extra = []) => [
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  resetNetworkForTests()
   notifications.clean()
 })
 
 describe('the numbering from another program', () => {
+  it('does not open without the server', async () => {
+    server(base())
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    resetNetworkForTests()
+    renderUi(<ConnectivityProvider user={admin}><MillEInvoiceDataPanel user={admin} /></ConnectivityProvider>)
+    expect(await screen.findByTestId('settings-einvoice-numbering-open')).toBeDisabled()
+    expect(screen.getByTestId('settings-einvoice-numbering-open-offline-reason')).toHaveTextContent('Non disponibile offline')
+  })
+
   it('is read only once its drawer opens', async () => {
     const { requests } = server(base([[new RegExp(`^GET /numbering/start/\\?series=A&year=${YEAR}$`), { series: 'A', year: YEAR, last_number: null, last_date: null, reason: '', editable: true }]]))
     renderUi(<MillEInvoiceDataPanel user={admin} />)

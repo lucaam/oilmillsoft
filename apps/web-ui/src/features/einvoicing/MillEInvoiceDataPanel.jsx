@@ -5,7 +5,7 @@ import { IconAlertTriangle } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError } from '../../lib/api'
 import { millToday } from '../../lib/format'
-import { useOnlineOnly } from '../../offline/OnlineOnly'
+import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
 import NumberingDrawer from './NumberingDrawer'
 import { FISCAL_REGIME_RE, SDI_CODE_RE, decimalText, isEmail, loadCodeTables } from './einvoicingApi'
@@ -220,7 +220,9 @@ export default function MillEInvoiceDataPanel({ user }) {
             <Title order={3} size="h5">{t('einvoicing.numbering.title')}</Title>
             <Text size="sm" c="dimmed">{t('einvoicing.numbering.description')}</Text>
           </div>
-          <Button variant="default" onClick={() => setNumbering(true)} data-test-subj="settings-einvoice-numbering-open">{t('einvoicing.numbering.open')}</Button>
+          <OnlineOnly>
+            <Button variant="default" onClick={() => setNumbering(true)} data-test-subj="settings-einvoice-numbering-open">{t('einvoicing.numbering.open')}</Button>
+          </OnlineOnly>
         </Group>
       )}
       {numbering && <NumberingDrawer onClose={() => setNumbering(false)} />}
