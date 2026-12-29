@@ -114,7 +114,7 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 ## Riferimenti tecnici
 - `apps/backend/oilmill/services/sian/checks.py`: tabella `CHECKS` (default e fissi), `CONFIGURABLE`, `FIXED`, `severity` (con `establishment_code` blocco se `adapter.official`), `run` (conferma e verifica), `export_checks` (`source_unchanged`, `original_registered`, `pending_correction` con la sua severità dal commit 79f4f14, giacenza solo se `severity(...) == BLOCK`). `_correction_check` (commit c3ab18ec) aggiunge al risultato `pending_correction` il `correction_id` della correzione in attesa (la prima per id); la UI non lo usa: «Apri la coda» (`SianChecks.jsx:178`) apre la coda, non la correzione. Giacenza: `services/sian/ledger.py` (`Simulation`, `base_stock`, `order_key`). `DOCUMENT_BLOCK_CODES={T9,C9}`, `DOCUMENT_WARN_CODES`, `INVOICE_PLACEHOLDER` in `sources.py`. Densità fissa `DENSITY_MIN/MAX` 0,9000-0,9300.
 - Politica: `AdminPolicy.sian_check_policies` (JSON `{codice: block|warn}`, `db_default={}`), validata in `review._policy_errors` (400 `invalid_policy`, i fissi rifiutati). Pannello `apps/web-ui/src/features/sian/SianPolicyPanel.jsx`; spiegazioni `sian.check_help.*`, `sian.check_details.*`.
-- Test: `apps/backend/oilmill/tests/test_sian_checks.py`, `test_sian_confirm.py`, `test_sian_export.py`, `test_hfd_sian.py`.
+- Test: `apps/backend/oilmill/tests/test_sian_checks.py`, `test_sian_confirm.py`, `test_sian_export.py`, `test_sian_qualifications.py`.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` §2 «Controlli prima della conferma» (prevale), `docs/specs/parere-ondata-h.md` §1.4 (conto proprio).
 
 ## Differenze trovate

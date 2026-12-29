@@ -158,7 +158,7 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 - Guardia `collected → completed` con consegna: `services/queue.transition` e `allowed_transitions`.
 - SIAN: `sian_hooks.on_delivery`, `on_delivery_undone`; codici in `services/sian/sources.py` (`return_bulk` e `molenda_unload` → T6, `molenda_load` → C4, molenda senza botte → C4 con `settlement_key`).
 - UI: `features/molenda/DeliveryButton.jsx` (conferma di R38), `DeliveryModal.jsx` (namespace `molenda`; `deliveryErrorText` usa `molenda.errors.late_reason_required_term` se il rifiuto porta `term_days`, come fa da 7d9e3289: `stock.clean_reason` aggiunge `days` e `term_days` al 400 `late_reason_required` di `registration_moment`); `features/stock/StockOperationFlyout.jsx` (termine SIAN da `useSianTerm`), `CustomerStockPanel.jsx`; testo del ritardo `stock.errors.late_reason_required` con `{{term}}`, che `stockFormat.codeValues` prende da `term_days` del corpo d'errore e altrimenti da `LATE_DAYS = 6`.
-- Test: `apps/backend/oilmill/tests/test_molenda.py`, `test_stock.py`, `test_review_stock.py`; E2E `tests/e2e/molenda.spec.js`, `stock.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_molenda.py`, `test_stock.py`, `test_stock_policy.py`; E2E `tests/e2e/molenda.spec.js`, `stock.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §4.3 (F6+ADM-2), `docs/specs/fase-2-funzioni-competitor.md` F6, `docs/specs/fase-2-pagamenti-e-limiti.md` §2.8. DDT delle restituzioni T0A: scelta provvisoria 8 di `docs/piano-ripresa.md` §4.
 
 ## Differenze trovate
