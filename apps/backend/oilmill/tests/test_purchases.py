@@ -682,6 +682,23 @@ def test_p17_voiding_an_intake_cancels_its_a1_and_a_milled_one_is_in_use():
     assert refused.value.code == "weighing_has_intake"
 
 
+def test_a_contribution_approved_as_a_purchase_is_revoked_and_never_self_invoiced():
+    from oilmill.tests.factories import OliveIntakeFactory
+
+    seller = supplier()
+    admin = UserFactory(role="admin")
+    # approved before the valuation was the purchases' only
+    legacy = OliveIntakeFactory(weighing=own_weighing(seller, "300.000", validate=False), supplier=seller,
+                                kind=OliveIntake.KIND_CONTRIBUTION, price_status=OliveIntake.PRICE_APPROVED,
+                                amount=D("240.00"), approved_at=NOW)
+    bought = intake_of(own_weighing(seller, "100.000"))
+    OliveIntake.objects.filter(pk=bought.pk).update(price_status=OliveIntake.PRICE_APPROVED, amount=D("80.00"), approved_at=NOW)
+    offered = [row["intake_id"] for row in drafts.candidates(seller, "purchase") if row["kind"] == "intake"]
+    assert offered == [bought.id]
+    purchases.revoke_approval(legacy.id, {"reason": "Conferimento approvato come acquisto"}, actor=admin)
+    assert OliveIntake.objects.get(pk=legacy.pk).price_status == OliveIntake.PRICE_PRICED
+
+
 def test_an_own_partita_takes_one_dop_whatever_the_case_of_its_name():
     seller = supplier()
     first = own_weighing(seller, "300.000", certification="dop", certification_name="Terra di Bari")

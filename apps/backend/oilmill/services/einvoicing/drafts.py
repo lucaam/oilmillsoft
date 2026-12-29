@@ -362,8 +362,10 @@ def _purchase_candidates(customer, limit):
     priced oil purchases (not voided), the newest first, with the live self-invoice that bills each."""
     from ...models import OilPurchase, OliveIntake
 
+    # the purchases only: a contribution is the cooperative's settlement, the own harvest has no supplier
     intakes = list(OliveIntake.objects.filter(supplier=customer, price_status=OliveIntake.PRICE_APPROVED, voided_at__isnull=True,
-                                              amount__isnull=False).select_related("campaign").order_by("-received_at", "-id")[:limit])
+                                              amount__isnull=False, kind=OliveIntake.KIND_PURCHASE)
+                   .select_related("campaign").order_by("-received_at", "-id")[:limit])
     purchases = list(OilPurchase.objects.filter(supplier=customer, amount__isnull=False, voided_at__isnull=True)
                      .select_related("campaign").order_by("-purchased_at", "-id")[:limit])
     busy = {}
