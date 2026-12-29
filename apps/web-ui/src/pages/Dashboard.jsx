@@ -5,7 +5,7 @@ import { BarChart } from '@mantine/charts'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
 import { formatDateTime, formatKg, formatLiters, formatMinutes, formatNumber, formatPercent, formatTime, toNumber } from '../lib/format'
 import { can } from '../capabilities'
-import { DataTable, ErrorAlert, Notice, Page } from '../ui'
+import { DataTable, ErrorAlert, Notice, Page, StatusBadge } from '../ui'
 import SianDeadlinesPanel from '../features/sian/SianDeadlinesPanel'
 import { Figures, StatTile } from '../features/campaign-stats/figures'
 
@@ -230,8 +230,9 @@ export default function Dashboard({ user }) {
                 <ColorSwatch color={`var(--mantine-color-${deviceColor(device)}-6)`} size={10} withShadow={false} aria-hidden />
                 <Text size="sm">
                   <Text span fw={600}>{device.name}</Text>{' '}
+                  {/* a revoked token stays in the list: it no longer sends anything */}
                   {!device.is_active
-                    ? t('dashboard.devices.disabled')
+                    ? <StatusBadge tone="neutral" size="sm" data-test-subj="dashboard-device-revoked">{t('dashboard.devices.revoked')}</StatusBadge>
                     : device.minutes_since_last_seen === null
                       ? t('dashboard.devices.never_seen')
                       : t('dashboard.devices.last_seen', { minutes: device.minutes_since_last_seen })}

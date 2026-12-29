@@ -59,7 +59,7 @@
       "title": "Dispositivi",
       "last_seen": "visto {{minutes}} min fa",
       "never_seen": "mai visto",
-      "disabled": "disattivato"
+      "revoked": "Revocato"
     },
     "load_failed": "Impossibile caricare la dashboard.",
     "period": "Periodo",

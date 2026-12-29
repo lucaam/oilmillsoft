@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { renderUi } from '../../test/renderUi'
@@ -168,7 +168,7 @@ describe('Dashboard period and devices', () => {
     await waitFor(() => expect(String(summaryCalls().at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=day'))
   })
 
-  it('tells a silent, a disabled and a never seen device apart', async () => {
+  it('tells a silent, a revoked and a never seen device apart', async () => {
     responses = [{
       ...summary(8, '499.750'),
       devices: [
@@ -181,7 +181,8 @@ describe('Dashboard period and devices', () => {
     const devices = await screen.findByTestId('dashboard-devices')
     expect(devices).toHaveTextContent('Bilancia visto 3 min fa')
     expect(devices).toHaveTextContent('Muletto mai visto')
-    expect(devices).toHaveTextContent('Vecchia bilancia disattivato')
+    expect(devices).toHaveTextContent('Vecchia bilancia Revocato')
+    expect(within(devices).getAllByTestId('dashboard-device-revoked')).toHaveLength(1)
   })
 
   it('shows no devices block without devices', async () => {

@@ -59,7 +59,7 @@
       "title": "Devices",
       "last_seen": "seen {{minutes}} min ago",
       "never_seen": "never seen",
-      "disabled": "disabled"
+      "revoked": "Revoked"
     },
     "load_failed": "The dashboard could not be loaded.",
     "period": "Period",
