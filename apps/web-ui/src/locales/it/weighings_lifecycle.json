@@ -77,6 +77,8 @@
     "enqueue_other_day": "{{status}} · pesate di un altro giorno",
     "enqueue_new": "Crea una partita nuova",
     "enqueue_new_help": "Una partita a sé, molita separatamente.",
-    "enqueue_choose": "Scegli dove accodare la pesata."
+    "enqueue_choose": "Scegli dove accodare la pesata.",
+    "manual_price_kept_title": "Prezzo scritto a mano mantenuto",
+    "manual_price_kept": "La pesata {{id}} resta a {{manual}}, il listino del cliente dice {{list}}: correggi il prezzo dal dettaglio se serve."
   }
 }

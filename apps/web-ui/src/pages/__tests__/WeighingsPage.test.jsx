@@ -540,6 +540,43 @@ describe('WeighingsPage', () => {
     })
   })
 
+  describe('a price typed by hand that stays', () => {
+    const KEPT = [{ code: 'manual_price_kept', manual: '0.1000', list: '0.1200' }]
+    const toastOf = (title) => {
+      const { notifications, queue } = notificationsStore.getState()
+      return [...notifications, ...queue].find((toast) => toast.title === title)
+    }
+
+    it('warns the office after a change of customer, next to the done toast', async () => {
+      routes['POST /weighings/10/assign-customer/'] = { ...WEIGHINGS[1], version: 3, public_link_reissued: false, warnings: KEPT }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+      fireEvent.click(within(await screen.findByTestId('weighing-detail-flyout')).getByTestId('weighing-detail-change-customer'))
+      const modal = await screen.findByTestId('assign-customer-modal')
+      await within(modal).findByDisplayValue('C0041 - Cliente E2E 41')
+      fireEvent.click(within(modal).getByTestId('weighing-assign-submit'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastTitles()).toContain('Cliente C0041 associato')
+      expect(toastOf('Prezzo scritto a mano mantenuto').color).toBe('yellow')
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/^La pesata 10 resta a 0,10\s€\/kg, il listino del cliente dice 0,12\s€\/kg: correggi il prezzo dal dettaglio se serve\.$/)
+    })
+
+    it('warns the office after a validation that kept it', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+    })
+
+    it('says nothing when the server warns of nothing', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'weighing_validate' }))
+      expect(toastTitles()).not.toContain('Prezzo scritto a mano mantenuto')
+    })
+  })
+
   it('sends a manual tare with its confirmation and no crates', async () => {
     routes['POST /weighings/manual/'] = () => answer({ id: 89, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '20.000', net_kg: '380.000' }, 201)
     renderPage({ url: '/weighings?new=1&customer_id=41' })

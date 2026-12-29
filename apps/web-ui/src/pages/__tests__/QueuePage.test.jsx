@@ -553,7 +553,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
     await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
-    const toast = await toastWith('Partita #9 completata, con avvisi sulla botte')
+    const toast = await toastWith('Partita #9 completata, con avvisi')
     expect(toast).toHaveTextContent('La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)')
     expect(toast).toHaveAttribute('data-toast-color', 'blue')
   })
@@ -574,6 +574,43 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     expect(screen.queryByTestId('conflict-modal')).toBeNull()
     expect(undoStore.getLastAction()).toBeNull()
     expect(fetch.mock.calls.filter(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')).toHaveLength(1)
+  })
+
+  it('tells a yield out of the usual range after a completion, as a warning', async () => {
+    statusAnswers = [{ status: 200, body: { status: 'completed', ticket_id: 13, event_id: 502, already_applied: false,
+      warnings: [{ code: 'yield_out_of_range', yield_percent: '6.00', min_percent: '8.00', max_percent: '30.00' }] } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '21.8' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    const toast = await toastWith('Partita #9 completata, con avvisi')
+    expect(toast).toHaveTextContent("Resa 6,00 %, sotto la minima prevista (8,00 %): controlla l'olio registrato.")
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+  })
+
+  it('tells a yield out of the usual range after a correction of the oil, and keeps its undo', async () => {
+    batchAnswers = [{ status: 200, body: { id: 31, version: 3, oil_liters: '130.00', oil_kg: '119.08', oil_measured_unit: 'l',
+      warnings: [{ code: 'yield_out_of_range', yield_percent: '35.71', min_percent: '8.00', max_percent: '30.00' }] } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '130' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    const toast = await toastWith('Olio della partita #7 salvato, con avvisi')
+    expect(toast).toHaveTextContent("Resa 35,71 %, sopra la massima prevista (30,00 %): controlla l'olio registrato.")
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'batch_patch' })
+  })
+
+  it('tells the yield warning of "Avanza…" with its partita', async () => {
+    advanceAnswers = [{ status: 200, body: { completed_id: 13, completed_queue_number: 9, started_queue_numbers: [8], skipped: [],
+      warnings: [{ ticket_id: 13, code: 'yield_out_of_range', yield_percent: '6.00', min_percent: '8.00', max_percent: null }] } }]
+    await renderQueue()
+    fireEvent.click(screen.getByTestId('queue-advance'))
+    const dialog = await screen.findByTestId('queue-advance-dialog')
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    expect(await toastWith('#9: Resa 6,00 %, sotto la minima prevista (8,00 %)')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('tells the warnings of "Avanza…" with the partita they are about', async () => {

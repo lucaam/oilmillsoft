@@ -52,6 +52,7 @@ import {
   canValidate,
   decorateWeighing,
   groupPendingOperations,
+  keptPrices,
   linkReissued,
   normalizePeriod,
   permissionsFor,
@@ -304,9 +305,15 @@ export default function WeighingsPage({ user }) {
     ? { weighingOpId: weighing.opId }
     : { weighingId: weighing.id, version: weighing.version ?? null })
 
+  const warnKeptPrices = (data) => keptPrices(data).forEach((warning) => notify.warning(
+    t('weighings_lifecycle.manual_price_kept_title'),
+    t('weighings_lifecycle.manual_price_kept', { id: data.id, manual: formatPricePerKg(warning.manual), list: formatPricePerKg(warning.list) }),
+  ))
+
   const validate = (weighing) => runAction(weighing, 'weighings.validate_failed', async () => {
     const result = await rowOperation.submit('weighing.validate', weighingRef(weighing))
-    await afterSubmit(result, ({ alreadyApplied }) => {
+    await afterSubmit(result, ({ alreadyApplied, data: answer }) => {
+      warnKeptPrices(answer)
       // the undo (invalidation) is the office's: the forklift would get a 403
       if (!alreadyApplied && perms.invalidate && !weighing.provisional) {
         undoStore.setLastAction({
@@ -472,6 +479,7 @@ export default function WeighingsPage({ user }) {
     setAssignFor(null)
     if (result?.ok) {
       notify.success(t('weighings_lifecycle.assigned', { customer: result.customerNumber ?? result.data?.customer?.customer_number ?? '—' }))
+      warnKeptPrices(result.data)
       if (linkReissued(before, result.data)) receiptActions.onCustomerChanged(result.data)
     } else if (result?.queued) notify.warning(t('weighings_lifecycle.queued_toast'))
     await reload({ quiet: true })

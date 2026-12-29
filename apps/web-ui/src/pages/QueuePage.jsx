@@ -18,6 +18,7 @@ import usePickupGuard from '../features/credits/usePickupGuard'
 import useMillingStartGuard from '../features/compliance/useMillingStartGuard'
 import OilCorrectionFlyout from '../features/compliance/OilCorrectionFlyout'
 import { codeText, warningText } from '../features/stock/stockFormat'
+import { yieldWarningText } from '../features/oil/oilYield'
 import AddToQueueFlyout from './queue/AddToQueueFlyout'
 import AdvanceDialog from './queue/AdvanceDialog'
 import CompleteDialog from './queue/CompleteDialog'
@@ -205,9 +206,10 @@ export default function QueuePage({ user }) {
   // a refusal: the queue's stable codes, then the stock's, else the server's message
   const errorText = (err, fallbackKey) => errorCodeMessage(err?.code) ?? codeText(t, err?.code, ['stock.errors'], err?.data)
     ?? describeError(err, t(fallbackKey))
-  // the stock warnings of a completion, "#9: …" for the advance, which names the partita of each
+  // the warnings of a completion or of its oil (stock, yield), "#9: …" for the advance, which
+  // names the partita of each
   const warningsText = (warnings, numberOf = null) => (warnings || []).map((warning) => {
-    const text = warningText(t, warning)
+    const text = yieldWarningText(t, warning) ?? warningText(t, warning)
     const number = numberOf?.(warning.ticket_id)
     return number != null ? `#${number}: ${text}` : text
   }).join(' · ')
@@ -380,6 +382,10 @@ export default function QueuePage({ user }) {
           ...oilParams(oil),
         }, { user })
         if (result?.ok) {
+          const warnings = result.data?.warnings || []
+          if (warnings.length > 0) {
+            toast({ title: t('queue.board.oil_warnings', { number: ticket.queue_number }), text: warningsText(warnings), color: warningsColor(warnings) })
+          }
           undoStore.setLastAction({
             type: 'batch_patch',
             page: 'queue',

@@ -1,7 +1,7 @@
 {
   "queue": {
     "board": {
-      "completed_warnings": "Batch #{{number}} completed, with warnings about the tank",
+      "completed_warnings": "Batch #{{number}} completed, with warnings",
       "put_in_queue": "Put in queue",
       "start": "Start milling",
       "complete": "Complete…",
@@ -129,7 +129,8 @@
       "lanes": "Board lanes",
       "capacity_full_hint": "Queued batches can start when a milling ends.",
       "attached_one": "Weighing added to batch #{{number}}",
-      "attached_other": "{{count}} weighings added to batch #{{number}}"
+      "attached_other": "{{count}} weighings added to batch #{{number}}",
+      "oil_warnings": "Oil of batch #{{number}} saved, with warnings"
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

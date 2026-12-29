@@ -1,7 +1,7 @@
 {
   "queue": {
     "board": {
-      "completed_warnings": "Partita #{{number}} completata, con avvisi sulla botte",
+      "completed_warnings": "Partita #{{number}} completata, con avvisi",
       "put_in_queue": "Metti in coda",
       "start": "Avvia molitura",
       "complete": "Completa…",
@@ -129,7 +129,8 @@
       "lanes": "Corsie della bacheca",
       "capacity_full_hint": "Le partite in coda possono partire quando finisce una molitura.",
       "attached_one": "Pesata aggiunta alla partita #{{number}}",
-      "attached_other": "{{count}} pesate aggiunte alla partita #{{number}}"
+      "attached_other": "{{count}} pesate aggiunte alla partita #{{number}}",
+      "oil_warnings": "Olio della partita #{{number}} salvato, con avvisi"
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",
