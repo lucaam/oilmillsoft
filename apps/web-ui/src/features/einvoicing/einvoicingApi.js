@@ -1,7 +1,7 @@
 // The e-invoices' API paths and closed lists, the texts of their codes, the decimal strings of
 // the forms (never floats: unit prices 8 decimals, quantities 3, rates 2, amounts 2).
 import i18n from '../../i18n'
-import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { apiDecimal, formatDateTime, formatEuro } from '../../lib/format'
 
@@ -131,6 +131,20 @@ export async function loadBilledMarks(customerId, source, options) {
     if (error instanceof ApiError && error.status === 400 && error.code === 'invalid_source') return null
     throw error
   }
+}
+
+// A discarded invoice no live invoice replaces yet: a new draft may name it as `replaces_id` (the
+// server refuses the others: replaces_not_discarded, already_replaced)
+export const isReplaceable = (einvoice) => einvoice?.status === 'discarded'
+  && !(einvoice.replaced_by ?? []).some((row) => row.status !== 'discarded')
+
+// The customer's discarded invoices a new draft may replace, never a credit note (a new draft is
+// not one). The list does not name the replacements, so each invoice is read.
+export async function loadReplaceable(customerId, { signal } = {}) {
+  const query = new URLSearchParams({ status: 'discarded', customer_id: String(customerId) })
+  const rows = (await fetchAll(`${EINVOICES_PATH}?${query}`, { signal })).filter((row) => row.document_type !== 'TD04')
+  const details = await Promise.all(rows.map((row) => apiFetch(einvoicePath(row.id), { signal })))
+  return details.filter(isReplaceable)
 }
 
 // "0.00" and "" are not positive, "0.01" is: a decimal string compared without floats

@@ -16,8 +16,8 @@ const { pickCustomer } = require('./helpers/weighings')
 // it is dated after it, while a TD01 of a partita paid yesterday is dated by default as the
 // series' last invoice (the warning date_after_effettuazione, the effettuazione in the file's
 // Causale) and a free deferred draft made immediate keeps its date; the administrator issues the credit note TD04 of a delivered invoice
-// (F-05) and, after a rejection with its errors, generates the file again and then voids it
-// (F-10); the mill's FatturaPA data,
+// (F-05) and, after a rejection with its errors, generates the file again, then voids it and
+// issues the invoice that replaces it (F-10); the mill's FatturaPA data,
 // the e-invoicing policy and the RT's commercial document with its POS mismatch (F-17). The
 // adapter is the manual one: nothing is sent to any provider. Each test makes its own customers
 // (WGFE<nn>) and sets the mill's FatturaPA data for its duration only.
@@ -326,6 +326,34 @@ test.describe('Fatturazione elettronica', () => {
         expect((await discarded).status()).toBe(200)
         await expect(statusOf(page)).toHaveText(/^(Annullata dopo lo scarto|Voided after the rejection)$/)
         await expect(flyout.locator('[data-test-subj="einvoice-discard"]')).toHaveCount(0)
+      })
+
+      await test.step('The voided invoice is replaced: a new free draft of its customer that names it, linked both ways', async () => {
+        await press(page, flyoutOf(page).locator('[data-test-subj="einvoice-replace"]'))
+        const create = page.locator('[data-test-subj="einvoice-new"]')
+        await expect(create.locator('[data-test-subj="einvoice-new-source-free"]')).toHaveAttribute('aria-pressed', 'true')
+        await expect(create.locator('[data-test-subj="einvoice-new-replaces"]')).toHaveValue(String(free.id))
+        await create.locator('[data-test-subj="einvoice-line-0-description"]').fill('Lavaggio olive')
+        await create.locator('[data-test-subj="einvoice-line-0-quantity"]').fill('1')
+        await create.locator('[data-test-subj="einvoice-line-0-price"]').fill('20,80')
+        await create.locator('[data-test-subj="einvoice-line-0-rate"]').fill('4')
+        const created = page.waitForResponse(post('/einvoices/'))
+        await press(page, create.locator('[data-test-subj="einvoice-new-save"]'))
+        const response = await created
+        expect(response.status()).toBe(201)
+        expect(response.request().postDataJSON()).toMatchObject({ source: 'free', customer_id: customer.id, replaces_id: free.id })
+        const replacement = await response.json()
+        expect(replacement).toMatchObject({ status: 'draft', replaces: { id: free.id, status: 'discarded', number_text: free.number_text } })
+        await expect(flyoutOf(page).locator('[data-test-subj="einvoice-link-replaces"]')).toContainText(free.number_text)
+        await page.goto(`/einvoices?tab=rejected&einvoice=${free.id}`)
+        await expect(flyoutOf(page).locator(`[data-test-subj="einvoice-link-replaced-by-${replacement.id}"]`)).toBeVisible()
+        await expect(flyoutOf(page).locator('[data-test-subj="einvoice-replace"]')).toHaveCount(0)
+        // a second replacement of the same invoice is refused while the first one lives
+        const again = await e.client.post('/einvoices/', {
+          source: 'free', customer_id: customer.id, replaces_id: free.id, lines: [{ description: 'Lavaggio olive', unit_price: '20.80', vat_rate: '4.00' }],
+        })
+        expect(again.status()).toBe(409)
+        expect(await again.json()).toMatchObject({ code: 'already_replaced', field: 'replaces_id', einvoice_id: replacement.id })
       })
 
       await test.step('The administrator filters the invoices on a member\'s behalf, which the server shows them', async () => {

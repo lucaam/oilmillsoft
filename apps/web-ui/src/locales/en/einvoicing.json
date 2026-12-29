@@ -267,7 +267,8 @@
       "series_auto": "The type's default, chosen when saved",
       "series_auto_code": "The type's default ({{code}}), chosen when saved",
       "date_auto": "Unless you type one, saving takes the new type's date.",
-      "date_help_partita": "Default: the day the partite were supplied."
+      "date_help_partita": "Default: the day the partite were supplied.",
+      "replace": "Issue the replacement invoice"
     },
     "transmissions": {
       "title": "Files generated",
@@ -362,7 +363,12 @@
       "bulk_sale_ddt": "DDT {{number}}/{{year}}",
       "bulk_sale_no_ddt": "no DDT",
       "intake_label": "Olives · intake #{{id}} of {{date}} · {{kg}} · {{amount}}",
-      "oil_purchase_label": "Oil · purchase #{{id}} of {{date}} · {{kg}} · {{amount}}"
+      "oil_purchase_label": "Oil · purchase #{{id}} of {{date}} · {{kg}} · {{amount}}",
+      "replaces": "Replaces the voided invoice",
+      "replaces_none": "None",
+      "replaces_help": "If left empty, the voided invoice that billed the same operations is linked, when there is only one.",
+      "replaces_option": "{{type}} {{number}} · {{amount}}",
+      "replaces_failed": "Could not load the customer's voided invoices."
     },
     "rt": {
       "title": "Commercial document of the cash register",

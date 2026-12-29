@@ -267,7 +267,8 @@
       "series_auto": "Predefinita del tipo, scelta al salvataggio",
       "series_auto_code": "Predefinita del tipo ({{code}}), scelta al salvataggio",
       "date_auto": "Se non ne scrivi una, al salvataggio prende la data del nuovo tipo.",
-      "date_help_partita": "Predefinita: il giorno dell'effettuazione delle partite."
+      "date_help_partita": "Predefinita: il giorno dell'effettuazione delle partite.",
+      "replace": "Emetti la fattura sostitutiva"
     },
     "transmissions": {
       "title": "File generati",
@@ -362,7 +363,12 @@
       "bulk_sale_ddt": "DDT {{number}}/{{year}}",
       "bulk_sale_no_ddt": "senza DDT",
       "intake_label": "Olive · assunzione #{{id}} del {{date}} · {{kg}} · {{amount}}",
-      "oil_purchase_label": "Olio · acquisto #{{id}} del {{date}} · {{kg}} · {{amount}}"
+      "oil_purchase_label": "Olio · acquisto #{{id}} del {{date}} · {{kg}} · {{amount}}",
+      "replaces": "Sostituisce la fattura annullata",
+      "replaces_none": "Nessuna",
+      "replaces_help": "Se resta vuoto, si collega da sola la fattura annullata che fatturava le stesse operazioni, se è una sola.",
+      "replaces_option": "{{type}} {{number}} · {{amount}}",
+      "replaces_failed": "Impossibile caricare le fatture annullate del cliente."
     },
     "rt": {
       "title": "Documento commerciale del registratore telematico",
