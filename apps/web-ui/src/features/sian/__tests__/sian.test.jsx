@@ -274,6 +274,23 @@ describe('SianSubmissionsTab', () => {
 const CODE = { id: 1, code: 'T0A', description: 'Carico di olive', unit: 'kg', requires_tank: false, requires_lot: false, requires_document: false,
   requires_category_end: false, third_party: true, valid_from: '2026-07-01', valid_to: null, verified: false, source: 'Guida v6 §8.13' }
 
+describe('SianSubmissionsTab: the pages of the files', () => {
+  it('asks the server for the next page', async () => {
+    const files = (from) => Array.from({ length: 25 }, (_, index) => ({ ...SUBMISSION, id: from + index }))
+    const { reads } = server([
+      [/^GET \/sian\/submissions\/\?/, ({ path }) => ({ count: 30, next: null, previous: null,
+        results: new URLSearchParams(path.split('?')[1]).get('page') === '2' ? files(200).slice(0, 5) : files(100) })],
+    ])
+    wrap(<SianSubmissionsTab user={admin} />)
+    await screen.findByTestId('sian-submission-row-100')
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    expect(await screen.findByTestId('sian-submission-row-204')).toBeInTheDocument()
+    expect(Object.fromEntries(new URLSearchParams(reads.filter((path) => path.startsWith('/sian/submissions/?')).at(-1).split('?')[1])))
+      .toMatchObject({ page: '2', page_size: '25' })
+    expect(screen.queryByTestId('sian-submission-row-100')).toBeNull()
+  })
+})
+
 describe('SianCodesTab', () => {
   it('lets the superuser verify a code, sending only what changed', async () => {
     const onChanged = vi.fn()

@@ -103,3 +103,24 @@ describe('SianCertificationsTab', () => {
       body: { reason: 'Certificato registrato per errore' } })]))
   })
 })
+
+describe('SianCertificationsTab: the pages', () => {
+  it('asks the server for the next page of the certifications', async () => {
+    const many = (from, count) => Array.from({ length: count }, (_, index) => ({ ...CERTIFICATION, id: from + index }))
+    const fetchMock = vi.fn(async (url) => {
+      const full = String(url).replace(/^.*\/api\/v1/, '')
+      if (full.startsWith('/sian/certifications/?')) {
+        const second = new URLSearchParams(full.split('?')[1]).get('page') === '2'
+        return response({ count: 30, next: null, previous: null, results: second ? many(200, 5) : many(100, 25) })
+      }
+      return response({ detail: 'not mocked' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    wrap(<SianCertificationsTab user={office} />)
+    await screen.findByTestId('sian-certification-row-100')
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    expect(await screen.findByTestId('sian-certification-row-204')).toBeInTheDocument()
+    const reads = fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/api\/v1/, '')).filter((path) => path.startsWith('/sian/certifications/?'))
+    expect(Object.fromEntries(new URLSearchParams(reads.at(-1).split('?')[1]))).toMatchObject({ page: '2', page_size: '25' })
+  })
+})

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -769,5 +769,57 @@ describe('SianRegistryPage: the documents a line can have', () => {
       ['lab_report', 'Rapporto di prova'], ['fir', 'Formulario di identificazione dei rifiuti (FIR)'], ['receipt', 'Ricevuta del frantoio (pesata o acquisto)'],
     ]))
     expect(within(flyout).getByTestId('sian-op-document-type')).toHaveValue('lab_report')
+  })
+})
+
+describe('SianRegistryPage: the table of lines', () => {
+  const readsOf = (reads, prefix) => reads.filter((path) => path.startsWith(prefix)).map((path) => Object.fromEntries(new URLSearchParams(path.split('?')[1])))
+
+  it('chooses only the lines the tab can act on: the others cannot be chosen, not even with the whole page', async () => {
+    server([
+      [/^GET \/sian\/operations\/\?/, page([line({ id: 11 }), line({ id: 12, actions: ['manual'] }), line({ id: 13 })])],
+      ...COMMON,
+    ])
+    renderPage()
+    await screen.findByTestId('sian-op-row-11')
+    expect(screen.getByTestId('checkboxSelectRow-12')).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('Seleziona le righe della pagina'))
+    expect(screen.getByTestId('sian-selected-count')).toHaveTextContent('Righe selezionate: 2')
+    expect(screen.getByTestId('checkboxSelectRow-11')).toBeChecked()
+    expect(screen.getByTestId('checkboxSelectRow-12')).not.toBeChecked()
+    expect(screen.getByTestId('sian-confirm')).toHaveTextContent('2')
+    fireEvent.click(screen.getByLabelText('Seleziona le righe della pagina'))
+    expect(screen.getByTestId('sian-selected-count')).toHaveTextContent('Righe selezionate: 0')
+  })
+
+  it('asks the server for the next page, and for more rows per page from the first one', async () => {
+    const lines = (from) => Array.from({ length: 25 }, (_, index) => line({ id: from + index }))
+    const { reads } = server([
+      [/^GET \/sian\/operations\/\?/, ({ path }) => {
+        const query = new URLSearchParams(path.split('?')[1])
+        return { count: 60, next: null, previous: null, results: lines(query.get('page') === '2' ? 200 : 100) }
+      }],
+      ...COMMON,
+    ])
+    renderPage()
+    await screen.findByTestId('sian-op-row-100')
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    expect(await screen.findByTestId('sian-op-row-200')).toBeInTheDocument()
+    expect(readsOf(reads, '/sian/operations/?').at(-1)).toMatchObject({ page: '2', page_size: '25' })
+    fireEvent.change(screen.getByLabelText('Righe per pagina'), { target: { value: '50' } })
+    await waitFor(() => expect(readsOf(reads, '/sian/operations/?').at(-1)).toMatchObject({ page: '1', page_size: '50' }))
+    expect(await screen.findByTestId('sian-op-row-100')).toBeInTheDocument()
+  })
+
+  it('says a tab without lines is empty, and opens a line with «Apri»', async () => {
+    server([[/^GET \/sian\/operations\/\?/, page([])], ...COMMON])
+    renderPage(admin, '/sian_registry?tab=confirmed')
+    expect(await screen.findByTestId('sian-empty')).toHaveTextContent('Nessuna riga confermata')
+    cleanup()
+    server([[/^GET \/sian\/operations\/11\//, detail()], [/^GET \/sian\/operations\/\?/, page([line()])], ...COMMON])
+    renderPage()
+    fireEvent.click(within(await screen.findByTestId('sian-op-row-11')).getByTestId('sian-op-open'))
+    expect(await screen.findByTestId('sian-op-flyout')).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('operation=11')
   })
 })
