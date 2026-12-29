@@ -25,6 +25,8 @@ VALIDATION_UNDO_WINDOW = timedelta(minutes=15)
 WEIGHT_FIELDS = frozenset({"gross_kg", "tare_kg", "net_kg"})
 # what the charges of the weighing's partita are computed on, besides the weights
 CHARGED_FIELDS = frozenset({"applied_price_per_kg"})
+# a member's delivery chosen for the previous customer, cleared at a change of customer before the price follows
+DELIVERY_CHOICE = ("account", "member_delivery")
 
 
 class LifecycleError(DomainError):
@@ -217,10 +219,17 @@ def edit(pk, changes, *, actor, expected_version=None):
 
         follows = "customer" in changes and "price_source" not in changes
         before = _snapshot(weighing, {*changes, *(["applied_price_per_kg"] if follows else [])})
+        choice = _snapshot(weighing, DELIVERY_CHOICE)
         previous_customer_id = weighing.customer_id
         for field, value in changes.items():
             setattr(weighing, field, value)
         fields = set(changes)
+        if "customer" in changes:
+            from . import cooperative
+
+            cleared = cooperative.on_customer_changed(weighing)
+            before.update({field: choice[field] for field in cleared})
+            fields.update(cleared)
         if follows:
             fields.update(_follow_the_list(weighing)[0])
         if {"net_kg", "tare_kg"} & fields:
@@ -302,6 +311,8 @@ def own_intake_edited(intake, weighing, fields, *, actor):
 
 def assign_customer(pk, customer, *, actor, expected_version=None):
     """Give weighing ``pk`` its customer (an automatic price follows its list): ``(weighing, warnings)``."""
+    from . import cooperative
+
     with transaction.atomic():
         weighing = _locked(pk)
         if weighing.is_validated:
@@ -313,10 +324,14 @@ def assign_customer(pk, customer, *, actor, expected_version=None):
         check_version(weighing, expected_version)
         snapshot = ["applied_price_per_kg", "customer"]
         before = _snapshot(weighing, snapshot)
+        choice = _snapshot(weighing, DELIVERY_CHOICE)
         previous_customer_id = weighing.customer_id
         weighing.customer = customer
+        cleared = cooperative.on_customer_changed(weighing) if customer.pk != previous_customer_id else []
+        before.update({field: choice[field] for field in cleared})
+        snapshot += cleared
         fields, warnings = _follow_the_list(weighing)
-        weighing.save(update_fields=["customer", *fields])
+        weighing.save(update_fields=["customer", *cleared, *fields])
         weighing.public_link_reissued = pins.customer_changed(weighing, previous_customer_id, actor=actor)
         audit(
             "weighing.customer_assigned",

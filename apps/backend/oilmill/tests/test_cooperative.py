@@ -32,7 +32,7 @@ from oilmill.models import (
     SupplierPayment,
     Weighing,
 )
-from oilmill.services import cooperative, cooperative_settlement, purchases
+from oilmill.services import cooperative, cooperative_settlement, purchases, weighings
 from oilmill.services.cooperative import CooperativeError
 from oilmill.services.einvoicing import issue, tables
 from oilmill.services.purchases import PurchaseError
@@ -304,6 +304,49 @@ def test_an_open_purchase_of_a_member_becomes_a_contribution_once_and_never_once
     purchases.price_intake(priced.id, {"unit_price": "0.8000"}, actor=office())
     assert _refused(cooperative.record_contribution, {"weighing_id": priced.weighing_id},
                     actor=office()).code == "intake_not_convertible"
+
+
+def _customer_audit(event_type, weighing):
+    event = AuditEvent.objects.filter(event_type=event_type, target_id=str(weighing.id)).latest("id")
+    return ({key: event.before[key] for key in ("account", "member_delivery")},
+            {key: event.after[key] for key in ("account", "member_delivery")})
+
+
+def test_a_contribution_chosen_for_a_member_is_cleared_when_the_customer_becomes_a_non_member():
+    weighing = third_party_weighing(member().customer)
+    cooperative.set_weighing_delivery(weighing.id, {"mode": "contribution"}, actor=office())
+    weighings.assign_customer(weighing.id, supplier(), actor=office())
+    weighing.refresh_from_db()
+    assert (weighing.account, weighing.member_delivery) == ("third_party", "")
+    assert _customer_audit("weighing.customer_assigned", weighing) == (
+        {"account": "own", "member_delivery": "contribution"}, {"account": "third_party", "member_delivery": ""})
+    validate(weighing)  # the non-member's delivery is a service, not a refused contribution
+    assert not OliveIntake.objects.filter(weighing=weighing).exists()
+
+
+def test_a_contribution_chosen_for_a_member_gives_way_to_the_default_of_the_next_member():
+    weighing = third_party_weighing(member().customer)
+    cooperative.set_weighing_delivery(weighing.id, {"mode": "contribution"}, actor=office())
+    other = member()
+    cooperative.save_commitment({"member_id": other.id, "delivery_mode": "service", "expected_kg": "1000"}, actor=admin())
+    weighings.assign_customer(weighing.id, other.customer, actor=office())
+    weighing.refresh_from_db()
+    assert (weighing.account, weighing.member_delivery) == ("third_party", "")
+    validate(weighing)
+    weighing.refresh_from_db()
+    assert weighing.account == "third_party" and not OliveIntake.objects.filter(weighing=weighing).exists()
+
+
+def test_the_edit_of_the_customer_clears_the_delivery_chosen_for_the_previous_one():
+    weighing = third_party_weighing(member().customer)
+    cooperative.set_weighing_delivery(weighing.id, {"mode": "contribution"}, actor=office())
+    weighings.edit(weighing.id, {"customer": supplier()}, actor=office())
+    weighing.refresh_from_db()
+    assert (weighing.account, weighing.member_delivery) == ("third_party", "")
+    assert _customer_audit("weighing.edited", weighing) == (
+        {"account": "own", "member_delivery": "contribution"}, {"account": "third_party", "member_delivery": ""})
+    validate(weighing)
+    assert not OliveIntake.objects.filter(weighing=weighing).exists()
 
 
 def test_a_delivery_is_chosen_only_before_the_validation_and_out_of_a_partita():

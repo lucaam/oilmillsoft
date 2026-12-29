@@ -726,6 +726,19 @@ def on_account_set(weighing, *, actor):
           actor=actor, target=weighing, before=before, after={"member_delivery": mode})
 
 
+def on_customer_changed(weighing) -> list:
+    """Inside services.weighings, before the save: the delivery chosen for the previous customer cleared (its
+    contribution's own account back to third party), so the new customer's default applies; the fields changed."""
+    if not weighing.member_delivery:
+        return []
+    fields = ["member_delivery"]
+    if weighing.member_delivery == CONTRIBUTION and weighing.account == Weighing.ACCOUNT_OWN:
+        weighing.account = Weighing.ACCOUNT_THIRD_PARTY
+        fields.append("account")
+    weighing.member_delivery = ""
+    return fields
+
+
 def on_weighing_validating(weighing, *, actor):
     """Inside services.weighings.validate: a chosen contribution checked, else an active member's delivery in no partita
     follows its default of the campaign."""
