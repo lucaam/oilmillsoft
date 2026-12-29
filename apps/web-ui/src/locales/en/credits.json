@@ -460,6 +460,20 @@
       "amount": "Amount to allocate",
       "invalid": "Choose the partita and type an amount above zero.",
       "too_much": "At most {{available}}: what is left of the payment and of the partita's residual."
+    },
+    "link_existing": {
+      "open": "Link a document",
+      "title": "Link a document to partita {{number}}",
+      "document": "Document",
+      "document_option": "{{document}} · {{remaining}} to link",
+      "amount": "Amount to link",
+      "save": "Link",
+      "saved": "Document linked to the partita",
+      "empty": "No document of the customer has an amount left to link.",
+      "invalid": "Choose the document and type an amount above zero.",
+      "too_much": "At most {{available}}: what is left to link of the document.",
+      "load_failed": "The customer's documents could not be read.",
+      "failed": "The document could not be linked."
     }
   }
 }
