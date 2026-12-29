@@ -20,7 +20,8 @@
       "AV_STORAGE_OVER_30_DAYS": "Acque stoccate oltre il limite",
       "RT_POS_MISMATCH": "Pagamento elettronico RT diverso dal POS",
       "RETAIL_WITHOUT_RT_DOCUMENT": "Vendita al banco senza documento commerciale",
-      "RT_DAILY_TOTAL_MISMATCH": "Chiusura del registratore diversa dai documenti"
+      "RT_DAILY_TOTAL_MISMATCH": "Chiusura del registratore diversa dai documenti",
+      "RETAIL_NOT_COLLECTED": "Vendita al banco non riscossa"
     },
     "columns": {
       "partita": "Partita",
@@ -147,6 +148,10 @@
       "document_unconfirmed": "documento \"altro\" da confermare"
     },
     "missing": "manca {{amount}}",
-    "rt_pos_mismatch": "elettronico {{electronic}}, POS {{pos}} (differenza {{difference}})"
+    "rt_pos_mismatch": "elettronico {{electronic}}, POS {{pos}} (differenza {{difference}})",
+    "not_collected": "non riscosso {{amount}}",
+    "close_helps": {
+      "RETAIL_NOT_COLLECTED": "Chiudilo quando l'importo è incassato: non si chiude da solo e resta chiuso anche alle scansioni successive."
+    }
   }
 }

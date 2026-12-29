@@ -264,6 +264,29 @@ test('WH-R-7: a document of the register recorded without its payment split is s
   await expect(page.locator(`[data-test-subj="retail-register-unsplit-${SERIAL}"]`)).toContainText(/10[,.]00/)
 })
 
+test('WH-R-8: the amount of a sale not collected is an open item of the reconciliation, which opens the sales of its day', async ({ page }) => {
+  const office = await apiAs('office')
+  let sale
+  try {
+    const { sale: draft } = await ok(await office.post('/api/v1/retail/sales/', {
+      lines: [{ article_id: lot.article.id, run_id: lot.run.id, units: 1 }], amount_cash: '7.00', amount_not_collected: '5.00',
+    }), 'draft with an amount not collected')
+    sale = (await ok(await office.post(`/api/v1/retail/sales/${draft.id}/confirm/`, { rt_serial: SERIAL, number: nextNumber() }), 'confirm')).sale
+    expect(sale.amount_not_collected).toBe('5.00')
+  } finally {
+    await office.dispose()
+  }
+  await loginAs(page, 'office')
+  await page.goto('/reconciliation?tab=items')
+  await page.locator('[data-test-subj="recon-filter-code"]').selectOption('RETAIL_NOT_COLLECTED')
+  const item = page.locator('[data-test-subj^="recon-item-row-"]', { hasText: new RegExp(`n\\. ${sale.id} (del|of)`) })
+  await expect(item).toContainText(/(Vendita al banco non riscossa|Counter sale not collected)/)
+  await expect(item).toContainText(/(non riscosso|not collected) (€\s?)?5[,.]00/)
+  await item.locator('[data-test-subj="recon-action-open_retail_sale"]').click()
+  await expect(page).toHaveURL(new RegExp(`/retail\\?tab=sales&date=${sale.sold_on}`))
+  await expect(page.locator(`[data-test-subj="retail-sale-row-${sale.id}"]`)).toBeVisible()
+})
+
 async function expectTouchTarget(locator, what) {
   await locator.scrollIntoViewIfNeeded()
   await expect(locator, what).toBeInViewport()

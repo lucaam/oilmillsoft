@@ -411,8 +411,11 @@ function ItemsTab({ user }) {
   const subject = (item) => {
     const cause = item.details?.cause && i18n.exists(`reconciliation.causes.${item.details.cause}`) ? ` · ${t(`reconciliation.causes.${item.details.cause}`)}` : ''
     if (item.payment) return `${t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
-    // a counter sale without its commercial document, a daily close of the register
-    if (item.retail_sale) return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.retail_sale.total_amount) })}${cause}`
+    // a counter sale without its commercial document or with an amount not collected, a daily close of the register
+    if (item.retail_sale) {
+      const notCollected = item.code === 'RETAIL_NOT_COLLECTED' ? ` · ${t('reconciliation.not_collected', { amount: formatEuro(item.details?.amount) })}` : ''
+      return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.retail_sale.total_amount) })}${cause}${notCollected}`
+    }
     if (item.rt_daily_close) {
       return `${t('reconciliation.subject.rt_daily_close', { z: item.rt_daily_close.z_number, serial: item.rt_daily_close.rt_serial, date: item.rt_daily_close.closed_on })} · ${formatEuro(item.details?.difference_total)}`
     }
@@ -456,8 +459,8 @@ function ItemsTab({ user }) {
               else if (name === 'confirm_document') askConfirmDocument(item)
               // the water of the container is spread, sent away or moved from its tab
               else if (name === 'open_vegetation_water') navigate('/byproducts?tab=vegetation_water')
-              // the document of a counter sale, the daily close of the register
-              else if (name === 'open_retail_sale') navigate('/retail?tab=sales')
+              // the sales of the counter sale's day, the daily close of the register
+              else if (name === 'open_retail_sale') navigate(`/retail?tab=sales${item.retail_sale?.sold_on ? `&date=${item.retail_sale.sold_on}` : ''}`)
               else if (name === 'open_retail_close') navigate('/retail?tab=close')
               else setAction({ name, item })
             }}
@@ -594,7 +597,7 @@ function ItemsTab({ user }) {
       {name === 'close' && (
         <ReasonModal
           title={t('reconciliation.close_title', { code: t(`reconciliation.codes.${action.item.code}`) })}
-          description={t('reconciliation.close_help')}
+          description={t(i18n.exists(`reconciliation.close_helps.${action.item.code}`) ? `reconciliation.close_helps.${action.item.code}` : 'reconciliation.close_help')}
           label={t('credits.reason')}
           minLength={REASON_MIN}
           danger={false}

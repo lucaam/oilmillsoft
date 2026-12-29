@@ -20,7 +20,8 @@
       "AV_STORAGE_OVER_30_DAYS": "Water stored beyond the limit",
       "RT_POS_MISMATCH": "RT electronic payment differs from the POS",
       "RETAIL_WITHOUT_RT_DOCUMENT": "Counter sale without a commercial document",
-      "RT_DAILY_TOTAL_MISMATCH": "Register close differing from the documents"
+      "RT_DAILY_TOTAL_MISMATCH": "Register close differing from the documents",
+      "RETAIL_NOT_COLLECTED": "Counter sale not collected"
     },
     "columns": {
       "partita": "Partita",
@@ -147,6 +148,10 @@
       "document_unconfirmed": "\"other\" document to confirm"
     },
     "missing": "{{amount}} missing",
-    "rt_pos_mismatch": "electronic {{electronic}}, POS {{pos}} (difference {{difference}})"
+    "rt_pos_mismatch": "electronic {{electronic}}, POS {{pos}} (difference {{difference}})",
+    "not_collected": "not collected {{amount}}",
+    "close_helps": {
+      "RETAIL_NOT_COLLECTED": "Close it once the amount is collected: it does not close by itself, and stays closed at the next scans."
+    }
   }
 }

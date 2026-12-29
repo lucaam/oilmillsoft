@@ -21,7 +21,7 @@ export const VAT_REGIMES = Object.freeze(['unknown', 'private', 'ordinary', 'agr
 export const RECON_CODES = Object.freeze([
   'PAYMENT_WITHOUT_DOCUMENT', 'DOCUMENT_AMOUNT_MISMATCH', 'DOCUMENT_UNMATCHED', 'MILLING_NOT_CERTIFIED',
   'MILLING_WITHOUT_SIAN', 'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT', 'AV_STORAGE_OVER_30_DAYS', 'RT_POS_MISMATCH',
-  'RETAIL_WITHOUT_RT_DOCUMENT', 'RT_DAILY_TOTAL_MISMATCH',
+  'RETAIL_WITHOUT_RT_DOCUMENT', 'RETAIL_NOT_COLLECTED', 'RT_DAILY_TOTAL_MISMATCH',
 ])
 export const REASON_MIN = 10 // a document to be issued, closing an item
 export const VOID_REASON_MIN = 3 // voids and agreed due dates

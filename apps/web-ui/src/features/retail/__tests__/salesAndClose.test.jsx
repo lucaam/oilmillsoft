@@ -90,6 +90,18 @@ describe('a sale of the day', () => {
     expect(screen.queryByTestId('retail-sales-done')).toBeNull()
   })
 
+  it('lists the sales of the day named in the address, and keeps the day chosen there', async () => {
+    const { fetchMock } = server([['/retail/sales/', page([SALE])]])
+    renderUi(<SalesTab user={office} />, { route: '/retail?tab=sales&date=2026-11-18' })
+    expect(await screen.findByTestId('retail-sale-row-21')).toBeInTheDocument()
+    expect(screen.getByTestId('retail-sales-date')).toHaveValue('2026-11-18')
+    const salesRead = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/retail/sales/'))
+    expect(salesRead()[0]).toContain('date=2026-11-18')
+    fireEvent.change(screen.getByTestId('retail-sales-date'), { target: { value: '2026-11-19' } })
+    await waitFor(() => expect(salesRead().at(-1)).toContain('date=2026-11-19'))
+    expect(screen.getByTestId('retail-sales-date')).toHaveValue('2026-11-19')
+  })
+
   it('asks the invoice of the sale for its customer', async () => {
     const { writes } = server([
       ['/retail/sales/', page([SALE])],
