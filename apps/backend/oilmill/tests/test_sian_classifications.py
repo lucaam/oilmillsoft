@@ -67,7 +67,7 @@ def test_the_reversal_of_a_classification_puts_its_lots_back_in_attesa():
 
 def test_a_classification_without_oil_names_every_lot_left_in_attesa_also_the_one_after_the_last_load():
     from oilmill.services.sian import SianError
-    from oilmill.tests.whe_helpers import mill_oil
+    from oilmill.tests.label_helpers import mill_oil
 
     admin = UserFactory(role="admin")
     storage = mill_oil("6.87", category="pending", days=30)
@@ -87,7 +87,7 @@ def test_the_migration_gives_the_lots_reclassified_before_the_field_their_classi
 
     from django.apps import apps as django_apps
 
-    from oilmill.tests.whe_helpers import mill_lot, mill_oil
+    from oilmill.tests.label_helpers import mill_lot, mill_oil
 
     admin = UserFactory(role="admin")
     storage = mill_oil(category="pending", days=30)
