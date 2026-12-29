@@ -476,7 +476,7 @@
       "member_invoice_in_use": "Il documento è già collegato a un altro pagamento: scegline un altro.",
       "member_invoice_total_mismatch": "Il totale del documento ({{total_amount}}) non è quello del pagamento ({{expected_amount}}).",
       "intake_settled_plan": "Il conferimento è in un piano di liquidazione approvato: non si storna più.",
-      "intake_settled_advances": "Il socio ha acconti nella campagna: storna prima quelli non pagati nelle Liquidazioni."
+      "intake_settled_advances": "Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci › Liquidazioni)."
     },
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} fuori dai valori dello statuto.",

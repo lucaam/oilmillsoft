@@ -561,7 +561,7 @@
       },
       "help": {
         "own_milling_pooling": "Per fornitore: la resa del prezzo è del singolo fornitore. Cumulative: niente prezzi a resa o a qualità.",
-        "own_milling_codes": "Predefinito: B3; per l'olio DOP/IGP sempre B3 (guida SIAN v6 p. 64).",
+        "own_milling_codes": "Predefinito: B3; per l'olio DOP/IGP sempre B3.",
         "a1_aggregation": "Una riga per pesata, o una riepilogativa giornaliera per fornitore (guida SIAN v6 p. 63).",
         "purchase_contract_required": "D.Lgs. 198/2021 art. 3: avviso, conferma con motivo o blocco della convalida.",
         "perishable_olives": "Sì: pagamento entro 30 giorni; no: 60 (da verificare con il consulente).",
