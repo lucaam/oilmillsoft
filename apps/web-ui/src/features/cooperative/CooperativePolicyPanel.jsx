@@ -124,7 +124,11 @@ function Policy({ canWrite, onSaved }) {
   }
   const valid = !Object.values(invalid).some(Boolean) && !order && !nominalHigh
   const dirty = Object.keys(changes).length > 0
-  const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
+  const set = (key) => (value) => {
+    setForm((previous) => ({ ...previous, [key]: value }))
+    // a failed read of the rate is read again when the withholding is switched on again
+    if (key === 'ristorno_withholding' && value === 'on' && reference?.error) setReference(undefined)
+  }
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -148,7 +152,7 @@ function Policy({ canWrite, onSaved }) {
   let withholdingHelp = null
   if (!withholdingOn) withholdingHelp = t('cooperative.policy.ristorno_withholding_off_help')
   else if (reference === undefined) withholdingHelp = null
-  else if (reference?.error) withholdingHelp = t('cooperative.policy.withholding_reference_failed')
+  else if (reference?.error) withholdingHelp = null
   else if (reference === null) withholdingHelp = t('cooperative.policy.withholding_reference_missing')
   else if (reference) {
     withholdingHelp = (
@@ -191,6 +195,10 @@ function Policy({ canWrite, onSaved }) {
           {number('share_value_max', { unit: '€' })}
           {number('advance_max_ratio')}
           {select('ristorno_withholding', withholdingHelp)}
+          {withholdingOn && reference?.error && (
+            <ErrorAlert error={t('cooperative.policy.withholding_reference_failed')} onRetry={() => setReference(undefined)}
+              data-test-subj="policy-cooperative-withholding-reference-error" />
+          )}
           {number('prevalence_warning_ratio')}
           {present('social_year_start_month') && number('social_year_start_month', {
             error: invalid.social_year_start_month ? t('cooperative.policy.invalid_month') : undefined })}
