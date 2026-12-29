@@ -439,7 +439,7 @@ Puoi indicare la fattura annullata anche partendo da **Nuova fattura**. Dopo che
 cliente compare il campo **Sostituisce la fattura annullata**, se il cliente ha fatture annullate
 dopo lo scarto che nessuna fattura sostituisce ancora. Il campo elenca solo quelle dello stesso
 tipo: per una fattura le fatture, per un'autofattura (**Autofattura molenda**, **Autofattura
-acquisti**) le autofatture. Le note di credito non compaiono. Ogni voce riporta il tipo di
+acquisti**) le autofatture. Le note di credito e le fatture **Per conto del socio** non compaiono. Ogni voce riporta il tipo di
 documento, il numero con la data e l'importo.
 
 - Con **Nessuna** il programma collega da solo la fattura annullata dello stesso cliente che
