@@ -9,7 +9,7 @@ import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, Status
 import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
 import {
-  CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, einvoiceLabel,
+  CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, MEMBER_SOURCES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, einvoiceLabel,
   errorDetails, errorText, formatDay, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadReplaceable, loadSeries, parsePrice,
   paymentMethodText, statusText,
 } from './einvoicingApi'
@@ -157,8 +157,9 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
     })
     return () => request.abort()
   }, [customerId, replaceableAttempt])
-  // an invoice replaces one of its own kind: the mill's invoice another invoice, a self-invoice another self-invoice
-  const replaceOptions = (replaceable ?? []).filter((row) => Boolean(row.self_invoice) === selfBilled)
+  // an invoice replaces one of its own kind: the mill's invoice another invoice, a self-invoice another
+  // self-invoice; a members' settlement (a self-invoice too) only through its own source, never here
+  const replaceOptions = (replaceable ?? []).filter((row) => Boolean(row.self_invoice) === selfBilled && !MEMBER_SOURCES.includes(row.source))
   // while the list is read the choice stays as it came (the server checks it anyway)
   const replacesChoice = replaceable === null || replaceOptions.some((row) => String(row.id) === replacesId) ? replacesId : ''
   const replacesShown = !replaceableError && replaceOptions.length > 0

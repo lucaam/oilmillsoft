@@ -938,6 +938,8 @@ describe('a new draft', () => {
     discarded({ id: 21, number_text: 'A/2', replaced_by: [{ id: 31, document_type: 'TD01', status: 'draft', number_text: null, issued_on: null }] }),
     discarded({ id: 22, document_type: 'TD04', source: 'credit_note', number_text: 'A/3' }),
     discarded({ id: 23, source: 'self_invoice', self_invoice: true, series: 'AF', number_text: 'AF/1', total_amount: '50.00' }),
+    // the members' settlement: a self-invoice too, but only its own source replaces it
+    discarded({ id: 24, source: 'member_settlement', self_invoice: true, series: 'AS', number_text: 'AS/1', total_amount: '80.00' }),
   ]
   const discardedRoutes = DISCARDED.map((row) => [new RegExp(`^GET /einvoices/${row.id}/$`), row])
   const replaceableRoutes = [
