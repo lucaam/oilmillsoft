@@ -407,6 +407,44 @@ describe('offline', { timeout: 60_000 }, () => {
   })
 })
 
+describe('the address search', { timeout: 60_000 }, () => {
+  const openNew = async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    return waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+  }
+  const suggestion = { display: 'Via Roma 1, 70121 Bari BA', street_type: 'Via', street_name: 'Roma', street_number: '1', city: 'Bari', postal_code: '70121', province: 'BA', comune_code: '072006' }
+
+  it('waits for the typing to pause, and after a busy answer tries once more without saying anything', async () => {
+    const answered = []
+    routes['GET /address/suggestions/'] = () => {
+      answered.push(Date.now())
+      return answered.length === 1
+        ? json({ detail: 'Troppe ricerche', code: 'address_lookup_busy' }, 429, { 'Retry-After': '1' })
+        : json([suggestion])
+    }
+    const panel = await openNew()
+    const typedAt = Date.now()
+    type(field(panel, 'address_search'), 'Via Roma 1 Bari')
+    expect(await within(panel).findByText('Via Roma 1, 70121 Bari BA')).toBeInTheDocument()
+    expect(answered).toHaveLength(2)
+    expect(answered[0] - typedAt).toBeGreaterThanOrEqual(950) // a second after the last keystroke
+    expect(answered[1] - answered[0]).toBeGreaterThanOrEqual(950) // and the Retry-After between the two
+    expect(panel).not.toHaveTextContent('Troppe ricerche')
+  })
+
+  it('says when the address service does not answer', async () => {
+    routes['GET /address/suggestions/'] = () => json({ detail: 'Il servizio non risponde', code: 'address_lookup_failed' }, 502)
+    const panel = await openNew()
+    type(field(panel, 'address_search'), 'Via Roma 1 Bari')
+    expect(await within(panel).findByText("Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.")).toBeInTheDocument()
+  })
+})
+
 describe('a new customer offline', { timeout: 60_000 }, () => {
   it('waits on the device as a provisional row at the top of the list, before the numbered ones', async () => {
     const many = Array.from({ length: 40 }, (_, index) => ({ ...CUSTOMER, id: 100 + index, customer_number: `C${String(100 + index).padStart(4, '0')}` }))

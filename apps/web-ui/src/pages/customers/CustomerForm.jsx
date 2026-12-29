@@ -37,6 +37,16 @@ const FORM_TAB = 'form'
 // the server already filtered the suggestions: the select must not filter them again
 const KEEP_ALL = ({ options }) => options
 const CURRENT_COMMUNE = '__current'
+// the address search waits for the typing to pause: the server allows one search a second
+const ADDRESS_DELAY_MS = 1000
+const retryAfterMs = (error) => (Number(error.headers?.get?.('Retry-After')) || 1) * 1000
+const pause = (ms, signal) => new Promise((resolve, reject) => {
+  const timer = setTimeout(resolve, ms)
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer)
+    reject(new DOMException('Aborted', 'AbortError'))
+  }, { once: true })
+})
 
 // The flyout of a new or an existing customer.
 //   mode          'create' | 'edit'
@@ -143,21 +153,35 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       return undefined
     }
     const controller = new AbortController()
+    const path = `/address/suggestions/?q=${encodeURIComponent(query)}`
     const handle = setTimeout(async () => {
       setAddressSearching(true)
       try {
-        const data = await apiFetch(`/address/suggestions/?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        let data
+        try {
+          data = await apiFetch(path, { signal: controller.signal })
+        } catch (error) {
+          // the installation's one search a second (Nominatim's policy): once more after Retry-After
+          if (!(error instanceof ApiError && error.code === 'address_lookup_busy')) throw error
+          await pause(retryAfterMs(error), controller.signal)
+          data = await apiFetch(path, { signal: controller.signal })
+        }
         setAddressSuggestions(Array.isArray(data) ? data : [])
         setLookupError((previous) => ({ ...previous, address: null }))
       } catch (error) {
         if (error?.name === 'AbortError') return
         setAddressSuggestions([])
+        if (error instanceof ApiError && error.code === 'address_lookup_busy') return // still busy: the next keystroke searches again
+        if (error instanceof ApiError && error.code === 'address_lookup_failed') {
+          setLookupError((previous) => ({ ...previous, address: customerErrorText(error, 'customers.form.lookup_failed') }))
+          return
+        }
         if (error instanceof ApiError && error.code === 'address_lookup_disabled') setAddressLookupOff(true)
         else setLookupError((previous) => ({ ...previous, address: describeError(error, t('customers.form.lookup_failed')) }))
       } finally {
         setAddressSearching(false)
       }
-    }, 400)
+    }, ADDRESS_DELAY_MS)
     return () => {
       clearTimeout(handle)
       controller.abort()
