@@ -3428,14 +3428,10 @@ class PurchaseDocumentLink(models.Model):
 
 
 class Member(models.Model):
-    """A member in the cooperative's members' book (libro soci, WH-C §2.2 point 2): one per customer,
-    numbered once and never reused (``numbering.allocate("member")``, or the number of the paper book
-    given at the admission, 409 ``member_number_taken``). The admission (the application, the board's
-    resolution, its date and files in the protected archive, kind ``member_document``) and the exit
-    (``withdrawn``, ``excluded``, ``deceased``, with the date, the cause and the resolution).
-    ``Customer.is_member`` follows the status (only services.cooperative writes it). Personal and
-    economic data: the ADMINS only (``cooperative.members``), never in the portal, the events or the
-    audit (the audit names the member's number and ids)."""
+    """A member in the cooperative's members' book (libro soci): one per customer, numbered once
+    and never reused. ``Customer.is_member`` follows the status (only services.cooperative writes
+    it). Personal and economic data: the admins only, never in the portal, the events or the audit
+    (the audit names the member's number and ids)."""
 
     CATEGORY_COOPERATOR = "cooperator"
     CATEGORY_INVESTOR = "investor"  # socio sovventore (L. 59/1992, not read)
@@ -3468,10 +3464,9 @@ class Member(models.Model):
     exit_resolution = models.CharField(max_length=120, blank=True, default="", db_default="")
     exit_resolution_date = models.DateField(null=True, blank=True)
     exit_file = models.ForeignKey("ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
-    # WH-C fix round (migration 0123, domain review A-3): the member may have the 12.50 % withheld on its
-    # ristorni to capital (DL 63/2002 art. 6 c. 2; from 2027 TU imposte sui redditi art. 266 c. 2): a
-    # natural person, not an entrepreneur of art. 65 c. 1 TUIR. Proposed from the data
-    # (services.cooperative.withholding_proposal), confirmed by the user: null until confirmed
+    # the 12.50 % withholding on its ristorni to capital (DL 63/2002 art. 6 c. 2; from 2027 TU
+    # imposte sui redditi art. 266 c. 2) for a natural person who is not an entrepreneur: proposed
+    # by services.cooperative, null until the user confirms it
     withholding_eligible = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -3503,14 +3498,9 @@ class Member(models.Model):
 
 
 class MemberShareMovement(models.Model):
-    """A movement of a member's shares (quote, §2.2 point 2), never changed: voided with a reason.
-    ``subscription`` (the shares subscribed, the nominal value × shares when the statute's
-    ``share_nominal_value`` is set), ``payment`` (what the member paid of them), ``refund`` (paid
-    back at the exit), ``ristorno_capital`` (a ristorno assigned to the capital: only the ristorno's
-    approval writes it), ``revaluation`` (TU imposte sui redditi art. 264). The subscribed capital is
-    subscriptions + ristorni to capital + revaluations − refunds; the paid capital the same with the
-    payments. Outside the statute's ``share_value_min``/``share_value_max`` it asks a confirmation
-    (``share_value_out_of_statute``: no legal value is seeded, art. 2525 c.c. not read)."""
+    """A movement of a member's shares (quote), never changed: voided with a reason. The subscribed
+    capital is subscriptions + ristorni to capital + revaluations − refunds; the paid capital the
+    same with the payments. Only a ristorno's approval writes ``ristorno_capital``."""
 
     KIND_SUBSCRIPTION = "subscription"
     KIND_PAYMENT = "payment"
@@ -3553,10 +3543,9 @@ class MemberShareMovement(models.Model):
 
 
 class MemberCommitment(models.Model):
-    """A member's commitment for a campaign (§2.2 point 3): the hectares, the kg expected and the
-    statute's obligation (``all_production`` or a ``quota``), the way its deliveries go when the
-    weighing does not say (``delivery_mode``: "" the policy's ``member_delivery_default``). Delivering
-    less than expected warns ``commitment_shortfall`` at the end of the campaign."""
+    """A member's commitment for a campaign: the hectares, the kg expected, the statute's
+    obligation and how its deliveries go when the weighing does not say (``delivery_mode``: "" the
+    policy's ``member_delivery_default``)."""
 
     OBLIGATION_ALL = "all_production"
     OBLIGATION_QUOTA = "quota"
@@ -3586,12 +3575,10 @@ class MemberCommitment(models.Model):
 
 
 class SettlementPlan(models.Model):
-    """The settlement (liquidazione) of a campaign's contributions (§2.2 point 4): its pools with their
-    prices (deliberated by the cooperative's board and entered: never computed as an accounting fact),
-    the lines per contribution, then the approval (ADMINS), after which it is immutable
-    (``settlement_approved_immutable``): a correction is an ``adjustment`` plan of the approved one,
-    whose lines are only the differences. One regular plan per campaign; the approval writes each
-    member's balance (``MemberSettlement`` ``balance``: value − advances)."""
+    """The settlement (liquidazione) of a campaign's contributions: pools with the prices the board
+    deliberated (entered, never computed), lines per contribution, then the approval, after which
+    it is immutable: a correction is an ``adjustment`` plan whose lines are only the differences.
+    One regular plan per campaign."""
 
     KIND_REGULAR = "regular"
     KIND_ADJUSTMENT = "adjustment"
@@ -3633,12 +3620,9 @@ class SettlementPlan(models.Model):
 
 
 class SettlementPool(models.Model):
-    """A pool (comparto) of a settlement plan: category × organic × certification (a category "" takes
-    any), with its method and price: ``per_kg_olives`` (€/kg of olives), ``per_yield`` (€/kg of the
-    oil the member's own partita yielded: ``yield_not_individual`` for a pooled partita),
-    ``per_quality`` (€/kg of oil × the coefficient of ``quality_grid`` for the analysis' free
-    acidity), ``points`` (kg × coefficient × € per point). ``quality_grid``: ``[{"acidity_max":
-    "0.50", "coefficient": "1.0000"}, ...]``, no legal value."""
+    """A pool (comparto) of a settlement plan: category × organic × certification (a category ""
+    takes any), with its method and price. ``quality_grid``: ``[{"acidity_max": "0.50",
+    "coefficient": "1.0000"}, ...]``, no legal value."""
 
     METHOD_PER_KG_OLIVES = "per_kg_olives"
     METHOD_PER_YIELD = "per_yield"
@@ -3694,15 +3678,10 @@ class SettlementLine(models.Model):
 
 
 class MemberSettlement(models.Model):
-    """What the cooperative owes a member and pays with ``SupplierPayment`` (§2.2 points 4-6): an
-    ``advance`` (acconto: flat, or per kg contributed, at a date; above ``advance_max_ratio`` of the
-    estimated value it asks a confirmation, ``advance_exceeds_estimate``), the ``balance`` (saldo: the
-    approved plan's value − the advances; negative it is the member's debt, ``negative_balance``, never
-    paid nor invoiced automatically) or the cash part of a ``ristorno``. Every payment of it is an
-    operation effected (DPR 633/72 art. 34 c. 7): with ``member_invoice_mode=cooperative_issues`` a
-    draft e-invoice on the member's behalf; with ``member_issues`` the member's own invoice
-    (``member_document``, else ``MEMBER_INVOICE_MISSING`` after 12 days). Voided with a reason while
-    unpaid."""
+    """What the cooperative owes a member, paid with ``SupplierPayment``: an ``advance`` (acconto),
+    the ``balance`` (saldo: the approved plan's value − the advances; negative, the member's debt,
+    never paid automatically) or the cash part of a ``ristorno``. Every payment is an operation
+    effected (DPR 633/72 art. 34 c. 7). Voided with a reason while unpaid."""
 
     KIND_ADVANCE = "advance"
     KIND_BALANCE = "balance"
@@ -3724,12 +3703,9 @@ class MemberSettlement(models.Model):
     kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     amount = models.DecimalField(**MONEY)
     estimate_value = models.DecimalField(**MONEY, null=True, blank=True)  # the member's estimate at the advance
-    # WH-C fix round (migration 0123; domain review B-1, to be verified with the commercialista): ``amount`` is
-    # the value as deliberated, a taxable (``net``) or VAT included (``gross``), the policy
-    # ``member_price_vat_mode`` at the creation. The rate of the operation on the member's behalf is frozen
-    # at the first payment that resolves it (``vat_rate``, 0 for a private person), with the taxable and
-    # what the cooperative owes (``payable_amount``: net, amount × (1 + rate); gross, amount); null until
-    # then (services.cooperative_settlement.vat_terms previews them)
+    # ``amount`` is the value as deliberated, net or gross (``member_price_vat_mode`` at the creation;
+    # to be verified with the commercialista). The VAT rate (0 for a private person), the taxable and
+    # what the cooperative owes (``payable_amount``) are frozen at the first payment; null until then
     vat_mode = models.CharField(max_length=5, choices=[("net", "Taxable"), ("gross", "VAT included")], default="net",
                                 db_default="net")
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
@@ -3787,15 +3763,10 @@ class MemberSettlement(models.Model):
 
 
 class Ristorno(models.Model):
-    """A ristorno deliberated by the members' meeting (§2.2 point 6): its date and reference, the total,
-    the basis of the allocation (``value`` or ``kg`` of the contributions of the campaign, ``services``
-    the value of the services the members bought; the statute's criteria, art. 2545-sexies c.c., are
-    not read: the choice is the user's), the part to capital (``capital_percent``) and to cash. The
-    allocation never exceeds the resolution (``ristorno_exceeds_resolution``); the approval writes the
-    ristorni to capital (``MemberShareMovement``) and the cash to pay (``MemberSettlement``); with the
-    policy ``ristorno_withholding`` the optional 12.50 % withholding on the capital part of the members
-    who are private persons (TU imposte sui redditi art. 266 c. 2). Deduction: art. 12 DPR 601/1973,
-    from 1/1/2027 art. 266 D.Lgs. 117/2026 (``coop_ristorni_deduction``)."""
+    """A ristorno deliberated by the members' meeting: the total, the basis of the allocation
+    (``value``, ``kg`` or ``services``; the statute's criteria, art. 2545-sexies c.c., are the
+    user's choice) and the part to capital; the allocation never exceeds the resolution. Deduction:
+    art. 12 DPR 601/1973, from 1/1/2027 art. 266 D.Lgs. 117/2026."""
 
     BASIS_VALUE = "value"
     BASIS_KG = "kg"
@@ -3862,10 +3833,9 @@ class RistornoAllocation(models.Model):
 
 
 class FiscalDocumentCredit(models.Model):
-    """How much of a fiscal document certifies a partita (ADM-5: invoice → partita). Review C1:
-    the link names the partita (``ticket``, always set) and its credit when it has one; a
-    partita paid only with the molenda has no credit, and its document links to it alone. The
-    amount to certify is the delivery's total (cash plus the molenda's value)."""
+    """How much of a fiscal document certifies a partita. The link names the partita (always set)
+    and its credit when it has one (a partita paid only with the molenda has none). The amount to
+    certify is the delivery's total (cash plus the molenda's value)."""
 
     document = models.ForeignKey(FiscalDocument, on_delete=models.PROTECT, related_name="credit_links")
     credit = models.ForeignKey(
@@ -3899,17 +3869,16 @@ class FiscalDocumentCredit(models.Model):
 
 
 class ReconciliationItem(models.Model):
-    """An open point of the reconciliation (ADM-5, §5.3), recomputed by
-    services.reconciliation: it resolves itself when its cause disappears, or is closed by hand
-    with a reason. At most one ``open`` item per (``code``, ``subject_key``, e.g. ``payment:12``).
-    ``details`` holds ids, amounts and kg only. Wave F adds ``sian_operation`` and ``sale``."""
+    """An open point of the reconciliation, recomputed by services.reconciliation: it resolves
+    itself when its cause disappears, or is closed by hand with a reason. At most one ``open``
+    item per (``code``, ``subject_key``, e.g. ``payment:12``). ``details``: ids, amounts and kg only."""
 
     STATUS_OPEN = "open"
     STATUS_RESOLVED = "resolved"
     STATUS_CLOSED = "closed"
     STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_RESOLVED, "Resolved"), (STATUS_CLOSED, "Closed")]
     SEVERITY_WARNING = "warning"
-    SEVERITY_HIGH = "high"  # review C6: a POS payment without a document (the RT sees the POS)
+    SEVERITY_HIGH = "high"  # e.g. a POS payment without a document (the RT sees the POS)
     SEVERITY_BLOCK = "block"
     SEVERITY_CHOICES = [(SEVERITY_WARNING, "Warning"), (SEVERITY_HIGH, "High"), (SEVERITY_BLOCK, "Blocks the delivery")]
 
@@ -3924,19 +3893,18 @@ class ReconciliationItem(models.Model):
     document = models.ForeignKey(
         FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
-    # wave F: the SIAN line of a SIAN item (ADM-4) and the by-product sale of a sale item (ADM-6)
+    # the SIAN line of a SIAN item and the by-product sale of a sale item
     sian_operation = models.ForeignKey(
         "SianOperation", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
     sale = models.ForeignKey(
         "ByProductSale", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
-    # wave G (WG-S, §2.3): the vegetation water container of ``AV_STORAGE_OVER_30_DAYS`` (L. 574/1996 art. 6)
+    # the vegetation water container of ``AV_STORAGE_OVER_30_DAYS`` (L. 574/1996 art. 6)
     vegetation_water_container = models.ForeignKey(
         "VegetationWaterContainer", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
-    # wave H (WH-R, §5.2 points 4 and 8): the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close
-    # of RT_DAILY_TOTAL_MISMATCH
+    # the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close of RT_DAILY_TOTAL_MISMATCH
     retail_sale = models.ForeignKey(
         "RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
