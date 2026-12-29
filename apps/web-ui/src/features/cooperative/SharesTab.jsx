@@ -97,12 +97,9 @@ export default function SharesTab({ user, overview }) {
 
   return (
     <Stack gap="md">
-      <Stack gap={4}>
-        <Text size="sm" c="dimmed">{t('cooperative.shares.description')}</Text>
-        <Text size="sm" c="dimmed" data-test-subj="cooperative-shares-statute">{t('cooperative.shares.statute', {
-          nominal: euro(statute[0]), min: euro(statute[1]), max: euro(statute[2]),
-        })}</Text>
-      </Stack>
+      <Text size="sm" c="dimmed" data-test-subj="cooperative-shares-statute">{t('cooperative.shares.statute', {
+        nominal: euro(statute[0]), min: euro(statute[1]), max: euro(statute[2]),
+      })}</Text>
       <ErrorAlert error={error} data-test-subj="cooperative-shares-error" />
       <DataTable
         tableId="cooperative-shares"

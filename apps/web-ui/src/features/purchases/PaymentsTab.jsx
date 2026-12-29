@@ -229,9 +229,9 @@ export default function PaymentsTab({ user }) {
     { field: 'kind', name: t('purchases.payables.target'), render: (_kind, row) => targetText(t, row) },
     // the supplier the row names (number and name), else its id (a backend that sends the id only)
     { field: 'supplier_id', name: t('purchases.common.supplier'), render: (_id, row) => supplierText(row), sortable: supplierSortValue },
-    { field: 'delivered_on', name: t('purchases.payables.delivered_on'), render: dayText },
+    { field: 'delivered_on', name: t('purchases.payables.delivered_on'), render: dayText, defaultHidden: true },
     { field: 'amount', name: t('purchases.payables.amount'), align: 'right', render: euroText },
-    { field: 'paid', name: t('purchases.payables.paid'), align: 'right', render: euroText },
+    { field: 'paid', name: t('purchases.payables.paid'), align: 'right', render: euroText, defaultHidden: true },
     { field: 'residual', name: t('purchases.payables.residual'), align: 'right', render: euroText },
     { field: 'state', name: t('purchases.payables.state'), render: (_state, row) => <PayableBadge payable={row} /> },
     {
@@ -240,7 +240,12 @@ export default function PaymentsTab({ user }) {
     },
   ]
   const paymentColumns = [
-    { field: 'paid_on', name: t('purchases.payments.paid_on'), render: dayText },
+    { field: 'paid_on', name: t('purchases.payments.paid_on'), render: (day, item) => (
+      <Group gap={6} wrap="nowrap">
+        <span>{dayText(day)}</span>
+        {item.voided_at && <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge>}
+      </Group>
+    ) },
     { field: 'supplier', name: t('purchases.common.supplier'), render: partyText, sortable: (item) => item.supplier?.customer_number ?? '' },
     { field: 'amount', name: t('purchases.payments.amount'), align: 'right', render: euroText },
     { field: 'method', name: t('purchases.payments.method'), render: (value) => t(`purchases.payment_methods.${value}`, { defaultValue: value }) },
@@ -249,16 +254,11 @@ export default function PaymentsTab({ user }) {
       field: 'allocations', name: t('purchases.payments.allocations'), sortable: false,
       render: (allocations, item) => `${(allocations || []).map((row) => `${allocationText(t, row)} ${euroText(row.amount)}`).join(', ') || '—'} (${t('purchases.payments.allocated', { amount: euroText(item.allocated) })})`,
     },
-    {
-      field: 'voided_at', name: t('purchases.common.voided'), sortable: false,
-      render: (voided) => (voided ? <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge> : null),
-    },
   ]
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('purchases.payments.description')}</Text>
+      <Group justify="flex-end" align="center" wrap="wrap">
         {canWrite && (
           <OnlineOnly>
             <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="payment-new">{t('purchases.payments.new')}</Button>

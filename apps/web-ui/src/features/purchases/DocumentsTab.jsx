@@ -193,16 +193,17 @@ export default function DocumentsTab({ user }) {
     { field: 'issued_on', name: t('purchases.documents.fields.issued_on'), render: dayText },
     { field: 'supplier', name: t('purchases.common.supplier'), render: partyText, sortable: (item) => item.supplier?.customer_number ?? '' },
     { field: 'document_type', name: t('purchases.documents.fields.document_type'), render: (value) => value },
-    { field: 'number', name: t('purchases.documents.fields.number') },
-    { field: 'taxable_amount', name: t('purchases.documents.fields.taxable_amount'), align: 'right', render: euroText },
+    { field: 'number', name: t('purchases.documents.fields.number'), render: (number, item) => (
+      <Group gap={6} wrap="nowrap">
+        <span>{number}</span>
+        {item.voided_at && <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge>}
+      </Group>
+    ) },
+    { field: 'taxable_amount', name: t('purchases.documents.fields.taxable_amount'), align: 'right', render: euroText, defaultHidden: true },
     { field: 'total_amount', name: t('purchases.documents.fields.total_amount'), align: 'right', render: euroText },
     {
       field: 'intake_ids', name: t('purchases.documents.links'), sortable: false,
       render: (ids, item) => [...(ids || []).map((id) => t('purchases.documents.intake_ref', { id })), ...(item.oil_purchase_ids || []).map((id) => t('purchases.documents.oil_ref', { id }))].join(', ') || '—',
-    },
-    {
-      field: 'voided_at', name: t('purchases.common.voided'), sortable: false,
-      render: (voided) => (voided ? <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge> : null),
     },
   ]
   const actions = [
@@ -228,8 +229,7 @@ export default function DocumentsTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('purchases.documents.description')}</Text>
+      <Group justify="flex-end" align="center" wrap="wrap">
         <Checkbox label={t('purchases.common.include_voided')} checked={includeVoided} onChange={(event) => setIncludeVoided(event.currentTarget.checked)}
           data-test-subj="document-include-voided" />
         {canWrite && (

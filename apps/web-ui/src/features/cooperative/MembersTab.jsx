@@ -68,8 +68,7 @@ export default function MembersTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('cooperative.members.description')}</Text>
+      <Group justify="flex-end" align="center" wrap="wrap">
         {editable && (
           <OnlineOnly>
             <Button leftSection={<IconPlus size={16} />} onClick={() => setAdmitting(true)} data-test-subj="cooperative-member-new">{t('cooperative.members.new')}</Button>

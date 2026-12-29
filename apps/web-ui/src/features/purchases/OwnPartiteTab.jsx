@@ -108,7 +108,6 @@ export default function OwnPartiteTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">{t('purchases.partite.description')}</Text>
       <Stack gap="xs">
         <Title order={3} size="h5">{t('purchases.partite.own_title')}</Title>
         {activeOnly && <Text size="xs" c="dimmed" data-test-subj="own-partita-active-only">{t('purchases.partite.active_only')}</Text>}

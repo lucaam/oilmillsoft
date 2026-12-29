@@ -386,6 +386,8 @@ export default function ContractsTab({ user }) {
   const load = useCallback((signal) => loadContracts({ include_voided: includeVoided }, { signal }), [includeVoided])
   const list = useList(load)
   const contracts = list.items
+  // the flags the chips filter on
+  const rows = useMemo(() => contracts.map((item) => ({ ...item, unsigned: !item.signed_on })), [contracts])
   // the flyout follows the list (a price added, a file attached): the same contract, newer
   const current = useMemo(() => (open && open !== 'new' ? contracts.find((item) => item.id === open.id) ?? open : open), [open, contracts])
 
@@ -411,8 +413,7 @@ export default function ContractsTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('purchases.contracts.description')}</Text>
+      <Group justify="flex-end" align="center" wrap="wrap">
         <Checkbox label={t('purchases.common.include_voided')} checked={includeVoided} onChange={(event) => setIncludeVoided(event.currentTarget.checked)}
           data-test-subj="contract-include-voided" />
         {can(user, 'purchases.prices') && (
@@ -428,9 +429,13 @@ export default function ContractsTab({ user }) {
           loading={list.loading && !list.loaded}
           error={list.error && contracts.length === 0 ? errorText(list.error, 'purchases.contracts.load_failed') : undefined}
           onRetry={list.reload}
-          items={contracts}
+          items={rows}
           columns={columns}
           rowHeader="number_text"
+          quickFilters={[
+            { id: 'unsigned', label: t('purchases.contracts.unsigned'), clause: 'is:unsigned' },
+            { id: 'short', label: t('purchases.contracts.short'), clause: 'is:duration_warning' },
+          ]}
           caption={t('purchases.contracts.caption')}
           searchProps={{ placeholder: t('purchases.contracts.search') }}
           noItemsMessage={t('purchases.contracts.empty')}

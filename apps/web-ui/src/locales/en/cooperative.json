@@ -14,7 +14,7 @@
     "request_failed": "The operation failed.",
     "warning_generic": "Warning: {{code}}",
     "page": {
-      "description": "The cooperative's members' book, shares, contributions, settlements with advances and balance, ristorni and mutual prevalence.",
+      "description": "The cooperative's members, shares, contributions, settlements and ristorni.",
       "tab_members": "Members' book",
       "tab_shares": "Shares",
       "tab_contributions": "Contributions",
@@ -22,13 +22,13 @@
       "tab_ristorni": "Ristorni",
       "load_failed": "Could not load the cooperative.",
       "off": "Cooperative functions off",
-      "off_help": "The mill works as a company: the cooperative functions (members' book, contributions, settlements, ristorni) are switched on in the Administrative rules, Cooperative tab.",
+      "off_help": "They are switched on in the Administrative rules, Cooperative tab.",
       "off_policy": "Open the Administrative rules",
       "campaign": "Campaign"
     },
     "policy": {
       "title": "Cooperative",
-      "description": "The cooperative's rules: the mode, contribution or service by default, the statute's share values, the most an advance may reach, who issues the contribution invoice, the withholding on the ristorni, the prevalence threshold.",
+      "description": "Mode, members' deliveries, statute, advances, invoices, withholding and prevalence.",
       "read_only": "Only an administrator changes these rules.",
       "load_failed": "Could not load the cooperative rules.",
       "save_failed": "Could not save the cooperative rules.",
@@ -48,7 +48,7 @@
       "member_delivery_default_contribution": "Contribution",
       "member_delivery_default_service": "Service (third party)",
       "member_invoice_mode": "Contribution invoice",
-      "member_invoice_mode_help": "Under art. 34 c. 7 DPR 633/72 (from 2027 art. 133 c. 6 of the VAT consolidated text) the cooperative may issue the invoice on the member's behalf at each payment of the price.",
+      "member_invoice_mode_help": "The cooperative may issue the invoice on the member's behalf at each payment of the price.",
       "member_invoice_mode_cooperative_issues": "The cooperative on the member's behalf",
       "member_invoice_mode_member_issues": "The member issues it",
       "share_nominal_value": "Nominal value of a share",
@@ -70,7 +70,7 @@
       "member_price_vat_mode_net": "Taxable, VAT on top",
       "member_price_vat_mode_gross": "VAT included",
       "cooperative_vat_regime": "The cooperative's VAT regime",
-      "cooperative_vat_regime_help": "The compensation rate holds for a member in the special regime only towards a cooperative in the special regime (art. 34 c. 1); for an exempt member always.",
+      "cooperative_vat_regime_help": "The compensation rate holds for a member in the special regime only towards a cooperative in the special regime.",
       "cooperative_vat_regime_unknown": "Not stated",
       "cooperative_vat_regime_special": "Special regime (art. 34)",
       "cooperative_vat_regime_ordinary": "Ordinary regime",
@@ -82,7 +82,6 @@
       "vat_note": "Choices to be verified with the accountant: the invoices total the payments, their taxables the settled value."
     },
     "members": {
-      "description": "The members' book: the admission with its resolution, the exit with its date and cause, the documents in the protected archive. Personal data: administrators only.",
       "new": "Admit a member",
       "caption": "Members' book",
       "empty": "No member in the book.",
@@ -147,7 +146,6 @@
       "deceased": "Deceased"
     },
     "shares": {
-      "description": "Each member's shares: subscribed, paid and outstanding. The movements never change: they are voided with a reason.",
       "statute": "Statute: nominal value {{nominal}}, least {{min}}, most {{max}}.",
       "caption": "Members' shares",
       "count": "Shares",
@@ -184,7 +182,6 @@
       "save": "Confirm"
     },
     "contributions": {
-      "description": "The campaign's contributions: the members' olives become the cooperative's (A1 with the member's CUAA, then the partita's B3).",
       "weighing": "Own-account weighing",
       "weighing_help": "The number of a validated weighing of the member.",
       "record": "Record the contribution",
@@ -204,7 +201,7 @@
     },
     "prevalence": {
       "title": "Mutual prevalence",
-      "description": "The members' contributions over all the products acquired (art. 2513 c.c. not read again: informative only).",
+      "description": "The members' contributions over all the products acquired: informative only.",
       "load_failed": "Could not compute the prevalence.",
       "by_kg": "By quantity",
       "by_value": "By value",
@@ -237,7 +234,6 @@
       "default": "As the rules"
     },
     "settlements": {
-      "description": "The campaign's settlement: the plan with the prices deliberated, the advances (above {{ratio}} of the estimated value a confirmation is needed), the approval with the balances, the payments to the members.",
       "load_failed": "Could not load the settlements.",
       "statement_failed": "Could not download the statement.",
       "kind": "Item",
@@ -366,7 +362,6 @@
       "save_failed": "Advance not recorded."
     },
     "ristorni": {
-      "description": "The ristorni the members' meeting deliberated: split by the value or the kg of the contributions, a part to capital and in cash, never above the resolution.",
       "load_failed": "Could not load the ristorni.",
       "title": "{{ref}} of {{date}}",
       "summary": "Deliberated {{total}}, allocated {{allocated}}; split by {{basis}}, {{capital}}% to capital.",

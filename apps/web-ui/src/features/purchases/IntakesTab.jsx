@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Checkbox, Divider, Group, List, Loader, NativeSelect, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconCalculator, IconCheck, IconEye, IconPlus } from '@tabler/icons-react'
+import { Box, Button, Checkbox, Divider, Group, List, Loader, NativeSelect, Stack, Text, TextInput, Textarea, ThemeIcon, Title, Tooltip } from '@mantine/core'
+import { IconCalculator, IconCheck, IconEye, IconFileAlert, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
@@ -316,6 +316,8 @@ export default function IntakesTab({ user, focusId = null }) {
   const load = useCallback((signal) => loadIntakes({ price_status: status, include_voided: includeVoided }, { signal }), [status, includeVoided])
   const list = useList(load)
   const intakes = list.items
+  // the flags the chips filter on
+  const rows = useMemo(() => intakes.map((item) => ({ ...item, to_confirm: (item.pending_confirmations ?? []).length > 0 })), [intakes])
   const [extra, setExtra] = useState(null) // an intake answered by an action, until the list has it
   const open = useMemo(() => {
     if (openId === null) return null
@@ -349,8 +351,8 @@ export default function IntakesTab({ user, focusId = null }) {
     { field: 'received_at', name: t('purchases.intakes.received_at'), render: momentText },
     { field: 'supplier', name: t('purchases.common.supplier'), render: (supplier, item) => (supplier ? partyText(supplier) : t(`purchases.intake_kinds.${item.kind}`)), sortable: (item) => item.supplier?.customer_number ?? '' },
     { field: 'kg', name: t('purchases.intakes.kg'), align: 'right', render: intakeKgText, sortable: (item) => Number(item.kg) },
-    { field: 'contract_number', name: t('purchases.intakes.contract'), render: (value) => value ?? '—' },
-    { field: 'queue_ticket_id', name: t('purchases.intakes.partita'), render: (value) => (value ? `#${value}` : t('purchases.intakes.free')) },
+    { field: 'contract_number', name: t('purchases.intakes.contract'), render: (value) => value ?? '—', defaultHidden: true },
+    { field: 'queue_ticket_id', name: t('purchases.intakes.partita'), render: (value) => (value ? `#${value}` : t('purchases.intakes.free')), defaultHidden: true },
     {
       field: 'price_status', name: t('purchases.intakes.status'), sortable: false,
       render: (value, item) => (
@@ -359,7 +361,11 @@ export default function IntakesTab({ user, focusId = null }) {
           {(item.pending_confirmations ?? []).length > 0 && (
             <StatusBadge tone="warning" data-test-subj={`intake-to-confirm-${item.id}`}>{t('purchases.intakes.to_confirm_short')}</StatusBadge>
           )}
-          {item.document_missing && <StatusBadge tone="warning">{t('purchases.intakes.document_missing')}</StatusBadge>}
+          {item.document_missing && (
+            <Tooltip label={t('purchases.intakes.document_missing')}>
+              <ThemeIcon variant="light" color="yellow" size="sm" aria-label={t('purchases.intakes.document_missing')}><IconFileAlert size={14} /></ThemeIcon>
+            </Tooltip>
+          )}
           {item.voided_at && <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge>}
         </Group>
       ),
@@ -370,7 +376,6 @@ export default function IntakesTab({ user, focusId = null }) {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">{t('purchases.intakes.description')}</Text>
       <Group gap="md" align="flex-end" wrap="wrap">
         <NativeSelect miw={180} label={t('purchases.intakes.status')} value={status} onChange={(event) => setStatus(event.currentTarget.value)}
           data-test-subj="intake-filter-status"
@@ -399,9 +404,13 @@ export default function IntakesTab({ user, focusId = null }) {
           loading={list.loading && !list.loaded}
           error={list.error && intakes.length === 0 ? errorText(list.error, 'purchases.intakes.load_failed') : undefined}
           onRetry={list.reload}
-          items={intakes}
+          items={rows}
           columns={columns}
           rowHeader="id"
+          quickFilters={[
+            { id: 'to_confirm', label: t('purchases.intakes.to_confirm_short'), clause: 'is:to_confirm' },
+            { id: 'document_missing', label: t('purchases.intakes.document_missing'), clause: 'is:document_missing' },
+          ]}
           caption={t('purchases.intakes.caption')}
           searchProps={{ placeholder: t('purchases.intakes.search') }}
           noItemsMessage={t('purchases.intakes.empty')}

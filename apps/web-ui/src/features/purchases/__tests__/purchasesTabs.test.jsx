@@ -104,6 +104,22 @@ describe('IntakesTab', () => {
     await waitFor(() => expect(queriesOf(reads, '/purchases/intakes/')).toContainEqual({ price_status: 'priced', include_voided: 'true' }))
   })
 
+  it('shows by chips the intakes waiting for a confirmation or for their supplier\'s document', async () => {
+    const waiting = intake({ id: 12, pending_confirmations: [{ code: 'contract_missing', severity: 'warning', confirm: true }] })
+    const undocumented = intake({ id: 13, document_missing: { code: 'PURCHASE_DOCUMENT_MISSING', since: '2026-12-16' } })
+    server([['/purchases/intakes/', page([intake(), waiting, undocumented])]])
+    wrap(<IntakesTab user={office} />)
+    expect(await screen.findByTestId('intake-row-11')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('data-table-chip-to_confirm'))
+    await waitFor(() => expect(screen.queryByTestId('intake-row-11')).toBeNull())
+    expect(screen.getByTestId('intake-row-12')).toBeInTheDocument()
+    expect(screen.queryByTestId('intake-row-13')).toBeNull()
+    fireEvent.click(screen.getByTestId('data-table-chip-to_confirm'))
+    fireEvent.click(screen.getByTestId('data-table-chip-document_missing'))
+    await waitFor(() => expect(screen.queryByTestId('intake-row-12')).toBeNull())
+    expect(screen.getByTestId('intake-row-13')).toBeInTheDocument()
+  })
+
   it('records the intake of a validated own weighing with its kind, then opens it', async () => {
     const { writes } = server([
       [/^POST \/purchases\/intakes\/$/, [intake({ id: 12, weighing_id: 101, kind: 'own_harvest', supplier: null }), 201]],

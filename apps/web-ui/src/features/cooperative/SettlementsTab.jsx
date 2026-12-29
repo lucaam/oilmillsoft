@@ -166,8 +166,8 @@ export default function SettlementsTab({ campaign, overview }) {
         </span>
       ),
     },
-    { field: 'due_on', name: t('cooperative.settlements.due_on'), render: dayText },
-    { id: 'paid', field: 'payable', name: t('cooperative.settlements.paid'), align: 'right', sortable: false, render: (payable) => euro(payable?.paid) },
+    { field: 'due_on', name: t('cooperative.settlements.due_on'), render: dayText, defaultHidden: true },
+    { id: 'paid', field: 'payable', name: t('cooperative.settlements.paid'), align: 'right', sortable: false, render: (payable) => euro(payable?.paid), defaultHidden: true },
     { id: 'residual', field: 'payable', name: t('cooperative.settlements.residual'), align: 'right', sortable: false, render: (payable) => euro(payable?.residual) },
     {
       id: 'state', field: 'payable', name: t('cooperative.settlements.state'), sortable: false, render: (payable, row) => (payable ? (
@@ -205,7 +205,6 @@ export default function SettlementsTab({ campaign, overview }) {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">{t('cooperative.settlements.description', { ratio: overview?.advance_max_ratio ?? '' })}</Text>
       <ErrorAlert error={error} data-test-subj="cooperative-settlements-error" />
       {loaded && !regular && <PlanForm campaignId={campaignId} onSaved={load} />}
       {regular && <PlanView plan={regular} onChanged={load} />}

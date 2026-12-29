@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Checkbox, Group, Input, Loader, NativeSelect, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { Box, Button, Checkbox, Group, Input, Loader, NativeSelect, SimpleGrid, Stack, TextInput, Textarea } from '@mantine/core'
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
@@ -228,6 +228,17 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
   )
 }
 
+// "#12" and, when voided, its badge
+export function VoidedNumber({ id, voided }) {
+  const { t } = useTranslation()
+  return (
+    <Group gap={6} wrap="nowrap">
+      <span>{`#${id}`}</span>
+      {voided && <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge>}
+    </Group>
+  )
+}
+
 // "Acquisti di olio": the bulk oil bought, with source, counterparty, tank, kg, category, origin, price
 // and amount; new (purchases.write) and voided with a reason (the movements reversed; 409
 // oil_purchase_paid, oil_purchase_invoiced).
@@ -253,26 +264,21 @@ export default function OilPurchasesTab({ user }) {
   }
 
   const columns = [
-    { field: 'id', name: t('purchases.oil.number'), render: (id) => `#${id}` },
+    { field: 'id', name: t('purchases.oil.number'), render: (id, item) => <VoidedNumber id={id} voided={item.voided_at} /> },
     { field: 'purchased_at', name: t('purchases.oil.purchased_at'), render: momentText },
-    { field: 'source', name: t('purchases.oil.source'), render: (source) => t(`purchases.oil_sources.${source}`) },
+    { field: 'source', name: t('purchases.oil.source'), render: (source) => t(`purchases.oil_sources.${source}`), defaultHidden: true },
     { field: 'supplier', name: t('purchases.common.counterparty'), render: partyText, sortable: (item) => item.supplier?.customer_number ?? '' },
     { field: 'tank_code', name: t('purchases.oil.tank') },
     { field: 'kg', name: t('purchases.oil.kg'), align: 'right', render: (value) => kgText(value) },
     { field: 'category', name: t('purchases.oil.category'), render: (value) => (value ? t(`purchases.categories.${value}`, { defaultValue: value }) : '—') },
-    { field: 'origin_code', name: t('purchases.oil.origin'), render: (value) => value || '—' },
-    { field: 'unit_price', name: t('purchases.oil.unit_price'), align: 'right', render: priceText },
+    { field: 'origin_code', name: t('purchases.oil.origin'), render: (value) => value || '—', defaultHidden: true },
+    { field: 'unit_price', name: t('purchases.oil.unit_price'), align: 'right', render: priceText, defaultHidden: true },
     { field: 'amount', name: t('purchases.oil.amount'), align: 'right', render: euroText },
-    {
-      field: 'voided_at', name: t('purchases.common.voided'), sortable: false,
-      render: (voided) => (voided ? <StatusBadge tone="danger">{t('purchases.common.voided')}</StatusBadge> : null),
-    },
   ]
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('purchases.oil.description')}</Text>
+      <Group justify="flex-end" align="center" wrap="wrap">
         <Checkbox label={t('purchases.common.include_voided')} checked={includeVoided} onChange={(event) => setIncludeVoided(event.currentTarget.checked)}
           data-test-subj="oil-purchase-include-voided" />
         {canWrite && (

@@ -86,7 +86,6 @@ export default function ContributionsTab({ user, campaign }) {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">{t('cooperative.contributions.description')}</Text>
       <form onSubmit={record} noValidate>
         <Group gap="sm" align="flex-end" wrap="wrap">
           <TextInput w={200} label={t('cooperative.contributions.weighing')} description={t('cooperative.contributions.weighing_help')} inputMode="numeric"

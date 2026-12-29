@@ -14,7 +14,7 @@
     "request_failed": "Operazione non riuscita.",
     "warning_generic": "Avviso: {{code}}",
     "page": {
-      "description": "Libro soci, quote, conferimenti, liquidazioni con acconti e saldo, ristorni e prevalenza mutualistica della cooperativa.",
+      "description": "Soci, quote, conferimenti, liquidazioni e ristorni della cooperativa.",
       "tab_members": "Libro soci",
       "tab_shares": "Quote",
       "tab_contributions": "Conferimenti",
@@ -22,13 +22,13 @@
       "tab_ristorni": "Ristorni",
       "load_failed": "Impossibile caricare la cooperativa.",
       "off": "Funzioni della cooperativa spente",
-      "off_help": "Il frantoio lavora come impresa: le funzioni della cooperativa (libro soci, conferimenti, liquidazioni, ristorni) si accendono nelle Regole amministrative, scheda Cooperativa.",
+      "off_help": "Si accendono nelle Regole amministrative, scheda Cooperativa.",
       "off_policy": "Apri le Regole amministrative",
       "campaign": "Campagna"
     },
     "policy": {
       "title": "Cooperativa",
-      "description": "Le regole della cooperativa: modalità, conferimento o servizio di default, valori dello statuto per le quote, rapporto massimo degli acconti, chi emette la fattura del conferimento, ritenuta sui ristorni, soglia di prevalenza.",
+      "description": "Modalità, consegna dei soci, statuto, acconti, fatture, ritenuta e prevalenza.",
       "read_only": "Solo un amministratore modifica queste regole.",
       "load_failed": "Impossibile caricare le regole della cooperativa.",
       "save_failed": "Impossibile salvare le regole della cooperativa.",
@@ -48,7 +48,7 @@
       "member_delivery_default_contribution": "Conferimento",
       "member_delivery_default_service": "Servizio (conto terzi)",
       "member_invoice_mode": "Fattura del conferimento",
-      "member_invoice_mode_help": "Per l'art. 34 c. 7 DPR 633/72 (dal 2027 art. 133 c. 6 TU IVA) la cooperativa può emettere la fattura per conto del socio a ogni versamento del prezzo.",
+      "member_invoice_mode_help": "La cooperativa può emettere la fattura per conto del socio a ogni versamento del prezzo.",
       "member_invoice_mode_cooperative_issues": "La cooperativa per conto del socio",
       "member_invoice_mode_member_issues": "La emette il socio",
       "share_nominal_value": "Valore nominale della quota",
@@ -70,7 +70,7 @@
       "member_price_vat_mode_net": "Imponibile, IVA in aggiunta",
       "member_price_vat_mode_gross": "IVA compresa",
       "cooperative_vat_regime": "Regime IVA della cooperativa",
-      "cooperative_vat_regime_help": "La compensazione vale per il socio in regime speciale solo verso una cooperativa in regime speciale (art. 34 c. 1); l'esonerato sempre.",
+      "cooperative_vat_regime_help": "La compensazione vale per il socio in regime speciale solo verso una cooperativa in regime speciale.",
       "cooperative_vat_regime_unknown": "Non indicato",
       "cooperative_vat_regime_special": "Regime speciale (art. 34)",
       "cooperative_vat_regime_ordinary": "Regime ordinario",
@@ -82,7 +82,6 @@
       "vat_note": "Scelte da verificare con il commercialista: le fatture totalizzano i pagamenti, gli imponibili il valore liquidato."
     },
     "members": {
-      "description": "Il libro soci: ammissione con la delibera, uscita con data e causa, documenti nell'archivio protetto. Dati personali: solo per gli amministratori.",
       "new": "Ammetti un socio",
       "caption": "Libro soci",
       "empty": "Nessun socio nel libro.",
@@ -147,7 +146,6 @@
       "deceased": "Deceduto"
     },
     "shares": {
-      "description": "Le quote di ogni socio: sottoscritte, versate e da versare. I movimenti non si modificano: si stornano con un motivo.",
       "statute": "Statuto: valore nominale {{nominal}}, minimo {{min}}, massimo {{max}}.",
       "caption": "Quote dei soci",
       "count": "Quote",
@@ -184,7 +182,6 @@
       "save": "Conferma"
     },
     "contributions": {
-      "description": "I conferimenti della campagna: le olive dei soci diventano della cooperativa (A1 con il CUAA del socio, poi B3 della partita).",
       "weighing": "Pesata conto proprio",
       "weighing_help": "Il numero di una pesata validata del socio.",
       "record": "Registra il conferimento",
@@ -204,7 +201,7 @@
     },
     "prevalence": {
       "title": "Prevalenza mutualistica",
-      "description": "Conferimenti dei soci sul totale dei prodotti acquisiti (art. 2513 c.c. non riletto: solo informativa).",
+      "description": "Conferimenti dei soci sul totale dei prodotti acquisiti: solo informativa.",
       "load_failed": "Impossibile calcolare la prevalenza.",
       "by_kg": "Per quantità",
       "by_value": "Per valore",
@@ -237,7 +234,6 @@
       "default": "Come le regole"
     },
     "settlements": {
-      "description": "La liquidazione della campagna: il piano con i prezzi deliberati, gli acconti (oltre {{ratio}} del valore stimato serve una conferma), l'approvazione con i saldi, i pagamenti ai soci.",
       "load_failed": "Impossibile caricare le liquidazioni.",
       "statement_failed": "Impossibile scaricare il prospetto.",
       "kind": "Voce",
@@ -366,7 +362,6 @@
       "save_failed": "Acconto non registrato."
     },
     "ristorni": {
-      "description": "I ristorni deliberati dall'assemblea: riparto per valore o kg dei conferimenti, parte a capitale e in denaro, mai oltre la delibera.",
       "load_failed": "Impossibile caricare i ristorni.",
       "title": "{{ref}} del {{date}}",
       "summary": "Deliberati {{total}}, assegnati {{allocated}}; riparto per {{basis}}, {{capital}} % a capitale.",

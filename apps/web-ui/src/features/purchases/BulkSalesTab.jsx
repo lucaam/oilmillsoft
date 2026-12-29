@@ -354,8 +354,7 @@ export default function BulkSalesTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('purchases.sales.description')}</Text>
+      <Group justify="flex-end" align="center" wrap="wrap">
         <Checkbox label={t('purchases.common.include_voided')} checked={includeVoided} onChange={(event) => setIncludeVoided(event.currentTarget.checked)}
           data-test-subj="bulk-sale-include-voided" />
         {canWrite && (

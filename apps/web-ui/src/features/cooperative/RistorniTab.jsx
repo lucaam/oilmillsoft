@@ -59,7 +59,6 @@ export default function RistorniTab({ campaign }) {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">{t('cooperative.ristorni.description')}</Text>
       <RistornoForm campaignId={campaignId} onSaved={load} />
       <ErrorAlert error={error} data-test-subj="cooperative-ristorni-error" />
       {rows.map((ristorno) => (
