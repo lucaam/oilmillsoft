@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { qualityIssues } from '../customerQuality'
 import i18n from '../../../i18n'
 import { DERIVED_FIELDS, EDIT_FIELDS, customerChanges, fieldChange, outboxCustomers, withPendingChanges } from '../customerConflictFields'
 import {
@@ -167,5 +168,15 @@ describe('parseServerError', () => {
       { key: 'address', label: 'L:address', text: 'Indirizzo mancante.' },
     ])
     expect(parsed.message).toBe('Nome obbligatorio.')
+  })
+})
+
+describe('qualityIssues: what is wrong, apart from what is only missing', () => {
+  it('reads the codes of today and the objects with a severity alike', () => {
+    expect(qualityIssues({ data_quality: { issues: ['invalid_tax_code', 'missing_email', 'missing_mobile'] } }))
+      .toEqual({ corrections: ['invalid_tax_code'], warnings: ['missing_email', 'missing_mobile'] })
+    expect(qualityIssues({ data_quality: { issues: [{ code: 'missing_address', severity: 'correction' }, { code: 'missing_email', severity: 'warning' }] } }))
+      .toEqual({ corrections: ['missing_address'], warnings: ['missing_email'] })
+    expect(qualityIssues({})).toEqual({ corrections: [], warnings: [] })
   })
 })
