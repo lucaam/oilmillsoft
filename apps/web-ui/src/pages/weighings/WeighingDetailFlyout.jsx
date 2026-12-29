@@ -5,7 +5,7 @@ import { IconAlertTriangle } from '@tabler/icons-react'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import { formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { FormDrawer } from '../../ui'
+import { FormDrawer, iconNode } from '../../ui'
 import PriceEditor from './PriceEditor'
 import WeightsEditor from './WeightsEditor'
 import { canEditPrice, canEditWeights } from './weighingModel'
@@ -154,13 +154,12 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
           <Divider />
           <Group gap="sm" wrap="wrap" grow={phone} data-test-subj="weighing-detail-actions">
             {actions.map((action) => {
-              const Icon = typeof action.icon === 'function' || action.icon?.$$typeof ? action.icon : null
               const button = (
                 <Button
                   key={action.id}
                   variant={action.primary ? 'filled' : 'light'}
                   color={action.color}
-                  leftSection={Icon ? <Icon size={16} /> : undefined}
+                  leftSection={iconNode(action.icon, 16) ?? undefined}
                   fullWidth={phone}
                   disabled={action.isDisabled}
                   loading={action.isLoading}

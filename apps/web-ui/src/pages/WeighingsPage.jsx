@@ -551,7 +551,7 @@ export default function WeighingsPage({ user }) {
         id: testSubj || `slot-${index}`,
         testSubj,
         label: ofRow(action.name, weighing),
-        icon: ofRow(action.icon, weighing),
+        icon: action.icon, // a component: never called with the row
         color: ofRow(action.color, weighing),
         isDisabled: !idle(weighing) || (action.enabled ? !action.enabled(weighing) : false),
         onClick: () => {

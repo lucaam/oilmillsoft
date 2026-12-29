@@ -315,6 +315,20 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument() // one at a time
   })
 
+  it('draws in the detail the icon of a feature action given as a function component', async () => {
+    // the customer document's icon (useCustomerDocumentActions): a component, never called with the row
+    const DocumentIcon = (props) => <svg data-test-subj="custdoc-icon" width={props.size} />
+    customerDocument.current = {
+      actions: [{ name: 'DDT cliente', type: 'button', icon: DocumentIcon, 'data-test-subj': 'custdoc-open', available: (weighing) => Boolean(weighing.customer), onClick: vi.fn() }],
+      element: null,
+      onWeighingCreated: async () => {},
+    }
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(within(detail).getByTestId('custdoc-open')).getByTestId('custdoc-icon')).toHaveAttribute('width', '16')
+  })
+
   it('says the period is empty, never as an error', async () => {
     routes['GET /weighings/'] = { count: 0, next: null, results: [] }
     renderPage()
