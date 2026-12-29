@@ -54,7 +54,7 @@ export function readUrlState(search, tableId, { withText = false } = {}) {
   return state
 }
 
-const sameSort = (a, b) => (a ?? null) === (b ?? null) || (Boolean(a) && Boolean(b) && a.field === b.field && a.direction === b.direction)
+export const sameSort = (a, b) => (a ?? null) === (b ?? null) || (Boolean(a) && Boolean(b) && a.field === b.field && a.direction === b.direction)
 
 // The search string ('' or '?…') with this list's state written in and every other parameter
 // kept. Without `withText` the free text is never written, and one found there is removed.

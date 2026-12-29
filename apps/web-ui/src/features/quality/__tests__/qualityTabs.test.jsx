@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { notifications } from '@mantine/notifications'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({
@@ -280,6 +280,25 @@ describe('the millings tab', () => {
     fireEvent.click(within(flyout).getByTestId('quality-milling-evaluate'))
     expect(await within(flyout).findByText('Non idonea')).toBeInTheDocument()
     expect(writes.at(-1)).toMatchObject({ method: 'POST', path: '/quality/millings/5/evaluate/' })
+  })
+
+  it('asks the server for the page and the rows per page chosen, and keeps them on this device', async () => {
+    const millings = Array.from({ length: 25 }, (_, index) => ({ ...MILLING, batch_id: index + 1, queue_number: index + 1 }))
+    const { reads } = server([[/^GET \/quality\/millings\/\?/, page(millings, 60)]])
+    onTestFinished(() => window.localStorage.removeItem('oilmill-table:quality-millings'))
+    const view = wrap(<MillingsTab user={office} />)
+    expect(await screen.findAllByTestId(/^quality-milling-row-/)).toHaveLength(25)
+    fireEvent.click(screen.getByTestId('data-table-page-3'))
+    await waitFor(() => expect(reads).toContain('/quality/millings/?page=3&page_size=25'))
+    fireEvent.change(screen.getByTestId('quality-millings-status'), { target: { value: 'eligible' } })
+    await waitFor(() => expect(reads).toContain('/quality/millings/?cold_status=eligible&page=1&page_size=25'))
+    fireEvent.change(screen.getByTestId('data-table-page-size'), { target: { value: '50' } })
+    await waitFor(() => expect(reads).toContain('/quality/millings/?cold_status=eligible&page=1&page_size=50'))
+    view.unmount()
+
+    const again = server([[/^GET \/quality\/millings\/\?/, page(millings, 60)]])
+    wrap(<MillingsTab user={office} />)
+    await waitFor(() => expect(again.reads).toContain('/quality/millings/?page=1&page_size=50'))
   })
 
   it('voids a reading with a reason', async () => {
