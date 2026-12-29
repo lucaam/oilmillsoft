@@ -218,7 +218,18 @@ CHANNEL_LAYERS = {
             "capacity": 1500,  # Increase message capacity
             "expiry": 10,  # Message expiry time
         },
-    }
+    },
+    # What the requests publish from transaction.on_commit (oilmill.realtime): the same Redis and groups
+    # with a short socket timeout and no retry, so a Redis that accepts and never answers holds an event
+    # about 2 s instead of the 65 s, retried, that the websockets' blocking pop needs
+    "publish": {
+        "BACKEND": "config.channel_layers.CustomRedisChannelLayer",
+        "CONFIG": {
+            "hosts": [{"address": REDIS_URL, "socket_timeout": 2, "socket_connect_timeout": 1, "retry_on_timeout": False}],
+            "capacity": 1500,
+            "expiry": 10,
+        },
+    },
 }
 
 CELERY_BROKER_URL = REDIS_URL
@@ -315,7 +326,10 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     # a raised oilmill.errors.DomainError is answered {"detail", "code", **extra} with its status
     "EXCEPTION_HANDLER": "oilmill.errors.exception_handler",
+    # the anonymous reads of the public endpoints without a throttle of their own, per client IP
+    "DEFAULT_THROTTLE_CLASSES": ["oilmill.throttling.PublicReadRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
+        "public_read": os.getenv("OILMILL_THROTTLE_PUBLIC_READ", "120/min"),
         "login": os.getenv("OILMILL_THROTTLE_LOGIN", "10/min"),
         "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),
         # SSO start and callback per client IP (oilmill.throttling.SSORateThrottle)

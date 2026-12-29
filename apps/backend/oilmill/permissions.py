@@ -71,11 +71,8 @@ def roles_required(*roles, read=()):
     )
 
 
-# Wave G (docs/specs/parere-ondata-g.md §0, G0-7): the capabilities of the four packages, the server
-# side of the same names in apps/web-ui/src/capabilities.js. Their views declare
-# ``permission_classes = [capability("quality.write")]``. The reads of the pomace and of the
-# spreading are byproducts.read (STAFF), those of the e-invoices the fiscal documents' (STAFF); the
-# training certificates of the HACCP name a person: ADMINS, whatever haccp.write says.
+# The server side of the same names in apps/web-ui/src/capabilities.js; the views declare
+# ``permission_classes = [capability("quality.write")]``.
 CAPABILITIES = {
     "quality.read": STAFF,  # samples, analyses, certificates, readings, the "a freddo", the deadlines
     "quality.write": STAFF,  # laboratories, panels, samples, analyses, manual readings, the tank's sign
@@ -84,36 +81,35 @@ CAPABILITIES = {
     "einvoice.issue": STAFF,  # drafts, generation, sending, receipts
     "einvoice.void": ADMINS,  # a credit note (TD04) or the discard of a rejected e-invoice
     "haccp.write": STAFF,  # entries, non-conformities, compliance documents
-    # WG-H: the training certificates, which name a person (reading, recording, voiding, the file)
+    # the training certificates name a person: ADMINS, whatever haccp.write says
     "haccp.training": ADMINS,
-    # the PATCH of the new policy sections (G0-3), as views.policy_sections serves them (GET STAFF)
+    # the PATCH of the policy sections (views.policy_sections, GET STAFF)
     "quality.policy": ADMINS,
     "spreading.policy": ADMINS,
     "einvoicing.policy": ADMINS,
     "haccp.policy": ADMINS,
-    # Wave H (docs/specs/parere-ondata-h.md §0, H0-8): the registers and the operations are the STAFF's,
-    # prices, members, settlements and devices the ADMINS'.
-    # WH-P §1: olive intakes, bulk oil purchases and sales, purchase documents; payments to the suppliers
+    # the registers and the operations are the STAFF's; prices, members, settlements and devices the ADMINS'
+    # olive intakes, bulk oil purchases and sales, purchase documents; payments to the suppliers
     "purchases.write": STAFF,
     "supplier_payments.write": STAFF,
     # contracts, their prices and grids, the approval of an intake's valuation
     "purchases.prices": ADMINS,
-    # WH-C §2: the members' book (personal and economic data) and the settlements, advances, ristorni
+    # the members' book (personal and economic data) and the settlements, advances, ristorni
     "cooperative.members": ADMINS,
     "cooperative.settlement": ADMINS,
-    # WH-B §3: the calendars, slots and bookings of the office (the tablet reads them: CAPABILITY_READ),
+    # the calendars, slots and bookings of the office (the tablet reads them: CAPABILITY_READ),
     # and the check-in of a booking at the arrival
     "booking.manage": STAFF,
     "booking.checkin": QUEUE_OPERATORS,
-    # WH-E §4: articles, texts, templates; printing the labels
+    # articles, texts, templates; printing the labels
     "labels.write": STAFF,
     "labels.print": STAFF,
-    # WH-R §5: the counter sales (their void and refund follow the policy ``retail_void_roles``)
+    # the counter sales (their void and refund follow the policy ``retail_void_roles``)
     "retail.sell": STAFF,
-    # WH-I §6 (optional, read only): the plant's data, and its devices and tags
+    # the plant's data, and its devices and tags (read only; no endpoint uses them)
     "plant.read": STAFF,
     "plant.devices": ADMINS,
-    # the PATCH of the wave H policy sections (H0-7; GET STAFF through views.policy_sections)
+    # the PATCH of the other policy sections (GET STAFF through views.policy_sections)
     "own_account.policy": ADMINS,
     "cooperative.policy": ADMINS,
     "booking.policy": ADMINS,
@@ -122,13 +118,12 @@ CAPABILITIES = {
     "plant.policy": ADMINS,
 }
 # The roles that may also use the safe methods of a capability (``read`` of ``capability``): part of
-# its definition, so the views and capabilities.js agree. Wave H: the tablet reads the bookings.
+# its definition, so the views and capabilities.js agree.
 CAPABILITY_READ = {
     "booking.manage": (TABLET,),
 }
 
-# Wave H (H0-8, WH-I): the scope of the plant gateway's device token (``Authorization: Device``): it
-# pushes the samples of the PLC, read only (``device_required(PLANT_SCOPE)``)
+# The scope of the plant gateway's device token (``Authorization: Device``, ``device_required(PLANT_SCOPE)``)
 PLANT_SCOPE = "plant"
 
 
@@ -145,10 +140,9 @@ def capability(name, *, read=()):
 
 
 def has_capability(user, name) -> bool:
-    """Whether ``user`` holds the capability ``name`` (``CAPABILITIES``) for a write: the rows a view of a
-    broader capability serves or takes only for the holders of a narrower one (WH-C fix round, M2 and M4:
-    the members' settlements in WH-P's payments are ``cooperative.settlement``'s). A device or an
-    anonymous user holds none. An unknown name is a programming error."""
+    """Whether ``user`` holds the capability ``name`` for a write: for the rows of a broader view that
+    only a narrower capability may see (the members' settlements among the payments). Devices and
+    anonymous users hold none; an unknown name is a programming error."""
     if name not in CAPABILITIES:
         raise ValueError(f"{name!r} is not a capability of oilmill.permissions.CAPABILITIES")
     return has_role(user, *CAPABILITIES[name])
@@ -157,9 +151,7 @@ def has_capability(user, name) -> bool:
 def device_required(scope):
     """Only a field device (``Authorization: Device <key>``, oilmill.device_auth) whose token carries
     ``scope``: a session user is refused, whatever its role (the office records by hand through
-    its own endpoints). Wave G, WG-Q: the temperature probes (``temperature``).
-    ``authentication_classes = [DeviceTokenAuthentication]``, ``permission_classes =
-    [device_required("temperature")]``."""
+    its own endpoints)."""
 
     class DeviceRequired(BasePermission):
         message = "Serve il token di un dispositivo abilitato a questa operazione."
@@ -199,10 +191,9 @@ def policy_role_set(field, policy=None) -> tuple:
 
 
 def policy_roles(field, *, read=()):
-    """A permission whose roles come from the AdminPolicy (wave E, §1.3): the field ``field``
-    (one of ``AdminPolicy.ROLE_FIELDS``) names ``admins`` or ``staff``, read at every request.
-    ``read``: roles that may also use the safe methods, as in ``roles_required``.
-    ``permission_classes = [policy_roles("oil_correction_roles")]``"""
+    """A permission whose roles come from the AdminPolicy: the field ``field`` (one of
+    ``AdminPolicy.ROLE_FIELDS``) names ``admins`` or ``staff``, read at every request. ``read``: roles
+    that may also use the safe methods, as in ``roles_required``."""
     from .models import AdminPolicy
 
     if field not in AdminPolicy.ROLE_FIELDS:
@@ -285,7 +276,7 @@ class PortalLinkGone(APIException):
 
 
 class PortalKeyRequired(BasePermission):
-    """Customer portal (F5): public, but the request carries ``X-Portal-Key``, the key that
+    """Customer portal: public, but the request carries ``X-Portal-Key``, the key that
     services.pins gave for a correct PIN of the link named by the URL's ``token``. No user is
     needed (anonymous customers); the key is the credential. Unknown token: 404; revoked or
     expired link: 410, whatever the key (a key outlives a revocation by up to its 30 minutes);
@@ -308,8 +299,8 @@ class PortalKeyRequired(BasePermission):
         return True
 
 
-# Wave H (WH-B, docs/specs/parere-ondata-h.md §3.2 point 7): the public pages of the booking. No user
-# is needed (anonymous visitors); the credential of a booking's own pages is its management token.
+# The public pages of the booking: no user is needed (anonymous visitors); the credential of a
+# booking's own pages is its management token.
 
 
 class BookingDisabled(NotFound):

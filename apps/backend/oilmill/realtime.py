@@ -10,6 +10,12 @@ from django.db import transaction
 from .consumers import CLOSE_UNAUTHENTICATED, session_group, user_group
 
 logger = logging.getLogger(__name__)
+PUBLISH_LAYER = "publish"
+
+
+def publish_layer():
+    """The layer the requests publish through: ``publish`` (a short timeout) when configured."""
+    return get_channel_layer(PUBLISH_LAYER) if PUBLISH_LAYER in settings.CHANNEL_LAYERS else get_channel_layer()
 
 
 def allowed_websocket_origins():
@@ -21,7 +27,7 @@ def allowed_websocket_origins():
 def _force_disconnect(group, code, what) -> None:
     def _send():
         try:
-            layer = get_channel_layer()
+            layer = publish_layer()
             if layer is not None:
                 async_to_sync(layer.group_send)(group, {"type": "force.disconnect", "code": code})
         except Exception:
@@ -52,8 +58,7 @@ def disconnect_session(socket_id, code=CLOSE_UNAUTHENTICATED) -> None:
 
 
 # What an event may carry to every connected client (and to the push services): ids, numbers,
-# states, timestamps and counts (wave E: the staff digest), never personal data. The clients
-# refetch the details through the API.
+# states, timestamps and counts, never personal data. The clients refetch the details through the API.
 EVENT_KEYS = frozenset({"event", "id", "status", "queue_number", "customer_number", "updated_at", "count"})
 
 
@@ -86,7 +91,7 @@ def publish_after_commit(groups, payload, push=False) -> None:
 
     def _send():
         try:
-            layer = get_channel_layer()
+            layer = publish_layer()
         except Exception:
             logger.exception("Realtime layer unavailable for %s", event.get("event"))
             layer = None

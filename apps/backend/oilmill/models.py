@@ -787,6 +787,11 @@ class AuditEvent(models.Model):
     ACTOR_DEVICE = "device"
     ACTOR_ANONYMOUS = "anonymous"  # public endpoints
     ACTOR_SYSTEM = "system"  # no request: tasks, commands, migrations
+    # technical events expire after AppConfiguration.audit_history_days; regulatory ones are never
+    # purged automatically (oilmill.audit_retention)
+    RETENTION_TECHNICAL = "technical"
+    RETENTION_REGULATORY = "regulatory"
+    RETENTION_CHOICES = [(RETENTION_TECHNICAL, "Technical"), (RETENTION_REGULATORY, "Regulatory")]
 
     event_type = models.CharField(max_length=64)
     payload = models.JSONField(default=dict)
@@ -800,12 +805,14 @@ class AuditEvent(models.Model):
     after = models.JSONField(null=True, blank=True)
     undoable = models.BooleanField(db_default=False, default=False)
     undone_at = models.DateTimeField(null=True, blank=True)
+    retention_class = models.CharField(max_length=16, choices=RETENTION_CHOICES, db_default=RETENTION_REGULATORY)
 
     class Meta:
         ordering = ["-created_at"]
         indexes = [
             models.Index(fields=["event_type", "created_at"], name="audit_event_type_created"),
             models.Index(fields=["target_type", "target_id", "created_at"], name="audit_target_created"),
+            models.Index(fields=["retention_class", "created_at"], name="audit_retention_created"),
         ]
 
 
@@ -1264,7 +1271,7 @@ class AppConfiguration(models.Model):
         blank=True,
         validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
     )
-    audit_history_days = models.PositiveSmallIntegerField(default=30)
+    audit_history_days = models.PositiveSmallIntegerField(default=400)  # technical audit events only
     ARCHIVE_VIEW_DAYS = "days"
     ARCHIVE_VIEW_COUNT = "count"
     ARCHIVE_VIEW_CHOICES = [(ARCHIVE_VIEW_DAYS, "Days"), (ARCHIVE_VIEW_COUNT, "Count")]

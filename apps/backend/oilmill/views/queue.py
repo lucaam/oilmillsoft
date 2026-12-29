@@ -12,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from .. import idempotency
-from ..audit_retention import retention_cutoff
+from ..audit_retention import within_retention
 from ..idempotency import idempotent
 from ..models import (
     AppConfiguration,
@@ -308,10 +308,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         except (TypeError, ValueError):
             return Response({"detail": "Parametro limit non valido."}, status=status.HTTP_400_BAD_REQUEST)
         qs = AuditEvent.objects.filter(event_type__startswith="queue.")
-        cutoff = retention_cutoff()
-        if cutoff is not None:
-            qs = qs.filter(created_at__gte=cutoff)
-        events = qs.order_by("-created_at")[:limit]
+        events = within_retention(qs).order_by("-created_at")[:limit]
         return Response([
             {
                 "id": event.id,

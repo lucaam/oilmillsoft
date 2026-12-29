@@ -94,3 +94,24 @@ def test_the_test_settings_install_them_to_test_them():
 def test_the_backend_image_leaves_out_the_development_tools_and_the_tests(excluded):
     lines = (BACKEND_DIR / ".dockerignore").read_text().splitlines()
     assert excluded in [line.strip() for line in lines]
+
+
+DEBUG_URLS = ("/api/v1/debug/reset-production-clean/", "/api/v1/debug/seed-test-data/", "/api/v1/debug/booking-code/")
+
+
+@pytest.mark.django_db
+def test_the_debug_endpoints_are_for_the_superuser_and_say_why_they_refuse(client, settings):
+    from oilmill.models import Customer, UserProfile
+    from oilmill.tests.factories import CustomerFactory, UserFactory
+
+    CustomerFactory()
+    settings.ENABLE_DEBUG_ENDPOINTS = True
+    client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
+    for url in DEBUG_URLS:
+        refused = client.post(url)
+        assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied"), url
+    client.logout()
+    assert {client.post(url).json()["code"] for url in DEBUG_URLS} == {"not_authenticated"}
+    settings.ENABLE_DEBUG_ENDPOINTS = False  # switched off they do not exist, for anybody
+    assert {client.post(url).status_code for url in DEBUG_URLS} == {404}
+    assert Customer.objects.count() == 1

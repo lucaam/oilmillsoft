@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
 from django.utils import timezone
 
 from .admin_login import PolicyAwareAdminAuthenticationForm
@@ -14,10 +16,29 @@ from .models import (
     SSOIdentity,
     Weighing,
 )
+from .services.audit import has_regulatory_history
 from .services.audit import record as audit
 
 # Same "SSO only" policy as the API login (the throttling is in admin_login).
 admin.site.login_form = PolicyAwareAdminAuthenticationForm
+
+User = get_user_model()
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class HistoryAwareUserAdmin(UserAdmin):
+    """An account with regulatory history is deactivated, never deleted (as the users' API)."""
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and has_regulatory_history(obj):
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)  # the bulk delete does not ask each account
+        return actions
 
 
 @admin.register(Customer)

@@ -1,23 +1,21 @@
-"""Audit trail writes (append-only, actor-aware, never breaking the caller).
+"""Audit trail writes (append-only, with the actor, never breaking the caller).
 
-Views pass the actor explicitly (``actor=request.user``). Model signals have no request:
-they fall back to the user of the request this thread is serving (see
-``config.current_user``); with no request at all the actor is "system".
-
-Operations sent by the offline outbox (docs/architecture.md, "Contratto offline") carry
-``Idempotency-Key`` and ``X-Client-Queued-At``: every event of such a request gets
-``payload["client"] = {"queued_at": <ISO>, "op": <UUID>}``, both normalized (a value that is
-not a date or a UUID v4 is left out: never free text from the client).
+The views pass the actor; the model signals fall back to the user of the request this thread serves
+(``config.current_user``), else "system". An event of an offline outbox operation gets
+``payload["client"] = {"queued_at", "op"}`` from its headers, normalized: never free text from the client.
 """
 
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 
 from config.current_user import get_current_request, get_current_user
 
-from ..models import AuditEvent
+from ..audit_retention import retention_class
+from ..errors import DomainError
+from ..models import AuditEvent, SianOperation
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +78,7 @@ def record(event_type, payload=None, *, actor=_FROM_REQUEST, target=None, before
                 payload["client"] = client
             return AuditEvent.objects.create(
                 event_type=event_type,
+                retention_class=retention_class(event_type),
                 payload=payload,
                 before=before,
                 after=after,
@@ -89,3 +88,20 @@ def record(event_type, payload=None, *, actor=_FROM_REQUEST, target=None, before
     except Exception:
         logger.exception("Audit write failed for %s", event_type)
         return None
+
+
+def has_regulatory_history(user) -> bool:
+    """Whether regulatory events or SIAN confirmations name ``user`` (their FKs are SET_NULL)."""
+    return (
+        AuditEvent.objects.filter(actor=user, retention_class=AuditEvent.RETENTION_REGULATORY).exists()
+        or SianOperation.objects.filter(Q(confirmed_by=user) | Q(second_confirmed_by=user)).exists()
+    )
+
+
+def refuse_deleting_history(user) -> None:
+    """409 for an account with regulatory history: it is deactivated, never deleted."""
+    if has_regulatory_history(user):
+        # deleting it would drop who did what from the records that support the SIAN register and the invoices
+        raise DomainError(409, "user_has_regulatory_history",
+                          "L'utente ha operazioni da conservare: disattivalo invece di eliminarlo.",
+                          suggested_action="deactivate")
