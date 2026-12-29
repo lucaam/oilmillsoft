@@ -61,6 +61,9 @@ Compare **Azione annullata** e la pagina si aggiorna.
 Regole:
 
 - si annulla solo l'ultima azione, e solo dopo che il server l'ha accettata;
+- nella **Coda** e nelle **Pesate**, mentre un'azione nuova è in corso, **Annulla** è disattivato.
+  Se quell'azione non va a buon fine o non si può annullare, **Annulla** torna sull'azione di
+  prima;
 - l'azione da annullare resta in memoria finché la pagina è aperta: se ricarichi la pagina o
   cambia l'utente, non è più annullabile;
 - se nel frattempo un collega ha modificato lo stesso dato, l'annullamento viene scartato

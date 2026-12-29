@@ -175,12 +175,12 @@ Nessuna fattura nasce per un socio **Privato** ("Socio privato: nessuna fattura 
 
 Un dato mancante non blocca mai un pagamento già fatto: il pagamento si registra e il programma avvisa "Pagamento registrato senza la fattura per conto del socio: … Creala dopo dalla liquidazione." Le cause tipiche: la percentuale di compensazione mancante, il regime IVA del socio non indicato, l'aliquota del socio ordinario non indicata, il socio forfettario.
 
-1. Completa il dato mancante: il regime IVA nell'anagrafica del cliente (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)), oppure la percentuale di compensazione (vedi [Soglie normative](/manuale/amministrazione/soglie-normative/)).
+1. Completa il dato mancante: il regime IVA nell'anagrafica del cliente (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)), oppure la percentuale di compensazione (vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione)).
 2. Nella colonna **Fatture** premi **Crea la fattura del …** sul pagamento.
 3. Per un socio in regime ordinario indica l'**Aliquota del socio in regime ordinario**.
 4. Premi **Crea la bozza**. La nota ricorda: "La fattura totalizza il pagamento (…) e ne scorpora l'IVA."
 
-Se il dato manca ancora, la bozza è rifiutata con la causa, per esempio **Manca la percentuale di compensazione delle olive: la indica il commercialista.**
+Se il dato manca ancora, la bozza è rifiutata con la causa, per esempio **Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).**
 
 ### Il socio che fattura da sé
 
@@ -234,7 +234,7 @@ Oggi la nota di credito di una fattura per conto del socio non è gestita: un pa
 
 - **Prezzo deliberato.** I prezzi li delibera l'organo della cooperativa: il programma li applica, non li calcola come dato contabile (specifica WH-C, §2.2 punto 4).
 - **Effettuazione e fattura per conto del socio.** Per l'art. 34 c. 7 del DPR 633/72 (dal 1/1/2027 art. 133 c. 6 del D.Lgs. 10/2026) i passaggi ai soci "si considerano effettuati all'atto del versamento del prezzo" e l'obbligo di fattura "può essere adempiuto dagli enti stessi per conto dei produttori agricoli conferenti", con copia al socio. Per questo ogni versamento, acconti compresi, è un'operazione e ha la sua fattura.
-- **Compensazione.** Al socio esonerato (art. 34 c. 6) e al socio in regime speciale verso una cooperativa in regime speciale (art. 34 c. 1) si applica la percentuale di compensazione. La percentuale delle olive non è precaricata: la indica il commercialista e un amministratore la inserisce tra le soglie normative. Senza, la fattura non nasce.
+- **Compensazione.** Al socio esonerato (art. 34 c. 6) e al socio in regime speciale verso una cooperativa in regime speciale (art. 34 c. 1) si applica la percentuale di compensazione. La percentuale delle olive non è precaricata: la indica il commercialista e un amministratore la inserisce nel riquadro **Soglie di legge**, dove compare come **Da impostare**. Senza, la fattura non nasce.
 - **Da verificare con il commercialista.** Prezzo netto o lordo (**IVA del prezzo deliberato**); regime IVA della cooperativa; serie AS unica o per socio ("Serie … unica per tutti i soci: da verificare con il commercialista."); TD01 o TD02 per gli acconti (il default è TD01); effettuazione per il socio ordinario ("Socio in regime ordinario: l'effettuazione al pagamento è da verificare (art. 34 c. 11)."); soci forfettari e senza partita IVA; gestione del saldo negativo.
 - **Termine della fattura.** La fattura per conto del socio va emessa entro 12 giorni dal versamento (soglia dei giorni di emissione, la stessa della fattura immediata).
 - **Contanti.** Un pagamento in contanti pari o superiore al limite di legge (5.000 €, D.Lgs. 231/2007 art. 49) è rifiutato: "Contanti non ammessi da … € in su."

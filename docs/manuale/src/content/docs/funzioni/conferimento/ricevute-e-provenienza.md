@@ -152,7 +152,9 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
      rinominata: …** e il nuovo nome vale su tutte le pesate che hanno la cultivar;
    - **Crea nuova e disattiva questa**, per una cultivar diversa. Il programma aggiunge una
      cultivar con il nuovo nome e toglie la spunta da quella di prima. Compare **Cultivar creata:
-     …. La precedente è disattivata.** Le pesate già registrate tengono la cultivar di prima;
+     …. La precedente è disattivata.** Le pesate già registrate tengono la cultivar di prima. Se
+     la nuova nasce ma la vecchia non si disattiva, sotto la riga compare "Creata «…», ma «…» è
+     ancora attiva: disattivala tu (…).": togli tu la spunta come al passo 4;
    - **Annulla**, per lasciare tutto com'è. Il programma non salva niente.
 4. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
    cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…

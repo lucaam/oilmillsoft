@@ -115,7 +115,7 @@ Per il produttore agricolo esonerato la fattura la emette il frantoio, al posto 
 4. Scegli il fornitore e le assunzioni approvate o gli acquisti di olio da autofatturare.
 5. Prosegui come per ogni fattura elettronica (vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/)).
 
-Il programma emette una TD01 nella serie delle autofatture, con l'IVA alle percentuali di compensazione di olive e olio. Le percentuali non sono precaricate: senza, l'autofattura è rifiutata. Le inserisce un amministratore nelle [soglie normative](/manuale/amministrazione/soglie-normative/), dopo aver sentito il commercialista.
+Il programma emette una TD01 nella serie delle autofatture, con l'IVA alle percentuali di compensazione di olive e olio. Le percentuali non sono precaricate: senza, l'autofattura è rifiutata con "Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).". Le inserisce un amministratore, dopo aver sentito il commercialista: vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione).
 
 ### Annullare un documento
 

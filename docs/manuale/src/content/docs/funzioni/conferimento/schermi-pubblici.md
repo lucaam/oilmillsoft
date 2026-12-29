@@ -252,9 +252,10 @@ A ogni blocco l'ufficio riceve la notifica **Link di una ricevuta bloccato** e r
 [Rigenera link pubblico](/manuale/funzioni/conferimento/ricevute-e-provenienza/#rigenerare-il-link-pubblico)
 e una nuova copia cliente.
 
-**Richieste dallo stesso dispositivo.** Oltre un certo numero di tentativi al minuto dallo stesso
-dispositivo il programma risponde **Troppe richieste da questo dispositivo: riprova tra un
-minuto.**
+**Richieste dallo stesso dispositivo.** Sblocco del nome e PIN accettano insieme 10 tentativi al
+minuto dallo stesso indirizzo di rete, per default. Oltre, la risposta dice quanto aspettare: «Troppe
+richieste: riprova tra … secondi.». Se il server non indica l'attesa, nell'area cliente compare
+**Troppe richieste da questo dispositivo: riprova tra un minuto.**
 
 **Un PIN alla volta.** Ogni copia cliente stampata ha un nuovo PIN e il precedente smette di
 funzionare. La copia frantoio non cambia il PIN.

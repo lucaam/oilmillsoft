@@ -75,7 +75,7 @@ Tetto di autoconsumo, avvio della molitura senza fascicolo, resa prudente della 
 | **Seconda conferma oltre lo scostamento** | 2,00 % | Oltre questo scostamento dall'olio misurato serve la conferma di un secondo utente (quattro occhi). Vuoto = mai; 0 = sempre. |
 | **Blocco della modifica libera** | **Al completamento della molitura** | Dopo il completamento l'olio cambia solo con la correzione formale (motivo, storico, quattro occhi). Oppure **Alla consegna**. |
 
-Nella stessa scheda c'è il riquadro **Soglie di legge**, descritto in [Soglie normative](/manuale/amministrazione/soglie-normative/).
+Nella stessa scheda c'è il riquadro **Soglie di legge**, descritto in [Soglie normative](/manuale/amministrazione/soglie-normative/). In testa al riquadro le percentuali di compensazione ancora senza valore compaiono come **Da impostare**, con **Imposta il valore**: vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione).
 
 ## Giacenze
 
@@ -101,7 +101,7 @@ Termini di pagamento, documento di ogni incasso, ritiro con saldo aperto, IVA de
 | **Scadenza dei soci** | **A fine campagna** | Oppure **Come gli altri clienti** o **Dopo N giorni**. |
 | **Giorni per i soci** | vuoto | Il valore N di **Dopo N giorni**. |
 | **Ritiro con saldo aperto** | **Solo avviso** | Oppure **Blocca il tablet**: il tablet non segna ritirata una partita con un residuo; l'ufficio sì, con l'avviso. |
-| **Finestra dei contanti frazionati (giorni)** | 7 | Più incassi in contanti dello stesso cliente in questi giorni che raggiungono il limite del contante chiedono una conferma con una nota. |
+| **Finestra dei contanti frazionati (giorni)** | 7 | Più incassi in contanti dello stesso cliente in questi giorni, prima e dopo la data dell'incasso, che raggiungono il limite del contante chiedono una conferma con una nota. L'avviso dell'incasso dice il periodo contato, «dal … al …». |
 | **Documento fiscale dell'incasso** | **Obbligatorio** | Oppure **Avviso**. Un incasso senza documento apre comunque il punto «Incasso senza documento». |
 | **Prezzi del listino** | **IVA inclusa** | Oppure **IVA esclusa**: crediti, incassi e documenti usano il lordo con l'aliquota di ogni voce. Il cambio vale dalle partite i cui addebiti cambiano o si chiudono dopo. |
 | **Chi chiude i punti** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
@@ -152,7 +152,7 @@ Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'
 | **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |
 | **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo «impostato». |
-| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, anche quando è 12, 13 o 14 (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp)). |
+| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp)). |
 
 I codici delle operazioni SIAN non sono in questa scheda: li modifica solo il superuser dalla pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
 

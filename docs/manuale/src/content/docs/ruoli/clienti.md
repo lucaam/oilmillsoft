@@ -26,7 +26,10 @@ si apre solo dal QR della ricevuta, mai da quello della TV. Vedi
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 
 Se il link della ricevuta viene bloccato dopo troppi tentativi errati, o il cliente perde la
-ricevuta, l'ufficio rigenera il link dalla pesata e stampa una nuova copia cliente.
+ricevuta, l'ufficio rigenera il link dalla pesata e stampa una nuova copia cliente. Se invece il
+telefono risponde «Troppe richieste: riprova tra … secondi.», il link non è bloccato: il cliente
+aspetta il tempo indicato e riprova (vedi
+[Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/#regole-e-controlli)).
 
 ## Gli avvisi
 

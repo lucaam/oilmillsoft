@@ -225,7 +225,10 @@ del server.
   quando l'olio è bloccato: vedi [Regole e controlli](#regole-e-controlli).
 - **Annulla ritiro** (da **Ritirate**): la partita torna **Pronte** e il credito provvisorio del
   ritiro si annulla. Non si può se è registrata la consegna (si annulla dalla consegna stessa) o se
-  sul credito ci sono già incassi.
+  sul credito ci sono già incassi: la card dice "La partita ha incassi imputati: l'ufficio toglie
+  prima le imputazioni.". L'ufficio le toglie dalla scheda **Contabilità** del cliente (vedi
+  [Togliere un'imputazione](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#togliere-unimputazione)),
+  poi annulla il ritiro.
 
 ## Togliere una partita dalla coda
 

@@ -147,12 +147,14 @@ Un riepilogo può anche essere rifiutato prima dei canali:
 | Riepilogo già inviato al cliente di recente | è passato meno dell'intervallo minimo dall'ultimo |
 | Incasso registrato nelle ultime 24 ore: verificare prima di inviare | il cliente potrebbe aver appena pagato |
 | Il cliente si è opposto ai riepiloghi di pagamento | l'opposizione è registrata nella sua scheda |
+| Gli acconti del cliente coprono il debito: imputali alle partite invece di inviare il riepilogo | gli acconti non ancora imputati coprono tutto quello che il cliente deve |
 | Il testo propone il contante oltre la soglia di legge | il modello nomina il contante e il totale aperto è pari o sopra il limite |
 
-Se gli acconti non ancora imputati coprono tutto quello che il cliente deve, il riepilogo non parte:
-compare "Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.".
-Nell'anteprima e nei risultati di un invio a più clienti lo stesso motivo compare come "Invio non
-riuscito (advances_cover_the_debt)". Imputa gli acconti (vedi
+Questi motivi compaiono già nell'anteprima, in **Da verificare prima di inviare**; "Nessun importo
+da saldare" compare invece come **Anteprima non disponibile**. Se premi **Invia** lo stesso, quel
+credito non parte: il risultato elenca il motivo con il numero dei crediti e, se non parte nessun
+riepilogo, dice "Nessun riepilogo inviato". Quando gli acconti coprono il debito, imputali alle
+partite (vedi
 [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#imputare-un-acconto)).
 
 **"Esito incerto: controlla lo storico prima di riprovare"** o **"Esito non noto: controlla lo

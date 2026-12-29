@@ -543,7 +543,7 @@ elettronico RT diverso dal POS**).
 | Una fattura differita riguarda le operazioni del mese della sua data | Togli l'operazione dell'altro mese o cambia la data |
 | Una fattura differita di beni indica il DDT di ogni riga | Collega il DDT o emetti una fattura immediata |
 | L'autofattura vale solo per un produttore agricolo esonerato | Controlla il regime IVA del cliente |
-| Percentuale di compensazione dell'olio non definita | Vedi [Problemi frequenti](#problemi-frequenti) |
+| Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge) | Vedi [Problemi frequenti](#problemi-frequenti) |
 | La partita è già certificata da un altro documento fiscale | Vedi [Fatturare una partita già certificata](#fatturare-una-partita-già-certificata) |
 | Le fatture alla pubblica amministrazione non sono gestite | Emetti la fattura fuori dal programma |
 | I clienti esteri non sono gestiti qui: registra la fattura come documento esterno in Documenti fiscali | Emetti la fattura con il programma del commercialista o dell'intermediario, poi registrala in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#registrare-un-documento) con **Nuovo documento**, collegata alla vendita |
@@ -637,11 +637,14 @@ non salvate. Correggi, premi **Salva la bozza** e poi **Ricontrolla**.
 calcola alla creazione della bozza. Se nel frattempo è stata generata un'altra fattura della serie
 con una data successiva, correggi la data a mano.
 
-**Percentuale di compensazione dell'olio non definita.** L'autofattura richiede la percentuale di
-compensazione dell'olio (per le olive comprate, quella delle olive), che il programma non contiene.
-Il valore lo dà il commercialista. Le [Soglie normative](/manuale/amministrazione/soglie-normative/)
-aggiungono una versione solo a una soglia che ne ha già una, e questa non ne ha: un amministratore
-non può inserirla dalla pagina. Segnalalo all'assistenza con il valore del commercialista.
+**"Percentuale di compensazione da impostare: la inserisce un amministratore in Regole
+amministrative, scheda Conformità (Soglie di legge)."** L'autofattura richiede la percentuale di
+compensazione dell'olio (per le olive comprate, quella delle olive), che il programma non ha
+all'installazione. Con la regola **ALI-COMP nelle fatture** accesa serve anche alla fattura di una
+vendita di olio sfuso. Il valore lo dà il commercialista. Un amministratore lo inserisce nel riquadro
+**Soglie di legge**, sulla riga **Da impostare**, con **Imposta il valore** (vedi
+[Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione)).
+Poi ripeti l'operazione che si era fermata: **Crea la bozza**, oppure **Ricontrolla** su una bozza già creata.
 
 **Una ricevuta è rifiutata: «L'impronta della ricevuta non è quella del file inviato».** Hai
 caricato sullo SdI un file diverso da quello generato, oppure la ricevuta è di un'altra fattura.

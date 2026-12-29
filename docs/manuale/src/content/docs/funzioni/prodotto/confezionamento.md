@@ -110,9 +110,9 @@ confezioni davvero ottenute.
    sceglie. Cambiala se l'olio confezionato è un altro: la categoria che scegli tu resta anche se
    poi cambi botte, e il lotto nasce con quella.
 8. Controlla **Origine dell'olio**: il programma propone l'origine predefinita delle regole del
-   registro SIAN, di solito 1 - Italia, e la mostra così com'è anche quando è un'origine DOP/IGP,
-   per esempio "13 - atto a divenire DOP/IGP (Italia)". Scegline un'altra se l'olio ha un'origine
-   diversa. Per una botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma
+   registro SIAN, di solito 1 - Italia. Le origini DOP/IGP (12, 13 e 14) non sono nell'elenco: se
+   l'origine predefinita è una di queste, il programma propone la prima delle altre. Scegline
+   un'altra se l'olio ha un'origine diversa. Per una botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma
    (vedi [Biologico e DOP/IGP](#biologico-e-dopigp)).
 9. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
    confezione. Spegnilo se le confezioni restano senza etichetta (TL1).
@@ -248,6 +248,10 @@ Il DDT resta nell'elenco come **Annullato** e il suo numero non si riusa. Le con
 da restituire, le richieste che il DDT aveva chiuso si riaprono e il programma aggiorna il
 registro SIAN. Un DDT di vendita di confezionato riporta le confezioni nel magazzino del
 prodotto finito.
+
+Una consegna della coda il cui ritiro è in un DDT non si annulla: compare "Il ritiro è nel DDT …
+del …: annulla prima il DDT in Confezionamento, poi la consegna.". Annulla prima il DDT, poi la
+consegna (vedi [Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/)).
 
 :::caution
 L'annullamento non controlla le fatture. Un DDT citato da una fattura differita (TD24) si annulla lo
@@ -395,8 +399,8 @@ partita IVA nessun DDT si emette.
   12, "DOP/IGP", se l'olio della botte è già certificato. Gli altri lotti hanno l'origine scelta in
   **Origine dell'olio**, che parte dall'origine di default delle regole del registro SIAN (1,
   Italia). Le origini 12, 13 e 14 sono dei lotti DOP/IGP: per gli altri lotti il modulo non le offre,
-  tranne quella che è il default delle regole. Se lasci il default, il lotto nasce con
-  quell'origine.
+  nemmeno quando una di loro è il default delle regole. In quel caso propone la prima delle altre
+  origini, e il lotto nasce con quella.
 - Si può confezionare olio DOP "atto a divenire", mentre la guida SIAN (p. 107) ammette solo
   l'olio certificato: è una decisione del titolare, ancora aperta. L'olio certificato travasato
   in un'altra botte perde la certificazione.

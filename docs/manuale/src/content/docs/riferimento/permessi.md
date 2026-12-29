@@ -153,7 +153,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `compliance.read` | Posizione di autoconsumo e fascicolo dei clienti | personale d'ufficio |
 | `compliance.write` | Aggiornare la posizione del cliente nella campagna | personale d'ufficio |
 | `compliance.policy` | Regole di conformità, resa della campagna, vedere le soglie di legge | amministratori |
-| `thresholds.create` | Nuova versione datata di una soglia di legge | amministratori |
+| `thresholds.create` | Nuova versione datata di una soglia di legge, anche il primo valore di una percentuale di compensazione **Da impostare** | amministratori |
 | `thresholds.write` | Correggere una versione di una soglia | Superuser |
 | `oil.correct` | Chiedere, approvare e rifiutare una correzione dell'olio misurato | Regola **Chi corregge** |
 | `stock.read` | Giacenze, movimenti delle botti, estratto del deposito del cliente | personale d'ufficio |
