@@ -702,7 +702,8 @@
       "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende.",
       "intake_settled_plan": "Il conferimento è in un piano di liquidazione approvato: non si storna più.",
       "intake_settled_advances": "Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).",
-      "intake_approved": "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala."
+      "intake_approved": "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.",
+      "intake_settled_advances_admin": "Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci › Liquidazioni)."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",

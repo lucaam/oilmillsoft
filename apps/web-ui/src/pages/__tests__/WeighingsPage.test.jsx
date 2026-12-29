@@ -231,6 +231,48 @@ describe('WeighingsPage', () => {
     })
   })
 
+  describe('an invalidation the olive intake refuses', () => {
+    const OWN = { ...WEIGHINGS[1], id: 14, version: 6, source_ref: 'e2e-W14', account: 'own', is_validated: true, validated_by_username: 'e2e.admin',
+      validated_at: new Date().toISOString() }
+    const ADMIN = { id: 1, username: 'e2e.admin', role: 'admin' }
+    const invalidate = async () => {
+      fireEvent.click(within(await row('e2e-W14')).getByTestId('weighing-open-details'))
+      fireEvent.click(within(await screen.findByTestId('weighing-detail-flyout')).getByTestId('weighing-detail-invalidate'))
+    }
+    const refuse = (data) => {
+      routes['GET /weighings/'] = { count: 1, next: null, results: [OWN] }
+      routes['POST /weighings/14/invalidate/'] = () => answer({ detail: 'Testo del server', intake_id: 3, ...data }, 409)
+    }
+
+    it('says to revoke the approved price first, as the purchases page does', async () => {
+      refuse({ code: 'intake_approved' })
+      renderPage()
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent("Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.")
+      expect(screen.getByTestId('weighings-error')).not.toHaveTextContent('Testo del server')
+    })
+
+    it('tells an administrator to void the member\'s advances, the office to ask one', async () => {
+      refuse({ code: 'intake_settled', plan_ids: [], settlement_ids: [9] })
+      routes['GET /auth/state/'] = { authenticated: true, user: ADMIN }
+      const { unmount } = renderPage({ user: ADMIN })
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent(/^Il socio ha acconti nella campagna: storna prima quelli non pagati \(Soci › Liquidazioni\)\.$/)
+      unmount()
+      routes['GET /auth/state/'] = { authenticated: true, user: OFFICE }
+      renderPage()
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent('chiedi a un amministratore di stornare quelli non pagati')
+    })
+
+    it('keeps the server\'s text for the other refusals', async () => {
+      refuse({ code: 'not_editable' })
+      renderPage()
+      await invalidate()
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Testo del server')
+    })
+  })
+
   it('registers no undo when the validation fails, and says why', async () => {
     routes['POST /weighings/10/validate/'] = () => answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400)
     renderPage()

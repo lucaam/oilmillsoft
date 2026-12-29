@@ -39,6 +39,7 @@ import ManualWeighingFlyout, { formFromBody } from './weighings/ManualWeighingFl
 import { SyncBadge, WeighingStatusBadge } from './weighings/WeighingBadges'
 import WeighingDetailFlyout from './weighings/WeighingDetailFlyout'
 import WeighingAccountPanel from '../features/purchases/WeighingAccountPanel'
+import { errorText as purchasesErrorText } from '../features/purchases/purchasesApi'
 import useWeighingsData, { MAX_ROWS, usePartitaJoinMode, useWeighingSettings } from './weighings/useWeighingsData'
 import {
   DEFAULT_PERIOD,
@@ -273,6 +274,10 @@ export default function WeighingsPage({ user }) {
   }
 
   // --- actions ---
+  // the refusals of an own weighing's olive intake (approved, settled, paid...) as the purchases page words them
+  const refusalText = (error, fallbackKey) => (String(error?.code ?? '').startsWith('intake_')
+    ? purchasesErrorText(error, fallbackKey, { user })
+    : describeError(error, t(fallbackKey)))
   // one row action at a time (a ref: two quick taps happen before the state updates)
   const busyRef = useRef(false)
   const runAction = async (weighing, fallbackKey, task) => {
@@ -283,7 +288,7 @@ export default function WeighingsPage({ user }) {
     try {
       await withUndo(task)
     } catch (error) {
-      setActionError(describeError(error, t(fallbackKey)))
+      setActionError(refusalText(error, fallbackKey))
     } finally {
       busyRef.current = false
       setBusyId(null)

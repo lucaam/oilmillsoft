@@ -91,7 +91,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
   const actWithReason = (action, successKey, failedKey) => async (reason) => {
     const result = await write.run(paths.intakeAction(intake.id, action), { reason }, (idempotencyKey) => intakeAction(intake.id, action, { reason }, { idempotencyKey }))
     if (result.skipped) return
-    if (!result.ok) throw errorText(result.error, failedKey)
+    if (!result.ok) throw errorText(result.error, failedKey, { user })
     setModal(null)
     notify.success(t(successKey, { id: intake.id }))
     onChanged(result.data)

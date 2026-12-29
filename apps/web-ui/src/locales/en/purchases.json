@@ -702,7 +702,8 @@
       "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them.",
       "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
       "intake_settled_advances": "The member has advances in the campaign: ask an administrator to void the unpaid ones (Members › Settlements).",
-      "intake_approved": "The intake's price is approved: revoke the approval first, then void it."
+      "intake_approved": "The intake's price is approved: revoke the approval first, then void it.",
+      "intake_settled_advances_admin": "The member has advances in the campaign: void the unpaid ones first (Members › Settlements)."
     },
     "warnings": {
       "generic": "Warning ({{code}})",
