@@ -120,7 +120,8 @@ test.describe('Prezzo delle pesate', () => {
   test('C4: l\'ufficio rigenera il link pubblico (QR) di una pesata', async ({ page }) => {
     // Security review: anyone can read the TV's QR tokens and burn a link's unlock attempts;
     // the office gives the customer a fresh link from here.
-    const tokenOf = async () => (await (await page.request.get('/api/v1/public-queue/')).json()).queue.find((item) => item.queue_number === 1).public_token
+    // the weighing's own link (the TV's QR is the partita's, and does not change)
+    const tokenOf = async () => (await weighingByRef(page.request, 'e2e-W5')).public_token
     const before = await tokenOf()
 
     await page.goto(WEIGHINGS_PAGE)
