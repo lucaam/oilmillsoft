@@ -91,6 +91,7 @@
     "vat_amount": "di cui IVA {{amount}}",
     "prices_include_vat": "I prezzi del listino includono l'IVA.",
     "prices_exclude_vat": "I prezzi unitari del listino sono IVA esclusa; gli importi sono IVA inclusa.",
-    "amount_due_cash_gross": "Importo in denaro (IVA inclusa)"
+    "amount_due_cash_gross": "Importo in denaro (IVA inclusa)",
+    "milling_since": "dalle {{time}}"
   }
 }

@@ -1,7 +1,7 @@
 {
   "queue": {
     "board": {
-      "completed_warnings": "Batch #{{number}} completed, with warnings about the tank",
+      "completed_warnings": "Batch #{{number}} completed, with warnings",
       "put_in_queue": "Put in queue",
       "start": "Start milling",
       "complete": "Complete…",
@@ -81,7 +81,7 @@
       "add_title": "Add batch",
       "tab_suggestions": "Suggestions ({{count}})",
       "tab_manual": "Manual entry",
-      "suggestions_hint": "Queue creates one batch with every validated weighing of the customer.",
+      "suggestions_hint": "Queue puts the customer's validated weighings in a new batch, or in their queued batch of the same day.",
       "loading": "Loading…",
       "manual_hint": "A batch without recorded weighings (olives weighed elsewhere).",
       "archive_failed": "The archive could not be loaded.",
@@ -127,7 +127,16 @@
       "started_warnings": "Batch {{number}} started with warnings",
       "filters": "Board filters",
       "lanes": "Board lanes",
-      "capacity_full_hint": "Queued batches can start when a milling ends."
+      "capacity_full_hint": "Queued batches can start when a milling ends.",
+      "attached_one": "Weighing added to batch #{{number}}",
+      "attached_other": "{{count}} weighings added to batch #{{number}}",
+      "oil_warnings": "Oil of batch #{{number}} saved, with warnings",
+      "line_title": "Which line does batch #{{number}} go on?",
+      "line_label": "Line",
+      "line_booking": "The one of the booking",
+      "line_none": "Not stated",
+      "on_line": "line {{line}}",
+      "end_soon": "ending any moment"
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",
@@ -160,6 +169,7 @@
     "undo_enqueue": "Undo queuing partita #{{number}}",
     "undo_remove": "Put partita #{{number}} back in the queue",
     "undo_status": "Put partita #{{number}} back to “{{status}}”",
-    "yield": "Yield: {{value}} L/kg"
+    "yield": "Yield: {{value}} L/kg",
+    "undo_attach": "Take them out of batch #{{number}}"
   }
 }

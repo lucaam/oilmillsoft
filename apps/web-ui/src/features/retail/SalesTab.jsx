@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { Box, Button, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
@@ -13,6 +14,7 @@ import { RtDocumentFields, Warnings, rtBody, rtValid } from './SaleTab'
 
 const STATUS_TONES = Object.freeze({ draft: 'neutral', confirmed: 'success', voided: 'danger', cancelled: 'neutral' })
 const emptyDocument = () => ({ rt_serial: '', number: '', issued_on: millToday(), amount: '' })
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function ReasonField({ value, onChange, testSubj, disabled }) {
   const { t } = useTranslation()
@@ -124,14 +126,22 @@ function SaleActionFlyout({ action, sale, onClose, onDone }) {
   )
 }
 
-// The sales of a day: drafts, confirmed, voided, with their document (or "da emettere"), the
-// payment split and the actions the user may do: the document recorded later, the invoice, the
-// return and the void (can(user, 'retail.void'), the policy retail_void_roles), a draft discarded.
+// The sales of a day (`?date=`, today by default): drafts, confirmed, voided, with their document
+// (or "da emettere"), the payment split and the actions the user may do: the document recorded
+// later, the invoice, the return and the void (can(user, 'retail.void'), the policy
+// retail_void_roles), a draft discarded.
 export default function SalesTab({ user }) {
   const { t } = useTranslation()
   const canVoid = can(user, 'retail.void')
   const canInvoice = can(user, 'einvoice.issue')
-  const [day, setDay] = useState(millToday())
+  const [params, setParams] = useSearchParams()
+  const day = DAY_RE.test(params.get('date') ?? '') ? params.get('date') : millToday()
+  const setDay = (value) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    if (DAY_RE.test(value)) next.set('date', value)
+    else next.delete('date')
+    return next
+  }, { replace: true })
   const [status, setStatus] = useState('')
   const [sales, setSales] = useState(null)
   const [error, setError] = useState('')

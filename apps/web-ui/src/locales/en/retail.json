@@ -12,7 +12,6 @@
       "confirmed": "Confirmed sales",
       "without_document": "Without document",
       "total": "Total",
-      "register": "Register {{serial}}: {{documents}} documents, net {{total}}",
       "form_title": "Daily close (Z)",
       "form_help": "The totals printed by the cash register's close.",
       "z_number": "Close number",
@@ -39,7 +38,11 @@
       "restock_body": "The packages leave quarantine and are on sale again.",
       "quarantine_title": "Returns in quarantine",
       "quarantine_help": "The packages returned by consumers, out of the stock on sale.",
-      "quarantine_empty": "No return in quarantine."
+      "quarantine_empty": "No return in quarantine.",
+      "register_one": "Register {{serial}}: {{count}} document, net {{total}}",
+      "register_other": "Register {{serial}}: {{count}} documents, net {{total}}",
+      "unsplit": "{{amount}} from documents without a split: the close may have it as cash, electronic or not collected.",
+      "unsplit_short": "{{amount}} without a split"
     },
     "reason": "Reason",
     "reason_invalid": "From 10 to 200 characters.",
@@ -275,7 +278,7 @@
       "invoice_requested_after_sale": "Invoice asked after the sale (art. 22 DPR 633/72): check with the accountant.",
       "invoice_double_count_unverified": "Invoice and commercial document of the same sale: how not to count the fees twice is to be verified.",
       "sale_category_pending": "Lot {{lot_code}} is awaiting classification.",
-      "cash_split_suspect": "Cash of the same customer close to the limit ({{total}}): confirm with a note.",
+      "cash_split_suspect": "The cash of the same customer within {{window_days}} days before and after today reaches the limit ({{total}} of {{limit}}): confirm with a note.",
       "byproduct_unverified": "The by-product is not verified as such (art. 184-bis)."
     }
   }

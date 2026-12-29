@@ -131,7 +131,7 @@ test.describe('Coda molitura', () => {
     } finally {
       // a partita left milling by a failure would fill the seed's single slot
       for (const item of (await q.active()).filter((ticket) => ticket.customer?.customer_number === 'C0014' && ticket.status === 'milling')) await q.dispose(item)
-      expect((await setCapacity(1)).ok()).toBeTruthy()
+      expect((await setCapacity(capacity)).ok()).toBeTruthy()
     }
   })
 
@@ -143,7 +143,9 @@ test.describe('Coda molitura', () => {
     const setCapacity = (value) => page.request.patch('/api/v1/app-settings/', { data: { milling_capacity: value }, headers })
     const order = (texts, ...needles) => needles.map((needle) => texts.findIndex((text) => text.includes(needle)))
 
-    expect((await setCapacity(3)).ok()).toBeTruthy()
+    // room for two more in milling whatever the other tests left there; the mill's value comes back
+    const capacity = (await (await page.request.get('/api/v1/app-settings/')).json()).milling_capacity
+    expect((await setCapacity(50)).ok()).toBeTruthy()
     const first = await q.manualPartita('C0011', '200')
     const second = await q.manualPartita('C0012', '200')
     try {

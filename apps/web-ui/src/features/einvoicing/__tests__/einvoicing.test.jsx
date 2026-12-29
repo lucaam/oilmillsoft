@@ -147,6 +147,10 @@ describe('e-invoicing helpers', () => {
     expect(codeText('deferred_late', { deadline: '2026-12-15' })).toBe('Fattura differita in ritardo: il termine era il 15/12/26.')
     expect(codeText('einvoice_rejected', { error_codes: ['00305', '00311'] })).toContain('00305, 00311')
     expect(codeText('document_not_linkable')).toContain('non certifica')
+    // the counter's own action, in words
+    expect(codeText('use_source_action', { action: 'retail_return', retail_sale_id: 21 }))
+      .toBe('Il documento è della vendita al banco n. 21: registra il reso dal Banco, che registra anche il documento di reso.')
+    expect(codeText('use_source_action', { action: 'other' })).toBe('Il documento è di una vendita al banco: annullo e reso si registrano dal Banco.')
     expect(itemText({ code: 'unknown_code', detail: 'Testo del server' })).toBe('Testo del server')
     const schema = new ApiError('x', 400, { code: 'schema_invalid', errors: [{ code: 'xsd', path: 'FatturaElettronicaBody/DatiGenerali', message: 'Manca Numero.' }] })
     expect(errorDetails(schema)).toEqual(['FatturaElettronicaBody/DatiGenerali: Manca Numero.'])
@@ -1289,6 +1293,42 @@ describe('the commercial document of the RT', () => {
     fireEvent.click(within(rt).getByTestId('einvoice-rt-save'))
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(await within(rt).findByText('Il documento originale è di un altro cliente: scegli il suo cliente o lascia vuoto il campo.')).toBeInTheDocument()
+  })
+
+  it('never offers a counter sale\'s document as an original, and points to the counter on the sale\'s day', async () => {
+    const counter = { ...SALE_DOCUMENT, id: 72, number: '0012-0036', retail_sales_count: 1, issued_on: '2026-11-19', sold_on: '2026-11-18' }
+    server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [SALE_DOCUMENT, counter] }]])
+    wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
+    const rt = await screen.findByTestId('einvoice-rt')
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-kind-return'))
+    fireEvent.focus(within(rt).getByTestId('einvoice-rt-original'))
+    const option = await screen.findByRole('option', { name: /0012-0036/ })
+    expect(option).toHaveTextContent('vendita al banco')
+    expect(option).toHaveAttribute('data-combobox-disabled', 'true')
+    expect(screen.getByRole('option', { name: /0012-0034/ })).not.toHaveAttribute('data-combobox-disabled')
+    expect(within(rt).getByTestId('einvoice-rt-counter-hint')).toHaveTextContent('Le vendite al banco si annullano e si rendono dal Banco.')
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-counter-open'))
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/retail\?tab=sales&date=2026-11-18$/)
+  })
+
+  it('tells the counter\'s action when the server refuses the original of a counter sale', async () => {
+    const answer = { detail: 'Il documento è di una vendita al banco.', code: 'use_source_action', document_id: 70, retail_sale_id: 21, action: 'void_retail_sale' }
+    const { writes } = server([
+      [/^GET \/fiscal-documents\/\?/, { count: 1, results: [SALE_DOCUMENT] }],
+      [/^POST \/rt-documents\//, [answer, 409]],
+    ])
+    wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
+    const rt = await screen.findByTestId('einvoice-rt')
+    await pickOriginal(rt)
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-serial'), { target: { value: 'RT1' } })
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-number'), { target: { value: '0012-0040' } })
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    const error = await within(rt).findByTestId('einvoice-rt-error')
+    expect(error).toHaveTextContent('Il documento è della vendita al banco n. 21: annulla la vendita dal Banco, che registra anche il documento di annullo.')
+    // a document row without the sale's day: the document's own
+    fireEvent.click(within(error).getByTestId('einvoice-rt-error-counter-open'))
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/retail\?tab=sales&date=2026-11-20$/)
   })
 })
 

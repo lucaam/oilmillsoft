@@ -91,9 +91,9 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
   const italian = isItalian(form.country_code)
   const errors = useMemo(() => validateCustomer(form, t), [form, t])
   const offlineAllowed = can(user, 'offline.customer_ops')
-  // the olive trader flag (STAFF): an existing customer shows it only once the server sends the
-  // field, so a backend without it never gets a switch that would not be saved
-  const traderShown = can(user, 'customers.manage') && (!editing || Object.prototype.hasOwnProperty.call(original ?? {}, 'is_olive_trader'))
+  // the flags of the STAFF (olive trader, oil operator): an existing customer shows one only once
+  // the server sends its field, so a backend without it never gets a control that would not be saved
+  const staffFlagShown = (field) => can(user, 'customers.manage') && (!editing || Object.prototype.hasOwnProperty.call(original ?? {}, field))
   const saveBlocked = !online && !offlineAllowed
 
   // The tabs the features add to an existing customer, each ({ user, customer }) -> { id,
@@ -141,7 +141,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
 
   // with the cooperative on, the members' book decides who is a member: the server refuses the
   // switch (409 member_book_managed), the form says so before. Without the overview, the server's
-  // refusal still shows under the field. Offline it is not read.
+  // refusal still shows under the field. Offline it is not read, so the switch waits for the network.
   const [memberBook, setMemberBook] = useState(false)
   useEffect(() => {
     if (!online || !can(user, 'customers.manage')) return undefined
@@ -564,11 +564,16 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 data-test-subj={subj('conferitore')}
               />
               <Switch label={t('customers.form.is_member')} checked={form.is_member} onChange={(event) => set('is_member', event.currentTarget.checked)}
-                disabled={memberBook} description={memberBook ? t('customers.form.is_member_book') : undefined} error={err('is_member')}
-                data-test-subj={subj('is_member')} />
-              {traderShown && (
+                disabled={memberBook || !online}
+                description={memberBook ? t('customers.form.is_member_book') : !online ? t('customers.form.is_member_offline') : undefined}
+                error={err('is_member')} data-test-subj={subj('is_member')} />
+              {staffFlagShown('is_olive_trader') && (
                 <Switch label={t('customers.form.is_olive_trader')} description={t('customers.form.is_olive_trader_help')} checked={form.is_olive_trader}
                   onChange={(event) => set('is_olive_trader', event.currentTarget.checked)} data-test-subj={subj('is_olive_trader')} />
+              )}
+              {staffFlagShown('is_oil_operator') && (
+                <Checkbox label={t('customers.form.is_oil_operator')} description={t('customers.form.is_oil_operator_help')} checked={form.is_oil_operator}
+                  onChange={(event) => set('is_oil_operator', event.currentTarget.checked)} data-test-subj={subj('is_oil_operator')} />
               )}
             </Stack>
           </Fieldset>

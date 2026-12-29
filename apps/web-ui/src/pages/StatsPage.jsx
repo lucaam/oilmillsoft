@@ -61,6 +61,8 @@ function OperationsTab() {
   const snapshot = insights?.queue_snapshot || {}
   // the expected throughput of the settings: 0 when nobody set it
   const expectedSet = [kpis.expected_kg_per_hour, kpis.expected_kg_per_day].some((value) => (toNumber(value) ?? 0) > 0)
+  // too few millings measured: the actual average may be a fixed default, the estimate is the settings'
+  const millingConfigured = kpis.estimates_source?.milling === 'configured'
 
   return (
     <Stack gap="lg">
@@ -76,7 +78,16 @@ function OperationsTab() {
           )}
         </StatTile>
         <StatTile title={t('stats.kpi_liters_hour_actual')} value={kpiText(kpis.throughput_liters_per_hour_actual)} loading={loading} />
-        <StatTile title={t('stats.kpi_avg_milling_minutes')} value={kpiText(kpis.avg_milling_minutes_actual)} loading={loading} />
+        <StatTile
+          title={t('stats.kpi_avg_milling_minutes')}
+          value={kpiText(millingConfigured ? kpis.avg_milling_minutes : kpis.avg_milling_minutes_actual)}
+          loading={loading}
+          testSubj="stats-avg-milling"
+        >
+          {insights && millingConfigured && (
+            <Text size="xs" c="dimmed" data-test-subj="stats-avg-milling-source">{t('stats.milling_from_settings')}</Text>
+          )}
+        </StatTile>
       </SimpleGrid>
 
       <Title order={2} size="h4">{t('stats.trends_title')}</Title>

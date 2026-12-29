@@ -92,8 +92,9 @@ let advanceRequests
 let failInsights
 // answers of set-status before the normal one: [{ status, body }], one per request
 let statusAnswers
-// a promise the enqueue's answer waits for (null: it answers at once)
+// a promise the enqueue's answer waits for (null: it answers at once), and its answer (null: a new partita)
 let enqueueUntil
+let enqueueAnswer
 // the same for advance-queue and for the PATCH of a milling's oil ("Modifica litri")
 let advanceAnswers
 let batchAnswers
@@ -102,6 +103,8 @@ let batchAnswers
 let suggestions
 let weighingRows
 let writes
+// the active processing lines (GET /processing-lines/?active=true)
+let lines
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -118,11 +121,13 @@ beforeEach(() => {
   failInsights = false
   statusAnswers = []
   enqueueUntil = null
+  enqueueAnswer = null
   advanceAnswers = []
   batchAnswers = []
   suggestions = []
   weighingRows = {}
   writes = []
+  lines = []
   clearToasts()
   notification.focusTarget = null
   // a stable function, as the provider's useCallback
@@ -161,6 +166,7 @@ beforeEach(() => {
       writes.push({ path: url.replace(/^.*\/api\/v1/, ''), method: options.method, body: options.body ? JSON.parse(options.body) : null })
       if (enqueueUntil) await enqueueUntil
       if (url.endsWith('/remove/')) return reply({ event_id: 601 })
+      if (enqueueAnswer) return reply(enqueueAnswer.body, enqueueAnswer.status)
       return reply({ ticket_id: 50, queue_number: 15, event_id: 701, already_applied: false }, 201)
     }
     const weighing = /\/weighings\/(\d+)\/$/.exec(url)
@@ -168,10 +174,15 @@ beforeEach(() => {
     if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
     if (url.includes('scope=archived')) return reply(archived)
     if (url.includes('/suggestions/')) return reply(suggestions)
+    if (url.includes('/processing-lines/?active=true')) return reply(lines)
     if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['registered', 'accepted', 'queued'] })
     if (url.includes('/operations/insights/') && failInsights) return reply({ detail: 'down' }, 500)
     if (url.includes('/operations/insights/')) {
-      return reply({ kpis: { avg_milling_minutes: 50 }, queue_snapshot: { milling_capacity: capacity, free_milling_slots: 1 }, predictions: [{ ticket_id: 12, estimated_start_at: '2026-11-13T10:40:00+01:00' }] })
+      return reply({ kpis: { avg_milling_minutes: 50 }, queue_snapshot: { milling_capacity: capacity, free_milling_slots: 1 }, predictions: [
+        // a partita in milling has its real start
+        { ticket_id: 13, queue_number: 9, status: 'milling', estimated_wait_minutes: 0, estimated_start_at: '2026-11-13T09:00:00+01:00', estimated_end_at: '2026-11-13T09:55:00+01:00' },
+        { ticket_id: 12, queue_number: 8, status: 'queued', estimated_wait_minutes: 40, estimated_start_at: '2026-11-13T10:40:00+01:00', estimated_end_at: '2026-11-13T11:30:00+01:00' },
+      ] })
     }
     if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160', expected_yield_percent: null })
     if (url.includes('/auth/state/')) return reply({ authenticated: true, user: USER })
@@ -227,6 +238,13 @@ describe('QueuePage board', () => {
     expect(await screen.findByTestId('queue-menu-milling')).toHaveTextContent('Riapri molitura')
     expect(screen.getByTestId('queue-menu-edit-oil')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-menu-remove')).toBeNull() // milled: it cannot leave the queue
+  })
+
+  it('takes the next start from the queued partite, never the real start of one in milling', async () => {
+    const { card } = await renderQueue()
+    expect(await screen.findByTestId('queue-next-start')).toHaveTextContent('Prossimo avvio ~10:40')
+    // the end of the milling one's prediction, already past the clock of the test
+    expect(within(card('C0023')).getByTestId('queue-card-details')).toHaveTextContent('fine a momenti')
   })
 
   it('keeps "Avvia" disabled at full capacity, with the reason written under it', async () => {
@@ -333,7 +351,7 @@ describe('QueuePage board', () => {
     expect(await screen.findByTestId('queue-board')).toBeInTheDocument()
   })
 
-  it('shows the server archive in its own tab and drops the per-device archive', async () => {
+  it('shows the server archive of the collected partite in its own tab and drops the per-device archive', async () => {
     window.localStorage.setItem('oilmill.archivedQueueTickets', '[11]')
     archived = [ticket(20, 5, 'collected', 'C0001', { updated_at: '2026-11-10T10:00:00+01:00', batch: { id: 40, oil_liters: '13.75', oil_kg: '12.60' } })]
     await renderQueue()
@@ -343,6 +361,103 @@ describe('QueuePage board', () => {
     expect(row).toHaveTextContent('#5')
     expect(row).toHaveTextContent('C0001')
     expect(screen.queryByTestId('queue-board')).toBeNull()
+    // the archive holds the collected partite only: no "Pronte" or "Ritirate" filter that would always find all or none
+    expect(screen.queryByTestId('data-table-chip-completed')).toBeNull()
+    expect(screen.queryByTestId('data-table-chip-collected')).toBeNull()
+  })
+})
+
+describe('QueuePage and the milling lines', () => {
+  const TWO_LINES = [
+    { id: 1, code: 'L1', name: 'Linea 1', is_active: true },
+    { id: 2, code: 'L2', name: 'Linea sinistra', is_active: true },
+  ]
+  const linesRead = () => waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('/processing-lines/?active=true'))).toBe(true))
+
+  it('with more than one active line asks the line of a start and sends it with the start', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(dialog).toHaveTextContent('Su quale linea va la partita #8?')
+    expect(within(dialog).getByTestId('queue-line-option-2')).toHaveTextContent('L2 · Linea sinistra')
+    expect(within(dialog).getByTestId('queue-line-confirm')).toBeDisabled()
+    expect(statusRequests).toHaveLength(0)
+
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-2')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).toMatchObject({ status: 'milling', expect_status: 'queued', line_id: 2 })
+    expect(millingStart.beforeStart).toHaveBeenCalled()
+  })
+
+  it('starts without a line when the operator leaves it unstated', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-default')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).not.toHaveProperty('line_id')
+  })
+
+  it('proposes the line of the booking for a partita that comes from one', async () => {
+    lines = TWO_LINES
+    tickets = tickets.map((item) => (item.id === 12 ? { ...item, booking: { id: 5, code: 'PR-5', slot_starts_at: '2026-11-13T10:00:00+01:00' } } : item))
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(within(within(dialog).getByTestId('queue-line-option-default')).getByRole('radio')).toBeChecked()
+    expect(within(dialog).getByTestId('queue-line-option-default')).toHaveTextContent('Quella della prenotazione')
+  })
+
+  it('keeps the chosen line when the start goes again after a refusal of the guard', async () => {
+    lines = TWO_LINES
+    statusAnswers = [{ status: 409, body: { detail: 'Fascicolo richiesto.', code: 'fascicolo_required', overridable: true } }]
+    millingStart.onStartRefused.mockResolvedValue({ retry: true, body: { override_reason: 'fascicolo in consegna domani' } })
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-1')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
+    await waitFor(() => expect(statusRequests).toHaveLength(2))
+    expect(statusRequests[0].body).toMatchObject({ line_id: 1 })
+    expect(statusRequests[1].body).toMatchObject({ line_id: 1, override_reason: 'fascicolo in consegna domani' })
+  })
+
+  it('keeps the partita queued when the operator closes the question', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    fireEvent.click(within(await screen.findByTestId('queue-line-dialog')).getByTestId('queue-line-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('queue-line-dialog')).toBeNull())
+    expect(statusRequests).toHaveLength(0)
+    expect(millingStart.beforeStart).not.toHaveBeenCalled()
+    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-action-milling')).toBeEnabled())
+  })
+
+  it('asks nothing with a single active line', async () => {
+    lines = TWO_LINES.slice(0, 1)
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).not.toHaveProperty('line_id')
+    expect(screen.queryByTestId('queue-line-dialog')).toBeNull()
+  })
+
+  it('reads no lines for the tablet', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue({ id: 7, role: 'tablet', username: 'e2e.tablet' })
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('/processing-lines/'))).toBe(false)
   })
 })
 
@@ -550,7 +665,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
     await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
-    const toast = await toastWith('Partita #9 completata, con avvisi sulla botte')
+    const toast = await toastWith('Partita #9 completata, con avvisi')
     expect(toast).toHaveTextContent('La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)')
     expect(toast).toHaveAttribute('data-toast-color', 'blue')
   })
@@ -571,6 +686,43 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     expect(screen.queryByTestId('conflict-modal')).toBeNull()
     expect(undoStore.getLastAction()).toBeNull()
     expect(fetch.mock.calls.filter(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')).toHaveLength(1)
+  })
+
+  it('tells a yield out of the usual range after a completion, as a warning', async () => {
+    statusAnswers = [{ status: 200, body: { status: 'completed', ticket_id: 13, event_id: 502, already_applied: false,
+      warnings: [{ code: 'yield_out_of_range', yield_percent: '6.00', min_percent: '8.00', max_percent: '30.00' }] } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '21.8' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    const toast = await toastWith('Partita #9 completata, con avvisi')
+    expect(toast).toHaveTextContent("Resa 6,00 %, sotto la minima prevista (8,00 %): controlla l'olio registrato.")
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+  })
+
+  it('tells a yield out of the usual range after a correction of the oil, and keeps its undo', async () => {
+    batchAnswers = [{ status: 200, body: { id: 31, version: 3, oil_liters: '130.00', oil_kg: '119.08', oil_measured_unit: 'l',
+      warnings: [{ code: 'yield_out_of_range', yield_percent: '35.71', min_percent: '8.00', max_percent: '30.00' }] } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '130' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    const toast = await toastWith('Olio della partita #7 salvato, con avvisi')
+    expect(toast).toHaveTextContent("Resa 35,71 %, sopra la massima prevista (30,00 %): controlla l'olio registrato.")
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'batch_patch' })
+  })
+
+  it('tells the yield warning of "Avanza…" with its partita', async () => {
+    advanceAnswers = [{ status: 200, body: { completed_id: 13, completed_queue_number: 9, started_queue_numbers: [8], skipped: [],
+      warnings: [{ ticket_id: 13, code: 'yield_out_of_range', yield_percent: '6.00', min_percent: '8.00', max_percent: null }] } }]
+    await renderQueue()
+    fireEvent.click(screen.getByTestId('queue-advance'))
+    const dialog = await screen.findByTestId('queue-advance-dialog')
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    expect(await toastWith('#9: Resa 6,00 %, sotto la minima prevista (8,00 %)')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('tells the warnings of "Avanza…" with the partita they are about', async () => {
@@ -858,6 +1010,22 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
       type: 'enqueue', description: "Annulla l'inserimento della partita #15", undo: { body: { event_id: 701 } },
     }))
+  })
+
+  it('says when a suggestion joined a partita already in the queue, and its undo takes the weighings out of it', async () => {
+    suggestions = [{
+      customer_id: 22, customer_number: 'C0022', full_name: 'Cliente C0022', weighing_ids: [203, 204], weighings_count: 2,
+      total_kg: '361.000', group: { is_organic: false, certification: '' }, due_date: null, is_overdue: false,
+    }]
+    enqueueAnswer = { status: 200, body: {
+      id: 12, queue_ticket_id: 12, queue_number: 8, status: 'queued', olives_kg: '694.500', weighing_ids: [202, 203, 204], event_id: 702, attached: true,
+    } }
+    await renderQueue()
+    await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
+    fireEvent.click(screen.getByTestId('queue-add-open'))
+    fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
+    await toastWith('2 pesate aggiunte alla partita #8')
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', description: 'Togli dalla partita #8', undo: { body: { event_id: 702 } } })
   })
 
   it('drops the earlier undo while a suggestion is enqueued, then registers the enqueue', async () => {

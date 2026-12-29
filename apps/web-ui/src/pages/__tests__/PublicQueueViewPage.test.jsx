@@ -65,6 +65,29 @@ describe('PublicQueueViewPage', () => {
     expect(JSON.stringify(copy)).not.toContain('full_name')
   })
 
+  it('shows the expected end of a partita in milling, on its card and in the list of the millings', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const end = new Date(Date.now() + 25 * 60_000)
+    const predictions = [{ ticket_id: 1, queue_number: 1, estimated_wait_minutes: 0, estimated_start_at: payload.queue[0].started_at, estimated_end_at: end.toISOString() }]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ...payload, insights: { ...payload.insights, predictions } })))
+    renderPage()
+    const time = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(end)
+    expect(await screen.findByTestId('public-milling-end')).toHaveTextContent(`Fine prevista alle ${time}`)
+    const [milling] = screen.getAllByTestId('public-ticket-card')
+    expect(milling).toHaveTextContent(`Fine prevista${time}`)
+  })
+
+  it('says a milling past its expected end ends at any moment', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const end = new Date(Date.now() - 60_000)
+    const predictions = [{ ticket_id: 1, queue_number: 1, estimated_wait_minutes: 0, estimated_start_at: payload.queue[0].started_at, estimated_end_at: end.toISOString() }]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ...payload, insights: { ...payload.insights, predictions } })))
+    renderPage()
+    expect(await screen.findByTestId('public-milling-end')).toHaveTextContent('Fine prevista a momenti')
+    const [milling] = screen.getAllByTestId('public-ticket-card')
+    expect(milling).toHaveTextContent('Fine previstaA momenti')
+  })
+
   // WH-P: an own partita (the mill's, no customer) is shown as such, never as a customer's masked name
   it('shows an own partita as "Conto proprio" without a customer code', async () => {
     readCache.saveSnapshot.mockResolvedValue(null)

@@ -67,6 +67,24 @@
     "weights_invalid": "Invalid weight: at most 3 decimals.",
     "tare_over_gross": "The tare cannot exceed the gross weight.",
     "net_positive": "The net must be greater than 0.",
-    "net_after": "Net after the correction"
+    "net_after": "Net after the correction",
+    "attached": "Weighing added to batch #{{number}}",
+    "undo_attach": "Take it out of batch #{{number}}",
+    "enqueue_choice_title": "Which batch does weighing {{id}} go into?",
+    "enqueue_choice_label": "Batch",
+    "enqueue_join": "Add to batch #{{number}}",
+    "enqueue_same_day": "{{status}} · weighings of the same day",
+    "enqueue_other_day": "{{status}} · weighings of another day",
+    "enqueue_new": "Create a new batch",
+    "enqueue_new_help": "A batch of its own, milled separately.",
+    "enqueue_choose": "Choose where to queue the weighing.",
+    "manual_price_kept_title": "Price typed by hand kept",
+    "manual_price_kept": "Weighing {{id}} stays at {{manual}}, the customer's price list says {{list}}: correct the price from the detail if needed.",
+    "customer_document_title": "Customer's DDT",
+    "customer_document": "{{number}} of {{date}}",
+    "enqueue_offline": "Without a network the server picks the batch by the settings.",
+    "enqueue_rule": "As the settings say",
+    "price_source_auto": "From the customer's price list",
+    "price_source_manual": "Typed by hand"
   }
 }

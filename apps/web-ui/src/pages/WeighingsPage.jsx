@@ -22,7 +22,7 @@ import undoStore from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { useOnlineOnly } from '../offline/OnlineOnly'
-import { registerOutboxEditor } from '../offline/operations'
+import { enqueueTarget, registerOutboxEditor } from '../offline/operations'
 import { getOutbox } from '../offline/runtime'
 import { recall } from '../offline/sessionCache'
 import { useOfflineOperation } from '../offline/useOfflineOperation'
@@ -33,11 +33,12 @@ import useCustomerDocumentActions from '../features/compliance/useCustomerDocume
 import CreditBadge from '../features/credits/CreditBadge'
 import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import AssignCustomerModal from './weighings/AssignCustomerModal'
+import EnqueueTargetModal from './weighings/EnqueueTargetModal'
 import ManualWeighingFlyout, { formFromBody } from './weighings/ManualWeighingFlyout'
 import { SyncBadge, WeighingStatusBadge } from './weighings/WeighingBadges'
 import WeighingDetailFlyout from './weighings/WeighingDetailFlyout'
 import WeighingAccountPanel from '../features/purchases/WeighingAccountPanel'
-import useWeighingsData, { MAX_ROWS, useWeighingSettings } from './weighings/useWeighingsData'
+import useWeighingsData, { MAX_ROWS, usePartitaJoinMode, useWeighingSettings } from './weighings/useWeighingsData'
 import {
   DEFAULT_PERIOD,
   PERIODS,
@@ -51,6 +52,7 @@ import {
   canValidate,
   decorateWeighing,
   groupPendingOperations,
+  keptPrices,
   linkReissued,
   normalizePeriod,
   permissionsFor,
@@ -154,6 +156,8 @@ export default function WeighingsPage({ user }) {
   const settings = useWeighingSettings()
   const [manual, setManual] = useState(null) // { customerId, initialForm, replaceOpId }
   const [assignFor, setAssignFor] = useState(null)
+  const [enqueueFor, setEnqueueFor] = useState(null)
+  const joinMode = usePartitaJoinMode(perms.price)
   const [detailId, setDetailId] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [actionError, setActionError] = useState('')
@@ -301,9 +305,15 @@ export default function WeighingsPage({ user }) {
     ? { weighingOpId: weighing.opId }
     : { weighingId: weighing.id, version: weighing.version ?? null })
 
+  const warnKeptPrices = (data) => keptPrices(data).forEach((warning) => notify.warning(
+    t('weighings_lifecycle.manual_price_kept_title'),
+    t('weighings_lifecycle.manual_price_kept', { id: data.id, manual: formatPricePerKg(warning.manual), list: formatPricePerKg(warning.list) }),
+  ))
+
   const validate = (weighing) => runAction(weighing, 'weighings.validate_failed', async () => {
     const result = await rowOperation.submit('weighing.validate', weighingRef(weighing))
-    await afterSubmit(result, ({ alreadyApplied }) => {
+    await afterSubmit(result, ({ alreadyApplied, data: answer }) => {
+      warnKeptPrices(answer)
       // the undo (invalidation) is the office's: the forklift would get a 403
       if (!alreadyApplied && perms.invalidate && !weighing.provisional) {
         undoStore.setLastAction({
@@ -317,13 +327,17 @@ export default function WeighingsPage({ user }) {
     })
   })
 
-  const enqueue = (weighing) => runAction(weighing, 'weighings.enqueue_failed', async () => {
-    // a customer change still waiting: the partita would go to the server's customer
-    if (weighing.pending_customer) return
+  // `attached`: the weighing joined a partita already in the queue, and the undo takes it out
+  // of that partita only
+  const announceEnqueued = (answer) => notify.success(answer?.attached
+    ? t('weighings_lifecycle.attached', { number: answer.queue_number ?? '—' })
+    : t('weighings_lifecycle.enqueued'))
+
+  // `target`: 'new' or the id of a partita the operator chose; null leaves it to the server's rule
+  const sendEnqueue = (weighing, target) => runAction(weighing, 'weighings.enqueue_failed', async () => {
     if (!perms.queue) {
       // the forklift: the weighing's own action, online only (the queue is not its)
-      await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST' })
-      notify.success(t('weighings_lifecycle.enqueued'))
+      announceEnqueued(await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST', body: enqueueTarget(target) }))
       await reload({ quiet: true })
       return
     }
@@ -333,20 +347,36 @@ export default function WeighingsPage({ user }) {
       customerId: weighing.customer.id,
       customerNumber: weighing.customer.customer_number ?? null,
       weighingIds: [weighing.id],
+      target,
     }, { dependsOn })
     await afterSubmit(result, ({ data: answer }) => {
-      notify.success(t('weighings_lifecycle.enqueued'))
+      announceEnqueued(answer)
       if (answer?.event_id) {
+        const number = answer.queue_number ?? '—'
         undoStore.setLastAction({
           type: 'weighing_enqueue',
           page: 'weighings',
           weighingId: weighing.id,
-          description: t('weighings_lifecycle.undo_enqueue', { number: answer.queue_number ?? '—' }),
+          description: answer.attached ? t('weighings_lifecycle.undo_attach', { number }) : t('weighings_lifecycle.undo_enqueue', { number }),
           undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: answer.event_id } },
         })
       }
     })
   })
+
+  const enqueue = (weighing) => {
+    // a customer change still waiting: the partita would go to the server's customer
+    if (weighing.pending_customer) return
+    // rows from the device's snapshot have no partite: the server's rule decides, or a new one
+    const offlineChoice = perms.queue && Boolean(data.savedAt)
+    if (!offlineChoice && !weighing.joinable_partite?.length) {
+      sendEnqueue(weighing, null)
+      return
+    }
+    // the operator chooses (the modal replaces the detail)
+    setDetailId(null)
+    setEnqueueFor({ weighing, offline: offlineChoice })
+  }
 
   const unqueue = async (weighing) => {
     const number = weighing.queue_ticket_number ?? weighing.queue_ticket_id
@@ -451,6 +481,7 @@ export default function WeighingsPage({ user }) {
     setAssignFor(null)
     if (result?.ok) {
       notify.success(t('weighings_lifecycle.assigned', { customer: result.customerNumber ?? result.data?.customer?.customer_number ?? '—' }))
+      warnKeptPrices(result.data)
       if (linkReissued(before, result.data)) receiptActions.onCustomerChanged(result.data)
     } else if (result?.queued) notify.warning(t('weighings_lifecycle.queued_toast'))
     await reload({ quiet: true })
@@ -821,6 +852,18 @@ export default function WeighingsPage({ user }) {
       )}
       {assignFor && (
         <AssignCustomerModal weighing={assignFor} onClose={() => setAssignFor(null)} onDone={onAssigned} />
+      )}
+      {enqueueFor && (
+        <EnqueueTargetModal
+          weighing={enqueueFor.weighing}
+          offline={enqueueFor.offline}
+          joinMode={joinMode}
+          onClose={() => setEnqueueFor(null)}
+          onConfirm={(target) => {
+            setEnqueueFor(null)
+            sendEnqueue(enqueueFor.weighing, target)
+          }}
+        />
       )}
       {detail && (
         <WeighingDetailFlyout

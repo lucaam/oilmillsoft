@@ -186,7 +186,14 @@
       "bootstrap_failed": "Creazione del primo account non riuscita: riprova.",
       "credit_has_payments": "La partita ha incassi imputati: l'ufficio toglie prima le imputazioni.",
       "link_gone": "Link scaduto o revocato: chiedi una nuova ricevuta all'ufficio.",
-      "idempotency_in_progress": "La stessa richiesta è ancora in lavorazione: riprova tra qualche secondo."
+      "idempotency_in_progress": "La stessa richiesta è ancora in lavorazione: riprova tra qualche secondo.",
+      "invalid_target": "La partita scelta non è valida: scegli di nuovo dove accodare le pesate.",
+      "partita_without_weighings": "Una partita inserita a mano non riceve pesate: accodale in una partita nuova.",
+      "partita_other_campaign": "Le pesate sono di un'altra campagna: accodale in una partita nuova.",
+      "no_weighings": "Nessuna pesata validata del cliente nel periodo scelto.",
+      "source_not_allowed": "Questa sorgente di pesate non è ammessa per il dispositivo o l'utente.",
+      "source_ref_required": "Ogni pesata di un dispositivo deve avere il suo riferimento.",
+      "invalid_line": "La linea scelta non esiste o non è più attiva: scegline un'altra."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",

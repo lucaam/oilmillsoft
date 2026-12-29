@@ -15,6 +15,7 @@
     "trend_oil": "Litri prodotti",
     "load_failed": "Impossibile caricare le statistiche.",
     "expected_throughput": "Attesi: {{hour}}/h, {{day}} al giorno",
-    "expected_unset": "Valori attesi non impostati nelle Impostazioni"
+    "expected_unset": "Valori attesi non impostati nelle Impostazioni",
+    "milling_from_settings": "Dalle Impostazioni, fino a 3 moliture completate"
   }
 }

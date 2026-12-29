@@ -86,7 +86,10 @@ export default function TicketCard({
   const due = dueState(ticket, now)
   const elapsed = ticket.status === 'milling' ? millingMinutes(ticket, now) : null
   const avg = toNumber(avgMillingMinutes)
-  const endAt = elapsed !== null && avg ? new Date(new Date(ticket.batch.started_at).getTime() + avg * 60000) : null
+  const endAt = ticket.status === 'milling' && prediction?.estimated_end_at ? new Date(prediction.estimated_end_at) : null
+  // a milling longer than the estimate ends "a momenti", never at a time already past
+  let endText = null
+  if (endAt) endText = endAt > now ? t('queue.board.end_at', { time: formatTime(endAt) }) : t('queue.board.end_soon')
   const problem = syncProblem(t, sync)
   const act = (kind, extra) => onAction?.(kind, ticket, extra)
 
@@ -203,12 +206,13 @@ export default function TicketCard({
   )
 
   const kilos = ticket.olives_kg != null ? formatKg(ticket.olives_kg) : null
+  const line = ticket.batch?.line ? t('queue.board.on_line', { line: ticket.batch.line.code }) : null
   const detailText = (parts) => <Text size="sm" data-test-subj="queue-card-details">{parts.filter(Boolean).join(' · ')}</Text>
   let details = null
   if (ticket.status === 'milling') {
     details = (
       <>
-        {detailText([kilos, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endAt ? t('queue.board.end_at', { time: formatTime(endAt) }) : null])}
+        {detailText([kilos, line, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endText])}
         {elapsed !== null && avg ? <Progress size="sm" color="secondary" value={(Math.min(elapsed, avg) / avg) * 100} aria-label={t('queue.board.milling_progress')} /> : null}
       </>
     )
@@ -217,7 +221,7 @@ export default function TicketCard({
     const collectedAt = ticket.status === 'collected' && ticket.updated_at ? t('queue.board.collected_at', { time: formatTime(ticket.updated_at) }) : null
     details = (
       <>
-        {detailText([kilos, since, collectedAt])}
+        {detailText([kilos, line, since, collectedAt])}
         <div data-test-subj="queue-batch-oil">
           <OilSummary ticket={ticket} batch={ticket.batch} />
         </div>

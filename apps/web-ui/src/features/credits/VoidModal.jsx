@@ -10,10 +10,12 @@ import { VOID_KINDS, VOID_REASON_MIN } from './creditsApi'
 // return, credit note): number and date, not before `minDate` (the document's or the payment's).
 // `onConfirm({ void_kind, reason, corrective_number?, corrective_date? })` returns a Promise: its
 // error (a message) shows in the modal, which stays open; on success the caller closes it.
-// Props: { title, description?, confirmText, minDate?, testSubj, onConfirm, onCancel }
-export default function VoidModal({ title, description, confirmText, minDate = '', testSubj, onConfirm, onCancel }) {
+// `kinds`: the voids offered (VOID_KINDS; a counter sale's document only the entry error), the only
+// one already chosen.
+// Props: { title, description?, confirmText, minDate?, kinds?, testSubj, onConfirm, onCancel }
+export default function VoidModal({ title, description, confirmText, minDate = '', kinds = VOID_KINDS, testSubj, onConfirm, onCancel }) {
   const { t } = useTranslation()
-  const [kind, setKind] = useState('')
+  const [kind, setKind] = useState(kinds.length === 1 ? kinds[0] : '')
   const [number, setNumber] = useState('')
   const [date, setDate] = useState(millToday())
   const [error, setError] = useState('')
@@ -52,7 +54,7 @@ export default function VoidModal({ title, description, confirmText, minDate = '
         <Radio.Group label={t('credits.void.kind')} name={`${testSubj}-kind`} value={kind}
           onChange={(value) => { setKind(value); setError('') }} data-test-subj={`${testSubj}-kind`}>
           <Stack gap="xs" mt={4}>
-            {VOID_KINDS.map((value) => (
+            {kinds.map((value) => (
               <Radio key={value} value={value} label={t(`credits.void.kinds.${value}`)} wrapperProps={{ 'data-test-subj': `${testSubj}-kind-${value}` }} />
             ))}
           </Stack>

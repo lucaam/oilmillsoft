@@ -263,6 +263,24 @@ describe('CustomerPortal', () => {
     expect(readPortalKey(TOKEN)).toBeNull()
   })
 
+  it('shows a partita in milling since its real start, with the expected end', async () => {
+    writePortalKey(TOKEN, KEY)
+    const milling = { ...queued, partita: { ...queued.partita, status: 'milling',
+      eta: { estimated_wait_minutes: 0, estimated_start_at: '2026-11-12T11:00:00+01:00', estimated_end_at: '2099-11-12T11:50:00+01:00' } } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, milling)))
+    const { unmount } = renderPortal()
+    const eta = await screen.findByTestId('portal-eta')
+    expect(eta).toHaveTextContent('In molituradalle 11:00')
+    expect(eta).toHaveTextContent('Fine prevista12/11/99, 11:50')
+    expect(eta).not.toHaveTextContent('Inizio previsto')
+    unmount()
+    // an end already past while the page stays open: "a momenti", never a time gone by
+    const late = { ...milling, partita: { ...milling.partita, eta: { ...milling.partita.eta, estimated_end_at: '2026-11-12T11:50:00+01:00' } } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, late)))
+    renderPortal()
+    expect(await screen.findByTestId('portal-eta')).toHaveTextContent('Fine previstaA momenti')
+  })
+
   it('reloads every 60 seconds while the partita waits, not once it is collected', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     writePortalKey(TOKEN, KEY)

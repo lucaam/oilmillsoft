@@ -406,7 +406,10 @@
       "date_from_original": "Non prima del {{date}}, la data del documento originale.",
       "customer_help_original": "Il cliente del documento originale: vuoto, lo prende da lì.",
       "originals_none": "Nessun documento commerciale trovato",
-      "date": "Data del documento"
+      "date": "Data del documento",
+      "counter_option": "{{label}} · vendita al banco",
+      "counter_hint": "Le vendite al banco si annullano e si rendono dal Banco.",
+      "counter_open": "Apri le vendite del banco"
     },
     "customer": {
       "tab": "Fattura elettronica",
@@ -629,7 +632,10 @@
       "replaces_customer_mismatch": "La fattura da sostituire è di un altro cliente.",
       "series_in_use": "La serie ha già documenti nell'anno: il suo punto di partenza non si cambia più.",
       "replaces_not_discarded": "Si sostituisce solo una fattura annullata dopo lo scarto dello SdI.",
-      "already_replaced": "La fattura scartata è già sostituita da un'altra."
+      "already_replaced": "La fattura scartata è già sostituita da un'altra.",
+      "use_source_action": "Il documento è di una vendita al banco: annullo e reso si registrano dal Banco.",
+      "use_source_action_void_retail_sale": "Il documento è della vendita al banco n. {{retail_sale_id}}: annulla la vendita dal Banco, che registra anche il documento di annullo.",
+      "use_source_action_retail_return": "Il documento è della vendita al banco n. {{retail_sale_id}}: registra il reso dal Banco, che registra anche il documento di reso."
     },
     "link": {
       "open": "Apri la fattura elettronica"

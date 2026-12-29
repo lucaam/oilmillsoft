@@ -20,7 +20,8 @@
       "AV_STORAGE_OVER_30_DAYS": "Water stored beyond the limit",
       "RT_POS_MISMATCH": "RT electronic payment differs from the POS",
       "RETAIL_WITHOUT_RT_DOCUMENT": "Counter sale without a commercial document",
-      "RT_DAILY_TOTAL_MISMATCH": "Register close differing from the documents"
+      "RT_DAILY_TOTAL_MISMATCH": "Register close differing from the documents",
+      "RETAIL_NOT_COLLECTED": "Counter sale not collected"
     },
     "columns": {
       "partita": "Partita",
@@ -67,7 +68,8 @@
       "document": "{{document}} of {{amount}}",
       "ticket": "Partita {{number}}",
       "retail_sale": "Counter sale no. {{id}} of {{date}} ({{amount}})",
-      "rt_daily_close": "Close {{z}} of register {{serial}} of {{date}}"
+      "rt_daily_close": "Close {{z}} of register {{serial}} of {{date}}",
+      "retail_sale_not_collected": "Counter sale no. {{id}} of {{date}}, {{amount}} not collected"
     },
     "actions": {
       "link_document": "Link document",
@@ -129,7 +131,7 @@
       "invalid_campaign": "Campaign not found.",
       "reason_too_long": "The reason exceeds 200 characters.",
       "not_found": "Item not found.",
-      "item_not_closable": "This item is closed only by resolving it: link or record the payment's document, or void the payment."
+      "item_not_closable": "This item is closed only by resolving it: link or record the payment's document, or reverse the payment."
     },
     "severities": {
       "warning": "Warning",
@@ -147,6 +149,9 @@
       "document_unconfirmed": "\"other\" document to confirm"
     },
     "missing": "{{amount}} missing",
-    "rt_pos_mismatch": "electronic {{electronic}}, POS {{pos}} (difference {{difference}})"
+    "rt_pos_mismatch": "electronic {{electronic}}, POS {{pos}} (difference {{difference}})",
+    "close_helps": {
+      "RETAIL_NOT_COLLECTED": "Close it once the amount is collected: it does not close by itself, and stays closed at the next scans."
+    }
   }
 }

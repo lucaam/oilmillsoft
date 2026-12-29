@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Button, Checkbox, Group, SegmentedControl, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Link } from 'react-router-dom'
+import { ActionIcon, Anchor, Box, Button, Checkbox, Group, SegmentedControl, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch } from '../../lib/api'
@@ -19,6 +20,13 @@ const AMOUNT_FIELDS = Object.freeze(['amount_cash', 'amount_electronic', 'amount
 const FIELD_ERRORS = Object.freeze(['issued_on', 'customer_id'])
 // an original is a sale of the cash register (a void or a return is never voided or returned)
 const isSale = (row) => !row?.rt_document_kind || row.rt_document_kind === 'sale'
+// the document of a counter sale: its void and its return are the counter's (409 use_source_action)
+const isCounterSale = (row) => row?.retail_sales_count > 0
+// the counter's sales of a document's day: the sale's own, else the document's
+const counterSalesPath = (row) => {
+  const day = row?.sold_on ?? row?.issued_on
+  return day ? `/retail?tab=sales&date=${day}` : '/retail?tab=sales'
+}
 
 // the server already searched: Select must not filter the options again on their label
 const KEEP_ALL = ({ options }) => options
@@ -26,8 +34,9 @@ const KEEP_ALL = ({ options }) => options
 // A commercial document of the cash register (the `manual` RT adapter): the operator copies what
 // the till printed; the software never sends anything to the AdE, the RT does.
 // - the kind: a sale; a void or a return of an earlier sale, for the administrators, naming the
-//   original (the sales among the commercial documents), never dated before it nor of another
-//   customer (400 date_before_original, rt_customer_mismatch: on the field they name);
+//   original (the sales among the commercial documents; a counter sale's is listed but voided and
+//   returned at the counter), never dated before it nor of another customer (400
+//   date_before_original, rt_customer_mismatch: on the field they name);
 // - the RT's serial, the number "zzzz-nnnn", the date (never future);
 // - the gross amounts by payment (the electronic part is compared with the POS payments), the
 //   optional VAT breakdown adding up to the total; the customer, and for a sale the partite it
@@ -54,6 +63,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [counterRefusal, setCounterRefusal] = useState(false)
   const [fieldErrors, setFieldErrors] = useState({}) // { issued_on, customer_id }: the server's refusals
   const keyRef = useRef(null)
   const busyRef = useRef(false)
@@ -93,9 +103,10 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
       const sales = (data?.results ?? []).filter(isSale)
       // the rows by id: an option carries only its label and value
       setOriginalRows((previous) => ({ ...previous, ...Object.fromEntries(sales.map((row) => [row.id, row])) }))
-      setOriginalOptions(sales.map((row) => ({
-        value: row.id, label: t('einvoicing.rt.original_option', { number: row.number, serial: row.rt_serial || '—', date: formatDay(row.issued_on), amount: formatEuro(row.amount) }),
-      })))
+      setOriginalOptions(sales.map((row) => {
+        const label = t('einvoicing.rt.original_option', { number: row.number, serial: row.rt_serial || '—', date: formatDay(row.issued_on), amount: formatEuro(row.amount) })
+        return isCounterSale(row) ? { value: row.id, label: t('einvoicing.rt.counter_option', { label }), disabled: true } : { value: row.id, label }
+      }))
     } catch (err) {
       // a failed search is never "no document": it says so under the field
       setOriginalOptions([])
@@ -158,6 +169,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
     busyRef.current = true
     setBusy(true)
     setError('')
+    setCounterRefusal(false)
     setFieldErrors({})
     const fingerprint = JSON.stringify(body)
     if (keyRef.current?.fingerprint !== fingerprint) keyRef.current = { fingerprint, key: newIdempotencyKey() }
@@ -175,6 +187,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
       const field = err instanceof ApiError && FIELD_ERRORS.includes(err.data?.field) ? err.data.field : null
       setFieldErrors(field ? { [field]: errorText(err, 'einvoicing.rt.failed') } : {})
       setError(field ? t('einvoicing.rt.fix_fields') : errorText(err, 'einvoicing.rt.failed'))
+      setCounterRefusal(err instanceof ApiError && err.code === 'use_source_action')
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -195,6 +208,10 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
   }
   const setRow = (key, field, value) => setRows((previous) => previous.map((row) => (row.key === key ? { ...row, [field]: value } : row)))
   const kinds = canVoid ? RT_KINDS : ['sale']
+  // the counter sales among the originals offered: their day when they share one
+  const counterRows = originalOptions.filter((option) => option.disabled).map((option) => originalRows[option.value])
+  const counterDays = new Set(counterRows.map((row) => row?.sold_on ?? row?.issued_on))
+  const counterHintPath = counterSalesPath(counterDays.size === 1 ? counterRows[0] : null)
 
   return (
     <FormDrawer
@@ -233,7 +250,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
           searchable
           clearable
           filter={KEEP_ALL}
-          data={originalOptions.map((option) => ({ value: String(option.value), label: option.label }))}
+          data={originalOptions.map((option) => ({ value: String(option.value), label: option.label, disabled: option.disabled }))}
           value={original.length ? String(original[0].value) : null}
           onSearchChange={(text) => { if (text !== original[0]?.label) searchOriginals(text) }}
           onDropdownOpen={() => { if (!originalOptions.length) searchOriginals('') }}
@@ -244,6 +261,12 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
           nothingFoundMessage={t('einvoicing.rt.originals_none')}
           data-test-subj="einvoice-rt-original"
         />
+      )}
+      {!sale && originalOptions.some((option) => option.disabled) && (
+        <Text size="xs" c="dimmed" data-test-subj="einvoice-rt-counter-hint">
+          {t('einvoicing.rt.counter_hint')}{' '}
+          <Anchor component={Link} to={counterHintPath} size="xs" data-test-subj="einvoice-rt-counter-open">{t('einvoicing.rt.counter_open')}</Anchor>
+        </Text>
       )}
       <Group gap="md" align="flex-start" wrap="wrap">
         <TextInput miw={160} label={t('einvoicing.rt.serial')} description={t('einvoicing.rt.serial_help')} maxLength={20} value={serial}
@@ -318,7 +341,11 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
       )}
       <Textarea label={t('einvoicing.fields.notes')} autosize minRows={2} maxLength={500} value={notes} onChange={(event) => setNotes(event.currentTarget.value)}
         data-test-subj="einvoice-rt-notes" />
-      <ErrorAlert error={error} data-test-subj="einvoice-rt-error" />
+      <ErrorAlert error={error} data-test-subj="einvoice-rt-error">
+        {counterRefusal && (
+          <Anchor component={Link} to={counterSalesPath(originalRow)} size="sm" data-test-subj="einvoice-rt-error-counter-open">{t('einvoicing.rt.counter_open')}</Anchor>
+        )}
+      </ErrorAlert>
     </FormDrawer>
   )
 }

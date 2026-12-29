@@ -78,6 +78,11 @@ export function permissionsFor(user) {
   }
 }
 
+// where the saved price comes from: 'manual' (typed) or 'auto' (the customer's list); null without one
+export const priceSourceOf = (weighing) => (weighing.applied_price_per_kg == null || !['manual', 'auto'].includes(weighing.price_source)
+  ? null
+  : weighing.price_source)
+
 // prices and deletions: the office; on a validated (billed) weighing, administrators only
 export const canEditPrice = (perms, weighing) => perms.price && !weighing.provisional && (!weighing.is_validated || perms.editValidated)
 export const canDelete = (perms, weighing) => perms.price && !weighing.provisional && !isLocked(weighing) && (!weighing.is_validated || perms.editValidated)
@@ -93,6 +98,10 @@ export const canReissue = (perms, weighing) => perms.price && !weighing.provisio
 // After a change of customer the server may reissue the weighing's public link
 // (public_link_reissued): a receipt already printed then carries a QR that no longer works.
 export const linkReissued = (before, after) => Boolean(before?.receipt_number) && after?.public_link_reissued === true
+
+// The office's warnings about the price of an assignment or a validation: `manual_price_kept`, a
+// price typed by hand that stays while the customer's list says another.
+export const keptPrices = (data) => (data?.warnings || []).filter((warning) => warning?.code === 'manual_price_kept')
 
 export const canEditWeights = (perms, weighing) => perms.manage && !weighing.provisional && !weighing.sync && !isLocked(weighing)
   && (!weighing.is_validated || perms.editValidated)

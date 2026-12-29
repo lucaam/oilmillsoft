@@ -6,7 +6,7 @@ import { can } from '../../capabilities'
 import { fetchAll, onDataChanged } from '../../lib/api'
 import { apiDecimal, formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge, notify } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { createPrint, loadArticles, loadLotLabelData, loadPrints, loadTemplates, previewPrint, printLabels, saveLotLabelData } from './labelsApi'
 import { labelsErrorText, labelsWarningText, parseCount } from './labelsModel'
@@ -54,6 +54,7 @@ const TMC_MAXIMA = Object.freeze([
   { field: 'tmc_max_k232', analysis: 'k232', places: 2 },
   { field: 'tmc_max_k270', analysis: 'k_ext', places: 2 },
 ])
+const lotForm = (answer) => Object.fromEntries(['best_before', ...TMC_MAXIMA.map(({ field }) => field)].map((field) => [field, answer[field] ?? '']))
 const maximumOk = (text, places) => {
   const value = apiDecimal(text)
   if (value === '') return true
@@ -61,40 +62,48 @@ const maximumOk = (text, places) => {
   return pattern.test(value)
 }
 
-// The maximum values foreseen at the TMC of a lot: what a label declaring the acidity prints as
-// one block with peroxides, waxes and UV; each never below the lot's analysis (shown next to it),
-// which stays the evidence. Props: { runId, onSaved() }
-export function TmcMaximaPanel({ runId, onSaved }) {
+// The label data of a lot: its TMC, which changes only until the lot's first print (409
+// lot_has_prints), and, for an article that declares the acidity (`maxima`), the maximum values
+// at the TMC that the label prints with it, each never below the lot's analysis (shown next to
+// it). Props: { runId, maxima, onSaved() }
+export function LotLabelDataPanel({ runId, maxima, onSaved }) {
   const { t } = useTranslation()
   const [data, setData] = useState(null)
   const [form, setForm] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [tmcError, setTmcError] = useState(null)
   useEffect(() => {
     const request = new AbortController()
     loadLotLabelData(runId, { signal: request.signal })
       .then((answer) => {
         setData(answer)
-        setForm(Object.fromEntries(TMC_MAXIMA.map(({ field }) => [field, answer[field] ?? ''])))
+        setForm(lotForm(answer))
       })
       .catch((failure) => { if (failure?.name !== 'AbortError') setError(labelsErrorText(t, failure, 'labels.prints.tmc_load_failed')) })
     return () => request.abort()
   }, [runId, t])
   if (!data) return <ErrorAlert error={error} data-test-subj="label-lot-tmc-error" />
-  const valid = TMC_MAXIMA.every(({ field, places }) => maximumOk(form[field], places))
-  const changes = Object.fromEntries(TMC_MAXIMA.filter(({ field }) => String(form[field] ?? '') !== String(data[field] ?? ''))
-    .map(({ field }) => [field, apiDecimal(form[field]) === '' ? null : apiDecimal(form[field])]))
+  const valid = !maxima || TMC_MAXIMA.every(({ field, places }) => maximumOk(form[field], places))
+  // a TMC is never taken away (the server wants one): an emptied date sends nothing
+  const changes = Object.fromEntries(['best_before', ...(maxima ? TMC_MAXIMA.map(({ field }) => field) : [])]
+    .filter((field) => String(form[field] ?? '') !== String(data[field] ?? '') && (field !== 'best_before' || form.best_before))
+    .map((field) => [field, field === 'best_before' ? form.best_before : apiDecimal(form[field]) || null]))
   const save = async () => {
     if (busy || !valid || Object.keys(changes).length === 0) return
     setBusy(true)
     setError(null)
+    setTmcError(null)
     try {
       const answer = await saveLotLabelData(runId, changes)
       setData(answer)
-      setForm(Object.fromEntries(TMC_MAXIMA.map(({ field }) => [field, answer[field] ?? ''])))
+      setForm(lotForm(answer))
       onSaved?.()
     } catch (failure) {
-      setError(labelsErrorText(t, failure, 'labels.prints.tmc_failed'))
+      const text = labelsErrorText(t, failure, 'labels.prints.tmc_failed')
+      // the refusals of the TMC (a printed lot, a day not after the bottling) go under it
+      if (failure?.code === 'lot_has_prints' || failure?.data?.field === 'best_before') setTmcError(text)
+      else setError(text)
     } finally {
       setBusy(false)
     }
@@ -102,22 +111,40 @@ export function TmcMaximaPanel({ runId, onSaved }) {
   return (
     <Paper withBorder p="sm" data-test-subj="label-lot-tmc">
       <Stack gap="xs">
-        <Text size="sm" fw={600}>{t('labels.prints.tmc_title')}</Text>
-        <Text size="xs" c="dimmed">{t('labels.prints.tmc_help')}</Text>
-        <SimpleGrid cols={{ base: 2, xs: 3 }} spacing="sm">
-          {TMC_MAXIMA.map(({ field, analysis, places }) => (
-            <DecimalInput
-              key={field}
-              label={t(`labels.prints.${field}`)}
-              description={data.analysis?.[analysis] != null ? t('labels.prints.tmc_analysis', { value: data.analysis[analysis] }) : undefined}
-              value={form[field] ?? ''}
-              onChange={(value) => setForm((previous) => ({ ...previous, [field]: value }))}
-              error={!maximumOk(form[field], places)}
-              disabled={busy}
-              data-test-subj={`label-lot-tmc-${field}`}
-            />
-          ))}
-        </SimpleGrid>
+        <Text size="sm" fw={600}>{t('labels.prints.lot_data_title', { lot: data.lot_code })}</Text>
+        <DateField
+          maw="14rem"
+          label={t('labels.prints.best_before')}
+          description={t('labels.prints.best_before_help')}
+          value={form.best_before ?? ''}
+          onChange={(value) => {
+            setForm((previous) => ({ ...previous, best_before: value }))
+            setTmcError(null)
+          }}
+          error={tmcError}
+          disabled={busy}
+          data-test-subj="label-lot-best_before"
+        />
+        {maxima && (
+          <>
+            <Text size="sm" fw={600}>{t('labels.prints.tmc_title')}</Text>
+            <Text size="xs" c="dimmed">{t('labels.prints.tmc_help')}</Text>
+            <SimpleGrid cols={{ base: 2, xs: 3 }} spacing="sm">
+              {TMC_MAXIMA.map(({ field, analysis, places }) => (
+                <DecimalInput
+                  key={field}
+                  label={t(`labels.prints.${field}`)}
+                  description={data.analysis?.[analysis] != null ? t('labels.prints.tmc_analysis', { value: data.analysis[analysis] }) : undefined}
+                  value={form[field] ?? ''}
+                  onChange={(value) => setForm((previous) => ({ ...previous, [field]: value }))}
+                  error={!maximumOk(form[field], places)}
+                  disabled={busy}
+                  data-test-subj={`label-lot-tmc-${field}`}
+                />
+              ))}
+            </SimpleGrid>
+          </>
+        )}
         <ErrorAlert error={error} data-test-subj="label-lot-tmc-error" />
         <Group>
           <OnlineOnly>
@@ -250,7 +277,7 @@ function PrintFlyout({ onClose, onPrinted }) {
         disabled={busy}
         data-test-subj="label-print-article"
       />
-      {lot && chosen?.claim_acidity && <TmcMaximaPanel key={lot.id} runId={lot.id} onSaved={() => setPreview(null)} />}
+      {lot && <LotLabelDataPanel key={lot.id} runId={lot.id} maxima={Boolean(chosen?.claim_acidity)} onSaved={() => setPreview(null)} />}
       <NativeSelect
         label={t('labels.prints.template')}
         value={templateId}

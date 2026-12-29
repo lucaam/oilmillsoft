@@ -188,6 +188,44 @@ test.describe('Ricevuta di conferimento con QR e PIN', () => {
     expect(Number(number)).toBeGreaterThan(0)
   })
 
+  // OPS-A: a change of customer reissues the weighing's public link (public_link_reissued), so
+  // the copy printed for the first customer carries a QR that no longer works
+  test('RIC-6: cambiato il cliente di una pesata con la ricevuta stampata, il toast offre la ristampa', async ({ page }) => {
+    const client = api(page)
+    const other = await client.createCustomer('F2RIC')
+    const first = await client.post('/weighings/manual/', {
+      customer_id: customer.id, occurred_at: new Date().toISOString(), gross_kg: '210', movement_type: 1,
+    })
+    expect(first.ok(), `create manual weighing: HTTP ${first.status()}`).toBeTruthy()
+    const { id } = await first.json()
+    created.push(id)
+    await client.printReceipt(id)
+
+    await loginAs(page, 'office')
+    await showWeighings(page)
+    const line = row(page, id)
+    await expect(line).toBeVisible()
+    await openRowMenu(line)
+    await page.locator('[data-test-subj="weighing-change-customer"]').first().click()
+    const modal = page.locator('[data-test-subj="assign-customer-modal"]')
+    await expect(modal).toBeVisible()
+    await pickCustomer(page, modal, other.customer_number)
+    const assigned = page.waitForResponse((response) => response.url().endsWith(`/api/v1/weighings/${id}/assign-customer/`))
+    await modal.locator('[data-test-subj="weighing-assign-submit"]').click()
+    const answer = await assigned
+    expect(answer.status()).toBe(200)
+    expect((await answer.json()).public_link_reissued).toBe(true)
+
+    const toast = page.locator('[data-test-subj="toast"]').filter({ hasText: /Cliente cambiato|Customer changed/ })
+    await expect(toast).toBeVisible()
+    await toast.locator('[data-test-subj="receipt-reprint"]').click()
+    const receipt = page.locator('[data-test-subj="receipt-modal"]')
+    await expect(receipt).toBeVisible()
+    await expect(receipt.locator('[data-test-subj="receipt-weighing"]')).toContainText(other.customer_number)
+    await receipt.locator('[data-test-subj="receipt-close"]').click()
+    await expect(receipt).toHaveCount(0)
+  })
+
   test('RIC-5: tablet e viewer non stampano ricevute', async ({ page }) => {
     for (const role of ['tablet', 'viewer']) {
       await loginAs(page, role)

@@ -7,14 +7,14 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { FormDrawer, Notice, iconNode } from '../../ui'
 import PriceEditor from './PriceEditor'
 import WeightsEditor from './WeightsEditor'
-import { canEditPrice, canEditWeights } from './weighingModel'
+import { canEditPrice, canEditWeights, priceSourceOf } from './weighingModel'
 import { SyncBadge, WeighingStatusBadge } from './WeighingBadges'
 
 function DetailList({ items, cols = { base: 1, xs: 2 } }) {
   return (
     <SimpleGrid component="dl" cols={cols} spacing="sm" verticalSpacing="xs" m={0}>
       {items.map((item) => (
-        <Box key={item.title}>
+        <Box key={item.title} data-test-subj={item.testSubj}>
           <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
           <Text component="dd" size="sm" m={0}>{item.description}</Text>
         </Box>
@@ -58,8 +58,18 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
     details.push({ title: t('weighings_lifecycle.validated_title'), description: `${formatDateTime(weighing.validated_at)} · ${weighing.validated_by_username}` })
   }
   if (weighing.receipt_number) details.push({ title: t('weighings_lifecycle.receipt_title'), description: weighing.receipt_number })
+  // a customer's DDT that can no longer change has no action naming it: shown here, read-only
+  const document = weighing.customer_document
+  if (weighing.customer_document_editable === false && document?.number) {
+    details.push({
+      title: t('weighings_lifecycle.customer_document_title'),
+      description: document.date ? t('weighings_lifecycle.customer_document', { number: document.number, date: formatDateTime(`${document.date}T12:00:00`, { dateStyle: 'short' }) }) : document.number,
+      testSubj: 'weighing-detail-customer-document',
+    })
+  }
 
   const editablePrice = canEditPrice(perms, weighing)
+  const priceSource = priceSourceOf(weighing)
   // the 412 of a price lives here: it stays while the reload brings the new version to the editor
   const [priceConflict, setPriceConflict] = useState(null)
   const [conflictOf, setConflictOf] = useState(weighing.id)
@@ -141,6 +151,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
                 {weighing.applied_price_per_kg == null ? '—' : formatPricePerKg(weighing.applied_price_per_kg)}
                 {weighing.amount ? ` · ${formatEuro(weighing.amount)}` : ''}
               </Text>
+              {priceSource && <Text size="xs" c="dimmed" data-test-subj="weighing-price-source">{t(`weighings_lifecycle.price_source_${priceSource}`)}</Text>}
               {weighing.is_validated && <Text size="xs" c="dimmed">{t('weighings_lifecycle.price_validated_admins')}</Text>}
             </Box>
           )}

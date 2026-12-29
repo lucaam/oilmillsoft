@@ -1,0 +1,5 @@
+/* The toasts at the top open below the shell's header (56 px): they never cover the undo, the bell
+   or the user menu. Only the top containers: the bottom ones keep Mantine's own place. */
+.app-notifications[data-position^='top'] {
+  top: calc(56px + var(--mantine-spacing-xs));
+}

@@ -1,7 +1,7 @@
 {
   "queue": {
     "board": {
-      "completed_warnings": "Partita #{{number}} completata, con avvisi sulla botte",
+      "completed_warnings": "Partita #{{number}} completata, con avvisi",
       "put_in_queue": "Metti in coda",
       "start": "Avvia molitura",
       "complete": "Completa…",
@@ -81,7 +81,7 @@
       "add_title": "Aggiungi partita",
       "tab_suggestions": "Suggerimenti ({{count}})",
       "tab_manual": "Inserimento manuale",
-      "suggestions_hint": "Accoda crea una partita con tutte le pesate validate del cliente.",
+      "suggestions_hint": "Accoda mette le pesate validate del cliente in una partita nuova, o nella sua partita in coda dello stesso giorno.",
       "loading": "Caricamento…",
       "manual_hint": "Una partita senza pesate registrate (olive pesate altrove).",
       "archive_failed": "Impossibile caricare l'archivio.",
@@ -127,7 +127,16 @@
       "started_warnings": "Partita n. {{number}} avviata con avvisi",
       "filters": "Filtri della bacheca",
       "lanes": "Corsie della bacheca",
-      "capacity_full_hint": "Le partite in coda possono partire quando finisce una molitura."
+      "capacity_full_hint": "Le partite in coda possono partire quando finisce una molitura.",
+      "attached_one": "Pesata aggiunta alla partita #{{number}}",
+      "attached_other": "{{count}} pesate aggiunte alla partita #{{number}}",
+      "oil_warnings": "Olio della partita #{{number}} salvato, con avvisi",
+      "line_title": "Su quale linea va la partita #{{number}}?",
+      "line_label": "Linea",
+      "line_booking": "Quella della prenotazione",
+      "line_none": "Non indicata",
+      "on_line": "linea {{line}}",
+      "end_soon": "fine a momenti"
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",
@@ -160,6 +169,7 @@
     "undo_enqueue": "Annulla l'inserimento della partita #{{number}}",
     "undo_remove": "Rimetti in coda la partita #{{number}}",
     "undo_status": "Riporta la partita #{{number}} a «{{status}}»",
-    "yield": "Resa: {{value}} L/kg"
+    "yield": "Resa: {{value}} L/kg",
+    "undo_attach": "Togli dalla partita #{{number}}"
   }
 }

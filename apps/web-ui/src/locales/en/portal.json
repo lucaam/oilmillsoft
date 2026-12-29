@@ -91,6 +91,7 @@
     "vat_amount": "of which VAT {{amount}}",
     "prices_include_vat": "The price list's prices include VAT.",
     "prices_exclude_vat": "The unit prices of the price list exclude VAT; the amounts include it.",
-    "amount_due_cash_gross": "Cash amount (VAT included)"
+    "amount_due_cash_gross": "Cash amount (VAT included)",
+    "milling_since": "since {{time}}"
   }
 }

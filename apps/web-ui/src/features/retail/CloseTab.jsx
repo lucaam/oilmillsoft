@@ -12,6 +12,7 @@ import { REASON_MAX, REASON_MIN, RT_SERIAL, Z_NUMBER, centsOf, fromCents, parseU
 import { Warnings } from './SaleTab'
 
 const dateText = (iso) => (iso ? formatDateTime(`${iso}T12:00:00`, { dateStyle: 'short' }) : '—')
+const nonZero = (amount) => /[1-9]/.test(String(amount ?? ''))
 const emptyClose = () => ({ closed_on: millToday(), rt_serial: '', z_number: '', total_amount: '', amount_cash: '', amount_electronic: '', amount_not_collected: '', notes: '' })
 
 // The daily close of the counter: the day's sales and the net of each register's documents, the
@@ -115,11 +116,19 @@ export default function CloseTab({ user }) {
     { field: 'rt_serial', name: t('retail.rt.serial') },
     { field: 'z_number', name: t('retail.close.z_number') },
     { field: 'total_amount', name: t('retail.close.total'), align: 'right', render: (value) => formatEuro(value) },
-    { field: 'comparison', name: t('retail.close.comparison'), render: (comparison, close) => (close.voided
-      ? <StatusBadge>{t('retail.close.voided')}</StatusBadge>
-      : comparison.matches
-        ? <StatusBadge tone="success" data-test-subj={`retail-close-match-${close.id}`}>{t('retail.close.matches')}</StatusBadge>
-        : <StatusBadge tone="warning" data-test-subj={`retail-close-mismatch-${close.id}`}>{t('retail.close.differs', { difference: formatEuro(comparison.difference_total) })}</StatusBadge>) },
+    { field: 'comparison', name: t('retail.close.comparison'), render: (comparison, close) => {
+      if (close.voided) return <StatusBadge>{t('retail.close.voided')}</StatusBadge>
+      return (
+        <Stack gap={2} align="flex-start">
+          {comparison.matches
+            ? <StatusBadge tone="success" data-test-subj={`retail-close-match-${close.id}`}>{t('retail.close.matches')}</StatusBadge>
+            : <StatusBadge tone="warning" data-test-subj={`retail-close-mismatch-${close.id}`}>{t('retail.close.differs', { difference: formatEuro(comparison.difference_total) })}</StatusBadge>}
+          {nonZero(comparison.expected_unsplit) && (
+            <Text size="xs" c="dimmed" data-test-subj={`retail-close-unsplit-${close.id}`}>{t('retail.close.unsplit_short', { amount: formatEuro(comparison.expected_unsplit) })}</Text>
+          )}
+        </Stack>
+      )
+    } },
     { id: 'void', name: t('retail.close.void'), hideable: false, render: (close) => (canVoid && !close.voided ? (
       <Button variant="subtle" size="compact-sm" color="red" onClick={() => setVoiding(close)} data-test-subj={`retail-close-void-${close.id}`}>
         {t('retail.close.void')}
@@ -169,9 +178,14 @@ export default function CloseTab({ user }) {
               </SimpleGrid>
             )}
             {(summary?.registers || []).map((register) => (
-              <Text key={register.rt_serial} size="sm" data-test-subj={`retail-register-${register.rt_serial}`}>
-                {t('retail.close.register', { serial: register.rt_serial, documents: register.documents, total: formatEuro(register.total) })}
-              </Text>
+              <div key={register.rt_serial} data-test-subj={`retail-register-${register.rt_serial}`}>
+                <Text size="sm">{t('retail.close.register', { serial: register.rt_serial, count: register.documents, total: formatEuro(register.total) })}</Text>
+                {nonZero(register.unsplit) && (
+                  <Text size="xs" c="dimmed" data-test-subj={`retail-register-unsplit-${register.rt_serial}`}>
+                    {t('retail.close.unsplit', { amount: formatEuro(register.unsplit) })}
+                  </Text>
+                )}
+              </div>
             ))}
           </Stack>
         </Paper>
