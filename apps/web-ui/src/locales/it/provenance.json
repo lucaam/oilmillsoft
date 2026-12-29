@@ -78,13 +78,13 @@
       "activated": "Cultivar attivata: {{name}}",
       "deactivated": "Cultivar disattivata: {{name}}",
       "deleted": "Cultivar eliminata: {{name}}",
-      "rename_question": "Il nome cambia anche sulle pesate che hanno già «{{name}}», comprese quelle delle campagne passate. Per una cultivar diversa creane una nuova e disattiva questa.",
-      "rename_confirm": "Rinomina anche sulle pesate",
+      "rename_question": "«{{name}}» non è usata da pesate o contratti: rinominarla non cambia nient'altro.",
+      "rename_confirm": "Rinomina",
       "replace": "Crea nuova e disattiva questa",
       "replaced": "Cultivar creata: {{name}}. La precedente è disattivata.",
       "replace_failed": "Creazione della cultivar nuova non riuscita.",
-      "rename_in_use": "«{{name}}» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa.",
-      "delete_in_use": "«{{name}}» è già usata in alcune pesate: disattivala invece di eliminarla.",
+      "rename_in_use": "«{{name}}» è già usata da pesate o contratti: il nome non si cambia. Crea una cultivar nuova e disattiva questa.",
+      "delete_in_use": "«{{name}}» è già usata da pesate o contratti: disattivala invece di eliminarla.",
       "replace_half_done": "Creata «{{name}}», ma «{{old}}» è ancora attiva: disattivala tu ({{reason}})."
     }
   }
