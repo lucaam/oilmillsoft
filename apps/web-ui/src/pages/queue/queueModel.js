@@ -7,6 +7,8 @@
 // still waiting in the outbox, GET /queue-tickets/transitions/ (services.queue.TRANSITIONS).
 // There is no transition map in the client.
 
+import { millToday } from '../../lib/format'
+
 export const LANES = Object.freeze(['queued', 'milling', 'completed', 'collected'])
 
 // registered and accepted are not produced by today's enqueue paths, but the model allows them:
@@ -103,7 +105,6 @@ export function advancePreview(tickets, capacity) {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const millDay = (value) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(value)
 
 // The milling deadline of a partita still to mill: 'overdue' | 'today' | 'soon' (tomorrow) |
 // 'later' | null (no deadline, or already milled).
@@ -112,8 +113,8 @@ export function dueState(ticket, now = new Date()) {
   const due = new Date(ticket.milling_due_date)
   if (Number.isNaN(due.getTime())) return null
   if (due.getTime() <= now.getTime()) return 'overdue'
-  if (millDay(due) === millDay(now)) return 'today'
-  if (millDay(due) === millDay(new Date(now.getTime() + DAY_MS))) return 'soon'
+  if (millToday(due) === millToday(now)) return 'today'
+  if (millToday(due) === millToday(new Date(now.getTime() + DAY_MS))) return 'soon'
   return 'later'
 }
 
