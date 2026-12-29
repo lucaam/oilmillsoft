@@ -16,6 +16,8 @@ from ingestion.sources.forklift import parse_extrim_log_line
 # Only these mean "this record is wrong" (dead letter): anything else (401/403 token, 404
 # wrong BACKEND_URL, 5xx, timeouts) is configuration or availability, so retry with backoff.
 BAD_RECORD_STATUSES = {400, 422}
+# the backend refuses a request above 500 records (too_many_records): a larger batch would go record by record
+MAX_BATCH_SIZE = 500
 
 
 def _log(message: str) -> None:
@@ -50,7 +52,7 @@ class ForkliftTailDaemon:
         self.state_path = Path(state_path)
         self.dead_letter_path = self.state_path.with_name(self.state_path.stem + ".deadletter.jsonl")
         self.poll_seconds = poll_seconds
-        self.batch_size = batch_size
+        self.batch_size = max(1, min(batch_size, MAX_BATCH_SIZE))
         self.max_backoff_seconds = max_backoff_seconds
         self.client = client or BackendClient(backend_url)
         self._sleep = sleep

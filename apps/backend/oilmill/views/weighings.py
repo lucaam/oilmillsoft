@@ -1,4 +1,6 @@
 
+import json
+
 import django_filters
 from django.db import transaction
 from django.db.models import Prefetch
@@ -269,6 +271,27 @@ class AuditEventTypesView(APIView):
         return Response(sorted(set(types.distinct())))
 
 
+# one request is one bounded transaction of work; the scale sends 50 records at a time, the forklift daemon 100
+INGEST_MAX_RECORDS = 500
+INGEST_MAX_RAW_BYTES = 16 * 1024
+
+
+def _ingest_too_large(data):
+    """The refusal of a batch above the limits, before its records are validated; None within them."""
+    records = data.get("records") if isinstance(data, dict) else None
+    if not isinstance(records, list):
+        return None
+    if len(records) > INGEST_MAX_RECORDS:
+        return error_response(f"Al massimo {INGEST_MAX_RECORDS} pesate per richiesta.", "too_many_records",
+                              field="records", max=INGEST_MAX_RECORDS)
+    for index, record in enumerate(records):
+        raw = record.get("raw") if isinstance(record, dict) else None
+        if raw is not None and len(json.dumps(raw, separators=(",", ":"), default=str).encode()) > INGEST_MAX_RAW_BYTES:
+            return error_response("I dati grezzi di una pesata superano 16 KB.", "raw_too_large", field="raw",
+                                  index=index, max_bytes=INGEST_MAX_RAW_BYTES)
+    return None
+
+
 class WeighingIngestView(APIView):
     """Batch ingest from the scale reader and the forklift daemon (``Authorization: Device``), or an intake session."""
 
@@ -280,6 +303,9 @@ class WeighingIngestView(APIView):
         if token is None and not has_role(request.user, *INTAKE):
             raise PermissionDenied("Permessi insufficienti per acquisire pesate.")
 
+        refused = _ingest_too_large(request.data)
+        if refused is not None:
+            return refused
         serializer = WeighingIngestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
