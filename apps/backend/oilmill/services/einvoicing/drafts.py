@@ -31,7 +31,7 @@ from ...models import (
     QueueTicket,
     UserProfile,
 )
-from ...permissions import CAPABILITIES, has_capability
+from ...permissions import CAPABILITIES
 from .. import credits, pricing, staff_alerts, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
@@ -41,7 +41,6 @@ from .common import (
     GRAM,
     MAX_QUANTITY,
     MAX_UNIT_PRICE,
-    MEMBER_CAPABILITY,
     MEMBER_SERIES,
     PRICE_STEP,
     ZERO,
@@ -52,6 +51,7 @@ from .common import (
     parse_id,
     quantity_text,
     reason_text,
+    sees_member_invoices,
 )
 from .parties import latin
 
@@ -1045,10 +1045,8 @@ def _locked_original(pk):
 
 
 def _hidden(original, actor) -> bool:
-    """An invoice on a member's behalf for one without cooperative.settlement (views.einvoicing.visible)."""
-    if has_capability(actor, MEMBER_CAPABILITY):
-        return False
-    return original.source == EInvoice.SOURCE_MEMBER_SETTLEMENT or original.series.code == MEMBER_SERIES
+    """An invoice on a member's behalf for one who does not see them (``sees_member_invoices``)."""
+    return original.source == EInvoice.SOURCE_MEMBER_SETTLEMENT and not sees_member_invoices(actor)
 
 
 def _live_replacement(original):
@@ -1090,8 +1088,8 @@ def _replaced(data, einvoice, lines, *, actor):
         return None
     candidates = EInvoice.objects.filter(billed, status=EInvoice.STATUS_DISCARDED, customer_id=einvoice.customer_id,
                                          self_invoice=einvoice.self_invoice).exclude(document_type=EInvoice.TD04)
-    if not has_capability(actor, MEMBER_CAPABILITY):
-        candidates = candidates.exclude(source=EInvoice.SOURCE_MEMBER_SETTLEMENT).exclude(series__code=MEMBER_SERIES)
+    if not sees_member_invoices(actor):
+        candidates = candidates.exclude(source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
     found = list(candidates.filter(_not_replaced()).distinct().order_by("id").values_list("id", flat=True)[:2])
     if len(found) != 1:
         return None

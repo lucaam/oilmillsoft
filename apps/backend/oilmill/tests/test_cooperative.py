@@ -20,6 +20,7 @@ from oilmill.models import (
     AuditEvent,
     Customer,
     EInvoice,
+    EInvoiceSeries,
     Member,
     MemberSettlement,
     MemberShareMovement,
@@ -618,6 +619,25 @@ def test_c03_without_the_compensation_rate_the_payment_is_recorded_and_its_invoi
     assert _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin()).code == "already_invoiced"
     event = AuditEvent.objects.get(event_type="cooperative.member_invoice_created")
     assert event.payload["supplier_payment_id"] == payment.id and event.payload["member_number"] == joined.number
+
+
+def test_without_the_series_AS_the_payment_is_recorded_and_its_invoice_refused():
+    compensation(OLIVES_RATE, "6.40")
+    EInvoiceSeries.objects.filter(code="AS").update(is_active=False)
+    joined = member()
+    contribution(joined, "2000.000")
+    plan()
+    payment, warnings = _pay(advance(joined, "1500.00"))
+    missing = next(warning for warning in warnings if warning["code"] == "member_invoice_not_created")
+    assert (missing["reason"], missing["series"], missing["supplier_payment_id"]) == ("member_series_missing", "AS",
+                                                                                     payment.id)
+    assert SupplierPayment.objects.filter(pk=payment.id).exists() and not EInvoice.objects.exists()
+    refused = _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin())
+    assert (refused.status, refused.code, refused.extra["series"]) == (409, "member_series_missing", "AS")
+    assert not EInvoice.objects.exists()
+    EInvoiceSeries.objects.filter(code="AS").update(is_active=True)
+    einvoice, _warnings = cooperative_settlement.create_payment_invoice(payment.id, {}, actor=admin())
+    assert (einvoice.series.code, einvoice.source) == ("AS", "member_settlement")
 
 
 def test_the_vat_regime_of_the_member_decides_the_invoice():

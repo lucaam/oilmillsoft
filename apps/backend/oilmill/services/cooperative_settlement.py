@@ -1000,8 +1000,11 @@ def check_intake_voidable(intake):
 def _invoice_body(payment, given):
     body = {"source": EInvoice.SOURCE_MEMBER_SETTLEMENT, "supplier_payment_id": payment.id,
             "member_vat_rate": str(given) if given is not None else None, "issued_on": payment.paid_on.isoformat()}
-    if EInvoiceSeries.objects.filter(code=MEMBER_SERIES, is_active=True, self_invoice=True).exists():
-        body["series"] = MEMBER_SERIES
+    # numbered in its own series only, never another one's: a member's invoice outside AS would be seen by the office
+    if not EInvoiceSeries.objects.filter(code=MEMBER_SERIES, is_active=True, self_invoice=True).exists():
+        raise CooperativeError(409, "member_series_missing", "La serie dei soci (AS) non è attiva: attivala prima della "
+                               "fattura per conto del socio.", series=MEMBER_SERIES)
+    body["series"] = MEMBER_SERIES
     return body
 
 
@@ -1069,7 +1072,7 @@ def on_member_payment(payment, allocations, data, *, actor):
     except PurchaseError as exc:
         return [*result, {"code": "member_invoice_not_created", "severity": "warning", "reason": exc.code,
                           "supplier_payment_id": payment.id,
-                          **{key: value for key, value in exc.extra.items() if key in ("threshold", "vat_regime", "field")}}]
+                          **{key: value for key, value in exc.extra.items() if key in ("threshold", "vat_regime", "field", "series")}}]
     return [*result, *warnings]
 
 

@@ -23,6 +23,7 @@ from ..models import (
     ByProductSale,
     Campaign,
     Customer,
+    EInvoice,
     FiscalDocument,
     FiscalDocumentCredit,
     PartitaCredit,
@@ -31,12 +32,12 @@ from ..models import (
     QueueTicket,
     RetailSale,
 )
-from ..permissions import ADMINS, STAFF, has_capability, roles_required
+from ..permissions import ADMINS, STAFF, roles_required
 from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
 from ..services.common import day_iso, iso, quantize, text
 from ..services.credits import CreditError
-from ..services.einvoicing.common import MEMBER_SERIES
+from ..services.einvoicing.common import sees_member_invoices
 from ..spreadsheet import number_cell, text_cell
 from .common import flag, int_param, paginate, paginate_rows
 
@@ -595,11 +596,11 @@ def _documents_queryset():
 
 
 def visible_documents(user):
-    """``_documents_queryset`` for ``user``: the documents of the invoices for the members (serie AS) are
-    for the ADMINS only, as the members' book and settlements."""
+    """``_documents_queryset`` for ``user``: the documents of the invoices on a member's behalf only with
+    ``sees_member_invoices``."""
     queryset = _documents_queryset()
-    if not has_capability(user, "cooperative.settlement"):
-        queryset = queryset.exclude(einvoice__series__code=MEMBER_SERIES)
+    if not sees_member_invoices(user):
+        queryset = queryset.exclude(einvoice__source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
     return queryset
 
 

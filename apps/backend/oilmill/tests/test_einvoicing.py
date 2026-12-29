@@ -781,8 +781,9 @@ def test_an_invoice_the_user_does_not_see_answers_as_one_that_does_not_exist(cli
     lines = [{"description": "Molitura corretta", "unit_price": "10.40", "vat_rate": "4.00"}]
     hidden = _discarded(customer)
     live = h.generated(h.free_draft(customer, lines))
-    # both numbered in the members' series: an office user does not see them
-    EInvoice.objects.filter(pk__in=[hidden.pk, live.pk]).update(series=EInvoiceSeries.objects.get(code="AS"))
+    # both on a member's behalf: an office user does not see them
+    EInvoice.objects.filter(pk__in=[hidden.pk, live.pk]).update(source=EInvoice.SOURCE_MEMBER_SETTLEMENT,
+                                                                series=EInvoiceSeries.objects.get(code="AS"))
     login(client, R.ROLE_OFFICE)
     body = {"source": "free", "customer_id": customer.id, "lines": lines}
     missing = post(client, URL, {**body, "replaces_id": 999999})
@@ -1107,6 +1108,20 @@ def test_the_office_never_reads_the_invoices_on_a_members_behalf(client, mill):
     assert client.get(f"{URL}{member.id}/").status_code == 200
     assert client.get(f"{URL}{member.id}/xml/").status_code == 200
     assert post(client, f"{URL}export-zip/", {"ids": [member.id]}).status_code == 200
+
+
+def test_a_members_invoice_outside_the_series_AS_stays_hidden_from_the_office(client, mill):
+    member = _member_invoice()
+    EInvoice.objects.filter(pk=member.pk).update(series=EInvoiceSeries.objects.get(code="AF"))
+    login(client, R.ROLE_OFFICE)
+    assert client.get(URL).json()["count"] == 0
+    assert client.get(f"{URL}{member.id}/").status_code == 404
+    assert client.get("/api/v1/fiscal-documents/").json()["count"] == 0
+    detail = client.get(f"/api/v1/fiscal-documents/{member.fiscal_document_id}/")
+    assert (detail.status_code, detail.json()["code"]) == (404, "not_found")
+    login(client, R.ROLE_ADMIN)
+    assert client.get(f"/api/v1/fiscal-documents/{member.fiscal_document_id}/").status_code == 200
+    assert [row["id"] for row in client.get(URL).json()["results"]] == [member.id]
 
 
 def test_the_office_never_acts_on_an_invoice_on_a_members_behalf(client, mill):

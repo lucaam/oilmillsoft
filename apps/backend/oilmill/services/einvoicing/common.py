@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from ...errors import DomainError
+from ...permissions import has_capability
 
 GRAM = Decimal("0.001")
 PRICE_STEP = Decimal("0.00000001")  # PrezzoUnitario: Amount8DecimalType
@@ -25,6 +26,12 @@ REASON_MAX_LENGTH = 200
 # the series of the invoices on a member's behalf (art. 34 c. 7 DPR 633/72), seen only by cooperative.settlement
 MEMBER_SERIES = "AS"
 MEMBER_CAPABILITY = "cooperative.settlement"
+
+
+def sees_member_invoices(user) -> bool:
+    """The one rule of the invoices on a member's behalf (``source`` member_settlement, whatever their series): they
+    name the members' settlements, seen only with ``cooperative.settlement`` (GDPR art. 5 c. 1 lett. c)."""
+    return has_capability(user, MEMBER_CAPABILITY)
 
 
 class EInvoiceError(DomainError):

@@ -32,7 +32,15 @@ from ..services import archive
 from ..services.audit import record as audit
 from ..services.common import text, username
 from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, starts, tables
-from ..services.einvoicing.common import MEMBER_CAPABILITY, MEMBER_SERIES, EInvoiceError, iso, price_text, quantity_text
+from ..services.einvoicing.common import (
+    MEMBER_CAPABILITY,
+    MEMBER_SERIES,
+    EInvoiceError,
+    iso,
+    price_text,
+    quantity_text,
+    sees_member_invoices,
+)
 from .archive import ProtectedFileView, no_store
 from .common import int_param, paginate_rows, request_body
 from .credits import document_brief
@@ -256,10 +264,9 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
 
 
 def visible(user):
-    """The e-invoices ``user`` may see: those on a member's behalf (series AS) name the members'
-    settlements, only for the holders of ``cooperative.settlement`` (GDPR art. 5 c. 1 lett. c)."""
+    """The e-invoices ``user`` may see (``sees_member_invoices``)."""
     queryset = EInvoice.objects.all()
-    if not has_capability(user, MEMBER_CAPABILITY):
+    if not sees_member_invoices(user):
         queryset = queryset.exclude(source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
     return queryset
 
