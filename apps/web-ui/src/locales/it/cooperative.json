@@ -327,7 +327,8 @@
       "compute": "Calcola",
       "edit_prices": "Modifica i prezzi",
       "approve": "Approva",
-      "adjust": "Rettifica"
+      "adjust": "Rettifica",
+      "approve_excluded": "Il piano non si approva: questi conferimenti non si possono liquidare."
     },
     "plan_statuses": {
       "draft": "Bozza",
@@ -453,7 +454,8 @@
       "permission_denied": "Le liquidazioni dei soci sono degli amministratori.",
       "invalid_plan": "Il piano non è quello della campagna.",
       "lines_required": "Il pagamento non paga liquidazioni di conferimenti.",
-      "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto."
+      "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto.",
+      "contribution_priced_as_purchase": "Socio n. {{member_number}}: il conferimento #{{intake_id}} è già valorizzato come acquisto ({{state}})."
     },
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} € fuori dai valori dello statuto.",

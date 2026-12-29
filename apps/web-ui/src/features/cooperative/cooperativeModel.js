@@ -65,6 +65,8 @@ export function codeValues(data) {
   } else if (typeof data.reason === 'string') {
     values.reason_text = data.reason
   }
+  // the state of an intake a refusal names (contribution_priced_as_purchase): its text
+  if (typeof data.price_status === 'string') values.state = i18n.t(`purchases.price_statuses.${data.price_status}`, { defaultValue: data.price_status })
   if (Array.isArray(data.errors) && data.errors.length) {
     values.count = data.errors.length
     values.first = data.errors[0]?.code ?? ''
@@ -81,6 +83,11 @@ function translated(t, code, namespace, data) {
 // What to tell about a failed request: its code translated, else describeError.
 export function cooperativeErrorText(t, error, fallbackKey) {
   return translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+}
+
+// The text of a contribution the plan cannot settle ({code, member_number, intake_id, ...}); an unknown one keeps its code.
+export function planErrorText(t, item) {
+  return translated(t, item?.code, 'cooperative.errors', item) ?? t('cooperative.warning_generic', { code: String(item?.code ?? '') })
 }
 
 // The text of a warning ({code, severity, ...}); an unknown one keeps its code.

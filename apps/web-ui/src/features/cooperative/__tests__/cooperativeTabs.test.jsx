@@ -281,6 +281,25 @@ describe('SettlementsTab', () => {
     await waitFor(() => expect(screen.queryByTestId('cooperative-settlement-void-modal')).toBeNull())
   })
 
+  it('names the contributions already priced as purchases, computed and under a refused approval', async () => {
+    const excluded = { code: 'contribution_priced_as_purchase', intake_id: 12, price_status: 'approved', member_number: 3 }
+    const { writes } = server([
+      [/^POST \/cooperative\/plans\/2\/approve\/$/, [{ detail: 'Alcuni conferimenti non si possono liquidare con questo piano.',
+        code: 'contribution_priced_as_purchase', errors: [excluded] }, 409]],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [{ ...PLAN, warnings: [{ ...excluded, severity: 'error' }] }] }],
+      ['/cooperative/settlements/', page([])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    const text = 'Socio n. 3: il conferimento #12 è già valorizzato come acquisto (Approvata).'
+    expect(await screen.findByTestId('cooperative-plan-errors')).toHaveTextContent(text)
+    fireEvent.click(screen.getByTestId('cooperative-plan-approve'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(await screen.findByTestId('cooperative-plan-approve-error-12')).toHaveTextContent(text)
+    expect(screen.getByTestId('cooperative-plan-approve-errors')).toHaveTextContent('Il piano non si approva')
+    expect(screen.queryByTestId('cooperative-plan-error')).toBeNull()
+  })
+
   it('pays a settlement once while its answer is awaited', async () => {
     let answer
     const { writes } = server([

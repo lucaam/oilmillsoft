@@ -327,7 +327,8 @@
       "compute": "Compute",
       "edit_prices": "Edit the prices",
       "approve": "Approve",
-      "adjust": "Adjust"
+      "adjust": "Adjust",
+      "approve_excluded": "The plan is not approved: these contributions cannot be settled."
     },
     "plan_statuses": {
       "draft": "Draft",
@@ -453,7 +454,8 @@
       "permission_denied": "The members' settlements are the administrators'.",
       "invalid_plan": "The plan is not the campaign's.",
       "lines_required": "The payment pays no settlement of contributions.",
-      "member_invoice_not_due": "Private member: no invoice on its behalf."
+      "member_invoice_not_due": "Private member: no invoice on its behalf.",
+      "contribution_priced_as_purchase": "Member no. {{member_number}}: contribution #{{intake_id}} is already priced as a purchase ({{state}})."
     },
     "warnings": {
       "share_value_out_of_statute": "The member's capital {{subscribed}} € is outside the statute's values.",

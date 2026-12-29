@@ -41,6 +41,7 @@ import {
   decimalValue,
   euro,
   kg,
+  planErrorText,
   poolsBody,
   priceValue,
   reasonValid,
@@ -322,19 +323,24 @@ function PlanView({ plan, onChanged }) {
   const [warnings, setWarnings] = useState(null)
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
+  // the contributions an approval left out (409 with `errors`: priced as purchases, out of the pools...)
+  const [excluded, setExcluded] = useState([])
   const [busy, setBusy] = useState('')
   const draft = plan.status === 'draft'
   const run = async (name, call, successKey) => {
     if (busy) return null
     setBusy(name)
     setError('')
+    setExcluded([])
     try {
       const result = await call()
       if (successKey) notify.success(t(successKey))
       return result
     } catch (failure) {
       const pending = confirmationWarnings(failure)
+      const errors = Array.isArray(failure?.data?.errors) ? failure.data.errors : []
       if (pending && name === 'approve') setWarnings(pending)
+      else if (name === 'approve' && errors.length > 0) setExcluded(errors)
       else setError(cooperativeErrorText(t, failure, 'cooperative.request_failed'))
       return null
     } finally {
@@ -409,7 +415,7 @@ function PlanView({ plan, onChanged }) {
         <Text size="xs" c="dimmed" data-test-subj="cooperative-plan-total">{t('cooperative.plans.total', { kg: kg(plan.total_kg), value: euro(plan.total_value) })}</Text>
         {errors.length > 0 && (
           <ErrorAlert error={t('cooperative.plans.errors', { count: errors.length })} data-test-subj="cooperative-plan-errors">
-            <List size="sm">{errors.map((item) => <List.Item key={`${item.code}-${item.intake_id}`}>{t(`cooperative.errors.${item.code}`, { defaultValue: item.code, member_number: item.member_number })}</List.Item>)}</List>
+            <List size="sm">{errors.map((item) => <List.Item key={`${item.code}-${item.intake_id}`}>{planErrorText(t, item)}</List.Item>)}</List>
           </ErrorAlert>
         )}
         <ConfirmationFields warnings={warnings} reason={reason} onReason={setReason} testSubj="cooperative-plan-confirm" />
@@ -437,6 +443,15 @@ function PlanView({ plan, onChanged }) {
             </OnlineOnly>
           )}
         </Group>
+        {excluded.length > 0 && (
+          <ErrorAlert error={t('cooperative.plans.approve_excluded')} data-test-subj="cooperative-plan-approve-errors">
+            <List size="sm">
+              {excluded.map((item) => (
+                <List.Item key={`${item.code}-${item.intake_id}`} data-test-subj={`cooperative-plan-approve-error-${item.intake_id}`}>{planErrorText(t, item)}</List.Item>
+              ))}
+            </List>
+          </ErrorAlert>
+        )}
       </Stack>
     </Paper>
   )
