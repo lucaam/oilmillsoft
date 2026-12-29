@@ -176,3 +176,22 @@ def test_flag_reads_the_usual_true_values_and_a_default():
         assert flag(_request({"active": raw}), "active") is False
     assert flag(_request({}), "active") is False
     assert flag(_request({"active": ""}), "active", default=True) is True
+
+
+@pytest.mark.parametrize("url, name", [
+    ("/api/v1/byproducts/sales/", "date_from"),
+    ("/api/v1/byproducts/report/", "date_to"),
+    ("/api/v1/einvoices/", "date_from"),
+    ("/api/v1/einvoices/code-tables/", "date"),
+    ("/api/v1/haccp/entries/", "date_to"),
+    ("/api/v1/haccp/temperatures/", "date_from"),
+    ("/api/v1/purchases/contracts/", "active_on"),
+    ("/api/v1/purchases/intakes/", "date_to"),
+    ("/api/v1/retail/sales/", "date"),
+    ("/api/v1/retail/closes/", "date_from"),
+    ("/api/v1/retail/day/", "date"),
+    ("/api/v1/retail/s0/", "date_to"),
+])
+def test_a_date_query_parameter_that_is_not_iso_is_a_400_invalid_date_with_its_field(client, url, name):
+    answer = login(client, R.ROLE_SUPERUSER).get(f"{url}?{name}=31/12/2026")
+    assert (answer.status_code, answer.json()["code"], answer.json()["field"]) == (400, "invalid_date", name)
