@@ -214,6 +214,25 @@ describe('the payment of a settlement', () => {
     expect(reads.sort()).toEqual([2, 3])
   })
 
+  it('still offers the documents when another campaign\'s links cannot be read', async () => {
+    const PAST = { id: 3, label: '2025/26', start_date: '2025-07-01', end_date: '2026-06-30' }
+    server([
+      [/^GET \/cooperative\/settlements\/\?campaign_id=3&member_id=9&page_size=\d+$/, [{ detail: 'Errore interno.' }, 500]],
+      ['/purchases/documents/', page([{ ...VOIDED_DOCUMENT, voided_at: null },
+        { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null }])],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([PAID])], ['/cooperative/members/', page([])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN}
+      overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues', campaigns: [CAMPAIGN, PAST] }} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
+    const modal = await screen.findByTestId('cooperative-link-invoice-modal')
+    const select = await within(modal).findByTestId('cooperative-link-invoice-document')
+    // the server refuses one linked in 2025/26 (409 member_invoice_in_use): both are offered
+    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['4', '5']))
+    expect(within(modal).queryByText(t('cooperative.settlements.documents_failed'))).toBeNull()
+  })
+
   it('says the member has no document to link when every one is voided, and keeps the link disabled', async () => {
     server(linkRoutes([VOIDED_DOCUMENT]))
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)

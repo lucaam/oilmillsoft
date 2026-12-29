@@ -692,10 +692,11 @@ function LinkInvoiceModal({ settlement, payment, linkedIds, campaignId, campaign
   useEffect(() => {
     const request = new AbortController()
     const others = campaigns.filter((item) => item.id !== campaignId)
-    Promise.all([
-      loadDocuments({ supplier_id: customerId }, { signal: request.signal }),
-      ...others.map((item) => loadSettlements(item.id, { member_id: memberId }, { signal: request.signal })),
-    ])
+    // the links of another campaign that cannot be read leave its documents offered: the server
+    // refuses one already in use (409 member_invoice_in_use)
+    const linksElsewhere = others.map((item) => loadSettlements(item.id, { member_id: memberId }, { signal: request.signal })
+      .catch((failure) => (failure?.name === 'AbortError' ? Promise.reject(failure) : [])))
+    Promise.all([loadDocuments({ supplier_id: customerId }, { signal: request.signal }), ...linksElsewhere])
       .then(([rows, ...elsewhere]) => {
         const linked = new Set([...linkedIds, ...linkedDocumentsOf(elsewhere.flat())])
         const live = rows.filter((item) => !item.voided_at && !linked.has(item.id))

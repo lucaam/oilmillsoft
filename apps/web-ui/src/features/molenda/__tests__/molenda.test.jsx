@@ -448,6 +448,9 @@ describe('DeliveryButton', () => {
     const stale = await undo(answer(false), true)
     expect(stale).not.toContain('restano chiusi')
     expect(stale).not.toContain('di nuovo aperti')
+    // closed before the delivery and reopened since: the answer says they are open now
+    expect(await undo({ ...answer(false), charges_closed: false }, false)).not.toContain('restano chiusi')
+    expect(await undo({ ...answer(false), charges_closed: true }, false)).toContain('Gli addebiti, chiusi prima della consegna, restano chiusi.')
   })
 
   it('says when the partita stays collected after the undo (it was picked up before the delivery)', async () => {

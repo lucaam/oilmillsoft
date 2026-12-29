@@ -302,13 +302,15 @@ test.describe('Pesate: tara, cliente, validazione', () => {
         await page.locator('[data-test-subj="weighings-bulk-validate"]').click()
         const toast = page.locator('[data-test-subj="toast"]').filter({ hasText: /Partita in coda|Batch in the queue/ })
         await expect(toast).toBeVisible()
+        // read before the API calls: the toast closes after a few seconds
+        const toastText = await toast.textContent()
+        expect(toastText).toMatch(/Registro attività|Activity log/)
         // the same day's partita takes the second delivery: one partita, named once
         const [first, second] = await Promise.all(ids.map((id) => weighingById(page.request, id)))
         expect(first.queue_ticket_id).toBeTruthy()
         expect(second.queue_ticket_id).toBe(first.queue_ticket_id)
         ticketId = first.queue_ticket_id
-        await expect(toast).toContainText(new RegExp(`(n\\. |#)${first.queue_ticket_number}(\\D|$)`))
-        await expect(toast).toContainText(/Registro attività|Activity log/)
+        expect(toastText).toMatch(new RegExp(`(n\\. |#)${first.queue_ticket_number}(\\D|$)`))
       })
     } finally {
       if (ticketId && (await page.request.get(`/api/v1/queue-tickets/${ticketId}/`)).ok()) {

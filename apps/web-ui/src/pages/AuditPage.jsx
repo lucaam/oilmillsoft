@@ -119,7 +119,8 @@ const QUEUE_STATUSES = ['registered', 'accepted', 'queued', 'milling', 'complete
 const typeKey = (eventType) => eventType.replace(/\./g, '_')
 export const eventTypeLabel = (t, eventType) => t(`audit.types.${typeKey(eventType)}`, { defaultValue: eventType })
 
-// the reason a person wrote (an edit's, a void's), never a code the services put there ("weighing.invalidated")
+// the event's reason, a person's (an edit's, a void's) or a service's («Molitura completata» on a
+// SIAN draft): never a code the services put there ("weighing.invalidated")
 const MACHINE_CODE = /^[a-z0-9]+([._][a-z0-9]+)+$/
 export const eventReason = (event) => {
   const reason = typeof event.payload?.reason === 'string' ? event.payload.reason.trim() : ''
