@@ -362,7 +362,8 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   originale** con "· vendita al banco" e non si sceglie (vedi
   [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico)).
   Nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento) il suo
-  documento ha **Annulla dal banco** al posto di **Storna**.
+  documento ha **Annulla dal banco**, e **Storna** solo per un documento registrato male: la vendita
+  torna «documento da registrare» e si registra di nuovo con **Registra documento**.
 - Il reso va in quarantena per default (regola **Il reso torna subito in vendita** spenta). Accesa, le
   confezioni rese tornano subito vendibili.
 - Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale

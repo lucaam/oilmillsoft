@@ -73,8 +73,8 @@ durata è la media delle ultime 20 moliture concluse, quando ce ne sono almeno 3
   per una durata.
 - Una partita in molitura finisce, nella stima, una durata dopo la sua ora di avvio.
 - Se la molitura dura di più, la TV scrive **A momenti** nella scheda e **Fine prevista a
-  momenti** in **Stato della molitura**, finché la partita non è completata. Le pagine aperte dai
-  QR mostrano intanto come fine prevista l'ora della loro ultima lettura.
+  momenti** in **Stato della molitura**, finché la partita non è completata. Anche la pagina della
+  pesata e l'area cliente scrivono **A momenti** come **Fine prevista**, mai un'ora già passata.
 
 Una molitura che dura più o meno del previsto sposta le stime di tutte quelle dopo: sono
 indicazioni, non appuntamenti. La TV mostra anche **Avviata alle** in **Stato della molitura**.
@@ -313,7 +313,7 @@ usi il QR della ricevuta, che vale ancora 30 giorni dal ritiro.
 **Sulla TV una partita in molitura dice «A momenti».** La molitura dura più della stima: l'ora di
 fine prevista è passata e la partita non è ancora completata. La fine vera è quella del
 completamento, che fa passare la partita tra le **Pronte**. Nella pagina della pesata e nell'area
-cliente, intanto, la **Fine prevista** è l'ora dell'ultima lettura.
+cliente, intanto, la **Fine prevista** dice **A momenti**.
 
 **La TV mostra «Dati non aggiornati».** Vedi [Rimettere la TV in funzione](#rimettere-la-tv-in-funzione).
 

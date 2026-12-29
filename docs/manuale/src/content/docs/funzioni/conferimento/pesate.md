@@ -524,8 +524,9 @@ decide invece l'impostazione, quando l'operazione parte.
 
 **La partita scelta non riceve più la pesata.** Tra l'apertura della finestra e la conferma la
 partita è entrata in molitura, o non può più ricevere pesate. Il **Mulettista** legge, per esempio,
-**La partita #N è già in molitura: accoda le pesate in una partita nuova.** Per il personale
-d'ufficio si apre invece la finestra del conflitto: tieni la versione del server (vedi
+**La partita #N è già in molitura: accoda le pesate in una partita nuova.** Anche il personale
+d'ufficio legge il rifiuto; se la partita nel frattempo ha cambiato stato per mano di un collega si
+apre invece la finestra del conflitto (vedi
 [Risolvere un conflitto](/manuale/per-iniziare/senza-rete/#risolvere-un-conflitto)). La pesata resta
 fuori dalla coda: premi di nuovo **Inserisci in coda** e scegli **Crea una partita nuova**.
 

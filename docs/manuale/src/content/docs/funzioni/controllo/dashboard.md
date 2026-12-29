@@ -46,8 +46,9 @@ al 30 giugno, e sulla **Settimana**.
 La campagna scelta cambia **Clienti della campagna**, **Pesate della campagna**, **Olio prodotto
 nella campagna** e le partite **Pronte** e **Ritirate** di [Coda per stato](#coda-per-stato). Il
 periodo cambia solo le [pesate del periodo](#pesate-del-periodo), che arrivano sempre fino a oggi,
-qualunque campagna sia scelta. Gli altri numeri sono quelli di adesso o di oggi. Quando riapri la
-pagina, torna sulla campagna in corso e sulla **Settimana**.
+qualunque campagna sia scelta. Gli altri numeri sono quelli di adesso o di oggi. La campagna scelta
+resta nell'indirizzo della pagina: la ritrovi se ricarichi la pagina o apri un link copiato. Aperta dal
+menu, la pagina parte dalla campagna in corso e dalla **Settimana**.
 
 Dal 1° luglio la campagna nuova parte senza pesate. Finché non ne ha una validata, se esiste una
 campagna precedente, sopra i riquadri compare "Nessuna pesata ancora nella campagna 2026/27." con

@@ -212,7 +212,7 @@ Lo storno dello svuotamento riprende l'olio dalla botte. Se quell'olio è già u
 
 **"Un olio ... non si confeziona senza etichetta (TL1)".** La botte contiene olio DOP/IGP. Accendi **Etichettato (L); spento: L1, da etichettare dopo**.
 
-**"Origini del lotto non caricate: il lotto avrà quella di default delle regole."** Il programma non è riuscito a leggere le origini, di solito per la rete, e il campo **Origine dell'olio** non compare. Se registri così, il lotto prende l'origine predefinita delle regole del registro SIAN. Per sceglierla, chiudi il modulo e riaprilo con la rete.
+**"Origini del lotto non caricate: il lotto avrà quella di default delle regole."** Il programma non è riuscito a leggere le origini, di solito per la rete, e il campo **Origine dell'olio** non compare. Per una botte senza certificazione il lotto non si registra finché le origini non arrivano: premi **Riprova** sotto il messaggio, con la rete.
 
 **"Le confezioni del lotto non sono etichettate".** Il lotto è un L1. Le confezioni escono solo dopo l'etichettatura: registrala con **Etichettato il…** (vedi [Etichettare un lotto L1](#etichettare-un-lotto-l1)).
 
