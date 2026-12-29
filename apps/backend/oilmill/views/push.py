@@ -10,7 +10,8 @@ Paths relative to /api/v1/ (included by config/urls.py before the router). Permi
   server may push to this user (``push_notifications.push_state``).
 - ``POST notifications/push/`` (``notifications.push``) ``{subscription: {endpoint, keys: {p256dh, auth}}}``
   -> ``{subscribed: true}``: upsert by the endpoint normalized, the row passes to the current user;
-  at most 10 per user, the least recent replaced. 400 ``push_subscription_invalid`` or
+  another user's row only with the same keys, else 409 ``push_subscription_conflict``; at most 10
+  per user, the least recent replaced. 400 ``push_subscription_invalid`` or
   ``push_endpoint_not_allowed``, 429 ``throttled`` (scope ``push_subscribe``).
 - ``DELETE notifications/push/`` (every role) ``{endpoint}`` -> 204: the user's row of that endpoint.
 - ``POST notifications/push/test/`` (``notifications.push``) ``{endpoint?}`` -> ``{sent, failed}``: the

@@ -142,6 +142,7 @@ SUBSCRIPTION_INVALID = "push_subscription_invalid"
 ENDPOINT_NOT_ALLOWED = "push_endpoint_not_allowed"
 NOT_CONFIGURED = "push_not_configured"
 NO_SUBSCRIPTION = "push_no_subscription"
+SUBSCRIPTION_CONFLICT = "push_subscription_conflict"
 
 ENDPOINT_MAX_LENGTH = PushSubscription._meta.get_field("endpoint").max_length
 BASE64URL = re.compile(r"^[A-Za-z0-9_-]+={0,2}$")
@@ -279,10 +280,12 @@ def check_subscription(endpoint, p256dh, auth) -> None:
 
 def subscribe(user, data) -> PushSubscription:
     """Store the browser subscription ``{subscription: {endpoint, keys: {p256dh, auth}}}`` (or the
-    subscription itself) for ``user``, its endpoint normalized: upsert by endpoint, so a shared
-    tablet's row passes to whoever subscribed last. At most ``SUBSCRIPTIONS_PER_USER`` per user:
-    the least recent go. Locks: the user's row (one subscription of a user at a time), the row of
-    the endpoint, then the user's rows."""
+    subscription itself) for ``user``, its endpoint normalized: upsert by endpoint. Another user's
+    row passes to ``user`` only with the same keys, which prove the device (a shared tablet presents
+    them again at every login); with other keys ``PushError`` 409 ``push_subscription_conflict`` and
+    the row stays as it was. At most ``SUBSCRIPTIONS_PER_USER`` per user: the least recent go.
+    Locks: the user's row (one subscription of a user at a time), the row of the endpoint, then the
+    user's rows."""
     subscription = (data.get("subscription") or data) if isinstance(data, dict) else None
     if not isinstance(subscription, dict):
         raise _invalid()
@@ -303,6 +306,8 @@ def subscribe(user, data) -> PushSubscription:
                 created = True
             except IntegrityError:  # created meanwhile by another request
                 row = PushSubscription.objects.select_for_update().get(endpoint=endpoint)
+        if not created and row.user_id != user.pk and (row.p256dh, row.auth) != (p256dh, auth):
+            raise PushError(409, SUBSCRIPTION_CONFLICT, "Questo dispositivo è già registrato da un altro utente.")
         if not created:
             row.user, row.p256dh, row.auth = user, p256dh, auth
             row.save()  # updated_at: now the user's most recent subscription

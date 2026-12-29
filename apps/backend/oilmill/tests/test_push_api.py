@@ -282,14 +282,41 @@ def test_the_viewer_cannot_subscribe(client, push):
     assert not PushSubscription.objects.exists()
 
 
-def test_the_upsert_by_endpoint_gives_the_row_to_the_last_user(client, push):
+NEW_P256DH = _b64(b"\x04" + bytes(range(65, 129)))
+NEW_AUTH = _b64(bytes(range(16, 32)))
+
+
+def test_the_shared_tablet_s_row_passes_to_the_next_user_with_the_same_keys(client, push):
     first = UserFactory(role=R.ROLE_TABLET)
     PushSubscriptionFactory(user=first, endpoint=FCM)
     second = login(client, R.ROLE_TABLET)
-    new_auth = _b64(bytes(range(16, 32)))
-    assert send(second, "post", URL, subscription_body(auth=new_auth)).status_code == 200
+    assert send(second, "post", URL, subscription_body()).status_code == 200
     row = PushSubscription.objects.get()
-    assert (row.user_id, row.auth) == (second.user.id, new_auth)
+    assert (row.user_id, row.p256dh, row.auth) == (second.user.id, PUSH_P256DH, PUSH_AUTH)
+
+
+@pytest.mark.parametrize("keys", [{"auth": NEW_AUTH}, {"p256dh": NEW_P256DH}, {"p256dh": NEW_P256DH, "auth": NEW_AUTH}])
+def test_another_user_s_row_with_other_keys_is_a_conflict(client, push, keys):
+    """Only the endpoint is no proof of the device: someone who read it cannot take the row."""
+    first = UserFactory(role=R.ROLE_TABLET)
+    original = PushSubscriptionFactory(user=first, endpoint=FCM)
+    second = login(client, R.ROLE_TABLET)
+    response = send(second, "post", URL, subscription_body(**keys))
+    assert response.status_code == 409
+    assert response.json() == {"detail": response.json()["detail"], "code": "push_subscription_conflict"}
+    row = PushSubscription.objects.get()
+    assert (row.pk, row.user_id, row.p256dh, row.auth, row.updated_at) == (
+        original.pk, first.id, PUSH_P256DH, PUSH_AUTH, original.updated_at,
+    )
+
+
+def test_the_same_user_with_new_keys_updates_its_row(client, push):
+    """A browser that subscribed again (a new key pair for the same endpoint)."""
+    tablet = login(client, R.ROLE_TABLET)
+    original = PushSubscriptionFactory(user=tablet.user, endpoint=FCM)
+    assert send(tablet, "post", URL, subscription_body(p256dh=NEW_P256DH, auth=NEW_AUTH)).status_code == 200
+    row = PushSubscription.objects.get()
+    assert (row.pk, row.user_id, row.p256dh, row.auth) == (original.pk, tablet.user.id, NEW_P256DH, NEW_AUTH)
 
 
 def test_the_subscription_at_the_top_level_is_accepted(client, push):
