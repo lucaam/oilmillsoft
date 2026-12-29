@@ -136,7 +136,7 @@ consegna (il tablet l'ha segnata ritirata): in quel caso si registra soltanto.
    e **In deposito**) e **Da pagare in denaro**, con l'indicazione IVA inclusa o esclusa.
 10. Se compaiono **Avvisi**, leggili. Quelli da confermare chiedono una spunta o un motivo; il
     pulsante diventa **Conferma e registra**.
-11. Premi **Registra la consegna**. Compare "Consegna della partita #N registrata" e la scheda mostra il
+11. Premi **Registra la consegna**. Compare "Consegna della partita n. N registrata" e la scheda mostra il
     distintivo **Molenda** con i kg, oppure **Consegnata**.
 
 <!-- screenshot: delivery-modal | /queue | office | Consegna con pagamento in olio e molenda calcolata -->
@@ -168,10 +168,14 @@ denaro** è 8,00 €.
      addebiti riaperti e la partita torna "pronta".»;
    - se erano già chiusi prima della consegna: «I movimenti di botte della consegna vengono
      stornati e la partita torna "pronta"; gli addebiti, chiusi prima della consegna, restano
-     chiusi.».
-3. Premi **Annulla consegna**. Compare "Consegna della partita #N annullata" e la partita torna
-   **Completato**. Se era già ritirata prima della consegna, compare "Consegna della partita #N
-   annullata: la partita era già ritirata e resta ritirata".
+     chiusi.»;
+   - se dopo la consegna un amministratore li ha già riaperti: «I movimenti di botte della
+     consegna vengono stornati e la partita torna "pronta"; gli addebiti sono già aperti.».
+3. Premi **Annulla consegna**. Compare "Consegna della partita n. N annullata" e la partita torna
+   **Completato**. Se era già ritirata prima della consegna, compare "Consegna della partita n. N
+   annullata: la partita era già ritirata e resta ritirata". Sotto, il messaggio dice che cosa è
+   successo agli addebiti: "Gli addebiti chiusi dalla consegna sono di nuovo aperti." oppure "Gli
+   addebiti, chiusi prima della consegna, restano chiusi.".
 
 L'annullamento riapre solo gli addebiti che la consegna aveva chiuso, anche quando lo fa
 l'**Ufficio**. Gli addebiti chiusi a mano prima della consegna restano chiusi: se vanno cambiati, li

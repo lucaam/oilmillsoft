@@ -34,17 +34,19 @@ nel **Menu** delle viste a schermo intero, come la **Vista tablet**. Vedi
    prenotazione diventa una partita. Il pulsante c'è anche su una prenotazione **In attesa di
    conferma** trattenuta per l'ufficio con la conferma **Automatica**. Vedi
    [Registrare l'arrivo](/manuale/funzioni/conferimento/prenotazioni/#registrare-larrivo).
-3. Metti in coda le pesate pronte con **Accoda**: le pesate entrano nella partita del cliente già
-   in coda o in una partita nuova, secondo le impostazioni del frantoio. Porta le partite **In
-   molitura** quando entrano nelle macchine; il tablet non sceglie la linea, che è quella della
-   prenotazione se c'è. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
+3. Metti in coda le pesate pronte con **Accoda**. Se il cliente ha già in coda una partita che può
+   riceverle, scegli nella finestra **Aggiungi alla partita n. N** oppure **Crea una partita
+   nuova**. Vedi [Formare una partita](/manuale/funzioni/conferimento/coda/#dai-suggerimenti).
+4. Porta le partite **In molitura** quando entrano nelle macchine. Con più linee attive scegli in
+   **Su quale linea va la partita n. N?** la linea della partita, oppure, per una partita
+   prenotata, **Quella della prenotazione**. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
    passaggi sono nel menu della card. Con la capienza piena la corsia **In coda** mostra
-   **Capienza piena N/M**. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
-4. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi
+   **Capienza piena N/M**. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura).
+5. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi
    [Molitura](/manuale/funzioni/molitura/molitura/).
-5. Se hai sbagliato, usa **Annulla** subito: vedi
+6. Se hai sbagliato, usa **Annulla** subito: vedi
    [Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione).
-6. A fine turno esci (**Menu utente** → **Esci**).
+7. A fine turno esci (**Menu utente** → **Esci**).
 
 ## Se cade la rete
 

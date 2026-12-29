@@ -50,7 +50,7 @@ Le letture di una sonda di temperatura arrivano dal dispositivo, con la sua chia
 | **Laboratori e panel** | Laboratori con l'accreditamento e panel di assaggio con il riconoscimento. |
 | **Linee** | Le linee di lavorazione e il loro sistema di estrazione. |
 
-Niente si annulla con **Annulla ultima azione**: un campione, un'analisi o una lettura sbagliati si
+Niente si annulla con il pulsante **Annulla** della barra in alto: un campione, un'analisi o una lettura sbagliati si
 stornano con un motivo e restano nello storico come **Stornato**.
 
 ## Botti: categoria, scadenze e cartello
@@ -292,10 +292,10 @@ amministratore non lo indica, nessuna molitura è idonea alle menzioni «a fredd
 
 :::caution
 Con una sola linea attiva il programma attribuisce ogni molitura a quella linea. Con più linee
-attive il personale d'ufficio sceglie la linea all'avvio (**Su quale linea va la partita n. …?**, vedi
-[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)); una partita
-prenotata prende la linea dello slot. Una molitura avviata con **Non indicata**, dal **Tablet** o con
-**Avanza…** senza prenotazione non ha una linea: risulta **Non idonea** con **Linea non indicata** e
+attive il personale d'ufficio e il **Tablet** scelgono la linea all'avvio (**Su quale linea va la
+partita n. …?**, vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura));
+una partita prenotata prende la linea dello slot. Una molitura avviata con **Non indicata**, o con
+**Avanza…** senza prenotazione, non ha una linea: risulta **Non idonea** con **Linea non indicata** e
 la lettura a mano viene rifiutata con **Indica la linea.**
 :::
 
@@ -457,8 +457,8 @@ La linea non ha il sistema di estrazione. Un amministratore lo indica nella sche
 **Ricalcola** sulle moliture già completate.
 
 **Le moliture sono «Non idonea» con «Linea non indicata».**
-Ci sono più linee attive e la molitura è partita senza linea: con **Non indicata**, dal **Tablet** o
-con **Avanza…**, senza prenotazione. Vedi l'avviso in [Linee di lavorazione](#linee-di-lavorazione).
+Ci sono più linee attive e la molitura è partita senza linea: con **Non indicata**, o con
+**Avanza…** senza prenotazione. Vedi l'avviso in [Linee di lavorazione](#linee-di-lavorazione).
 Non ancora disponibile: indicare la linea dopo l'avvio.
 
 **«Manca la «Dichiarazione a freddo»».**

@@ -134,8 +134,8 @@ docker compose exec backend python manage.py purge_regulatory_audit --older-than
 ```
 
 Con 10 nel 2026 si cancellano gli eventi fino al 31/12/2015; il comando non accetta meno di 10
-anni. Fai prima un backup. La pulizia resta nel registro come evento `audit.regulatory_purged`, con
-il numero di eventi e la data. Uscite e opzioni in
+anni. Fai prima un backup. La pulizia resta nel registro come evento `audit.regulatory_purged`, che nel
+**Registro attività** compare come **Eventi normativi scaduti eliminati**, con il numero di eventi e la data. Uscite e opzioni in
 [Comandi](/manuale/riferimento/comandi/#purge_regulatory_audit).
 
 ## Dispositivi

@@ -211,7 +211,7 @@ Prima di aprire la campagna controlla, con dati di prova:
 3. un carico sulla bilancia: un carico fermo deve produrre una sola pesata;
 4. una [partita](/manuale/riferimento/glossario/) con due pesate, la molitura con i litri e il ritiro;
 5. sulla TV (`/public_queue`), il QR della partita deve aprire l'indirizzo di `OILMILL_PUBLIC_BASE_URL`;
-6. nella **Dashboard**, riquadro **Dispositivi**, la bilancia e il muletto devono risultare visti da pochi minuti;
+6. nella **Dashboard**, riquadro **Dispositivi**, **Bilancia** e **Muletto** devono risultare visti da pochi minuti;
 7. un backup, che lo script verifica da solo ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/)).
 
 Cancella i dati di prova prima di iniziare a lavorare, oppure ripeti l'installazione da zero come

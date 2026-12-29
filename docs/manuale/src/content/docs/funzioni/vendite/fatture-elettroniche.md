@@ -289,9 +289,9 @@ Una data che scrivi tu non cambia più. Se cambi il tipo di documento di una boz
 non hai toccato passano a quelle del nuovo tipo.
 
 La serie AS numera solo le fatture per conto dei soci e non è mai la serie predefinita di un'altra
-fattura. All'**Ufficio** non compare in **Serie**. Un amministratore la vede tra le serie delle
-autofatture, ma se la sceglie per un'autofattura il programma rifiuta con «La serie dei soci numera
-solo le fatture per conto dei soci.».
+fattura. In **Serie** di una bozza compare solo per le fatture per conto dei soci: per le altre
+fatture e le autofatture il campo non la offre. All'**Ufficio** non compare nemmeno nel filtro
+**Serie** dell'elenco.
 
 ## Correggere una bozza
 
@@ -455,16 +455,17 @@ documento, il numero con la data e l'importo.
   annullata**.
 - Con una fattura scelta il programma controlla che sia dello stesso cliente e dello stesso tipo
   (una fattura per una fattura, un'autofattura per un'autofattura, mai una nota di credito),
-  annullata dopo lo scarto e non già sostituita. Non controlla che fatturi le stesse operazioni:
-  verificalo tu prima di creare la bozza.
+  annullata dopo lo scarto e non già sostituita. Un tipo diverso è rifiutato con «Una fattura si
+  sostituisce con un documento dello stesso tipo, mai con una nota di credito.». Non controlla che
+  fatturi le stesse operazioni: verificalo tu prima di creare la bozza.
 
 Una fattura annullata è sostituita da una sola bozza o fattura: se due bozze la scelgono nello
 stesso momento, la seconda riceve «La fattura scartata è già sostituita da un'altra.».
 
 Il collegamento si decide quando crei la bozza e dopo non cambia. Per cambiarlo elimina la bozza e
 creane una nuova. Anche il cliente di una bozza che sostituisce un'altra fattura non cambia: in una
-fattura libera, con **Modifica le righe**, un altro cliente è rifiutato con «La fattura da
-sostituire è di un altro cliente.». Per un altro cliente crea un'altra bozza. Se anche la fattura
+fattura libera, con **Modifica le righe**, il campo del cliente è bloccato e dice "Sostituisce la
+fattura …: il cliente resta il suo.". Per un altro cliente crea un'altra bozza. Se anche la fattura
 sostitutiva viene annullata dopo lo scarto, la fattura originale torna tra quelle da sostituire.
 
 ## Annullare una fattura emessa con la nota di credito

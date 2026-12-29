@@ -287,24 +287,24 @@ Per lo scontrino di una vendita al banco annullo e reso si registrano solo dal
 giacenza: in Fatture elettroniche lo scontrino di una vendita al banco non si sceglie come documento
 originale.
 
-Per questo, nella riga del documento di una vendita al banco confermata, accanto a **Storna** c'è
-**Annulla dal banco**. Il pulsante apre la scheda **Vendite** del Banco sul giorno del documento:
-lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga. Se il
-documento è stato registrato in un giorno successivo alla vendita, la vendita non è in quell'elenco:
-scegli il **Giorno** della vendita. Passandoci sopra il puntatore compare "Il documento è di una
-vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce.".
+Per questo, nella riga del documento di una vendita al banco, accanto a **Storna** c'è
+**Annulla dal banco**, qualunque sia lo stato della vendita. Il pulsante apre la scheda **Vendite**
+del Banco sul giorno della vendita, anche se il documento è stato registrato in un giorno
+successivo: lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga.
+Passandoci sopra il puntatore compare "Il documento è di una vendita al banco: annullo e reso si
+registrano dal Banco, che riprende anche la merce.".
 
 **Storna** su quel documento serve solo per un documento registrato male: la finestra offre solo
 **Errore di inserimento** e dice "Solo per un documento registrato male: lo scontrino stampato resta
-valido e la vendita torna «documento da registrare». Per annullare la vendita usa «Annulla dal
-banco».". Dopo lo storno la vendita resta confermata, con le sue confezioni scaricate e la sua riga
+valido e la vendita torna «Da emettere». Per annullare la vendita usa «Annulla dal banco».". Dopo
+lo storno la vendita resta confermata, con le sue confezioni scaricate e la sua riga
 S0, e nella scheda **Vendite** del Banco torna ad avere **Registra documento**: registra da lì il
 documento giusto (vedi
 [Registrare il documento emesso dopo](/manuale/funzioni/vendite/banco/#registrare-il-documento-emesso-dopo)).
 Anche il server accetta per quel documento solo l'errore di inserimento: l'annullamento fiscale di
 una vendita al banco si fa dal Banco.
 
-<!-- DA VERIFICARE: scelta provvisoria, del coordinatore e non del titolare: sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento (UI, FiscalDocumentsTab.jsx:395) e il server rifiuta l'annullamento fiscale con 409 use_source_action, mentre l'errore di inserimento rimette la vendita «documento da registrare» (services/credits.py:1507-1544). Da confermare con il titolare. -->
+<!-- DA VERIFICARE: scelta provvisoria, del coordinatore e non del titolare: sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento (UI, FiscalDocumentsTab.jsx:395) e il server rifiuta l'annullamento fiscale con 409 use_source_action, mentre l'errore di inserimento rimette la vendita con il documento «Da emettere» (services/credits.py:1507-1544). Da confermare con il titolare. -->
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 
@@ -462,6 +462,12 @@ registra un secondo documento per il resto.
 
 **"La partita non ha né una consegna né un credito da certificare."**
 La partita non è ancora stata consegnata né ritirata. Collega il documento dopo la consegna.
+
+**"Il documento è della vendita al banco n. …: l'annullamento fiscale si registra dal Banco."**
+Hai scelto **Annullamento fiscale** per il documento di una vendita al banco: per quel documento il
+server accetta solo l'errore di inserimento. Ricarica la pagina: la riga mostra **Annulla dal
+banco**. Da lì annulla la vendita, o registra il reso, nel
+[Banco](/manuale/funzioni/vendite/banco/#annullare-una-vendita).
 
 **"Il documento rettificativo non può precedere il ..."**
 Nello storno con **Annullamento fiscale** la data del documento rettificativo è prima di quella

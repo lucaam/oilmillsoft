@@ -56,9 +56,9 @@ Gli avvisi si confermano con un motivo sull'assunzione, in **Acquisti**, scheda 
 Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni**: la sua riga A1 si annulla. Valgono i blocchi di ogni assunzione: non si storna se la pesata è in una partita in coda (toglila prima dalla partita), se le olive sono già state molite, se ha pagamenti o se è in una fattura. Per un conferimento il programma lo rifiuta anche in due casi:
 
 - il conferimento è in un piano di liquidazione approvato: "Il conferimento è in un piano di liquidazione approvato: non si storna più.";
-- il socio ha acconti non stornati nella campagna: "Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni.".
+- il socio ha acconti non stornati nella campagna: "Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).".
 
-Nel secondo caso storna prima gli acconti non pagati in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/), poi storna il conferimento.
+Nel secondo caso un amministratore storna prima gli acconti non pagati in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/), poi storni il conferimento.
 
 Anche l'invalidazione della pesata storna il conferimento, con gli stessi blocchi. Nella pagina **Pesate** i due casi della cooperativa hanno un solo messaggio: «Il conferimento è in un piano approvato o il socio ha acconti: non si storna più.». Controlla in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/) se il piano della campagna è approvato o se il socio ha acconti.
 

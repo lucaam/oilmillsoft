@@ -65,7 +65,7 @@ il pulsante **Mostra la campagna …**, che apre la campagna precedente.
 | **Olio prodotto nella campagna** | i kg di olio delle moliture concluse nella campagna scelta, per il giorno di fine molitura. Sotto, i litri e i kg divisi tra [conto terzi e conto proprio](/manuale/riferimento/glossario/): "… · conto terzi … · conto proprio …" |
 | **In coda ora** | le partite che ora sono **In coda** |
 | **Olive pesate oggi** | i kg netti delle pesate validate di oggi |
-| **Olio in botte ora** | i litri che ora sono nelle botti, con il numero di botti che contengono olio ("N botti attive") |
+| **Olio in botte ora** | i litri che ora sono nelle botti, con il numero di botti che contengono olio ("1 botte attiva", "3 botti attive") |
 
 I tre riquadri della campagna contano come le
 [Statistiche](/manuale/funzioni/controllo/statistiche/#regole-e-controlli): una partita pesata a
@@ -78,8 +78,10 @@ Per confrontare due campagne, anche alla stessa data, usa
 ## Dispositivi
 
 Il riquadro **Dispositivi** compare quando il frantoio ha bilancia, muletto o altri dispositivi
-con un token, anche revocato. Per ognuno dice, accanto a un pallino colorato, quando ha parlato
-l'ultima volta:
+con un token, anche revocato. Ogni dispositivo compare con il suo nome: **Bilancia**, **Muletto**
+o **Sonde di temperatura** (le sonde delle moliture). **Impianto** compare solo se il suo token era
+stato creato, ed è sempre **Revocato**: il collegamento all'impianto non è ancora disponibile. Per
+ogni dispositivo il riquadro dice, accanto a un pallino colorato, quando ha parlato l'ultima volta:
 
 | Stato | Pallino | Significato |
 |---|---|---|

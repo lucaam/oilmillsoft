@@ -68,7 +68,7 @@ avviso.
 5. Scegli **Completa e salva**.
 
 La partita passa in **Pronte** con l'olio. Con **In deposito** l'olio è caricato nella botte a nome del
-cliente. Se c'è qualcosa da controllare compare **Partita #N completata, con avvisi**, con il motivo:
+cliente. Se c'è qualcosa da controllare compare **Partita n. N completata, con avvisi**, con il motivo:
 per esempio la botte contiene olio di altri proprietari, oppure la resa è fuori dalle rese previste
 (**Resa …, sotto la minima prevista (…): controlla l'olio registrato.**). Vedi
 [Quantità, densità e resa](#quantità-densità-e-resa).
@@ -143,7 +143,8 @@ Sulle card di **Pronte** il badge **T0A** o **T0B · S1** indica la destinazione
 Il cambio vale solo per una partita ancora **Pronte**, senza consegna e senza correzioni dell'olio in
 attesa. Da **Restituzione immediata** a **In deposito** l'olio entra nella botte; al contrario il carico
 viene stornato con il motivo «Destinazione cambiata»; un cambio di botte storna e ricarica. Dopo il
-salvataggio puoi tornare alla destinazione di prima con **Annulla ultima azione**. Serve la rete.
+salvataggio puoi tornare alla destinazione di prima con il pulsante **Annulla** della barra in alto,
+che dice **Riporta la destinazione della partita n. … a …**. Serve la rete.
 
 ## Modificare la quantità prima del blocco
 
@@ -155,7 +156,7 @@ Finché l'olio non è bloccato puoi modificarlo dalla coda:
 Con **In deposito** la botte segue la nuova quantità: il programma registra la differenza come
 **Correzione dell'olio**. Se la resa è fuori dalle rese previste compare **Olio della partita n. N
 salvato, con avvisi**, con lo stesso testo del completamento. Dopo il salvataggio puoi tornare al
-valore di prima con **Annulla ultima azione**, se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
+valore di prima con **Annulla** (**Ripristina l'olio della partita n. N**), se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
 **Al completamento della molitura** (il default) la prima misura su una partita in **Pronte**
 blocca subito l'olio: l'annullamento viene rifiutato e il valore si cambia solo con **Correggi
 olio**.
@@ -238,7 +239,7 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
   massima prevista** delle [Impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi):
   all'inizio 8,00 % e 30,00 %. Fuori da queste rese l'olio si salva lo stesso, con un avviso:
   **Resa …, sotto la minima prevista (…): controlla l'olio registrato.** oppure **Resa …, sopra la
-  massima prevista (…): controlla l'olio registrato.** Il titolo è **Partita #N completata, con
+  massima prevista (…): controlla l'olio registrato.** Il titolo è **Partita n. N completata, con
   avvisi** dopo **Completa…** e **Olio della partita n. N salvato, con avvisi** dopo **Modifica litri**;
   con **Avanza…** il testo è nel messaggio finale, preceduto dal numero della partita. Se con
   **Avanza…** alcune partite non partono, il riepilogo resta aperto con **Partite non avviate** e

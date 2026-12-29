@@ -13,13 +13,13 @@ I dispositivi di campo mandano i dati al programma senza una persona davanti: il
 
 | Dispositivo | Nome sulla dashboard | Variabile del token | Cosa può fare |
 |---|---|---|---|
-| Lettore della bilancia | `scale` | `OILMILL_SCALE_DEVICE_TOKEN` | Inviare le pesate della bilancia e leggere la propria configurazione |
-| Registri del muletto K54 | `forklift` | `OILMILL_FORKLIFT_DEVICE_TOKEN` | Inviare le pesate lette dai registri del muletto |
-| Sonde di temperatura | `temperature` | `OILMILL_TEMPERATURE_DEVICE_TOKEN` | Inviare le letture di temperatura delle moliture |
+| Lettore della bilancia | **Bilancia** | `OILMILL_SCALE_DEVICE_TOKEN` | Inviare le pesate della bilancia e leggere la propria configurazione |
+| Registri del muletto K54 | **Muletto** | `OILMILL_FORKLIFT_DEVICE_TOKEN` | Inviare le pesate lette dai registri del muletto |
+| Sonde di temperatura | **Sonde di temperatura** | `OILMILL_TEMPERATURE_DEVICE_TOKEN` | Inviare le letture di temperatura delle moliture |
 
 Il tecnico scrive le chiavi nel file di configurazione del server: almeno 24 caratteri, diverse da quelle di sviluppo. A ogni avvio il programma crea o aggiorna il token di ogni dispositivo la cui variabile è impostata (comando `ensure_device_tokens`, vedi [Comandi](/manuale/riferimento/comandi/)). Un dispositivo che non ha mai avuto la variabile non ha un token e non compare. Se il tecnico svuota la variabile di un dispositivo che aveva un token, al riavvio successivo il token viene revocato e il dispositivo compare come **Revocato**.
 
-L'integrazione impianti (`plant`) non ha un token: il programma non lo emette e revoca quello creato da una versione precedente, che compare come **Revocato**.
+L'integrazione impianti non ha un token: il programma non lo emette e revoca quello creato da una versione precedente, che compare come **Impianto** con **Revocato**. Un token con un altro nome compare con il suo nome.
 
 Il dispositivo manda la chiave a ogni chiamata. Il programma conserva solo un'impronta della chiave, mai la chiave. Ogni token può scrivere solo le proprie pesate: il muletto non può inviare pesate "della bilancia" e viceversa, e nessun utente può spacciarsi per un dispositivo.
 

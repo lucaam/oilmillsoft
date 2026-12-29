@@ -30,13 +30,16 @@ se il dispositivo può installarla e l'app non è già installata. Vedi
    la pesata arriva senza cliente e mostra il codice letto. Se il cliente non c'è ancora, puoi
    crearlo al volo con nome e cognome: l'ufficio completerà i suoi dati.
 3. Controlla il netto (lordo meno la tara dei cassoni). Se la tara è sbagliata, correggila con
-   **Correggi i pesi** nella scheda della pesata: si può finché la pesata non è validata, e solo
-   con la rete. Poi valida la pesata.
+   **Correggi i pesi** nella scheda della pesata, e se vuoi scrivi il **Motivo**: si può finché la
+   pesata non è validata, e solo con la rete. Poi valida la pesata. Se il frantoio accoda in
+   automatico le pesate validate, compare **Pesata … validata e accodata nella partita n. …**
+   oppure **Pesata … validata e aggiunta alla partita n. …**, e il passo 5 non serve.
 4. Se serve, stampa la ricevuta con il QR per il cliente e registra la provenienza delle olive.
    Vedi [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
 5. Metti in coda la pesata validata con **Inserisci in coda**. Se il cliente ha già una partita in
    coda che può riceverla, scegli nella finestra **Aggiungi alla partita n. N** oppure **Crea una
-   partita nuova**: la partita con pesate dello stesso giorno è già scelta. Compare **Pesata
+   partita nuova**: la partita con pesate dello stesso giorno è già scelta, salvo che il frantoio
+   abbia scelto di far decidere sempre l'operatore. Compare **Pesata
    aggiunta alla partita n. N** oppure **Pesata inserita in coda**. Funziona solo con la rete. Vedi
    [Mettere una pesata in coda](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda).
 6. Se hai sbagliato una pesata o una validazione, chiama l'ufficio: per il Mulettista

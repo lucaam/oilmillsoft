@@ -120,8 +120,8 @@ scheda cliente, con il saldo per botte e il pulsante **Registra un ritiro**. Ved
    dati personali.
 6. Scegli **Salva botte**.
 
-La botte compare nell'elenco. Subito dopo puoi eliminarla con **Annulla ultima azione** (**Elimina la
-botte …**), finché non ha movimenti. Una botte con movimenti non si elimina mai: si ritira.
+La botte compare nell'elenco. Subito dopo puoi eliminarla con il pulsante **Annulla** della barra in
+alto, che dice **Elimina la botte …**, finché non ha movimenti. Una botte con movimenti non si elimina mai: si ritira.
 
 Dopo la creazione, dalla pagina si cambiano solo la **Capacità (kg)** e il ritiro della botte.
 

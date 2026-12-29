@@ -35,7 +35,8 @@ inseriscono a mano sul portale SIAN.". Il link **Come si invia** apre la pagina
 [Invio ed esiti](/manuale/funzioni/sian/invio/) di questo manuale.
 
 :::caution[Formato del file provvisorio]
-Il file che il programma genera usa il formato provvisorio `provisional_csv_v0`. Non è il
+Il file che il programma genera usa il formato provvisorio **CSV per la revisione e l'inserimento
+a mano**, che nella scheda **Invii ed esiti** compare con il codice `provisional_csv_v0`. Non è il
 tracciato ufficiale S-AGE-ABAA-C3-11002, che non è ancora disponibile. Serve per rivedere le
 righe e inserirle a mano sul portale SIAN. Il caricamento e l'esito restano a cura
 dell'amministrazione.
@@ -73,10 +74,11 @@ ai ruoli delle regole SIAN."
 ## Come nascono le bozze
 
 Ogni fatto del programma che va nel registro crea una bozza con il suo codice. Il fatto è la
-**Sorgente** della riga: dalla riga puoi aprirlo con **Apri**. Per un lotto del frantoio (righe
-L, L1, L2) e le vendite con DDT del suo olio (S1-S3) **Apri** porta a **Prodotto finito**, scheda
-**Magazzino**; per il lotto di un cliente (TL, TL1, TL2) all'elenco di **Confezionamento**, non
-alla singola richiesta.
+**Sorgente** della riga: dal dettaglio della riga puoi aprirlo con **Apri**. Per un lotto del
+frantoio (righe L, L1, L2) e le vendite con DDT del suo olio (S1-S3) **Apri** porta a **Prodotto
+finito**, scheda **Magazzino**; per il lotto di un cliente (TL, TL1, TL2) apre in
+**Confezionamento** la richiesta di confezionamento del lotto, oppure l'elenco delle richieste se
+il lotto non ne ha una.
 
 | Fatto | Codice della bozza |
 |---|---|
@@ -135,6 +137,41 @@ Se una molitura torna in coda, il programma cancella le sue righe mai inviate.
 Gli stati di una riga sono: **Bozza**, **Attende la seconda conferma**, **Confermata**,
 **Esportata**, **Acquisita**, **Acquisita con errori**, **Respinta**, **Annullata**.
 
+### La tabella delle righe
+
+Le schede **Da rivedere**, **Confermate**, **Inviate** e **Tutte** mostrano le righe in una tabella,
+25 per pagina: per vederne di più cambia **Righe per pagina**. **Apri**, alla fine di ogni riga, apre
+il dettaglio della riga.
+
+| Colonna | Cosa mostra | All'apertura |
+|---|---|---|
+| **Scadenza** | il termine della riga, colorato secondo lo stato (vedi [Le scadenze](#le-scadenze)) | visibile |
+| **Data** | la data dell'operazione | visibile solo in **Inviate** |
+| **Codice** | il codice dell'operazione; passa con il mouse sopra il codice per leggerne la descrizione | sempre visibile |
+| **Soggetto** | il numero e il nome del cliente, oppure il frantoio | visibile |
+| **Botte / lotto** | la botte, le due botti di un travaso o il lotto | visibile |
+| **Olive** | i kg di olive delle righe di una molitura | nascosta |
+| **Olio** | i kg di olio, o i kg di sansa seguiti da «sansa», con il badge **misurato ≠ registrato** | visibile |
+| **Litri** | i litri di olio | nascosta |
+| **Documento** | tipo, numero e data del documento | nascosta |
+| **Stato** | lo stato e i badge della riga | sempre visibile |
+| **Controlli** | l'esito dei controlli (vedi [Verificare e confermare le righe](#verificare-e-confermare-le-righe)) | visibile; non c'è in **Inviate** |
+| **Numero SIAN** | il numero dato dal SIAN all'esito | visibile in **Inviate**, nascosta in **Tutte**; non c'è nelle altre schede |
+
+Le colonne nascoste si mostrano con **Colonne**. **Codice** e **Stato** restano sempre. La scelta vale
+per quella scheda del registro e resta su questo dispositivo. In **Inviate** le righe sono ordinate per **Data**,
+dalla più recente; nelle altre schede per **Scadenza**, dalla più vicina. Premi il titolo di
+**Scadenza** o di **Data** per cambiare l'ordine.
+
+Sul telefono ogni riga diventa una scheda: in alto il **Codice**, poi lo stato e i controlli, poi le
+altre colonne visibili con il loro nome, e **Apri** in fondo. Si seleziona con la casella in alto a
+sinistra della scheda. Una riga su cui non si può fare nessuna azione ha la casella disattivata,
+con il suggerimento **Nessuna azione possibile su questa riga.**
+
+Nella scheda **Tutte** i filtri stanno sopra la tabella: **Stato**, **Codice**, **Campagna**,
+**Scadenza** (**Qualsiasi**, **Scadute**, **In scadenza**), **Cliente** e **Solo l'ultima revisione**.
+I filtri restano nell'indirizzo della pagina.
+
 Dalla [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) il registro si
 apre già filtrato su una partita: il filtro compare come **Partita #...** e si toglie con
 **Togli il filtro**.
@@ -188,10 +225,13 @@ La **Categoria** di una T0A, T0B o C4 segue le regole dell'analisi della classif
 scheda **Qualità** delle Regole amministrative (vedi [Qualità](/manuale/funzioni/molitura/qualita/)).
 Sotto il campo leggi "Senza analisi l'olio molito resta in attesa di classificazione.".
 
-L'elenco offre solo le categorie che quelle regole ammettono senza analisi, più la categoria attuale
-e quella salvata. Con i valori di default scegli tra **Olio in attesa di classificazione** e **Olio
-di oliva lampante**: l'extravergine e il vergine chiedono l'analisi, il lampante si salva con il
-**Motivo** della modifica.
+L'elenco offre le categorie che il programma accetta per quella riga: **Olio in attesa di
+classificazione**, la categoria salvata e quelle che le regole ammettono senza analisi. Se c'è
+un'analisi valida di un campione della partita, della molitura, oppure della botte e del
+proprietario della riga prelevato dal giorno dell'operazione in poi, l'elenco offre tutte le
+categorie. Con i valori di default e senza analisi scegli tra **Olio in attesa di classificazione**
+e **Olio di oliva lampante**: l'extravergine e il vergine chiedono l'analisi, il lampante si salva
+con il **Motivo** della modifica.
 
 L'extravergine e il vergine all'olio di una botte li dà la
 [classificazione](/manuale/funzioni/sian/classificazione/) (T10 o O0), con l'analisi. Da una bozza
@@ -203,11 +243,9 @@ T0B o C4, che hanno la botte:
 
 La T0A non ha la botte, quindi non ha il pulsante.
 
-Se il programma non riesce a leggere le regole della qualità, l'elenco offre tutte le categorie. Una
-categoria che le regole bloccano si salva solo se c'è un'analisi valida di un campione della
-partita, della molitura, oppure della botte e del proprietario della riga prelevato dal giorno
-dell'operazione in poi. Senza, è rifiutata al salvataggio, e sotto il campo compare "Senza analisi
-l'olio molito resta in attesa: registra la classificazione con l'analisi.".
+Una categoria che le regole bloccano si salva solo con quell'analisi. Se l'analisi viene stornata
+mentre la riga è aperta, il salvataggio è rifiutato e sotto il campo compare "Senza analisi l'olio
+molito resta in attesa: registra la classificazione con l'analisi.".
 
 ### Correggere un valore che viene dal fatto
 

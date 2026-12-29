@@ -71,7 +71,7 @@ La ritenuta facoltativa del 12,50 % sulla parte a capitale dei ristorni si appli
    - "Regime IVA non indicato: nessuna proposta.".
 2. Scegli **Si applica (persona fisica non imprenditore)**, **Non si applica** oppure lascia **Non confermata**. La scelta si salva subito: compare **Scelta sulla ritenuta salvata**.
 
-La soglia del 25 % per la partecipazione qualificata in una cooperativa è da verificare con il commercialista. La proposta è un suggerimento: all'approvazione del ristorno conta la scelta confermata. C'è un'eccezione: se per un socio è confermato **Si applica (persona fisica non imprenditore)** e la proposta dice ora "Dai dati: partecipazione qualificata al capitale, escluso.", il ristorno con la ritenuta non si approva finché non cambi la scelta (vedi [Ristorni](/manuale/funzioni/conto-proprio/cooperativa-ristorni/#la-ritenuta-sulla-parte-a-capitale)).
+La soglia del 25 % per la partecipazione qualificata in una cooperativa è da verificare con il commercialista. La proposta è un suggerimento: all'approvazione del ristorno conta la scelta confermata. C'è un'eccezione: se per un socio è confermato **Si applica (persona fisica non imprenditore)** e la proposta dice ora "Dai dati: partecipazione qualificata al capitale, escluso.", il ristorno con la ritenuta si approva solo con una conferma e un motivo, oppure dopo che hai cambiato la scelta (vedi [Ristorni](/manuale/funzioni/conto-proprio/cooperativa-ristorni/#la-ritenuta-sulla-parte-a-capitale)).
 
 Un socio **Non confermata** non subisce la ritenuta: all'approvazione del ristorno il programma lo segnala. Vedi [Ristorni](/manuale/funzioni/conto-proprio/cooperativa-ristorni/).
 

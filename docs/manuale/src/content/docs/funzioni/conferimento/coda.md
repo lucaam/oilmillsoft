@@ -21,13 +21,13 @@ pagina iniziale. Dal menu, in **Lavorazione**, apri **Coda**.
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
 | Aprire **Coda** e l'**Archivio** | sì | sì | sì | sì | — | — |
-| Formare una partita (**Aggiungi partita**) | sì | sì | sì | sì | — | — |
+| Formare una partita (**Aggiungi partita**) e scegliere la partita da **Accoda** | sì | sì | sì | sì | — | — |
 | Avviare, completare, segnare il ritiro, rimettere in coda, riaprire | sì | sì | sì | sì | — | — |
 | Far avanzare la coda (**Avanza…**) | sì | sì | sì | sì | — | — |
 | Registrare l'olio e la sua destinazione al completamento | sì | sì | sì | sì | — | — |
 | **Modifica litri** (prima che l'olio si blocchi) | sì | sì | sì | sì | — | — |
 | **Rimuovi dalla coda** | sì | sì | sì | sì | — | — |
-| Scegliere la linea all'avvio, con più linee attive | sì | sì | sì | — | — | — |
+| Scegliere la linea all'avvio, con più linee attive | sì | sì | sì | sì | — | — |
 | Vedere le **Pesate della partita (N)** | sì | sì | sì | — | — | — |
 | Avvisare il cliente via email o SMS, anche **Avvisa i pronti** | sì | sì | sì | — | — | — |
 | Addebiti, consegna e incassi dalla card | sì | sì | sì | — | — | — |
@@ -114,22 +114,30 @@ ultime N partite). L'archivio è in sola lettura: le sue righe non hanno azioni.
    nome, quante pesate, i kg, la scadenza, le etichette **BIO** o **DOP**/**IGP**. Un cliente con
    pesate di provenienza diversa ha un suggerimento per gruppo.
 3. Premi **Accoda** sul suggerimento.
+4. Se il cliente ha in coda una partita che può ricevere tutte le pesate del suggerimento, si apre
+   **In quale partita vanno le pesate di …?**, con il numero del cliente. In **Partita** scegli:
+   - **Aggiungi alla partita n. N**: le pesate entrano nella partita del cliente già in coda. Sotto
+     ogni partita la finestra dice **In coda · pesate dello stesso giorno** oppure **In coda ·
+     pesate di un altro giorno**;
+   - **Crea una partita nuova**: **Una partita a sé, molita separatamente.**
+5. Conferma con il pulsante della finestra, che ripete la scelta: **Aggiungi alla partita n. N**
+   oppure **Crea una partita nuova**.
 
-Le pesate del suggerimento vanno in una partita sola. La scheda lo dice: **Accoda mette le
-pesate validate del cliente in una partita nuova, o nella sua partita in coda dello stesso
-giorno.**
+Le pesate del suggerimento vanno in una partita sola. Se entrano in una partita che c'era già,
+compare **Pesata aggiunta alla partita n. N**, oppure **N pesate aggiunte alla partita n. N**: la
+partita tiene numero e posto. Altrimenti nasce una partita nuova in fondo alla corsia **In coda**.
 
-- Con l'impostazione **Nella partita dello stesso giorno, da sole**, se il cliente ha già una
-  partita in coda con una pesata dello stesso giorno di ognuna di queste pesate, entrano in quella
-  partita, che tiene numero e posto. Compare **Pesata aggiunta alla partita n. N**, oppure **N pesate
-  aggiunte alla partita n. N**.
-- Altrimenti, e sempre con le altre due impostazioni, nasce una partita nuova in fondo alla corsia
-  **In coda**.
+La finestra non si apre, e nasce subito una partita nuova, se il cliente non ha in coda una
+partita che può ricevere le pesate (le condizioni sono in [Regole e controlli](#regole-e-controlli))
+o se l'impostazione è **Sempre in una partita nuova**. Quando si apre:
 
-Le condizioni per entrare in una partita già in coda sono in
-[Regole e controlli](#regole-e-controlli). Non ancora disponibile: scegliere la partita da
-**Accoda**. Per mettere un carico in una partita precisa usa **Inserisci in coda** dalla pagina
-Pesate.
+- con **Nella partita dello stesso giorno, da sole** è già scelta la prima partita con pesate dello
+  stesso giorno di ognuna delle pesate del suggerimento;
+- con **Chiedi all'operatore (l'accodamento automatico crea una partita nuova)**, o se nessuna
+  partita ha pesate dello stesso giorno, niente è già scelto: la finestra dice **Scegli dove
+  accodare le pesate.** e il pulsante di conferma resta disattivato finché non scegli.
+
+**Annulla**, nella finestra, la chiude senza accodare le pesate.
 
 I suggerimenti mostrati sono al massimo 20. Se le pesate sono già finite in una partita, per
 esempio da un altro tablet, compare **Le pesate sono già nella partita n. N.**
@@ -151,15 +159,17 @@ La partita nasce senza pesate: i kg sono quelli scritti.
 - all'arrivo di un cliente prenotato, con **Registra arrivo**: vedi
   [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/#registrare-larrivo).
 
-Con **Inserisci in coda**, se il cliente ha già una partita in coda, scegli tu la partita. Con
-l'accodamento automatico decide l'impostazione **Pesate successive dello stesso cliente** delle
+Con **Accoda** e con **Inserisci in coda**, se il cliente ha già una partita in coda che può
+ricevere le pesate, scegli tu la partita. Con l'accodamento automatico decide l'impostazione
+**Pesate successive dello stesso cliente** delle
 [Impostazioni](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico).
 
 ### Aggiungere un carico arrivato dopo
 
 Un carico arrivato dopo, dello stesso giorno o di un altro, entra nella partita del cliente
-finché la partita è in coda. Lo aggiungi dalla pagina
-[Pesate](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda):
+finché la partita è in coda. Dalla coda lo aggiungi con **Accoda** sul suggerimento del cliente,
+scegliendo **Aggiungi alla partita n. N** (vedi [Dai suggerimenti](#dai-suggerimenti)). Dalla
+pagina [Pesate](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda):
 
 1. Valida la nuova pesata.
 2. Sulla sua riga premi **Inserisci in coda**.
@@ -203,8 +213,8 @@ portano in coda con **Metti in coda**.
 ## Avviare la molitura
 
 1. Sulla card in **In coda** premi **Avvia molitura**.
-2. Se il frantoio ha più linee attive, il personale d'ufficio vede **Su quale linea va la partita
-   #N?**. In **Linea** scegli la linea su cui va la partita, oppure **Quella della prenotazione**
+2. Se il frantoio ha più linee attive, compare **Su quale linea va la partita n. N?**. In **Linea**
+   scegli la linea su cui va la partita, oppure **Quella della prenotazione**
    (già scelta per una partita prenotata) o **Non indicata**, e premi **Avvia molitura**.
 3. Se il cliente deve avere il fascicolo aziendale e non risulta, il programma avvisa, chiede un
    motivo o blocca, secondo le regole del frantoio: vedi
@@ -218,8 +228,8 @@ coda.
 
 La linea serve alle menzioni «a freddo» e alle stime di sansa e acque di vegetazione: vedi
 [Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione). Con una sola linea attiva la
-finestra non si apre e la molitura va su quella linea. Il **Tablet** e **Avanza…** non chiedono la
-linea: vale quella dello slot della prenotazione, se la partita ne ha una.
+finestra non si apre e la molitura va su quella linea. **Avanza…** non chiede la linea: vale quella
+dello slot della prenotazione, se la partita ne ha una.
 
 Con la capienza piena **Avvia molitura** è disattivato e la corsia **In coda** mostra **Capienza
 piena N/M**: completa prima una molitura in corso.
@@ -234,7 +244,7 @@ piena N/M**: completa prima una molitura in corso.
    registralo dopo con **Modifica litri**.
 
 La partita passa in **Pronte**. Se c'è qualcosa da controllare, per esempio una resa fuori dalle
-rese previste, compare **Partita #N completata, con avvisi** con il motivo. Unità dell'olio, resa,
+rese previste, compare **Partita n. N completata, con avvisi** con il motivo. Unità dell'olio, resa,
 densità, botti e correzioni sono spiegate in [Molitura](/manuale/funzioni/molitura/molitura/). Se
 la destinazione non va bene (botte piena, olio di provenienza diversa), il rifiuto compare sul campo
 e la partita resta in molitura.
@@ -368,9 +378,10 @@ l'annullamento viene scartato con un messaggio.
 Senza rete si possono accodare partite, cambiare stato alle partite (avviare, completare anche con
 l'olio, segnare il ritiro, rimettere in coda, riaprire) e modificare i litri: le operazioni restano
 sul dispositivo e partono quando il server risponde. Una partita accodata senza rete compare in
-fondo a **In coda** come **#—** con **Numero assegnato alla sincronizzazione**. Quando parte, il
-server applica l'impostazione **Pesate successive dello stesso cliente**: le pesate possono
-entrare in una partita del cliente già in coda invece di formarne una nuova. Servono la rete
+fondo a **In coda** come **#—** con **Numero assegnato alla sincronizzazione**. Quando la coda
+viene dalla copia salvata sul dispositivo, **Accoda** non chiede la partita: quando l'operazione
+parte, il server applica l'impostazione **Pesate successive dello stesso cliente**, e le pesate
+possono entrare in una partita del cliente già in coda invece di formarne una nuova. Servono la rete
 **Avanza…**, **Rimuovi dalla coda**, **Pesate della partita (N)** e gli avvisi al cliente. Vedi
 [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 
@@ -388,13 +399,14 @@ provenienza e la stessa campagna SIAN della pesata, non ha gli addebiti chiusi n
 successive dello stesso cliente** delle [Impostazioni](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico)
 decide:
 
-- **Nella partita dello stesso giorno, da sole** (valore iniziale): **Accoda** e l'accodamento
-  automatico mettono le pesate nella prima partita in coda con una pesata dello stesso giorno di
-  ognuna, secondo l'ora italiana; **Inserisci in coda** chiede la partita, con quella dello stesso
-  giorno già scelta;
-- **Chiedi all'operatore (l'accodamento automatico crea una partita nuova)**: **Accoda** e
-  l'accodamento automatico creano una partita nuova; **Inserisci in coda** chiede la partita;
-- **Sempre in una partita nuova**: ogni accodamento crea una partita nuova.
+- **Nella partita dello stesso giorno, da sole** (valore iniziale): l'accodamento automatico mette
+  le pesate nella prima partita in coda con una pesata dello stesso giorno di ognuna, secondo l'ora
+  italiana; **Accoda** e **Inserisci in coda** chiedono la partita, con quella dello stesso giorno
+  già scelta;
+- **Chiedi all'operatore (l'accodamento automatico crea una partita nuova)**: l'accodamento
+  automatico crea una partita nuova; **Accoda** e **Inserisci in coda** chiedono la partita, senza
+  niente di già scelto;
+- **Sempre in una partita nuova**: ogni accodamento crea una partita nuova, senza chiedere.
 
 I dettagli di **Inserisci in coda** sono in
 [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli).
@@ -433,19 +445,20 @@ un amministratore di controllare **Moliture contemporanee**.
 **«Le pesate sono già nella partita n. N.»** Un altro dispositivo ha accodato le stesse pesate
 prima di te. La partita c'è già: cercala con il numero.
 
-**Il cliente ha due partite invece di una.** Con **Inserisci in coda** è stata scelta **Crea una
-partita nuova**, oppure le pesate sono di giorni diversi e sono state accodate con **Accoda** o
+**Il cliente ha due partite invece di una.** Con **Accoda** o con **Inserisci in coda** è stata
+scelta **Crea una partita nuova**, oppure le pesate sono di giorni diversi e sono state accodate
 dall'accodamento automatico, oppure l'impostazione non è **Nella partita dello stesso giorno, da
 sole**. Può anche darsi che la prima partita fosse già in molitura, avesse gli addebiti chiusi,
 fosse inserita a mano o avesse olive di provenienza diversa. Se le partite sono ancora in coda e le
-olive sono della stessa provenienza, togli dalla coda la seconda partita e aggiungi le sue pesate
-alla prima con **Inserisci in coda** e **Aggiungi alla partita n. N**. Con **Sempre in una partita
+olive sono della stessa provenienza, togli dalla coda la seconda partita, poi premi **Accoda** sul
+suggerimento del cliente e scegli **Aggiungi alla partita n. N**. Con **Sempre in una partita
 nuova** segui invece [Aggiungere un carico arrivato dopo](#aggiungere-un-carico-arrivato-dopo).
 
-**Le pesate sono entrate in una partita che c'era già.** Con l'impostazione **Nella partita dello
-stesso giorno, da sole** il cliente aveva una partita in coda con una pesata dello stesso giorno
-(vedi [Regole e controlli](#regole-e-controlli)). Se le volevi separate, premi subito **Annulla**
-(**Togli dalla partita n. N**) e rimetti in coda le pesate dalla pagina Pesate, con **Crea una
+**Le pesate sono entrate in una partita che c'era già.** Nella finestra di **Accoda** era scelta
+**Aggiungi alla partita n. N**, oppure le pesate sono entrate con l'accodamento automatico e
+l'impostazione **Nella partita dello stesso giorno, da sole** (vedi
+[Regole e controlli](#regole-e-controlli)). Se le volevi separate, premi subito **Annulla**
+(**Togli dalla partita n. N**), poi premi di nuovo **Accoda** sul suggerimento e scegli **Crea una
 partita nuova**.
 
 **«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla** dopo
