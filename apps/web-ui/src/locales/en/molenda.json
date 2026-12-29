@@ -94,7 +94,9 @@
       "fascicolo_no_sale": "Molenda not allowed: the producer has no farm file. Choose the cash payment or update the profile.",
       "molenda_exceeds_oil": "The computed molenda exceeds the oil produced: enter the molenda kept with the reason.",
       "invalid_date": "Invalid date: not in the future, not before the end of the milling, at most a year ago.",
-      "late_reason_required": "Late registration: enter the reason (10 to 200 characters)."
-    }
+      "late_reason_required": "Late registration: enter the reason (10 to 200 characters).",
+      "covered_not_selectable": "With a percent or per-quintal molenda the oil pays the milling lines only: close and open the delivery again."
+    },
+    "covered_fixed": "With a percent or per-quintal molenda the oil pays the milling lines."
   }
 }

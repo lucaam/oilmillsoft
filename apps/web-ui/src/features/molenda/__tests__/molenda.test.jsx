@@ -175,7 +175,8 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('delivery-modal')).toBeNull()
   })
 
-  it('sends the covered lines the office chose', async () => {
+  it('sends the covered lines the office chose with the molenda at a value per kg', async () => {
+    base = { sian_mode: 't0a', molenda_mode: 'value', molenda_rate: '14.5500', covered_selectable: true }
     const { modal } = await openModal()
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     // the coverage of the oil preview, once it is on screen
@@ -188,6 +189,31 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     fireEvent.click(within(modal).getByTestId('delivery-confirm'))
     await waitFor(() => expect(posts()).toHaveLength(1))
     expect(posts()[0].body).toEqual({ payment_mode: 'oil', covered_line_ids: ['auto-milling', '31'] })
+  })
+
+  it('keeps the milling lines paid in oil with the molenda at a percent, and says so', async () => {
+    const { modal } = await openModal()
+    fireEvent.click(radio(modal, 'delivery-payment-oil'))
+    await waitFor(() => expect(checkbox(modal, 'delivery-covered-auto-milling')).toBeChecked())
+    await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('3,78 kg'))
+    expect(checkbox(modal, 'delivery-covered-auto-milling')).toBeDisabled()
+    expect(checkbox(modal, 'delivery-covered-31')).toBeDisabled()
+    expect(within(modal).getByTestId('delivery-covered')).toHaveTextContent("Con la molenda a percentuale o a quintale l'olio paga le righe della molitura.")
+  })
+
+  it('tells a refusal of the lines paid in oil (400 covered_not_selectable) with its text', async () => {
+    base = { sian_mode: 't0a', molenda_mode: 'value', molenda_rate: '14.5500', covered_selectable: true }
+    postAnswers = [json({ code: 'covered_not_selectable', covered_keys: ['auto-milling'],
+      detail: "Con la molenda a percentuale o a quintale l'olio paga le righe della molitura." }, 400)]
+    const { modal } = await openModal()
+    fireEvent.click(radio(modal, 'delivery-payment-oil'))
+    await waitFor(() => expect(checkbox(modal, 'delivery-covered-31')).toBeEnabled())
+    fireEvent.click(checkbox(modal, 'delivery-covered-31'))
+    await waitFor(() => expect(previews().at(-1)).toBe('?payment=oil&covered=auto-milling%2C31'))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-confirm')).toBeEnabled())
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    expect(await within(modal).findByTestId('delivery-error-covered_not_selectable'))
+      .toHaveTextContent("l'olio paga solo le righe della molitura: chiudi e riapri la consegna")
   })
 
   it('disables the payment in oil without the molenda in the price list', async () => {
