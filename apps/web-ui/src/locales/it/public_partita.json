@@ -19,6 +19,7 @@
       "queued": "In coda",
       "milling": "In molitura",
       "completed": "Pronta"
-    }
+    },
+    "stale": "Dati non aggiornati: ultima lettura alle {{time}}."
   }
 }

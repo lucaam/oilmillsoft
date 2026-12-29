@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Container, Group, Image, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { ApiError, apiFetch } from '../lib/api'
-import { formatDateTime, formatKg, formatMinutes } from '../lib/format'
-import { EmptyState, ErrorAlert, StatusBadge } from '../ui'
+import { formatDateTime, formatKg, formatMinutes, formatTime } from '../lib/format'
+import { EmptyState, ErrorAlert, Notice, StatusBadge } from '../ui'
 
 const REFRESH_MS = 30000
 const TONES = { queued: 'info', milling: 'warning', completed: 'success' }
@@ -19,18 +19,21 @@ function Stat({ label, value, loading, 'data-test-subj': testSubj }) {
 
 // The page of the QR on the public TV: the partita as the TV shows it (number, state, kilos, the
 // expected times, the customer number and masked name). Never a receipt's details or its PIN.
+// A refresh that fails after the first read keeps the data and says since when they are old.
 export default function PublicPartitaPage() {
   const { t } = useTranslation()
   const token = useMemo(() => new URLSearchParams(window.location.search).get('t'), [])
   const [data, setData] = useState(null)
   const [state, setState] = useState(token ? 'loading' : 'missing')
   const [error, setError] = useState(null)
+  const [readAt, setReadAt] = useState(null)
 
   const load = useCallback(async (signal) => {
     try {
       setData(await apiFetch(`/public/partite/${encodeURIComponent(token)}/`, { signal }))
       setState('ready')
       setError(null)
+      setReadAt(new Date())
     } catch (loadError) {
       if (loadError?.name === 'AbortError') return
       if (loadError instanceof ApiError && loadError.status === 410) setState('gone')
@@ -71,6 +74,10 @@ export default function PublicPartitaPage() {
   const eta = partita.eta || {}
   const customer = data?.customer
   const status = partita.status ? t(`public_partita.statuses.${partita.status}`, { defaultValue: partita.status }) : '—'
+  // in milling the start is past and there is no wait left: only the expected end
+  const milling = partita.status === 'milling'
+  const wait = milling ? null : eta.estimated_wait_minutes
+  const start = milling ? null : eta.estimated_start_at
 
   return (
     <Container size={760} py="lg" data-test-subj="public-partita">
@@ -84,6 +91,9 @@ export default function PublicPartitaPage() {
         </Group>
 
         {state === 'error' && <ErrorAlert error={error} fallback={t('public_partita.load_failed')} onRetry={() => load()} data-test-subj="public-partita-error" />}
+        {state === 'ready' && error && readAt && (
+          <Notice tone="warning" title={t('public_partita.stale', { time: formatTime(readAt) })} data-test-subj="public-partita-stale" />
+        )}
 
         {state !== 'error' && (
           <>
@@ -110,24 +120,24 @@ export default function PublicPartitaPage() {
                 value={customer ? [customer.customer_number, customer.masked].filter(Boolean).join(' · ') : '—'}
                 loading={loading}
               />
-              {eta.estimated_wait_minutes != null && (
-                <Stat label={t('public_partita.wait')} value={formatMinutes(eta.estimated_wait_minutes, 0)} loading={loading} data-test-subj="public-partita-wait" />
+              {wait != null && (
+                <Stat label={t('public_partita.wait')} value={formatMinutes(wait, 0)} loading={loading} data-test-subj="public-partita-wait" />
               )}
             </SimpleGrid>
 
-            {(eta.estimated_start_at || eta.estimated_end_at) && (
+            {(start || eta.estimated_end_at) && (
               <Paper withBorder p="md">
                 <SimpleGrid component="dl" cols={{ base: 1, sm: 2 }} spacing="xs" m={0}>
-                  {eta.estimated_start_at && (
+                  {start && (
                     <Box>
                       <Text component="dt" size="xs" c="dimmed">{t('public_partita.estimated_start')}</Text>
-                      <Text component="dd" size="md" fw={600} m={0}>{formatDateTime(eta.estimated_start_at)}</Text>
+                      <Text component="dd" size="md" fw={600} m={0} data-test-subj="public-partita-start">{formatDateTime(start)}</Text>
                     </Box>
                   )}
                   {eta.estimated_end_at && (
                     <Box>
                       <Text component="dt" size="xs" c="dimmed">{t('public_partita.estimated_end')}</Text>
-                      <Text component="dd" size="md" fw={600} m={0}>{formatDateTime(eta.estimated_end_at)}</Text>
+                      <Text component="dd" size="md" fw={600} m={0} data-test-subj="public-partita-end">{formatDateTime(eta.estimated_end_at)}</Text>
                     </Box>
                   )}
                 </SimpleGrid>
