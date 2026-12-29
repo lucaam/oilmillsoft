@@ -61,6 +61,7 @@ from oilmill.tests.whp_helpers import compensation, mill, own_partita, own_weigh
 D = Decimal
 pytestmark = pytest.mark.django_db
 OLIVES_RATE = "AGRI_COMPENSATION_OLIVES"
+QUALIFIED_CONFIRMED = {"acknowledge": ["withholding_qualified_participation"], "reason": "Ritenuta confermata dal commercialista"}
 
 
 @pytest.fixture(autouse=True)
@@ -917,7 +918,8 @@ def test_the_withholding_on_the_capital_part_of_a_member_confirmed_eligible():
                                                            "total_amount": "100.00", "basis": "kg", "capital_percent": "100"},
                                                           actor=admin())
         cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
-        approved_row, warnings = cooperative_settlement.approve_ristorno(ristorno.id, {}, actor=admin())
+        # after the first ristorno the only member holds the whole capital: its qualified participation is confirmed
+        approved_row, warnings = cooperative_settlement.approve_ristorno(ristorno.id, QUALIFIED_CONFIRMED, actor=admin())
         return approved_row, [warning["code"] for warning in warnings], warnings
 
     first, codes, _w = approved()
@@ -952,7 +954,8 @@ def _withheld_ristorno(joined, *, total="200.00", capital="50", resolution=TODAY
         {"resolution_date": resolution.isoformat(), "resolution_ref": "Assemblea", "total_amount": total, "basis": "kg",
          "capital_percent": capital}, actor=admin())
     cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
-    approved, _warnings = cooperative_settlement.approve_ristorno(ristorno.id, {}, actor=admin())
+    # the few members of these tests hold the capital: their qualified participation is confirmed
+    approved, _warnings = cooperative_settlement.approve_ristorno(ristorno.id, QUALIFIED_CONFIRMED, actor=admin())
     return approved
 
 
