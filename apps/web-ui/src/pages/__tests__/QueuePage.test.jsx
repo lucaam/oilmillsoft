@@ -54,12 +54,8 @@ vi.mock('../../features/stock/MillingDestinationField', () => ({
   ),
 }))
 
-// The customer pickers read the customers from the API: a button that picks customer 22 stands
-// for either (the EUI combobox before the migration, ui/CustomerPicker after it).
-vi.mock('../../components/CustomerComboBox', async (importOriginal) => ({
-  ...(await importOriginal()),
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange('22')}>pick</button>,
-}))
+// The customer picker reads the customers from the API: a button that picks customer 22 stands
+// for it.
 vi.mock('../../ui/CustomerPicker', () => ({
   default: ({ onChange, error, 'data-test-subj': subj }) => <><button type="button" data-test-subj={subj} onClick={() => onChange(22)}>pick</button>{error}</>,
 }))

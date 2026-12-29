@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
 }))
-vi.mock('../../../components/CustomerComboBox', () => ({
+vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 

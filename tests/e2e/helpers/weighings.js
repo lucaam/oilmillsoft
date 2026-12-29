@@ -85,8 +85,8 @@ async function openManualWeighing(page) {
   return flyout
 }
 
-// A customer in a picker, searched by number: EUI's CustomerComboBox (the subject on its
-// wrapper, the input a combobox) or the shared CustomerPicker (the subject on its input).
+// A customer in a CustomerPicker, searched by number: the subject on its input, or on its
+// wrapper (`wrapperProps`) with the input a combobox inside.
 async function pickCustomer(page, container, customerNumber, { picker } = {}) {
   const box = picker
     ? container.locator(`[data-test-subj="${picker}"]`).getByRole('combobox').or(container.locator(`input[data-test-subj="${picker}"]`)).first()

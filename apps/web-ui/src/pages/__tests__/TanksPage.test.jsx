@@ -11,9 +11,6 @@ vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: () => {} }),
 }))
 // the picker searches the customers on the server: a button that picks C0007 is enough here
-vi.mock('../../components/CustomerComboBox', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
-}))
 vi.mock('../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))

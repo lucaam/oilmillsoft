@@ -2,12 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Anchor, Box, Button, Checkbox, Group, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
-// ui/CustomerPicker replaces it once purchasesSlots.test.jsx mocks the picker of src/ui
-import CustomerComboBox from '../../components/CustomerComboBox'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro, formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
 import {
@@ -404,10 +402,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
         </Group>
         <Text size="xs" c="dimmed">{t(`einvoicing.new.source_help.${source}`)}</Text>
       </Stack>
-      <Box>
-        <Text component="label" size="sm" fw={500}>{t('einvoicing.columns.customer')}</Text>
-        <CustomerComboBox value={customerId} onChange={(id) => setCustomerId(id ? String(id) : '')} data-test-subj="einvoice-new-customer" />
-      </Box>
+      <CustomerPicker label={t('einvoicing.columns.customer')} value={customerId} onChange={(id) => setCustomerId(id ? String(id) : '')} data-test-subj="einvoice-new-customer" />
       {candidatesList()}
       {selfInvoice && ticketIds.length > 0 && (
         <DecimalInput label={t('einvoicing.new.unit_price')} description={t('einvoicing.new.unit_price_help')} unit="€/kg" value={unitPrice}

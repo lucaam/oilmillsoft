@@ -7,11 +7,7 @@ vi.mock('../../../notifications/NotificationProvider', async () => {
   const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
-// the customer pickers search the API: a button that picks customer 22 stands for either
-vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
-  ...(await importOriginal()),
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange('22')}>pick</button>,
-}))
+// the customer picker searches the API: a button that picks customer 22 stands for it
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj, wrapperProps }) => (
     <button type="button" data-test-subj={subj ?? wrapperProps?.['data-test-subj']} onClick={() => onChange(22)}>pick</button>

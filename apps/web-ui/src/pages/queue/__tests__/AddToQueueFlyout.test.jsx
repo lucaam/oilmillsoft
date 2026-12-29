@@ -2,12 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { describe, expect, it, vi } from 'vitest'
 
-// the picker reads the customers from the API: a button that picks C0022 is enough here (the
-// EUI combobox before the migration, ui/CustomerPicker after it)
-vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
-  ...(await importOriginal()),
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange('22')}>pick</button>,
-}))
+// the picker reads the customers from the API: a button that picks C0022 is enough here
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, error, 'data-test-subj': subj }) => <><button type="button" data-test-subj={subj} onClick={() => onChange(22)}>pick</button>{error}</>,
 }))
