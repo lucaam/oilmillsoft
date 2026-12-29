@@ -23,6 +23,7 @@ from django.utils.dateparse import parse_date
 from ... import oil_categories
 from ...models import AdminPolicy, Campaign, Customer, SianOperation, SianOperationCode, StorageTank
 from ..audit import record as audit
+from ..common import user_or_none
 from . import (
     AWAITING_SECOND,
     CANCEL,
@@ -98,10 +99,6 @@ NOTES_MAX = 1000
 
 def _now():
     return timezone.now()
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
 
 
 def parse_ids(value, *, field="ids"):
@@ -343,11 +340,11 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
             second = line.status == AWAITING_SECOND
             if second:
                 line.status = CONFIRMED
-                line.second_confirmed_by = _user(actor)
+                line.second_confirmed_by = user_or_none(actor)
                 line.second_confirmed_at = now
                 event = "sian.second_confirmed"
             else:
-                line.confirmed_by = _user(actor)
+                line.confirmed_by = user_or_none(actor)
                 line.confirmed_at = now
                 line.status = AWAITING_SECOND if needs_two(line, policy) else CONFIRMED
                 event = "sian.confirmed"
@@ -419,8 +416,8 @@ def discard(pk, *, reason, actor):
         line.status = CANCELLED
         line.needs_review = False
         register.clear_confirmation(line)
-        line.content_snapshot = {"discarded": {"reason": reason, "user_id": getattr(_user(actor), "pk", None),
-                                               "username": _user(actor).get_username() if _user(actor) else None,
+        line.content_snapshot = {"discarded": {"reason": reason, "user_id": getattr(user_or_none(actor), "pk", None),
+                                               "username": user_or_none(actor).get_username() if user_or_none(actor) else None,
                                                "at": timezone.localtime(_now()).isoformat()}}
         line.save()
         audit("sian.discarded", {**register.audit_data(line), "reason": reason}, actor=actor, target=line, before=before,
@@ -500,7 +497,7 @@ def _mark_manual(line, *, actor, day, number, reason):
     line.outcome_message = f"Inserita a mano sul portale SIAN: {reason}"[:500]
     line.outcome_at = _now()
     if line.confirmed_by_id is None:
-        line.confirmed_by = _user(actor)
+        line.confirmed_by = user_or_none(actor)
         line.confirmed_at = _now()
     line.due_date = register.due_for(line)
     register.allocate_seq(line)
@@ -602,7 +599,7 @@ def record_manual_without_fact(data, *, actor):
             is_organic_end=is_organic if code_value in CHANGE_CODES else None,
             origin_code_end=origin_code if code_value in CHANGE_CODES and end_with_origin else "",
             origin_specific_end=origin_specific.strip() if code_value in CHANGE_CODES and end_with_origin else "",
-            notes=notes.strip(), created_by=_user(actor),
+            notes=notes.strip(), created_by=user_or_none(actor),
         )
         _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
         _save_manual(line, creating=True)
@@ -1064,7 +1061,7 @@ def update_policy(body, *, actor):
             elif key == "sian_operator_cuaa":
                 value = value.strip().upper()
             setattr(policy, key, value)
-        policy.updated_by = _user(actor)
+        policy.updated_by = user_or_none(actor)
         policy.save()
         after = {field: getattr(policy, field) for field in fields}
         changed = sorted(field for field in fields if after[field] != before[field])

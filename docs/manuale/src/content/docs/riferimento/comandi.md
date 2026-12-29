@@ -5,18 +5,21 @@ sidebar:
   order: 3
 ---
 
-I comandi si lanciano dalla cartella del repository sul server (`/opt/oilmillsoft`). Con lo
-stack in piedi si usano con `exec` nel container `backend`:
+I comandi si lanciano dalla radice del repository sul server (`/opt/oilmillsoft`). Lì compose
+legge il `.env`, che con `COMPOSE_FILE` e `COMPOSE_PROFILES` sceglie i file di compose e i
+dispositivi: per questo i comandi non hanno `-f` né `--profile`
+([Configurazione](/manuale/installazione/configurazione/#stack)). Con lo stack in piedi si usano
+con `exec` nel container `backend`:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py <comando> [opzioni]
+docker compose exec backend python manage.py <comando> [opzioni]
 ```
 
 Se il backend non sta in piedi (per esempio riparte in continuazione), usa `run`, che crea un
-container temporaneo con la stessa immagine e lo stesso `.env`:
+container temporaneo con la stessa immagine e lo stesso file d'ambiente:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env run --rm --no-deps backend python manage.py <comando> [opzioni]
+docker compose run --rm --no-deps backend python manage.py <comando> [opzioni]
 ```
 
 `--no-deps` non avvia altri servizi: Postgres e Redis devono essere già in piedi.
@@ -28,7 +31,7 @@ I sorgenti sono in `apps/backend/oilmill/management/commands/`.
 | Comando | Sintassi | Cosa fa |
 |---|---|---|
 | `configure_sso` | `configure_sso [--strict]` | Scrive le impostazioni SSO dalle variabili `OILMILL_OIDC_*`. Gira a ogni avvio del backend. |
-| `ensure_device_tokens` | `ensure_device_tokens` | Crea o aggiorna le chiavi dei dispositivi dalle variabili del `.env`. Gira a ogni avvio. |
+| `ensure_device_tokens` | `ensure_device_tokens` | Crea, aggiorna o revoca le chiavi dei dispositivi secondo le variabili del `.env`. Gira a ogni avvio. |
 | `ensure_superuser` | `ensure_superuser [--username U] [--password P] [--email E] [--reset-password]` | Crea un superuser, o rende superuser un account esistente. |
 | `first_run_setup` | `first_run_setup` | Finché non esiste un account di persona, stampa il codice per creare il primo superuser. Gira a ogni avvio. |
 | `purge_audit_events` | `purge_audit_events` | Cancella gli eventi di audit oltre la conservazione impostata. |
@@ -48,28 +51,34 @@ la configurazione: quelle non impostate prendono il default.
 - `--strict`: con una variabile sbagliata esce con errore. Utile per provare una configurazione.
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env run --rm --no-deps backend python manage.py configure_sso --strict
+docker compose run --rm --no-deps backend python manage.py configure_sso --strict
 ```
 
 ### ensure_device_tokens
 
-Per ogni dispositivo (`scale`, `forklift`, `temperature`, `plant`) legge la variabile
-corrispondente (`OILMILL_SCALE_DEVICE_TOKEN`, `OILMILL_FORKLIFT_DEVICE_TOKEN`,
-`OILMILL_TEMPERATURE_DEVICE_TOKEN`, `OILMILL_PLANT_DEVICE_TOKEN`).
+Per ogni dispositivo (`scale`, `forklift`, `temperature`) legge la variabile corrispondente
+(`OILMILL_SCALE_DEVICE_TOKEN`, `OILMILL_FORKLIFT_DEVICE_TOKEN`,
+`OILMILL_TEMPERATURE_DEVICE_TOKEN`).
 
-- Variabile vuota: `<variabile> not set: device '<nome>' unchanged`. Il dispositivo non viene
-  disattivato.
-- Chiave registrata: `Device token '<nome>' ready (<primi 8 caratteri>…)`. Il database conserva
-  solo l'hash della chiave.
-- Errori, che fermano l'avvio del backend: chiave sotto i 24 caratteri
-  (`Device keys must be at least 24 characters long.`) o chiave pubblica di sviluppo con debug
-  spento.
-- Un dispositivo disattivato dall'admin di Django resta disattivato anche se la chiave cambia.
+| Caso | Uscita | Effetto |
+|---|---|---|
+| Chiave impostata | `Device token '<nome>' ready` | Crea o aggiorna il token. Il database conserva solo l'hash della chiave. Un token revocato da una variabile vuota torna attivo, con l'evento di audit `device.activated`. |
+| Variabile vuota o assente, token con una chiave registrata | `<variabile> empty: device '<nome>' revoked` | Cancella la chiave e disattiva il token, con l'evento di audit `device.deactivated`. Nella **Dashboard** il dispositivo risulta **disattivato**. |
+| Variabile vuota o assente, nessun token o già revocato | `<variabile> empty: device '<nome>' off` | Nulla. |
+| Chiave sotto i 24 caratteri | `<variabile>: Device keys must be at least 24 characters long.` | Errore: l'avvio del backend si ferma. |
+| Chiave pubblica di sviluppo con debug spento | `<variabile> is the public development key: set a real key when OILMILL_DEBUG is off.` | Errore: l'avvio del backend si ferma. |
+
+Il gateway dell'impianto (`plant`) non ha ancora un endpoint: il comando non gli emette un token,
+qualunque cosa dica `OILMILL_PLANT_DEVICE_TOKEN`, e revoca quello emesso da una versione
+precedente (`device 'plant' revoked: its endpoint does not exist yet`).
+
+Un token disattivato dall'admin di Django resta disattivato a ogni avvio finché la sua variabile
+resta impostata. Se la variabile viene svuotata e poi impostata di nuovo, il token torna attivo.
 
 ### ensure_superuser
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py ensure_superuser --username <username> --password <password>
+docker compose exec backend python manage.py ensure_superuser --username <username> --password <password>
 ```
 
 - Credenziali da `--username`/`--password`, oppure da `OILMILL_SUPERUSER_USERNAME`/`OILMILL_SUPERUSER_PASSWORD`.
@@ -100,7 +109,7 @@ Il codice è ricavato da `OILMILL_SECRET_KEY`: resta uguale ai riavvii e cambia 
 utenti di servizio dei dispositivi non contano come account. Per leggerlo:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env logs backend | grep -A 3 "setup code"
+docker compose logs backend | grep -A 3 "setup code"
 ```
 
 ### purge_audit_events
@@ -113,7 +122,7 @@ servizio `beat`.
 ### unlock_login
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py unlock_login <username>
+docker compose exec backend python manage.py unlock_login <username>
 ```
 
 Azzera il contatore per utente da qualsiasi IP (`OILMILL_LOGIN_MAX_FAILURES_TOTAL`). Non tocca il
@@ -123,8 +132,8 @@ distinguere maiuscole e minuscole. Esito: `Login unlocked for '<username>'`.
 ### weighing_duplicates
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py weighing_duplicates
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py weighing_duplicates --resolve
+docker compose exec backend python manage.py weighing_duplicates
+docker compose exec backend python manage.py weighing_duplicates --resolve
 ```
 
 | Opzione | Default | Effetto |
@@ -157,13 +166,23 @@ Comandi standard di Django usati in queste pagine.
 OILMILL_BACKUP_PASSPHRASE_FILE=<file della passphrase> scripts/backup.sh [cartella]
 ```
 
-- `cartella`: dove scrivere l'archivio; default `./backups`, creata se manca.
-- `OILMILL_BACKUP_PASSPHRASE_FILE`: obbligatoria.
-- Va lanciato dalla radice del repository, con lo stack in piedi. Usa
-  `docker compose -f docker-compose.prod.yml --env-file .env`.
-- Scrive `oilmill-AAAAMMGG-HHMMSS.tar.gpg`: un tar con `db.dump` (`pg_dump -Fc`) e `media.tar`,
-  cifrato con gpg simmetrico AES256.
-- Non cancella i backup vecchi e non include il `.env`.
+| Parametro | Default | Effetto |
+|---|---|---|
+| `cartella` | `./backups` | Dove scrivere l'archivio, relativa alla cartella da cui lanci lo script; creata se manca. |
+| `OILMILL_BACKUP_PASSPHRASE_FILE` | nessuno: obbligatoria | File con la passphrase di gpg. |
+| `OILMILL_BACKUP_KEEP_DAYS` | `30` | Cancella dalla cartella gli archivi `oilmill-*.tar.gpg` più vecchi di questi giorni. `0` li tiene tutti; un valore non numerico ferma lo script. |
+| `OILMILL_ENV_FILE` | `.env` | File d'ambiente dello stack da salvare. |
+
+- Si sposta da solo nella radice del repository e usa i file di `COMPOSE_FILE` del file
+  d'ambiente. Lo stack deve essere in piedi.
+- Scrive `oilmill-AAAAMMGG-HHMMSS.tar.gpg`, cifrato con gpg simmetrico AES256, con `meta.txt`
+  (data, commit, progetto), `db.dump` (`pg_dump -Fc`), `media.tar`, `env` e, con l'override
+  HTTPS, `caddy_data.tar`.
+- Rilegge il dump con `pg_restore --list` prima di cifrarlo, e dopo la scrittura decifra
+  l'archivio e controlla che contenga tutti i file. Se la verifica fallisce l'archivio non viene
+  tenuto e lo script esce con errore.
+- Esito: `backup written and verified: <archivio> (<file>)`, poi una riga
+  `removed (older than <giorni> days): <archivio>` per ogni backup cancellato.
 
 ### scripts/restore.sh
 
@@ -171,11 +190,23 @@ OILMILL_BACKUP_PASSPHRASE_FILE=<file della passphrase> scripts/backup.sh [cartel
 OILMILL_BACKUP_PASSPHRASE_FILE=<file della passphrase> scripts/restore.sh <archivio.tar.gpg> --yes
 ```
 
-- Senza `--yes` come secondo argomento esce con codice 2 e non tocca nulla.
-- Ferma `web`, `backend`, `worker`, `beat`, `socket-reader`, `forklift-daemon`; ripristina il
-  database con `pg_restore --clean --if-exists --no-owner`; sostituisce i caricamenti; riavvia con
-  `up -d`, senza i profili dei dispositivi.
-- Se l'archivio non contiene `db.dump` esce con `no database dump in <archivio>`.
+- Senza `--yes` come secondo argomento scrive `This replaces the data of the target stack. Re-run with --yes to confirm.`,
+  esce con codice 2 e non tocca nulla.
+- `OILMILL_ENV_FILE` (default `.env`) sceglie lo stack di destinazione. Lo script scrive progetto,
+  file di compose, file d'ambiente e lo stato degli invii in uscita
+  (`outgoing e-mails, SMS and pushes of this stack: ON` oppure `off`).
+- Avvisa con `WARNING:` se il commit del backup è diverso da quello del checkout, o se la
+  `OILMILL_SECRET_KEY` del file d'ambiente è diversa da quella del backup. Il file d'ambiente non
+  viene mai sovrascritto.
+- Ferma tutti i servizi attivi tranne `postgres` e `redis`; carica il dump in un database nuovo
+  (`pg_restore --no-owner --exit-on-error --single-transaction`) e solo a caricamento finito lo
+  scambia con quello corrente, che resta come `<POSTGRES_DB>_before_restore` fino al ripristino
+  successivo; sostituisce i caricamenti e, con l'override HTTPS, `caddy_data`.
+- Alla fine riavvia i servizi che erano attivi, dispositivi compresi, più quelli di
+  `COMPOSE_PROFILES`, e scrive `restored from <archivio>`.
+- Se il caricamento fallisce: `the restore failed: the current data is untouched`, con i servizi
+  riavviati. Se l'archivio non contiene `db.dump` o `media.tar` esce con
+  `no database dump in <archivio>` o `no uploads in <archivio>`.
 
 Procedure in [Backup e ripristino](/manuale/installazione/backup-e-ripristino/).
 
@@ -190,7 +221,7 @@ Richiede il pacchetto Python `requests`.
 | Opzione | Default | Effetto |
 |---|---|---|
 | `input` (posizionale) | | Il file `customers.jsonl` prodotto da `services/ingestion`. |
-| `--backend-url` | `http://localhost:8010/api/v1` | Indirizzo dell'API. In produzione: `http://<server>/api/v1`. |
+| `--backend-url` | `http://localhost:8010/api/v1` | Indirizzo dell'API. In produzione: `https://<server>/api/v1` (in HTTP semplice `http://<server>/api/v1`). |
 | `--username` | | Account con ruolo Ufficio o superiore. Obbligatorio senza `--dry-run`. |
 | `--dry-run` | spento | Controlla e stampa i clienti (codice fiscale, partita IVA e telefoni mascherati) senza inviare nulla. |
 | `--error-file` | `errors.json` | File dei clienti rifiutati. |
@@ -213,7 +244,7 @@ Legge file del vecchio gestionale e scrive `customers.jsonl`, `weighings.jsonl` 
 
 | Opzione | Default | Effetto |
 |---|---|---|
-| `--accdb` | | File Access `.accdb` con l'anagrafica clienti (serve `mdb-export`). |
+| `--accdb` | | File Access `.accdb` con l'anagrafica clienti (serve `mdb-export`, oppure `pyodbc` con il driver ODBC MDBTools). |
 | `--accdb-table` | `TB1` | Tabella dei clienti nel file Access. |
 | `--forklift-log` | | Un log del K54. |
 | `--forklift-backup` | | Un file di backup del K54 (TXT/TSV). |
@@ -225,8 +256,9 @@ Solo `customers.jsonl` ha uno strumento che lo invia al backend (`migrate_custom
 
 ### daemon
 
-Il modo del servizio `forklift-daemon`. Le opzioni hanno un default da variabile d'ambiente,
-impostata dal compose ([Variabili d'ambiente](/manuale/riferimento/variabili/#fissate-dal-compose)).
+Il modo del servizio `forklift-daemon`, che nell'immagine gira come utente con uid 1000. Le
+opzioni hanno un default da variabile d'ambiente, impostata dal compose
+([Variabili d'ambiente](/manuale/riferimento/variabili/#fissate-dal-compose)).
 
 | Opzione | Variabile | Default |
 |---|---|---|

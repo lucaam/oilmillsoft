@@ -7,20 +7,16 @@ dashboard and the statistics (they used to compute the same numbers in different
 """
 
 from collections import defaultdict
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Sum
 
 from ..models import AppConfiguration, Customer, QueueTicket, Weighing
 from .audit import record as audit
+from .common import quantize
 
-CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
-
-
-def _money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def validated_weighings(date_from, date_to):
@@ -67,7 +63,7 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
         for weighing in weighings:
             price = weighing.applied_price_per_kg if weighing.applied_price_per_kg is not None else fallback
             prices.append(price)
-            amount = _money(weighing.net_kg * price)
+            amount = quantize(weighing.net_kg * price)
             lines.append({
                 "id": weighing.id,
                 "occurred_at": weighing.occurred_at.isoformat(),

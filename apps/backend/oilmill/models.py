@@ -297,6 +297,13 @@ class Counter(models.Model):
     key = models.CharField(max_length=64, unique=True)
     value = models.PositiveBigIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
+    # the last number (and its date) issued by the previous program, declared by an administrator
+    # before the first document of the counter: ``allocate`` never goes below it
+    start_number = models.PositiveBigIntegerField(null=True, blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    start_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+    start_set_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    start_set_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"{self.key}={self.value}"

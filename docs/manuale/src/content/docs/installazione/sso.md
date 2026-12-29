@@ -49,7 +49,7 @@ dispositivo estraneo), `OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true` lo ammette. È 
    OILMILL_OIDC_ISSUER=https://sso.example.it/realms/frantoio
    OILMILL_OIDC_CLIENT_ID=oilmill
    OILMILL_OIDC_CLIENT_SECRET=<segreto del client>
-   OILMILL_OIDC_CALLBACK_URL=http://frantoio.lan/api/v1/auth/oidc/callback/
+   OILMILL_OIDC_CALLBACK_URL=https://frantoio.example.it/api/v1/auth/oidc/callback/
    OILMILL_OIDC_ROLE_MAP={"admin": ["oilmill-admin"], "office": ["oilmill-office"], "tablet": ["oilmill-tablet"], "forklift": ["oilmill-forklift"], "viewer": ["oilmill-viewer"]}
    ```
    Le altre variabili (scope, claim dei gruppi, ruolo predefinito, solo SSO) sono in
@@ -57,17 +57,17 @@ dispositivo estraneo), `OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true` lo ammette. È 
    default.
 3. Prova la configurazione prima di riavviare:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env run --rm --no-deps backend python manage.py configure_sso --strict
+   docker compose run --rm --no-deps backend python manage.py configure_sso --strict
    ```
    Con `--strict` una variabile sbagliata fa fallire il comando. Il comando scrive le impostazioni
    nel database se sono corrette.
 4. Applica:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env up -d
+   docker compose up -d
    ```
 5. Controlla il log:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env logs backend | grep -i sso
+   docker compose logs backend | grep -i sso
    ```
    Atteso: `SSO configured for <issuer>: ...` oppure `SSO settings for <issuer> unchanged`.
 
@@ -203,7 +203,7 @@ i dettagli sono solo nel log del backend (`logs backend | grep -i sso`).
    rispondono 404 e la pagina di accesso torna al solo utente e password.
 2. Gli account nati dall'SSO non hanno una password locale. Per farli entrare dagli una password:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py changepassword <username>
+   docker compose exec backend python manage.py changepassword <username>
    ```
 
 Le identità collegate restano salvate: riaccendendo l'SSO le persone rientrano con gli stessi

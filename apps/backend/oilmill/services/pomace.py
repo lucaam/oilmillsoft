@@ -1,64 +1,9 @@
-"""The virgin olive pomace: the theoretical production of the millings, the exits with their SIAN
-drafts, the pomace the customer keeps, the inventories and the DDT of the "cessione sansa" (WG-S,
-wave G; docs/specs/parere-ondata-g.md §2.2, §2.4-§2.6). The vegetation water is in
-services.vegetation_water, the spreading in services.spreading; the milling hooks of both are here.
+"""The virgin olive pomace: the theoretical production of the millings, the exits with their SIAN drafts,
+the pomace the customer keeps, the inventories and the DDT of the "cessione sansa".
 
-**Production** (``on_milling_completed``, from services.milling_hooks in the queue's transaction):
-the movement ``theoretical_production`` of ``olives_kg × sian_pomace_percent / 100`` at 0.01 kg,
-HALF_UP, dated the completion, with **no** SIAN line (G1 and G2 are not for the production, guida
-v6 p. 74: the SIAN computes the pomace itself from the percentage of the establishment). Without the
-percentage nothing is recorded (``pomace_percent_missing`` is shown by the summary). The owner:
-the customer when the partita says the customer keeps it (``QueueTicket.customer_keeps_pomace``),
-else the policy ``pomace_ownership_default`` (``mill`` by default), None = the mill. The vegetation
-water of the milling goes with it (services.vegetation_water.on_milling_completed).
-``on_milling_reopened``: a milling reopened is not a fact any more; its production rows (and their
-reversals) are deleted, as services.sian deletes the drafts never sent, so that the partita
-(``ticket`` PROTECT) may go back to the queue and be removed; audited ``pomace.production_withdrawn``.
-``set_ownership``: who keeps the pomace of a partita; after the completion its production is
-reversed and recorded again with the new owner (never edited), the reversal dated as the original
-(its moment and campaign: a correction, so the stock of the past days never counts twice; the
-backend review, #6).
-
-**Book stock** (``book_stock``): Σ kg × direction of the movements of an owner (None the mill),
-the theoretical SIAN stock. The physical stock is known only at an inventory.
-
-**Exits** (``record_exit``) by destination, the codes of the mill's pomace (§2.2, every code
-``verified=False``): ``pomace_plant`` G3, ``foreign_company`` G4, ``own_establishment`` G5,
-``biogas_third_party`` G3 (never G9: p. 74), ``own_reuse`` G9, ``spreading_third_party`` G3
-(Q-ICQRF-7), ``waste`` without a code (``needs_code``, G9 suggested: Q-ICQRF-8). The customer's
-pomace (``owner_id``) has no code either: ``needs_code`` with the TG* suggested (Q-ICQRF-6). The
-draft is ``pomace:<id>`` (services.sian.sources), reviewed and confirmed by an administrator, never
-sent automatically. Refusals: 400 ``counterparty_required`` (G3/G4 destinations without a
-counterparty), ``fir_required`` (a waste without EER, FIR number or the FIR file, kept in the
-protected archive), 409 ``pomace_percent_missing``; the warning ``pomace_theoretical_negative`` (an
-exit beyond the book stock: the register's check ``stock_non_negative`` blocks its G3 until a G7 is
-confirmed). ``record_customer_return``: the pomace a customer takes away (``customer_return``,
-``needs_code`` TG3 suggested). ``record_opening_balance``: the stock at the start (the base).
-``reverse_movement``: an exit, a return or an opening balance (policy ``stock_adjustment_roles``,
-the view's), once; the production is undone by reopening the milling, an inventory difference by
-voiding the inventory, an exit with an issued DDT after voiding it, a wet pomace exit spread on a
-plot after voiding its spreading event (409 ``movement_in_event``; the backend review, #12).
-
-**Inventory** (``record_inventory``): the count of the mill's pomace on a day against the book stock
-at that moment (``theoretical_kg``): the difference is a ``loss`` (G6) or a ``surplus`` (G7) whose
-draft is ``pomace_inventory:<id>`` (S-05); the report in the protected archive. ``void_inventory``
-reverses its difference.
-
-**DDT** (``issue_ddt``): services.delivery_notes.issue_pomace, the same numbering per year as the
-oil's (to be verified with the commercialista).
-
-Lock order: the pomace ledger first (a ``Counter`` row, ``LEDGER_KEY``: exits, returns, inventories,
-reversals, opening balances and the changes of the owner serialise on it), then the partita
-(``set_ownership``; no other path of the ledger locks one), the movement, the DDT counter, the SIAN
-lines last. The foreign keys are deferred: a return or a reversal that writes a movement citing
-the partita takes the partita's row FOR KEY SHARE at its commit, while it holds the ledger; so
-``set_ownership``, which holds the partita FOR UPDATE, takes the ledger before it (before the fix it
-took the partita first and the two deadlocked). The production of a completed milling
-(``on_milling_completed``, under the queue's lock of the partita) never takes the ledger.
-
-Every write audits ``pomace.*`` with the actor, ids, kg, destinations and codes only (never the
-counterparty's or the carrier's name) and publishes ``pomace.updated`` with ids to the staff after
-the commit.
+The production (olives × ``sian_pomace_percent``) has no SIAN line: the SIAN computes it (guida v6 p. 74).
+Lock order: the ledger (``lock_ledger``), the partita, the movements, the DDT, the SIAN lines. Audit and
+events with ids, kg and codes, never a counterparty's or a carrier's name.
 """
 
 import logging
@@ -67,16 +12,18 @@ from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Case, DecimalField, F, Sum, Value, When
+from django.db.models import Case, DecimalField, Exists, F, OuterRef, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     Campaign,
     Counter,
     Customer,
     DeliveryNote,
+    MillingBatch,
     PomaceInventory,
     PomaceMovement,
     ProcessingLine,
@@ -86,13 +33,12 @@ from ..models import (
 )
 from . import archive, staff_alerts
 from .audit import record as audit
+from .common import MILLI, as_id, local_day, quantize, text, user_or_none
 from .partita import is_third_party, require_third_party
 
 logger = logging.getLogger(__name__)
 
 PM = PomaceMovement
-CENT = Decimal("0.01")
-MILLI = Decimal("0.001")
 ZERO = Decimal("0.00")
 KG_MAX = Decimal("99999999.99")  # PomaceMovement.kg (10, 2)
 TEXT_MAX = 200
@@ -145,79 +91,46 @@ SIGNED_KG = Case(When(direction=PM.DIRECTION_OUT, then=-F("kg")), default=F("kg"
                  output_field=DecimalField(max_digits=14, decimal_places=2))
 
 
-class PomaceError(Exception):
-    """A refused operation on the pomace, the vegetation water or the spreading: HTTP ``status``,
-    a stable ``code`` and ``extra`` data (ids, kg, m³, codes and states only). The views answer
-    ``{"detail", "code", **extra}``."""
+class PomaceError(DomainError):
+    """A refused operation on the pomace, the vegetation water or the spreading (ids, kg, m³ and codes in ``extra``)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui sottoprodotti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui sottoprodotti non consentita."
 
 
 # --- values -------------------------------------------------------------------------------------
-
-
-def kg(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def m3(value) -> Decimal:
     return Decimal(value).quantize(MILLI, rounding=ROUND_HALF_UP)
 
 
-def text(value):
-    """kg as the API string (2 decimals), None as None."""
-    return None if value is None else str(kg(value))
-
-
 def m3_text(value):
     return None if value is None else str(m3(value))
 
 
-def user_of(actor):
-    return actor if getattr(actor, "pk", None) else None
-
-
-def as_id(value):
-    """A positive integer id (an int or its digits), else None."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, str) and value.strip().isdigit():
-        value = int(value.strip())
-    return value if isinstance(value, int) and value > 0 else None
-
-
 def parse_decimal(value, field, *, places, maximum, allow_zero=False, required=True):
-    """A non-negative number with at most ``places`` decimals (string or number, never a float's
-    noise), up to ``maximum``: 400 ``invalid_decimal`` (not a number, too many decimals) or
-    ``invalid_quantity`` (zero when not allowed, negative, too big). None when absent and optional."""
+    """A non-negative number with at most ``places`` decimals up to ``maximum``; None when absent and optional."""
     if value is None or value == "":
         if not required:
             return None
-        raise PomaceError(400, "invalid_quantity", f"Indica la quantità ({field}).", field=field)
+        raise PomaceError(400, "invalid_quantity", "Indica la quantità.", field=field)
     if isinstance(value, bool):
-        raise PomaceError(400, "invalid_decimal", f"Numero non valido ({field}).", field=field)
+        raise PomaceError(400, "invalid_decimal", "Numero non valido.", field=field)
     try:
         number = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
-        raise PomaceError(400, "invalid_decimal", f"Numero non valido ({field}).", field=field) from None
+        raise PomaceError(400, "invalid_decimal", "Numero non valido.", field=field) from None
     if not number.is_finite():
-        raise PomaceError(400, "invalid_decimal", f"Numero non valido ({field}).", field=field)
+        raise PomaceError(400, "invalid_decimal", "Numero non valido.", field=field)
     step = Decimal(1).scaleb(-places)
     try:
         rounded = number.quantize(step, rounding=ROUND_HALF_UP)
     except InvalidOperation:
-        raise PomaceError(400, "invalid_quantity", f"Quantità troppo grande ({field}).", field=field) from None
+        raise PomaceError(400, "invalid_quantity", "Quantità troppo grande.", field=field) from None
     if rounded != number:
-        raise PomaceError(400, "invalid_decimal", f"Al massimo {places} decimali ({field}).", field=field, places=places)
+        raise PomaceError(400, "invalid_decimal", f"Al massimo {places} decimali.", field=field, places=places)
     if rounded < 0 or (rounded == 0 and not allow_zero) or rounded > maximum:
-        raise PomaceError(400, "invalid_quantity", f"Quantità fuori dai limiti ({field}).", field=field)
+        raise PomaceError(400, "invalid_quantity", "Quantità fuori dai limiti.", field=field)
     return rounded
 
 
@@ -251,9 +164,9 @@ def text_field(data, field, maximum=TEXT_MAX, *, required=False, code=None):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ("" if value in (None, "") else None)
     if value is None or len(value) > maximum:
-        raise PomaceError(400, "invalid_text", f"{field}: al massimo {maximum} caratteri.", field=field, max_length=maximum)
+        raise PomaceError(400, "invalid_text", f"Al massimo {maximum} caratteri.", field=field, max_length=maximum)
     if required and not value:
-        raise PomaceError(400, code or "invalid_text", f"Indica {field}.", field=field)
+        raise PomaceError(400, code or "invalid_text", "Valore obbligatorio.", field=field)
     return value
 
 
@@ -267,10 +180,6 @@ def clean_reason(value, *, field="reason", code="reason_required"):
 
 def is_choice(value, choices) -> bool:
     return isinstance(value, str) and value in choices
-
-
-def local_day(moment):
-    return timezone.localtime(moment).date()
 
 
 def end_of(day):
@@ -287,9 +196,7 @@ def store_file(upload, *, kind, actor):
 
 
 def waste_form(data, files, *, field_prefix=""):
-    """``(eer_code, fir_number, upload)`` of a waste exit: all three, else 400 ``fir_required``
-    with ``missing`` (D.Lgs. 152/2006, to be verified; the FIR in the protected archive); 400
-    ``invalid_eer_code`` for a code that is not 6 digits (with ``*`` when hazardous)."""
+    """``(eer_code, fir_number, upload)`` of a waste exit: all three are required (D.Lgs. 152/2006, to be verified)."""
     eer = data.get("eer_code")
     eer = eer.strip() if isinstance(eer, str) else ""
     number = data.get("fir_number")
@@ -353,19 +260,18 @@ def book_stock(owner_id=None, *, until=None) -> Decimal:
     if until is not None:
         queryset = queryset.filter(occurred_at__lte=until)
     total = queryset.order_by().aggregate(total=Coalesce(Sum(SIGNED_KG), Value(ZERO)))["total"]
-    return kg(total or ZERO)
+    return quantize(total or ZERO)
 
 
 def stocks_by_owner() -> dict:
     """``{owner_id: kg}`` of every owner with movements (None the mill)."""
     rows = PM.objects.order_by().values("owner_id").annotate(total=Sum(SIGNED_KG))
-    return {row["owner_id"]: kg(row["total"] or ZERO) for row in rows}
+    return {row["owner_id"]: quantize(row["total"] or ZERO) for row in rows}
 
 
 def register_base(owner_ids, start) -> dict:
-    """``{owner_id: {day: kg}}`` of the base of the SIAN register of the pomace: before
-    ``start`` (``sian_registry_start_date``) every movement on the day before it; from it on, the
-    production and the opening balances (and their reversals), which have no line of their own."""
+    """``{owner_id: {day: kg}}`` that the SIAN register does not list: every movement before ``start``, then production
+    and opening balances."""
     owner_ids = set(owner_ids)
     base = {owner: {} for owner in owner_ids}
     rows = PM.objects.select_related("reverses").order_by("occurred_at", "id")
@@ -424,7 +330,7 @@ def _require_percent(policy):
 
 def customer_keeps(ticket, policy=None) -> bool:
     """Whether the customer keeps the pomace of ``ticket``: its own choice, else the policy. Never
-    for an own partita (wave H, §1.2 point 5: the pomace of the mill's own milling is the mill's)."""
+    for an own partita: the pomace of the mill's own milling is the mill's."""
     if not is_third_party(ticket):
         return False
     if ticket.customer_keeps_pomace is not None:
@@ -439,10 +345,10 @@ def owner_of(ticket, policy=None):
 
 
 def theoretical_kg(olives_kg, percent):
-    """§2.2: olives × percentage / 100 at the cent, HALF_UP (S-01: 1 000.00 kg at 40 % → 400.00)."""
+    """Olives × percentage / 100 at the cent, HALF_UP (1 000.00 kg at 40 % → 400.00)."""
     if percent is None or olives_kg is None:
         return None
-    return kg(Decimal(olives_kg) * Decimal(percent) / Decimal(100))
+    return quantize(Decimal(olives_kg) * Decimal(percent) / Decimal(100))
 
 
 def _live_production(batch_id):
@@ -461,7 +367,7 @@ def _record_production(batch, ticket, *, owner, actor, percent, reason=""):
     movement = PM.objects.create(
         kind=PM.KIND_THEORETICAL_PRODUCTION, direction=PM.DIRECTION_IN, kg=amount, occurred_at=moment,
         campaign=Campaign.for_date(local_day(moment)), milling_batch=batch, ticket=ticket, owner=owner,
-        reason=reason, created_by=user_of(actor),
+        reason=reason, created_by=user_or_none(actor),
     )
     audit("pomace.production_recorded", _movement_audit(movement, olives_kg=text(olives), percent=str(percent)),
           actor=actor, target=movement)
@@ -469,10 +375,7 @@ def _record_production(batch, ticket, *, owner, actor, percent, reason=""):
 
 
 def on_milling_completed(batch, *, actor):
-    """The theoretical pomace and the vegetation water of a completed milling (module doc). The
-    contract of services.milling_hooks: never raises for incomplete data and returns nothing; what
-    is missing (``completion_warnings``) is logged and shown by the tabs (the summary's
-    ``percent_configured``, the containers)."""
+    """The milling hook (services.milling_hooks): never raises for missing data; what is missing is logged."""
     for warning in completion_warnings(batch, actor=actor):
         logger.info("Milling %s: %s", batch.pk, warning["code"])
     return None
@@ -518,18 +421,49 @@ def on_milling_reopened(batch, *, actor):
     return None
 
 
+def missing_productions(campaign=None):
+    """The completed millings of ``campaign`` (default the current one) without a live production:
+    completed while the percentage was missing."""
+    campaign = campaign or Campaign.current()
+    live = PM.objects.filter(milling_batch_id=OuterRef("pk"), kind=PM.KIND_THEORETICAL_PRODUCTION, reversed_by__isnull=True)
+    return (MillingBatch.objects.filter(completed_at__isnull=False, ticket__campaign=campaign, ticket__olives_kg__gt=0)
+            .exclude(Exists(live)).select_related("ticket").order_by("completed_at", "id"))
+
+
+def record_missing_production(data, *, actor):
+    """The production of a milling completed without it, dated at its completion with today's percentage
+    (409 ``production_exists``, ``pomace_percent_missing``)."""
+    data = data if isinstance(data, dict) else {}
+    reason = clean_reason(data.get("reason"))
+    policy = AdminPolicy.get_current()
+    _require_percent(policy)
+    pk = as_id(data.get("milling_batch_id"))
+    with transaction.atomic():
+        lock_ledger()
+        batch = MillingBatch.objects.filter(pk=pk, completed_at__isnull=False).first() if pk else None
+        if batch is None:
+            raise PomaceError(400, "invalid_milling", "Molitura completata non trovata.", field="milling_batch_id")
+        ticket = _lock_partita(batch.ticket_id)
+        if _live_production(batch.pk).exists():
+            raise PomaceError(409, "production_exists", "La molitura ha già la sua sansa.", milling_batch_id=batch.pk)
+        movement = _record_production(batch, ticket, owner=owner_of(ticket, policy), actor=actor,
+                                      percent=policy.sian_pomace_percent, reason=reason)
+        if movement is None:
+            raise PomaceError(409, "production_empty", "La partita non ha olive da cui calcolare la sansa.",
+                              milling_batch_id=batch.pk)
+        publish(actor, movement_id=movement.id, ticket_id=ticket.id)
+    return movement
+
+
 def _lock_partita(ticket_id):
     """The partita of ``ticket_id`` with its customer, locked FOR UPDATE (after the ledger), or None."""
     return QueueTicket.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=ticket_id).first()
 
 
 def set_ownership(ticket_id, value, *, actor):
-    """Who keeps the pomace of a partita (``True`` the customer, ``False`` the mill, ``None`` the
-    policy). After the completion its production follows: reversed and recorded again with the new
-    owner, unless the customer already took or sent some of it (409 ``pomace_already_moved``).
-    Returns the ticket."""
+    """Who keeps a partita's pomace; a completed production is reversed and recorded again for the new owner."""
     if value is not None and not isinstance(value, bool):
-        raise PomaceError(400, "invalid_value", "customer_keeps_pomace: true, false o null.", field="customer_keeps_pomace")
+        raise PomaceError(400, "invalid_value", "Indica true, false o null.", field="customer_keeps_pomace")
     policy = AdminPolicy.get_current()
     with transaction.atomic():
         # the ledger, then the partita (module doc): a return or a reversal holding the ledger takes
@@ -538,7 +472,7 @@ def set_ownership(ticket_id, value, *, actor):
         ticket = _lock_partita(ticket_id)
         if ticket is None:
             raise PomaceError(404, "not_found", "Partita non trovata.")
-        require_third_party(ticket)  # H0-1: the pomace of an own partita is the mill's, no choice
+        require_third_party(ticket)  # the pomace of an own partita is the mill's, no choice
         before = {"customer_keeps_pomace": ticket.customer_keeps_pomace, "customer_keeps": customer_keeps(ticket, policy)}
         ticket.customer_keeps_pomace = value
         ticket.save(update_fields=["customer_keeps_pomace", "updated_at"])
@@ -561,7 +495,7 @@ def set_ownership(ticket_id, value, *, actor):
             created = PM.objects.create(
                 kind=PM.KIND_THEORETICAL_PRODUCTION, direction=PM.DIRECTION_IN, kg=movement.kg,
                 occurred_at=movement.occurred_at, campaign_id=movement.campaign_id, milling_batch_id=movement.milling_batch_id,
-                ticket=ticket, owner=owner, reason="Proprietà della sansa cambiata", created_by=user_of(actor),
+                ticket=ticket, owner=owner, reason="Proprietà della sansa cambiata", created_by=user_or_none(actor),
             )
             audit("pomace.production_recorded", _movement_audit(created), actor=actor, target=created)
             moved.extend([reversal.id, created.id])
@@ -612,9 +546,7 @@ def _stock_warning(owner_id, amount, moment):
 
 
 def record_exit(data, files=None, *, actor):
-    """An exit of pomace (module doc): ``{destination, kg | weighing_id, counterparty_id?,
-    owner_id?, occurred_at?, delay_reason?, carrier_text?, reason?, eer_code?, fir_number?}`` and
-    the ``fir_file`` of a waste. Returns ``(movement, warnings)``."""
+    """An exit of pomace with its SIAN draft: ``(movement, warnings)``."""
     data = data if isinstance(data, dict) else {}
     destination = data.get("destination")
     if not is_choice(destination, DESTINATIONS):
@@ -636,7 +568,7 @@ def record_exit(data, files=None, *, actor):
         lock_ledger()
         weighing = _weighing(data.get("weighing_id"))
         if weighing is not None:
-            net = kg(weighing.net_kg)
+            net = quantize(weighing.net_kg)
             if amount is not None and amount != net:
                 raise PomaceError(400, "kg_weighing_mismatch", "I kg non sono il netto della pesata.", field="kg",
                                   weighing_kg=text(net))
@@ -649,7 +581,7 @@ def record_exit(data, files=None, *, actor):
             kind=PM.KIND_EXIT, direction=PM.DIRECTION_OUT, kg=amount, occurred_at=occurred_at,
             campaign=Campaign.for_date(local_day(occurred_at)), owner=owner, destination=destination,
             counterparty=counterparty, weighing=weighing, eer_code=eer, fir_number=fir_number, fir_file=fir_file,
-            carrier_text=carrier, delay_reason=delay_reason, reason=reason, created_by=user_of(actor),
+            carrier_text=carrier, delay_reason=delay_reason, reason=reason, created_by=user_or_none(actor),
         )
         audit("pomace.exit_recorded", _movement_audit(movement, warnings=[warning["code"] for warning in warnings]),
               actor=actor, target=movement)
@@ -659,9 +591,7 @@ def record_exit(data, files=None, *, actor):
 
 
 def record_customer_return(data, *, actor):
-    """The pomace a customer takes away from its partita: ``{ticket_id, kg, occurred_at?, reason?}``;
-    409 ``pomace_not_customer`` when the pomace of the partita is the mill's. Returns
-    ``(movement, warnings)``."""
+    """The pomace a customer takes away from its partita: ``(movement, warnings)``."""
     data = data if isinstance(data, dict) else {}
     ticket_id = as_id(data.get("ticket_id"))
     if ticket_id is None:
@@ -692,7 +622,7 @@ def record_customer_return(data, *, actor):
         movement = PM.objects.create(
             kind=PM.KIND_CUSTOMER_RETURN, direction=PM.DIRECTION_OUT, kg=amount, occurred_at=occurred_at,
             campaign=Campaign.for_date(local_day(occurred_at)), ticket=ticket, owner=ticket.customer,
-            counterparty=ticket.customer, reason=reason, delay_reason=delay_reason, created_by=user_of(actor),
+            counterparty=ticket.customer, reason=reason, delay_reason=delay_reason, created_by=user_or_none(actor),
         )
         audit("pomace.exit_recorded", _movement_audit(movement, warnings=[warning["code"] for warning in warnings]),
               actor=actor, target=movement)
@@ -712,7 +642,7 @@ def record_opening_balance(data, *, actor):
         lock_ledger()
         movement = PM.objects.create(
             kind=PM.KIND_OPENING_BALANCE, direction=PM.DIRECTION_IN, kg=amount, occurred_at=occurred_at,
-            campaign=Campaign.for_date(local_day(occurred_at)), reason=reason, created_by=user_of(actor),
+            campaign=Campaign.for_date(local_day(occurred_at)), reason=reason, created_by=user_or_none(actor),
         )
         audit("pomace.opening_balance_recorded", _movement_audit(movement, reason=reason), actor=actor, target=movement)
         publish(actor, movement_id=movement.id)
@@ -726,15 +656,12 @@ def _reversal_of(movement, *, reason, actor, occurred_at=None, campaign_id=None)
         kind=PM.KIND_REVERSAL, direction=-movement.direction, kg=movement.kg, occurred_at=occurred_at or timezone.now(),
         campaign_id=campaign_id or Campaign.for_date(timezone.localdate()).pk, milling_batch_id=movement.milling_batch_id,
         ticket_id=movement.ticket_id, owner_id=movement.owner_id, reverses=movement, reason=reason[:200],
-        created_by=user_of(actor),
+        created_by=user_or_none(actor),
     )
 
 
 def reverse_movement(movement_id, data, *, actor):
-    """Reverse an exit, a return or an opening balance (module doc), with a reason: 409
-    ``not_reversible`` (a reversal), ``use_source_action`` (the production, an inventory's
-    difference), ``already_reversed``, ``delivery_note_issued`` (void its DDT first),
-    ``movement_in_event`` (void its spreading event first)."""
+    """Reverse an exit, a return or an opening balance, once, with a reason (not one in a DDT or a spreading)."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
@@ -796,7 +723,7 @@ def record_inventory(data, files=None, *, actor):
         report = store_file(upload, kind=ProtectedFile.KIND_INVENTORY_REPORT, actor=actor) if upload is not None else None
         inventory = PomaceInventory.objects.create(
             campaign=Campaign.for_date(counted_on), counted_on=counted_on, theoretical_kg=theoretical, physical_kg=physical,
-            report_file=report, notes=notes, created_by=user_of(actor),
+            report_file=report, notes=notes, created_by=user_or_none(actor),
         )
         difference = physical - theoretical
         movement = None
@@ -805,7 +732,7 @@ def record_inventory(data, files=None, *, actor):
             movement = PM.objects.create(
                 kind=PM.KIND_LOSS if loss else PM.KIND_SURPLUS, direction=PM.DIRECTION_OUT if loss else PM.DIRECTION_IN,
                 kg=abs(difference), occurred_at=moment, campaign=inventory.campaign, inventory=inventory,
-                reason=f"Inventario n. {inventory.pk}", created_by=user_of(actor),
+                reason=f"Inventario n. {inventory.pk}", created_by=user_or_none(actor),
             )
         audit("pomace.inventory_recorded", {
             "inventory_id": inventory.pk, "counted_on": counted_on.isoformat(), "theoretical_kg": text(theoretical),
@@ -832,7 +759,7 @@ def void_inventory(inventory_id, data, *, actor):
         if inventory.voided_at is not None:
             raise PomaceError(409, "already_voided", "L'inventario è già annullato.", inventory_id=inventory.pk)
         inventory.voided_at = timezone.now()
-        inventory.voided_by = user_of(actor)
+        inventory.voided_by = user_or_none(actor)
         inventory.void_reason = reason
         inventory.save(update_fields=["voided_at", "voided_by", "void_reason"])
         reversed_ids = []
@@ -901,10 +828,8 @@ def summary(policy=None) -> dict:
 
 
 def value_warning(ticket, *, cash_amount=None, policy=None):
-    """``pomace_value_over_5pct`` (DPR 633/72 art. 11, from 2027 TU IVA art. 30): the value of the
-    pomace left to the mill (``pomace_value_per_tonne`` × its kg) above 5 % of the cash price of
-    the milling. Informative, never a block (the commercialista decides); None without the value,
-    the cash amount, the production or when the customer keeps the pomace."""
+    """``pomace_value_over_5pct`` (DPR 633/72 art. 11): the pomace left to the mill worth more than 5 % of the cash
+    price; informative."""
     policy = policy or AdminPolicy.get_current()
     if policy.pomace_value_per_tonne is None or cash_amount in (None, "") or customer_keeps(ticket, policy):
         return None
@@ -912,8 +837,8 @@ def value_warning(ticket, *, cash_amount=None, policy=None):
                 .order_by().aggregate(total=Sum("kg"))["total"])
     if not produced:
         return None
-    value = kg(Decimal(produced) / Decimal(1000) * policy.pomace_value_per_tonne)
-    cash = kg(Decimal(cash_amount))
+    value = quantize(Decimal(produced) / Decimal(1000) * policy.pomace_value_per_tonne)
+    cash = quantize(Decimal(cash_amount))
     if cash <= 0 or value * 100 <= cash * 5:
         return None
     return {"code": "pomace_value_over_5pct", "severity": "info", "ticket_id": ticket.pk, "pomace_value": text(value),

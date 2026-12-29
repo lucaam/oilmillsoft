@@ -1,30 +1,5 @@
-"""The receipts and notices of the SdI, read from their XML files (WG-F, docs/specs/parere-ondata-g.md
-§3.4; the SdI messages, namespace ``http://www.fatturapa.gov.it/sdi/messaggi/v1.0``).
-
-``parse(data) -> dict``: ``{"kind", "sdi_id", "file_name", "received_at", "delivered_at", "hash",
-"errors", "signed_envelope"}`` of a file, or ``EInvoiceError``:
-
-- ``RicevutaConsegna`` → RC (delivered), ``NotificaMancataConsegna`` → MC (not delivered: issued,
-  at the customer's disposal in the reserved area), ``NotificaScarto`` → NS (rejected, with its
-  ``ListaErrori``: ``[{"code", "description", "suggestion"}]``);
-- ``NotificaEsito`` (NE), ``NotificaDecorrenzaTermini`` (DT), ``AttestazioneTrasmissioneFattura``
-  (AT) and the messages of the recipient side (EC, SE, MT): 400 ``receipt_kind_not_supported``
-  ``{kind}``: they concern the invoices to a public administration (out of scope) or those received;
-- a file that is not XML, is not UTF-8, has a DOCTYPE or an entity, or is no SdI message: 400
-  ``receipt_invalid`` (``reason``: ``encoding``, ``doctype``, ``syntax`` when the XML itself is
-  refused).
-
-The file is read by services.einvoicing.xmlsafe (reviews #8 and of security): an expat parser that
-refuses any DOCTYPE, entity declaration or external entity wherever it stands (as defusedxml
-does), and any encoding but UTF-8: no entity is ever expanded, and without a DTD only the five
-predefined ones and the character references exist.
-A receipt in a signed envelope (``.p7m``: CMS SignedData in DER/BER, or base64; review F-7) is read
-from its inner content (``signed_envelope`` True): the signature is the SdI's, not checked here.
-Its texts may hold the recipient's name (``Destinatario/Descrizione``): only the codes and the
-dates above are read.
-
-``signed_file_name(name) -> (name, signed)``: the name of the file a receipt answers without its
-``.p7m`` (a file the office signed before sending it), and whether it had it.
+"""The SdI receipts read from their XML (RC, MC, NS; also inside a signed ``.p7m``) through xmlsafe:
+only the codes, dates and the hash are read, never the recipient's name.
 """
 
 import base64

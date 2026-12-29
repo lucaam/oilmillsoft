@@ -1,5 +1,6 @@
 # HTTPS for the production stack: Caddy in front of the web container (README.md here).
-#   docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env up -d --build
+# Included by COMPOSE_FILE in .env (docker-compose.prod.yml:infra/https/compose.yml), so the
+# commands need no -f: docker compose up -d --build
 # The web container is no longer published: Caddy takes ports 80 and 443.
 services:
   web:
@@ -13,8 +14,14 @@ services:
       context: ./infra/https
       args:
         CADDY_DNS_MODULE: ${OILMILL_CADDY_DNS_MODULE:-github.com/caddy-dns/cloudflare@v0.2.4}
-    image: oilmill-caddy:prod
+    image: oilmill-caddy:${OILMILL_IMAGE_TAG:-prod}
     restart: unless-stopped
+    # the same rotation as the services of docker-compose.prod.yml (anchors do not cross files)
+    logging:
+      driver: json-file
+      options:
+        max-size: ${OILMILL_LOG_MAX_SIZE:-10m}
+        max-file: "${OILMILL_LOG_MAX_FILES:-5}"
     ports:
       - "${OILMILL_HTTP_PORT:-80}:80"
       - "443:443"

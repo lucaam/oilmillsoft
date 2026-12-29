@@ -748,3 +748,23 @@ def test_the_refresh_of_a_sale_asks_for_that_sale_and_the_other_sales_of_its_doc
     calls.clear()
     assert reconciliation.scan()["opened"] == 1  # the older sale, found by the scan
     assert calls == [None]
+
+
+@pytest.mark.parametrize("path", [SALES, "/api/v1/byproducts/{product}/movements/"])
+def test_the_lists_are_paged_as_every_list_and_their_queries_never_grow(office, django_assert_max_num_queries, path):
+    product = ByProductFactory()
+    url = path.format(product=product.id)
+
+    def add():
+        ByProductMovementFactory(product=product)
+        ByProductSaleFactory(customer=CustomerFactory())
+
+    add()
+    with CaptureQueriesContext(connection) as one:
+        body = office.get(url).json()
+    assert (set(body), body["count"], body["next"]) == ({"count", "next", "previous", "results"}, 1, None)
+    for _ in range(4):
+        add()
+    with django_assert_max_num_queries(len(one)):
+        body = office.get(url, {"page_size": 2}).json()
+    assert (body["count"], len(body["results"]), body["next"] is not None) == (5, 2, True)

@@ -64,6 +64,13 @@ if [ -f "$TMP/env" ]; then
   fi
 fi
 
+# interactive runs stop here until the operator confirms the target (docs/go-live.md §3)
+if [ -t 0 ]; then
+  printf "Type the project name '%s' to restore into it: " "$PROJECT"
+  read -r answer
+  [ "$answer" = "$PROJECT" ] || die "not confirmed, nothing changed"
+fi
+
 # the database must be up, a fresh stack's too
 compose up -d --wait postgres redis
 compose exec -T postgres pg_restore --list < "$TMP/db.dump" > /dev/null || die "the database dump does not read back"

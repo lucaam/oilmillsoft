@@ -1,71 +1,8 @@
-"""The drafts of the e-invoices (WG-F, docs/specs/parere-ondata-g.md §3.2-§3.4, §3.9): built from what
-they bill, edited while they are drafts, never numbered (the number comes at the generation).
+"""The drafts of the e-invoices, built from what they bill (partite, by-product, counter and bulk oil
+sales, purchases, members' payments, free lines, the molenda's self-invoice) or a credit note (TD04).
 
-``create(data, *, actor) -> (einvoice, warnings)``, ``source``:
-
-- ``partita`` ``{ticket_ids, document_type: TD01|TD24}``: the closed charges of the partite of one
-  customer (409 ``charges_open``), each line gross as the partita's summary says (review C2: what
-  the customer pays), the molenda's lines too: the service is invoiced for its total, cash plus
-  the value of the oil (permuta, review C1). A partita already in an e-invoice that is not
-  discarded nor credited (a credit note TD04 that certifies reverses it: the partita can be
-  invoiced again): 409 ``already_invoiced {ticket_id, einvoice_id, status}``; already certified by
-  another document (an import from Fatture in Cloud, a manual one): 409 ``already_certified``,
-  unless an administrator gives ``override_reason`` (the view lets only the ADMINS send it). A
-  line whose item is not the milling and has no rate of its own: 400 ``vat_rate_required`` (the
-  default rate is the oil's, for the milling only); a rate of zero: 400 ``vat_nature_required``.
-  The default date (``issued_on``): a TD01 the day of the effettuazione (review F-1: a service is
-  effected at its payment, DPR 633/72 art. 6 c. 3, from 2027 TU IVA art. 72: the latest payment of
-  the partite, the delivery of the molenda's oil a payment in kind, else ``operation_date``), or
-  the date of the last numbered invoice of its series in that year when that is later (the final
-  review of wave G: the default never fails ``date_before_previous``; the info warning
-  ``date_after_effettuazione {effettuazione, previous_number, previous_date}``, and the file states
-  the payments' effettuazione in its Causale, art. 21 c. 2 lett. g-bis); a TD24 the last operation
-  of the month. A date the office gives is never changed;
-- ``byproduct_sale`` ``{sale_id, document_type?}``: the lines of a sale (their frozen VAT and
-  gross), a sale with a customer (400 ``customer_required``), not voided, not certified already;
-- ``retail_sale`` ``{sale_id}`` (wave H, WH-R, docs/specs/parere-ondata-h.md §5.2 point 5): the
-  invoice a customer asks for at the counter, a TD01 with the lines of the counter sale (an article
-  with its lot, a by-product; their frozen rate and gross) and the commercial document it refers to
-  in its Causale (``notes``); a sale confirmed, not voided, with its customer (400
-  ``customer_required``), not in another live invoice (409 ``already_invoiced``). Its commercial
-  document certifies the sale anyway: how not to count the fees twice is to be verified (the
-  counter warns ``invoice_double_count_unverified``);
-- ``free`` ``{customer_id, prices_include_vat?, lines: [{description, quantity?, unit?,
-  unit_price, vat_rate, vat_nature?, delivery_note_id?}]}``: lines entered by the office (gross
-  or net per ``prices_include_vat``, default the price list's policy), a DDT of the customer per
-  line for a TD24 of goods;
-- ``self_invoice`` ``{ticket_id, unit_price?}``: the self-invoice of the oil of the molenda given by
-  an exempt agricultural producer (DPR 633/72 art. 34 c. 6; from 2027 TU IVA art. 133 c. 5):
-  TD01 in the series of the self-invoices (AF), the producer as the seller and the mill as the
-  buyer, SoggettoEmittente CC; quantity the molenda's kg, the value per kg the delivery's (the
-  price list's ``oil_value_per_kg``) unless given, the taxable kg × value at the cent, the VAT at
-  the compensation rate ``AGRI_COMPENSATION_OLIVE_OIL`` (409 ``compensation_rate_missing`` while
-  it is not set: the opinion did not read the table); 409 ``self_invoice_not_exempt`` for a
-  producer that is not ``agri_exempt``, ``no_molenda`` without a molenda;
-- ``credit_note(original_id, data, *, actor)`` (ADMINS): the TD04 of an issued invoice (delivered or
-  issued without delivery: 409 ``original_not_issued``), its lines copied, the original named
-  (DatiFattureCollegate), ``reason`` required; 400 ``credit_note_requires_original``,
-  ``credit_note_customer_mismatch``; 409 ``already_credited``. Its certification voids the
-  original's FiscalDocument (``fiscal_cancellation`` with the TD04's number and date).
-
-Common fields: ``issued_on`` (never in the future), ``series`` (a code among the active series
-that number the document type; default ``A``, ``D`` for a TD24 (review F-2: the deferred invoices
-dated in the previous month never follow a TD01 of this month in the same series; migration 0108),
-``AF`` for the self-invoices; a change of ``document_type`` alone moves the series and the date to
-the new type's defaults only while they are the previous type's defaults, or when the series does
-not number the new type: what the office chose stays, and a type without a default date never
-clears one), ``notes`` (printed as Causale), ``payment_method`` (MPxx) and ``payment_due_date``
-(DatiPagamento).
-
-``update(einvoice_id, data, *, actor)``: a draft's header fields, its customer and lines when it is
-``free``, a line's ``description``; ``refresh`` rebuilds the lines from the source; ``delete``
-removes a draft (it consumed no number). From ``generated`` on: 409 ``document_immutable``.
-
-Every change recomputes the amounts (services.einvoicing.amounts) and the stamp duty (§3.3: the
-lines whose nature counts for it above ``BOLLO_THRESHOLD`` give ``BOLLO_AMOUNT`` virtual; with the
-policy ``bollo_charged_to_customer`` a line "Rimborso imposta di bollo" N1 bills it; never on a
-self-invoice). Audit ``einvoice.draft_created`` / ``draft_updated`` / ``draft_deleted`` with ids,
-codes and amounts.
+A draft has no number; its default date is its effettuazione (art. 6 c. 3 DPR 633/72), never before the
+last document of its series. Self-invoices: art. 34 c. 6 (series AF) and c. 7 (members, series AS).
 """
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -74,6 +11,8 @@ from django.db import transaction
 from django.db.models import Exists, Min, OuterRef, Prefetch, Q, Sum
 from django.utils import timezone
 
+from ... import realtime
+from ...consumers import user_group
 from ...models import (
     AdminPolicy,
     AppConfiguration,
@@ -90,11 +29,14 @@ from ...models import (
     PriceList,
     PriceListItem,
     QueueTicket,
+    UserProfile,
 )
+from ...permissions import CAPABILITIES
 from .. import credits, pricing, staff_alerts, thresholds
 from ..audit import record as audit
+from ..common import quantize, text, user_or_none
 from ..partita import require_third_party
-from . import amounts, tables
+from . import amounts, starts, tables
 from .common import (
     GRAM,
     MAX_QUANTITY,
@@ -102,28 +44,22 @@ from .common import (
     PRICE_STEP,
     ZERO,
     EInvoiceError,
-    money,
     optional_text,
     parse_day,
     parse_decimal,
     parse_id,
     quantity_text,
     reason_text,
-    text,
-    user_or_none,
 )
 from .parties import latin
 
 MAX_LINES = 200
 DRAFT_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_FREE, EInvoice.SOURCE_SELF_INVOICE,
-                 # WH-P: the bulk oil sold, the self-invoice of the olives or the oil bought from an exempt producer
                  EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE,
-                 # WH-R: the invoice a customer asks for at the counter
                  EInvoice.SOURCE_RETAIL_SALE,
-                 # WH-C: the invoice on a contributing member's behalf at a payment (art. 34 c. 7)
                  EInvoice.SOURCE_MEMBER_SETTLEMENT)
-# the sources of a self-invoice (art. 34 c. 6: series AF, SoggettoEmittente CC, TD01); WH-C: the invoice on
-# a member's behalf has the same shape (the member the seller, CC, TD01), in its own series (AS)
+# the sources of a self-invoice (art. 34 c. 6: series AF, SoggettoEmittente CC, TD01); the invoice on
+# a member's behalf (art. 34 c. 7) has the same shape (the member the seller, CC, TD01), in its own series (AS)
 SELF_INVOICE_SOURCES = (EInvoice.SOURCE_SELF_INVOICE, EInvoice.SOURCE_PURCHASE, EInvoice.SOURCE_MEMBER_SETTLEMENT)
 INVOICE_TYPES = (EInvoice.TD01, EInvoice.TD24)
 BILLING_TYPES = (EInvoice.TD01, EInvoice.TD02, EInvoice.TD24)
@@ -137,7 +73,7 @@ STAMP_DUTY_NATURE = "N1"
 OIL_DESCRIPTION = "Olio di oliva ceduto in permuta (molenda)"
 DEFAULT_SERIES = "A"
 SELF_INVOICE_SERIES = "AF"
-# review F-2: the series of the deferred invoices (seeded by migration 0108): a TD24 dated in the
+# the series of the deferred invoices (seeded by migration 0108): a TD24 dated in the
 # previous month never follows, in its series, a TD01 of this month
 DEFERRED_SERIES = "D"
 # the document types a new draft takes a default series for, by the series' ``self_invoice`` (the
@@ -145,8 +81,19 @@ DEFERRED_SERIES = "D"
 DRAFT_TYPES = {False: INVOICE_TYPES, True: (EInvoice.TD01,)}
 
 
-def _publish(einvoice, actor=None):
-    staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice.id, status=einvoice.status)
+def publish(einvoice, actor=None):
+    """``einvoice.updated {id, status}`` after the commit: to the office, or for an invoice on a
+    member's behalf only to the sockets of the holders of ``cooperative.settlement``."""
+    if einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
+        staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice.id, status=einvoice.status)
+        return
+    holders = UserProfile.objects.filter(role__in=CAPABILITIES["cooperative.settlement"], user__is_active=True)
+    payload = {"event": "einvoice.updated", "id": einvoice.id, "status": einvoice.status}
+    if getattr(actor, "is_authenticated", False):
+        payload["actor_id"] = actor.pk
+    groups = [user_group(user_id) for user_id in holders.values_list("user_id", flat=True)]
+    if groups:
+        realtime.publish_after_commit(groups, payload)
 
 
 def _immutable(einvoice):
@@ -175,16 +122,15 @@ def number_text(einvoice):
 
 def default_code(document_type, *, self_invoice):
     """The code of the series a document takes when the office names none: ``AF`` for a
-    self-invoice, ``D`` for a TD24 (review F-2), else ``A``."""
+    self-invoice, ``D`` for a TD24, else ``A``."""
     if self_invoice:
         return SELF_INVOICE_SERIES
     return DEFERRED_SERIES if document_type == EInvoice.TD24 else DEFAULT_SERIES
 
 
 def default_series(rows, document_type, *, self_invoice):
-    """The default series of ``document_type`` among ``rows`` (series ordered by code): of the
-    active ones that number it for ``self_invoice``, the one of ``default_code``, else the base one
-    (``A``, ``AF`` for the self-invoices), else the first by code; None without any."""
+    """The default series of ``document_type`` among ``rows``: the active one of ``default_code``, else the base, else
+    the first."""
     usable = [row for row in rows if row.is_active and row.self_invoice == self_invoice
               and document_type in (row.document_types or [])]
     by_code = {row.code: row for row in usable}
@@ -194,9 +140,7 @@ def default_series(rows, document_type, *, self_invoice):
 
 
 def default_types(rows):
-    """``{code: [document types]}``: the types each series of ``rows`` (ordered by code) is the
-    default of for a new draft (``DRAFT_TYPES``, ``default_series``): ``GET /einvoices/series/``
-    names them as ``default_for``."""
+    """``{code: [document types]}`` each series is the default of for a new draft."""
     found = {}
     for self_invoice, kinds in DRAFT_TYPES.items():
         for kind in kinds:
@@ -230,10 +174,8 @@ def _default_series_id(document_type, *, self_invoice):
 
 
 def _header(data, einvoice, *, allow_type=True):
-    """The header fields of ``data`` on ``einvoice`` (not saved). A new ``document_type`` without
-    ``series``: the series follows the new type (its default) only while it is the previous type's
-    default, or when it does not number the new type; one the office chose stays (the final review
-    of wave G)."""
+    """The header fields on ``einvoice`` (not saved); a new type moves only the series and date left at the old
+    defaults."""
     type_changed = False
     previous_default = None
     if "document_type" in data:
@@ -285,7 +227,7 @@ def operation_date(ticket):
 
 def payment_days(ticket):
     """The days of the payments of a partita: the payments not voided allocated to its credits, and
-    the delivery of the molenda's oil (a payment in kind, the permuta: review C1), sorted."""
+    the delivery of the molenda's oil (a payment in kind, the permuta), sorted."""
     days = set(PaymentAllocation.objects.filter(credit__ticket_id=ticket.id, payment__voided_at__isnull=True)
                .values_list("payment__received_on", flat=True))
     settlement = OilSettlement.objects.filter(ticket_id=ticket.id).only(
@@ -297,16 +239,10 @@ def payment_days(ticket):
 
 
 def effettuazione(ticket):
-    """``(first, last)``: the days a partita's service is effected (review F-1; DPR 633/72 art. 6
-    c. 3, from 2027 TU IVA art. 72): at its payments (``payment_days``), else the day of its
-    operation (``operation_date``). An immediate invoice (TD01) is dated ``last`` by default and
-    is late more than ``INVOICE_ISSUE_DAYS`` after ``first`` (every payment is an effettuazione
-    for its amount).
+    """``(first, last)`` days a partita's service is effected: its payments (DPR 633/72 art. 6 c. 3), else its operation.
 
-    For an unpaid service the ``operation_date`` fallback is a convenience (the default date, the
-    ``invoice_late`` term, ``date_after_effettuazione``), not the legal effettuazione: an invoice
-    issued before any payment effects the operation itself, at the invoice's date (art. 6 c. 4).
-    The Causale's "Data di effettuazione" (``issue.effettuazione_days``) states payments only."""
+    The operation is a fallback for the defaults, not the legal effettuazione: an invoice issued before any payment
+    effects the operation itself (art. 6 c. 4)."""
     days = payment_days(ticket)
     if not days:
         day = operation_date(ticket)
@@ -316,7 +252,7 @@ def effettuazione(ticket):
 
 def credited():
     """The ``Exists`` of a certifying credit note (TD04) of the invoice ``OuterRef("pk")``: it
-    reverses the invoice, whose partite and sale can be invoiced again (review #1)."""
+    reverses the invoice, whose partite and sale can be invoiced again."""
     return Exists(EInvoice.objects.filter(corrects_id=OuterRef("pk"), document_type=EInvoice.TD04,
                                           status__in=EInvoice.CERTIFYING_STATUSES))
 
@@ -335,9 +271,7 @@ def _active_lines(ticket_ids, *, kinds, exclude=None):
 
 
 def invoiced_line(ticket_id):
-    """The first line of a live e-invoice (``live_invoices``, a draft too) that bills a charge of the
-    partita ``ticket_id``, or None: pricing.reopen refuses with 409 ``charges_invoiced`` (its
-    automatic charges are the lines' ``charge``, PROTECT)."""
+    """The first line of a live e-invoice that bills a charge of the partita, or None (pricing.reopen refuses then)."""
     return _active_lines([ticket_id], kinds=[EInvoiceLine.KIND_CHARGE]).order_by("einvoice_id", "line_number").first()
 
 
@@ -355,8 +289,8 @@ def check_partite_free(ticket_ids, *, exclude=None, override_reason=""):
         state = states.get(ticket_id)
         if state is not None and state["certified"] > 0:
             raise EInvoiceError(409, "already_certified",
-                                "La partita è già certificata da un altro documento fiscale: solo un amministratore, "
-                                "con un motivo, può emettere comunque la fattura.",
+                                "La partita è già certificata da un altro documento: solo un amministratore, con un "
+                                "motivo, può fatturarla.",
                                 ticket_id=ticket_id, certified=text(state["certified"]))
 
 
@@ -379,7 +313,7 @@ BILLING_VALUES = ("einvoice_id", "einvoice__status", "einvoice__document_type", 
 
 
 def _bulk_sale_candidates(customer, limit):
-    """WH-P: the customer's bulk oil sales (``destination=sale``, not voided), the newest first: kg, the
+    """The customer's bulk oil sales (``destination=sale``, not voided), the newest first: kg, the
     amounts, the DDT (a TD24 needs it issued) and the live e-invoice that bills them."""
     from ...models import BulkOilSale
 
@@ -406,7 +340,7 @@ def _bulk_sale_candidates(customer, limit):
 
 
 def _purchase_candidates(customer, limit):
-    """WH-P: what the mill self-invoices to the exempt producer ``customer``: its approved intakes and its
+    """What the mill self-invoices to the exempt producer ``customer``: its approved intakes and its
     priced oil purchases (not voided), the newest first, with the live self-invoice that bills each."""
     from ...models import OilPurchase, OliveIntake
 
@@ -434,16 +368,7 @@ def _purchase_candidates(customer, limit):
 
 
 def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
-    """What ``customer`` can be billed for, for the picker of a new draft, in a constant number of
-    queries: its partite from the milling on (``pricing.CHARGEABLE_STATUSES``), the newest first,
-    at most ``limit``; for ``self_invoice`` only those with a molenda delivered (``molenda_kg``).
-    Each: ``ticket_id``, ``queue_number``, ``campaign``, ``ticket_status``, ``charges_closed``, the
-    olives' ``olives_kg`` (3 decimals), the gross total of its charges ``charges_total``
-    (``pricing.gross_total``: the stored lines once closed, else computed now; None while a gross
-    is unknown), the live e-invoice that already bills it (``live_invoices``, a draft too:
-    ``einvoice_id``, ``einvoice_status``, ``einvoice_document_type``, ``einvoice_number_text``; None
-    when free) and, for ``partita``, what other documents certify of it (``certified``: an override
-    is needed above zero). Ids, numbers, states, kg and amounts only. 400 ``invalid_source``."""
+    """What ``customer`` can be billed for, for the picker of a new draft, in a constant number of queries."""
     if source not in CANDIDATE_SOURCES:
         raise EInvoiceError(400, "invalid_source", "Origine: partita, self_invoice, bulk_sale o purchase.", field="source",
                             allowed=list(CANDIDATE_SOURCES))
@@ -491,7 +416,7 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
 
 
 def _lock_tickets(ticket_ids):
-    """The partite locked by id; 409 ``own_partita_not_supported`` for an own one (wave H, H0-1: the
+    """The partite locked by id; 409 ``own_partita_not_supported`` for an own one (the
     mill invoices no charge and no molenda of its own olives)."""
     tickets = {ticket.id: ticket for ticket in QueueTicket.objects.select_for_update(of=("self",)).filter(
         pk__in=list(ticket_ids)).select_related("customer", "campaign", "charges_closed_by").order_by("id")}
@@ -523,7 +448,7 @@ def _partita_lines(tickets):
             if line["amount_gross"] is None:
                 raise EInvoiceError(409, "threshold_missing", "Aliquota IVA di default non definita.",
                                     threshold=thresholds.DEFAULT_VAT_RATE)
-            gross = money(line["amount_gross"])
+            gross = quantize(line["amount_gross"])
             if gross <= 0:
                 continue
             quantity = Decimal(line["quantity"])
@@ -550,7 +475,7 @@ def _sale_lines(sale):
         lines.append(EInvoiceLine(
             kind=EInvoiceLine.KIND_BYPRODUCT, description=latin(line.product.name, 1000), quantity=Decimal(line.units),
             unit_of_measure="pz", unit_price=None, total_price=ZERO, vat_rate=Decimal(line.vat_rate), vat_nature="",
-            amount_gross=money(line.amount_gross),
+            amount_gross=quantize(line.amount_gross),
         ))
     return lines
 
@@ -593,7 +518,7 @@ def _free_lines(raw, customer, *, prices_include_vat, day):
                              maximum=Decimal("100"))
         nature = _nature_value(entry.get("vat_nature"), rate, f"lines[{index}].vat_nature", day)
         unit = optional_text(entry.get("unit"), f"lines[{index}].unit", 10)
-        amount = money(price * quantity) if quantity is not None else money(price)
+        amount = quantize(price * quantity) if quantity is not None else quantize(price)
         note = None
         if entry.get("delivery_note_id") not in (None, ""):
             note_id = parse_id(entry.get("delivery_note_id"), f"lines[{index}].delivery_note_id")
@@ -627,7 +552,7 @@ def oil_value_per_kg(settlement):
 
 
 def compensation_rate(day, code=thresholds.AGRI_COMPENSATION_OLIVE_OIL):
-    """The compensation rate ``code`` in force on ``day`` (the oil's by default; WH-P the olives'
+    """The compensation rate ``code`` in force on ``day`` (the oil's by default, or the olives'
     ``AGRI_COMPENSATION_OLIVES``): 409 ``compensation_rate_missing {threshold}`` while it is not set."""
     try:
         value = thresholds.value(code, on=day)
@@ -640,7 +565,7 @@ def compensation_rate(day, code=thresholds.AGRI_COMPENSATION_OLIVE_OIL):
     return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-# the compensation rate of each kind of line of a self-invoice (WH-P, §1.2 point 8)
+# the compensation rate of each kind of line of a self-invoice
 SELF_INVOICE_RATES = {
     EInvoiceLine.KIND_MOLENDA_OIL: thresholds.AGRI_COMPENSATION_OLIVE_OIL,
     EInvoiceLine.KIND_OIL_PURCHASE: thresholds.AGRI_COMPENSATION_OLIVE_OIL,
@@ -660,8 +585,9 @@ def self_invoice_rates(lines, day) -> dict:
 def _self_invoice_line(ticket, data, day):
     customer = ticket.customer
     if customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
+        # art. 34 c. 6 DPR 633/72
         raise EInvoiceError(409, "self_invoice_not_exempt",
-                            "L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).",
+                            "L'autofattura vale solo per un produttore agricolo esonerato.",
                             vat_regime=customer.vat_regime)
     settlement = OilSettlement.objects.select_related("ticket").filter(ticket_id=ticket.id).first()
     if settlement is None or not settlement.molenda_kg or settlement.molenda_kg <= 0:
@@ -678,7 +604,7 @@ def _self_invoice_line(ticket, data, day):
         kind=EInvoiceLine.KIND_MOLENDA_OIL,
         description=latin(f"{OIL_DESCRIPTION} - partita n. {ticket.queue_number} ({ticket.campaign.label})", 1000),
         quantity=quantity, unit_of_measure="kg", unit_price=Decimal(price).quantize(PRICE_STEP),
-        total_price=money(quantity * price), vat_rate=rate, vat_nature="", ticket=ticket,
+        total_price=quantize(quantity * price), vat_rate=rate, vat_nature="", ticket=ticket,
     )
 
 
@@ -705,7 +631,7 @@ def apply_amounts(einvoice, lines, policy=None):
         if base > 0:
             try:
                 limit = thresholds.value(thresholds.BOLLO_THRESHOLD, on=day)
-                duty = money(thresholds.value(thresholds.BOLLO_AMOUNT, on=day))
+                duty = quantize(thresholds.value(thresholds.BOLLO_AMOUNT, on=day))
             except thresholds.ThresholdMissing as exc:
                 raise EInvoiceError(409, "threshold_missing", str(exc), threshold=exc.code) from None
             if base > limit:
@@ -741,7 +667,7 @@ def _snapshot(einvoice):
             "stamp_duty_amount": text(einvoice.stamp_duty_amount),
             "ticket_ids": sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id}),
             "byproduct_sale_id": einvoice.byproduct_sale_id, "retail_sale_id": einvoice.retail_sale_id,
-            "corrects_id": einvoice.corrects_id}
+            "corrects_id": einvoice.corrects_id, "replaces_id": einvoice.replaces_id}
 
 
 # --- the writes -----------------------------------------------------------------------------------
@@ -834,7 +760,7 @@ def _build_source(einvoice, data, *, policy, actor):
     raise EInvoiceError(400, "invalid_source", "Origine della bozza non valida.", field="source")
 
 
-# --- WH-P: the bulk oil sold and the self-invoice of a purchase (docs/specs/parere-ondata-h.md §1.2) ---
+# --- the bulk oil sold and the self-invoice of a purchase ---------------------------------------
 
 
 def bulk_sale_document_type(data, policy):
@@ -857,7 +783,7 @@ def _ids(data, field, existing):
     if raw in (None, ""):
         return []
     if not isinstance(raw, list):
-        raise EInvoiceError(400, "invalid_id", f"{field}: un elenco di identificativi.", field=field)
+        raise EInvoiceError(400, "invalid_id", "Indica un elenco di identificativi.", field=field)
     ids = [parse_id(value, field) for value in raw]
     if len(set(ids)) != len(ids):
         raise EInvoiceError(400, "invalid_id", "Un elemento compare due volte.", field=field)
@@ -874,11 +800,8 @@ def _busy(exclude, **target):
 
 
 def _bulk_sale_lines(einvoice, data, *, policy):
-    """The lines of the bulk sales ``sale_ids`` of one buyer (their tanks' kg, prices and rates; for a
-    TD24 their DDT in DatiDDT): 400 ``sale_ids_required``, ``customer_mismatch``, ``price_missing``; 409
-    ``sale_voided``, ``not_a_sale``, ``ddt_required`` (TD24), ``already_invoiced``. With the policy
-    ``einvoice_ali_comp`` on, ``ALI-COMP`` and the compensation rate in AltriDatiGestionali (AdE guide
-    v1.10 pp. 41-42; 409 ``compensation_rate_missing`` without it)."""
+    """The lines of a buyer's bulk sales (with their DDT for a TD24, ``ALI-COMP`` under the policy
+    ``einvoice_ali_comp``)."""
     from ... import oil_categories
     from ...models import BulkOilSale, BulkOilSaleLine
 
@@ -921,7 +844,7 @@ def _bulk_sale_lines(einvoice, data, *, policy):
                 kind=EInvoiceLine.KIND_OIL_SALE,
                 description=latin(f"{label} sfuso - botte {row.tank.code}{where}", 1000),
                 quantity=quantity, unit_of_measure="kg", unit_price=Decimal(row.unit_price).quantize(PRICE_STEP),
-                total_price=money(row.amount if row.amount is not None else quantity * row.unit_price),
+                total_price=quantize(row.amount if row.amount is not None else quantity * row.unit_price),
                 vat_rate=row.vat_rate, vat_nature=row.vat_nature if row.vat_rate == 0 else "", bulk_sale_line=row,
                 delivery_note=note if einvoice.document_type == EInvoice.TD24 else None, other_data=other,
             ))
@@ -931,12 +854,7 @@ def _bulk_sale_lines(einvoice, data, *, policy):
 
 
 def _purchase_lines(einvoice, data):
-    """The self-invoice (art. 34 c. 6, from 2027 TU IVA art. 133 c. 5) of the approved intakes
-    (``intake_ids``) and the priced oil purchases (``oil_purchase_ids``) of one exempt producer: TD01 in
-    the series AF, the producer the seller, at the compensation rates ``AGRI_COMPENSATION_OLIVES`` (the
-    olives) and ``AGRI_COMPENSATION_OLIVE_OIL`` (the oil); 409 ``self_invoice_not_exempt``,
-    ``intake_not_approved``, ``amount_missing``, ``already_invoiced``, ``compensation_rate_missing``;
-    400 ``customer_mismatch``."""
+    """The self-invoice (art. 34 c. 6 DPR 633/72, series AF) of an exempt producer's approved intakes and oil purchases."""
     from ...models import OilPurchase, OliveIntake
 
     existing_intakes = existing_purchases = None
@@ -959,8 +877,9 @@ def _purchase_lines(einvoice, data):
         raise EInvoiceError(400, "customer_mismatch", "Un'autofattura è di un solo produttore.")
     supplier = (intakes or purchases)[0].supplier
     if supplier.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
-        raise EInvoiceError(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore agricolo esonerato "
-                            "(art. 34 c. 6).", vat_regime=supplier.vat_regime)
+        # art. 34 c. 6 DPR 633/72
+        raise EInvoiceError(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore agricolo esonerato.",
+                            vat_regime=supplier.vat_regime)
     day = _day(einvoice)
     lines = []
     olives_rate = compensation_rate(day, thresholds.AGRI_COMPENSATION_OLIVES) if intakes else None
@@ -978,7 +897,7 @@ def _purchase_lines(einvoice, data):
             kind=EInvoiceLine.KIND_OLIVES_PURCHASE,
             description=latin(f"Olive da olio - consegna del {delivered} (pesata n. {intake.weighing_id})", 1000),
             quantity=quantity, unit_of_measure="kg", unit_price=(Decimal(intake.amount) / quantity).quantize(PRICE_STEP),
-            total_price=money(intake.amount), vat_rate=olives_rate, vat_nature="", olive_intake=intake,
+            total_price=quantize(intake.amount), vat_rate=olives_rate, vat_nature="", olive_intake=intake,
         ))
     oil_rate = compensation_rate(day) if purchases else None
     for purchase in purchases:
@@ -993,7 +912,7 @@ def _purchase_lines(einvoice, data):
         lines.append(EInvoiceLine(
             kind=EInvoiceLine.KIND_OIL_PURCHASE, description=latin(f"Olio di oliva sfuso - acquisto del {bought}", 1000),
             quantity=quantity, unit_of_measure="kg", unit_price=(Decimal(purchase.amount) / quantity).quantize(PRICE_STEP),
-            total_price=money(purchase.amount), vat_rate=oil_rate, vat_nature="", oil_purchase=purchase,
+            total_price=quantize(purchase.amount), vat_rate=oil_rate, vat_nature="", oil_purchase=purchase,
         ))
     einvoice.customer = supplier
     einvoice.prices_include_vat = False
@@ -1001,7 +920,7 @@ def _purchase_lines(einvoice, data):
 
 
 def _retail_sale_lines(einvoice, data):
-    """The lines of the invoice of a counter sale (wave H, WH-R): see the module."""
+    """The lines of the invoice of a counter sale."""
     from ...models import RetailSale
     from .. import retail
 
@@ -1068,7 +987,7 @@ def create(data, *, actor):
             if mode is None:
                 mode = policy.price_list_vat_mode != AdminPolicy.VAT_EXCLUDED
             if not isinstance(mode, bool):
-                raise EInvoiceError(400, "invalid_boolean", "prices_include_vat: vero o falso.", field="prices_include_vat")
+                raise EInvoiceError(400, "invalid_boolean", "Indica vero o falso.", field="prices_include_vat")
             einvoice.prices_include_vat = mode
             lines = _free_lines(data.get("lines"), customer, prices_include_vat=mode, day=_day(einvoice))
         else:
@@ -1076,6 +995,7 @@ def create(data, *, actor):
         if not lines:
             raise EInvoiceError(400, "lines_required", "Niente da fatturare: nessuna riga con un importo.")
         einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
+        einvoice.replaces = _replaced(data, einvoice, lines)
         if einvoice.issued_on is None:
             einvoice.issued_on = default_date(einvoice, lines)
         lines, warnings = apply_amounts(einvoice, lines, policy)
@@ -1086,12 +1006,53 @@ def create(data, *, actor):
         if einvoice.certification_override_reason:
             payload["certification_override"] = True
         audit("einvoice.draft_created", payload, actor=actor, target=einvoice)
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings
 
 
+# what a line bills: a discarded invoice that billed one of them is replaced by the new draft
+BILLED_FIELDS = ("ticket_id", "bulk_sale_line_id", "olive_intake_id", "oil_purchase_id", "member_allocation_id")
+
+
+def _not_replaced():
+    return ~Exists(EInvoice.objects.filter(replaces_id=OuterRef("pk")).exclude(status=EInvoice.STATUS_DISCARDED))
+
+
+def _replaced(data, einvoice, lines):
+    """The discarded invoice the new draft replaces: ``replaces_id``, else the only discarded invoice of
+    the customer, not replaced yet, that billed the same operations; None."""
+    if data.get("replaces_id") not in (None, ""):
+        original = EInvoice.objects.filter(pk=parse_id(data["replaces_id"], "replaces_id")).first()
+        if original is None:
+            raise EInvoiceError(400, "invalid_id", "Fattura da sostituire non trovata.", field="replaces_id")
+        if original.status != EInvoice.STATUS_DISCARDED:
+            raise EInvoiceError(409, "replaces_not_discarded", "Si sostituisce solo una fattura scartata.",
+                                field="replaces_id", status=original.status)
+        if original.customer_id != einvoice.customer_id:
+            raise EInvoiceError(400, "replaces_customer_mismatch", "La fattura da sostituire è di un altro cliente.",
+                                field="replaces_id")
+        replacement = EInvoice.objects.filter(replaces=original).exclude(status=EInvoice.STATUS_DISCARDED).first()
+        if replacement is not None:
+            raise EInvoiceError(409, "already_replaced", "La fattura scartata ha già una fattura che la sostituisce.",
+                                field="replaces_id", einvoice_id=replacement.id)
+        return original
+    billed = Q()
+    for field in BILLED_FIELDS:
+        ids = {getattr(line, field) for line in lines if getattr(line, field)}
+        if ids:
+            billed |= Q(**{f"lines__{field}__in": ids})
+    for field in ("byproduct_sale_id", "retail_sale_id"):
+        if getattr(einvoice, field):
+            billed |= Q(**{field: getattr(einvoice, field)})
+    if not billed:
+        return None
+    found = list(EInvoice.objects.filter(billed, status=EInvoice.STATUS_DISCARDED, customer_id=einvoice.customer_id)
+                 .filter(_not_replaced()).distinct().order_by("id")[:2])
+    return found[0] if len(found) == 1 else None
+
+
 def default_deferred_date(lines):
-    """A TD24's date: the last operation of its lines (§3.4), never after today."""
+    """A TD24's date: the last operation of its lines, never after today."""
     days = []
     for line in lines:
         if line.ticket_id:
@@ -1110,19 +1071,19 @@ def _line_tickets(lines):
     return [tickets[pk] for pk in sorted(tickets)]
 
 
-def last_numbered(series_id, year, *, exclude=None):
-    """The last numbered e-invoice of the series ``series_id`` in ``year`` (by date, then number),
-    never ``exclude``, or None: the dates of a series follow its numbers."""
-    if series_id is None:
+def last_of_series(einvoice, year):
+    """``(number_text, date)`` of the last document of the series in ``year``, the previous program's included, or None."""
+    if einvoice.series_id is None:
         return None
-    queryset = EInvoice.objects.filter(series_id=series_id, year=year, number__isnull=False)
-    if exclude is not None:
-        queryset = queryset.exclude(pk=exclude)
-    return queryset.select_related("series").order_by("-issued_on", "-number").first()
+    previous = (EInvoice.objects.filter(series_id=einvoice.series_id, year=year, number__isnull=False)
+                .exclude(pk=einvoice.pk).select_related("series").order_by("-issued_on", "-number").first())
+    if previous is not None:
+        return number_text(previous), previous.issued_on
+    return starts.last_declared(einvoice.series.code, year)
 
 
 def immediate_effettuazione(lines):
-    """The effettuazione of a TD01 of partite (review F-1): the latest of its partite (their last
+    """The effettuazione of a TD01 of partite: the latest of its partite (their last
     payment, else their operation), never after today; None without partite."""
     tickets = _line_tickets(lines)
     if not tickets:
@@ -1137,26 +1098,18 @@ def is_immediate_of_partite(einvoice) -> bool:
 
 
 def default_immediate_date(einvoice, lines):
-    """A TD01's date for partite (review F-1; the final review of wave G): its effettuazione
-    (``immediate_effettuazione``), or the date of the last numbered invoice of its series in that
-    year when that is later, so that the checks never refuse the default with
-    ``date_before_previous`` (``date_after_effettuazione`` says so, and the file states the
-    payments' effettuazione in its Causale); never after today; None without partite (the
-    generation day)."""
+    """A TD01's date: its effettuazione, or the last invoice of the series when later, so the default is never refused."""
     day = immediate_effettuazione(lines)
     if day is None:
         return None
-    previous = last_numbered(einvoice.series_id, day.year, exclude=einvoice.pk)
-    if previous is not None and previous.issued_on > day:
-        return min(previous.issued_on, timezone.localdate())
+    previous = last_of_series(einvoice, day.year)
+    if previous is not None and previous[1] > day:
+        return min(previous[1], timezone.localdate())
     return day
 
 
 def date_after_effettuazione(einvoice, lines=None):
-    """The info warning ``date_after_effettuazione {effettuazione, previous_number, previous_date}``
-    of a TD01 of partite dated after its effettuazione because the last numbered invoice of its
-    series in that year is later (``default_immediate_date``), else None. ``invoice_late`` still
-    runs from the effettuazione."""
+    """The info warning of a TD01 dated after its effettuazione to follow its series, else None."""
     if not is_immediate_of_partite(einvoice) or einvoice.issued_on is None:
         return None
     if lines is None:
@@ -1164,11 +1117,11 @@ def date_after_effettuazione(einvoice, lines=None):
     day = immediate_effettuazione(lines)
     if day is None or einvoice.issued_on <= day:
         return None
-    previous = last_numbered(einvoice.series_id, einvoice.issued_on.year, exclude=einvoice.pk)
-    if previous is None or not day < previous.issued_on <= einvoice.issued_on:
+    previous = last_of_series(einvoice, einvoice.issued_on.year)
+    if previous is None or not day < previous[1] <= einvoice.issued_on:
         return None
     return {"code": "date_after_effettuazione", "severity": "info", "effettuazione": day.isoformat(),
-            "previous_number": number_text(previous), "previous_date": previous.issued_on.isoformat()}
+            "previous_number": previous[0], "previous_date": previous[1].isoformat()}
 
 
 def default_date(einvoice, lines):
@@ -1193,7 +1146,7 @@ def _apply_descriptions(data, lines):
         return
     raw = data.get("descriptions")
     if not isinstance(raw, dict):
-        raise EInvoiceError(400, "invalid_line", "descriptions: {numero di riga: testo}.", field="descriptions")
+        raise EInvoiceError(400, "invalid_line", "Le descrizioni vanno date come {numero di riga: testo}.", field="descriptions")
     by_number = {line.line_number or index: line for index, line in enumerate(lines, start=1)}
     for key, value in raw.items():
         line = by_number.get(int(key)) if str(key).isdigit() else None
@@ -1220,7 +1173,7 @@ def update(einvoice_id, data, *, actor):
         previous_default = default_date(einvoice, lines) if retype and "issued_on" not in data else None
         _header(data, einvoice, allow_type=allowed_type)
         if einvoice.source == EInvoice.SOURCE_BULK_SALE and einvoice.document_type != previous_type:
-            # TD01 ↔ TD24 (wave H, WH-P): the lines again from the sales, a TD24's with their DDT in
+            # TD01 ↔ TD24: the lines again from the sales, a TD24's with their DDT in
             # DatiDDT (409 ddt_required without one), a TD01's without; the descriptions of this PATCH
             # apply to the new lines, and the new type's default date reads them
             lines = _build_source(einvoice, {}, policy=policy, actor=actor)
@@ -1232,7 +1185,7 @@ def update(einvoice_id, data, *, actor):
                 einvoice.customer = customer
             if "prices_include_vat" in data:
                 if not isinstance(data.get("prices_include_vat"), bool):
-                    raise EInvoiceError(400, "invalid_boolean", "prices_include_vat: vero o falso.",
+                    raise EInvoiceError(400, "invalid_boolean", "Indica vero o falso.",
                                         field="prices_include_vat")
                 if data["prices_include_vat"] != einvoice.prices_include_vat and "lines" not in data:
                     raise EInvoiceError(400, "lines_required", "Cambiando la modalità IVA invia di nuovo le righe.",
@@ -1257,7 +1210,7 @@ def update(einvoice_id, data, *, actor):
                 einvoice.issued_on = new_default
         if einvoice.self_invoice and einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
             # the compensation rates of the self-invoice's date (a new date may fall under a new version);
-            # WH-C: the rate of an invoice on a member's behalf is the payment's (the operation's day)
+            # the rate of an invoice on a member's behalf is the payment's (the operation's day)
             rates = self_invoice_rates(lines, _day(einvoice))
             for line in lines:
                 if line.kind in rates:
@@ -1269,7 +1222,7 @@ def update(einvoice_id, data, *, actor):
         after = _snapshot(einvoice)
         audit("einvoice.draft_updated", {"einvoice_id": einvoice.id, "fields": sorted(key for key in data)},
               actor=actor, target=einvoice, before=before, after=after)
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings
 
 
@@ -1302,7 +1255,7 @@ def refresh(einvoice_id, *, actor):
         save_lines(einvoice, lines)
         audit("einvoice.draft_updated", {"einvoice_id": einvoice.id, "fields": ["lines"], "cause": "refresh"},
               actor=actor, target=einvoice, before=before, after=_snapshot(einvoice))
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings
 
 
@@ -1366,5 +1319,5 @@ def credit_note(original_id, data, *, actor):
         einvoice.save()
         save_lines(einvoice, lines)
         audit("einvoice.draft_created", _snapshot(einvoice), actor=actor, target=einvoice)
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings

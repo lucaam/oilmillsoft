@@ -313,6 +313,8 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     # Session only: HTTP Basic would accept passwords on every API call (and bypass SSO-only).
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    # a raised oilmill.errors.DomainError is answered {"detail", "code", **extra} with its status
+    "EXCEPTION_HANDLER": "oilmill.errors.exception_handler",
     "DEFAULT_THROTTLE_RATES": {
         "login": os.getenv("OILMILL_THROTTLE_LOGIN", "10/min"),
         "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),

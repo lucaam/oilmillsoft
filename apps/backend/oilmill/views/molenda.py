@@ -38,22 +38,11 @@ from rest_framework.views import APIView
 from ..idempotency import idempotent
 from ..models import OilSettlement, QueueTicket, TankMovement
 from ..permissions import STAFF, roles_required
-from ..services import compliance, credits, molenda, partita, pricing, stock
+from ..services import molenda, partita
+from ..services.common import text
 from ..services.molenda import DeliveryError
 from .stock import parse_moment
 from .tanks import MOVEMENT_RELATED, movement_data, tank_ref, without_free_texts
-
-# a refusal of ADM-1 (compliance.ComplianceError) is a block: its status and code, never a
-# warning to acknowledge
-REFUSALS = (DeliveryError, stock.StockError, credits.CreditError, pricing.ChargesError, compliance.ComplianceError)
-
-
-def _refused(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _text(value):
-    return stock.text(value)
 
 
 def _options(data, *, query=False):
@@ -93,9 +82,9 @@ def plan_data(result):
         "status": result["status"],
         "sian_mode": result["sian_mode"],
         "storage_tank": tank_ref(tank) if tank is not None else None,
-        "oil_kg": _text(result["oil_kg"]),
-        "oil_liters": _text(result["oil_liters"]),
-        "yield_percent": _text(result["yield_percent"]),
+        "oil_kg": text(result["oil_kg"]),
+        "oil_liters": text(result["oil_liters"]),
+        "yield_percent": text(result["yield_percent"]),
         "payment_mode": result["payment_mode"],
         "molenda_mode": result["molenda_mode"],
         "molenda_rate": str(result["molenda_rate"]) if result["molenda_rate"] is not None else None,
@@ -105,17 +94,17 @@ def plan_data(result):
                                             "vat_included", "vat_rate", "amount_gross")}
             for line in result["lines"]
         ],
-        "total": _text(result["total"]),
-        "covered_amount": _text(result["covered_amount"]),
-        "molenda_kg_computed": _text(result["molenda_kg_computed"]),
-        "molenda_kg": _text(result["molenda_kg"]),
-        "oil_returned_kg": _text(result["oil_returned_kg"]),
-        "withdraw_kg": _text(result["withdraw_kg"]),
-        "oil_kept_in_stock_kg": _text(result["oil_kept_in_stock_kg"]),
-        "amount_settled_in_oil": _text(result["amount_settled_in_oil"]),
-        "amount_due_cash": _text(result["amount_due_cash"]),
+        "total": text(result["total"]),
+        "covered_amount": text(result["covered_amount"]),
+        "molenda_kg_computed": text(result["molenda_kg_computed"]),
+        "molenda_kg": text(result["molenda_kg"]),
+        "oil_returned_kg": text(result["oil_returned_kg"]),
+        "withdraw_kg": text(result["withdraw_kg"]),
+        "oil_kept_in_stock_kg": text(result["oil_kept_in_stock_kg"]),
+        "amount_settled_in_oil": text(result["amount_settled_in_oil"]),
+        "amount_due_cash": text(result["amount_due_cash"]),
         # what the customer pays is gross (review C2/D2): with prices without VAT the list amounts above are net
-        **{key: value if isinstance(value, bool) else _text(value) for key, value in molenda.gross_of_plan(result).items()},
+        **{key: value if isinstance(value, bool) else text(value) for key, value in molenda.gross_of_plan(result).items()},
         "molenda_tank": tank_ref(result["molenda_tank"]) if result["molenda_tank"] is not None else None,
         "warnings": result["warnings"],
     }
@@ -145,10 +134,7 @@ class DeliveryPreviewView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        try:
-            result = molenda.preview(pk, **_options(request.query_params, query=True))
-        except REFUSALS as exc:
-            return _refused(exc)
+        result = molenda.preview(pk, **_options(request.query_params, query=True))
         return Response({**plan_data(result), "blockers": result["blockers"]})
 
 
@@ -169,14 +155,11 @@ class DeliveryView(APIView):
         data = request.data
         acknowledge = data.get("acknowledge") or []
         notes = data.get("notes")
-        try:
-            options = _options(data)
-            settlement, movements, warnings = molenda.record(
-                pk, actor=request.user, acknowledge=acknowledge if isinstance(acknowledge, list) else [],
-                confirmations=data.get("confirmations"), notes=notes if isinstance(notes, str) else "", **options,
-            )
-        except REFUSALS as exc:
-            return _refused(exc)
+        options = _options(data)
+        settlement, movements, warnings = molenda.record(
+            pk, actor=request.user, acknowledge=acknowledge if isinstance(acknowledge, list) else [],
+            confirmations=data.get("confirmations"), notes=notes if isinstance(notes, str) else "", **options,
+        )
         settlement = OilSettlement.objects.select_related("ticket", "delivered_by").get(pk=settlement.pk)
         return Response({"settlement": settlement_data(settlement), "movements": _rows(movements), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
@@ -188,10 +171,7 @@ class DeliveryUndoView(APIView):
     @idempotent(projection=without_free_texts)
     def post(self, request, pk):
         get_object_or_404(QueueTicket, pk=pk)
-        try:
-            ticket, reversals = molenda.undo(pk, actor=request.user)
-        except REFUSALS as exc:
-            return _refused(exc)
+        ticket, reversals = molenda.undo(pk, actor=request.user)
         return Response({"ticket_id": ticket.id, "status": ticket.status, "reversals": _rows(reversals)})
 
 

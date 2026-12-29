@@ -1,38 +1,6 @@
-"""WG-Q, quality: laboratories and panels, samples, analyses and their certificates, the temperature
-readings of the millings and the "a freddo", the processing lines, the quality view of the tanks
-with their deadlines and sign (docs/specs/parere-ondata-g.md §1).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions are
-declarative (oilmill.permissions): reads ``quality.read`` (STAFF), writes ``quality.write`` (STAFF),
-the processing lines ``quality.policy`` (ADMINS, read STAFF), the probes ``device_required
-("temperature")`` with ``Authorization: Device``. The logic is in services.quality,
-services.quality_cold and services.quality_tanks. Errors ``{detail, code, ...}``: 400 validation,
-404, 409 rules and confirmations. Decimals are strings at the decimals of their column; moments ISO
-in Europe/Rome. Nothing here is edited after the fact but the shipping of a sample, the registries
-and the lines: samples, analyses and readings are voided with a reason (PUT/PATCH/DELETE 405).
-
-- ``admin-policy/quality/`` GET (STAFF), PATCH (ADMINS): the section ``quality`` (G0).
-- ``processing-lines/`` GET, POST; ``processing-lines/{id}/`` GET, PATCH.
-- ``quality/limits/?on=`` GET: the limits of table A in force on a day.
-- ``quality/laboratories/`` GET (``?active=``), POST; ``quality/laboratories/{id}/`` GET, PATCH; the same
-  for ``quality/panels/``.
-- ``quality/samples/`` GET (filters of services.quality.samples, paginated), POST;
-  ``quality/samples/{id}/`` GET, PATCH (shipping); ``quality/samples/{id}/void/`` POST ``{reason}``.
-- ``quality/analyses/`` GET (filters, paginated), POST → ``{analysis, warnings}``;
-  ``quality/analyses/preview/`` POST (the proposal of values not saved); ``quality/analyses/{id}/``
-  GET; ``.../void/`` POST ``{reason}``; ``.../certificate/`` GET (the file: attachment, no-store) and
-  POST (multipart ``file``).
-- ``quality/millings/`` GET (``?cold_status=&ticket_id=&from=&to=``, paginated): the millings with
-  their eligibility; ``quality/millings/{batch_id}/`` GET (with the readings);
-  ``.../evaluate/`` POST: recomputed now.
-- ``quality/temperature-readings/`` GET (filters), POST (by hand) → ``{reading, warnings}``;
-  ``.../{id}/void/`` POST ``{reason}``; ``quality/temperature-readings/ingest/`` POST ``{readings:
-  [...]}`` (the probes: 201 when something was created, else 200).
-- ``quality/tanks/`` GET (``?tank_id=&due_state=overdue|soon&outdated=true``, paginated): the
-  quality view of the tanks; ``quality/tanks/{id}/`` GET; ``quality/tanks/{id}/sign/`` POST: the
-  sign printed now (PDF, ``no-store``), its content recorded.
-
-The writes accept ``Idempotency-Key`` (bodies of ids, codes and values only are stored).
+"""The quality endpoints: processing lines, limits, laboratories, panels, samples, analyses and certificates,
+the millings' "a freddo", the temperature readings (also from the probes), the tanks and their sign,
+the retention report. Samples, analyses and readings are voided, never edited.
 """
 
 from django.http import HttpResponse
@@ -50,6 +18,7 @@ from ..permissions import STAFF, capability, device_required
 from ..services import quality, quality_cold, quality_tanks
 from ..services.quality_common import QualityError, parse_day
 from .archive import ProtectedFileView, no_store
+from .common import paginate, request_body
 from .policy_sections import section_view
 
 READ = capability("quality.read")
@@ -62,18 +31,8 @@ def _error(exc):
     return Response(exc.as_dict(), status=exc.status)
 
 
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
-
-
 def _not_found(detail="Non trovato."):
     return Response({"detail": detail, "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
-
-
-def _page(view, request, queryset, render):
-    paginator = StandardPagination()
-    page = paginator.paginate_queryset(queryset, request, view=view)
-    return paginator.get_paginated_response(render(page))
 
 
 def _projection(*keys):
@@ -93,18 +52,12 @@ class ProcessingLineListView(APIView):
     permission_classes = [LINES]
 
     def get(self, request):
-        try:
-            items = list(quality_cold.lines(request.query_params))
-        except QualityError as exc:
-            return _error(exc)
+        items = list(quality_cold.lines(request.query_params))
         return Response([quality_cold.line_body(item) for item in items])
 
     @idempotent(projection=("id", "code", "extraction_system", "is_active"))
     def post(self, request):
-        try:
-            line = quality_cold.save_line(_body(request), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        line = quality_cold.save_line(request_body(request), actor=request.user)
         return Response(quality_cold.line_body(line), status=status.HTTP_201_CREATED)
 
 
@@ -119,10 +72,7 @@ class ProcessingLineDetailView(APIView):
 
     @idempotent(projection=("id", "code", "extraction_system", "is_active"))
     def patch(self, request, pk):
-        try:
-            line = quality_cold.save_line(_body(request), actor=request.user, pk=pk)
-        except QualityError as exc:
-            return _error(exc)
+        line = quality_cold.save_line(request_body(request), actor=request.user, pk=pk)
         return Response(quality_cold.line_body(line))
 
 
@@ -137,10 +87,7 @@ class LimitsView(APIView):
     def get(self, request):
         from django.utils import timezone
 
-        try:
-            day = parse_day(request.query_params.get("on"), "on", required=False, not_future=False, default=timezone.localdate())
-        except QualityError as exc:
-            return _error(exc)
+        day = parse_day(request.query_params.get("on"), "on", required=False, not_future=False, default=timezone.localdate())
         return Response({"on": day.isoformat(), "limits": quality.limits_body(day)})
 
 
@@ -149,18 +96,12 @@ def _registry_views(kind, model, save, body, items):
         permission_classes = [WRITE]
 
         def get(self, request):
-            try:
-                rows = list(items(request.query_params))
-            except QualityError as exc:
-                return _error(exc)
+            rows = list(items(request.query_params))
             return Response([body(row) for row in rows])
 
         @idempotent(projection=("id", "is_active", "state"))
         def post(self, request):
-            try:
-                row = save(_body(request), actor=request.user)
-            except QualityError as exc:
-                return _error(exc)
+            row = save(request_body(request), actor=request.user)
             return Response(body(row), status=status.HTTP_201_CREATED)
 
     class DetailView(APIView):
@@ -172,10 +113,7 @@ def _registry_views(kind, model, save, body, items):
 
         @idempotent(projection=("id", "is_active", "state"))
         def patch(self, request, pk):
-            try:
-                row = save(_body(request), actor=request.user, pk=pk)
-            except QualityError as exc:
-                return _error(exc)
+            row = save(request_body(request), actor=request.user, pk=pk)
             return Response(body(row))
 
     ListView.__name__ = f"{kind}ListView"
@@ -200,18 +138,12 @@ class SampleListView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = quality.samples(request.query_params)
-        except QualityError as exc:
-            return _error(exc)
-        return _page(self, request, queryset, quality.sample_bodies)
+        queryset = quality.samples(request.query_params)
+        return paginate(self, request, queryset, quality.sample_bodies)
 
     @idempotent(projection=ID_PROJECTION)
     def post(self, request):
-        try:
-            sample = quality.create_sample(_body(request), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        sample = quality.create_sample(request_body(request), actor=request.user)
         return Response(quality.sample_bodies([_sample(sample.pk)])[0], status=status.HTTP_201_CREATED)
 
 
@@ -230,10 +162,7 @@ class SampleDetailView(APIView):
 
     @idempotent(projection=ID_PROJECTION)
     def patch(self, request, pk):
-        try:
-            sample = quality.update_sample(pk, _body(request), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        sample = quality.update_sample(pk, request_body(request), actor=request.user)
         return Response(quality.sample_bodies([_sample(sample.pk)])[0])
 
 
@@ -244,10 +173,7 @@ class SampleVoidView(APIView):
 
     @idempotent(projection=ID_PROJECTION)
     def post(self, request, pk):
-        try:
-            sample = quality.void_sample(pk, reason=_body(request).get("reason"), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        sample = quality.void_sample(pk, reason=request_body(request).get("reason"), actor=request.user)
         return Response(quality.sample_bodies([_sample(sample.pk)])[0])
 
 
@@ -265,18 +191,12 @@ class AnalysisListView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = quality.analyses(request.query_params)
-        except QualityError as exc:
-            return _error(exc)
-        return _page(self, request, queryset, quality.analysis_bodies)
+        queryset = quality.analyses(request.query_params)
+        return paginate(self, request, queryset, quality.analysis_bodies)
 
     @idempotent(projection=_projection("proposed_category"))
     def post(self, request):
-        try:
-            analysis, warnings = quality.create_analysis(_body(request), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        analysis, warnings = quality.create_analysis(request_body(request), actor=request.user)
         return Response({"analysis": quality.analysis_bodies([_analysis(analysis.pk)])[0], "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
@@ -287,10 +207,7 @@ class AnalysisPreviewView(APIView):
     permission_classes = [WRITE]
 
     def post(self, request):
-        try:
-            return Response(quality.preview(_body(request)))
-        except QualityError as exc:
-            return _error(exc)
+        return Response(quality.preview(request_body(request)))
 
 
 class AnalysisDetailView(APIView):
@@ -310,10 +227,7 @@ class AnalysisVoidView(APIView):
 
     @idempotent(projection=ID_PROJECTION)
     def post(self, request, pk):
-        try:
-            analysis = quality.void_analysis(pk, reason=_body(request).get("reason"), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        analysis = quality.void_analysis(pk, reason=request_body(request).get("reason"), actor=request.user)
         return Response(quality.analysis_bodies([_analysis(analysis.pk)])[0])
 
 
@@ -348,12 +262,9 @@ class MillingListView(APIView):
     permission_classes = [READ]
 
     def get(self, request):
-        try:
-            queryset = quality_cold.millings(request.query_params)
-        except QualityError as exc:
-            return _error(exc)
+        queryset = quality_cold.millings(request.query_params)
         policy = quality_cold.AdminPolicy.get_current()
-        return _page(self, request, queryset, lambda page: [quality_cold.batch_body(batch, policy=policy) for batch in page])
+        return paginate(self, request, queryset, lambda page: [quality_cold.batch_body(batch, policy=policy) for batch in page])
 
 
 class MillingDetailView(APIView):
@@ -391,18 +302,12 @@ class ReadingListView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = quality_cold.readings(request.query_params)
-        except QualityError as exc:
-            return _error(exc)
-        return _page(self, request, queryset, lambda page: [quality_cold.reading_body(reading) for reading in page])
+        queryset = quality_cold.readings(request.query_params)
+        return paginate(self, request, queryset, lambda page: [quality_cold.reading_body(reading) for reading in page])
 
     @idempotent(projection=_projection("celsius", "milling_batch_id"))
     def post(self, request):
-        try:
-            reading, warnings = quality_cold.record_reading(_body(request), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        reading, warnings = quality_cold.record_reading(request_body(request), actor=request.user)
         return Response({"reading": quality_cold.reading_body(reading), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -413,10 +318,7 @@ class ReadingVoidView(APIView):
 
     @idempotent(projection=("id", "voided"))
     def post(self, request, pk):
-        try:
-            reading = quality_cold.void_reading(pk, reason=_body(request).get("reason"), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        reading = quality_cold.void_reading(pk, reason=request_body(request).get("reason"), actor=request.user)
         return Response(quality_cold.reading_body(reading))
 
 
@@ -428,10 +330,7 @@ class ReadingIngestView(APIView):
     permission_classes = [device_required(quality_cold.TEMPERATURE_SCOPE)]
 
     def post(self, request):
-        try:
-            result = quality_cold.ingest(_body(request).get("readings"), actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        result = quality_cold.ingest(request_body(request).get("readings"), actor=request.user)
         return Response(result, status=status.HTTP_201_CREATED if result["created"] else status.HTTP_200_OK)
 
 
@@ -445,16 +344,13 @@ class TankQualityListView(APIView):
 
     def get(self, request):
         paginator = StandardPagination()
-        try:
-            items = quality_tanks.visible(quality_tanks.tanks(request.query_params))
-            if quality_tanks.needs_all(request.query_params):
-                # the deadlines and the signs filter on every view, then the page
-                views = quality_tanks.tank_views(items, params=request.query_params)
-                return paginator.get_paginated_response(paginator.paginate_queryset(views, request, view=self))
-            page = paginator.paginate_queryset(items, request, view=self)
-            return paginator.get_paginated_response(quality_tanks.tank_views(page))
-        except QualityError as exc:
-            return _error(exc)
+        items = quality_tanks.visible(quality_tanks.tanks(request.query_params))
+        if quality_tanks.needs_all(request.query_params):
+            # the deadlines and the signs filter on every view, then the page
+            views = quality_tanks.tank_views(items, params=request.query_params)
+            return paginator.get_paginated_response(paginator.paginate_queryset(views, request, view=self))
+        page = paginator.paginate_queryset(items, request, view=self)
+        return paginator.get_paginated_response(quality_tanks.tank_views(page))
 
 
 class TankQualityDetailView(APIView):
@@ -473,10 +369,7 @@ class TankSignView(APIView):
     permission_classes = [WRITE]
 
     def post(self, request, pk):
-        try:
-            tank, document = quality_tanks.print_sign(pk, actor=request.user)
-        except QualityError as exc:
-            return _error(exc)
+        tank, document = quality_tanks.print_sign(pk, actor=request.user)
         response = HttpResponse(document, content_type="application/pdf")
         # the tank's code is free text: RFC 6266/5987 encoded (a quote, CR/LF or non-ASCII never break
         # the header)
@@ -485,8 +378,18 @@ class TankSignView(APIView):
         return no_store(response)
 
 
+class RetentionView(APIView):
+    """GET (ADMINS): the quality documents past ``quality_document_retention_years`` (counts only)."""
+
+    permission_classes = [capability("quality.policy")]
+
+    def get(self, request):
+        return Response(quality.retention_report())
+
+
 urlpatterns = [
     path("admin-policy/quality/", section_view("quality").as_view(), name="admin-policy-quality"),
+    path("quality/retention/", RetentionView.as_view(), name="quality-retention"),
     path("processing-lines/", ProcessingLineListView.as_view(), name="processing-lines"),
     path("processing-lines/<int:pk>/", ProcessingLineDetailView.as_view(), name="processing-line-detail"),
     path("quality/limits/", LimitsView.as_view(), name="quality-limits"),

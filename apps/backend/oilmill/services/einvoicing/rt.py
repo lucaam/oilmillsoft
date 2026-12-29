@@ -1,38 +1,8 @@
-"""The commercial documents of the cash register (RT, WG-F; docs/specs/parere-ondata-g.md §3.6): only the
-abstraction in this wave. The RT stores, issues the commercial document, closes the day and sends the
-fees and the POS data to the AdE: the software never sends anything. Model and protocol of the RT in
-use are a question for the owner, so its drivers are a later package.
+"""The commercial documents of the cash register (RT): only the abstraction (``RtAdapter``, ``manual``:
+the operator copies what the till printed), the software never sends anything to the AdE.
 
-``RtAdapter`` is the interface, ``RT_ADAPTERS`` its registry, ``AdminPolicy.rt_adapter`` the choice
-(``manual``: the operator copies what the till printed). ``record(data, *, actor) -> (document,
-warnings)`` registers the ``FiscalDocument(kind=commercial)`` of a document issued by the till:
-
-- ``rt_document_kind``: ``sale`` (default), ``void`` (annullo) or ``return`` (reso), the last two
-  naming their original ``rt_original_id`` (a commercial document not voided);
-- ``rt_serial`` (the RT's serial, 1-20 letters and digits), ``number`` (``zzzz-nnnn``: the day's
-  closing and the document's number), ``issued_on`` (never in the future);
-- the gross amounts by payment: ``amount_cash``, ``amount_electronic`` (the POS), ``amount_not_collected``
-  (each ≥ 0, at the cent; their sum is the document's amount, > 0);
-- ``vat_breakdown`` (optional): ``[{vat_rate, nature?, taxable, vat}]`` adding up to the amount;
-- ``customer_id`` (optional), ``credits`` (a sale only: ``[{ticket_id | credit_id, amount}]``, the
-  partite it certifies, as ``POST /fiscal-documents/{id}/credits/``) and ``payment_ids`` (a sale
-  only: the payments it documents);
-- wave H (WH-R): ``retail_sale_id`` (a sale only): the counter sale it certifies, a draft it confirms
-  or a sale confirmed without its document (``retail_branch``, services.retail.attach_document; the
-  document is the sale's customer's, its amount the sale's: 409 ``rt_amount_mismatch``).
-
-A void has the original's amount (400 ``void_amount_mismatch``) and voids it as a fiscal
-cancellation with its own number and date; a return up to what is left of the original (400
-``return_exceeds_original``) voids it when it reaches its amount, else it is the warning
-``partial_return`` (the original keeps certifying: the office reconciles it). Both are dated not
-before the original (400 ``date_before_original {original_date}``) and are the original's
-customer's (400 ``rt_customer_mismatch`` for another ``customer_id``; without one, the
-original's). Lock order (§1.4): the customer first (the one given, else the original's, else the
-customers of the partite a sale links; ``credits.lock_customer``, FOR NO KEY UPDATE: the final
-review of wave G, a payment of the customer locks it before its credits), then, review #9, the
-original after its payments and credits (as credits.void_document takes them). The reconciliation
-compares the electronic part with the POS payments of the document (``RT_POS_MISMATCH``). Audit
-``rt_document.recorded`` with ids, codes, the serial, the number and the amounts.
+Lock order (§1.4): the customer first, then the original of a void or a return after its payments
+and credits (as credits.void_document).
 """
 
 import re
@@ -45,7 +15,8 @@ from django.utils import timezone
 from ...models import AdminPolicy, FiscalDocument, FiscalDocumentCredit, PartitaCredit, Payment, QueueTicket
 from .. import credits, reconciliation
 from ..audit import record as audit
-from .common import ZERO, EInvoiceError, money, optional_text, parse_day, parse_decimal, parse_id, text
+from ..common import quantize, text
+from .common import ZERO, EInvoiceError, optional_text, parse_day, parse_decimal, parse_id
 
 NUMBER_RE = re.compile(r"^[0-9]{4}-[0-9]{4}$")
 SERIAL_RE = re.compile(r"^[A-Z0-9]{1,20}$")
@@ -54,18 +25,9 @@ MAX = Decimal("99999999.99")
 
 
 class RtAdapter:
-    """The interface of a cash register adapter: ``record`` registers a document the till issued;
-    a driver may also ``issue`` it (a later package).
+    """The interface of a cash register adapter: ``record`` a document the till issued.
 
-    Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 3; **owner: WH-R**): a driver that talks to
-    the till (``issues = True``) implements, with its I/O always **outside** the database transaction
-    and an idempotency key per sale (``RetailSale.idempotency_key``; before issuing again it asks
-    ``last_document``): ``issue(sale, *, idempotency_key) -> {serial, number, issued_on, amounts}``,
-    ``void(original)``, ``refund(original, lines)``, ``last_document()`` and ``status()``. The
-    ``manual`` adapter issues nothing (``issue``, ``void`` and ``refund`` stay NotImplemented): the
-    operator copies the till's document and the counter sale confirms it with ``record``; its
-    ``last_document`` is the last commercial document recorded (the counter suggests the next number),
-    its ``status`` says it issues nothing."""
+    A driver that issues (a later package) does its I/O outside the transaction, with the sale's idempotency key."""
 
     name = ""
     issues = False
@@ -89,17 +51,12 @@ class RtAdapter:
         raise NotImplementedError
 
 
-# the field of a ``record`` body naming the counter sale the document certifies (wave H, WH-R)
+# the field of a ``record`` body naming the counter sale the document certifies
 RETAIL_SALE_FIELD = "retail_sale_id"
 
 
 def retail_branch(document, data, *, actor):
-    """The counter sale of a commercial document of the till (wave H, §5.2 point 2; **owner: WH-R**):
-    with ``retail_sale_id`` the confirmation of a ``RetailSale`` in ``draft``, or the document of a sale
-    confirmed without it (services.retail.attach_document: the amount equal to the document's, 409
-    ``rt_amount_mismatch``; its ``retail_sale`` movements of the finished product, its by-products, its
-    S0; the sale closed), called by ``record`` in its transaction after the document is created.
-    Without ``retail_sale_id`` nothing (None); else the warnings of the counter."""
+    """The counter sale a commercial document confirms or documents (``retail_sale_id``), in ``record``'s transaction."""
     if data.get(RETAIL_SALE_FIELD) in (None, ""):
         return None
     from .. import retail  # at call time: services.retail calls this module
@@ -128,7 +85,7 @@ def _credit_error(exc):
 
 
 def _locked_original(document_id):
-    """The original of a void or a return, locked in the order of §1.4 (review #9): its payments,
+    """The original of a void or a return, locked in the order of §1.4: its payments,
     then the credits it links, by id, then the document, as credits.void_document takes them."""
     list(Payment.objects.select_for_update(of=("self",)).filter(fiscal_document_id=document_id).order_by("id"))
     credits._locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
@@ -137,10 +94,7 @@ def _locked_original(document_id):
 
 
 def _customer_ids(customer_id, original_id, links):
-    """The customers a document will cite, read without a lock to lock them first: the one given,
-    else the original's (a void or a return), else those of the partite and credits a sale links
-    (``link_credit`` gives the document its partita's customer). Ids only; a link the caller
-    refuses later (400) is just not found here."""
+    """The customers a document will cite, read without a lock so that they are locked first."""
     if customer_id is not None:
         return {customer_id}
     if original_id is not None:
@@ -158,7 +112,7 @@ def _customer_ids(customer_id, original_id, links):
     found = set(QueueTicket.objects.filter(pk__in=ticket_ids).values_list("customer_id", flat=True)) if ticket_ids else set()
     if credit_ids:
         found |= set(PartitaCredit.objects.filter(pk__in=credit_ids).values_list("customer_id", flat=True))
-    # an own partita has no customer (wave H): its link is refused later (own_partita_not_supported)
+    # an own partita has no customer: its link is refused later (own_partita_not_supported)
     return {customer_id for customer_id in found if customer_id is not None}
 
 
@@ -181,7 +135,7 @@ def _split(data):
     total = sum((value for value in values.values() if value is not None), ZERO)
     if total <= 0:
         raise EInvoiceError(400, "amount_required", "Indica gli importi del documento (contanti, elettronico, non riscosso).")
-    return {key: value if value is not None else ZERO for key, value in values.items()}, money(total)
+    return {key: value if value is not None else ZERO for key, value in values.items()}, quantize(total)
 
 
 def _breakdown(raw, amount):
@@ -203,7 +157,7 @@ def _breakdown(raw, amount):
                                 "senza natura.", index=index)
         rows.append({"vat_rate": str(rate), "nature": nature, "taxable": str(taxable), "vat": str(vat)})
         total += taxable + vat
-    if money(total) != amount:
+    if quantize(total) != amount:
         raise EInvoiceError(400, "vat_breakdown_mismatch", "La ripartizione IVA non somma all'importo del documento.",
                             amount=text(amount), breakdown_total=text(total))
     return rows
@@ -215,13 +169,11 @@ class ManualRtAdapter(RtAdapter):
     name = "manual"
 
     def status(self):
-        """Nothing to ask a till: the adapter issues nothing (wave H, WH-R)."""
+        """Nothing to ask a till: the adapter issues nothing."""
         return {"adapter": self.name, "issues": self.issues, "connected": None}
 
     def last_document(self, rt_serial=None):
-        """The last commercial document of the till recorded (of ``rt_serial`` when given), None
-        without one: ``{rt_serial, number, issued_on}`` (wave H, WH-R: the counter suggests the next
-        number)."""
+        """The last commercial document recorded (of ``rt_serial`` when given), or None."""
         queryset = FiscalDocument.objects.filter(kind=FiscalDocument.KIND_COMMERCIAL).exclude(rt_serial="").exclude(
             rt_document_kind="")
         if rt_serial:
@@ -254,7 +206,7 @@ class ManualRtAdapter(RtAdapter):
         payment_ids = [parse_id(value, "payment_ids") for value in payment_ids]
         customer_id = parse_id(data.get("customer_id"), "customer_id") if data.get("customer_id") not in (None, "") else None
         if customer_id is None and kind == FiscalDocument.RT_SALE:
-            customer_id = _retail_customer_id(data)  # wave H (WH-R): the counter sale's customer
+            customer_id = _retail_customer_id(data)  # the counter sale's customer
         original_id = None
         if kind != FiscalDocument.RT_SALE:
             if data.get("rt_original_id") in (None, ""):
@@ -263,7 +215,7 @@ class ManualRtAdapter(RtAdapter):
             original_id = parse_id(data.get("rt_original_id"), "rt_original_id")
         warnings = []
         with transaction.atomic():
-            # the customers first (§1.4, the final review of wave G): the document cites its customer,
+            # the customers first (§1.4): the document cites its customer,
             # and a payment of the customer locks it before the credits locked below
             locked = _lock_customers(_customer_ids(customer_id, original_id, links))
             customer = None
@@ -293,8 +245,8 @@ class ManualRtAdapter(RtAdapter):
                     raise EInvoiceError(400, "links_not_allowed", "Annullo e reso non certificano partite né incassi.")
                 returned = FiscalDocument.objects.filter(rt_original=original, rt_document_kind=FiscalDocument.RT_RETURN,
                                                          voided_at__isnull=True).aggregate(total=Sum("amount"))["total"]
-                available = money(original.amount - (returned or ZERO))
-                if kind == FiscalDocument.RT_VOID and amount != money(original.amount):
+                available = quantize(original.amount - (returned or ZERO))
+                if kind == FiscalDocument.RT_VOID and amount != quantize(original.amount):
                     raise EInvoiceError(400, "void_amount_mismatch", "L'annullo ha l'importo del documento originale.",
                                         original_amount=text(original.amount))
                 if kind == FiscalDocument.RT_RETURN and amount > available:
@@ -338,7 +290,7 @@ class ManualRtAdapter(RtAdapter):
             except credits.CreditError as exc:
                 raise _credit_error(exc) from None
             if kind == FiscalDocument.RT_SALE:
-                warnings.extend(retail_branch(document, data, actor=actor) or [])  # wave H (WH-R): the counter sale it certifies
+                warnings.extend(retail_branch(document, data, actor=actor) or [])  # the counter sale it certifies
             audit("rt_document.recorded", {
                 "document_id": document.id, "rt_document_kind": kind, "rt_serial": serial, "number": number,
                 "issued_on": issued_on.isoformat(), "amount": text(amount), "amount_cash": text(split["amount_cash"]),

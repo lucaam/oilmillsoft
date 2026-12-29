@@ -2,9 +2,11 @@
 
 Senza HTTPS, sulla LAN l'app non si installa, non riceve notifiche push e non si ricarica senza rete. Caddy si mette davanti al container `web` (nginx), ottiene e rinnova il certificato, e rimanda l'HTTP su HTTPS.
 
+L'override è già incluso da `COMPOSE_FILE` in `.env` (`docker-compose.prod.yml:infra/https/compose.yml`, il default di `.env.example`), quindi i comandi non vogliono `-f`:
 ```sh
-docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env up -d --build
+docker compose up -d --build
 ```
+Per un'installazione in HTTP, con nginx pubblicato direttamente: `COMPOSE_FILE=docker-compose.prod.yml`.
 
 Variabili in `.env` (blocco "HTTPS e notifiche push" di `.env.example`):
 
@@ -45,16 +47,17 @@ Niente dominio. Caddy crea una CA propria, e ogni dispositivo deve fidarsi del s
   - internet sui dispositivi.
 - Genera le chiavi una sola volta:
   ```sh
-  docker compose -f docker-compose.prod.yml run --rm backend python manage.py generate_vapid_keys
+  docker compose run --rm backend python manage.py generate_vapid_keys
   ```
   Copia le due righe nel `.env`, imposta `OILMILL_VAPID_SUBJECT=mailto:<un indirizzo reale>` (Apple rifiuta `example.com`) e riavvia backend e worker. Se cambi le chiavi, i dispositivi si risottoscrivono al prossimo accesso.
 - iPhone e iPad ricevono notifiche solo con l'app aggiunta alla schermata Home (iOS 16.4 o successivo).
 
 ## Verifica
 ```sh
-curl -sI https://<dominio>/ | head -1                               # HTTP/2 200
-curl -sI https://<dominio>/sw.js | grep -i cache-control            # no-cache
-curl -s  https://<dominio>/manifest.webmanifest | head -c 200
-curl -sI http://<dominio>/queue | grep -i location                  # https://<dominio>/queue
+curl -sI https://<dominio>/ | head -1                                              # HTTP/2 200
+curl -sI https://<dominio>/sw.js | grep -iE '^HTTP|^content-type|^cache-control'      # 200, javascript, no-cache
+curl -sI https://<dominio>/manifest.webmanifest | grep -iE '^HTTP|^content-type'      # 200, application/manifest+json
+curl -sI http://<dominio>/queue | grep -i location                                 # https://<dominio>/queue
 ```
-In modalità `internal` aggiungi `--cacert oilmill-ca.crt`, oppure prova da un dispositivo che ha già installato la radice.
+Su `/sw.js` contano tutte e tre le righe: nginx manda `Cache-Control: no-cache` anche su un 404, e una risposta `text/html` vuol dire che è arrivata la pagina della SPA al posto del service worker.
+In modalità `internal` aggiungi `--cacert oilmill-ca.crt`, oppure prova da un dispositivo che ha già installato la radice. Il controllo completo è lo script della skill `/pwa`: `.claude/skills/pwa/scripts/pwa-audit.sh https://<dominio> [--cacert oilmill-ca.crt]`.

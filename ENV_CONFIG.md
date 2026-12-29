@@ -96,7 +96,7 @@ The template is [.env.example](.env.example). Besides the variables above:
 - `COMPOSE_FILE` (compose's own): the compose files, `docker-compose.prod.yml:infra/https/compose.yml` with HTTPS, `docker-compose.prod.yml` alone in plain HTTP. In `.env`, every `docker compose` command from the repository root and `scripts/backup.sh`, `restore.sh` use the same files; without it compose would take `docker-compose.yml`, the development stack.
 - `COMPOSE_PROFILES` (compose's own): the devices, `scale` (scale reader) and `forklift` (forklift daemon), comma separated.
 - `COMPOSE_PROJECT_NAME` (compose's own, default `oilmill`): another name for a test copy on the same server (docs/go-live.md §3).
-- `OILMILL_ENV_FILE` (default `.env`): the env file the services load, when it is not `.env` (a test copy); also read by `scripts/backup.sh` and `restore.sh`. Set it in the shell, not in the file.
+- `OILMILL_ENV_FILE` (default `.env`): the env file the services load, when it is not `.env` (a test copy); also read by `scripts/backup.sh` and `restore.sh`. For a test copy set it in the shell **and** in the copy's own env file (docs/go-live.md §3): there it makes compose load the copy's file in hand-typed commands too, never the production `.env`.
 - `OILMILL_IMAGE_TAG` (default `prod`): the tag of the built images (`oilmill-backend`, `oilmill-web`, `oilmill-ingestion`); a new tag per release keeps the previous images for a rollback.
 - `OILMILL_LOG_MAX_SIZE` (default `10m`), `OILMILL_LOG_MAX_FILES` (default `5`): rotation of every container's log (json-file driver).
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`: the database (the backend's `OILMILL_DATABASE_URL` is built from them).

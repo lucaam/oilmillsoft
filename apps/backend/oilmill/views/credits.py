@@ -57,8 +57,10 @@ from ..models import (
 from ..permissions import ADMINS, STAFF, roles_required
 from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
-from ..services.credits import CreditError, money, text
+from ..services.common import iso, quantize, text
+from ..services.credits import CreditError
 from ..spreadsheet import number_cell, text_cell
+from .common import flag, int_param
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
@@ -72,31 +74,9 @@ CREDIT_PROJECTION = ("id", "ticket_id", "customer_id", "amount_due", "residual",
 TERMS_PROJECTION = ("payment_terms_days", "vat_regime", "b2b", "kind")
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _bad_request(detail, code, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
-
-
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise CreditError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _bool_param(request, name):
-    return (request.query_params.get(name) or "").strip().lower() in {"1", "true", "yes", "on"}
-
-
 def _paging(request):
-    page = max(1, _int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, _int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
+    page = max(1, int_param(request, "page") or 1)
+    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
     return page, size
 
 
@@ -129,10 +109,6 @@ def _campaign_param(request, *, default_current=False):
     return campaign
 
 
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
 # --- payloads ---------------------------------------------------------------------------------
 
 
@@ -144,7 +120,7 @@ def document_brief(document):
         "rt_serial": document.rt_serial, "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
         "voided": document.voided_at is not None,
         "needs_confirmation": document.needs_confirmation,
-        "confirmed_at": _iso(document.confirmed_at),
+        "confirmed_at": iso(document.confirmed_at),
         "certifies": document.certifies,
     }
 
@@ -170,7 +146,7 @@ def allocation_payload(allocation):
 
 def payment_payload(payment, *, warnings=None):
     allocations = list(payment.allocations.all())
-    allocated = money(sum((allocation.amount for allocation in allocations), money(0)))
+    allocated = quantize(sum((allocation.amount for allocation in allocations), quantize(0)))
     document = payment.fiscal_document
     data = {
         "id": payment.id,
@@ -192,8 +168,8 @@ def payment_payload(payment, *, warnings=None):
         if document is not None and document.voided_at is None else None,
         "document_pending_reason": payment.document_pending_reason,
         "recorded_by_username": payment.recorded_by_username,
-        "recorded_at": _iso(payment.recorded_at),
-        "voided_at": _iso(payment.voided_at),
+        "recorded_at": iso(payment.recorded_at),
+        "voided_at": iso(payment.voided_at),
         "void_reason": payment.void_reason,
         **_void_payload(payment),
         "allocated": text(allocated),
@@ -216,7 +192,7 @@ def credit_payload(credit, today=None, certification=None):
     ``certification``: ``credits.certification`` of its partita (computed once per page)."""
     today = today or timezone.localdate()
     is_open = credit.status == PartitaCredit.STATUS_OPEN
-    residual = credit.residual if is_open else money(0)
+    residual = credit.residual if is_open else quantize(0)
     return {
         "id": credit.id,
         "ticket_id": credit.ticket_id,
@@ -233,8 +209,8 @@ def credit_payload(credit, today=None, certification=None):
         "terms_basis": credit.terms_basis,
         "agreement_note": credit.agreement_note,
         "overdue_days": credits.overdue_days(credit.due_date, today) if is_open and residual > 0 else 0,
-        "created_at": _iso(credit.created_at),
-        "settled_at": _iso(credit.settled_at),
+        "created_at": iso(credit.created_at),
+        "settled_at": iso(credit.settled_at),
         "documents": [
             {"link_id": link.id, "amount": text(link.amount), **document_brief(link.document)}
             for link in credit.document_links.all()
@@ -298,18 +274,15 @@ class CreditsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            return Response(self._list(request))
-        except CreditError as exc:
-            return _error(exc)
+        return Response(self._list(request))
 
     def _list(self, request):
         rows = credit_rows(request)
         body = _page(request, rows)
         body["vat_included"] = True  # every amount is gross (review C2)
         body["totals"] = {
-            "residual": text(sum((money(row["residual"]) for row in rows), money(0))),
-            "overdue": text(sum((money(row["overdue_residual"]) for row in rows), money(0))),
+            "residual": text(sum((quantize(row["residual"]) for row in rows), quantize(0))),
+            "overdue": text(sum((quantize(row["overdue_residual"]) for row in rows), quantize(0))),
             "customers_overdue": sum(1 for row in rows if row["overdue_days"] > 0),
         }
         return body
@@ -322,7 +295,7 @@ def credit_rows(request):
     list_status = request.query_params.get("status") or "with_residual"
     if list_status not in LIST_STATUSES:
         raise CreditError(400, "invalid_parameter", "Stato non valido.", field="status")
-    min_days = _int_param(request, "min_days")
+    min_days = int_param(request, "min_days")
     min_residual = request.query_params.get("min_residual")
     min_residual = credits.parse_amount(min_residual, "min_residual") if min_residual not in (None, "") else None
 
@@ -335,7 +308,7 @@ def credit_rows(request):
                              "residual", "due_date", "status")
     ):
         entry = totals.setdefault(customer_id, {
-            "charged": money(0), "paid": money(0), "residual": money(0), "overdue_residual": money(0),
+            "charged": quantize(0), "paid": quantize(0), "residual": quantize(0), "overdue_residual": quantize(0),
             "open_partite": 0, "oldest_due": None, "open_credits": [],
         })
         entry["charged"] += amount_due
@@ -380,7 +353,7 @@ def credit_rows(request):
             continue
         if min_residual is not None and residual < min_residual:
             continue
-        if _bool_param(request, "no_document") and not undocumented.get(customer_id):
+        if flag(request, "no_document") and not undocumented.get(customer_id):
             continue
         warnings = []
         if undocumented.get(customer_id):
@@ -395,7 +368,7 @@ def credit_rows(request):
             "paid": text(entry["paid"]),
             "residual": text(residual),
             "overdue_residual": text(entry["overdue_residual"]),
-            "advances": text(advances.get(customer_id, money(0))),
+            "advances": text(advances.get(customer_id, quantize(0))),
             "oldest_due_date": entry["oldest_due"].isoformat() if entry["oldest_due"] else None,
             "overdue_days": days,
             "last_payment_on": last_payment[customer_id].isoformat() if last_payment.get(customer_id) else None,
@@ -403,7 +376,7 @@ def credit_rows(request):
             "open_credits": sorted(entry["open_credits"], key=lambda credit: (credit["due_date"] or "", credit["id"])),
             "warnings": warnings,
         })
-    rows.sort(key=lambda row: (-row["overdue_days"], -money(row["residual"]), row["customer"]["customer_number"]))
+    rows.sort(key=lambda row: (-row["overdue_days"], -quantize(row["residual"]), row["customer"]["customer_number"]))
     return rows
 
 
@@ -422,10 +395,7 @@ class CreditsExportView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            rows = credit_rows(request)
-        except CreditError as exc:
-            return _error(exc)
+        rows = credit_rows(request)
         buffer = io.StringIO()
         writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
         writer.writerow(EXPORT_COLUMNS)
@@ -458,10 +428,7 @@ class CreditDetailView(APIView):
 
     @idempotent(projection=CREDIT_PROJECTION)
     def patch(self, request, pk):
-        try:
-            credits.change_due_date(pk, request.data, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        credits.change_due_date(pk, request.data, actor=request.user)
         credit = _credits_queryset().get(pk=pk)
         return Response(credit_payload(credit, certification=certification_map([credit]).get(credit.ticket_id)))
 
@@ -470,10 +437,7 @@ class CashSummaryView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            day = credits.parse_day(request.query_params.get("date"), "date", default=timezone.localdate(), allow_future=True)
-        except CreditError as exc:
-            return _error(exc)
+        day = credits.parse_day(request.query_params.get("date"), "date", default=timezone.localdate(), allow_future=True)
         return Response(credits.cash_summary(day))
 
 
@@ -498,10 +462,7 @@ class CustomerAccountView(APIView):
         customer = Customer.objects.filter(pk=pk).first()
         if customer is None:
             return Response({"detail": "Cliente non trovato.", "code": "not_found"}, status=404)
-        try:
-            campaign = _campaign_param(request)
-        except CreditError as exc:
-            return _error(exc)
+        campaign = _campaign_param(request)
         today = timezone.localdate()
         credit_rows = _credits_queryset().filter(customer=customer).order_by("-created_at", "-id")
         payments = _payments_queryset().filter(customer=customer).order_by("-received_on", "-id")
@@ -522,11 +483,11 @@ class CustomerAccountView(APIView):
             "campaign": {"id": campaign.id, "label": campaign.label} if campaign else None,
             "campaigns": [{"id": item.id, "label": item.label} for item in campaigns],
             "totals": {
-                "charged": text(sum((money(row["amount_due"]) for row in live), money(0))),
-                "paid": text(sum((money(row["allocated"]) for row in live), money(0))),
-                "residual": text(sum((money(row["residual"]) for row in live), money(0))),
-                "overdue": text(sum((money(row["residual"]) for row in live if row["overdue_days"] > 0), money(0))),
-                "advances": text(sum((money(row["unallocated"]) for row in payment_list if row["voided_at"] is None), money(0))),
+                "charged": text(sum((quantize(row["amount_due"]) for row in live), quantize(0))),
+                "paid": text(sum((quantize(row["allocated"]) for row in live), quantize(0))),
+                "residual": text(sum((quantize(row["residual"]) for row in live), quantize(0))),
+                "overdue": text(sum((quantize(row["residual"]) for row in live if row["overdue_days"] > 0), quantize(0))),
+                "advances": text(sum((quantize(row["unallocated"]) for row in payment_list if row["voided_at"] is None), quantize(0))),
             },
             "credits": credit_list,
             "payments": payment_list,
@@ -543,10 +504,7 @@ class CustomerPaymentTermsView(APIView):
 
     @idempotent(projection=TERMS_PROJECTION)
     def patch(self, request, pk):
-        try:
-            customer = credits.set_payment_terms(pk, request.data, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        customer = credits.set_payment_terms(pk, request.data, actor=request.user)
         return Response(credits.terms_payload(customer))
 
 
@@ -559,25 +517,19 @@ class PaymentsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _payments_queryset()
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is not None:
-                queryset = queryset.filter(customer_id=customer_id)
-            if request.query_params.get("date"):
-                queryset = queryset.filter(received_on=credits.parse_day(request.query_params["date"], "date", allow_future=True))
-            if _bool_param(request, "without_document"):
-                queryset = _undocumented(queryset)
-        except CreditError as exc:
-            return _error(exc)
+        queryset = _payments_queryset()
+        customer_id = int_param(request, "customer_id")
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        if request.query_params.get("date"):
+            queryset = queryset.filter(received_on=credits.parse_day(request.query_params["date"], "date", allow_future=True))
+        if flag(request, "without_document"):
+            queryset = _undocumented(queryset)
         return Response(_page_queryset(request, queryset.order_by("-received_on", "-id"), payment_payload))
 
     @idempotent(projection=PAYMENT_PROJECTION)
     def post(self, request):
-        try:
-            payment, warnings = credits.record_payment(request.data, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        payment, warnings = credits.record_payment(request.data, actor=request.user)
         return Response(payment_payload(_payments_queryset().get(pk=payment.pk), warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -600,10 +552,7 @@ class PaymentVoidView(APIView):
     @idempotent(projection=PAYMENT_PROJECTION)
     def post(self, request, pk):
         """``{void_kind, reason, corrective_number?, corrective_date?}`` (review C4)."""
-        try:
-            credits.void_payment(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        credits.void_payment(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
         return Response(payment_payload(_payments_queryset().get(pk=pk)))
 
 
@@ -615,10 +564,7 @@ class PaymentAllocationsView(APIView):
 
     @idempotent(projection=PAYMENT_PROJECTION + ("allocation_ids",))
     def post(self, request, pk):
-        try:
-            allocations = credits.allocate(pk, request.data, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        allocations = credits.allocate(pk, request.data, actor=request.user)
         body = payment_payload(_payments_queryset().get(pk=pk))
         body["allocation_ids"] = [allocation.id for allocation in allocations]
         return Response(body, status=status.HTTP_201_CREATED)
@@ -631,10 +577,7 @@ class PaymentAllocationDetailView(APIView):
 
     @idempotent(projection=PAYMENT_PROJECTION)
     def delete(self, request, pk, allocation_id):
-        try:
-            credits.unallocate(pk, allocation_id, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        credits.unallocate(pk, allocation_id, actor=request.user)
         return Response(payment_payload(_payments_queryset().get(pk=pk)))
 
 
@@ -646,10 +589,7 @@ class PaymentFiscalDocumentView(APIView):
 
     @idempotent(projection=PAYMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            credits.link_payment_document(pk, request.data, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        credits.link_payment_document(pk, request.data, actor=request.user)
         return Response(payment_payload(_payments_queryset().get(pk=pk)))
 
 
@@ -677,9 +617,9 @@ def _documents_queryset():
     # wave G (WG-F): the e-invoice the document is (reverse one-to-one), for ``linkable`` and
     # ``einvoice_id`` without a query per row
     return FiscalDocument.objects.select_related("customer", "confirmed_by", "einvoice").annotate(
-        payments_amount=Coalesce(Subquery(paid, output_field=money_field), money(0), output_field=money_field),
-        sales_amount=Coalesce(Subquery(sold, output_field=money_field), money(0), output_field=money_field),
-        linked_amount=Coalesce(Subquery(linked, output_field=money_field), money(0), output_field=money_field),
+        payments_amount=Coalesce(Subquery(paid, output_field=money_field), quantize(0), output_field=money_field),
+        sales_amount=Coalesce(Subquery(sold, output_field=money_field), quantize(0), output_field=money_field),
+        linked_amount=Coalesce(Subquery(linked, output_field=money_field), quantize(0), output_field=money_field),
         payments_count=Coalesce(Subquery(
             Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
             .order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
@@ -716,8 +656,8 @@ def document_payload(document, *, detail=False):
         if customer else None,
         "external_id": document.external_id,
         "notes": document.notes,
-        "created_at": _iso(document.created_at),
-        "voided_at": _iso(document.voided_at),
+        "created_at": iso(document.created_at),
+        "voided_at": iso(document.voided_at),
         "void_reason": document.void_reason,
         **_void_payload(document),
         "confirmed_by": document.confirmed_by.get_username() if document.confirmed_by_id else None,
@@ -764,46 +704,40 @@ class FiscalDocumentsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _documents_queryset()
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is not None:
-                queryset = queryset.filter(customer_id=customer_id)
-            for_customer = _int_param(request, "for_customer")
-            if for_customer is not None:  # the documents a payment of this customer may use
-                queryset = queryset.filter(Q(customer_id=for_customer) | Q(customer__isnull=True))
-            kind = request.query_params.get("kind")
-            if kind:
-                if kind not in dict(FiscalDocument.KIND_CHOICES):
-                    raise CreditError(400, "invalid_parameter", "Tipo non valido.", field="kind")
-                queryset = queryset.filter(kind=kind)
-            if request.query_params.get("date_from"):
-                queryset = queryset.filter(issued_on__gte=credits.parse_day(request.query_params["date_from"], "date_from",
-                                                                            allow_future=True))
-            if request.query_params.get("date_to"):
-                queryset = queryset.filter(issued_on__lte=credits.parse_day(request.query_params["date_to"], "date_to",
-                                                                            allow_future=True))
-            if _bool_param(request, "unlinked"):  # nothing pays it (payments, by-product sales) nor links it
-                queryset = queryset.filter(voided_at__isnull=True, payments_count=0, sales_count=0, links_count=0)
-            if (request.query_params.get("include_voided") or "").strip().lower() in {"0", "false", "no"}:
-                queryset = queryset.filter(voided_at__isnull=True)
-            if _bool_param(request, "to_confirm"):  # C3: the "other" documents an administrator confirms
-                queryset = queryset.filter(voided_at__isnull=True, confirmed_at__isnull=True, kind=FiscalDocument.KIND_OTHER).exclude(
-                    other_kind__in=FiscalDocument.OTHER_KINDS_CERTIFYING)
-            term = (request.query_params.get("q") or "").strip()
-            if term:
-                queryset = queryset.filter(Q(number__icontains=term) | Q(customer__customer_number__icontains=term)
-                                           | Q(customer__full_name__icontains=term))
-        except CreditError as exc:
-            return _error(exc)
+        queryset = _documents_queryset()
+        customer_id = int_param(request, "customer_id")
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        for_customer = int_param(request, "for_customer")
+        if for_customer is not None:  # the documents a payment of this customer may use
+            queryset = queryset.filter(Q(customer_id=for_customer) | Q(customer__isnull=True))
+        kind = request.query_params.get("kind")
+        if kind:
+            if kind not in dict(FiscalDocument.KIND_CHOICES):
+                raise CreditError(400, "invalid_parameter", "Tipo non valido.", field="kind")
+            queryset = queryset.filter(kind=kind)
+        if request.query_params.get("date_from"):
+            queryset = queryset.filter(issued_on__gte=credits.parse_day(request.query_params["date_from"], "date_from",
+                                                                        allow_future=True))
+        if request.query_params.get("date_to"):
+            queryset = queryset.filter(issued_on__lte=credits.parse_day(request.query_params["date_to"], "date_to",
+                                                                        allow_future=True))
+        if flag(request, "unlinked"):  # nothing pays it (payments, by-product sales) nor links it
+            queryset = queryset.filter(voided_at__isnull=True, payments_count=0, sales_count=0, links_count=0)
+        if (request.query_params.get("include_voided") or "").strip().lower() in {"0", "false", "no"}:
+            queryset = queryset.filter(voided_at__isnull=True)
+        if flag(request, "to_confirm"):  # C3: the "other" documents an administrator confirms
+            queryset = queryset.filter(voided_at__isnull=True, confirmed_at__isnull=True, kind=FiscalDocument.KIND_OTHER).exclude(
+                other_kind__in=FiscalDocument.OTHER_KINDS_CERTIFYING)
+        term = (request.query_params.get("q") or "").strip()
+        if term:
+            queryset = queryset.filter(Q(number__icontains=term) | Q(customer__customer_number__icontains=term)
+                                       | Q(customer__full_name__icontains=term))
         return Response(_page_queryset(request, queryset.order_by("-issued_on", "-id"), document_payload))
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request):
-        try:
-            document = credits.create_document(request.data, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        document = credits.create_document(request.data, actor=request.user)
         return Response(document_payload(_documents_queryset().get(pk=document.pk), detail=True), status=status.HTTP_201_CREATED)
 
 
@@ -826,10 +760,7 @@ class FiscalDocumentVoidView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            credits.void_document(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        credits.void_document(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
         return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
 
 
@@ -840,10 +771,7 @@ class FiscalDocumentConfirmView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            credits.confirm_document(pk, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        credits.confirm_document(pk, actor=request.user)
         return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
 
 
@@ -854,10 +782,7 @@ class FiscalDocumentCreditsView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION + ("link_id",))
     def post(self, request, pk):
-        try:
-            link = credits.link_credit(pk, request.data, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        link = credits.link_credit(pk, request.data, actor=request.user)
         body = document_payload(_documents_queryset().get(pk=pk), detail=True)
         body["link_id"] = link.id
         return Response(body, status=status.HTTP_201_CREATED)
@@ -868,10 +793,7 @@ class FiscalDocumentCreditDetailView(APIView):
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def delete(self, request, pk, link_id):
-        try:
-            credits.unlink_credit(pk, link_id, actor=request.user)
-        except CreditError as exc:
-            return _error(exc)
+        credits.unlink_credit(pk, link_id, actor=request.user)
         return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
 
 
@@ -912,7 +834,7 @@ def policy_payload(policy):
     }
     data["item_codes"] = list(reconciliation.CODES)
     data["default_vat_rate"] = _default_vat_rate()
-    data["updated_at"] = _iso(policy.updated_at)
+    data["updated_at"] = iso(policy.updated_at)
     return data
 
 
@@ -978,10 +900,7 @@ class CreditsPolicyView(APIView):
         return Response(policy_payload(AdminPolicy.get_current()))
 
     def patch(self, request):
-        try:
-            return self._patch(request)
-        except CreditError as exc:
-            return _error(exc)
+        return self._patch(request)
 
     def _patch(self, request):
         with transaction.atomic():

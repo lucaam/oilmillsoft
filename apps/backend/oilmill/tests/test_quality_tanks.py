@@ -131,6 +131,7 @@ def test_q16_the_sign_is_outdated_after_a_classification_and_printed_again(clien
         "customer_number": customer.customer_number, "is_mill": False, "category": "evo", "origin_code": "1",
         "origin_specific": "", "is_organic": False, "certification": "", "cold_extraction": False,
         "first_cold_pressing": False, "harvest_campaign": storage.sign_snapshot["content"]["owners"][0]["harvest_campaign"],
+        "categories": [{"category": "evo", "kg": "480.00"}],
     }
     events = AuditEvent.objects.filter(event_type="quality.sign_printed")
     assert events.count() == 2 and all(customer.full_name not in json.dumps(event.payload) + json.dumps(event.after) for event in events)
@@ -142,6 +143,20 @@ def test_q16_the_sign_is_outdated_after_a_classification_and_printed_again(clien
         assert user.get(TANKS).status_code == 403
         assert sh.post(user, f"{TANKS}{storage.id}/sign/").status_code == 403
     assert sh.post(sh.login(client, "office"), f"{TANKS}999999/sign/").status_code == 404
+
+
+def test_the_sign_shows_every_category_of_an_owner_with_its_kg():
+    customer, storage, _ticket, _batch = qh.stocked_tank()
+    _sample, analysis = qh.sample_and_analysis(storage, customer)
+    classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "analysis_id": analysis.id,
+                            "reason": "Classificazione dal rapporto di prova"}, actor=None)
+    qh.stocked_tank(customer=customer, storage=storage, kg="120.00")
+    owner = quality_tanks.tank_view(StorageTank.objects.get(pk=storage.id))["sign"]["content"]["owners"][0]
+    assert (owner["category"], owner["categories"]) == ("evo", [{"category": "evo", "kg": "480.00"},
+                                                                {"category": "pending", "kg": "120.00"}])
+    _tank, document = quality_tanks.print_sign(storage.id, actor=None)
+    assert b"Olio extra vergine di oliva: 480,00 kg" in document
+    assert b"Olio in attesa di classificazione: 120,00 kg" in document
 
 
 def test_the_sign_of_a_tank_with_any_code_has_a_safe_header(client):

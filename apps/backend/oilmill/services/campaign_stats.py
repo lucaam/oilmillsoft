@@ -36,10 +36,10 @@ from django.utils import timezone
 from ..istat_data import ISTAT_COMMUNES, ITALIAN_PROVINCES
 from ..models import AppConfiguration, Campaign, MillingBatch, Weighing, WeighingParcel
 from .analytics import revenue_by_customer
+from .common import CENT
 from .pricing import PriceCatalog
 
 GRAM = Decimal("0.001")
-CENT = Decimal("0.01")
 ZERO = Decimal("0")
 
 ZONE_KINDS = ("customer_comune", "customer_province", "origin_comune")

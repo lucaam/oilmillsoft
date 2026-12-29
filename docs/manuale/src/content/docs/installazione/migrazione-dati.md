@@ -22,13 +22,14 @@ solo file JSONL, che nessuno script invia al backend.
 
 - Un computer con Python 3.11 o successivo, anche il server stesso.
 - `mdb-tools`, che fornisce il comando `mdb-export` (su Debian e Ubuntu il pacchetto si chiama
-  `mdbtools`). Senza `mdb-export` il programma prova un driver ODBC con `pyodbc`, ma legge solo
-  cinque colonne e senza la riga originale: `migrate_customers.py` rifiuta quei record
-  (`Missing 'raw' object`). Usa `mdb-export`.
+  `mdbtools`). Senza `mdb-export` il programma usa il driver ODBC `MDBTools` con il pacchetto
+  Python `pyodbc`, da installare a parte (`pip install pyodbc`): anche questa strada legge tutte
+  le colonne della tabella.
 - Una copia del file `.accdb`.
 - Un account con ruolo **Ufficio**, **Amministratore** o **Superuser** e una password locale (un
   account solo SSO non va bene).
-- Dal computer, l'accesso a `http://<server>/api/v1` (attraverso nginx: la porta 8010 non è pubblicata).
+- Dal computer, l'accesso a `https://<server>/api/v1` (in HTTP semplice `http://<server>/api/v1`),
+  attraverso il fronte web: la porta 8010 non è pubblicata.
 - Un backup appena fatto ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/)): è
   il modo per tornare indietro.
 
@@ -50,7 +51,10 @@ python -m ingestion.main once --accdb /percorso/Oleificio.accdb --out-dir ./data
 
 - La tabella letta per default è `TB1`; se nel tuo file ha un altro nome aggiungi `--accdb-table <nome>`.
 - All'avvio il comando stampa `[ingestion-once] accdb support: ready: mdb-export available`. Con
-  `partial: mdb-export missing, fallback pyodbc required` manca `mdb-export`: installalo e ripeti.
+  `partial: mdb-export missing, fallback pyodbc required` manca `mdb-export` e il programma usa
+  `pyodbc`. Se in `issues.jsonl` compare `pyodbc_not_installed`, installa `mdb-export` oppure
+  `pyodbc` e ripeti. Con `pyodbc` il nome passato a `--accdb-table` può contenere solo lettere,
+  cifre e `_` (altrimenti `invalid_table_name`).
 - Alla fine stampa `done: customers=<n> ...`. Il risultato è in `./data/ingestion/customers.jsonl`;
   i problemi di lettura (per esempio `mdb_export_failed` o `missing_customer_code`) sono in
   `issues.jsonl`.
@@ -75,8 +79,12 @@ partita IVA e telefoni mascherati (restano gli ultimi due caratteri), e scrive `
 
 ```sh
 python3 scripts/migrate_customers.py services/ingestion/data/ingestion/customers.jsonl \
-  --backend-url http://frantoio.lan/api/v1 --username <utente>
+  --backend-url https://frantoio.example.it/api/v1 --username <utente>
 ```
+
+Con HTTPS in modalità `internal`, il computer che lancia lo script deve fidarsi della CA locale:
+aggiungi davanti al comando `REQUESTS_CA_BUNDLE=/percorso/oilmill-ca.crt`, il certificato radice
+scaricato come in [HTTPS](/manuale/installazione/https/#modalità-internal-ca-locale).
 
 La password viene chiesta al prompt. Non scriverla nella riga di comando: resterebbe nella
 cronologia della shell. `OILMILL_MIGRATE_PASSWORD` serve solo per un'esecuzione non presidiata,
@@ -123,7 +131,7 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
 3. Riprova solo i rifiutati:
    ```sh
    python3 scripts/migrate_customers.py services/ingestion/data/ingestion/customers.jsonl \
-     --backend-url http://frantoio.lan/api/v1 --username <utente> --retry-errors errors.json
+     --backend-url https://frantoio.example.it/api/v1 --username <utente> --retry-errors errors.json
    ```
    Indica sempre `--backend-url`: il default (`http://localhost:8010/api/v1`) è l'indirizzo dello
    stack di sviluppo e in produzione non risponde. Il nuovo `errors.json` sostituisce il precedente.

@@ -1,76 +1,8 @@
-"""Quality: analyses and the classification that rests on them (WG-Q, wave G;
-docs/specs/parere-ondata-g.md §1). The "a freddo" (processing lines, temperature readings, the
-eligibility of a milling and its propagation in the tanks) is services.quality_cold; the quality
-view of a tank, the classification deadlines and the tank's sign are services.quality_tanks.
+"""Quality: laboratories, panels, samples, analyses with the category they propose (Reg. UE 2022/2104
+annex I, table A; Reg. UE 2022/2105 art. 9 par. 5: no tolerance) and the checks of a classification.
 
-**Limits and the proposed category** (§1.2, Reg. UE 2022/2104 annex I, table A):
-- ``limits_on(day)``: the ``OilQualityLimit`` row in force on ``day`` for each (parameter,
-  category): the latest ``valid_from`` not after it, still valid that day.
-- ``evaluate(values, *, on)`` / ``category_for(analysis, *, on=None)``: ``{"category": "evo" |
-  "virgin" | "lampante" | None, "reasons": [...], "out_of_range": [...], "missing": [...],
-  "lampante_certain": [...], "limits_on"}``. ``on`` defaults to the day of the sampling (the oil the
-  analysis describes is the oil sampled: the versions in force then). Each value is compared
-  directly with the limit at the limit's decimals (art. 9 par. 5 of 2022/2105: the rounded values
-  of the test report, no tolerance; ``lte`` at most, ``gt`` above, ``eq`` equal). For EVO and then
-  virgin a category is *met* when no limit fails and every parameter it limits is given, *failed*
-  when one present value is out (note b: one is enough), *unknown* otherwise. EVO when met; else
-  virgin when met; else lampante when virgin failed (the fallback of note c, also with acidity
-  ≤ 2.0); else None, with ``organoleptic_missing`` (no Md or Mf) and/or ``parameter_missing``. The
-  rounding is the one of annex I note a): the value at the limit's decimals, half up (ΔK 0.014 is
-  0.01, 0.015 is 0.02). A limit of the purity (the waxes: C42+C44+C46 for extra vergine and
-  vergine, C40+C42+C44+C46 for lampante) or one not ``verified`` never decides: out of range it is
-  the warning ``purity_out_of_range`` (only for the category proposed, or for extra vergine and
-  vergine when none is) / ``unverified_limit_out_of_range``, the decision stays human; ``purity``
-  lists them per category. The lampante's own limits only explain a certain lampante
-  (``lampante_certain``; the Md also by note 3, Md ≤ 3.5 with Mf = 0.0). The polyphenols have no
-  rule. Without any limit in force for a category (a table not seeded) nothing is proved:
-  ``limits_missing``, never an extra vergine by default. ``evaluate_stricter(values, days)``: the
-  limits of several days, the stricter result (Q-5).
-
-**Laboratories and panels**: ``laboratory_state`` (``accredited``: body and number, not expired;
-``expired``; ``not_accredited``) and ``panel_state`` (``recognized``; ``review_overdue``;
-``not_recognized``); created and changed (never deleted: ``is_active``) with the audit
-``quality.laboratory_*`` / ``quality.panel_*`` (ids and field names, never a name).
-
-**Samples** (§1.2 "Campionamento"): ``create_sample`` gives the code of the campaign of the
-sampling day (``numbering.allocate("sample:<label>")``, ``C<yy>-<nnnn>``); the subject is a tank and
-its owner (``customer_id`` null: the mill; 409 ``no_stock`` without oil of that owner there at that
-moment, ``represented_kg`` by default the stock then), a partita (its milling), or a lot. An
-official control records where the operator's aliquot is kept (400 without it). Only the shipping
-fields change afterwards (``update_sample``); ``void_sample`` with a reason (409
-``sample_has_analyses`` while a live analysis cites it).
-
-**Analyses**: ``create_analysis`` (the parameters at the decimals of their columns, K268 or K270
-named, Md and Mf 0-10, the report not before the sampling), its proposal stored
-(``proposed_category``, ``proposal_reasons``); ``attach_certificate`` keeps the file in the protected
-archive (services.archive, never under MEDIA; once: 409 ``certificate_present``); ``void_analysis``
-with a reason (409 ``analysis_in_use`` while a classification not reversed rests on it).
-
-**The classification** (``classification_check``, called by services.sian.classifications.record
-under the tank's lock): the analysis read again with the limits in force on the day of the
-sampling and on the day of the classification, the stricter of the two (Q-5). With
-``analysis_id`` 409 ``analysis_voided``, ``analysis_subject_mismatch`` (another tank or owner),
-``analysis_predates_load`` (a sample of the tank and a load into it, of any owner, after the
-sampling: policy ``analysis_sample_after_last_load`` block, else a confirmation with a reason),
-``analysis_not_representative`` (a sample of a partita while the tank held other oil at its load or
-received other loads after it, up to the classification day; Reg. UE 2022/2105 art. 5 par. 2:
-policy ``analysis_representativeness``, a confirmation with a reason by default, else block),
-``organoleptic_missing`` (EVO or virgin without Md and Mf), ``analysis_does_not_support`` (a value
-out of the limits of the category chosen: never overridden), ``parameter_missing`` (a chemical
-parameter of that category not given: policy ``analysis_parameters_required``, a confirmation with
-a reason by default, else block); the warnings ``classification_below_analysis``,
-``analysis_stale`` (older than ``analysis_max_age_days`` from the sampling), ``purity_out_of_range``
-(a purity limit of the category chosen);
-``lab_not_accredited`` and ``panel_not_recognized`` (the panel only for EVO and virgin) a warning or a
-confirmation by the policy. Without an analysis: 409 ``analysis_required`` (policy ``block``) or the
-confirmation ``analysis_missing`` with a reason (``confirm``; the lampante's own policy). A
-confirmation is ``acknowledge: [codes]`` and, where a warning says ``reason_required``,
-``override_reason`` (10-300 characters); otherwise 409 ``confirmation_required {warnings}``. After the
-classification: ``quality.override`` in the audit when something was confirmed (ids, codes, the
-reason; never a name) and ``quality.updated``.
-
-Every write is in a transaction, with its audit (the actor explicit; ids, codes, kg and values as
-text, never a name nor the file's name) and ``quality.updated`` on the staff sockets once committed.
+The "a freddo" is services.quality_cold, the quality view of a tank and its sign services.quality_tanks.
+Audit with ids, codes and values as text, never a name nor a file's name.
 """
 
 from datetime import timedelta
@@ -82,6 +14,7 @@ from django.utils import timezone
 
 from .. import oil_categories
 from ..models import (
+    AdminPolicy,
     BottlingRun,
     Campaign,
     Customer,
@@ -98,13 +31,12 @@ from ..models import (
 )
 from . import numbering
 from .audit import record as audit
+from .common import day_iso, iso, start_of, user_or_none, years_before
 from .quality_common import (
     QualityError,
     audit_owner,
     column_text,
     customer_ref,
-    day_iso,
-    iso,
     local_day,
     parse_bool,
     parse_choice,
@@ -118,7 +50,6 @@ from .quality_common import (
     publish,
     quantize,
     text,
-    user_of,
 )
 
 TM = TankMovement
@@ -216,10 +147,7 @@ def lampante_note(values, limit):
 
 
 def _assess(values, limits) -> dict:
-    """The comparison of ``values`` with ``limits`` before the category is chosen (module doc): per
-    deciding category its status (``met``, ``unknown``, ``failed``), the values out of range, the
-    parameters missing, the warnings, the purity limits out of range per category, the lampante's
-    limits met."""
+    """``values`` against ``limits`` per deciding category (met, unknown, failed) with what is out, missing or warned."""
     status, out_of_range, missing, warnings, purity = {}, [], [], set(), {}
     for category in DECIDING:
         if not any(limit.verified and parameter not in PURITY for (parameter, limit_category), limit in limits.items()
@@ -276,7 +204,7 @@ def _limit_key(item):
 
 
 def _merge(first, second) -> dict:
-    """The stricter of two assessments of the same values (Q-5): per category the worse status, the
+    """The stricter of two assessments of the same values: per category the worse status, the
     union of what is out of range, missing or warned, the lampante's limits met in both."""
     purity = {category: _unique(first["purity"].get(category, []) + second["purity"].get(category, []), _limit_key)
               for category in sorted(set(first["purity"]) | set(second["purity"]))}
@@ -333,7 +261,7 @@ def evaluate(values, *, on, limits=None) -> dict:
 
 
 def evaluate_stricter(values, days) -> dict:
-    """The proposal with the limits in force on each of ``days``, the stricter result (Q-5: the
+    """The proposal with the limits in force on each of ``days``, the stricter result (the
     classification reads the analysis with the limits of its sampling and of its own day)."""
     days = sorted(set(days))
     assessment = None
@@ -420,7 +348,7 @@ def _changes(data, parsers, *, creating):
     if unknown:
         raise QualityError(400, "unknown_field", f"{unknown[0]}: campo sconosciuto.", field=unknown[0])
     if creating and "name" not in data:
-        raise QualityError(400, "invalid_value", "name: obbligatorio.", field="name")
+        raise QualityError(400, "invalid_value", "Indica il nome.", field="name")
     changes = {field: parse(data[field]) for field, parse in parsers.items() if field in data}
     if not creating and not changes:
         raise QualityError(400, "nothing_to_change", "Nessun campo da modificare.")
@@ -484,7 +412,7 @@ def _active_filter(queryset, params):
     active = (params.get("active") or "").strip()
     if active:
         if active not in ("true", "false"):
-            raise QualityError(400, "invalid_filters", "active: true o false.", field="active")
+            raise QualityError(400, "invalid_filters", "Indica vero o falso.", field="active")
         queryset = queryset.filter(is_active=active == "true")
     return queryset
 
@@ -533,7 +461,7 @@ def _laboratory(value, field="laboratory_id", *, required=False):
         return None
     laboratory = Laboratory.objects.filter(pk=laboratory_id).first()
     if laboratory is None:
-        raise QualityError(400, "invalid_value", f"{field}: laboratorio non trovato.", field=field)
+        raise QualityError(400, "invalid_value", "Laboratorio non trovato.", field=field)
     if not laboratory.is_active:
         raise QualityError(400, "inactive", "Il laboratorio è disattivato.", field=field, laboratory_id=laboratory.id)
     return laboratory
@@ -545,7 +473,7 @@ def _panel(value, field="panel_id"):
         return None
     panel = TastingPanel.objects.filter(pk=panel_id).first()
     if panel is None:
-        raise QualityError(400, "invalid_value", f"{field}: panel non trovato.", field=field)
+        raise QualityError(400, "invalid_value", "Panel non trovato.", field=field)
     if not panel.is_active:
         raise QualityError(400, "inactive", "Il panel è disattivato.", field=field, panel_id=panel.id)
     return panel
@@ -562,13 +490,13 @@ def _subject(data, moment):
         tank_id = parse_id(data.get("tank_id"), "tank_id")
         tank = StorageTank.objects.filter(pk=tank_id).first()
         if tank is None:
-            raise QualityError(400, "invalid_value", "tank_id: botte non trovata.", field="tank_id")
+            raise QualityError(400, "invalid_value", "Botte non trovata.", field="tank_id")
         customer_id = parse_id(data.get("customer_id"), "customer_id", required=False)
         owner = None
         if customer_id is not None:
             owner = Customer.objects.filter(pk=customer_id).first()
             if owner is None:
-                raise QualityError(400, "invalid_value", "customer_id: cliente non trovato.", field="customer_id")
+                raise QualityError(400, "invalid_value", "Cliente non trovato.", field="customer_id")
         kg = stock_at(tank.id, customer_id, moment)
         if kg <= 0:
             raise QualityError(409, "no_stock", "Il proprietario non aveva olio in questa botte in quel momento.", tank_id=tank.id,
@@ -580,7 +508,7 @@ def _subject(data, moment):
         ticket_id = parse_id(data.get("ticket_id"), "ticket_id")
         ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
         if ticket is None:
-            raise QualityError(400, "invalid_value", "ticket_id: partita non trovata.", field="ticket_id")
+            raise QualityError(400, "invalid_value", "Partita non trovata.", field="ticket_id")
         batch = getattr(ticket, "batch", None)
         kg = None
         if batch is not None:
@@ -589,7 +517,7 @@ def _subject(data, moment):
     run_id = parse_id(data.get("bottling_run_id"), "bottling_run_id")
     run = BottlingRun.objects.select_related("owner").filter(pk=run_id).first()
     if run is None:
-        raise QualityError(400, "invalid_value", "bottling_run_id: lotto non trovato.", field="bottling_run_id")
+        raise QualityError(400, "invalid_value", "Lotto non trovato.", field="bottling_run_id")
     if run.reversed_at is not None:
         raise QualityError(409, "lot_reversed", "Il lotto è stato stornato.", bottling_run_id=run.id)
     return {"bottling_run": run}, run.owner, run.bulk_kg
@@ -610,7 +538,7 @@ def create_sample(data, *, actor):
     day = local_day(moment)
     aliquots = data.get("aliquot_count", 1)
     if isinstance(aliquots, bool) or not isinstance(aliquots, int) or not 1 <= aliquots <= ALIQUOTS_MAX:
-        raise QualityError(400, "invalid_value", f"aliquot_count: da 1 a {ALIQUOTS_MAX}.", field="aliquot_count")
+        raise QualityError(400, "invalid_value", f"Le aliquote vanno da 1 a {ALIQUOTS_MAX}.", field="aliquot_count")
     fields = {
         "purpose": purpose,
         "sampled_at": moment,
@@ -626,7 +554,7 @@ def create_sample(data, *, actor):
         "notes": parse_text(data.get("notes"), "notes", max_length=2000, multiline=True),
     }
     if fields["sent_to_lab_on"] is not None and fields["laboratory"] is None:
-        raise QualityError(400, "invalid_value", "laboratory_id: indica il laboratorio a cui è inviato.", field="laboratory_id")
+        raise QualityError(400, "invalid_value", "Indica il laboratorio a cui è inviato.", field="laboratory_id")
     if purpose == OilSample.PURPOSE_OFFICIAL_CONTROL and not fields["operator_aliquot_location"]:
         raise QualityError(400, "aliquot_location_required", "Controllo ufficiale: indica dove è custodita l'aliquota lasciata "
                                                              "all'operatore.", field="operator_aliquot_location")
@@ -638,7 +566,7 @@ def create_sample(data, *, actor):
         number = numbering.allocate(SAMPLE_COUNTER.format(label=campaign.label), floor=_code_floor(campaign))
         sample = OilSample.objects.create(
             campaign=campaign, code=sample_code(campaign, number), represented_kg=represented or (quantize(default_kg) if default_kg else None),
-            sampled_by=user_of(actor), created_by=user_of(actor), **subject, **fields,
+            sampled_by=user_or_none(actor), created_by=user_or_none(actor), **subject, **fields,
         )
         audit("quality.sample_recorded", {**_sample_audit(sample, owner)}, actor=actor, target=sample)
         publish(actor=actor, sample_id=sample.id, tank_id=sample.tank_id)
@@ -687,7 +615,7 @@ def update_sample(pk, data, *, actor):
             changes["notes"] = parse_text(data["notes"], "notes", max_length=2000, multiline=True)
         laboratory_id = changes.get("laboratory_id", sample.laboratory_id)
         if changes.get("sent_to_lab_on", sample.sent_to_lab_on) is not None and laboratory_id is None:
-            raise QualityError(400, "invalid_value", "laboratory_id: indica il laboratorio a cui è inviato.", field="laboratory_id")
+            raise QualityError(400, "invalid_value", "Indica il laboratorio a cui è inviato.", field="laboratory_id")
         if sample.purpose == OilSample.PURPOSE_OFFICIAL_CONTROL and not changes.get("operator_aliquot_location",
                                                                                       sample.operator_aliquot_location):
             raise QualityError(400, "aliquot_location_required", "Controllo ufficiale: indica dove è custodita l'aliquota.",
@@ -717,7 +645,7 @@ def void_sample(pk, *, reason, actor):
             raise QualityError(409, "sample_has_analyses", "Il campione ha analisi valide: stornale prima.", sample_id=sample.id,
                                analysis_ids=live)
         sample.voided_at = timezone.now()
-        sample.voided_by = user_of(actor)
+        sample.voided_by = user_or_none(actor)
         sample.void_reason = reason
         sample.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("quality.sample_voided", {"sample_id": sample.id, "code": sample.code, "reason": reason}, actor=actor, target=sample)
@@ -734,7 +662,7 @@ def samples(params):
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
-                raise QualityError(400, "invalid_filters", f"{name}: un id.", field=name)
+                raise QualityError(400, "invalid_filters", "Identificativo non valido.", field=name)
             items = items.filter(**{lookup: int(value)})
     if (params.get("owner") or "").strip() == "mill":
         items = items.filter(owner__isnull=True, tank__isnull=False)
@@ -746,7 +674,7 @@ def samples(params):
         items = items.filter(code__icontains=code[:24])
     voided = (params.get("voided") or "false").strip()
     if voided not in ("true", "false", "all"):
-        raise QualityError(400, "invalid_filters", "voided: true, false o all.", field="voided")
+        raise QualityError(400, "invalid_filters", "Indica true, false o all.", field="voided")
     if voided != "all":
         items = items.filter(voided_at__isnull=voided == "false")
     return items
@@ -822,7 +750,7 @@ def _wavelength(data, values):
     wavelength = data.get("k_ext_wavelength") or ""
     if values["k_ext"] is None:
         if wavelength:
-            raise QualityError(400, "invalid_value", "k_ext_wavelength: solo con il valore di K268/K270.", field="k_ext_wavelength")
+            raise QualityError(400, "invalid_value", "La lunghezza d'onda va con il valore di K268/K270.", field="k_ext_wavelength")
         return ""
     return parse_choice(wavelength, "k_ext_wavelength", [OilAnalysis.K268, OilAnalysis.K270])
 
@@ -831,12 +759,12 @@ def _extra(value):
     if value in (None, ""):
         return {}
     if not isinstance(value, dict) or len(value) > EXTRA_MAX:
-        raise QualityError(400, "invalid_value", f"extra_results: al massimo {EXTRA_MAX} parametri.", field="extra_results")
+        raise QualityError(400, "invalid_value", f"Al massimo {EXTRA_MAX} parametri aggiuntivi.", field="extra_results")
     extra = {}
     for name, result in value.items():
         key = parse_text(name, "extra_results", max_length=60, required=True)
         if not isinstance(result, (str, int)) or isinstance(result, bool):
-            raise QualityError(400, "invalid_value", "extra_results: i valori come testo.", field="extra_results")
+            raise QualityError(400, "invalid_value", "I valori dei parametri aggiuntivi sono testi.", field="extra_results")
         extra[key] = parse_text(str(result), "extra_results", max_length=30)
     return extra
 
@@ -870,7 +798,7 @@ def create_analysis(data, *, actor):
     with transaction.atomic():
         sample = OilSample.objects.select_for_update(of=("self",)).select_related("laboratory").filter(pk=sample_id).first()
         if sample is None:
-            raise QualityError(400, "invalid_value", "sample_id: campione non trovato.", field="sample_id")
+            raise QualityError(400, "invalid_value", "Campione non trovato.", field="sample_id")
         if sample.voided_at is not None:
             raise QualityError(409, "sample_voided", "Il campione è stornato.", sample_id=sample.id)
         if report_date < sampling_day(sample):
@@ -881,7 +809,7 @@ def create_analysis(data, *, actor):
             sample=sample, laboratory=laboratory, panel=panel, report_number=report_number, report_date=report_date,
             received_on=received_on, k_ext_wavelength=wavelength, extra_results=extra, lab_category=lab_category,
             proposed_category=proposal["category"] or "", proposal_reasons=proposal["reasons"], notes=notes,
-            created_by=user_of(actor), **values,
+            created_by=user_or_none(actor), **values,
         )
         warnings = []
         if lab_category and lab_category != (proposal["category"] or ""):
@@ -947,7 +875,7 @@ def void_analysis(pk, *, reason, actor):
             raise QualityError(409, "analysis_in_use", "Una classificazione si basa su questa analisi: storna prima la classificazione.",
                                analysis_id=analysis.id, classification_ids=in_use)
         analysis.voided_at = timezone.now()
-        analysis.voided_by = user_of(actor)
+        analysis.voided_by = user_or_none(actor)
         analysis.void_reason = reason
         analysis.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("quality.analysis_voided", {"analysis_id": analysis.id, "sample_id": analysis.sample_id, "reason": reason},
@@ -957,16 +885,20 @@ def void_analysis(pk, *, reason, actor):
 
 
 def analyses(params):
-    """The analyses filtered by ``sample_id``, ``tank_id``, ``customer_id``, ``owner=mill``,
-    ``proposed_category``, ``usable=true`` (neither the analysis nor its sample voided),
-    ``voided`` (true/false/all, default all)."""
+    """The analyses filtered as the classification and the list ask (a partita's sample by its tank and customer too)."""
     items = analysis_queryset().order_by("-report_date", "-id")
-    for name, lookup in (("sample_id", "sample_id"), ("tank_id", "sample__tank_id"), ("customer_id", "sample__owner_id")):
+    # a partita's sample has no tank nor owner of its own: its T0B tank and its customer (``_subject_matches``)
+    lookups = (("sample_id", ("sample_id",)), ("tank_id", ("sample__tank_id", "sample__ticket__batch__storage_tank_id")),
+               ("customer_id", ("sample__owner_id", "sample__ticket__customer_id")))
+    for name, fields in lookups:
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
-                raise QualityError(400, "invalid_filters", f"{name}: un id.", field=name)
-            items = items.filter(**{lookup: int(value)})
+                raise QualityError(400, "invalid_filters", "Identificativo non valido.", field=name)
+            match = Q()
+            for field in fields:
+                match |= Q(**{field: int(value)})
+            items = items.filter(match)
     if (params.get("owner") or "").strip() == "mill":
         items = items.filter(sample__owner__isnull=True, sample__tank__isnull=False)
     category = (params.get("proposed_category") or "").strip()
@@ -976,7 +908,7 @@ def analyses(params):
         items = items.filter(voided_at__isnull=True, sample__voided_at__isnull=True)
     voided = (params.get("voided") or "all").strip()
     if voided not in ("true", "false", "all"):
-        raise QualityError(400, "invalid_filters", "voided: true, false o all.", field="voided")
+        raise QualityError(400, "invalid_filters", "Indica true, false o all.", field="voided")
     if voided != "all":
         items = items.filter(voided_at__isnull=voided == "false")
     return items
@@ -1065,22 +997,18 @@ def _subject_matches(sample, tank, owner) -> bool:
 
 def loads_after(sample, tank, day):
     """The live loads into ``tank`` after the sampling, up to the end of ``day``, of any owner (the
-    oil in a tank is one mass: another owner's load changes it too, Q-3)."""
-    from .stock import LOAD_KINDS, start_of
+    oil in a tank is one mass: another owner's load changes it too)."""
+    from .stock import LOAD_KINDS
 
     return TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
                              moved_at__gt=sample.sampled_at, moved_at__lt=start_of(day + timedelta(days=1)))
 
 
 def partita_mixing(sample, tank, day) -> dict | None:
-    """What makes a sample of a partita not represent the oil in its T0B tank on ``day`` (Q-3, Reg.
-    UE 2022/2105 art. 5 par. 2): the oil already in the tank when the partita was loaded
-    (``stock_before_kg``, every owner) and the live loads into it after that, of any owner, up to the
-    end of ``day`` (``movement_ids``; the partita's own corrections do not count). None when the
-    partita's oil is alone in the tank, or its load is not found."""
+    """What makes a partita's sample not represent its T0B tank on ``day`` (Reg. UE 2022/2105 art. 5 par. 2), else None."""
     from django.db.models import Sum
 
-    from .stock import LOAD_KINDS, SIGNED_KG, start_of
+    from .stock import LOAD_KINDS, SIGNED_KG
 
     own = (TM.objects.filter(storage_tank_id=tank.id, ticket_id=sample.ticket_id, kind=TM.KIND_MILLING_LOAD,
                              reversed_by__isnull=True).order_by("moved_at", "id").first())
@@ -1101,10 +1029,7 @@ def partita_mixing(sample, tank, day) -> dict | None:
 
 
 def _category_refusal(proposal, category_to, analysis):
-    """The refusal of a category the analysis does not prove (module doc), None when it may stand:
-    a value out of the limits (``analysis_does_not_support``, never overridden), no panel
-    (``organoleptic_missing``), no limit in force; ``"parameter_missing"`` and the parameters when
-    only chemical parameters of the category are missing."""
+    """Why the analysis does not prove the category, else None; ``parameter_missing`` may be confirmed."""
     state = proposal["status"].get(category_to)
     if state in (None, "met"):
         return None
@@ -1163,7 +1088,7 @@ def classification_check(data, *, tank, owner, day, category_to, category_from, 
                                                                                          "sample__laboratory")
                     .filter(pk=analysis_id).first())
         if analysis is None:
-            raise QualityError(400, "invalid_value", "analysis_id: analisi non trovata.", field="analysis_id")
+            raise QualityError(400, "invalid_value", "Analisi non trovata.", field="analysis_id")
         sample = analysis.sample
         if analysis.voided_at is not None or sample.voided_at is not None:
             raise QualityError(409, "analysis_voided", "L'analisi (o il suo campione) è stornata.", analysis_id=analysis.id)
@@ -1173,7 +1098,7 @@ def classification_check(data, *, tank, owner, day, category_to, category_from, 
         if sampling_day(sample) > day:
             raise QualityError(409, "analysis_after_classification", "Il campione è successivo alla data della classificazione.",
                                analysis_id=analysis.id)
-        # Q-5: the limits of the sampling and of the classification's day, the stricter of the two
+        # the limits of the sampling and of the classification's day, the stricter of the two
         proposal = evaluate_stricter(analysis_values(analysis), [sampling_day(sample), day])
         proposed = proposal["category"]
         gaps = _category_refusal(proposal, category_to, analysis)
@@ -1264,3 +1189,14 @@ def on_milling_reopened(batch, *, actor):
 
     return quality_cold.on_milling_reopened(batch, actor=actor)
 
+
+def retention_report(day=None) -> dict:
+    """The samples, analyses and certificates past ``quality_document_retention_years``: counts only."""
+    day = day or timezone.localdate()
+    years = AdminPolicy.get_current().quality_document_retention_years
+    cutoff = years_before(day, years)
+    samples = OilSample.objects.filter(campaign__end_date__lt=cutoff)
+    analyses = OilAnalysis.objects.filter(sample__in=samples)
+    return {"retention_years": years, "cutoff": cutoff.isoformat(), "samples": samples.count(),
+            "analyses": analyses.count(), "certificates": analyses.filter(certificate__isnull=False).count(),
+            "automatic_purge": False}

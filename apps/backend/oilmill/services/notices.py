@@ -77,6 +77,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from .. import realtime
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -89,6 +90,7 @@ from ..models import (
 )
 from . import oil
 from .audit import record as audit
+from .common import CENT
 from .partita import require_third_party
 
 logger = logging.getLogger(__name__)
@@ -157,7 +159,6 @@ SEND_TIMEOUT_SECONDS = 10
 SEND_ATTEMPTS = 3
 BACKOFF_SECONDS = 1  # 1 s, then 2 s between the attempts
 
-CENT = Decimal("0.01")
 EN_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # Sample values of a preview without a partita (no real customer).
@@ -627,14 +628,8 @@ def notify_ready(channels, *, actor, event=EVENT_OIL_READY) -> dict:
 # --- payment reminders (WP-NOT) --------------------------------------------------------------
 
 
-class ReminderError(Exception):
+class ReminderError(DomainError):
     """A preview that cannot be made: ``status`` (404, 409), stable ``code``."""
-
-    def __init__(self, status, code, detail=""):
-        super().__init__(code)
-        self.status = status
-        self.code = code
-        self.detail = detail
 
 
 def open_residuals(customer_id) -> list:

@@ -7,13 +7,17 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oilmill.models import (
     AdminPolicy,
     AuditEvent,
+    Counter,
     EInvoice,
+    EInvoiceSeries,
     FiscalDocument,
     FiscalDocumentCredit,
     OilSettlement,
@@ -21,17 +25,19 @@ from oilmill.models import (
     ProtectedFile,
     UserProfile,
 )
-from oilmill.services import credits, numbering
+from oilmill.services import credits, numbering, pricing
 from oilmill.services.einvoicing import drafts, issue, parties, schema, tables
 from oilmill.tests import einvoice_helpers as h
-from oilmill.tests.credit_helpers import login, patch, post
+from oilmill.tests.credit_helpers import collected_partita, login, patch, post
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     ByProductSaleFactory,
     ByProductSaleLineFactory,
     CustomerFactory,
     DeliveryNoteFactory,
+    EInvoiceSeriesFactory,
     FiscalDocumentFactory,
+    UserFactory,
 )
 
 D = Decimal
@@ -207,6 +213,19 @@ def test_the_customer_refusals(office, mill, change, code, fields):
     assert response.json()["code"] == code, response.json()
     if fields is not None:
         assert response.json()["fields"] == fields
+
+
+def test_an_invoice_to_a_foreign_customer_names_the_other_way_and_consumes_no_number(office, mill):
+    year = timezone.localdate().year
+    draft = h.free_draft(h.company_customer(country_code="DE"), [{"description": "Molitura", "unit_price": "52.00",
+                                                                  "vat_rate": "4.00"}])
+    response = post(office, f"{URL}{draft.id}/generate/", {})
+    assert (response.status_code, response.json()["code"]) == (409, "foreign_customer_not_supported")
+    assert response.json()["detail"] == (
+        "Le fatture a clienti esteri non sono ancora gestite: emettila con il programma del commercialista o "
+        "dell'intermediario e registrala in Documenti fiscali > Nuovo documento, collegandola alla vendita.")
+    assert EInvoice.objects.get(pk=draft.id).number is None
+    assert not Counter.objects.filter(key__in=[f"einvoice:A:{year}", "einvoice:progressive"], value__gt=0).exists()
 
 
 def test_the_mill_fiscal_data_is_required(office, mill):
@@ -680,6 +699,52 @@ def test_a_rejected_invoice_is_discarded_by_an_administrator_and_issued_again(cl
     assert post(client, f"{URL}{second.id}/discard/", {"reason": "Non è stata scartata"}).json()["code"] == "not_rejected"
 
 
+def _discarded(customer, **draft):
+    """An invoice of ``customer`` rejected by the SdI and discarded."""
+    if draft:
+        first = h.generated(h.partita_draft(**draft))
+    else:
+        first = h.generated(h.free_draft(customer, [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]))
+    h.import_kind(first, "NS", errors=[("00305", "IdFiscaleIVA del cessionario non valido")])
+    return issue.discard(first.id, {"reason": "Scartata e riemessa con nuovo numero"}, actor=None)
+
+
+def test_the_new_draft_of_the_partite_of_a_discarded_invoice_replaces_it(client, mill):
+    customer = h.company_customer()
+    ticket = h.closed_partita(customer)
+    first = _discarded(customer, tickets=[ticket])
+    login(client, R.ROLE_OFFICE)
+    response = post(client, URL, {"source": "partita", "ticket_ids": [ticket.id]})
+    assert response.status_code == 201, response.json()
+    assert (response.json()["replaces"]["id"], response.json()["replaces"]["number_text"]) == (first.id, "A/1")
+    assert AuditEvent.objects.get(event_type="einvoice.draft_created", target_id=str(response.json()["id"])
+                                  ).payload["replaces_id"] == first.id
+    second = h.generated(EInvoice.objects.get(pk=response.json()["id"]))
+    causale = " ".join(h.findall(h.xml_of(second), "FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Causale"))
+    assert f"Emessa in sostituzione della fattura n. A/1 del {first.issued_on:%d/%m/%Y} scartata dallo SdI" in causale
+    assert [row["id"] for row in client.get(f"{URL}{first.id}/").json()["replaced_by"]] == [second.id]
+
+
+def test_a_draft_names_the_discarded_invoice_it_replaces(client, mill):
+    customer = h.company_customer()
+    first = _discarded(customer)
+    lines = [{"description": "Molitura corretta", "unit_price": "10.40", "vat_rate": "4.00"}]
+    login(client, R.ROLE_OFFICE)
+    live = h.generated(h.free_draft(customer, lines))
+    refused = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": live.id})
+    assert (refused.status_code, refused.json()["code"], refused.json()["field"]) == (409, "replaces_not_discarded",
+                                                                                     "replaces_id")
+    other = h.company_customer(vat_number="02468135799", full_name="Altro Cliente S.r.l.")
+    refused = post(client, URL, {"source": "free", "customer_id": other.id, "lines": lines, "replaces_id": first.id})
+    assert (refused.status_code, refused.json()["code"]) == (400, "replaces_customer_mismatch")
+    created = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": first.id})
+    assert created.status_code == 201 and created.json()["replaces"]["id"] == first.id
+    again = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": first.id})
+    assert (again.status_code, again.json()["code"], again.json()["einvoice_id"]) == (409, "already_replaced",
+                                                                                     created.json()["id"])
+    assert EInvoice.objects.filter(replaces=first).count() == 1
+
+
 # --- permissions, list, series and code tables ---------------------------------------------------------
 
 
@@ -894,3 +959,346 @@ def test_the_allocation_of_the_taxable_adds_up():
         taxable, vat = amounts.scorporo(gross, D("22.00"))
         assert taxable + vat == gross
         assert abs((taxable * D("0.22")).quantize(D("0.01")) - vat) <= D("0.01")
+
+
+# --- the invoices on a member's behalf (series AS): only for cooperative.settlement -----------------------
+
+
+class _Layer:
+    def __init__(self, sent):
+        self.sent = sent
+
+    async def group_send(self, group, message):
+        self.sent.append((group, message["payload"]))
+
+
+def _member_invoice(*, generate=True):
+    """An invoice in the series AS on a member's behalf (its source and series set on a free one)."""
+    lines = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+    einvoice = h.free_draft(h.company_customer(), lines)
+    if generate:
+        einvoice = h.generated(einvoice)
+    EInvoice.objects.filter(pk=einvoice.pk).update(source=EInvoice.SOURCE_MEMBER_SETTLEMENT,
+                                                   series=EInvoiceSeries.objects.get(code="AS"))
+    return EInvoice.objects.get(pk=einvoice.pk)
+
+
+def test_the_office_never_reads_the_invoices_on_a_members_behalf(client, mill):
+    member = _member_invoice()
+    other = h.generated(h.free_draft(h.company_customer(), [{"description": "Molitura", "unit_price": "10.40",
+                                                             "vat_rate": "4.00"}]))
+    login(client, R.ROLE_OFFICE)
+    assert [row["id"] for row in client.get(URL).json()["results"]] == [other.id]
+    assert client.get(URL, {"series": "AS"}).json()["count"] == 0
+    assert client.get(URL, {"source": "member_settlement"}).json()["count"] == 0
+    detail = client.get(f"{URL}{member.id}/")
+    assert (detail.status_code, detail.json()["code"]) == (404, "not_found")
+    transmission = member.transmissions.get()
+    for path in ("xml/", "pdf/", "checks/", f"transmissions/{transmission.id}/xml/"):
+        assert client.get(f"{URL}{member.id}/{path}").status_code == 404, path
+    zipped = post(client, f"{URL}export-zip/", {"ids": [member.id]})
+    assert (zipped.status_code, zipped.json()["code"]) == (400, "invalid_id")
+    login(client, R.ROLE_ADMIN)
+    assert sorted(row["id"] for row in client.get(URL).json()["results"]) == sorted([member.id, other.id])
+    assert client.get(URL, {"series": "AS"}).json()["count"] == 1
+    assert client.get(f"{URL}{member.id}/").status_code == 200
+    assert client.get(f"{URL}{member.id}/xml/").status_code == 200
+    assert post(client, f"{URL}export-zip/", {"ids": [member.id]}).status_code == 200
+
+
+def test_the_office_never_acts_on_an_invoice_on_a_members_behalf(client, mill):
+    member = _member_invoice()
+    draft = _member_invoice(generate=False)
+    login(client, R.ROLE_OFFICE)
+    sent = post(client, f"{URL}{member.id}/mark-sent/", {})
+    assert (sent.status_code, sent.json()["code"]) == (404, "not_found")
+    assert EInvoice.objects.get(pk=member.id).status == EInvoice.STATUS_GENERATED
+    assert patch(client, f"{URL}{draft.id}/", {"notes": "Nota"}).status_code == 404
+    assert client.delete(f"{URL}{draft.id}/").status_code == 404
+    assert post(client, f"{URL}{draft.id}/generate/", {}).status_code == 404
+    assert EInvoice.objects.get(pk=draft.id).status == EInvoice.STATUS_DRAFT
+    created = post(client, URL, {"source": "member_settlement", "supplier_payment_id": 1})
+    assert created.status_code == 403
+    assert not AuditEvent.objects.filter(event_type="einvoice.sent").exists()
+
+
+def test_the_office_never_imports_the_receipt_of_an_invoice_on_a_members_behalf(client, mill):
+    member = _member_invoice()
+    content = h.receipt_xml("NS", member.file_name, errors=[("00404", "Fattura duplicata")])
+    login(client, R.ROLE_OFFICE)
+    upload = SimpleUploadedFile("NS.xml", content, content_type="application/xml")
+    refused = client.post(f"{URL}receipts/", {"file": [upload]})
+    assert (refused.status_code, refused.json()["code"]) == (404, "receipt_einvoice_not_found")
+    assert EInvoice.objects.get(pk=member.id).status == EInvoice.STATUS_GENERATED
+    login(client, R.ROLE_ADMIN)
+    upload = SimpleUploadedFile("NS.xml", content, content_type="application/xml")
+    assert client.post(f"{URL}receipts/", {"file": [upload]}).status_code == 201
+    assert EInvoice.objects.get(pk=member.id).status == EInvoice.STATUS_REJECTED
+
+
+def test_the_events_of_an_invoice_on_a_members_behalf_reach_only_its_holders(monkeypatch, mill,
+                                                                              django_capture_on_commit_callbacks):
+    from oilmill import realtime
+
+    admin_user = UserFactory(role=R.ROLE_ADMIN)
+    UserFactory(role=R.ROLE_OFFICE)
+    member = _member_invoice()
+    sent = []
+    monkeypatch.setattr(realtime, "get_channel_layer", lambda: _Layer(sent))
+    with django_capture_on_commit_callbacks(execute=True):
+        h.import_kind(member, "NS", errors=[("00404", "Fattura duplicata")])
+    assert sent == [(f"user-{admin_user.id}", {"event": "einvoice.updated", "id": member.id, "status": "rejected"})]
+
+
+def _listed(client, url, params=None):
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url, params or {})
+    assert response.status_code == 200, response.content
+    return len(queries), response.json()
+
+
+def test_the_list_is_paged_as_every_list_and_its_queries_never_grow(client, mill, django_assert_max_num_queries):
+    lines = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+    h.generated(h.free_draft(h.company_customer(), lines))
+    login(client, R.ROLE_OFFICE)
+    one, body = _listed(client, URL)
+    assert (set(body), body["count"], body["next"], body["previous"]) == ({"count", "next", "previous", "results"}, 1,
+                                                                          None, None)
+    for _ in range(4):
+        h.generated(h.free_draft(h.company_customer(), lines))
+    with django_assert_max_num_queries(one):
+        _many, body = _listed(client, URL, {"page_size": 2})
+    assert (body["count"], len(body["results"]), body["next"].endswith("page=2&page_size=2")) == (5, 2, True)
+
+# --- the default date of a TD01 of partite and the change of type ---------------------------------------
+
+CAUSALE = "FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Causale"
+DATA = "FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Data"
+LINES = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+
+
+def _codes(items):
+    return [item["code"] for item in items]
+
+
+def _by_code(items, code):
+    return next(item for item in items if item["code"] == code)
+
+
+def _paid(customer, ticket, credit, received_on):
+    pricing.close(ticket, None)
+    credit.refresh_from_db()
+    credits.record_payment({
+        "customer_id": customer.id, "amount": str(credit.amount_due), "method": "pos", "auto_allocate": False,
+        "received_on": received_on, "allocations": [{"credit_id": credit.id, "amount": str(credit.amount_due)}],
+        "document_pending_reason": "Fattura elettronica da emettere"}, actor=None)
+
+
+def test_a_td01_takes_the_date_of_the_last_invoice_of_its_series_and_states_its_effettuazione(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 20, 10, 0, client=office)
+    customer = h.company_customer()
+    last = h.generated(h.free_draft(customer, LINES, issued_on="2026-12-10"))
+    assert (drafts.number_text(last), last.issued_on) == ("A/1", date(2026, 12, 10))
+    # milled on 1/12, paid on 3/12: effected at the payment (art. 6 c. 3)
+    ticket, credit = collected_partita(customer, completed_at=h.aware(2026, 12, 1, 10, 0))
+    _paid(customer, ticket, credit, "2026-12-03")
+    assert drafts.effettuazione(ticket) == (date(2026, 12, 3), date(2026, 12, 3))
+    created = post(office, URL, {"source": "partita", "ticket_ids": [ticket.id]})
+    assert created.status_code == 201, created.json()
+    body = created.json()
+    # the day of A/1, not the effettuazione before it: the default never fails the checks
+    assert (body["series"], body["issued_on"]) == ("A", "2026-12-10")
+    warning = {"code": "date_after_effettuazione", "severity": "info", "effettuazione": "2026-12-03",
+               "previous_number": "A/1", "previous_date": "2026-12-10"}
+    assert _by_code(body["warnings"], "date_after_effettuazione") == warning
+    assert body["checks"]["errors"] == []
+    assert _by_code(body["checks"]["warnings"], "date_after_effettuazione") == warning
+    # the term of 12 days runs from the effettuazione, not from the invoice's date
+    late = _by_code(body["checks"]["warnings"], "invoice_late")
+    assert (late["days"], late["effettuazione"], late["ticket_id"]) == (17, "2026-12-03", ticket.id)
+    generated = post(office, f"{URL}{body['id']}/generate/", {})
+    assert generated.status_code == 200, generated.json()
+    assert (generated.json()["number_text"], generated.json()["issued_on"]) == ("A/2", "2026-12-10")
+    assert {"date_after_effettuazione", "invoice_late"} <= set(_codes(generated.json()["warnings"]))
+    # art. 21 c. 2 lett. g-bis: the file states the effettuazione, and validates
+    einvoice = EInvoice.objects.get(pk=body["id"])
+    root = h.xml_of(einvoice)
+    assert h.find(root, DATA) == "2026-12-10"
+    assert "Data di effettuazione dell'operazione: 03/12/2026" in h.findall(root, CAUSALE)
+    assert schema.validate(bytes(einvoice.xml_file.content), "1.2.3") == []
+
+
+def test_an_unpaid_partita_states_no_effettuazione_while_the_date_warning_stays(monkeypatch, client, mill):
+    """Not paid before the invoice: the invoice effects the service at its own date (art. 6 c. 4),
+    so the Causale states no other day; the default date, ``date_after_effettuazione`` and
+    ``invoice_late`` still read the operation's day (a convenience, drafts.effettuazione)."""
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 20, 10, 0, client=office)
+    customer = h.company_customer()
+    h.generated(h.free_draft(customer, LINES, issued_on="2026-12-10"))  # A/1
+    ticket = h.closed_partita(customer, completed_at=h.aware(2026, 12, 3, 10, 0))
+    assert drafts.payment_days(ticket) == []
+    assert drafts.effettuazione(ticket) == (date(2026, 12, 3), date(2026, 12, 3))
+    created = post(office, URL, {"source": "partita", "ticket_ids": [ticket.id]})
+    assert created.status_code == 201, created.json()
+    body = created.json()
+    assert (body["series"], body["issued_on"]) == ("A", "2026-12-10")
+    warning = {"code": "date_after_effettuazione", "severity": "info", "effettuazione": "2026-12-03",
+               "previous_number": "A/1", "previous_date": "2026-12-10"}
+    assert _by_code(body["warnings"], "date_after_effettuazione") == warning
+    assert _by_code(body["checks"]["warnings"], "date_after_effettuazione") == warning
+    late = _by_code(body["checks"]["warnings"], "invoice_late")
+    assert (late["days"], late["effettuazione"], late["ticket_id"]) == (17, "2026-12-03", ticket.id)
+    generated = post(office, f"{URL}{body['id']}/generate/", {})
+    assert generated.status_code == 200, generated.json()
+    assert (generated.json()["number_text"], generated.json()["issued_on"]) == ("A/2", "2026-12-10")
+    assert {"date_after_effettuazione", "invoice_late"} <= set(_codes(generated.json()["warnings"]))
+    einvoice = EInvoice.objects.get(pk=body["id"])
+    root = h.xml_of(einvoice)
+    assert h.find(root, DATA) == "2026-12-10"
+    causale = " ".join(h.findall(root, CAUSALE))
+    assert "effettuazione" not in causale and "03/12/2026" not in causale
+    assert issue.effettuazione_days(einvoice, day=einvoice.issued_on) == []
+    assert issue.effettuazione_text(einvoice, day=einvoice.issued_on) is None
+    assert schema.validate(bytes(einvoice.xml_file.content), "1.2.3") == []
+
+
+def test_the_effettuazione_is_stated_only_when_it_is_not_the_invoices_date(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 14, 10, 0, client=office)
+    customer = h.company_customer()
+    ticket = h.closed_partita(customer, completed_at=h.aware(2026, 12, 3, 10, 0))
+    # no invoice in the series yet: the effettuazione, no warning, nothing in the Causale
+    draft, warnings = drafts.create({"source": "partita", "ticket_ids": [ticket.id]}, actor=None)
+    assert draft.issued_on == date(2026, 12, 3)
+    assert "date_after_effettuazione" not in _codes(warnings) + _codes(issue.checks(draft)["warnings"])
+    einvoice = h.generated(draft)
+    causale = " ".join(h.findall(h.xml_of(einvoice), CAUSALE))
+    assert "effettuazione" not in causale
+    assert issue.effettuazione_text(einvoice, day=einvoice.issued_on) is None
+    # a payment of another day and an unpaid operation: only the payment is stated (the invoice
+    # effects the unpaid one, at its own date)
+    paid, credit = collected_partita(customer, completed_at=h.aware(2026, 12, 1, 10, 0))
+    _paid(customer, paid, credit, "2026-12-02")
+    unpaid = h.closed_partita(customer, completed_at=h.aware(2026, 12, 4, 10, 0))
+    two = h.partita_draft([paid, unpaid])
+    assert two.issued_on == date(2026, 12, 4)  # A/1 of 3/12 is before: the effettuazione
+    two = h.generated(two)
+    assert drafts.number_text(two) == "A/2"
+    causale = h.findall(h.xml_of(two), CAUSALE)
+    assert "Data di effettuazione dell'operazione: 02/12/2026" in causale
+    assert "04/12/2026" not in " ".join(causale)
+    assert schema.validate(bytes(two.xml_file.content), "1.2.3") == []
+
+
+def test_a_date_the_office_gives_is_never_changed(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 14, 10, 0, client=office)
+    customer = h.company_customer()
+    h.generated(h.free_draft(customer, LINES, issued_on="2026-12-10"))  # A/1
+    ticket = h.closed_partita(customer, completed_at=h.aware(2026, 12, 3, 10, 0))
+    before = h.partita_draft([ticket], issued_on="2026-12-03")
+    assert before.issued_on == date(2026, 12, 3)  # the office's: the checks refuse it, nothing moves it
+    assert _codes(issue.checks(before)["errors"]) == ["date_before_previous"]
+    assert "date_after_effettuazione" not in _codes(issue.checks(before)["warnings"])
+    drafts.delete(before.id, actor=None)
+    later = h.partita_draft([ticket], issued_on="2026-12-12")
+    assert later.issued_on == date(2026, 12, 12)
+    after = _by_code(issue.checks(later)["warnings"], "date_after_effettuazione")
+    assert (after["effettuazione"], after["previous_number"], after["previous_date"]) == ("2026-12-03", "A/1", "2026-12-10")
+    # another series without invoices: the date stays the office's, the warning goes
+    EInvoiceSeriesFactory(code="B", description="Seconda serie", document_types=["TD01", "TD24"])
+    moved = patch(office, f"{URL}{later.id}/", {"series": "B"})
+    assert (moved.status_code, moved.json()["series"], moved.json()["issued_on"]) == (200, "B", "2026-12-12")
+    assert "date_after_effettuazione" not in _codes(moved.json()["warnings"]) + _codes(moved.json()["checks"]["warnings"])
+
+
+def test_the_previous_years_invoices_never_move_the_default(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2027, 1, 8, 10, 0, client=office)
+    customer = h.company_customer()
+    h.generated(h.free_draft(customer, LINES, issued_on="2026-12-30"))  # A/1 of 2026
+    ticket = h.closed_partita(customer, completed_at=h.aware(2027, 1, 4, 10, 0))
+    draft, warnings = drafts.create({"source": "partita", "ticket_ids": [ticket.id]}, actor=None)
+    assert draft.issued_on == date(2027, 1, 4) and "date_after_effettuazione" not in _codes(warnings)
+
+
+# --- a change of the type keeps what the office chose ---------------------------------------------------
+
+
+def test_a_change_of_type_keeps_the_date_and_the_series_the_office_chose(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 3, 10, 0, client=office)
+    customer = h.company_customer()
+    november = h.closed_partita(customer, completed_at=h.aware(2026, 11, 25, 10, 0))
+    draft = h.partita_draft([november])
+    assert (draft.series.code, draft.issued_on) == ("A", date(2026, 11, 25))
+    # the office's date: a new type alone keeps it (the series A was the TD01's default: D)
+    chosen = patch(office, f"{URL}{draft.id}/", {"issued_on": "2026-11-28"})
+    assert chosen.status_code == 200, chosen.json()
+    deferred = patch(office, f"{URL}{draft.id}/", {"document_type": "TD24"})
+    assert deferred.status_code == 200, deferred.json()
+    assert (deferred.json()["series"], deferred.json()["issued_on"]) == ("D", "2026-11-28")
+    # the office's series: a new type alone keeps it while it numbers the new type
+    EInvoiceSeriesFactory(code="B", description="Seconda serie", document_types=["TD01", "TD24"])
+    EInvoiceSeriesFactory(code="C", description="Solo immediate", document_types=["TD01"])
+    assert patch(office, f"{URL}{draft.id}/", {"series": "B"}).json()["series"] == "B"
+    immediate = patch(office, f"{URL}{draft.id}/", {"document_type": "TD01"})
+    assert (immediate.json()["series"], immediate.json()["issued_on"]) == ("B", "2026-11-28")
+    assert patch(office, f"{URL}{draft.id}/", {"series": "C"}).json()["series"] == "C"
+    # a series that does not number the new type gives way to its default
+    back = patch(office, f"{URL}{draft.id}/", {"document_type": "TD24"})
+    assert (back.json()["series"], back.json()["issued_on"]) == ("D", "2026-11-28")
+    einvoice = EInvoice.objects.get(pk=draft.id)
+    assert (einvoice.document_type, einvoice.series.code, einvoice.issued_on) == ("TD24", "D", date(2026, 11, 28))
+
+
+def test_a_change_of_type_still_follows_the_defaults_it_was_left_at(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 3, 10, 0, client=office)
+    customer = h.company_customer()
+    november = h.closed_partita(customer, completed_at=h.aware(2026, 11, 25, 10, 0))
+    paid, credit = collected_partita(customer, completed_at=h.aware(2026, 11, 20, 10, 0))
+    _paid(customer, paid, credit, "2026-11-27")
+    draft = h.partita_draft([november, paid])
+    assert (draft.series.code, draft.issued_on) == ("A", date(2026, 11, 27))  # the last payment
+    deferred = patch(office, f"{URL}{draft.id}/", {"document_type": "TD24"})
+    assert (deferred.json()["series"], deferred.json()["issued_on"]) == ("D", "2026-11-25")  # the last operation
+    immediate = patch(office, f"{URL}{draft.id}/", {"document_type": "TD01"})
+    assert (immediate.json()["series"], immediate.json()["issued_on"]) == ("A", "2026-11-27")
+
+
+def test_a_free_draft_switched_to_td01_keeps_its_date(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 3, 10, 0, client=office)
+    customer = h.company_customer()
+    # a TD24 dated by default (no DDT: today); a TD01 has no default of its own for free lines
+    deferred, _warnings = drafts.create({"source": "free", "customer_id": customer.id, "lines": LINES,
+                                         "document_type": "TD24"}, actor=None)
+    assert (deferred.series.code, deferred.issued_on) == ("D", date(2026, 12, 3))
+    immediate = patch(office, f"{URL}{deferred.id}/", {"document_type": "TD01"})
+    assert immediate.status_code == 200, immediate.json()
+    assert (immediate.json()["series"], immediate.json()["issued_on"]) == ("A", "2026-12-03")
+    # a free TD01 with the office's date keeps it as a TD24
+    own = h.free_draft(customer, LINES, issued_on="2026-12-01")
+    switched = patch(office, f"{URL}{own.id}/", {"document_type": "TD24"})
+    assert (switched.json()["series"], switched.json()["issued_on"]) == ("D", "2026-12-01")
+    # a free TD01 without a date (the generation's) takes the TD24's default
+    undated = h.free_draft(customer, LINES)
+    assert undated.issued_on is None
+    dated = patch(office, f"{URL}{undated.id}/", {"document_type": "TD24"})
+    assert dated.json()["issued_on"] == "2026-12-03"
+
+
+def test_the_type_change_is_refused_to_the_other_roles_and_validated(monkeypatch, client, mill):
+    customer = h.company_customer()
+    draft = h.free_draft(customer, LINES, issued_on=timezone.localdate().isoformat())
+    for role in (R.ROLE_TABLET, R.ROLE_FORKLIFT, R.ROLE_VIEWER):
+        assert patch(login(client, role), f"{URL}{draft.id}/", {"document_type": "TD24"}).status_code == 403, role
+    client.logout()
+    assert patch(client, f"{URL}{draft.id}/", {"document_type": "TD24"}).status_code in (401, 403)
+    office = login(client, R.ROLE_OFFICE)
+    refused = patch(office, f"{URL}{draft.id}/", {"document_type": "TD04"})
+    assert (refused.status_code, refused.json()["code"]) == (400, "invalid_document_type")
+    assert EInvoice.objects.get(pk=draft.id).document_type == "TD01"

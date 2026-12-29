@@ -71,6 +71,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .. import oil_categories as oc
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -86,11 +87,11 @@ from ..models import (
 )
 from . import bottling, finished_goods, pdf, staff_alerts, thresholds
 from .audit import record as audit
+from .common import CENT, as_id, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
 EVENT = "labels.updated"
-CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
 PT_MM = Decimal("0.3528")  # one typographic point in millimetres (the opinion's factor, §4.2 point 5)
 MAX_LABELS = 5000
@@ -165,25 +166,14 @@ ARTICLE_TEXTS = {"name": 120, "brand": 120, "storage_text": 300, "organoleptic_t
 CERTIFIED_STATUSES = (SianOperation.STATUS_CONFIRMED, *SianOperation.SENT_STATUSES)
 
 
-class LabelError(Exception):
+class LabelError(DomainError):
     """A label operation refused: HTTP ``status``, a stable ``code``, ``extra`` (ids, codes, fields)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sulle etichette non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
+    default_detail = "Operazione sulle etichette non consentita."
 
 
 def _as_id(value):
-    return bottling.as_id(value)
+    return as_id(value)
 
 
 def _bool(data, field):
@@ -212,10 +202,6 @@ def _decimal(value, field, *, places, code, low=None, high=None):
     if (low is not None and number < low) or (high is not None and number > high):
         raise LabelError(400, code, f"{field}: fuori intervallo.", field=field)
     return number.quantize(places)
-
-
-def text(value, places=CENT):
-    return None if value is None else str(Decimal(value).quantize(places, rounding=ROUND_HALF_UP))
 
 
 def ean_valid(value) -> bool:
@@ -647,7 +633,7 @@ def save_text(kind, data, *, actor, pk=None):
         raise LabelError(400, "invalid_label_text", f"{key} e text: obbligatori.", field=key if key not in values else "text")
     with transaction.atomic():
         if pk is None:
-            row = model(created_by=_user(actor))
+            row = model(created_by=user_or_none(actor))
             before = None
         else:
             row = model.objects.select_for_update().filter(pk=pk).first()
@@ -661,7 +647,7 @@ def save_text(kind, data, *, actor, pk=None):
         if changed_text and pk is not None:
             row.verified, row.verified_at, row.verified_by = False, None, None
         if verify is True and not row.verified:
-            row.verified, row.verified_at, row.verified_by = True, timezone.now(), _user(actor)
+            row.verified, row.verified_at, row.verified_by = True, timezone.now(), user_or_none(actor)
         elif verify is False:
             row.verified, row.verified_at, row.verified_by = False, None, None
         if row.is_active and model.objects.filter(is_active=True, **{key: getattr(row, key)}).exclude(pk=row.pk).exists():
@@ -793,7 +779,7 @@ def save_template(data, *, actor, pk=None):
         if pk is None:
             if LabelTemplate.objects.filter(code=values["code"]).exists():
                 raise LabelError(400, "code_taken", f"Esiste già un modello {values['code']}.", field="code")
-            template = LabelTemplate(created_by=_user(actor), **values)
+            template = LabelTemplate(created_by=user_or_none(actor), **values)
             _check_grid(template)
             template.save()
             after = template_snapshot(template)
@@ -816,7 +802,7 @@ def save_template(data, *, actor, pk=None):
                                  template_id=template.id)
             successor = LabelTemplate(code=template.code, name=template.name, version=template.version + 1, supersedes=template,
                                       page=template.page, width_mm=template.width_mm, height_mm=template.height_mm,
-                                      margin_mm=template.margin_mm, fields=dict(template.fields or {}), created_by=_user(actor))
+                                      margin_mm=template.margin_mm, fields=dict(template.fields or {}), created_by=user_or_none(actor))
             for field, value in changed.items():
                 setattr(successor, field, value)
             _check_grid(successor)
@@ -1339,7 +1325,7 @@ def create_print(data, *, actor):
         content["counts"] = {"units": units, "spare": spare, "labels": units + spare}
         label_print = LabelPrint.objects.create(
             run=run, format=fmt, article=article if content["mode"] == LabelPrint.MODE_FULL else None, template=template,
-            mode=content["mode"], units=units, spare=spare, snapshot=content, warnings=warnings, printed_by=_user(actor),
+            mode=content["mode"], units=units, spare=spare, snapshot=content, warnings=warnings, printed_by=user_or_none(actor),
         )
         audit("labels.printed", print_audit(label_print), actor=actor, target=label_print)
         staff_alerts.publish(EVENT, actor=actor, print_id=label_print.id, run_id=run.id)

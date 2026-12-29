@@ -5,14 +5,30 @@ sidebar:
   order: 2
 ---
 
-Le variabili dello stack di produzione (`docker-compose.prod.yml`) si scrivono nel `.env`, che
-nasce da `.env.example` ([Configurazione](/manuale/installazione/configurazione/)). Il **default**
-è quello del codice (`apps/backend/config/settings.py`, comandi di gestione, servizi dei
+Le variabili dello stack di produzione (`docker-compose.prod.yml`, con l'override HTTPS
+`infra/https/compose.yml`) si scrivono nel `.env`, che nasce da `.env.example`
+([Configurazione](/manuale/installazione/configurazione/)). Il **default** è quello del codice
+(`apps/backend/config/settings.py`, file di compose, comandi di gestione, servizi dei
 dispositivi), cioè il valore usato se la variabile manca; dove `.env.example` propone un valore
 diverso, è indicato nell'effetto.
 
 I valori booleani accettano `true`, `1`, `yes`, `on` (vero) e qualsiasi altra cosa come falso;
 `OILMILL_OIDC_ENABLED` accetta solo `true`.
+
+## Stack
+
+Le legge compose, dal `.env` della cartella da cui lo lanci (la radice del repository), e le
+leggono anche `scripts/backup.sh` e `scripts/restore.sh`.
+
+| Variabile | Obbligatoria | Default | Effetto |
+|---|---|---|---|
+| `COMPOSE_FILE` | sì | `docker-compose.prod.yml:infra/https/compose.yml` in `.env.example` | File di compose, separati da `:`. In HTTP semplice `docker-compose.prod.yml`. Senza, compose usa `docker-compose.yml`, lo stack di sviluppo; gli script la leggono come `docker-compose.prod.yml` e si fermano se nomina `docker-compose.yml`. |
+| `COMPOSE_PROFILES` | no | vuota | Profili dei dispositivi, separati da virgole: `scale` (lettore della bilancia), `forklift` (daemon del muletto). |
+| `COMPOSE_PROJECT_NAME` | no | `oilmill` (il `name` di `docker-compose.prod.yml`) | Nome del progetto: prefisso di container, volumi e rete. Un altro nome solo per una copia di prova sullo stesso server. |
+| `OILMILL_ENV_FILE` | no | `.env` | File d'ambiente dei servizi (`env_file`) e degli script di backup e ripristino. Per una copia di prova: impostala nella shell e scrivila anche nel file della copia ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#provare-il-ripristino-ogni-mese)). |
+| `OILMILL_IMAGE_TAG` | no | `prod` | Tag delle immagini costruite (`oilmill-backend`, `oilmill-web`, `oilmill-ingestion`). Un tag nuovo a ogni aggiornamento tiene le immagini precedenti per tornare indietro. Non vale per `oilmill-caddy`, sempre `prod`. |
+| `OILMILL_LOG_MAX_SIZE` | no | `10m` | Dimensione massima di un file di log di ogni container (driver `json-file` di Docker). |
+| `OILMILL_LOG_MAX_FILES` | no | `5` | Numero di file di log tenuti per ogni container. L'override HTTPS non imposta la rotazione per `caddy`. |
 
 ## Segreti e database
 
@@ -20,27 +36,28 @@ I valori booleani accettano `true`, `1`, `yes`, `on` (vero) e qualsiasi altra co
 |---|---|---|---|
 | `OILMILL_SECRET_KEY` | sì | nessuno | Chiave di Django: firma sessioni e token, ricava il codice del primo avvio e l'impronta dei contatti della prenotazione. Vuota o uguale a `unsafe-dev-key` / `dev-secret-key`: il backend non parte. |
 | `OILMILL_SECRET_KEY_FALLBACKS` | no | vuota | Chiavi precedenti, separate da virgole, ancora accettate durante un cambio di chiave. |
-| `POSTGRES_DB` | sì | nessuno (`.env.example`: `oilmill`) | Nome del database. Il compose costruisce con esso `OILMILL_DATABASE_URL`. |
-| `POSTGRES_USER` | sì | nessuno (`.env.example`: `oilmill`) | Utente del database. |
-| `POSTGRES_PASSWORD` | sì | nessuno | Password del database. Postgres la legge solo alla creazione del volume. Va nell'URL del database: niente `@ : / # ? %`. |
+| `POSTGRES_DB` | sì | nessuno (`.env.example`: `oilmill`) | Nome del database. Il compose costruisce con esso `OILMILL_DATABASE_URL`. Mancante o vuota: compose si ferma con `set POSTGRES_DB in .env`. |
+| `POSTGRES_USER` | sì | nessuno (`.env.example`: `oilmill`) | Utente del database. Mancante o vuota: compose si ferma. |
+| `POSTGRES_PASSWORD` | sì | nessuno | Password del database. Postgres la legge solo alla creazione del volume. Va nell'URL del database: niente `@ : / # ? %`. Mancante o vuota: compose si ferma. |
 
 ## Indirizzi e proxy
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
-| `OILMILL_ALLOWED_HOSTS` | sì | `localhost,127.0.0.1,backend` | Nomi accettati nell'header Host, separati da virgole. Deve contenere i nomi usati dai browser, `backend` (lettore della bilancia, daemon del muletto) e `127.0.0.1` (controllo di salute del container). Anche questi nomi possono aprire i websocket. `.env.example` propone `frantoio.example.it,backend`, senza `127.0.0.1`. |
+| `OILMILL_ALLOWED_HOSTS` | sì | `localhost,127.0.0.1,[::1],backend` | Nomi accettati nell'header Host, separati da virgole: quelli usati dai browser. `localhost`, `127.0.0.1`, `[::1]` e `backend` (controllo di salute del container, lettore della bilancia, daemon del muletto) vengono sempre aggiunti, tranne con `*`. Anche questi nomi possono aprire i websocket. |
 | `OILMILL_CSRF_TRUSTED_ORIGINS` | sì | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176` (origini di sviluppo) | Origini (schema, nome, porta) ammesse per scritture e websocket. Serve con una porta diversa da 80 o con un proxy HTTPS. È anche la base dei link nei messaggi se manca `OILMILL_PUBLIC_BASE_URL`. |
 | `OILMILL_PUBLIC_BASE_URL` | consigliata | vuota | Base assoluta dei QR della TV e delle ricevute e dei link nei messaggi. Vuota: l'indirizzo della richiesta (per il worker, la prima origine CSRF). |
-| `OILMILL_HTTP_PORT` | no | `80` | Porta pubblicata da nginx sull'host. |
-| `OILMILL_CORS_ALLOWED_ORIGINS` | no | vuota | Solo se l'interfaccia è servita da un'altra origine. Non è in `.env.example`. |
+| `OILMILL_HTTP_PORT` | no | `80` | Porta pubblicata sull'host: da nginx in HTTP semplice, da Caddy per il rimando su HTTPS con l'override. |
+| `OILMILL_NUM_PROXIES` | no | `0` nel codice; `1` nel compose | Proxy davanti al backend che aggiungono l'IP del client a `X-Forwarded-For`, nginx compreso. Il compose la passa al backend e a nginx con default `1`; l'override HTTPS la fissa a `2` per tutti e due. Con `1` nginx manda il proprio schema in `X-Forwarded-Proto`; con `2` o più inoltra quello del proxy davanti. Sopra `1` solo se i browser non raggiungono nginx direttamente. |
+| `OILMILL_CORS_ALLOWED_ORIGINS` | no | vuota | Solo se l'interfaccia è servita da un'altra origine. |
 
 ## HTTPS
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
 | `OILMILL_SECURE_PROXY_SSL_HEADER` | no | `false` | Considera HTTPS le richieste con `X-Forwarded-Proto: https`. Con Caddy lo imposta l'override `infra/https/compose.yml` ([HTTPS](/manuale/installazione/https/)). |
-| `OILMILL_SECURE_COOKIES` | no | `false` | Cookie di sessione e CSRF solo su HTTPS. |
-| `OILMILL_HSTS_SECONDS` | no | `0` | Durata dell'header HSTS. Inviato solo su richieste riconosciute come HTTPS. |
+| `OILMILL_SECURE_COOKIES` | no | `false` | Cookie di sessione e CSRF solo su HTTPS. Con Caddy lo imposta l'override. |
+| `OILMILL_HSTS_SECONDS` | no | `0` | Durata dell'header HSTS. Inviato dal backend solo su richieste riconosciute come HTTPS. |
 
 Con Caddy (override `infra/https/compose.yml`, blocco "HTTPS e notifiche push" di
 `.env.example`); le legge il servizio `caddy`:
@@ -55,19 +72,20 @@ Con Caddy (override `infra/https/compose.yml`, blocco "HTTPS e notifiche push" d
 | `OILMILL_CADDY_DNS_MODULE` | no | `github.com/caddy-dns/cloudflare@v0.2.4` | Il modulo DNS compilato nell'immagine di Caddy, per un provider diverso da Cloudflare. |
 
 L'override fissa per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`,
-`OILMILL_SECURE_COOKIES=true` e `OILMILL_NUM_PROXIES=2`. Vedi [HTTPS](/manuale/installazione/https/).
+`OILMILL_SECURE_COOKIES=true` e `OILMILL_NUM_PROXIES=2`, e per nginx `OILMILL_NUM_PROXIES=2`.
+Vedi [HTTPS](/manuale/installazione/https/).
 
 ## Sessioni e login
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
-| `OILMILL_SESSION_DAYS` | no | `30` | Giorni di validità di una sessione con password, rinnovati a ogni richiesta. Non è in `.env.example` né in `ENV_CONFIG.md`. |
+| `OILMILL_SESSION_DAYS` | no | `30` | Giorni di validità di una sessione con password, rinnovati a ogni richiesta. |
 | `OILMILL_THROTTLE_LOGIN` | no | `10/min` | Tentativi di login per IP (API e admin di Django), anche con una sessione aperta. |
 | `OILMILL_LOGIN_MAX_FAILURES` | no | `10` | Password sbagliate per utente e IP in 15 minuti. |
 | `OILMILL_LOGIN_MAX_FAILURES_TOTAL` | no | `50` | Password sbagliate per utente da qualsiasi IP in 15 minuti; si azzera con `unlock_login`. |
 | `OILMILL_THROTTLE_PUBLIC_UNLOCK` | no | `10/min` | Tentativi per IP di sblocco del nome sulle pagine pubbliche. |
-| `OILMILL_THROTTLE_SSO` | no | `30/min` | Avvii e ritorni dell'accesso SSO per IP. Non è in `.env.example`. |
-| `OILMILL_LOGOUT_REDIRECT_URL` | no | `/` | Pagina dopo l'uscita dall'admin di Django. Non documentata altrove. |
+| `OILMILL_THROTTLE_SSO` | no | `30/min` | Avvii e ritorni dell'accesso SSO per IP. |
+| `OILMILL_LOGOUT_REDIRECT_URL` | no | `/` | Pagina dopo l'uscita dall'admin di Django. |
 
 ## Prenotazione online
 
@@ -78,17 +96,27 @@ L'override fissa per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`,
 | `OILMILL_BOOKING_VERIFICATIONS_PER_DAY` | no | `300` | Codici di verifica inviati in un giorno, a tutti i contatti. |
 | `OILMILL_BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY` | no | `6` | Codici inviati in un giorno a un contatto. Oltre uno dei limiti la prenotazione aspetta l'ufficio. |
 
+## Dati verso terzi e messaggi in uscita
+
+| Variabile | Obbligatoria | Default | Effetto |
+|---|---|---|---|
+| `OILMILL_ADDRESS_LOOKUP_ENABLED` | no | `true` | Suggerimento degli indirizzi della scheda cliente, con i dati digitati inviati a `nominatim.openstreetmap.org`. `false`: `GET /api/v1/address/suggestions/` risponde 404 con il codice `address_lookup_disabled`, non esce niente e la scheda mostra "Suggerimento degli indirizzi disattivato in questa installazione.". |
+| `OILMILL_OUTBOUND_MESSAGES_ENABLED` | no | `true` | Email e SMS degli avvisi (partite e prenotazioni) e notifiche push. `false`: un avviso finisce non inviato con il codice `channel_disabled`, la chiave privata VAPID viene ignorata, non parte niente. Per le copie ripristinate e gli stack di prova. |
+
 ## Dispositivi
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
-| `OILMILL_SCALE_DEVICE_TOKEN` | con la bilancia | vuota | Chiave del lettore della bilancia (almeno 24 caratteri). Registrata a ogni avvio da `ensure_device_tokens`; vuota: dispositivo lasciato com'era. |
-| `OILMILL_FORKLIFT_DEVICE_TOKEN` | con il muletto | vuota | Chiave del daemon del muletto. |
-| `OILMILL_TEMPERATURE_DEVICE_TOKEN` | no | vuota | Chiave delle sonde di temperatura della molitura (`POST /api/v1/quality/temperature-readings/ingest/`). |
-| `OILMILL_PLANT_DEVICE_TOKEN` | no | vuota | Chiave del gateway dell'impianto. Il token viene creato, ma oggi non esiste un endpoint che lo usi. |
-| `OILMILL_SCALE_PORT` | no | `9001` | Porta TCP pubblicata per il lettore (`--profile scale`), uguale dentro e fuori dal container. Deve coincidere con **Porta TCP** della pagina **Configurazione bilancia**. |
+| `OILMILL_SCALE_DEVICE_TOKEN` | con la bilancia | vuota | Chiave del lettore della bilancia (almeno 24 caratteri). Registrata a ogni avvio da `ensure_device_tokens`. Vuota o assente: il token già emesso viene revocato e il dispositivo risulta disattivato. |
+| `OILMILL_FORKLIFT_DEVICE_TOKEN` | con il muletto | vuota | Chiave del daemon del muletto. Vuota o assente: come sopra. |
+| `OILMILL_TEMPERATURE_DEVICE_TOKEN` | no | vuota | Chiave delle sonde di temperatura della molitura (`POST /api/v1/quality/temperature-readings/ingest/`). Vuota o assente: come sopra. |
+| `OILMILL_SCALE_PORT` | no | `9001` | Porta del server pubblicata per il lettore (profilo `scale`), a cui si collega l'indicatore in modalità server TCP. Nel container il lettore ascolta sempre sulla 9001 (`SCALE_LISTEN_PORT`), qualunque sia la **Porta TCP** della pagina **Configurazione bilancia**, che vale solo in modalità client TCP. |
 | `OILMILL_SCALE_ALLOWED_IPS` | con la bilancia in modalità server TCP | vuota | IP ammessi a collegarsi al lettore, separati da virgole; `*` = qualsiasi. Vuota in produzione: tutte le connessioni rifiutate. |
-| `OILMILL_FORKLIFT_LOG_DIR` | no | `./data/forklift` | Cartella dell'host con `extrim.log`, montata in sola lettura nel daemon (`--profile forklift`). |
+| `OILMILL_SCALE_ZERO_BAND_KG` | no | `2.0` | Sotto questo peso, in kg, la piattaforma è vuota e il lettore si riarma. |
+| `OILMILL_FORKLIFT_LOG_DIR` | no | `./data/forklift` | Cartella dell'host con `extrim.log`, montata in sola lettura nel daemon (profilo `forklift`). Il file deve essere leggibile dall'uid 1000. |
+
+`OILMILL_PLANT_DEVICE_TOKEN` non esiste più: il backend la ignora, non emette un token per il
+gateway dell'impianto e revoca quello emesso da una versione precedente.
 
 ## Notifiche push
 
@@ -96,7 +124,7 @@ L'override fissa per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`,
 |---|---|---|---|
 | `OILMILL_VAPID_PUBLIC_KEY` | no | vuota | Chiave pubblica VAPID, data al browser. |
 | `OILMILL_VAPID_PRIVATE_KEY` | no | vuota | Chiave privata VAPID. Vuota: nessuna notifica push. |
-| `OILMILL_VAPID_SUBJECT` | no | `mailto:admin@example.com` | Contatto dichiarato ai servizi push. Funzionano solo in HTTPS. |
+| `OILMILL_VAPID_SUBJECT` | no | `mailto:admin@example.com` (`.env.example`: `mailto:admin@example.it`) | Contatto dichiarato ai servizi push: metti un indirizzo vero, Apple rifiuta `example.com`. Funzionano solo in HTTPS. |
 
 ## SSO
 
@@ -113,38 +141,39 @@ L'override fissa per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`,
 | `OILMILL_OIDC_DEFAULT_ROLE` | no | vuota | Ruolo di chi non è in un gruppo mappato: `viewer`, `forklift`, `tablet` o `office`. Vuota: accesso negato. |
 | `OILMILL_OIDC_ALLOW_LOCAL_LOGIN` | no | `true` | `false`: solo SSO; la password resta ai superuser. |
 | `OILMILL_OIDC_AUTO_CREATE_USERS` | no | `true` | Crea l'account al primo accesso SSO. |
-| `OILMILL_OIDC_LOGIN_REDIRECT_URL` | no | `/` | Pagina dopo l'accesso SSO; solo un percorso dell'applicazione. Non è in `.env.example`. |
+| `OILMILL_OIDC_LOGIN_REDIRECT_URL` | no | `/` | Pagina dopo l'accesso SSO; solo un percorso dell'applicazione. |
 | `OILMILL_SSO_SESSION_HOURS` | no | `12` | Ore dopo l'accesso SSO in cui la sessione finisce. |
 | `OILMILL_OIDC_ALLOW_INSECURE_ISSUER` | no | `false` | `true`: accetta un provider in `http://` su una LAN fidata. |
-| `OILMILL_OIDC_HTTP_TIMEOUT_SECONDS` | no | `10` | Timeout delle chiamate del backend al provider. Non è in `.env.example`. |
+| `OILMILL_OIDC_HTTP_TIMEOUT_SECONDS` | no | `10` | Timeout delle chiamate del backend al provider. |
 | `OILMILL_OIDC_BACKCHANNEL_URL` | no | vuota | Solo sviluppo: con debug spento viene ignorata e il log lo segnala. Non impostarla. |
 
 ## Archivio, offline e log
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
-| `OILMILL_PROTECTED_FILE_MAX_BYTES` | no | `10485760` (10 MiB) | File più grande dell'archivio protetto (certificati, XML e ricevute SdI, FIR, documenti HACCP). nginx rifiuta prima le richieste oltre 11 MB (`client_max_body_size 11m` in `apps/web-ui/nginx/default.conf`, nell'immagine): per alzarlo va cambiato anche quello. Non è in `.env.example`. |
+| `OILMILL_PROTECTED_FILE_MAX_BYTES` | no | `10485760` (10 MiB) | File più grande dell'archivio protetto (certificati, XML e ricevute SdI, FIR, documenti HACCP). nginx rifiuta prima le richieste oltre 11 MB (`client_max_body_size 11m` in `apps/web-ui/nginx/default.conf`, nell'immagine): per alzarlo va cambiato anche quello. |
 | `OILMILL_OFFLINE_MAX_AGE_HOURS` | no | `48` | Quanto indietro può andare l'ora di un'operazione della coda fatta offline. L'interfaccia conserva le operazioni 48 ore in ogni caso: lascia il default. |
 | `OILMILL_IDEMPOTENCY_TTL_HOURS` | no | `72` | Ore di conservazione delle chiavi delle operazioni offline. Deve superare `OILMILL_OFFLINE_MAX_AGE_HOURS`, altrimenti il backend non parte. |
 | `OILMILL_LOG_LEVEL` | no | `INFO` | Livello dei log del programma (logger `oilmill`). Django resta a `WARNING`, Celery a `INFO`. |
 
 ## Fissate dal compose
 
-Queste variabili sono scritte nel blocco `environment` di `docker-compose.prod.yml`, che ha la
-precedenza sul `.env`: impostarle nel `.env` non ha effetto.
+Queste variabili sono scritte nel blocco `environment` dei file di compose, che ha la precedenza
+sul `.env`: impostarle nel `.env` non ha effetto.
 
 | Variabile | Valore | Servizi | Effetto |
 |---|---|---|---|
 | `OILMILL_DEBUG` | `false` | backend, worker, beat, socket-reader | Debug spento. Con debug spento il backend rifiuta chiavi e segreti di sviluppo. |
 | `OILMILL_ENABLE_DEBUG_ENDPOINTS` | `false` | idem | Strumenti di sviluppo (`oilmill_dev`, pagina **Debug**). Con `true` e debug spento il backend non parte; l'immagine non contiene comunque l'app. |
-| `OILMILL_NUM_PROXIES` | `1` | idem | Proxy di fiducia che aggiungono l'IP del client a `X-Forwarded-For` (nginx). Default del codice: `0`. |
 | `OILMILL_USE_X_FORWARDED_HOST` | `true` | idem | Usa l'host inoltrato da nginx per i link assoluti. Default del codice: `false`. |
 | `OILMILL_DATABASE_URL` | `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}` | idem | Database. Default del codice: `postgresql://oilmill:oilmill@localhost:5432/oilmill`. |
 | `OILMILL_REDIS_URL` | `redis://redis:6379/0` | idem | Redis per Celery, websocket e cache. Default del codice: `redis://localhost:6379/0`. |
-| `SCALE_HOST` | `0.0.0.0` | socket-reader | Il lettore la usa come indirizzo della bilancia in modalità client TCP, se la pagina non ne indica uno. |
-| `SCALE_PORT` | `${OILMILL_SCALE_PORT:-9001}` | socket-reader | Porta usata solo se il backend non risponde all'avvio del lettore; altrimenti vale **Porta TCP** della pagina. |
+| `OILMILL_SECURE_PROXY_SSL_HEADER`, `OILMILL_SECURE_COOKIES` | `true` | backend, solo con l'override HTTPS | Vedi [HTTPS](/manuale/riferimento/variabili/#https). |
+| `OILMILL_NUM_PROXIES` | `2` | backend e web, solo con l'override HTTPS | Senza l'override vale quella del `.env`, default `1`. |
+| `SCALE_LISTEN_PORT` | `9001` | socket-reader | Porta su cui il lettore ascolta nel container in modalità server TCP, pubblicata su `OILMILL_SCALE_PORT`. Prevale sulla **Porta TCP** della pagina. |
 | `SCALE_ALLOWED_IPS` | `${OILMILL_SCALE_ALLOWED_IPS}` | socket-reader | Vedi `OILMILL_SCALE_ALLOWED_IPS`. |
 | `SCALE_DEVICE_TOKEN` | `${OILMILL_SCALE_DEVICE_TOKEN}` | socket-reader | Chiave con cui il lettore chiama il backend. |
+| `SCALE_ZERO_BAND_KG` | `${OILMILL_SCALE_ZERO_BAND_KG:-2.0}` | socket-reader | Vedi `OILMILL_SCALE_ZERO_BAND_KG`. |
 | `BACKEND_URL` | `http://backend:8010/api/v1` (lettore), `http://backend:8010` (muletto) | socket-reader, forklift-daemon | Indirizzo interno del backend. |
 | `SCALE_SPOOL_PATH` | `/var/lib/oilmill/scale-spool.jsonl` | socket-reader | Spool delle pesate, sul volume `scale_spool`. |
 | `INGEST_DEVICE_TOKEN` | `${OILMILL_FORKLIFT_DEVICE_TOKEN}` | forklift-daemon | Chiave con cui il daemon chiama il backend. |
@@ -154,12 +183,11 @@ precedenza sul `.env`: impostarle nel `.env` non ha effetto.
 ## Variabili dei servizi non esposte
 
 Il codice dei dispositivi legge anche queste variabili, che il compose non imposta: valgono i
-default. Per cambiarle va modificato il blocco `environment` del servizio.
+default. Per cambiarle va aggiunto il blocco `environment` del servizio in un override.
 
 | Variabile | Default | Servizio | Effetto |
 |---|---|---|---|
-| `SCALE_ZERO_BAND_KG` | `2.0` | socket-reader | Sotto questo peso la piattaforma è vuota e il lettore si riarma. |
-| `SCALE_TRANSPORT`, `SCALE_LISTEN_HOST`, `SCALE_SERIAL_PORT`, `SCALE_BAUDRATE`, `SCALE_PARITY`, `SCALE_DATA_BITS`, `SCALE_STOP_BITS` | `tcp_listen`, `0.0.0.0`, vuota, `9600`, `N`, `8`, `1` | socket-reader | Usate solo se il backend non fornisce la configurazione della bilancia all'avvio (15 tentativi ogni 4 secondi). |
+| `SCALE_TRANSPORT`, `SCALE_HOST`, `SCALE_PORT`, `SCALE_LISTEN_HOST`, `SCALE_SERIAL_PORT`, `SCALE_BAUDRATE`, `SCALE_PARITY`, `SCALE_DATA_BITS`, `SCALE_STOP_BITS` | `tcp_listen`, vuota, `9001`, `0.0.0.0`, vuota, `9600`, `N`, `8`, `1` | socket-reader | Usate solo per un campo vuoto della pagina **Configurazione bilancia**, o se il backend non fornisce la configurazione all'avvio (15 tentativi ogni 4 secondi). |
 | `SCALE_DEAD_LETTER_PATH` | `scale-rejected.jsonl` nella cartella dello spool | socket-reader | File delle pesate rifiutate. |
 | `INGEST_POLL_SECONDS` | `2` | forklift-daemon | Ogni quanti secondi il daemon guarda il log. |
 | `INGEST_BATCH_SIZE` | `100` | forklift-daemon | Righe inviate per blocco. |
@@ -171,7 +199,9 @@ Non vanno nel `.env`: si impostano sulla riga di comando o nel cron.
 | Variabile | Strumento | Effetto |
 |---|---|---|
 | `OILMILL_BACKUP_PASSPHRASE_FILE` | `scripts/backup.sh`, `scripts/restore.sh` | Obbligatoria: file con la passphrase di gpg. |
+| `OILMILL_BACKUP_KEEP_DAYS` | `scripts/backup.sh` | Giorni dopo i quali i backup `oilmill-*.tar.gpg` della cartella di destinazione vengono cancellati. Default `30`; `0` li tiene tutti. |
+| `OILMILL_ENV_FILE` | `scripts/backup.sh`, `scripts/restore.sh` | File d'ambiente dello stack su cui lavorare. Default `.env` nella radice del repository. |
 | `OILMILL_MIGRATE_PASSWORD` | `scripts/migrate_customers.py` | Password dell'account, solo per esecuzioni non presidiate; senza, viene chiesta al prompt. |
-| `OILMILL_SUPERUSER_USERNAME`, `OILMILL_SUPERUSER_PASSWORD` | `manage.py ensure_superuser` | Credenziali se mancano `--username` e `--password`. |
+| `OILMILL_SUPERUSER_USERNAME`, `OILMILL_SUPERUSER_PASSWORD` | `manage.py ensure_superuser` | Credenziali se mancano `--username` e `--password`. Le usano gli stack di sviluppo ed E2E: in produzione non metterle nel `.env`. |
 
 La sintassi dei comandi e degli script è in [Comandi](/manuale/riferimento/comandi/).

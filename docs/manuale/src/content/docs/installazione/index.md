@@ -6,9 +6,13 @@ sidebar:
 ---
 
 Queste pagine sono per chi installa e mantiene il server del frantoio. Lo stack di produzione è
-`docker-compose.prod.yml`, nella radice del repository; le impostazioni stanno in un file `.env`
-ricavato da `.env.example`. Gli strumenti di esercizio sono in `scripts/` (backup, ripristino,
-import dei clienti) e l'esempio di proxy per la coda pubblica è in `infra/reverse-proxy/`.
+`docker-compose.prod.yml`, nella radice del repository, con l'override HTTPS
+`infra/https/compose.yml` (Caddy davanti a nginx). Le impostazioni stanno in un file `.env`
+ricavato da `.env.example`: lì `COMPOSE_FILE` indica i file di compose e `COMPOSE_PROFILES` i
+dispositivi, per cui tutti i comandi di queste pagine sono nella forma `docker compose …`, senza
+`-f` né `--profile` ([Prima installazione](/manuale/installazione/prima-installazione/#2-prepara-il-file-env)).
+Gli strumenti di esercizio sono in `scripts/` (backup, ripristino, import dei clienti) e l'esempio
+di proxy per la coda pubblica è in `infra/reverse-proxy/`.
 
 Lo stack di sviluppo (`docker-compose.yml`) e la cartella `dev/` non servono in produzione: non
 usarli sul server del frantoio. La pagina **Debug** e l'app `oilmill_dev` non esistono in
@@ -19,21 +23,33 @@ backend non li contiene (`apps/backend/.dockerignore`).
 ## I servizi dello stack
 
 Il progetto compose si chiama `oilmill`: i container si chiamano `oilmill-<servizio>-1` e i
-volumi `oilmill_<volume>`.
+volumi `oilmill_<volume>`. Una copia di prova sullo stesso server prende un altro nome con
+`COMPOSE_PROJECT_NAME` ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#provare-il-ripristino-ogni-mese)).
 
-| Servizio | Immagine | Cosa fa | Volumi |
-|---|---|---|---|
-| `postgres` | `postgres:16` | Il database. | `postgres_data` |
-| `redis` | `redis:7` | Coda dei lavori di Celery, canale dei websocket, contatori della protezione del login. Limite di 256 MB, nessuna chiave scartata (`noeviction`), salvataggio su disco (`appendonly`). | `redis_data` |
-| `backend` | `oilmill-backend:prod` (Python 3.12, Django, Daphne sulla porta 8010) | API, websocket, admin di Django. All'avvio applica le migrazioni, raccoglie i file statici, registra le chiavi dei dispositivi (`ensure_device_tokens`), scrive le impostazioni SSO dall'ambiente (`configure_sso`) e, finché non esiste un account, stampa il codice per creare il primo superuser (`first_run_setup`). | `media`, `static` |
-| `worker` | `oilmill-backend:prod` | Celery con 2 processi: invia gli avvisi ai clienti (email, SMS), le notifiche delle prenotazioni ed esegue le attività lanciate da `beat`. | `media` |
-| `beat` | `oilmill-backend:prod` | Lancia i [compiti periodici](/manuale/installazione/esercizio/#compiti-periodici): pulizia dell'audit, scadenze SIAN, riconciliazione notturna, promemoria delle prenotazioni. | nessuno |
-| `web` | `oilmill-web:prod` (nginx 1.27) | L'interfaccia compilata. Inoltra `/api/`, `/ws/`, `/admin/` e `/healthz` al backend e serve `/static/` e `/media/` dai volumi. Parte solo quando il backend risulta sano. | `static`, `media` (sola lettura) |
-| `socket-reader` | `oilmill-backend:prod` | Solo con `--profile scale`. Legge la [bilancia](/manuale/installazione/bilancia/) via TCP o seriale. | `scale_spool` |
-| `forklift-daemon` | `oilmill-ingestion:prod` | Solo con `--profile forklift`. Segue il log del [muletto Extrim K54](/manuale/installazione/muletto/). | `forklift_state`, più la cartella dell'host `OILMILL_FORKLIFT_LOG_DIR` in sola lettura |
-| `caddy` | `oilmill-caddy:prod` (Caddy 2) | Solo con l'override `infra/https/compose.yml`. Termina HTTPS davanti a `web`, ottiene e rinnova il certificato, rimanda l'HTTP su HTTPS. Vedi [HTTPS](/manuale/installazione/https/). | `caddy_data` (certificati e CA locale), `caddy_config` |
+| Servizio | Immagine | Cosa fa | Controllo di salute | Volumi |
+|---|---|---|---|---|
+| `postgres` | `postgres:16` | Il database. | `pg_isready` | `postgres_data` |
+| `redis` | `redis:7` | Coda dei lavori di Celery, canale dei websocket, contatori della protezione del login. Limite di 256 MB, nessuna chiave scartata (`noeviction`), salvataggio su disco (`appendonly`). | `redis-cli ping` | `redis_data` |
+| `backend` | `oilmill-backend` (Python 3.12, Django, Daphne sulla porta 8010) | API, websocket, admin di Django. All'avvio applica le migrazioni, raccoglie i file statici, registra o revoca le chiavi dei dispositivi (`ensure_device_tokens`), scrive le impostazioni SSO dall'ambiente (`configure_sso`) e, finché non esiste un account, stampa il codice per creare il primo superuser (`first_run_setup`). | `/healthz` risponde. I fallimenti non contano per i primi 20 minuti, il tempo delle migrazioni su un database vuoto. | `media`, `static` |
+| `worker` | `oilmill-backend` | Celery con 2 processi: invia gli avvisi ai clienti (email, SMS), le notifiche delle prenotazioni ed esegue le attività lanciate da `beat`. Parte quando il backend è sano. | risponde sul broker (`celery inspect ping`) | `media` |
+| `beat` | `oilmill-backend` | Lancia i [compiti periodici](/manuale/installazione/esercizio/#compiti-periodici): pulizia dell'audit, scadenze SIAN, riconciliazione notturna, promemoria delle prenotazioni. Parte quando il backend è sano. | ha aggiornato il file della pianificazione negli ultimi 15 minuti | nessuno |
+| `web` | `oilmill-web` (nginx 1.27) | L'interfaccia compilata e il manuale (`/manuale/`). Inoltra `/api/`, `/ws/`, `/admin/` e `/healthz` al backend e serve `/static/` e `/media/` dai volumi. Aggiunge gli header di sicurezza (la Content-Security-Policy dell'interfaccia compresa), comprime le risposte (gzip), non lascia in cache `index.html` e tiene in cache per un anno i file di `/assets/`. Parte quando il backend è sano e riparte quando il backend viene ricreato. | nginx serve la pagina | `static`, `media` (sola lettura) |
+| `socket-reader` | `oilmill-backend` | Solo con il profilo `scale`. Legge la [bilancia](/manuale/installazione/bilancia/) via TCP o seriale. Parte quando il backend è sano. | nessuno: vale il "visto N min fa" della **Dashboard** | `scale_spool` |
+| `forklift-daemon` | `oilmill-ingestion` | Solo con il profilo `forklift`. Segue il log del [muletto Extrim K54](/manuale/installazione/muletto/). Parte quando il backend è sano. | nessuno, come la bilancia | `forklift_state`, più la cartella dell'host `OILMILL_FORKLIFT_LOG_DIR` in sola lettura |
+| `caddy` | `oilmill-caddy:prod` (Caddy 2.11.9) | Solo con l'override `infra/https/compose.yml`, incluso per default da `COMPOSE_FILE`. Termina HTTPS davanti a `web`, ottiene e rinnova il certificato, rimanda l'HTTP su HTTPS. Vedi [HTTPS](/manuale/installazione/https/). | nessuno | `caddy_data` (certificati e CA locale), `caddy_config` |
 
-`backend`, `worker`, `beat` e `socket-reader` usano la stessa immagine e lo stesso `.env`.
+Le immagini costruite dal repository hanno il tag `OILMILL_IMAGE_TAG` (default `prod`):
+`oilmill-backend:prod`, `oilmill-web:prod`, `oilmill-ingestion:prod`. L'immagine di Caddy ha
+sempre il tag `prod`.
+
+`backend`, `worker`, `beat` e `socket-reader` usano la stessa immagine e lo stesso file
+d'ambiente (`.env`, oppure quello indicato da `OILMILL_ENV_FILE`). Backend, worker, beat, lettore
+della bilancia e daemon del muletto girano come utente non root, con uid 1000; il processo
+principale di nginx gira come root per aprire la porta 80, i suoi processi di lavoro no.
+
+Docker ruota i log dei container di `docker-compose.prod.yml`: al massimo `OILMILL_LOG_MAX_FILES`
+file (default 5) da `OILMILL_LOG_MAX_SIZE` (default `10m`) ciascuno. L'override HTTPS non imposta
+la rotazione per `caddy`.
 
 ## Cosa è esposto sulla rete
 
@@ -43,12 +59,15 @@ Il compose pubblica solo queste porte:
 |---|---|---|
 | 443 TCP e UDP, più `OILMILL_HTTP_PORT` (default 80) per il rimando su HTTPS, con l'override HTTPS | `caddy` | i browser della LAN: PC dell'ufficio, tablet, TV |
 | `OILMILL_HTTP_PORT` (default 80), TCP, senza l'override HTTPS | `web` | i browser della LAN |
-| `OILMILL_SCALE_PORT` (default 9001), TCP, solo con `--profile scale` | `socket-reader` | solo l'indicatore della bilancia |
+| `OILMILL_SCALE_PORT` (default 9001), TCP, solo con il profilo `scale` | `socket-reader` | solo l'indicatore della bilancia |
 
-Postgres, Redis e il backend (porta 8010) restano sulla rete interna di Docker (`oilmill_default`).
-Tutto passa da nginx: senza HTTPS è l'unico proxy di fiducia del backend
-(`OILMILL_NUM_PROXIES=1`), con Caddy davanti i proxy sono due (`OILMILL_NUM_PROXIES=2`, lo
-imposta l'override).
+Con l'override HTTPS `web` non pubblica nessuna porta. Postgres, Redis e il backend (porta 8010)
+restano sulla rete interna di Docker (`oilmill_default`).
+
+Tutto passa da nginx. `OILMILL_NUM_PROXIES` conta i proxy davanti al backend, nginx compreso, e
+vale per il backend e per nginx: `1` (default) con nginx esposto direttamente, `2` con Caddy
+davanti, che l'override imposta da solo. Con `1` nginx manda al backend il proprio schema in
+`X-Forwarded-Proto`; con `2` inoltra quello ricevuto da Caddy.
 
 Attraverso nginx sono raggiungibili dalla LAN anche l'admin di Django (`/admin/`, per i
 Superuser) e `/healthz`, che risponde `{"status": "ok", ...}` quando il backend è in piedi.
@@ -80,19 +99,31 @@ server non le blocca da solo. Per la porta della bilancia la protezione vera è
 
 - **Server**: un indirizzo fisso o un nome DNS nella LAN. Lo stesso nome va usato dai browser e
   nel `.env` ([Configurazione](/manuale/installazione/configurazione/)).
-- **Bilancia**: l'indicatore EGT/Extrim si collega al server sulla porta 9001, oppure il server si
-  collega all'indicatore, oppure un cavo seriale arriva al server. Ogni carico diventa una
-  [pesata](/manuale/riferimento/glossario/).
+- **Bilancia**: l'indicatore EGT/Extrim si collega al server sulla porta `OILMILL_SCALE_PORT`
+  (default 9001), oppure il server si collega all'indicatore, oppure un cavo seriale arriva al
+  server. Ogni carico diventa una [pesata](/manuale/riferimento/glossario/).
 - **Muletto Extrim K54**: il suo log deve trovarsi in una cartella del server, che il daemon legge.
-- **Tablet e PC dell'ufficio**: un browser su `http://<server>/`. Non serve installare nulla.
-- **TV della coda**: un browser a schermo intero su `http://<server>/public_queue`, senza login.
+- **Tablet e PC dell'ufficio**: un browser su `https://<nome>/` (in HTTP semplice
+  `http://<nome>/`). Non serve installare nulla, tranne il certificato radice in modalità
+  `internal` ([HTTPS](/manuale/installazione/https/)).
+- **TV della coda**: un browser a schermo intero su `https://<nome>/public_queue`, senza login.
 - **Accesso da internet**: non serve. Se il titolare vuole che i clienti vedano la coda da fuori,
   si espone solo la parte pubblica con un proxy separato ([Coda pubblica su internet](/manuale/installazione/coda-pubblica/)).
 
-Connessioni in uscita dal server, tutte facoltative: il server di posta (SMTP) e il servizio SMS
-degli avvisi ai clienti, il provider SSO, `nominatim.openstreetmap.org` per i suggerimenti degli
-indirizzi nella scheda cliente. Durante il build delle immagini servono invece Docker Hub,
-`ghcr.io`, `pypi.org` e il registro npm ([Requisiti](/manuale/installazione/requisiti/)).
+## Dati che escono dal server
+
+L'installazione è on-prem, ma alcune funzioni mandano dati fuori dal server. Dillo al titolare:
+
+| Funzione | Dove vanno i dati | Come spegnerla |
+|---|---|---|
+| Suggerimento degli indirizzi nella scheda cliente | quello che l'ufficio digita va a `nominatim.openstreetmap.org` (OpenStreetMap Foundation) | `OILMILL_ADDRESS_LOOKUP_ENABLED=false` |
+| Email e SMS ai clienti | il server SMTP e il servizio SMS configurati nell'interfaccia, solo con il consenso del cliente | `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` (spegne anche le notifiche push) |
+| Notifiche push | i servizi push di Google, Mozilla, Apple e Microsoft, con titolo e testo generici | chiavi VAPID vuote, oppure `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` |
+| Certificato HTTPS in modalità `acme_dns` | il nome del dominio verso Let's Encrypt e il provider DNS | modalità `internal` |
+| Accesso SSO | il provider SSO | `OILMILL_OIDC_ENABLED=false` (default) |
+
+Durante il build delle immagini servono invece Docker Hub, `ghcr.io`, `pypi.org` e il registro
+npm ([Requisiti](/manuale/installazione/requisiti/)).
 
 ## Ordine di lettura
 

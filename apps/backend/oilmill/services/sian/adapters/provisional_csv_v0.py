@@ -35,16 +35,8 @@ from django.utils import timezone
 from .... import oil_categories
 from ....spreadsheet import text_cell
 from ... import compliance
-from .. import (
-    CHANGE_CODES,
-    END_CODES,
-    LOAD_CODES,
-    POMACE_CODES,
-    POMACE_LOAD_CODES,
-    TRANSFER_CODES,
-    UNLOAD_CODES,
-    text,
-)
+from ...common import text
+from .. import CHANGE_CODES, END_CODES, LOAD_CODES, POMACE_CODES, POMACE_LOAD_CODES, TRANSFER_CODES, UNLOAD_CODES
 from .base import Adapter, OutcomeFileInvalid, OutcomeLine
 
 README = (
