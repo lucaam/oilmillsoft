@@ -22,6 +22,7 @@ import undoStore from './lib/undoStore'
 import LoginPage from './pages/LoginPage'
 import PublicQueueViewPage from './pages/PublicQueueViewPage'
 import PublicWeighingPage from './pages/PublicWeighingPage'
+import PublicPartitaPage from './pages/PublicPartitaPage'
 import PublicUnlockPage from './pages/PublicUnlockPage'
 import SSOLinkConfirmPage from './pages/SSOLinkConfirmPage'
 import PublicBookingManagePage from './features/booking/PublicBookingManagePage'
@@ -215,6 +216,8 @@ function AppRoot() {
           <Routes>
             <Route path="/public/unlock" element={<PublicLayout><PublicUnlockPage /></PublicLayout>} />
             <Route path="/public/weighing" element={<PublicLayout><PublicWeighingPage /></PublicLayout>} />
+            {/* the QR of the public TV: the partita, never a receipt */}
+            <Route path="/public/partita" element={<PublicLayout><PublicPartitaPage /></PublicLayout>} />
             {/* the online booking, without login (the server answers booking_disabled while it is off) */}
             <Route path="/public/booking" element={<PublicLayout><PublicBookingPage /></PublicLayout>} />
             <Route path="/public/booking/manage" element={<PublicLayout><PublicBookingManagePage /></PublicLayout>} />

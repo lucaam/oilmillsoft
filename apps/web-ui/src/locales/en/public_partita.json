@@ -1,0 +1,24 @@
+{
+  "public_partita": {
+    "subtitle": "Your batch in the queue",
+    "number": "Batch of the {{campaign}} campaign",
+    "olives": "Olives",
+    "customer": "Customer",
+    "wait": "Estimated wait",
+    "estimated_start": "Expected milling start",
+    "estimated_end": "Expected milling end",
+    "refresh": "Refreshes every {{seconds}} seconds.",
+    "load_failed": "The batch cannot be read.",
+    "missing_title": "Link not valid",
+    "missing_text": "Scan the QR on the mill's screen again.",
+    "gone_title": "The batch is no longer in the queue",
+    "gone_text": "The oil was collected or the batch is closed. Use the receipt for the details.",
+    "statuses": {
+      "registered": "Registered",
+      "accepted": "Accepted",
+      "queued": "Queued",
+      "milling": "Milling",
+      "completed": "Ready"
+    }
+  }
+}
