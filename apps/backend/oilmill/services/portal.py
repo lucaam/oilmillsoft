@@ -259,20 +259,19 @@ def display_tokens(tickets) -> dict:
     return {ticket.id: signer.sign(str(ticket.id)) for ticket in tickets}
 
 
-def display_data(token, *, request) -> dict:
-    """The page of the TV's QR: the partita as the TV shows it (number, state, kilos, ETA, customer
-    number and masked name). 404 ``not_found`` for a token not made here, 410 ``link_gone`` once
-    the partita left the TV."""
+def display_ticket(token):
+    """The third-party partita a TV token was signed for (``display_tokens``), or None."""
     try:
         ticket_id = int(signing.Signer(salt=DISPLAY_SALT).unsign(str(token)))
     except (signing.BadSignature, ValueError):
-        raise PortalError(404, "not_found", "Link non trovato.") from None
-    ticket = QueueTicket.objects.select_related("customer", "campaign").filter(
+        return None
+    return QueueTicket.objects.select_related("customer", "campaign").filter(
         pk=ticket_id, account=QueueTicket.ACCOUNT_THIRD_PARTY).first()
-    if ticket is None:
-        raise PortalError(404, "not_found", "Link non trovato.")
-    if ticket.status not in DISPLAY_STATUSES:
-        raise PortalError(410, "link_gone", "Link scaduto o revocato.")
+
+
+def display_data(ticket, *, request) -> dict:
+    """The page of the TV's QR: the partita as the TV shows it (number, state, kilos, ETA, customer
+    number and masked name)."""
     return {
         "branding": portal_branding(request, AppConfiguration.get_current()),
         "partita": portal_partita(ticket, _prediction(ticket)),

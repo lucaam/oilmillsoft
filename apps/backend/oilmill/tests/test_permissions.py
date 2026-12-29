@@ -119,3 +119,24 @@ def test_migration_disables_users_whose_profile_was_disabled():
     kept.refresh_from_db()
     assert disabled.is_active is False
     assert kept.is_active is True
+
+
+def _views(patterns):
+    from django.urls import URLPattern, URLResolver
+
+    for entry in patterns:
+        if isinstance(entry, URLResolver):
+            yield from _views(entry.url_patterns)
+        elif isinstance(entry, URLPattern):
+            view = getattr(entry.callback, "cls", None) or getattr(entry.callback, "view_class", None)
+            if view is not None and view.__module__.startswith("oilmill.views"):
+                yield str(entry.pattern), view
+
+
+def test_every_view_of_the_api_declares_its_permission_classes():
+    # CLAUDE.md: the checks live in oilmill/permissions.py, never in a view without permissions
+    from django.urls import get_resolver
+
+    unguarded = sorted({f"{view.__module__}.{view.__name__}" for _route, view in _views(get_resolver().url_patterns)
+                        if not getattr(view, "permission_classes", None)})
+    assert unguarded == []
