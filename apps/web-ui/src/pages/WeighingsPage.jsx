@@ -519,7 +519,7 @@ export default function WeighingsPage({ user }) {
       return { id: 'assign', name: t('weighings.assign_customer'), icon: IconUser, onClick: () => setAssignFor(weighing), 'data-test-subj': 'weighing-assign' }
     }
     if (canValidate(perms, weighing)) {
-      return { id: 'validate', name: t('weighings.validate'), icon: IconCheck, color: 'green', onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
+      return { id: 'validate', name: t('weighings.validate'), icon: IconCheck, onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
     }
     // never while an assign_customer of this weighing waits (pending_customer): see canEnqueue
     if (canEnqueue(perms, weighing) || (perms.queue && weighing.pending_validation && !weighing.provisional && !weighing.queue_ticket_id && weighing.customer && !weighing.pending_customer)) {
@@ -695,7 +695,7 @@ export default function WeighingsPage({ user }) {
   }
 
   const bulkActions = perms.manage ? [
-    { name: t('weighings.bulk_validate'), icon: IconCheck, color: 'green', 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
+    { name: t('weighings.bulk_validate'), icon: IconCheck, 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
     ...(perms.price ? [{ name: t('weighings.bulk_delete'), icon: IconTrash, color: 'red', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete, disabled: offline, disabledReason: offlineReason }] : []),
   ] : []
 

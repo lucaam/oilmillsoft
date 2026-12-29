@@ -443,7 +443,7 @@ function PlanView({ plan, onChanged }) {
                 </Button>
               </OnlineOnly>
               <OnlineOnly>
-                <Button color="green" size="xs" onClick={approve} loading={busy === 'approve'} disabled={Boolean(warnings) && !reasonValid(reason)}
+                <Button variant="light" size="xs" onClick={approve} loading={busy === 'approve'} disabled={Boolean(warnings) && !reasonValid(reason)}
                   data-test-subj="cooperative-plan-approve">{warnings ? t('cooperative.confirm.save') : t('cooperative.plans.approve')}</Button>
               </OnlineOnly>
             </>

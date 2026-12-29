@@ -95,13 +95,13 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
           {edit ? (
             <>
               <Button variant="default" data-test-subj="queue-batch-cancel" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
-              <Button data-test-subj="queue-batch-save" loading={busy} onClick={() => submit(true)}>{t('queue.board.save_oil')}</Button>
+              <Button variant="filled" data-test-subj="queue-batch-save" loading={busy} onClick={() => submit(true)}>{t('queue.board.save_oil')}</Button>
             </>
           ) : (
             <>
               <Button variant="default" data-test-subj="queue-complete-cancel" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
               <Button variant="light" data-test-subj="queue-complete-skip" disabled={busy} onClick={() => submit(false)}>{t('queue.board.complete_skip')}</Button>
-              <Button color="green" data-test-subj="queue-complete-submit" loading={busy} onClick={() => submit(true)}>{t('queue.board.complete_submit')}</Button>
+              <Button variant="filled" data-test-subj="queue-complete-submit" loading={busy} onClick={() => submit(true)}>{t('queue.board.complete_submit')}</Button>
             </>
           )}
         </Group>

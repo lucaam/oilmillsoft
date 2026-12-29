@@ -112,7 +112,7 @@ export default function RistorniTab({ campaign }) {
                     data-test-subj={`cooperative-ristorno-allocate-${ristorno.id}`}>{t('cooperative.ristorni.allocate')}</Button>
                 </OnlineOnly>
                 <OnlineOnly>
-                  <Button color="green" size="xs" loading={busy === `approve-${ristorno.id}`}
+                  <Button variant="light" size="xs" loading={busy === `approve-${ristorno.id}`}
                     disabled={!ristorno.allocations.length || (confirming?.id === ristorno.id && !reasonValid(reason))}
                     onClick={() => act(ristorno, 'approve', () => approveRistorno(ristorno.id, approvalBody(ristorno)), 'cooperative.ristorni.approved_ok')}
                     data-test-subj={`cooperative-ristorno-approve-${ristorno.id}`}>{t('cooperative.ristorni.approve')}</Button>

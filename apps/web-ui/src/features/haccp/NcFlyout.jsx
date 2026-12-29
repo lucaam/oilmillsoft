@@ -146,7 +146,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
       <Group gap="sm" wrap="wrap">
         {nc && editable && (
           <OnlineOnly>
-            <Button variant="light" color="green" onClick={close} loading={busy} data-test-subj="haccp-nc-close">{t('haccp.ncs.close')}</Button>
+            <Button variant="light" onClick={close} loading={busy} data-test-subj="haccp-nc-close">{t('haccp.ncs.close')}</Button>
           </OnlineOnly>
         )}
         {nc && nc.status === 'closed' && !nc.verified_at && canWrite && (

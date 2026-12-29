@@ -182,7 +182,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
         )}
         {canApprove && purchase && intake.price_status === 'priced' && (
           <OnlineOnly>
-            <Button color="green" leftSection={<IconCheck size={16} />} loading={write.busy} onClick={() => act('approve', {}, 'purchases.intakes.approved')}
+            <Button variant="filled" leftSection={<IconCheck size={16} />} loading={write.busy} onClick={() => act('approve', {}, 'purchases.intakes.approved')}
               data-test-subj="intake-approve">{t('purchases.intakes.approve')}</Button>
           </OnlineOnly>
         )}
