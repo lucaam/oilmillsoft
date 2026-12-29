@@ -132,12 +132,12 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 | Capability | Azione | Chi |
 |---|---|---|
 | `credits.read` | Vedere crediti e importi | personale d'ufficio |
-| `payments.write` | Registrare e imputare un incasso, togliere un'imputazione | personale d'ufficio |
+| `payments.write` | Registrare e imputare un incasso, imputare un acconto alla partita scelta, togliere un'imputazione | personale d'ufficio |
 | `payments.void` | Stornare un incasso | amministratori |
 | `credits.remind` | Inviare i riepiloghi di pagamento e vedere quelli inviati | personale d'ufficio |
 | `credits.agree_due` | Scadenza concordata di un credito, con la nota | amministratori |
 | `credits.policy` | Regole di crediti e incassi | amministratori |
-| `fiscal_documents.write` | Registrare, collegare e scollegare documenti fiscali | personale d'ufficio |
+| `fiscal_documents.write` | Registrare, collegare e scollegare documenti fiscali, anche dal credito di una partita (**Collega un documento**) | personale d'ufficio |
 | `fiscal_documents.void` | Annullare un documento fiscale | amministratori |
 | `fiscal_documents.confirm` | Confermare un documento di tipo «altro» | amministratori |
 | `reconciliation.read` | Vedere la riconciliazione | personale d'ufficio |
@@ -241,8 +241,8 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 |---|---|---|
 | `staff_alerts.read` | Notifiche dell'ufficio | personale d'ufficio |
 | `notifications.policy` | Regole di notifiche e riepiloghi | amministratori |
-| `notice_templates.write` | Modelli di notifica | amministratori |
-| `settings.operational` | Sezioni del frantoio in **Impostazioni** | amministratori |
+| `notice_templates.write` | Modelli di notifica: aggiungere quelli mancanti, modificare, accendere e spegnere | amministratori |
+| `settings.operational` | Sezioni del frantoio in **Impostazioni**, compresi nome, logo e colori | amministratori |
 | `users.manage_superusers` | Creare, modificare ed eliminare i superuser, assegnare il ruolo **Superuser** | Superuser |
 
 ### Integrazione impianti
@@ -288,6 +288,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Account degli utenti
 - Nessuno cambia il proprio ruolo, si disattiva o si elimina.
+- Un account che ha già lavorato (pesate, incassi, registrazioni) non si elimina: si disattiva.
 - Deve restare sempre almeno un superuser attivo.
 
 ### Dispositivi

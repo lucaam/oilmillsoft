@@ -19,7 +19,7 @@ Questa pagina descrive i testi. Chi riceve gli avvisi, il consenso dei clienti e
 
 | Azione | Superuser | Amministratore | Ufficio | Altri ruoli |
 |---|---|---|---|---|
-| Vedere, modificare, accendere e spegnere i modelli | sì | sì | no | no |
+| Vedere, aggiungere, modificare, accendere e spegnere i modelli | sì | sì | no | no |
 | Inviare gli avvisi ai clienti con i modelli | sì | sì | sì | no |
 | Configurare i canali email e SMS | sì | no | no | no |
 
@@ -34,22 +34,34 @@ Questa pagina descrive i testi. Chi riceve gli avvisi, il consenso dei clienti e
 | **Promemoria della prenotazione** | Il giorno prima dello slot, alle 17:00, per le prenotazioni confermate. | Il programma. |
 | **Prenotazione annullata** | La prenotazione viene annullata. | Il programma. |
 
-Ogni evento ha quattro modelli: **Email** e **SMS**, in **Italiano** e **Inglese**. Il programma usa la lingua dei messaggi scelta nella scheda del cliente; se il modello in quella lingua è spento, usa quello italiano. I modelli arrivano già scritti con l'installazione. Dalla pagina non se ne creano di nuovi e non se ne eliminano.
+Ogni evento può avere quattro modelli: **Email** e **SMS**, in **Italiano** e **Inglese**. Il programma usa la lingua dei messaggi scelta nella scheda del cliente; se il modello in quella lingua è spento o manca, usa quello italiano. I modelli arrivano già scritti con l'installazione. Un modello mancante si aggiunge con **Nuovo modello**; un modello non si elimina, si spegne.
 
-L'elenco mostra per ogni modello **Evento**, **Canale**, **Lingua**, l'inizio del **Testo**, lo **Stato** (**Attivo** o **Spento**) e quando è stato **Modificato**.
+L'elenco parte dai modelli di **Olio pronto**, poi segue l'ordine degli eventi, del canale e della lingua. Per ogni modello mostra **Evento**, **Canale**, **Lingua**, l'inizio del **Testo**, lo **Stato** (**Attivo** o **Spento**) e quando è stato **Modificato**.
 
 ## Modificare un modello
 
 1. Sulla riga del modello seleziona **Modifica**. Si apre il pannello con evento, canale e lingua nel titolo.
 2. Per le email correggi l'**Oggetto**.
 3. Correggi il **Testo**. Per inserire un dato della partita, metti il cursore nel punto giusto e seleziona il segnaposto sotto **Segnaposto**: entra nel testo tra graffe, per esempio `{queue_number}`.
-4. Lascia acceso **Attivo** se il modello deve essere usato. Spento, gli avvisi di quel canale e lingua passano al modello italiano o, se manca anche quello, vengono saltati con "Nessun template attivo per questo canale".
+4. Lascia selezionato **Attivo** se il modello deve essere usato. Senza la spunta, gli avvisi di quel canale e lingua passano al modello italiano o, se manca anche quello, vengono saltati con "Nessun template attivo per questo canale".
 5. Prova il testo: in **Anteprima su** scegli **Valori di esempio** o una partita completata (per esempio "Partita n. 12 · 345"), poi seleziona **Anteprima**. Il riquadro mostra oggetto e testo come li riceverebbe il cliente.
 6. Seleziona **Salva**. Compare "Template salvato".
 
 L'anteprima usa il testo che stai scrivendo, non quello salvato. Per gli eventi delle prenotazioni usa sempre i valori di esempio.
 
 <!-- screenshot: notification-template-modifica | /notification_templates | admin | Pannello di modifica con segnaposto e anteprima -->
+
+## Aggiungere un modello mancante
+
+Se per un evento manca il modello di un canale o di una lingua, aggiungilo.
+
+1. Seleziona **Nuovo modello**. Il pulsante è disattivato quando ogni evento ha già tutti i suoi modelli.
+2. In **Evento, canale e lingua** scegli la combinazione: l'elenco propone solo quelle senza modello.
+3. Per le email scrivi l'**Oggetto**, poi il **Testo** con i **Segnaposto**, come per la modifica.
+4. Lascia selezionato **Attivo** se il modello deve essere usato subito.
+5. Seleziona **Salva**. Compare "Template salvato" e il modello entra nell'elenco.
+
+L'anteprima non c'è finché il modello non è salvato: dopo il salvataggio aprilo con **Modifica** e provalo.
 
 ## I segnaposto
 
@@ -87,7 +99,7 @@ I messaggi delle prenotazioni non hanno mai il nome del cliente né un link.
 - Link della partita: se il testo contiene `{portal_url}` e il tecnico non ha impostato l'indirizzo pubblico del frantoio (`OILMILL_PUBLIC_BASE_URL`), compare l'avviso che il link potrebbe non aprirsi dal telefono del cliente. Vedi [Variabili](/manuale/riferimento/variabili/).
 - Contante nei riepiloghi: per legge (D.Lgs. 231/2007 art. 49) non si propone il pagamento in contanti di un importo pari o superiore al limite. Usa `{payment_methods}` invece di scrivere i modi di pagare: il programma toglie il contante quando serve. Se il testo nomina comunque il contante ("contanti", "cash") e il totale aperto raggiunge il limite, il riepilogo viene saltato con "Il testo propone il contante oltre la soglia di legge".
 - Tono dei riepiloghi: l'oggetto e il testo sono neutri, un riepilogo e non un sollecito. Gli importi sono IVA inclusa.
-- Registro: ogni modifica scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento del modello modificato, con il testo prima e dopo. Il testo dei messaggi inviati e il recapito del cliente non vengono mai registrati.
+- Registro: ogni modello aggiunto o modificato scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) il suo evento, con il testo dopo e, per una modifica, prima. Il testo dei messaggi inviati e il recapito del cliente non vengono mai registrati.
 
 :::caution
 Non scrivere nei modelli dati personali fissi, come il numero di cellulare di un dipendente, né frasi che promettono prezzi o scadenze diversi da quelli del programma: il testo arriva a tutti i clienti.

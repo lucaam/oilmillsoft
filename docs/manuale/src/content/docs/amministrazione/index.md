@@ -14,12 +14,12 @@ Tutti e due fanno tutto quello che fa l'**Ufficio**. In più:
 | Cosa | Amministratore | Superuser |
 |---|---|---|
 | Utenti: creare, cambiare ruolo, disattivare, reimpostare la password | sì, tranne i superuser | sì, anche i superuser |
-| [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/): tara, capienza, tempi, prezzi di riserva, coda, conservazione dei movimenti, vista pubblica, dati legali e fiscali | sì | sì |
+| [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/): nome, logo e colori, tara, capienza, tempi, prezzi di riserva, coda, conservazione dei movimenti, vista pubblica, dati legali e fiscali | sì | sì |
 | [Regole amministrative](/manuale/amministrazione/regole-amministrative/): avvisi, conferme e blocchi di ogni area, ruoli configurabili | sì | sì |
 | [Soglie normative](/manuale/amministrazione/soglie-normative/): nuova versione datata di un valore di legge | sì | sì |
 | [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/): testi di email e SMS ai clienti | sì | sì |
 | Listino, annullamenti, storni, rettifiche, approvazioni (vedi [Permessi per ruolo](/manuale/riferimento/permessi/)) | sì | sì |
-| [Configurazione](/manuale/amministrazione/configurazione/): nome e logo, bilancia, SSO, canali email e SMS | no | sì |
+| [Configurazione](/manuale/amministrazione/configurazione/): bilancia, SSO, canali email e SMS | no | sì |
 | Codici delle operazioni SIAN (dal [Registro SIAN](/manuale/funzioni/sian/registro/)) | no | sì |
 
 La giornata tipo dei due ruoli è nelle guide [Amministratore](/manuale/ruoli/amministratore/) e [Superuser](/manuale/ruoli/superuser/).
@@ -42,13 +42,13 @@ Nessuna di queste pagine permette modifiche senza rete.
 
 Il tecnico ha installato il server e creato il primo superuser con il codice del primo avvio ([Prima installazione](/manuale/installazione/prima-installazione/)). Prima che l'ufficio cominci, il titolare o chi per lui completa questa lista.
 
-1. Nome e logo: in [Configurazione](/manuale/amministrazione/configurazione/#branding), scheda **Branding**.
+1. Nome, logo e colori: in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio), sezione **Branding del frantoio**, oppure per il superuser in [Configurazione](/manuale/amministrazione/configurazione/#branding), scheda **Branding**.
 2. Bilancia: in [Configurazione](/manuale/amministrazione/configurazione/#configurazione-bilancia), con il tecnico, poi il riavvio del lettore.
 3. Canali email e SMS, se si mandano avvisi ai clienti: in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente).
 4. SSO, solo se il frantoio usa un provider di identità: in [Configurazione](/manuale/amministrazione/configurazione/#impostazioni-sso).
 5. Dati del frantoio: ragione sociale, sede, partita IVA e dati della fattura elettronica in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt). Senza, DDT e fatture elettroniche non partono.
 6. Pesate e molitura: tara per cassone, peso massimo per cassone, moliture contemporanee, tempi attesi, densità dell'olio, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/).
-7. Conservazione dei movimenti: decidi per quanti giorni tenere il registro delle attività (default 30) con il consulente: vedi [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione).
+7. Conservazione dei movimenti: decidi per quanti giorni tenere il registro delle attività (default 30) con il consulente. Alla scadenza si cancellano tutti gli eventi, anche quelli che servono per la normativa: vedi [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione).
 8. Utenti: un account per persona, con il ruolo giusto. Tieni almeno due superuser, o uno con una password conservata al sicuro: vedi [Utenti e ruoli](/manuale/amministrazione/utenti/).
 9. Regole amministrative: passa le schede una per una. In particolare:
    - i [ruoli configurabili](/manuale/amministrazione/regole-amministrative/#i-ruoli-configurabili): chi corregge l'olio, chi rettifica, chi conferma il SIAN, chi chiude la riconciliazione, chi storna;

@@ -46,9 +46,10 @@ Il banco mostra in **Prodotti in vendita** solo ciò che si può vendere oggi:
 - i lotti del frantoio (mai quelli di un cliente) etichettati e non stornati, con confezioni
   disponibili nel magazzino del [prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/);
 - un articolo del prodotto finito attivo, del formato e della categoria del lotto;
-- una voce del [listino](/manuale/funzioni/clienti-e-pagamenti/listino/) in vigore per l'articolo
-  (tipo prodotto finito) o per il sottoprodotto, con la sua aliquota IVA. Una voce senza aliquota non
-  compare: il programma non usa mai un'aliquota di default.
+- una voce attiva del listino in vigore oggi per l'articolo (tipo **Prodotto finito**, vedi
+  [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/#prodotto-finito)) o per il sottoprodotto
+  (tipo **Sottoprodotto**), con la sua aliquota IVA. Una voce senza aliquota non compare: il
+  programma non usa mai un'aliquota di default.
 
 Le confezioni disponibili sono già al netto di quelle impegnate dalle bozze aperte. I lotti sono in
 ordine di TMC, la più vicina per prima. Senza un listino in vigore il banco non ha prezzi e non vende.
@@ -130,6 +131,9 @@ Nella scheda **Vendite** scegli il **Giorno** e, se serve, lo **Stato**: **Bozza
 **Pagamento** diviso tra contanti e POS, il numero del **Documento** e le azioni che il tuo ruolo può
 fare. Se la vendita ha un cliente, compare il suo numero, mai il nome.
 
+Dopo un'azione (documento, fattura, reso, annullo) la scheda mostra l'esito e gli avvisi del
+programma. Leggili e premi **Chiudi**.
+
 ## Chiedere la fattura
 
 Una fattura si chiede in due modi:
@@ -140,8 +144,9 @@ Una fattura si chiede in due modi:
 - **dopo la vendita**: nella scheda **Vendite** premi **Fattura** sulla riga, scegli il **Cliente**
   (se la vendita ne ha già uno resta quello) e premi **Prepara la fattura**.
 
-La bozza compare tra le [fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/), dove
-si controlla, si genera e si invia allo SdI. Una vendita ha al massimo una fattura. Il programma
+La bozza compare tra le [fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/) con
+l'origine **Vendita al banco**: lì si controlla, si genera e si invia allo SdI. Una vendita ha al
+massimo una fattura: quando ne ha una, **Fattura** non compare sulla sua riga. Il programma
 mostra due avvisi: la fattura chiesta dopo la vendita e il possibile doppio conteggio dei
 corrispettivi (vedi [Regole e controlli](#fattura-su-richiesta)).
 
@@ -230,7 +235,7 @@ Per ogni registratore e giorno si registra una sola chiusura. Una chiusura sbagl
 **Annulla la chiusura** e il motivo (regola **Chi annulla e registra i resi**), poi si inserisce di
 nuovo.
 
-<!-- DA VERIFICARE: un documento commerciale registrato senza la divisione del pagamento (per esempio dai Documenti fiscali, collegato a un incasso di una partita) conta nel totale atteso ma non nei contanti né nell'elettronico: la chiusura può mostrare una differenza sui mezzi di pagamento anche con il totale giusto. Visto in apps/backend/oilmill/services/retail.py rt_day_totals (righe 1193-1211). -->
+<!-- DA VERIFICARE: un documento commerciale registrato senza la divisione del pagamento (per esempio dai Documenti fiscali, collegato a un incasso di una partita) conta nel totale atteso ma non nei contanti né nell'elettronico: la chiusura può mostrare una differenza sui mezzi di pagamento anche con il totale giusto. Visto in apps/backend/oilmill/services/retail.py rt_day_totals (righe 1164-1183): somma amount, amount_cash e amount_electronic dei documenti; non verificato se i documenti registrati dai Documenti fiscali hanno i mezzi di pagamento vuoti. -->
 
 ## Le righe S0 del registro SIAN
 
@@ -298,13 +303,13 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   confezionato in attesa resta invendibile al banco anche dopo la classificazione della botte (vedi
   [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio)).
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
-  senza aliquota la vendita è rifiutata. Con un cliente socio vale il prezzo dei soci.
+  senza aliquota la vendita è rifiutata. Con un cliente socio la bozza usa il prezzo dei soci, ma la
+  scheda **Vendita** mostra e somma i prezzi dei non soci: vedi
+  [Problemi frequenti](#problemi-frequenti).
 - Un sottoprodotto classificato come rifiuto non si vende; uno non verificato (art. 184-bis D.Lgs.
   152/2006) segue la regola dei sottoprodotti: blocco, conferma o avviso.
 - Due cassieri che vendono l'ultima confezione nello stesso momento: uno solo riesce, l'altro riceve
   la giacenza insufficiente.
-
-<!-- DA VERIFICARE: con un cliente socio il prezzo dei soci è applicato dal server alla bozza, mentre la scheda Vendita mostra i prezzi del catalogo caricato senza cliente (prezzo dei non soci): se i due prezzi differiscono, la prenotazione può fallire con "Contanti, POS e non riscosso devono fare il totale". Visto in apps/web-ui/src/features/retail/SaleTab.jsx riga 139 e apps/backend/oilmill/services/retail.py _split e article_quote. -->
 
 ### Fattura su richiesta
 
@@ -379,6 +384,12 @@ importo diverso dalla bozza. Annulla lo scontrino sul registratore ed emettine u
 
 **"Contanti non ammessi da 5.000,00 € in su."** Dividi il pagamento: la parte oltre la soglia con il
 POS.
+
+**"Contanti, POS e non riscosso devono fare il totale." con un cliente socio.** La scheda **Vendita**
+carica i prezzi senza il cliente, cioè quelli dei non soci, e il pagamento li somma. Il programma
+calcola la bozza con il prezzo dei soci: se nella voce del listino i due prezzi sono diversi, la
+prenotazione è rifiutata. Oggi la vendita al banco a un cliente socio riesce solo con una voce che ha
+lo stesso **Prezzo socio** e **Prezzo non socio**.
 
 **"Esiste già un documento con questa matricola, numero e data."** Il numero è già stato registrato,
 di solito per una vendita precedente. Ricontrolla il numero stampato.

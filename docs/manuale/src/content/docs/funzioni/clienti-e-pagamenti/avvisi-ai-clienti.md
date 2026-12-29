@@ -77,8 +77,8 @@ invii in blocco nello stesso momento non mandano mai due avvisi alla stessa part
 
 1. Dal menu, in **Clienti e vendite**, apri **Crediti aperti**.
 2. Sulla riga del cliente premi **Invia riepilogo**. Lo stesso pulsante è nella scheda
-   **Contabilità** del cliente. Se il cliente ha più crediti aperti, il pulsante si chiama **Invia
-   riepilogo ai selezionati (N)**, con il numero dei suoi crediti.
+   **Contabilità** del cliente. Il pulsante è lo stesso anche quando il cliente ha più crediti
+   aperti: il riepilogo li comprende tutti.
 3. Nella finestra **Riepilogo di pagamento al cliente** scegli i **Canali**.
 4. Leggi l'**Anteprima**: è il messaggio che parte, nella lingua del cliente. Con più canali scegli
    quale vedere in **Anteprima del canale**. Sotto c'è l'ultimo incasso registrato, oppure "Nessun

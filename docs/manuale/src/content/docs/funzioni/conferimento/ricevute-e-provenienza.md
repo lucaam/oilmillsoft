@@ -85,7 +85,8 @@ averla consegnata, il PIN sulla carta del cliente non vale più.
 Il QR della ricevuta apre la pagina pubblica della pesata. Lo stesso link compare come QR sulla TV
 della sala, quindi chiunque può provarlo. Se qualcuno sbaglia più volte la data di nascita o il
 PIN, il link si blocca e il cliente non entra più. L'ufficio riceve la notifica **Link di una
-ricevuta bloccato**.
+ricevuta bloccato**. Rigenera il link anche dopo aver cambiato il cliente di una pesata con la
+ricevuta già stampata.
 
 1. Nel menu della pesata scegli **Rigenera link pubblico**.
 2. Compare **Link pubblico rigenerato**.
@@ -191,9 +192,13 @@ assegnato e il PIN è già sulla carta.
   l'area cliente, che quelle olive non hanno.
 
 **PIN.** È di sei cifre e generato a caso. Il programma ne conserva solo un'impronta, mai il PIN
-in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN. Il PIN non cambia quando
-cambia il cliente della pesata: dopo un cambio di cliente rigenera il link e stampa una nuova copia
-cliente (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#associare-il-cliente)).
+in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN.
+
+**Cambio di cliente.** Se la ricevuta era già stampata, la copia va sostituita. Quando il
+programma riemette il link compare **Cliente cambiato: il QR della ricevuta già stampata non funziona
+più.**, con **Ristampa la copia per il cliente**. Se il messaggio non compare, il link non è stato
+riemesso: rigeneralo e poi ristampa la copia cliente (vedi
+[Pesate](/manuale/funzioni/conferimento/pesate/#dopo-un-cambio-di-cliente-con-la-ricevuta-già-stampata)).
 
 **Durata del link.** Il link del QR vale finché l'olio non è ritirato e poi altri 30 giorni. Una
 pesata che non entra in nessuna partita lo ha valido 60 giorni. Stampando una ricevuta con il link

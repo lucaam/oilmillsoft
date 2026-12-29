@@ -7,7 +7,7 @@ sidebar:
 <!-- uc: UC-ACC-02 -->
 
 
-La pagina **Gestione Utenti** raccoglie gli account delle persone che lavorano con il programma. Ogni account ha un ruolo, che decide quali pagine vede e cosa può fare. La usano gli amministratori: **Superuser** e **Amministratore**.
+La pagina **Utenti** raccoglie gli account delle persone che lavorano con il programma. Ogni account ha un ruolo, che decide quali pagine vede e cosa può fare. La usano gli amministratori: **Superuser** e **Amministratore**.
 
 Dal menu, in **Sistema**, apri **Utenti**. La pagina è `/users`.
 
@@ -46,7 +46,7 @@ Un account per persona, anche per il tablet di sala se lo usa sempre la stessa p
 
 ## Creare un utente
 
-1. Seleziona **Nuovo utente**. Si apre **Crea nuovo utente**.
+1. Seleziona **Nuovo utente**. Si apre il pannello **Nuovo utente**.
 2. Scrivi lo **Username**, per esempio `ufficio.prova`. Deve essere unico: se esiste già il programma risponde "Username già in uso.".
 3. Scrivi la **Password**: almeno 8 caratteri.
 4. Scegli il **Ruolo**. Il valore proposto è **Visualizzatore**.
@@ -77,18 +77,18 @@ Se la persona entra con l'SSO, il ruolo arriva dai gruppi del provider a ogni ac
 
 Disattiva l'account di chi non lavora più al frantoio o non deve entrare per un periodo. L'account resta, con il suo nome nel Registro attività e nei documenti.
 
-1. Sulla riga seleziona **Disattiva**.
-2. Conferma: "Disattivare l'utente ... ? Le sue sessioni vengono chiuse.".
+1. Nel menu della riga seleziona **Disattiva**.
+2. Si apre **Disattiva utente**: "Disattivare l'utente ...? Le sue sessioni vengono chiuse.". Conferma con **Disattiva**.
 
 L'utente passa a **Disabilitato**. Non entra più, né con la password né con l'SSO, e le sessioni aperte su altri dispositivi si chiudono. I dispositivi su cui aveva abilitato le notifiche continuano però a ricevere le notifiche push degli eventi operativi (nuovi clienti, pesate, partite): toglile dalle impostazioni del browser di quei dispositivi (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#avvisi-per-lufficio)).
 
-Per riattivarlo seleziona **Attiva** sulla stessa riga. Le regole sono quelle del cambio di ruolo: non puoi disattivare te stesso e deve restare almeno un superuser attivo.
+Per riattivarlo seleziona **Attiva** nel menu della stessa riga. Le regole sono quelle del cambio di ruolo: non puoi disattivare te stesso e deve restare almeno un superuser attivo.
 
 Usa i filtri rapidi **Attivi** e **Disattivati** per vedere solo gli uni o gli altri.
 
 ## Reimpostare la password
 
-1. Sulla riga seleziona **Reimposta password**.
+1. Nel menu della riga seleziona **Reimposta password**. Si apre **Reimposta la password di** seguito dallo username.
 2. Scrivi la **Nuova password**, con le stesse regole della creazione.
 3. Seleziona **Aggiorna password**. Compare "Password di ... aggiornata".
 
@@ -96,14 +96,16 @@ Le sessioni aperte con la vecchia password si chiudono: la persona deve entrare 
 
 ## Eliminare un utente
 
-1. Sulla riga seleziona **Elimina utente**.
-2. Conferma: "Eliminare l'utente ...?".
+1. Nel menu della riga seleziona **Elimina utente**.
+2. Si apre **Elimina utente**: "Eliminare l'utente ...?". Conferma con **Elimina**. Compare "Utente ... eliminato".
 
-Per eliminarne più di uno, selezionali e scegli **Elimina selezionati**. Il programma salta il tuo account e quelli che non puoi gestire. Se nessuno dei selezionati si può eliminare, compare "Nessuno degli utenti selezionati può essere eliminato.".
+Per eliminarne più di uno, selezionali e scegli **Elimina selezionati**, poi conferma in **Elimina utenti**. Il programma salta il tuo account e quelli che non puoi gestire. Se nessuno dei selezionati si può eliminare, compare "Nessuno degli utenti selezionati può essere eliminato.". Se qualche eliminazione non riesce, compare "Eliminazioni non riuscite: N" con il motivo della prima.
 
 :::caution
-L'eliminazione non si annulla. Se l'account ha già lavorato (pesate, incassi, registrazioni), il programma la rifiuta con "Utente collegato a dati che non possono essere eliminati: disattivalo invece.". In quasi tutti i casi conviene disattivare.
+L'eliminazione non si annulla. Un account che ha già lavorato (pesate, incassi, registrazioni) non si elimina: il programma risponde "Utente collegato a dati che non possono essere eliminati: disattivalo invece.". In quel caso disattivalo, vedi [Disattivare e riattivare un account](#disattivare-e-riattivare-un-account).
 :::
+
+<!-- DA VERIFICARE: UsersPage.jsx:174-176 e :199-203 aprono «Utente da disattivare» (conferma con Disattiva) e, nell'eliminazione multipla, la notifica «Da disattivare, con operazioni da conservare: …» solo quando il server risponde con il codice user_has_regulatory_history. Il backend di riferimento (apps/backend/oilmill/views/users.py:182-186) risponde 409 con il solo messaggio, senza codice: oggi compare l'errore sopra. Il codice arriva con refactor/be-plat (ce8cc93); quando entra, descrivere il dialogo. -->
 
 ## Annullare l'ultima azione
 
@@ -132,7 +134,7 @@ Il collegamento non è possibile, e compare "Un account di OilMill usa già ques
 
 Se **Crea automaticamente i nuovi utenti SSO (con il ruolo dei loro gruppi)** è spento, chi non ha un account riceve "Il tuo account SSO non è abilitato in OilMill: chiedi all'amministratore.". Crea l'account da questa pagina con la stessa email, poi chiedi alla persona di rientrare con l'SSO e di collegarlo.
 
-Dalla pagina **Gestione Utenti** un'identità SSO non si scollega. Lo fa il superuser dall'amministrazione tecnica di Django (`/admin/`, elenco delle identità SSO), eliminando l'identità: al successivo accesso SSO la persona deve ricollegare l'account con la password.
+Dalla pagina **Utenti** un'identità SSO non si scollega. Lo fa il superuser dall'amministrazione tecnica di Django (`/admin/`, elenco delle identità SSO), eliminando l'identità: al successivo accesso SSO la persona deve ricollegare l'account con la password.
 
 <!-- DA VERIFICARE: l'amministrazione Django (/admin/) è servita dal nginx dell'immagine web (apps/web-ui/nginx/default.conf); un Amministratore ha is_staff ma nessun permesso sui modelli, quindi in pratica la usa solo il superuser. Verificare se va citata nel manuale utente o solo nell'installazione. -->
 

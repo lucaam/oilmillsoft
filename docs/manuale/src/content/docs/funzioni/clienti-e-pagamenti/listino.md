@@ -1,6 +1,6 @@
 ---
 title: Listino
-description: I listini datati della molitura e dei servizi, per soci e non soci, con minimi, IVA, sottoprodotti e parametri della molenda.
+description: I listini datati della molitura e dei servizi, per soci e non soci, con minimi, IVA, prezzi dei sottoprodotti e del prodotto finito, parametri della molenda.
 sidebar:
   order: 2
 ---
@@ -9,9 +9,10 @@ sidebar:
 
 Il listino è la fonte dei prezzi di molitura: il prezzo al kg di ogni pesata e le righe di addebito
 di ogni partita vengono da qui. Contiene anche i servizi (lavaggio, defogliazione, stoccaggio,
-contenitori), i prezzi dei sottoprodotti e il modo in cui il cliente può pagare la molitura in
+contenitori), i prezzi dei sottoprodotti, i prezzi delle confezioni vendute al
+[banco](/manuale/funzioni/vendite/banco/) e il modo in cui il cliente può pagare la molitura in
 olio ([molenda](/manuale/riferimento/glossario/)). Ogni listino ha una data di inizio: i prezzi
-nuovi si mettono in un listino nuovo, mai cambiando quello già usato.
+nuovi della molitura e dei servizi si mettono in un listino nuovo, mai cambiando quello già usato.
 
 Dal menu, in **Clienti e vendite**, apri **Listino**. Il personale d'ufficio lo consulta; solo gli amministratori lo
 modificano.
@@ -56,18 +57,26 @@ Per ripartire dai prezzi di un listino esistente sceglilo in **Listino** e premi
 nuovo listino copia tutte le voci e la molenda; cambia nome e data e salva. Due listini non possono
 avere la stessa data di inizio.
 
+Nome, data di inizio e note di un listino salvato non si cambiano da questa pagina: per una data
+diversa crea un listino nuovo o duplicalo.
+
 ## Aggiungere o modificare una voce
+
+Le voci del listino scelto sono nella tabella **Voci**: **Codice**, **Nome**, **Tipo**, **Socio**,
+**Non socio**, **IVA** e, per la molitura, **Minimo**. Una voce automatica porta **Automatica**, una
+spenta **Non attiva**. Una voce senza aliquota propria mostra l'aliquota di default.
 
 1. Scegli il listino in **Listino** e premi **Nuova voce**. Per correggere una voce premi
    **Modifica** sulla sua riga.
 2. Scegli il **Tipo**: **Molitura**, **Lavaggio**, **Defogliazione**, **Stoccaggio**,
-   **Contenitore**, **Altro** o **Sottoprodotto**.
+   **Contenitore**, **Altro**, **Sottoprodotto** o **Prodotto finito**.
 3. Scrivi il **Codice** (unico nel listino) e il **Nome** che comparirà nelle righe della partita.
 4. Scegli l'**Unità**: **al kg**, **al quintale**, **all'ora**, **al pezzo**, **forfettaria** o
    **al kg per mese**.
 5. Scrivi **Prezzo socio** e **Prezzo non socio**, fino a 4 decimali. Il programma usa l'uno o
    l'altro secondo il campo **Socio** del cliente.
 6. In **Aliquota IVA** lascia vuoto per usare l'aliquota di default, oppure scrivi quella della voce.
+   Per un sottoprodotto e per un prodotto finito l'aliquota è obbligatoria.
 7. Imposta gli altri campi del tipo scelto (sotto) e lascia accesa **Attiva**. **Posizione** decide
    l'ordine delle voci.
 8. Premi **Salva**.
@@ -108,11 +117,20 @@ di una partita.
 - **Aliquota IVA** è obbligatoria: per un sottoprodotto non vale l'aliquota di default dell'olio.
 - Un listino ha al massimo una voce attiva per articolo.
 
-:::note
-Non ancora disponibile: le voci di prodotto finito (il prezzo delle confezioni vendute al
-[banco](/manuale/funzioni/vendite/banco/)) non si creano da questa pagina. Il programma le
-accetta, ma la pagina **Listino** non offre quel tipo. <!-- DA VERIFICARE: PriceListPage.jsx ITEM_KINDS = KINDS + by_product, manca finished_product; il backend lo accetta (services/pricing.py check_product_article_item) e ArticlesTab.jsx dice che il prezzo si imposta nel listino. -->
-:::
+### Prodotto finito
+
+Il prezzo di una confezione del prodotto finito del frantoio, usato dalla vendita al
+[banco](/manuale/funzioni/vendite/banco/), mai negli addebiti di una partita. Senza questa voce il
+banco non mette in vendita l'articolo.
+
+- Scegli l'articolo in **Articolo del prodotto finito**. L'elenco mostra gli articoli attivi,
+  creati in [Etichette](/manuale/funzioni/prodotto/etichette/).
+- L'unità è sempre **al pezzo** (la confezione) e la voce non è mai automatica.
+- **Aliquota IVA** è obbligatoria: il banco non usa mai l'aliquota di default.
+- Un listino ha al massimo una voce attiva per articolo.
+
+Il banco vende al **Prezzo non socio**, oppure al **Prezzo socio** se la vendita ha un cliente
+socio (vedi [Banco](/manuale/funzioni/vendite/banco/#problemi-frequenti)).
 
 ## Impostare la molenda
 
@@ -147,26 +165,23 @@ senza IVA: l'IVA delle righe pagate in olio resta scoperta. Vedi
 ## Regole e controlli
 
 **Listino in uso.** Quando gli addebiti chiusi di almeno una partita usano le voci di un listino,
-compare **Listino in uso: duplicalo** e le voci non si modificano più: né prezzi, né nuove voci,
-né eliminazioni. I prezzi di una partita chiusa restano quelli che il cliente ha visto. Per
-cambiare i prezzi duplica il listino con una nuova data di inizio. La data di inizio di un listino
-in uso non si sposta, perché cambierebbe il listino delle partite ancora aperte.
+compare **Listino in uso: duplicalo** e le voci della molitura e dei servizi non si modificano più:
+né prezzi, né nuove voci, né eliminazioni. I prezzi di una partita chiusa restano quelli che il
+cliente ha visto. Per cambiarli duplica il listino con una nuova data di inizio.
 
-:::note
-Il programma accetterebbe nuovi prezzi di sottoprodotti e prodotto finito anche su un listino in
-uso (non sono mai addebiti di una partita), ma la pagina **Listino** blocca tutte le voci del
-listino in uso. Per cambiarli, per ora, duplica il listino.
-:::
+Le voci di sottoprodotto e di prodotto finito restano modificabili, perché non sono mai addebiti
+di una partita: su un listino in uso **Modifica** compare solo sulle loro righe, e **Nuova voce**
+offre solo i tipi **Sottoprodotto** e **Prodotto finito**. Puoi anche eliminarle.
 
 **Eliminare un listino.** Si elimina solo se nessuna riga di addebito, aperta o chiusa, usa le sue
-voci. Le sue voci vengono eliminate con lui.
+voci. Le sue voci vengono eliminate con lui. Su un listino in uso **Elimina listino** non compare.
 
 **Prezzo delle pesate.** Quando una pesata viene validata, il suo prezzo al kg viene dalla voce di
 molitura attiva del listino in vigore il giorno della pesata, da socio o non socio. Cambiare il
 listino dopo non cambia le pesate già validate: un nuovo prezzo su pesate già validate lo applica
 un amministratore dai [ricavi](/manuale/funzioni/controllo/ricavi/).
 
-**IVA.** Il riquadro in testa alla pagina dice come si leggono i prezzi:
+**IVA.** La pagina indica come si leggono i prezzi, con l'aliquota di default:
 
 - **Prezzi IVA inclusa** (scelta di default): i prezzi sono gli importi che il cliente paga.
 - **Prezzi IVA esclusa**: crediti, incassi e portale del cliente usano l'importo IVA inclusa,
@@ -183,8 +198,8 @@ l'olio (DPR 633/72 art. 16 c. 3), ed è da confermare con il commercialista. Se 
 deve avere la sua aliquota: la pagina lo dice sotto **Aliquota IVA**.
 
 **Altri rifiuti al salvataggio:** due voci con lo stesso codice nello stesso listino; una seconda
-voce di molitura attiva; un sottoprodotto senza articolo, senza aliquota, non a pezzo o
-automatico; una seconda voce attiva per lo stesso articolo.
+voce di molitura attiva; un sottoprodotto o un prodotto finito senza articolo, senza aliquota, non
+a pezzo o automatico; una seconda voce attiva per lo stesso articolo.
 
 ## Problemi frequenti
 
@@ -206,7 +221,11 @@ Aggiungi o riattiva la voce **Molitura** nel listino; per le pesate già validat
 applica il prezzo dai [ricavi](/manuale/funzioni/controllo/ricavi/).
 
 **I pulsanti di modifica non ci sono.** La pagina dice "Solo gli amministratori modificano il
-listino.", oppure sei senza rete.
+listino.", oppure sei senza rete. Su un listino in uso **Modifica** compare solo sulle voci di
+sottoprodotto e di prodotto finito.
+
+**Un articolo non compare in Articolo del prodotto finito.** L'articolo non è attivo. Accendi
+**Attivo** nella scheda **Articoli** di [Etichette](/manuale/funzioni/prodotto/etichette/).
 
 ## Vedi anche
 

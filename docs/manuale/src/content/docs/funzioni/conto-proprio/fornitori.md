@@ -35,7 +35,7 @@ La scheda **Contratti** elenca i contratti di acquisto e di vendita, con controp
 3. Scegli l'**Oggetto**: **Olive**, **Olio sfuso (acquisto)** o **Olio sfuso (vendita)**.
 4. Scegli il **Modo del prezzo**. Per le olive valgono tutti; per l'olio sfuso solo **€/kg di olio**, **€/kg di olio per categoria** e **Da determinare**.
 5. Compila **Inizio** e **Fine**, e se servono **Quantità attesa (kg)** e **Quantità massima (kg)**.
-6. Compila le caratteristiche: **DOP/IGP** con la **Denominazione**, **Metodo di raccolta**, **Giorni massimi tra raccolta e consegna**, **Biologico**.
+6. Compila le caratteristiche: **DOP/IGP** con la **Denominazione**, **Cultivar**, **Metodo di raccolta**, **Giorni massimi tra raccolta e consegna**, **Biologico**. In **Cultivar** l'elenco riporta le cultivar registrate nel programma.
 7. Scegli la **Resa del prezzo**: **Resa industriale della partita** o **Resa di laboratorio**. Se è pattuita una resa, scrivila in **Resa convenzionale (%)**.
 8. Con il prezzo **Da determinare** compila il **Criterio del prezzo** e, se è nota, la **Data di fissazione del prezzo**.
 9. Compila **Giorni di pagamento** solo se sono meno di quelli di legge, poi **Termini di pagamento** e **Termini di consegna**.
@@ -59,11 +59,13 @@ I prezzi di un contratto valgono da una data. Per un'assunzione conta il prezzo 
 1. Apri il contratto.
 2. In **Prezzi per data** compila **Dal**.
 3. Scegli il **Tipo**: **Prezzo base** o **Maggiorazione**.
-4. Con il prezzo a qualità scegli la **Categoria** (Extra vergine, Vergine, Lampante). Per una maggiorazione scegli **Biologico** o **DOP/IGP**.
+4. Con il prezzo a qualità scegli la **Categoria** (Extra vergine, Vergine, Lampante). Per una maggiorazione scegli in **Maggiorazione** **Biologico**, **DOP/IGP** o **Cultivar**; con **Cultivar** scegli anche la cultivar in **Cultivar**.
 5. Scrivi il **Prezzo** in €/kg, fino a 4 decimali.
-6. Premi **Aggiungi prezzo**.
+6. Premi **Aggiungi prezzo**. Compare **Prezzo aggiunto**.
 
-Un prezzo uguale dalla stessa data esiste già: "Esiste già questo prezzo dalla stessa data."
+Un prezzo uguale dalla stessa data esiste già: "Esiste già questo prezzo dalla stessa data." Una maggiorazione **Cultivar** senza la cultivar risponde "Scegli la cultivar della maggiorazione."
+
+Alla valorizzazione la maggiorazione **Biologico** vale per una pesata biologica, **DOP/IGP** per una pesata certificata, **Cultivar** per una pesata di quella cultivar. Puoi registrare più maggiorazioni **Cultivar**, una per cultivar.
 
 ### Allegare la copia firmata
 
@@ -132,7 +134,7 @@ L'elenco **Scadenze dei fornitori** mostra quanto il frantoio deve: per ogni sca
 
 Una scadenza nasce:
 
-- da un'assunzione con il prezzo **Approvata**, compreso un **Conferimento del socio** approvato per errore in **Assunzioni**, che il socio riceve già con la liquidazione (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli));
+- da un'assunzione con il prezzo **Approvata**, compreso un **Conferimento del socio** approvato in **Assunzioni**: non farlo, il socio lo riceve con la liquidazione (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli));
 - da un acquisto di olio con un importo;
 - per gli amministratori, anche da una liquidazione di un socio (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/)).
 
@@ -179,7 +181,7 @@ Le imputazioni del pagamento smettono di contare e le scadenze tornano aperte. I
 Un contratto più breve di 12 mesi senza deroga vale per legge 12 mesi. Il programma però collega alle assunzioni solo i contratti in vigore tra **Inizio** e **Fine** scritti: una consegna dopo la fine scritta risulta senza contratto. In quel caso scegli il contratto sull'assunzione a mano, oppure fai spostare la fine del contratto.
 :::
 
-<!-- DA VERIFICARE: services/purchases.py active_contract (riga 637) cerca i contratti con end_date >= giorno della consegna e non usa conventional_end; da confermare se è voluto. -->
+<!-- DA VERIFICARE: services/purchases.py active_contract (righe 614-620 su refactor/web-ui-int 9bdd59c) cerca i contratti con end_date >= giorno della consegna e non usa conventional_end; da confermare se è voluto. -->
 
 ## Problemi frequenti
 

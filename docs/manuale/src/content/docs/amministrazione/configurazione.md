@@ -1,19 +1,19 @@
 ---
 title: Configurazione
-description: La pagina riservata al superuser - nome e logo del frantoio, collegamento della bilancia, accesso SSO, canali email e SMS per gli avvisi ai clienti.
+description: La pagina riservata al superuser - nome, logo e colori del frantoio, collegamento della bilancia, accesso SSO, canali email e SMS per gli avvisi ai clienti.
 sidebar:
   order: 9
 ---
 <!-- uc: UC-ACC-04, UC-ACC-05 -->
 
 
-La pagina **Amministrazione** contiene la configurazione di sistema riservata al **Superuser**: nome e logo del frantoio, collegamento della bilancia, accesso SSO e canali email e SMS. Sono impostazioni che toccano la sicurezza e i collegamenti con l'esterno, per questo nemmeno l'**Amministratore** la vede.
+La pagina **Configurazione** contiene la configurazione di sistema riservata al **Superuser**: nome, logo e colori del frantoio, collegamento della bilancia, accesso SSO e canali email e SMS. Bilancia, SSO e canali toccano la sicurezza e i collegamenti con l'esterno, per questo nemmeno l'**Amministratore** vede la pagina.
 
 Dal menu, in **Sistema**, apri **Configurazione**. La pagina è `/administration` e ha quattro schede: **Branding**, **Configurazione bilancia**, **Impostazioni SSO**, **Notifiche cliente**.
 
 <!-- screenshot: admin-configurazione | /administration | superuser | Le quattro schede della pagina di configurazione -->
 
-Chi apre la pagina senza essere superuser vede "Questa pagina è riservata al superuser.". Le altre impostazioni del frantoio, per gli amministratori, sono in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/).
+Chi apre la pagina senza essere superuser vede **Accesso riservato** con "Questa pagina è riservata al superuser." Le altre impostazioni del frantoio, per gli amministratori, sono in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/).
 
 ## Chi può fare cosa
 
@@ -21,20 +21,23 @@ Chi apre la pagina senza essere superuser vede "Questa pagina è riservata al su
 |---|---|---|---|
 | Aprire la pagina e modificare ogni scheda | sì | no | no |
 
-Il server riserva al superuser ogni campo dell'SSO e dei canali email e SMS, e la configurazione della bilancia. Nome e logo del frantoio li accetta anche da un amministratore, ma la pagina che li modifica è solo del superuser.
+Il server riserva al superuser ogni campo dell'SSO e dei canali email e SMS, e la configurazione della bilancia. Nome, logo e colori del frantoio li modifica anche un amministratore, dalla sezione **Branding del frantoio** di [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
 
 Ogni scheda ha il suo pulsante di salvataggio e salva solo i propri campi. Nessuna scheda funziona senza rete.
 
 ## Branding
 
-Nome e logo mostrati nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard. Il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`.
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`. I colori valgono per tutta l'interfaccia. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
 
 | Campo | Default | Note |
 |---|---|---|
 | **Nome del frantoio** | OilMill | |
 | **Logo del frantoio** | nessuno | PNG, JPEG, WebP o GIF, massimo 2 MB. SVG e altri formati sono rifiutati con "Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.". |
+| **Primario**, **Secondario**, **Sfondo**, **Evidenza**, **Testo** | vuoti | I colori, nel formato `#rrggbb`. Vuoto: il colore predefinito, che il campo mostra in grigio. Un altro formato è rifiutato con "Colore non valido: usa il formato #rrggbb.". |
 
-Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. Salva con **Salva branding**: compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
+Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. L'**Anteprima** mostra testo, pulsante ed etichetta con i colori scritti. Se il testo dei pulsanti si legge male sul colore primario, compare "Il testo dei pulsanti si legge male su questo primario (contrasto …:1, serve almeno 4,5:1): scegli un primario più scuro o più chiaro.". È un avviso: il salvataggio non è bloccato.
+
+Salva con **Salva branding**: compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
 
 Ragione sociale, partita IVA e dati fiscali del frantoio non sono qui: sono in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt).
 

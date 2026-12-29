@@ -37,7 +37,7 @@ Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Acquist
 10. Compila **DDT del fornitore** e **Data del DDT**.
 11. Premi **Salva**.
 
-Il programma carica l'olio nella botte come olio del frantoio e prepara la riga C0, C1 o C2, secondo il paese del fornitore (Italia, altro Stato UE, Paese terzo). Data e ora dell'acquisto sono quelle della registrazione.
+Il programma carica l'olio nella botte come olio del frantoio e prepara la riga C0, C1 o C2, secondo il paese del fornitore (Italia, altro Stato UE, Paese terzo). Il modulo non ha un campo per la data: data e ora dell'acquisto sono quelle della registrazione, quindi registra l'acquisto il giorno in cui l'olio entra in botte.
 
 Se il programma chiede una conferma, elenca gli avvisi. Scrivi il **Motivo della conferma** e premi **Conferma e salva**. Succede quando:
 
@@ -141,7 +141,7 @@ I movimenti delle botti si stornano e le righe del registro seguono. Il programm
 
 - la vendita ha un DDT emesso: annulla prima il DDT;
 - la vendita è in una fattura elettronica: serve prima la nota di credito;
-- la vendita ha incassi imputati.
+- la vendita ha incassi imputati: "La vendita ha incassi imputati: togli prima le imputazioni.". Toglile dal conto del cliente con **Togli l'imputazione** (vedi [Togliere un'imputazione](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#togliere-unimputazione)).
 
 ## Regole e controlli
 
@@ -153,7 +153,7 @@ I movimenti delle botti si stornano e le righe del registro seguono. Il programm
 - **Aliquota IVA**: ogni riga venduta con un prezzo ha la sua aliquota esplicita; il programma non usa un'aliquota di default. L'aliquota dell'olio venduto sfuso è una domanda aperta al commercialista.
 - **Triangolazione** (guida SIAN v6 p. 83): l'acquirente è il committente, il destinatario riceve la merce. Se il codice S1, S2 o S3 vada scelto sul paese dell'acquirente o del destinatario è una domanda aperta all'ICQRF (Q-H-ICQRF-17).
 - **Giacenza**: non si vende né si compra dal cliente più olio di quello in giacenza: "Quantità oltre la giacenza disponibile (…)."
-- **Incassi delle vendite**: non ancora disponibile dalla pagina: un incasso del cliente non si imputa a una vendita di sfuso dall'interfaccia.
+- **Incassi delle vendite**: non ancora disponibile. Un incasso del cliente non si imputa a una vendita di sfuso dall'interfaccia: l'imputazione a mano offre solo i crediti delle partite. Un'imputazione già registrata compare nel conto del cliente come "Vendita di sfuso · …" e si toglie con **Togli l'imputazione**.
 
 :::danger
 Lo sfuso non si vende al consumatore finale: il Reg. (UE) 2022/2104 art. 4 par. 1 vuole l'olio per il consumatore in imballaggi fino a 5 litri con chiusura a perdere. Il programma lo blocca al [banco](/manuale/funzioni/vendite/banco/). Nella scheda **Vendite di sfuso** non controlla il tipo di acquirente: scegli solo imprese.

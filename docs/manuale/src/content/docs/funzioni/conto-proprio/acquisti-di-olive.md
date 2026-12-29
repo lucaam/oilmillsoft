@@ -86,7 +86,7 @@ L'assunzione mostra poi "Avvisi confermati:" con il motivo. Finché un avviso no
 
 ### Cambiare il contratto o l'ora del commerciante
 
-Il programma collega da solo l'assunzione al contratto di olive del fornitore in vigore il giorno della consegna. Puoi cambiarlo finché il prezzo non è approvato.
+Il programma collega da solo l'assunzione al contratto di olive del fornitore in vigore il giorno della consegna. Puoi cambiarlo finché il prezzo non è approvato. Contratto e ora del commerciante si cambiano solo su un'assunzione di tipo **Acquisto**: un **Conferimento del socio** e le **Olive proprie** non hanno contratto.
 
 1. Apri l'assunzione.
 2. In **Contratto** scegli un altro contratto del fornitore, oppure **Senza contratto**.
@@ -149,7 +149,7 @@ Una botte riservata all'olio dei clienti accetta l'olio del frantoio con l'avvis
 
 La valorizzazione calcola quanto il frantoio deve al fornitore. Il modo del prezzo viene dal contratto; senza contratto il prezzo è a chilo di olive e lo scrivi tu.
 
-Non valorizzare né approvare le assunzioni di tipo **Conferimento del socio**: si pagano con la liquidazione della cooperativa. La pagina offre **Valorizza** e **Approva il prezzo** anche per loro, e un conferimento approvato qui si pagherebbe due volte (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli)).
+Non valorizzare né approvare le assunzioni di tipo **Conferimento del socio**: si pagano con la liquidazione della cooperativa. La pagina offre **Valorizza** e **Approva il prezzo** anche per loro. Un conferimento valorizzato qui blocca l'approvazione del piano di liquidazione; dopo l'approvazione del piano, un conferimento approvato qui si pagherebbe due volte (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli)).
 
 | Modo del prezzo | Come si calcola | Esempio: 1.000,00 kg di olive, 180,00 kg di olio, resa 18,00 % |
 |---|---|---|
@@ -159,7 +159,7 @@ Non valorizzare né approvare le assunzioni di tipo **Conferimento del socio**: 
 | **€/kg di olio per categoria** | kg di olio attribuito × prezzo della categoria proposta dall'analisi | vergine a 7,0000: 1.260,00 € |
 | **Da determinare** | kg di olive × prezzo fissato dopo | il prezzo base del contratto, oppure quello che scrivi |
 
-Alla base si aggiungono le maggiorazioni del contratto: **Biologico** se la pesata è biologica, **DOP/IGP** se la pesata è certificata.
+Alla base si aggiungono le maggiorazioni del contratto: **Biologico** se la pesata è biologica, **DOP/IGP** se la pesata è certificata, **Cultivar** se la cultivar della pesata è quella della maggiorazione. Ogni maggiorazione è una riga in più in **Righe del prezzo**.
 
 La **Resa** del prezzo può essere:
 
@@ -199,7 +199,7 @@ La valorizzazione torna modificabile. Non si revoca un'assunzione pagata o autof
 
 ## Stornare un'assunzione
 
-1. Apri l'assunzione, non approvata.
+1. Apri l'assunzione. Se è **Approvata**, fai prima revocare l'approvazione a un amministratore (vedi [Revocare l'approvazione](#revocare-lapprovazione)): **Storna** c'è solo per un'assunzione con il prezzo non approvato.
 2. Premi **Storna**.
 3. Scrivi il motivo (da 10 a 200 caratteri) e conferma.
 
@@ -207,7 +207,8 @@ La riga A1 si annulla: se era già stata inviata al SIAN, il registro prepara la
 
 - le olive sono in una partita ancora in coda: "Le olive sono in una partita in coda: toglile dalla partita prima.";
 - le olive sono già state molite: "Le olive sono già state molite (B3): l'assunzione non si storna.";
-- l'assunzione ha pagamenti, oppure è in una fattura o in un'autofattura.
+- l'assunzione ha pagamenti, oppure è in una fattura o in un'autofattura;
+- per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato o il socio ha acconti nella campagna (vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento)).
 
 Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.
 

@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Registro attività** è il registro del programma: ogni creazione, modifica, conferma, storno e cancellazione fatta da una persona, da un dispositivo o dal programma stesso, con l'operatore e l'ora. Serve a ricostruire una giornata, a capire chi ha cambiato un dato e ad annullare un'operazione sbagliata della coda. La usa il personale d'ufficio.
 
-Dal menu, in **Sistema**, apri **Registro attività**. La pagina è `/audit`.
+Dal menu, in **Sistema**, apri **Registro attività**.
 
 <!-- screenshot: audit-elenco | /audit | office | Elenco dei movimenti con evento, tipo, operatore e data -->
 
@@ -38,7 +38,8 @@ Il registro copre tutte le aree. Tra gli eventi più utili:
 - coda: inserimento, cambi di stato, rimozione, consegna e loro annullamenti;
 - olio e giacenze: olio registrato, correzioni dell'olio, movimenti di botte, storni;
 - denaro: addebiti, incassi, imputazioni, storni, documenti fiscali, riepiloghi di pagamento richiesti, riprezzature;
-- registri: SIAN (bozze, conferme, rettifiche, esportazioni, esiti), sansa, acque, spandimento, HACCP, qualità;
+- registri: SIAN (bozze, conferme, rettifiche, esportazioni, esiti), sansa, acque, spandimento con le versioni delle regole regionali (**Nuova versione delle regole di spandimento**), HACCP, qualità;
+- fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**. Oggi nessuna pagina del programma imposta questi due valori;
 - amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, modelli di notifica, dispositivi attivati o disattivati;
 - file: archiviazione e scaricamento di documenti protetti.
 
@@ -69,7 +70,7 @@ Le altre operazioni si correggono dalla pagina della loro funzione (storno, nuov
 
 ## Conservazione
 
-Gli eventi si conservano per il numero di giorni di **Conservazione dello storico azioni**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico). Il valore iniziale è 30 giorni; 0 vuol dire conservare tutto.
+Gli eventi si conservano per il numero di giorni di **Conservazione dello storico azioni**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico). Il valore iniziale è 30 giorni; 0 vuol dire conservare tutto. Il limite vale per tutti gli eventi allo stesso modo: il programma non tiene più a lungo quelli che servono a dimostrare un obbligo di legge.
 
 - Ogni notte alle 3:15 il programma cancella gli eventi più vecchi del limite.
 - La pagina mostra solo gli eventi dentro il limite, anche prima della cancellazione notturna.
@@ -92,8 +93,8 @@ Altre esistono solo in questo registro e si perdono dopo i giorni di conservazio
 - la storia delle regole amministrative e delle soglie normative: chi le ha cambiate, quando e, per le versioni retroattive, il motivo;
 - i cambi di ruolo e di stato degli utenti, e ogni altro evento di questa pagina.
 
-:::caution
-Con il valore iniziale di 30 giorni il frantoio non può più dimostrare, per esempio, perché una registrazione SIAN è stata fatta in ritardo o chi ha ritirato una conferma. Decidi con il consulente per quanto tempo devi poterlo dimostrare e imposta il numero di giorni, oppure 0. Gli eventi cancellati non si recuperano, se non da un backup.
+:::danger
+Oggi la cancellazione notturna elimina anche gli eventi normativi dell'elenco qui sopra. Con il valore iniziale di 30 giorni il frantoio non può più dimostrare, per esempio, perché una registrazione SIAN è stata fatta in ritardo o chi ha ritirato una conferma. Decidi con il consulente per quanto tempo devi poterlo dimostrare e imposta il numero di giorni, oppure 0. Gli eventi cancellati non si recuperano, se non da un backup.
 :::
 
 ## Cosa non contiene

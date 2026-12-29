@@ -27,7 +27,7 @@ niente.
 
 | Riquadro | Cosa mostra |
 |---|---|
-| **Kg / ora (reale)** | i kg di olive moliti per ora di molitura, su tutte le moliture concluse |
+| **Kg / ora (reale)** | i kg di olive moliti per ora di molitura, su tutte le moliture concluse. Sotto, il ritmo atteso delle impostazioni: "Attesi: …/h, … al giorno", oppure "Valori attesi non impostati nelle Impostazioni" se **Kg moliti all'ora** e **Kg moliti al giorno** sono a zero |
 | **Litri / ora (reale)** | i litri di olio prodotti per ora di molitura |
 | **Tempo medio molitura (min)** | la durata media reale di una molitura |
 
@@ -43,15 +43,17 @@ meno quelle occupate.
 
 Questi tempi sono reali, a differenza delle previsioni della
 [dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative), che usano i tempi previsti
-delle impostazioni.
+delle impostazioni. Il ritmo atteso si imposta in
+[Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi).
 
 ## La scheda Campagne
 
 1. Apri la scheda **Campagne**. Si apre sulla campagna corrente, confrontata con la precedente.
 2. In **Campagna** scegli la campagna da guardare.
 3. In **Confronta con** scegli la campagna di confronto, oppure **Nessun confronto**.
-4. Lascia acceso **A pari data (fino al …)** per fermare entrambe le campagne allo stesso giorno
-   dell'anno, cioè oggi. Spento, ogni campagna arriva alla sua fine (quella in corso fino a oggi).
+4. Lascia selezionato **A pari data (fino al …)** per fermare entrambe le campagne allo stesso giorno
+   dell'anno, cioè oggi. Senza la spunta, ogni campagna arriva alla sua fine (quella in corso fino a
+   oggi).
 
 <!-- screenshot: stats-campagne | /stats | office | Confronto della campagna corrente con la precedente a pari data -->
 
@@ -116,8 +118,12 @@ La "campagna di raccolta" delle etichette è un'altra cosa.
 
 **"Nessuna campagna registrata."** Il programma non ha ancora pesate in nessuna campagna.
 
-**Gli indicatori dell'anno scorso sono più bassi di quanto ricordi.** È acceso **A pari data**:
-l'anno scorso è fermato allo stesso giorno di oggi. Spegnilo per vedere la campagna intera.
+**Gli indicatori dell'anno scorso sono più bassi di quanto ricordi.** È selezionato **A pari
+data (fino al …)**: l'anno scorso è fermato allo stesso giorno di oggi. Togli la spunta per vedere
+la campagna intera.
+
+**"Non è stato possibile caricare le statistiche di campagna."** Il server non ha risposto. Premi
+**Riprova**: rilegge anche l'elenco delle campagne, se non era stato letto.
 
 **Il tablet non apre la pagina.** Le statistiche sono solo per il personale d'ufficio.
 

@@ -25,7 +25,7 @@ stessi dati del singolo cliente sono nella scheda **Contabilità** della sua
 | Vedere crediti, incassi, totali e il distintivo del credito | sì | sì | sì | — | — | — |
 | Registrare un incasso, imputare un acconto | sì | sì | sì | — | — | — |
 | Togliere un'imputazione | sì | sì | sì | — | — | — |
-| Collegare il documento fiscale emesso dopo | sì | sì | sì | — | — | — |
+| Collegare il documento fiscale emesso dopo, o un documento già registrato a una partita | sì | sì | sì | — | — | — |
 | Scollegare un documento da una partita | sì | sì | sì | — | — | — |
 | Inviare un riepilogo di pagamento, vedere i riepiloghi inviati | sì | sì | sì | — | — | — |
 | Impostare termini di pagamento e regime IVA del cliente | sì | sì | sì | — | — | — |
@@ -127,26 +127,35 @@ sull'incasso nella scheda **Contabilità**: il punto si chiude da solo. I dettag
 in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/).
 
 Nella tabella **Crediti** della scheda **Contabilità**, la colonna **Documenti** elenca i documenti
-collegati a ogni partita. Un documento collegato alla partita sbagliata si scollega da lì: vedi
-[Scollegare un documento da una partita](/manuale/funzioni/vendite/documenti-fiscali/#scollegare-un-documento-da-una-partita).
+collegati a ogni partita. Da lì **Collega un documento** collega alla partita un documento già
+registrato, e un documento collegato alla partita sbagliata si scollega: vedi
+[Collegare un documento a una partita](/manuale/funzioni/vendite/documenti-fiscali/#collegare-un-documento-a-una-partita)
+e [Scollegare un documento da una partita](/manuale/funzioni/vendite/documenti-fiscali/#scollegare-un-documento-da-una-partita).
 Il pulsante **Riepiloghi inviati** di ogni credito mostra i riepiloghi di pagamento mandati per
 quella partita: vedi [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/#vedere-i-riepiloghi-inviati-di-una-partita).
 
 ### Imputare un acconto
 
 Un acconto è un incasso, o la sua parte, non ancora legato a una partita: per esempio quello
-versato alla consegna delle olive. Quando la partita ha il suo credito:
+versato alla consegna delle olive. Sull'incasso compare il distintivo "acconto …" con l'importo.
+Quando la partita ha il suo credito:
 
 1. Apri la scheda **Contabilità** del cliente.
-2. Sull'incasso con l'acconto premi **Imputa acconto**. Il programma lo imputa ai crediti aperti più
-   vecchi, senza mai superarne il residuo. Compare "Acconto imputato".
+2. Sull'incasso con l'acconto premi **Imputa acconto**. Si apre **Imputa l'acconto di …**.
+3. In **Partita** controlla la partita proposta: è quella con la scadenza più vecchia. Per
+   imputare a un'altra partita scegline un'altra dall'elenco, che riporta per ognuna campagna,
+   residuo e scadenza.
+4. In **Importo da imputare** il programma propone il minore tra quanto resta dell'incasso e il
+   residuo della partita. Lascialo, oppure scrivi un importo più basso.
+5. Premi **Imputa acconto**. Compare "Acconto imputato".
 
-**Imputa acconto** non fa scegliere la partita: parte sempre dai crediti aperti più vecchi. Per
-imputare un incasso a una partita precisa, indicala quando lo registri, con **Per partita**.
+Se resta una parte dell'acconto, l'incasso tiene il distintivo "acconto …" con il resto: ripeti i
+passi per un'altra partita. **Imputa acconto** compare solo se il cliente ha almeno un credito
+aperto.
 
 L'acconto non si imputa da solo al credito che nasce dopo, alla consegna o al ritiro. Finché non
-premi **Imputa acconto** il credito resta aperto per intero: può risultare scaduto e finire nei
-riepiloghi di pagamento anche se l'acconto lo copre. Imputa l'acconto appena il credito c'è.
+lo imputi il credito resta aperto per intero: può risultare scaduto e finire nei riepiloghi di
+pagamento anche se l'acconto lo copre. Imputa l'acconto appena il credito c'è.
 
 ### Togliere un'imputazione
 
@@ -160,9 +169,8 @@ come acconto.
    "Imputazione tolta".
 
 Il credito della partita torna aperto per l'importo tolto e l'incasso mostra il distintivo
-"acconto …". Per imputarlo di nuovo premi **Imputa acconto**: va ai crediti aperti più vecchi. Se la
-partita giusta non è la più vecchia, chiedi a un amministratore di stornare l'incasso e registralo di
-nuovo con **Per partita**.
+"acconto …". Per imputarlo alla partita giusta premi **Imputa acconto** e scegli la partita (vedi
+[Imputare un acconto](#imputare-un-acconto)): l'incasso non va stornato.
 
 L'imputazione di un incasso stornato non si toglie. Serve la rete.
 
@@ -332,15 +340,18 @@ all'accordo nei termini del cliente, oppure riduci i giorni.
 registra quello giusto.
 
 **Un incasso è imputato alla partita sbagliata.** L'incasso è giusto, l'imputazione no. Toglila con
-**Togli l'imputazione** (vedi [Togliere un'imputazione](#togliere-unimputazione)), poi imputa di
-nuovo l'acconto.
+**Togli l'imputazione** (vedi [Togliere un'imputazione](#togliere-unimputazione)), poi premi
+**Imputa acconto** e scegli la partita giusta.
 
 **Il credito di una partita ritirata è "provvisorio".** La partita è stata ritirata senza
 consegna. Registra la consegna dalla coda: il credito diventa definitivo.
 
 **Un credito risulta aperto, o scaduto, anche se il cliente aveva versato un acconto.** L'acconto non
-è stato imputato: il programma non lo fa da solo. Apri la scheda **Contabilità** del cliente e premi
-**Imputa acconto** (vedi [Imputare un acconto](#imputare-un-acconto)).
+è stato imputato: il programma non lo fa da solo. Apri la scheda **Contabilità** del cliente, premi
+**Imputa acconto** e scegli quella partita (vedi [Imputare un acconto](#imputare-un-acconto)).
+
+**"Al massimo …: quanto resta dell'incasso e del residuo della partita."** L'importo supera la
+parte non imputata dell'incasso o il residuo della partita scelta. Scrivi un importo più basso.
 
 ## Vedi anche
 

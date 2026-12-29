@@ -28,30 +28,32 @@ incassi del giorno sono in **Crediti aperti**, riquadro **Incassi di oggi** (ved
 ## Scegliere il periodo
 
 1. Dal menu, in **Clienti e vendite**, apri **Ricavi di oggi**. Si apre su oggi.
-2. Premi **Oggi**, **Ieri** o **Settimana** (gli ultimi 7 giorni, oggi compreso), oppure scegli le
-   date in **Dal** e **Al**.
+2. Premi **Oggi**, **Ieri** o **Settimana** (gli ultimi 7 giorni, oggi compreso), oppure scrivi la
+   data iniziale e la data finale nei due campi delle date.
 
-Il titolo diventa "Ricavi stimati — " con il giorno o il periodo. Il periodo resta nell'indirizzo
-della pagina: puoi salvarlo tra i preferiti del browser. Un periodo con la data iniziale dopo quella
-finale, o più lungo di 366 giorni, non si carica: la pagina lo dice.
+La pagina riporta "Ricavi stimati — " con il giorno o il periodo, quanti clienti e quanti kg. Il
+periodo resta nell'indirizzo della pagina: puoi salvarlo tra i preferiti del browser. Un periodo con
+la data iniziale dopo quella finale, o più lungo di 366 giorni, non si carica: la pagina dice **La
+data iniziale deve precedere la finale, per al massimo 366 giorni.**
 
 ## Leggere i ricavi
 
-Sotto il titolo: quanti clienti e quanti kg. I riquadri:
+I quattro totali del periodo:
 
-| Riquadro | Cosa mostra |
+| Totale | Cosa mostra |
 |---|---|
 | **Totale stimato** | la somma degli importi dei clienti |
 | **Olive pesate (validate)** | i kg netti delle pesate validate del periodo |
-| **Clienti con prezzo** | i clienti con un prezzo al kg maggiore di zero |
+| **Clienti con prezzo** | i clienti con un solo prezzo al kg, maggiore di zero: non contano quelli con **Prezzi diversi** |
 | **Prezzo medio** | la media aritmetica dei prezzi al kg di quei clienti, non pesata sui kg |
 
-La tabella ha una riga per cliente: **Cliente** con il codice, **Totale kg**, **Prezzo/kg** e
-**Importo**. **Prezzi diversi** vuol dire che le pesate del cliente nel periodo hanno prezzi al kg
-diversi. Per restringere usa **Cerca clienti** e i filtri **Senza prezzo/kg** e **Con pesate**.
+La tabella ha una riga per cliente, dall'importo più alto: **Cliente** con il codice,
+**Totale kg**, **Prezzo/kg** e **Importo**. **Prezzi diversi** vuol dire che le pesate del cliente
+nel periodo hanno prezzi al kg diversi. Per restringere usa **Cerca clienti** e i filtri
+**Senza prezzo/kg** e **Con pesate**.
 
-Con **Raggruppa pesate** acceso, ogni cliente mostra il dettaglio; spento, lo apri con
-**Dettagli**. Il dettaglio ha:
+Con **Raggruppa pesate** acceso, ogni cliente mostra il dettaglio, che chiudi con **Nascondi
+dettagli**; spento, lo apri con **Dettagli**. Il dettaglio ha:
 
 - le **Pesate**: **Ora pesata**, **Netto**, **Prezzo/kg** e **Importo** di ognuna;
 - le **Righe di partita**: integrazioni al minimo, servizi automatici e righe a mano delle partite
@@ -72,8 +74,9 @@ La pagina si aggiorna da sola quando una pesata viene validata, cambiata di prez
 
 Il file si chiama `ricavi_` con la data, o con le due date del periodo. Ha una riga per cliente con
 codice cliente, cliente, kg, prezzo €/kg e importo €. Usa il punto e virgola come separatore e la
-virgola nei decimali: Excel lo apre direttamente in colonne. Per un cliente con prezzi diversi il
-prezzo è vuoto. Le righe di partita non sono elencate a parte: sono comprese nell'importo.
+virgola nei decimali: Excel lo apre direttamente in colonne. I numeri hanno i decimali della pagina:
+i kg al grammo, l'importo al centesimo. Per un cliente con prezzi diversi il prezzo è vuoto. Le righe
+di partita non sono elencate a parte: sono comprese nell'importo.
 
 ## Cambiare il prezzo al kg di un cliente
 
@@ -100,7 +103,7 @@ nel [Registro attività](/manuale/funzioni/controllo/movimenti/) con il prezzo d
 
 :::caution
 Il prezzo cambia tutte le pesate validate del cliente nel periodo scelto. Prima di applicarlo
-controlla le date in **Dal** e **Al**.
+controlla le due date del periodo.
 :::
 
 ## Regole e controlli
@@ -125,8 +128,8 @@ ogni pesata.
 **"Prezzo non cambiato: alcune partite hanno gli addebiti chiusi".** Riapri gli addebiti delle
 partite elencate, oppure restringi il periodo alle sole pesate da correggere.
 
-**Il pulsante Modifica prezzo non c'è.** Solo gli amministratori cambiano i prezzi, e solo con la
-rete.
+**Il pulsante Modifica prezzo non c'è.** Solo gli amministratori cambiano i prezzi. Senza rete
+l'azione è disattivata: **Modifica del prezzo non disponibile offline**.
 
 **Il totale non coincide con gli incassi.** I ricavi sono stimati sulle pesate; gli incassi sono in
 [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/).

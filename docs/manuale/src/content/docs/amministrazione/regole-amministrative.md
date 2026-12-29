@@ -241,7 +241,7 @@ Conservazione dei registri, promemoria delle scadenze e soglie della sala di sto
 |---|---|---|
 | **Conservazione dei registri (anni)** | 5 | Un minimo (Reg. CE 852/2004 art. 5): nulla si cancella da solo. Da verificare con il consulente o con l'ASL. |
 | **Promemoria prima della scadenza (giorni)** | 30 | I documenti che scadono entro questi giorni arrivano nelle notifiche dell'ufficio. |
-| **Sala: temperatura minima** e **massima** | vuoti | Soglie del frantoio, non di legge. Vuoto: nessun controllo. |
+| **Sala: temperatura minima** e **Sala: temperatura massima** | vuoti | Soglie del frantoio, non di legge. Vuoto: nessun controllo. |
 | **Registri attivi e frequenze** | per registro | Un registro attivo senza attività entro la frequenza mostra un avviso. Disattivare un registro obbligatorio chiede una conferma. |
 
 Il riquadro **Conservazione** conta cosa è oltre il periodo: è solo un conteggio, il programma non cancella nulla in automatico.
@@ -275,7 +275,7 @@ Le funzioni della cooperativa sono spente di default. Accese, la pagina **Soci**
 | **Valore nominale della quota**, **Capitale minimo del socio**, **Capitale massimo del socio** | vuoti | Dallo statuto; nessun valore di legge precaricato. Fuori dai limiti serve una conferma. |
 | **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma. |
 | **Fattura del conferimento** | **La cooperativa per conto del socio** | Art. 34 c. 7 DPR 633/72 (dal 2027 art. 133 c. 6 TU IVA). Oppure **La emette il socio**. |
-| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa del 12,50 % sulla parte a capitale dei soci persone fisiche. |
+| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa sulla parte a capitale dei soci persone fisiche. La percentuale non si scrive qui: è la [soglia normativa](/manuale/amministrazione/soglie-normative/) in vigore oggi, e sotto il campo compare con la sua fonte, per esempio «Aliquota 12,50 % dal …: DL 63/2002 art. 6 c. 2 (verificato)», con il link **Fonte**. Senza una soglia in vigore compare «L'aliquota della ritenuta non è nelle soglie normative.». |
 | **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso. |
 | **IVA del prezzo deliberato** | **Imponibile, IVA in aggiunta** | Oppure **IVA compresa**. Da verificare con il commercialista. |
 | **Regime IVA della cooperativa** | **Non indicato** | Finché non è indicato si applica la compensazione, con un avviso. |

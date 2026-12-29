@@ -163,6 +163,29 @@ Una partita è certificata quando i documenti collegati coprono il suo importo d
 
 Una partita pagata solo con la molenda non ha nulla da incassare, ma va certificata lo stesso.
 
+### Dal credito della partita
+
+Usa questa strada quando il documento è già registrato, per esempio una fattura registrata con
+**Nuovo documento** senza collegamenti, o un documento che copre più partite.
+
+1. Apri la scheda **Contabilità** del cliente, oppure la sua riga in **Crediti aperti** con
+   **Mostra crediti e incassi**.
+2. Nella tabella **Crediti**, colonna **Documenti**, sulla riga della partita premi **Collega un
+   documento**. Si apre **Collega un documento alla partita N**.
+3. In **Documento** scegli il documento. L'elenco riporta per ognuno quanto resta da collegare.
+4. In **Importo da collegare** il programma propone il minore tra quanto resta del documento e
+   quanto la partita deve ancora certificare (l'importo del credito, se la partita è già
+   certificata). Lascialo o correggilo, IVA inclusa.
+5. Premi **Collega**. Compare "Documento collegato alla partita".
+
+L'elenco propone i documenti del cliente e quelli senza cliente che certificano, non sono stornati,
+non sono già collegati a quella partita e hanno ancora un importo da collegare. Non propone le
+fatture elettroniche dello SdI: le loro partite sono quelle che fatturano. Se nessun documento va
+bene compare "Nessun documento del cliente con un importo ancora da collegare.". Il pulsante non
+c'è sui crediti annullati.
+
+### Dalla riconciliazione
+
 1. In **Riconciliazione**, scheda **Punti aperti**, sul punto **Molitura non certificata** scegli
    **Documento della partita**. Il programma mostra quanto va certificato, quanto vale la
    molenda e quanto è già certificato.
@@ -172,7 +195,7 @@ Una partita pagata solo con la molenda non ha nulla da incassare, ma va certific
 4. In **Importo da collegare alla partita** il programma propone quanto manca da certificare.
 5. Scegli **Collega alla partita**.
 
-Per collegare a una partita un documento registrato senza collegamenti, usa sul punto
+Per collegare a una partita un documento registrato senza collegamenti, puoi anche usare sul punto
 **Documento senza riscontro** l'azione **Collega a una partita**.
 
 Le partite di una fattura elettronica sono quelle elencate nella fattura: non si aggiungono né si
@@ -195,11 +218,8 @@ più l'importo da certificare, la partita può tornare tra i punti **Molitura no
 documento rimasto senza collegamenti può diventare **Documento senza riscontro**. Per un cliente con
 partita IVA si ricalcola la scadenza del credito.
 
-Un documento già registrato si collega a un'altra partita solo dai punti della
-[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), quando sono aperti:
-**Documento della partita**, con **Documento già registrato**, sul punto **Molitura non
-certificata** della partita giusta, oppure **Collega a una partita** sul punto **Documento senza
-riscontro** del documento.
+Per collegare il documento alla partita giusta premi **Collega un documento** sulla sua riga (vedi
+[Dal credito della partita](#dal-credito-della-partita)).
 
 Un documento stornato non si scollega. Una fattura elettronica dello SdI non si scollega: il
 programma risponde "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con

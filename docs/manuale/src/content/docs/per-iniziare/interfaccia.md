@@ -34,7 +34,7 @@ con **Nascondi navigazione** per avere più spazio.
 
 ## La barra in alto
 
-- Il nome del frantoio, con il suo logo se il superuser l'ha caricato.
+- Il nome del frantoio, con il suo logo se un amministratore l'ha caricato.
 - Lo stato della connessione: **Online**, **Offline**, **Server non raggiungibile**, oppure
   quante operazioni sono in attesa di invio. Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 - **Annulla**: annulla la tua ultima azione. Vedi sotto.

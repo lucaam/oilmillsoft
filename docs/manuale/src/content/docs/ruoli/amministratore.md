@@ -59,5 +59,6 @@ Prima di farlo considera che queste operazioni cambiano dati già usati in regis
 
 ## Cosa resta al Superuser
 
-La pagina **Configurazione** (nome e logo, bilancia, SSO, canali email e SMS), la gestione degli
-altri superuser e i codici SIAN. Vedi la [guida del superuser](/manuale/ruoli/superuser/).
+La pagina **Configurazione** (bilancia, SSO, canali email e SMS), la gestione degli altri superuser
+e i codici SIAN. Nome, logo e colori del frantoio li cambi anche tu, in
+[Impostazioni](/manuale/amministrazione/impostazioni/#branding-del-frantoio). Vedi la [guida del superuser](/manuale/ruoli/superuser/).

@@ -21,7 +21,7 @@ cambiare tutto, compresi gli altri superuser.
 
 | Operazione | Dove |
 |---|---|
-| La pagina **Configurazione**: nome e logo del frantoio, bilancia, SSO, canali email e SMS | [Configurazione](/manuale/amministrazione/configurazione/) |
+| La pagina **Configurazione**: bilancia, SSO, canali email e SMS, oltre a nome, logo e colori del frantoio (che cambiano anche gli amministratori, da Impostazioni) | [Configurazione](/manuale/amministrazione/configurazione/) |
 | Creare, modificare e disattivare gli altri superuser | [Utenti](/manuale/amministrazione/utenti/) |
 | Modificare i codici SIAN | [Codici e anagrafiche SIAN](/manuale/funzioni/sian/codici/) |
 
@@ -33,8 +33,9 @@ configurazione che ti dà il tecnico: vedi
 
 Poi, nell'ordine:
 
-1. nella [Configurazione](/manuale/amministrazione/configurazione/) inserisci nome e logo del
-   frantoio, e se servono bilancia, SSO e canali email e SMS;
+1. inserisci nome, logo e colori del frantoio (in [Configurazione](/manuale/amministrazione/configurazione/)
+   o in [Impostazioni](/manuale/amministrazione/impostazioni/#branding-del-frantoio)) e, se servono,
+   bilancia, SSO e canali email e SMS in Configurazione;
 2. compila le [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/): i dati legali e
    fiscali del frantoio (senza quelli non si emettono DDT e fatture elettroniche), la tara dei
    cassoni, la capienza di molitura, la coda e gli schermi pubblici;

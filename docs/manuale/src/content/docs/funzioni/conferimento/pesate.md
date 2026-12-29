@@ -93,7 +93,9 @@ La scheda **Pesata #N** mostra:
 - tutti gli avvisi del cliente, anche quelli informativi come **Profilo da completare**;
 - per il personale d'ufficio, il riquadro **Conto della consegna**: olive del cliente o del
   frantoio, da scegliere prima della validazione (vedi
-  [Acquisti](/manuale/funzioni/conto-proprio/acquisti/));
+  [Acquisti](/manuale/funzioni/conto-proprio/acquisti/)). Per un socio della cooperativa il
+  riquadro dice cosa diventerà la consegna alla validazione, e salvare **Conto terzi** ne fa un
+  servizio (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/#scegliere-il-servizio-per-una-pesata));
 - per il personale d'ufficio il prezzo, con **Prezzo al kg**, **Totale** e **Salva prezzo**;
 - le azioni della riga come pulsanti: quella principale, poi **Cambia cliente**, **Togli dalla
   coda**, **Annulla validazione**, **Rigenera link pubblico**, **Elimina**, **Ricevuta**,
@@ -164,10 +166,32 @@ Se la tara del dispositivo è sbagliata, correggila con **Correggi i pesi** (ved
 Il cliente si cambia solo finché la pesata non è validata e non è in una partita. Per cambiarlo
 dopo, annulla prima la validazione o togli la partita dalla coda.
 
-Il cambio di cliente non tocca il QR e il PIN della ricevuta. Se avevi già stampato la copia
-cliente per il cliente sbagliato, quel PIN apre ancora l'area cliente della pesata, ora del cliente
-giusto. Dopo il cambio usa **Rigenera link pubblico** e stampa una nuova copia cliente (vedi
-[Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/#rigenerare-il-link-pubblico)).
+### Dopo un cambio di cliente con la ricevuta già stampata
+
+Se la pesata aveva già una ricevuta stampata e passa a un altro cliente, la copia stampata va
+sostituita: il suo QR e il suo PIN aprirebbero l'area del nuovo cliente.
+
+**Se compare il messaggio** **Cliente cambiato: il QR della ricevuta già stampata non funziona più.**,
+il programma ha già riemesso il link: QR e PIN della copia stampata non funzionano più. Il messaggio
+resta finché non lo chiudi.
+
+1. Premi **Ristampa la copia per il cliente**. Si apre la finestra della ricevuta con
+   **Copia cliente (con PIN)**.
+2. Premi **Stampa ricevuta** e consegna la nuova copia al cliente giusto.
+
+Lo può fare anche il **Mulettista**: la ristampa porta già il link nuovo.
+
+**Se il messaggio non compare**, il link non è stato riemesso e la copia stampata funziona ancora.
+
+1. Nel menu della pesata scegli **Rigenera link pubblico**. Compare **Link pubblico rigenerato**.
+   Lo fa il personale d'ufficio: il **Mulettista** chiede all'ufficio.
+2. Stampa di nuovo la ricevuta, con **Copia cliente (con PIN)**, e consegnala al cliente giusto.
+
+Rispetta l'ordine: la rigenerazione annulla anche il PIN, quindi una copia stampata prima di
+rigenerare non si apre più. Vedi
+[Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/#rigenerare-il-link-pubblico).
+
+<!-- DA VERIFICARE: il messaggio compare solo con public_link_reissued nella risposta (refactor/web-ui-int f3e0212), che arriva con refactor/be-money (22cca4a). Quando be-money è in release, togliere il caso "Se il messaggio non compare". -->
 
 ## Correggere i pesi
 

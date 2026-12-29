@@ -101,17 +101,25 @@ confezioni davvero ottenute.
    propone le quantità della richiesta.
 5. Controlla **Litri ottenuti** e **Densità implicita (kg/L)**.
 6. In **Data del confezionamento** lascia oggi o indica il giorno in cui hai confezionato.
-7. Scegli la **Categoria dell'olio**. Il programma propone sempre **Olio extra vergine di oliva**,
-   senza guardare la categoria dell'olio del cliente nella botte: controllala in
-   [Qualità](/manuale/funzioni/molitura/qualita/), scheda **Botti**, e cambiala se è un'altra.
-8. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
+   Oltre il termine di registrazione SIAN compare anche **Motivo del ritardo**: compilalo.
+7. Controlla la **Categoria dell'olio**. Scelta la botte, il programma propone la categoria che il
+   registro SIAN ha per l'olio del cliente in quella botte e la scrive sotto il campo, per esempio
+   "Nel registro SIAN: Olio di oliva vergine". Se il cliente ha più categorie nella botte propone
+   quella con più kg. Se il registro non risponde, o se l'olio è lampante, propone **Olio extra
+   vergine di oliva**. Cambiala se l'olio confezionato è un altro.
+8. Controlla **Origine dell'olio**: il programma propone l'origine predefinita delle regole del
+   registro SIAN, di solito 1 - Italia. Scegline un'altra se l'olio ha un'origine diversa. Per una
+   botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma (vedi
+   [Biologico e DOP/IGP](#biologico-e-dopigp)).
+9. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
    confezione. Spegnilo se le confezioni restano senza etichetta (TL1).
-9. Compila **Da consumarsi preferibilmente entro**: il modulo lo lascia vuoto, ma senza il lotto non
+10. Compila **Da consumarsi preferibilmente entro**: il modulo lo lascia vuoto, ma senza il lotto non
    avrà mai l'etichetta (vedi [Termine minimo e campagna di raccolta](#termine-minimo-e-campagna-di-raccolta)).
    Se vuoi, compila **Campagna di raccolta** (nella forma 2026/2027) e **Note**.
-10. Premi **Registra il confezionamento**.
+11. Premi **Registra il confezionamento**.
 
-Compare "Lotto assegnato: L26-0007" con i litri e la densità. Il programma:
+Compare "Lotto assegnato: L26-0007" con i litri e la densità. Per un lotto senza etichetta compare
+anche "Stampa il cartello del lotto dalla richiesta.". Il programma:
 
 - scarica i kg dalla giacenza del cliente in quella botte (nel conto deposito il movimento è
   **Scarico per confezionamento**, con il lotto come riferimento);
@@ -132,11 +140,15 @@ confezioni del lotto ancora in frantoio.
 
 1. Apri la richiesta e, sul lotto, premi **Etichettato il…**.
 2. In **Data dell'etichettatura** lascia oggi o indica il giorno. Non può essere futura né
-   precedere il confezionamento.
+   precedere il confezionamento. Oltre il termine di registrazione SIAN scrivi anche il **Motivo del
+   ritardo**.
 3. Premi **Registra l'etichettatura**.
 
 Il lotto mostra "Etichettato il 03/12/2026" e il programma prepara la bozza del TL2 nel
 registro SIAN. Da quel momento il cartello del lotto non serve più.
+
+Un lotto senza etichetta dell'olio del frantoio si etichetta dalla pagina
+[Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#etichettare-un-lotto-l1).
 
 ## Stampare il cartello del lotto
 
@@ -149,7 +161,8 @@ confezioni, capacità, designazione con l'origine e l'eventuale biologico (guida
 Il cartello riporta lotto, designazione, origine, data del confezionamento, cliente (solo il
 numero), termine minimo e campagna di raccolta se indicati, e per ogni formato le confezioni
 prodotte e quelle ancora in giacenza. Il pulsante c'è solo per i lotti senza etichetta non
-ancora etichettati.
+ancora etichettati. Il cartello di un lotto dell'olio del frantoio si stampa dalla pagina
+[Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#stampare-il-cartello-di-un-lotto-l1).
 
 ## Stornare un confezionamento
 
@@ -260,13 +273,25 @@ Solo gli amministratori modificano il catalogo.
 1. Premi **Nuovo formato**, oppure **Modifica** sulla riga di un formato.
 2. Compila **Codice** (lettere maiuscole, cifre, - e _, al massimo 16 caratteri), **Nome**,
    **Tipo** (**Latta**, **Bottiglia**, **Bag in box**, **Altro**) e **Capacità** in litri.
-3. Accendi **Per la ristorazione** per un formato destinato a ristoranti e mense.
-4. Se vuoi, indica la **Voce del listino** da usare per l'addebito e la **Posizione**
+3. Accendi **Per la ristorazione** per un formato destinato a ristoranti e mense. Compare
+   **Chiusura antirabbocco**: spuntala se la confezione ha la chiusura che ne impedisce il
+   riutilizzo una volta esaurita.
+4. In **Etichetta ambientale** premi **Aggiungi un componente** per ogni parte della confezione.
+   Per ogni componente compila **Componente** e **Codice del materiale**, e se vuoi **Raccolta**:
+   per esempio "Bottiglia", "GL 70", "Raccolta vetro". Al massimo 20 componenti; **Togli il
+   componente** toglie una riga.
+5. Se vuoi, indica la **Voce del listino** da usare per l'addebito e la **Posizione**
    nell'elenco.
-5. Premi **Salva il formato**.
+6. Premi **Salva il formato**.
+
+Le righe dell'etichetta ambientale si stampano sull'etichetta degli articoli di quel formato (vedi
+[Etichette](/manuale/funzioni/prodotto/etichette/)). Il programma non propone codici dei materiali:
+li scrivi tu. Un formato per la ristorazione senza chiusura antirabbocco ha nell'elenco il segno
+**Senza antirabbocco**.
 
 Un formato già usato in una richiesta, in un confezionamento o in un DDT non si elimina e non
-cambia codice, tipo, capacità né uso per la ristorazione: si spegne **Attivo**. Un formato non
+cambia codice, tipo, capacità né uso per la ristorazione: si spegne **Attivo**. Chiusura
+antirabbocco ed etichetta ambientale si cambiano anche su un formato usato. Un formato non
 attivo non compare nelle nuove richieste. **Elimina** c'è solo per i formati mai usati.
 
 ## Regole del confezionamento e dati del frantoio
@@ -343,9 +368,10 @@ partita IVA nessun DDT si emette.
   completa, niente vendita al banco, e i DDT lo descrivono «Olio in attesa di classificazione».
   Per cambiarla storna il confezionamento, finché il lotto non è in un DDT emesso, e registralo di
   nuovo.
-- La categoria scelta deve essere quella dell'olio nella botte. Il programma non la confronta al
-  salvataggio: lotto ed etichette nascono con la categoria scelta, e la differenza emerge solo nel
-  registro SIAN, dove la bozza del TL non supera il controllo di coerenza delle categorie. Il registro non guarda
+- La categoria scelta deve essere quella dell'olio nella botte. Il modulo propone quella del
+  registro SIAN, ma non blocca una scelta diversa: lotto ed etichette nascono con la categoria
+  scelta, e la differenza emerge solo nel registro SIAN, dove la bozza del TL non supera il
+  controllo di coerenza delle categorie. Il registro non guarda
   l'ordine delle operazioni nello stesso giorno: un TL registrato il giorno di una
   classificazione prende già la nuova categoria. Conferma nel registro la classificazione (T10)
   prima del confezionamento.
@@ -362,8 +388,10 @@ partita IVA nessun DDT si emette.
   oli DOP/IGP (guida SIAN v6, §11.2, pp. 104-105). Il pulsante **Confezioni etichettate (TL)**
   resta acceso e bloccato.
 - L'origine di un lotto DOP/IGP è 13, "atto a divenire DOP/IGP", con la denominazione; diventa
-  12, "DOP/IGP", se l'olio della botte è già certificato. Gli altri lotti hanno l'origine di
-  default delle regole del registro SIAN (1, Italia).
+  12, "DOP/IGP", se l'olio della botte è già certificato. Gli altri lotti hanno l'origine scelta in
+  **Origine dell'olio**, che parte dall'origine di default delle regole del registro SIAN (1,
+  Italia). Le origini 12, 13 e 14 sono solo dei lotti DOP/IGP: il modulo non le offre per gli altri
+  lotti.
 - Si può confezionare olio DOP "atto a divenire", mentre la guida SIAN (p. 107) ammette solo
   l'olio certificato: è una decisione del titolare, ancora aperta. L'olio certificato travasato
   in un'altra botte perde la certificazione.
@@ -458,7 +486,7 @@ deposito** del cliente o la pagina [Botti](/manuale/funzioni/molitura/botti/).
 **"Giacenza insufficiente: disponibili …"** I kg scaricati superano la giacenza del cliente in
 quella botte. Controlla i kg e la botte scelta.
 
-**"Mancano i dati del frantoio (…): completali nelle Impostazioni."** Mancano ragione sociale,
+**"Mancano i dati del frantoio (…): li completa un amministratore nelle Impostazioni."** Mancano ragione sociale,
 sede legale o partita IVA del frantoio. Chiedi a un amministratore di inserirli nelle
 [Impostazioni](/manuale/amministrazione/impostazioni/).
 

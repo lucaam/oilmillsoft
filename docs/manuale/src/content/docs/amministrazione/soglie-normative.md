@@ -112,7 +112,7 @@ Valori caricati all'installazione. Dove la fonte dice "da verificare", il valore
 <!-- DA VERIFICARE: AGRI_EXEMPT_TURNOVER e B2B_TERMS_DAYS non risultano usati da nessun controllo in apps/backend/oilmill/services/ (grep dei codici); la colonna "Cosa controlla" li descrive come riferimento. -->
 
 :::note
-Le aliquote di compensazione dell'olio e delle olive, che servono alle autofatture verso i produttori in regime di esonero, non sono caricate: il commercialista deve ancora indicarle. Finché mancano, l'autofattura si ferma con l'errore dell'aliquota di compensazione mancante. Dalla pagina non si possono aggiungere, perché la soglia non ha ancora nessuna versione: chiedi al tecnico di caricarla.
+Le percentuali di compensazione dell'olio (`AGRI_COMPENSATION_OLIVE_OIL`) e delle olive (`AGRI_COMPENSATION_OLIVES`), che servono alle autofatture verso i produttori agricoli esonerati (DPR 633/72 art. 34 c. 6), non sono caricate: il commercialista deve ancora indicarle. Finché mancano, l'autofattura si ferma con "Percentuale di compensazione dell'olio non definita: si chiede al commercialista." (o "delle olive"). Dalla pagina non si aggiungono: l'elenco **Soglia** non le propone, perché non hanno ancora nessuna versione, e il server rifiuta una soglia senza versioni con "Nessuna versione di questa soglia da cui ricavare unità e periodo.". Chiedi al tecnico di caricarle.
 :::
 
 Senza una soglia in vigore il programma non usa mai un valore di riserva: il controllo si ferma con l'errore "Soglia normativa ... non definita al ...". Per il contante vale la scelta prudente: senza soglia i riepiloghi di pagamento non propongono il contante.

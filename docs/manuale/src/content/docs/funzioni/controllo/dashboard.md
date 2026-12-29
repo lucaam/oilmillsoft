@@ -7,13 +7,13 @@ sidebar:
 <!-- uc: UC-CTR-01, UC-COM-03 -->
 
 
-La **Dashboard Operativa** è la pagina che il personale d'ufficio vede appena entra: i numeri del
+La **Dashboard** è la pagina che il personale d'ufficio vede appena entra: i numeri del
 giorno, la coda, le scadenze del [registro SIAN](/manuale/funzioni/sian/registro/), lo stato di
 bilancia e muletto, le previsioni della coda e il riempimento delle botti. Dal menu, in **Lavorazione**, apri
 **Dashboard**.
 
 La pagina si aggiorna da sola quando cambiano pesate, partite o clienti, e comunque ogni minuto.
-In testa c'è l'ora dell'ultimo aggiornamento ("aggiornata alle …"). Se un aggiornamento non
+In testa c'è il saluto ("Benvenuto, …") con l'ora dell'ultimo aggiornamento ("aggiornata alle …"). Se un aggiornamento non
 riesce, i numeri restano quelli di prima con l'avviso "Dati delle …, non aggiornati.".
 
 <!-- screenshot: dashboard | /dashboard | office | Dashboard operativa con i riquadri e le scadenze SIAN -->
@@ -34,8 +34,8 @@ non va mostrata al pubblico.
 ## Scegliere il periodo
 
 In testa scegli **Giorno**, **Settimana** (gli ultimi 7 giorni, oggi compreso) o **Mese** (gli ultimi
-30 giorni). Il periodo cambia solo il riquadro delle pesate del periodo; gli altri numeri non
-dipendono dal periodo.
+30 giorni). La pagina si apre sulla **Settimana**. Il periodo cambia solo il riquadro delle pesate
+del periodo; gli altri numeri non dipendono dal periodo.
 
 ## I riquadri dei totali
 
@@ -102,9 +102,11 @@ passate: **Ritirate** cresce sempre.
 
 ## Previsioni operative
 
+Il riquadro dice "Stime calcolate dai tempi attesi delle Impostazioni.":
+
 | Riquadro | Da dove viene |
 |---|---|
-| **Pesata → Coda**, **Coda → Inizio molitura**, **Durata molitura** | i tempi previsti nelle [impostazioni](/manuale/amministrazione/impostazioni/) del frantoio (per default 15, 25 e 50 minuti) |
+| **Pesata → Coda**, **Coda → Inizio molitura**, **Durata molitura** | i tempi previsti nelle [impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi) del frantoio (per default 15, 25 e 50 minuti) |
 | **Ciclo completo medio** | la media reale dalla prima pesata alla fine della molitura; senza moliture, la somma dei tre tempi previsti |
 | **Produttività media** | i litri all'ora reali delle moliture concluse |
 
@@ -112,8 +114,6 @@ Sotto, "Prossimo avvio molitura previsto tra N minuti" e la tabella delle prime 
 con **Attesa stimata**, **Inizio stimato** e **Fine stimata**. Il calcolo: ogni partita in coda,
 nell'ordine della coda, prende la prima linea di molitura che si libera e la tiene per la **Durata
 molitura**. Il numero di linee è quello delle impostazioni.
-
-<!-- DA VERIFICARE: services/insights.py usa expected_*_minutes di AppConfiguration (default 15/25/50, mai vuoti) al posto delle medie reali, mentre la UI dice "sulla base delle operazioni recenti". -->
 
 ## Riempimento botti
 
