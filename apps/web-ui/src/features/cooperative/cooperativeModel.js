@@ -44,7 +44,7 @@ export const kg = (value, digits = 3) => (value === null || value === undefined 
 export function codeValues(data) {
   if (!data || typeof data !== 'object') return {}
   const values = {}
-  for (const key of ['member_number', 'number', 'limit', 'estimate', 'advances', 'amount', 'ratio', 'outstanding', 'paid',
+  for (const key of ['member_number', 'number', 'limit', 'estimate', 'advances', 'amount', 'ratio', 'outstanding', 'paid', 'expected_amount',
     'allocated', 'total_amount', 'residual', 'threshold', 'vat_regime', 'basis', 'ratio_percent', 'threshold_percent',
     'shortfall_kg', 'expected_kg', 'delivered_kg', 'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'subscribed',
     'share_value_min', 'share_value_max', 'free_acidity', 'category', 'intake_id', 'expected', 'share_nominal_value',
@@ -98,8 +98,16 @@ export function allowedText(t, data) {
   return t('cooperative.errors.allowed', { values: data.allowed.map(name).join(', ') })
 }
 
+// The codes with a text per case: cooperative.errors.<code>_<variant> first.
+const VARIANTS = Object.freeze({
+  // a contribution in an approved plan stays in it; the member's advances are voided first
+  intake_settled: (data) => (Array.isArray(data?.plan_ids) && data.plan_ids.length ? 'plan' : 'advances'),
+})
+
 export function cooperativeErrorText(t, error, fallbackKey) {
-  const text = translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+  const variant = error?.code ? VARIANTS[error.code]?.(error.data) : null
+  const text = (variant ? translated(t, `${error.code}_${variant}`, 'cooperative.errors', error?.data) : null)
+    ?? translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
   const allowed = error?.code === 'invalid_value' ? allowedText(t, error.data) : null
   return allowed ? `${text} ${allowed}` : text
 }

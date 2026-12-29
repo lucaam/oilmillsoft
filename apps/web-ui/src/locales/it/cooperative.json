@@ -459,7 +459,6 @@
       "invalid_value": "Valore non valido.",
       "allocation_exceeds_residual": "L'importo supera il residuo ({{residual}}).",
       "not_found": "Non trovato.",
-      "intake_settled": "Il conferimento è già liquidato o il socio ha acconti nella campagna: stornali prima, o correggi con una rettifica.",
       "plan_members_changed": "Nel frattempo è cambiato un socio della liquidazione: riprova.",
       "vat_mode_mixed": "Il socio ha liquidazioni con l'altro modo dell'IVA del prezzo: stornale o ripristina il modo.",
       "payment_changed": "Il pagamento ha una fattura appena creata: riprova.",
@@ -472,7 +471,12 @@
       "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto.",
       "contribution_priced_as_purchase": "Socio n. {{member_number}}: il conferimento #{{intake_id}} è già valorizzato come acquisto ({{state}}).",
       "allowed": "Ammessi: {{values}}.",
-      "member_settlement_admins_only": "Le liquidazioni dei soci sono degli amministratori."
+      "member_settlement_admins_only": "Le liquidazioni dei soci sono degli amministratori.",
+      "member_series_missing": "La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche.",
+      "member_invoice_in_use": "Il documento è già collegato a un altro pagamento: scegline un altro.",
+      "member_invoice_total_mismatch": "Il totale del documento ({{total_amount}} €) non è quello del pagamento ({{expected_amount}} €).",
+      "intake_settled_plan": "Il conferimento è in un piano di liquidazione approvato: non si storna più.",
+      "intake_settled_advances": "Il socio ha acconti nella campagna: storna prima quelli non pagati nelle Liquidazioni."
     },
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} € fuori dai valori dello statuto.",
@@ -506,7 +510,8 @@
       "ristorno_capital_vat_unverified": "Parte a capitale ({{capital}} €): trattamento IVA e ritenuta da verificare.",
       "withholding_eligibility_unconfirmed": "Ritenuta non applicata ai soci n. {{member_numbers}}: conferma prima se sono persone fisiche non imprenditori.",
       "investor_contribution": "Il socio n. {{member_number}} è sovventore: il conferimento è da verificare.",
-      "contribution_voided": "Conferimento stornato: la rettifica ne riprende il valore."
+      "contribution_voided": "Conferimento stornato: la rettifica ne riprende il valore.",
+      "withholding_qualified_participation": "Ritenuta confermata per i soci n. {{member_numbers}} prima che la loro partecipazione diventasse qualificata: conferma con un motivo, o cambia la scelta nella scheda del socio."
     }
   }
 }
