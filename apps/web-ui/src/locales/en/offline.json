@@ -184,6 +184,8 @@
       "bootstrap_closed": "The first account already exists: sign in with an existing account.",
       "invalid_setup_code": "Invalid setup code: it is in the backend log at startup.",
       "bootstrap_failed": "The first account could not be created: try again.",
+      "credit_has_payments": "The partita has payments allocated: the office removes the allocations first.",
+      "link_gone": "Link expired or revoked: ask the office for a new receipt.",
       "idempotency_in_progress": "The same request is still being processed: try again in a few seconds."
     },
     "errors": {
@@ -210,6 +212,12 @@
       "stay": "Stay",
       "keep": "Log out and keep",
       "discard": "Delete and log out"
+    },
+    "throttled": {
+      "seconds_one": "Too many requests: try again in {{count}} second.",
+      "seconds_other": "Too many requests: try again in {{count}} seconds.",
+      "minutes_one": "Too many requests: try again in {{count}} minute.",
+      "minutes_other": "Too many requests: try again in {{count}} minutes."
     }
   }
 }

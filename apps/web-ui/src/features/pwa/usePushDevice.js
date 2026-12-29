@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { throttledMessage } from '../../lib/api'
 import {
   currentSubscription, disablePush, enablePush, getPushConfig, pushErrorReason, pushRegistration, pushSupport, sendTestPush,
   serviceWorkerInstalling,
@@ -77,6 +78,7 @@ export function usePushErrorText() {
   const { t } = useTranslation()
   return (error) => {
     const reason = pushErrorReason(error)
+    if (reason === 'throttled') return throttledMessage(error) ?? t('pwa.push.errors.throttled')
     return reason ? t(`pwa.push.errors.${reason}`) : error
   }
 }

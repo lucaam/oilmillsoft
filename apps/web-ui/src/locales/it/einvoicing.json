@@ -517,7 +517,7 @@
       "date_before_previous": "La data precede quella dell'ultima fattura della serie ({{previous_number}} del {{previous_date}}): scegli una data da quel giorno in poi, o un'altra serie.",
       "date_after_effettuazione": "Datata come l'ultima fattura della serie ({{previous_number}} del {{previous_date}}), dopo l'effettuazione del {{effettuazione}}: il file indica la data di effettuazione nella causale, e il termine di emissione decorre da quella.",
       "self_invoice_not_exempt": "L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).",
-      "compensation_rate_missing": "Percentuale di compensazione dell'olio non definita: si chiede al commercialista.",
+      "compensation_rate_missing": "Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).",
       "already_certified": "La partita è già certificata da un altro documento fiscale.",
       "already_invoiced": "È già in una fattura elettronica ({{status}}).",
       "schema_invalid": "Il file della fattura non supera la validazione dello schema {{schema_version}}.",

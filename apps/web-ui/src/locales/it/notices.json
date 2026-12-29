@@ -63,7 +63,8 @@
       "template_invalid": "Il template contiene segnaposto non validi",
       "unknown": "Invio non riuscito ({{code}})",
       "reminders_opt_out": "Il cliente si è opposto ai riepiloghi di pagamento",
-      "cash_not_allowed": "Il testo propone il contante oltre la soglia di legge"
+      "cash_not_allowed": "Il testo propone il contante oltre la soglia di legge",
+      "advances_cover_the_debt": "Gli acconti del cliente coprono il debito: imputali alle partite invece di inviare il riepilogo"
     },
     "bulk_button": "Avvisa i pronti",
     "bulk_title": "Avvisa tutti i clienti con olio pronto",

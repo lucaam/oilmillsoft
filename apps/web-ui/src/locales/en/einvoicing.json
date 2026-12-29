@@ -517,7 +517,7 @@
       "date_before_previous": "The date precedes the last invoice of the series ({{previous_number}} of {{previous_date}}): choose a date from that day on, or another series.",
       "date_after_effettuazione": "Dated as the last invoice of the series ({{previous_number}} of {{previous_date}}), after the effettuazione of {{effettuazione}}: the file states the date of the effettuazione in its reason, and the issue term runs from it.",
       "self_invoice_not_exempt": "The self-invoice is only for an exempt agricultural producer (art. 34 c. 6).",
-      "compensation_rate_missing": "Compensation percentage of the oil not set: ask the accountant.",
+      "compensation_rate_missing": "Compensation percentage still to set: an administrator enters it in Administrative rules, Compliance tab (Legal thresholds).",
       "already_certified": "The partita is already certified by another fiscal document.",
       "already_invoiced": "It is already in an e-invoice ({{status}}).",
       "schema_invalid": "The invoice file does not pass the validation of the schema {{schema_version}}.",

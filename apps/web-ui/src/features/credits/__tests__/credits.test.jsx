@@ -508,14 +508,16 @@ describe('PaymentFlyout', () => {
     const { writes } = server(routes(() => {
       calls += 1
       return calls === 1
-        ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', total: '5500.00', limit: '5000.00', window_days: 7 }] }, 409]
+        ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', severity: 'warning', total: '5500.00', limit: '5000.00',
+          window_days: 7, window_from: '2026-11-11', window_to: '2026-11-25' }] }, 409]
         : [{ id: 10, amount: '2500.00', warnings: [] }, 201]
     }))
     await open()
     fireEvent.click(screen.getByLabelText('Documento commerciale'))
     fireEvent.change(screen.getByTestId('payment-document-number'), { target: { value: '0012-0035' } })
     fireEvent.click(screen.getByTestId('payment-save'))
-    expect(await screen.findByTestId('payment-confirm-callout')).toHaveTextContent('5500,00')
+    // the window runs both ways around the payment's day: its dates, never "the last N days"
+    expect(await screen.findByTestId('payment-confirm-callout')).toHaveTextContent('Contanti dello stesso cliente dal 11/11/26 al 25/11/26: 5500,00')
     fireEvent.change(screen.getByTestId('payment-notes'), { target: { value: 'Due partite diverse' } })
     fireEvent.click(screen.getByTestId('payment-confirm'))
     await waitFor(() => expect(writes).toHaveLength(2))

@@ -24,6 +24,10 @@ const CONFIRM_REASON = Object.freeze({ min: 10, max: 200 })
 // The text of a refused delivery or preview: its code (molenda, stock, compliance), else
 // describeError.
 export function deliveryErrorText(t, error, fallbackKey) {
+  // a late registration names the SIAN term it passed, when the refusal says it
+  if (error?.code === 'late_reason_required' && Number.isInteger(error.data?.term_days)) {
+    return t('molenda.errors.late_reason_required_term', { term: error.data.term_days })
+  }
   return codeText(t, error?.code, ERROR_NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
 }
 
@@ -158,6 +162,9 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   }
 
   const lines = preview?.lines || []
+  // only the molenda at a value per kg lets the office choose the lines: a percent or a quintal
+  // pays the milling lines, whatever is chosen
+  const coverageFixed = preview?.covered_selectable !== true
   const coveredKeys = covered ?? lines.filter((line) => line.covered).map((line) => line.key)
   const toggleCovered = changed((key) => {
     setCovered(coveredKeys.includes(key) ? coveredKeys.filter((item) => item !== key) : [...coveredKeys, key])
@@ -276,7 +283,8 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
               <Text size="xs" c="dimmed" data-test-subj="delivery-payment-help">{!(oilKg > 0) ? t('molenda.oil_needs_oil') : t('molenda.oil_needs_mode')}</Text>
             )}
             {oilPreview && lines.length > 0 && (
-              <Checkbox.Group label={t('molenda.covered')} value={coveredKeys} data-test-subj="delivery-covered">
+              <Checkbox.Group label={t('molenda.covered')} description={coverageFixed ? t('molenda.covered_fixed') : undefined}
+                value={coveredKeys} data-test-subj="delivery-covered">
                 <Stack gap="xs" mt="xs">
                   {lines.map((line) => (
                     <Checkbox
@@ -284,7 +292,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                       value={line.key}
                       label={`${line.description} · ${formatEuro(line.amount)}`}
                       // a toggle starts from the coverage on screen: never from a stale preview
-                      disabled={busy || previewLoading}
+                      disabled={coverageFixed || busy || previewLoading}
                       onChange={() => toggleCovered(line.key)}
                       wrapperProps={{ 'data-test-subj': `delivery-covered-${line.key}` }}
                     />

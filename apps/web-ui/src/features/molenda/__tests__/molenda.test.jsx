@@ -67,9 +67,11 @@ function preview(url) {
 
 let requests
 let postAnswers
+let noteAnswer
 beforeEach(() => {
   requests = []
   postAnswers = []
+  noteAnswer = null
   clearToasts()
   base = { sian_mode: 't0a' }
   undoStore.clearLastAction()
@@ -81,6 +83,7 @@ beforeEach(() => {
     if (url.includes('/delivery/undo/')) return postAnswers.shift() ?? json({ ticket_id: 7, status: 'completed', reversals: [] })
     if (url.includes('/delivery/') && method === 'POST') return postAnswers.shift() ?? json({ settlement: { id: 40, ticket_id: 7 }, movements: [], warnings: [] }, 201)
     if (url.includes('/storage-tanks/')) return json({ results: [S1, MILL_TANK, OLD_TANK], next: null })
+    if (url.includes('/delivery-notes/')) return noteAnswer ?? json({ detail: 'Non trovato.', code: 'not_found' }, 404)
     return json({})
   }))
 })
@@ -175,7 +178,8 @@ describe('DeliveryButton', () => {
     expect(screen.queryByTestId('delivery-modal')).toBeNull()
   })
 
-  it('sends the covered lines the office chose', async () => {
+  it('sends the covered lines the office chose with the molenda at a value per kg', async () => {
+    base = { sian_mode: 't0a', molenda_mode: 'value', molenda_rate: '14.5500', covered_selectable: true }
     const { modal } = await openModal()
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     // the coverage of the oil preview, once it is on screen
@@ -188,6 +192,31 @@ describe('DeliveryButton', () => {
     fireEvent.click(within(modal).getByTestId('delivery-confirm'))
     await waitFor(() => expect(posts()).toHaveLength(1))
     expect(posts()[0].body).toEqual({ payment_mode: 'oil', covered_line_ids: ['auto-milling', '31'] })
+  })
+
+  it('keeps the milling lines paid in oil with the molenda at a percent, and says so', async () => {
+    const { modal } = await openModal()
+    fireEvent.click(radio(modal, 'delivery-payment-oil'))
+    await waitFor(() => expect(checkbox(modal, 'delivery-covered-auto-milling')).toBeChecked())
+    await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('3,78 kg'))
+    expect(checkbox(modal, 'delivery-covered-auto-milling')).toBeDisabled()
+    expect(checkbox(modal, 'delivery-covered-31')).toBeDisabled()
+    expect(within(modal).getByTestId('delivery-covered')).toHaveTextContent("Con la molenda a percentuale o a quintale l'olio paga le righe della molitura.")
+  })
+
+  it('tells a refusal of the lines paid in oil (400 covered_not_selectable) with its text', async () => {
+    base = { sian_mode: 't0a', molenda_mode: 'value', molenda_rate: '14.5500', covered_selectable: true }
+    postAnswers = [json({ code: 'covered_not_selectable', covered_keys: ['auto-milling'],
+      detail: "Con la molenda a percentuale o a quintale l'olio paga le righe della molitura." }, 400)]
+    const { modal } = await openModal()
+    fireEvent.click(radio(modal, 'delivery-payment-oil'))
+    await waitFor(() => expect(checkbox(modal, 'delivery-covered-31')).toBeEnabled())
+    fireEvent.click(checkbox(modal, 'delivery-covered-31'))
+    await waitFor(() => expect(previews().at(-1)).toBe('?payment=oil&covered=auto-milling%2C31'))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-confirm')).toBeEnabled())
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    expect(await within(modal).findByTestId('delivery-error-covered_not_selectable'))
+      .toHaveTextContent("l'olio paga solo le righe della molitura: chiudi e riapri la consegna")
   })
 
   it('disables the payment in oil without the molenda in the price list', async () => {
@@ -333,6 +362,20 @@ describe('DeliveryButton', () => {
     expect(await within(modal).findByTestId('delivery-error-threshold_missing')).toHaveTextContent('Manca la soglia di legge')
   })
 
+  it('names the SIAN term of a late registration refused without its reason, when the refusal says it', async () => {
+    postAnswers = [
+      json({ code: 'late_reason_required', detail: 'Indica il motivo.', field: 'late_reason', term_days: 7 }, 400),
+      json({ code: 'late_reason_required', detail: 'Indica il motivo.', field: 'late_reason' }, 400),
+    ]
+    const { modal } = await openModal()
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    expect(await within(modal).findByTestId('delivery-error-late_reason_required'))
+      .toHaveTextContent('Registrazione oltre il termine di 7 giorni: indica il motivo (da 10 a 200 caratteri).')
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-error-late_reason_required'))
+      .toHaveTextContent('Registrazione tardiva: indica il motivo (da 10 a 200 caratteri).'))
+  })
+
   it('shows a refusal with its code and keeps the modal open', async () => {
     postAnswers = [json({ code: 'reconciliation_open', detail: 'Riconciliazione aperta.', item_ids: [4] }, 409)]
     const { modal, onChanged } = await openModal()
@@ -367,6 +410,21 @@ describe('DeliveryButton', () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('promises the charges reopened only when the delivery closed them', async () => {
+    const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' }
+    const confirmText = async (extra) => {
+      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { settlement: { ...settlement, ...extra } })} user={as('office')} />)
+      fireEvent.click(screen.getByTestId('delivery-undo'))
+      const text = (await screen.findByRole('dialog')).textContent
+      unmount()
+      return text
+    }
+    expect(await confirmText({ charges_closed_by_delivery: true })).toContain('gli addebiti riaperti e la partita torna "pronta"')
+    expect(await confirmText({ charges_closed_by_delivery: false })).toContain('gli addebiti, chiusi prima della consegna, restano chiusi')
+    // without the field: what the server does, never a promise
+    expect(await confirmText({})).toContain('gli addebiti chiusi da questa consegna tornano aperti')
+  })
+
   it('says when the partita stays collected after the undo (it was picked up before the delivery)', async () => {
     postAnswers = [json({ ticket_id: 7, status: 'collected', reversals: [] })]
     const onChanged = vi.fn()
@@ -378,14 +436,39 @@ describe('DeliveryButton', () => {
     expect(await toastWith('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
   })
 
-  it('reports a refused undo with its reason', async () => {
-    postAnswers = [json({ code: 'credit_has_payments', detail: 'Incassi presenti.' }, 409)]
+  it('says how much is allocated to the credit, an advance among it, when the undo is refused (409 credit_has_payments)', async () => {
+    postAnswers = [json({ code: 'credit_has_payments', credit_id: 11, allocated: '30.00',
+      detail: 'La partita ha incassi imputati: stornali o spostali prima di annullare la consegna.' }, 409)]
     const onChanged = vi.fn()
     const settled = ticket('collected', { settlement: { payment_mode: 'oil', molenda_kg: '3.78', oil_returned_kg: '34.01', amount_due_cash: '8.00' } })
     wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Il credito della consegna ha già degli incassi: annullali prima.')).toHaveAttribute('data-toast-color', 'red')
+    expect(await toastWith('Alla partita sono imputati 30,00\u00a0€ di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.'))
+      .toHaveAttribute('data-toast-color', 'red')
     expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('names the DDT that carries the withdrawal when the undo is refused (409 movement_in_ddt)', async () => {
+    postAnswers = [json({ code: 'movement_in_ddt', movement_id: 88, note_id: 5, detail: 'Il ritiro è in un DDT emesso: annulla prima il DDT.' }, 409)]
+    noteAnswer = json({ id: 5, kind: 'return', year: 2026, number: 12, label: '12/2026', issued_on: '2026-11-20', status: 'issued', lines: [] })
+    const onChanged = vi.fn()
+    const settled = ticket('collected', { settlement: { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' } })
+    wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
+    fireEvent.click(screen.getByTestId('delivery-undo'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    expect(await toastWith('Il ritiro è nel DDT 12/2026 del 20/11/26: annulla prima il DDT in Confezionamento, poi la consegna.'))
+      .toHaveAttribute('data-toast-color', 'red')
+    expect(requests.filter((request) => request.url.includes('/delivery-notes/')).map((request) => request.url.replace(/^.*\/api\/v1/, ''))).toEqual(['/delivery-notes/5/'])
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('still says to void the DDT first when the DDT cannot be read', async () => {
+    postAnswers = [json({ code: 'movement_in_ddt', movement_id: 88, note_id: 5, detail: 'Il ritiro è in un DDT emesso: annulla prima il DDT.' }, 409)]
+    const settled = ticket('collected', { settlement: { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' } })
+    wrap(<DeliveryButton ticket={settled} user={as('office')} />)
+    fireEvent.click(screen.getByTestId('delivery-undo'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    expect(await toastWith('Il ritiro è in un DDT emesso: annulla prima il DDT.')).toHaveAttribute('data-toast-color', 'red')
   })
 })

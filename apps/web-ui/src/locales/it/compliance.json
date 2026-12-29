@@ -313,7 +313,9 @@
       "edit_title": "Correggi la soglia: {{code}}",
       "value_locked": "Già in vigore: per un valore nuovo crea una nuova versione.",
       "edited": "Soglia corretta",
-      "edit_failed": "Impossibile correggere la soglia."
+      "edit_failed": "Impossibile correggere la soglia.",
+      "to_set": "Da impostare",
+      "set": "Imposta il valore"
     },
     "selfuse": {
       "description": "Olio per produttore e campagna verso la soglia del fascicolo ({{threshold}}): caricato presso questo frantoio, molito altrove e previsto.",

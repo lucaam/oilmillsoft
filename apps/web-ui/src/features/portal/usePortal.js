@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { describeError } from '../../lib/api'
+import { describeError, throttledMessage } from '../../lib/api'
 import { openPdf } from '../../lib/print'
 import {
   PORTAL_REFRESH_MS,
@@ -15,7 +15,7 @@ import {
   writePortalKey,
 } from './portalSession'
 
-const KNOWN_CODES = ['no_pin', 'invalid_pin', 'link_gone', 'not_found', 'throttled']
+const KNOWN_CODES = ['no_pin', 'invalid_pin', 'link_gone', 'not_found']
 
 // What to tell the customer about a refused PIN: the attempts left, the lockout, or why the
 // portal cannot open (codes of views/portal.py).
@@ -24,6 +24,8 @@ export function unlockErrorMessage(t, error, fallback) {
   switch (error?.code) {
     case 'pin_invalid':
       return data.attempts_left > 0 ? t('portal.errors.pin_invalid', { count: data.attempts_left }) : t('portal.errors.pin_locked_now')
+    case 'throttled':
+      return throttledMessage(error) ?? t('portal.errors.throttled')
     case 'pin_locked':
       if (data.disabled) return t('portal.errors.pin_disabled')
       return t('portal.errors.pin_locked', { count: Math.max(1, Math.ceil((Number(data.retry_after) || 3600) / 60)) })

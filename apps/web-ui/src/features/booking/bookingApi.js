@@ -8,7 +8,7 @@
 // The public pages (anonymous, while the booking is on; a booking's own page by its token):
 //   /public/booking/, /public/booking/availability/, /public/booking/<token>/ (+ verify|resend|cancel/)
 import i18n from '../../i18n'
-import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError, throttledMessage } from '../../lib/api'
 import { MILL_TIME_ZONE } from '../../lib/format'
 
 export const POLICY_SECTION = 'booking'
@@ -103,8 +103,11 @@ export const verifyBooking = (token, code) => apiFetch(`${publicBookingPath(toke
 export const resendCode = (token) => apiFetch(`${publicBookingPath(token)}resend/`, { method: 'POST', body: {} })
 export const cancelPublicBooking = (token) => apiFetch(`${publicBookingPath(token)}cancel/`, { method: 'POST', body: {} })
 
-// The text of a refusal: booking.errors.<code> (with the answer's numbers), else describeError.
+// The text of a refusal: a 429 with its wait, booking.errors.<code> (with the answer's numbers),
+// else describeError.
 export function errorText(error, fallbackKey) {
+  const throttled = throttledMessage(error)
+  if (throttled) return throttled
   if (error instanceof ApiError && error.code) {
     const key = `booking.errors.${error.code}`
     if (i18n.exists(key)) return i18n.t(key, { ...(error.data || {}) })

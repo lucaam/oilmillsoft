@@ -184,6 +184,8 @@
       "bootstrap_closed": "Il primo accesso è già stato configurato: accedi con un account esistente.",
       "invalid_setup_code": "Codice di configurazione non valido: lo trovi nel log del backend all'avvio.",
       "bootstrap_failed": "Creazione del primo account non riuscita: riprova.",
+      "credit_has_payments": "La partita ha incassi imputati: l'ufficio toglie prima le imputazioni.",
+      "link_gone": "Link scaduto o revocato: chiedi una nuova ricevuta all'ufficio.",
       "idempotency_in_progress": "La stessa richiesta è ancora in lavorazione: riprova tra qualche secondo."
     },
     "errors": {
@@ -210,6 +212,12 @@
       "stay": "Resta",
       "keep": "Esci e conserva",
       "discard": "Elimina ed esci"
+    },
+    "throttled": {
+      "seconds_one": "Troppe richieste: riprova tra {{count}} secondo.",
+      "seconds_other": "Troppe richieste: riprova tra {{count}} secondi.",
+      "minutes_one": "Troppe richieste: riprova tra {{count}} minuto.",
+      "minutes_other": "Troppe richieste: riprova tra {{count}} minuti."
     }
   }
 }

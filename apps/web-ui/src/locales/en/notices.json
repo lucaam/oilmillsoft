@@ -63,7 +63,8 @@
       "template_invalid": "The template has placeholders that are not valid",
       "unknown": "Sending failed ({{code}})",
       "reminders_opt_out": "The customer objected to the payment summaries",
-      "cash_not_allowed": "The text proposes cash above the legal limit"
+      "cash_not_allowed": "The text proposes cash above the legal limit",
+      "advances_cover_the_debt": "The customer's advances cover the debt: allocate them to the partite instead of sending the summary"
     },
     "bulk_button": "Notify the ready ones",
     "bulk_title": "Notify every customer whose oil is ready",

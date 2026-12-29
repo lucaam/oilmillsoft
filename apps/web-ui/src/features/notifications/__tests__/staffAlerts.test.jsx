@@ -165,6 +165,27 @@ describe('PaymentReminderAction', () => {
     expect(onSent).toHaveBeenCalledTimes(1)
   })
 
+  it('says in words that the advances already cover the debt, in the preview and as the outcome (409 advances_cover_the_debt)', async () => {
+    const refused = { credit_id: 4, ticket_id: 12, ok: false, code: 'advances_cover_the_debt', channels: {} }
+    routes({
+      'POST /credits/remind/preview/': { ...PREVIEW, warnings: [{ code: 'advances_cover_the_debt' }] },
+      'POST /credits/remind/': () => json({
+        detail: 'Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.', code: 'advances_cover_the_debt',
+        results: [refused], summary: { credits: 1, reminded: 0, refused: 1, queued: 0, skipped: 0, by_reason: { advances_cover_the_debt: 1 } },
+      }, 409),
+    })
+    const onSent = vi.fn()
+    wrap(<PaymentReminderAction credits={[credit]} user={office} onSent={onSent} />)
+    fireEvent.click(screen.getByTestId('reminder-open'))
+    expect(await screen.findByTestId('reminder-preview-warning-advances_cover_the_debt'))
+      .toHaveTextContent('Gli acconti del cliente coprono il debito: imputali alle partite invece di inviare il riepilogo')
+    fireEvent.click(screen.getByTestId('reminder-send'))
+    expect(await screen.findByTestId('reminder-results')).toHaveAttribute('data-state', 'none')
+    expect(screen.getByTestId('reminder-result-advances_cover_the_debt')).toHaveTextContent('coprono il debito: imputali alle partite invece di inviare il riepilogo: 1')
+    expect(screen.queryByTestId('reminder-error')).toBeNull()
+    expect(onSent).toHaveBeenCalledTimes(1)
+  })
+
   it('reads a replayed 409 (detail and code only) as the same outcome', async () => {
     routes({
       'POST /credits/remind/preview/': PREVIEW,

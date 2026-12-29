@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { ApiError } from '../../../lib/api'
 
 const openPdf = vi.fn()
 vi.mock('../../../lib/print', () => ({ openPdf: (...args) => openPdf(...args) }))
@@ -125,6 +126,10 @@ describe('portal helpers', () => {
     expect(unlockErrorMessage(t, refusal('pin_locked', { disabled: true }), 'x')).toMatch(/rivolgiti all'ufficio/)
     expect(unlockErrorMessage(t, refusal('no_pin'), 'x')).toMatch(/chiedi la ricevuta/)
     expect(unlockErrorMessage(t, refusal('throttled'), 'x')).toMatch(/Troppe richieste/)
+    // the wait the server asks for, from Retry-After
+    const throttled = new ApiError('Troppe richieste: riprova tra 30 secondi.', 429, { detail: 'Troppe richieste: riprova tra 30 secondi.', code: 'throttled' },
+      new Headers({ 'Retry-After': '30' }))
+    expect(unlockErrorMessage(t, throttled, 'x')).toBe('Troppe richieste: riprova tra 30 secondi.')
   })
 })
 

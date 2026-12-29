@@ -13,10 +13,13 @@ const formatDay = (day) => (day ? day.split('-').reverse().join('/') : '—')
 // a start date in the past (a law already in force, recorded late) needs a reason for the audit
 const isPast = (day) => Boolean(day) && day < millToday()
 
-// A new dated version of a legal threshold (ADMINS): code, value, start date and source.
-function NewVersionFlyout({ codes, onClose }) {
+// A new dated version of a legal threshold (ADMINS): code, value, start date and source. A code
+// still to set (`sourced`: no value was ever verified for it) takes its first version with the
+// source's title and address.
+function NewVersionFlyout({ codes, code = codes[0] ?? '', sourced = [], onClose }) {
   const { t } = useTranslation()
-  const [form, setForm] = useState({ code: codes[0] ?? '', value: '', valid_from: null, source_title: '', source_url: '', notes: '', reason: '' })
+  const [form, setForm] = useState({ code, value: '', valid_from: null, source_title: '', source_url: '', notes: '', reason: '' })
+  const sourceRequired = sourced.includes(form.code)
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -74,8 +77,8 @@ function NewVersionFlyout({ codes, onClose }) {
         <Textarea label={t('compliance.thresholds.reason')} description={t('compliance.thresholds.reason_help')} value={form.reason} maxLength={350}
           autosize minRows={2} error={errors.reason} onChange={(event) => set('reason', event.currentTarget.value)} data-test-subj="thresholds-new-reason" />
       )}
-      {text('source_title', t('compliance.thresholds.source_title'), { maxLength: 200 })}
-      {text('source_url', t('compliance.thresholds.source_url'), { maxLength: 500 })}
+      {text('source_title', t('compliance.thresholds.source_title'), { maxLength: 200, required: sourceRequired })}
+      {text('source_url', t('compliance.thresholds.source_url'), { maxLength: 500, required: sourceRequired })}
       <Textarea label={t('compliance.thresholds.notes')} value={form.notes} autosize minRows={2} error={errors.notes}
         onChange={(event) => set('notes', event.currentTarget.value)} data-test-subj="thresholds-new-notes" />
     </FormDrawer>
@@ -145,9 +148,11 @@ function EditVersionFlyout({ row, onClose }) {
 }
 
 // The legal thresholds: the version in force of each code (`thresholds-row-<code>`, the others
-// `thresholds-row-<code>-<id>`) with value, unit, validity and source; "New version"
-// (`thresholds-new`) for can(user, 'thresholds.create'). A policy may be stricter than these
-// values, never looser. A tab of AdminPoliciesPage, after the CompliancePolicyPanel.
+// `thresholds-row-<code>-<id>`) with value, unit, validity and source; first the codes the law
+// names without a value we could seed (the compensation rates), "to set", with their first
+// version; "New version" (`thresholds-new`) for can(user, 'thresholds.create'). A policy may be
+// stricter than these values, never looser. A tab of AdminPoliciesPage, after the
+// CompliancePolicyPanel.
 //   onSaved()  after a new version the server accepted
 export default function ThresholdsPanel({ user, onSaved }) {
   const { t } = useTranslation()
@@ -155,8 +160,9 @@ export default function ThresholdsPanel({ user, onSaved }) {
   const writable = can(user, 'thresholds.create')
   const correctable = can(user, 'thresholds.write')
   const [rows, setRows] = useState(null)
+  const [toSet, setToSet] = useState([])
   const [error, setError] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(null) // { code? }: the flyout of a new version
   const [editing, setEditing] = useState(null)
 
   const load = useCallback(async () => {
@@ -164,6 +170,7 @@ export default function ThresholdsPanel({ user, onSaved }) {
     try {
       const body = await apiFetch('/regulatory-thresholds/')
       setRows(Array.isArray(body) ? body : (body?.results ?? []))
+      setToSet(body?.to_set ?? [])
     } catch (loadError) {
       setError(complianceErrorText(t, loadError, 'compliance.thresholds.load_failed'))
     }
@@ -173,21 +180,48 @@ export default function ThresholdsPanel({ user, onSaved }) {
     if (readable) load()
   }, [load, readable])
 
-  const codes = useMemo(() => [...new Set((rows || []).map((row) => row.code))], [rows])
+  const toSetCodes = useMemo(() => toSet.map((item) => item.code), [toSet])
+  const codes = useMemo(() => [...new Set([...(rows || []).map((row) => row.code), ...toSetCodes])], [rows, toSetCodes])
+  const items = useMemo(() => [
+    ...toSet.map((item) => ({ ...item, id: `to-set-${item.code}`, toSet: true })),
+    ...(rows || []),
+  ], [rows, toSet])
   if (!readable) return null
 
+  const actions = [
+    ...(writable && toSet.length > 0 ? [{
+      name: t('compliance.thresholds.set'),
+      icon: IconPlus,
+      isPrimary: true,
+      available: (row) => Boolean(row.toSet),
+      'data-test-subj': (row) => `thresholds-set-${row.code}`,
+      onClick: (row) => setAdding({ code: row.code }),
+    }] : []),
+    ...(correctable ? [{
+      name: t('compliance.thresholds.edit'),
+      icon: IconPencil,
+      isPrimary: true,
+      available: (row) => !row.toSet,
+      'data-test-subj': (row) => `thresholds-edit-${row.id}`,
+      onClick: (row) => setEditing(row),
+    }] : []),
+  ]
   const columns = [
     { field: 'code', name: t('compliance.thresholds.code'), render: (code) => t(`compliance.thresholds.codes.${code}`, { defaultValue: code }) },
-    { field: 'value', name: t('compliance.thresholds.value'), align: 'right', render: (value, row) => `${value} ${row.unit}` },
+    { field: 'value', name: t('compliance.thresholds.value'), align: 'right', render: (value, row) => (row.toSet ? '—' : `${value} ${row.unit}`) },
     {
       field: 'valid_from',
       name: t('compliance.thresholds.validity'),
-      render: (validFrom, row) => (row.valid_to ? `${formatDay(validFrom)} – ${formatDay(row.valid_to)}` : t('compliance.thresholds.from', { date: formatDay(validFrom) })),
+      render: (validFrom, row) => {
+        if (row.toSet) return '—'
+        return row.valid_to ? `${formatDay(validFrom)} – ${formatDay(row.valid_to)}` : t('compliance.thresholds.from', { date: formatDay(validFrom) })
+      },
     },
     {
       field: 'in_force',
       name: t('compliance.thresholds.state'),
       render: (inForce, row) => {
+        if (row.toSet) return <StatusBadge tone="warning" data-test-subj={`thresholds-to-set-${row.code}`}>{t('compliance.thresholds.to_set')}</StatusBadge>
         if (inForce) return <StatusBadge tone="success">{t('compliance.thresholds.in_force')}</StatusBadge>
         return <StatusBadge tone={row.editable_value ? 'info' : 'neutral'}>{t(row.editable_value ? 'compliance.thresholds.future' : 'compliance.thresholds.past')}</StatusBadge>
       },
@@ -211,7 +245,7 @@ export default function ThresholdsPanel({ user, onSaved }) {
           </Box>
           {writable && (
             <OnlineOnly>
-              <Button leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)} disabled={rows === null} data-test-subj="thresholds-new">
+              <Button leftSection={<IconPlus size={16} />} onClick={() => setAdding({})} disabled={rows === null} data-test-subj="thresholds-new">
                 {t('compliance.thresholds.new')}
               </Button>
             </OnlineOnly>
@@ -226,18 +260,12 @@ export default function ThresholdsPanel({ user, onSaved }) {
         {rows !== null && (
           <Box data-test-subj="thresholds-table">
             <DataTable
-              items={rows}
+              items={items}
               columns={columns}
               searchable={false}
               caption={t('compliance.thresholds.title')}
-              actions={correctable ? [{
-                name: t('compliance.thresholds.edit'),
-                icon: IconPencil,
-                isPrimary: true,
-                'data-test-subj': (row) => `thresholds-edit-${row.id}`,
-                onClick: (row) => setEditing(row),
-              }] : undefined}
-              rowProps={(row) => ({ 'data-test-subj': row.in_force ? `thresholds-row-${row.code}` : `thresholds-row-${row.code}-${row.id}` })}
+              actions={actions.length > 0 ? actions : undefined}
+              rowProps={(row) => ({ 'data-test-subj': row.in_force || row.toSet ? `thresholds-row-${row.code}` : `thresholds-row-${row.code}-${row.id}` })}
               noItemsMessage={t('compliance.thresholds.empty')}
             />
           </Box>
@@ -254,8 +282,8 @@ export default function ThresholdsPanel({ user, onSaved }) {
         }} />
       )}
       {adding && (
-        <NewVersionFlyout codes={codes} onClose={(saved) => {
-          setAdding(false)
+        <NewVersionFlyout codes={codes} code={adding.code} sourced={toSetCodes} onClose={(saved) => {
+          setAdding(null)
           if (saved) {
             notify.success(t('compliance.thresholds.saved'), null, { 'data-test-subj': 'thresholds-saved' })
             load()

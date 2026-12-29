@@ -355,6 +355,59 @@ describe('the administrative panels', () => {
   })
 })
 
+describe('the thresholds still to set', () => {
+  const body = {
+    results: [{ id: 1, code: 'CASH_LIMIT', value: '5000.0000', unit: 'EUR', period: 'operation', valid_from: '2023-01-01', valid_to: null,
+      source_title: 'D.Lgs. 231/2007', source_url: '', notes: '', in_force: true, editable_value: false }],
+    to_set: [{ code: 'AGRI_COMPENSATION_OLIVES', unit: 'PERCENT', period: 'operation' }, { code: 'AGRI_COMPENSATION_OLIVE_OIL', unit: 'PERCENT', period: 'operation' }],
+    today: '2026-12-29',
+  }
+
+  it('lists the compensation rates to set; an administrator sets one with its source', async () => {
+    const onSaved = vi.fn()
+    stubApi([
+      [(path, method) => path.endsWith('/regulatory-thresholds/') && method === 'POST', () => respond({ id: 2, code: 'AGRI_COMPENSATION_OLIVES', value: '6.4', unit: 'PERCENT' }, 201)],
+      [(path) => path.endsWith('/regulatory-thresholds/'), body],
+    ])
+    renderUi(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={onSaved} />))
+    const row = await screen.findByTestId('thresholds-row-AGRI_COMPENSATION_OLIVES')
+    expect(row).toHaveTextContent('Percentuale di compensazione delle olive')
+    expect(within(row).getByTestId('thresholds-to-set-AGRI_COMPENSATION_OLIVES')).toHaveTextContent('Da impostare')
+    expect(screen.getByTestId('thresholds-row-AGRI_COMPENSATION_OLIVE_OIL')).toHaveTextContent('Da impostare')
+    // a code to set has no version to correct
+    expect(within(row).queryByTestId('thresholds-edit-to-set-AGRI_COMPENSATION_OLIVES')).toBeNull()
+    expect(screen.getByTestId('thresholds-edit-1')).toBeInTheDocument()
+
+    fireEvent.click(within(row).getByTestId('thresholds-set-AGRI_COMPENSATION_OLIVES'))
+    const flyout = await screen.findByTestId('thresholds-new-flyout')
+    expect(within(flyout).getByTestId('thresholds-new-code')).toHaveValue('AGRI_COMPENSATION_OLIVES')
+    expect(within(flyout).getByTestId('thresholds-new-source-title')).toBeRequired()
+    expect(within(flyout).getByTestId('thresholds-new-source-url')).toBeRequired()
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-value'), { target: { value: '6,4' } })
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-valid-from'), { target: { value: '2027-01-01' } })
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-source-title'), { target: { value: 'DM 12/5/1992' } })
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-source-url'), { target: { value: 'https://www.gazzettaufficiale.it/' } })
+    fireEvent.click(within(flyout).getByTestId('thresholds-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(calls.find((call) => call.method === 'POST').body).toEqual({
+      code: 'AGRI_COMPENSATION_OLIVES', value: '6.4', valid_from: '2027-01-01', source_title: 'DM 12/5/1992',
+      source_url: 'https://www.gazzettaufficiale.it/', notes: '',
+    })
+  })
+
+  it('keeps a new version of a threshold already set without the required source', async () => {
+    stubApi([[(path) => path.endsWith('/regulatory-thresholds/'), body]])
+    renderUi(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
+    fireEvent.click(await screen.findByTestId('thresholds-new'))
+    const flyout = await screen.findByTestId('thresholds-new-flyout')
+    expect(within(flyout).getByTestId('thresholds-new-code')).toHaveValue('CASH_LIMIT')
+    expect(within(flyout).getByTestId('thresholds-new-source-title')).not.toBeRequired()
+    // the codes to set are offered too
+    expect([...within(flyout).getByTestId('thresholds-new-code').querySelectorAll('option')].map((option) => option.value))
+      .toEqual(['CASH_LIMIT', 'AGRI_COMPENSATION_OLIVES', 'AGRI_COMPENSATION_OLIVE_OIL'])
+  })
+})
+
 describe('the correction of a threshold by the superuser', () => {
   const rows = { results: [
     { id: 1, code: 'CASH_LIMIT', value: '5000.0000', unit: 'EUR', period: 'operation', valid_from: '2023-01-01', valid_to: null,

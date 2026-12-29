@@ -118,6 +118,9 @@ describe('booking API and helpers', () => {
   it('translates a refusal by its code, with its numbers', () => {
     const error = new ApiError('x', 400, { code: 'booking_cutoff', cutoff_hours: 12, detail: 'x' })
     expect(api.errorText(error, 'booking.new.failed')).toBe('Lo slot è troppo vicino: serve un preavviso di almeno 12 ore.')
+    // a throttled request says how long to wait (Retry-After: the public requests are counted per hour)
+    const throttled = new ApiError('x', 429, { detail: 'Troppe richieste: riprova tra 1800 secondi.', code: 'throttled' }, new Headers({ 'Retry-After': '1800' }))
+    expect(api.errorText(throttled, 'booking.new.failed')).toBe('Troppe richieste: riprova tra 30 minuti.')
     expect(api.textToRanges('08:00-12:00, 14:00 - 18:00')).toEqual([['08:00', '12:00'], ['14:00', '18:00']])
     expect(api.rangesToText([['08:00', '12:00']])).toBe('08:00-12:00')
     expect(api.addDays('2026-12-31', 1)).toBe('2027-01-01')
