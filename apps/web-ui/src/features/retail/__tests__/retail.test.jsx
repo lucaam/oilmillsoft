@@ -1,11 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: () => {} }),
-}))
 
 import i18n from '../../../i18n'
 import RetailPage from '../../../pages/RetailPage'
@@ -16,9 +11,10 @@ import RetailPolicyPanel from '../RetailPolicyPanel'
 import SalesTab from '../SalesTab'
 import SaleTab from '../SaleTab'
 import { ApiError } from '../../../lib/api'
+import UiProvider from '../../../ui/UiProvider'
 import { cartCents, centsOf, fromCents, lineCents, nextNumber, restOf, retailErrorText, retailWarningText, splitOf } from '../retailModel'
 
-// WH-R (parere-ondata-h.md §5): the counter page and its tabs, the quick sale in two phases (the
+// The counter page and its tabs, the quick sale in two phases (the
 // draft, then the document of the cash register), the sales with their void and return, the daily
 // close, the policy panel, the helpers of the amounts in cents.
 const office = { id: 3, role: 'office' }
@@ -26,7 +22,7 @@ const admin = { id: 1, role: 'admin' }
 const officeVoids = { id: 4, role: 'office', policy_roles: { retail_void_roles: 'staff' } }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/retail') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/retail') => render(<UiProvider env="test"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></UiProvider>)
 
 function server(routes) {
   const writes = []
@@ -111,7 +107,7 @@ describe('retail helpers', () => {
   })
 })
 
-describe('retail slots and API', () => {
+describe('the index and the API of the counter', () => {
   it('lists the tabs, the policy panel and the API of the section', () => {
     expect(index.SaleTab).toBe(SaleTab)
     expect(index.SalesTab).toBe(SalesTab)
@@ -159,8 +155,9 @@ describe('RetailPolicyPanel', () => {
     for (const field of ['retail_require_rt_document', 'retail_s0_period', 'retail_return_restock']) {
       expect(screen.getByTestId(`policy-retail-${field}`)).toBeInTheDocument()
     }
-    // bulk oil is never sold to a consumer (Reg. UE 2022/2104 art. 4): no rule to choose
+    // bulk oil is never sold to a consumer (Reg. UE 2022/2104 art. 4): no rule to choose, nor a word about it
     expect(screen.queryByTestId('policy-retail-retail_bulk_sale')).toBeNull()
+    expect(screen.getByTestId('policy-retail-panel')).not.toHaveTextContent(/sfuso/i)
   })
 
   it('shows the office the rules read only', async () => {

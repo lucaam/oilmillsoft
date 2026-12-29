@@ -2,10 +2,9 @@ import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
 
-// Pure helpers of the counter (WH-R, docs/specs/parere-ondata-h.md §5). The server prices every line
-// and checks every rule again; here only what the screen needs before sending: the cart's total and
-// the payment split in cents (BigInt: never float maths on amounts), the document's number and serial,
-// the translated codes.
+// Pure helpers of the counter. The server prices every line and checks every rule again; here
+// only what the screen needs before sending: the cart's total and the payment split in cents
+// (BigInt: never float maths on amounts), the document's number and serial, the translated codes.
 
 export const RT_NUMBER = /^\d{4}-\d{4}$/
 export const RT_SERIAL = /^[A-Z0-9]{1,20}$/

@@ -1,37 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiHorizontalRule,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, CloseButton, Group, NativeSelect, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconCircleCheck, IconDownload, IconFileImport, IconFileText, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import useDialog from '../../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
-import ReasonModal from '../credits/ReasonModal'
+import { ConfirmModal, CustomerPicker, DateField, ErrorAlert, FormDrawer, ReasonModal, StatusBadge as Badge, notify } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
 import {
   ChecksCallout, LinesTable, LinksList, ReceiptsTable, StatusBadge, SummaryTable, TransmissionsTable, WarningsCallout,
@@ -39,16 +14,17 @@ import {
 import FreeLinesEditor, { linesFromDraft, validateLines } from './FreeLinesEditor'
 import ReceiptsUploadModal from './ReceiptsUploadModal'
 import {
-  INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MIN, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails, errorText,
+  INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails, errorText,
   formatDay, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, transmissionXmlPath, xmlPath,
 } from './einvoicingApi'
+import RetryButton from './RetryButton'
 
 const HEADER_FIELDS = Object.freeze(['document_type', 'issued_on', 'series', 'notes', 'payment_method', 'payment_due_date'])
 
 // `series` '' and `auto_date`: after a change of the type the office left them alone, so the
-// server decides (wave G, final review): the new type's default series (D for a TD24, A for a
-// TD01) and date only while they are the previous type's defaults, else they stay; neither is
-// sent, and the form is filled again from the answer
+// server decides: the new type's default series (D for a TD24, A for a TD01) and date only while
+// they are the previous type's defaults, else they stay; neither is sent, and the form is filled
+// again from the answer
 const formFrom = (einvoice) => ({
   document_type: einvoice.document_type,
   issued_on: einvoice.issued_on ?? '',
@@ -93,40 +69,21 @@ function withType(form, initial, type, rows = []) {
 const linesWith = (checks, code) => new Set((checks?.errors ?? []).filter((item) => item.code === code && item.line_number != null)
   .map((item) => item.line_number))
 
-// The flyout of an e-invoice (`einvoice-flyout`), opened from the list or after a creation, its
-// actions those the API names in `actions` and the user's capabilities allow:
-// - a draft (docs/specs/parere-ondata-g.md §3.4): its header (type `einvoice-form-type`, date
-//   `einvoice-form-date`, series `einvoice-form-series`, payment `einvoice-form-payment`, due date
-//   `einvoice-form-due`, notes `einvoice-form-notes`), the lines' descriptions, a free draft's
-//   customer, VAT mode and lines (`einvoice-edit-lines`, FreeLinesEditor), saved with
-//   `einvoice-save`; the checks (`einvoice-recheck`); the lines again from their source
-//   (`einvoice-refresh`); deleted with a confirmation (`einvoice-delete`, the focus on "Annulla");
-//   generated (`einvoice-generate`, a confirmation: the number of the series is taken then, the
-//   draft becomes immutable; `einvoice-link-payments`);
-// - a generated one: the XML (`einvoice-download-xml`), sent by hand (`einvoice-mark-sent` with
-//   the SdI id `einvoice-sdi-id`), its receipts imported (`einvoice-import-receipt`), the
-//   courtesy copy in PDF (`einvoice-pdf`) and given (`einvoice-courtesy-done`);
-// - a rejected one (NS): corrected elsewhere and generated again with its number and date
-//   (`einvoice-regenerate`), or discarded by an administrator (`einvoice-discard`, a reason);
-// - an issued one: the credit note TD04 of the administrators (`einvoice-credit-note`, a reason
-//   and its date), opened as a new draft; once a credit note that is not discarded exists the API
-//   no longer offers it, and one that certifies reverses the invoice (`credited`, badge
-//   `einvoice-credited`): its partite and sale can be billed again.
-// A change of the type leaves the series and the date the office did not touch to the server
-// (the new type's defaults, D for a TD24, while they are the previous type's: what the office
-// chose stays), and the form is filled again from the answer.
-// Every write: Idempotency-Key, online only, busy against the double click; the refusals with
-// their code's text (`einvoice-action-error`), the outcome (`einvoice-action-done`: in the flyout,
-// a toast would cover its footer), the warnings of the answer (`einvoice-warnings`).
-// The flyout reloads on `einvoice.updated` of its own id. No undo: a generated invoice is
-// corrected by a credit note, a draft is deleted.
+// The drawer of an e-invoice, opened from the list or after a creation; its actions are those the
+// API names in `actions` and the user's capabilities allow:
+// - a draft: its header, the lines' descriptions, a free draft's customer, VAT mode and lines;
+//   the checks again, the lines again from their source, deleted or generated after a
+//   confirmation (the series' number is taken then and the draft becomes immutable);
+// - a generated one: the XML, sent by hand with the SdI id, its receipts, the courtesy copy;
+// - a rejected one: generated again with its number and date, or discarded by an administrator;
+// - an issued one: the administrators' credit note TD04, opened as a new draft; one that
+//   certifies reverses the invoice (`credited`): its partite and sale can be billed again.
+// Every write: Idempotency-Key, online only, busy against the double click. The outcome stays
+// in the drawer (a toast would cover its buttons). No undo: a generated invoice is corrected by
+// a credit note, a draft is deleted.
 // Props: { id, user, initialWarnings?, onClose, onOpen(id), onChanged() }
 export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose, onOpen, onChanged }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { confirm, dialog } = useDialog()
-  const { layout, touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const submissions = useSubmissionKeys()
   const [einvoice, setEinvoice] = useState(null)
   const [loadError, setLoadError] = useState('')
@@ -145,6 +102,8 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   const [done, setDone] = useState('')
   const [warnings, setWarnings] = useState(initialWarnings)
   const [modal, setModal] = useState(null) // 'discard' | 'credit_note' | 'receipt'
+  const [question, setQuestion] = useState(null) // the confirmation on screen: { title, message, confirmLabel, danger, action }
+  const [creditDate, setCreditDate] = useState(millToday())
   const busyRef = useRef('')
   const editedRef = useRef(false)
   const canIssue = can(user, 'einvoice.issue')
@@ -189,7 +148,9 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
     if (!draft) return undefined
     const request = new AbortController()
     // the series only fill their select: without them the field keeps the draft's own
-    loadSeries({ signal: request.signal }).then((rows) => setSeries(Array.isArray(rows) ? rows : [])).catch(() => setSeries([]))
+    loadSeries({ signal: request.signal }).then((rows) => setSeries(Array.isArray(rows) ? rows : [])).catch((err) => {
+      if (err?.name !== 'AbortError') setSeries([])
+    })
     return () => request.abort()
   }, [draft])
   const day = form?.issued_on || millToday()
@@ -283,15 +244,16 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
     await run('save', (idempotencyKey) => apiFetch(einvoicePath(id), { method: 'PATCH', body, idempotencyKey }), { success: t('einvoicing.detail.saved') })
   }
 
+  const ask = (question, action) => setQuestion({ ...question, action })
+
   const remove = async () => {
-    const ok = await confirm(t('einvoicing.detail.delete_text'), { title: t('einvoicing.detail.delete_title'), confirmText: t('einvoicing.detail.delete'), danger: true })
-    if (!ok || busyRef.current) return
+    if (busyRef.current) return
     busyRef.current = 'delete'
     setBusy('delete')
     setFailure(null)
     try {
       await apiFetch(einvoicePath(id), { method: 'DELETE' })
-      addToast({ title: t('einvoicing.detail.deleted'), color: 'success' })
+      notify.success(t('einvoicing.detail.deleted'))
       onChanged?.()
       onClose()
     } catch (err) {
@@ -324,10 +286,6 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
       setFailure({ text: t('einvoicing.detail.save_first'), details: [] })
       return
     }
-    const ok = await confirm(t('einvoicing.detail.generate_text', { series: einvoice.series }), {
-      title: t('einvoicing.detail.generate_title'), confirmText: t('einvoicing.detail.generate'),
-    })
-    if (!ok) return
     const body = einvoice.source === 'partita' ? { link_payments: linkPayments } : {}
     const answer = await run('generate', post('generate', body))
     if (answer?.number_text) {
@@ -337,8 +295,6 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   }
 
   const regenerate = async () => {
-    const ok = await confirm(t('einvoicing.detail.regenerate_text'), { title: t('einvoicing.detail.regenerate_title'), confirmText: t('einvoicing.detail.regenerate') })
-    if (!ok) return
     await run('regenerate', post('regenerate'), { success: t('einvoicing.detail.regenerated') })
   }
 
@@ -353,8 +309,6 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   }
 
   const courtesyDone = async () => {
-    const ok = await confirm(t('einvoicing.detail.courtesy_text'), { title: t('einvoicing.detail.courtesy_title'), confirmText: t('einvoicing.detail.courtesy_done') })
-    if (!ok) return
     await run('courtesy_copy', post('courtesy-copy'), { success: t('einvoicing.detail.courtesy_recorded') })
   }
 
@@ -373,13 +327,13 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
     }
   }
 
-  // ReasonModal's onConfirm: an error is a message the modal shows, it stays open
-  const discard = async ({ reason }) => {
+  // ReasonModal's onConfirm: a refusal is a text the modal shows, and it stays open
+  const discard = async (reason) => {
     let answer
     try {
       answer = await submissions.send(`discard:${id}`, post('discard', { reason }))
     } catch (err) {
-      throw new Error(errorText(err, 'einvoicing.detail.discard_failed'))
+      throw errorText(err, 'einvoicing.detail.discard_failed')
     }
     apply(answer)
     setWarnings([])
@@ -388,12 +342,12 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
     onChanged?.()
   }
 
-  const creditNote = async ({ reason, date }) => {
+  const creditNote = async (reason) => {
     let answer
     try {
-      answer = await submissions.send(`credit_note:${id}`, post('credit-note', { reason, ...(date ? { issued_on: date } : {}) }))
+      answer = await submissions.send(`credit_note:${id}`, post('credit-note', { reason, ...(creditDate ? { issued_on: creditDate } : {}) }))
     } catch (err) {
-      throw new Error(errorText(err, 'einvoicing.detail.credit_note_failed'))
+      throw errorText(err, 'einvoicing.detail.credit_note_failed')
     }
     setModal(null)
     onChanged?.()
@@ -403,14 +357,14 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
 
   // --- rendering -------------------------------------------------------------------------------
 
-  const set = (field) => (event) => {
-    const value = event?.target ? (event.target.type === 'checkbox' ? event.target.checked : event.target.value) : event
+  const set = (field) => (value) => {
     editedRef.current = true
     // a date typed by the office is its own, whatever the type
     setForm((previous) => ({ ...previous, [field]: value, ...(field === 'issued_on' ? { auto_date: false } : {}) }))
   }
+  const fromEvent = (field) => (event) => set(field)(event.currentTarget.value)
   const setType = (event) => {
-    const value = event.target.value
+    const value = event.currentTarget.value
     editedRef.current = true
     setForm((previous) => withType(previous, formFrom(einvoice), value, series))
   }
@@ -420,308 +374,267 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
       && (row.document_types ?? []).includes(form.document_type))
     const codes = usable.map((row) => row.code)
     if (form.series && !codes.includes(form.series)) usable.unshift({ code: form.series, description: '' })
-    const options = usable.map((row) => ({ value: row.code, text: row.description ? `${row.code} · ${row.description}` : row.code }))
+    const options = usable.map((row) => ({ value: row.code, label: row.description ? `${row.code} · ${row.description}` : row.code }))
     if (form.series !== '') return options
     // the new type's default as the server names it (`default_for`), taken at the saving
     const fallback = usable.find((row) => (row.default_for ?? []).includes(form.document_type))
-    return [{ value: '', text: fallback ? t('einvoicing.detail.series_auto_code', { code: fallback.code }) : t('einvoicing.detail.series_auto') }, ...options]
+    return [{ value: '', label: fallback ? t('einvoicing.detail.series_auto_code', { code: fallback.code }) : t('einvoicing.detail.series_auto') }, ...options]
   }, [einvoice, form, series, t])
   // the date's help: left to the server after a change of the type, the generation's when emptied
-  // (a draft's empty date stays empty), the default of a TD01 of partite (wave G: the server
-  // dates it at their effettuazione)
+  // (a draft's empty date stays empty), the default of a TD01 of partite (dated at their
+  // effettuazione)
   const dateHelp = () => {
     if (form.auto_date) return t('einvoicing.detail.date_auto')
     if (!form.issued_on) return t('einvoicing.detail.date_at_generation')
     return einvoice.source === 'partita' && form.document_type === 'TD01' ? t('einvoicing.detail.date_help_partita') : undefined
   }
 
-  const header = () => {
-    if (!einvoice) return <EuiTitle size="m"><h2 id="einvoice-flyout-title">{t('einvoicing.detail.title_loading')}</h2></EuiTitle>
-    return (
-      <>
-        <EuiTitle size="m"><h2 id="einvoice-flyout-title" data-test-subj="einvoice-flyout-title">{`${einvoice.document_type} ${einvoiceLabel(einvoice)}`}</h2></EuiTitle>
-        <EuiSpacer size="xs" />
-        <EuiFlexGroup gutterSize="xs" wrap responsive={false} alignItems="center">
-          <EuiFlexItem grow={false}><StatusBadge status={einvoice.status} /></EuiFlexItem>
-          <EuiFlexItem grow={false}><EuiBadge color="hollow">{t(`einvoicing.sources.${einvoice.source}`, { defaultValue: einvoice.source })}</EuiBadge></EuiFlexItem>
-          {einvoice.self_invoice && <EuiFlexItem grow={false}><EuiBadge color="accent">{t('einvoicing.self_invoice_badge')}</EuiBadge></EuiFlexItem>}
-          {/* reversed by a certifying credit note (TD04): its partite and sale can be billed again */}
-          {einvoice.credited && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="warning" iconType="editorUndo" data-test-subj="einvoice-credited">
-                {t('einvoicing.detail.credited')}
-              </EuiBadge>
-            </EuiFlexItem>
-          )}
-          <EuiFlexItem grow={false}>
-            <EuiText size="s"><span data-test-subj="einvoice-customer">{`${einvoice.customer_number} · ${einvoice.customer_name}`}</span></EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </>
-    )
-  }
+  const title = einvoice
+    ? <span data-test-subj="einvoice-flyout-title">{`${einvoice.document_type} ${einvoiceLabel(einvoice)}`}</span>
+    : t('einvoicing.detail.title_loading')
+
+  const badges = () => (
+    <Group gap={6} wrap="wrap" align="center">
+      <StatusBadge status={einvoice.status} />
+      <Badge tone="neutral" variant="outline">{t(`einvoicing.sources.${einvoice.source}`, { defaultValue: einvoice.source })}</Badge>
+      {einvoice.self_invoice && <Badge tone="secondary">{t('einvoicing.self_invoice_badge')}</Badge>}
+      {/* reversed by a certifying credit note (TD04): its partite and sale can be billed again */}
+      {einvoice.credited && <Badge tone="warning" data-test-subj="einvoice-credited">{t('einvoicing.detail.credited')}</Badge>}
+      <Text size="sm" data-test-subj="einvoice-customer">{`${einvoice.customer_number} · ${einvoice.customer_name}`}</Text>
+    </Group>
+  )
 
   const headerForm = () => (
-    <div data-test-subj="einvoice-form">
-      <EuiFlexGroup gutterSize="m" wrap>
+    <Stack gap="sm" data-test-subj="einvoice-form">
+      <Group gap="md" align="flex-start" wrap="wrap">
         {INVOICE_TYPES.includes(einvoice.document_type) && !einvoice.self_invoice && (
-          <EuiFlexItem style={{ minWidth: 200 }}>
-            <EuiFormRow label={t('einvoicing.fields.document_type')} helpText={t(`einvoicing.document_type_help.${form.document_type}`)}>
-              <EuiSelect options={INVOICE_TYPES.map((value) => ({ value, text: `${value} · ${t(`einvoicing.document_types.${value}`)}` }))}
-                value={form.document_type} onChange={setType} data-test-subj="einvoice-form-type" />
-            </EuiFormRow>
-          </EuiFlexItem>
+          <NativeSelect miw={200} label={t('einvoicing.fields.document_type')} description={t(`einvoicing.document_type_help.${form.document_type}`)}
+            data={INVOICE_TYPES.map((value) => ({ value, label: `${value} · ${t(`einvoicing.document_types.${value}`)}` }))}
+            value={form.document_type} onChange={setType} data-test-subj="einvoice-form-type" />
         )}
-        <EuiFlexItem style={{ minWidth: 160 }}>
-          <EuiFormRow label={t('einvoicing.fields.issued_on')} helpText={dateHelp()}>
-            <EuiFieldText type="date" max={millToday()} value={form.issued_on} onChange={set('issued_on')} data-test-subj="einvoice-form-date" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem style={{ minWidth: 140 }}>
-          <EuiFormRow label={t('einvoicing.fields.series')}>
-            <EuiSelect options={seriesOptions} value={form.series} onChange={set('series')} data-test-subj="einvoice-form-series" />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiFlexGroup gutterSize="m" wrap>
-        <EuiFlexItem style={{ minWidth: 220 }}>
-          <EuiFormRow label={t('einvoicing.fields.payment_method')}>
-            <EuiSelect options={[{ value: '', text: '—' }, ...PAYMENT_METHODS.map((code) => ({ value: code, text: paymentMethodText(code) }))]}
-              value={form.payment_method} onChange={set('payment_method')} data-test-subj="einvoice-form-payment" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem style={{ minWidth: 160 }}>
-          <EuiFormRow label={t('einvoicing.fields.payment_due_date')} isInvalid={dueWithoutMethod} error={dueWithoutMethod ? t('einvoicing.detail.due_needs_method') : undefined}>
-            <EuiFieldText type="date" value={form.payment_due_date} isInvalid={dueWithoutMethod} onChange={set('payment_due_date')} data-test-subj="einvoice-form-due" />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiFormRow fullWidth label={t('einvoicing.fields.notes')} helpText={t('einvoicing.detail.notes_help')}>
-        <EuiTextArea fullWidth rows={2} maxLength={NOTES_MAX} value={form.notes} onChange={set('notes')} data-test-subj="einvoice-form-notes" />
-      </EuiFormRow>
+        <DateField miw={160} label={t('einvoicing.fields.issued_on')} description={dateHelp()} max={millToday()} value={form.issued_on}
+          onChange={set('issued_on')} data-test-subj="einvoice-form-date" />
+        <NativeSelect miw={140} label={t('einvoicing.fields.series')} data={seriesOptions} value={form.series} onChange={fromEvent('series')}
+          data-test-subj="einvoice-form-series" />
+      </Group>
+      <Group gap="md" align="flex-start" wrap="wrap">
+        <NativeSelect miw={220} label={t('einvoicing.fields.payment_method')}
+          data={[{ value: '', label: '—' }, ...PAYMENT_METHODS.map((code) => ({ value: code, label: paymentMethodText(code) }))]}
+          value={form.payment_method} onChange={fromEvent('payment_method')} data-test-subj="einvoice-form-payment" />
+        <DateField miw={160} label={t('einvoicing.fields.payment_due_date')} value={form.payment_due_date}
+          error={dueWithoutMethod ? t('einvoicing.detail.due_needs_method') : null} onChange={set('payment_due_date')} data-test-subj="einvoice-form-due" />
+      </Group>
+      <Textarea label={t('einvoicing.fields.notes')} description={t('einvoicing.detail.notes_help')} autosize minRows={2} maxLength={NOTES_MAX}
+        value={form.notes} onChange={fromEvent('notes')} data-test-subj="einvoice-form-notes" />
       {free && (
         <>
-          <EuiFormRow fullWidth label={t('einvoicing.columns.customer')}>
-            <CustomerComboBox value={form.customer_id} onChange={(value) => { if (value) set('customer_id')(Number(value)) }} data-test-subj="einvoice-form-customer" />
-          </EuiFormRow>
-          <EuiFormRow>
-            <EuiSwitch label={t('einvoicing.fields.prices_include_vat')} checked={form.prices_include_vat}
-              onChange={(event) => {
-                set('prices_include_vat')(event.target.checked)
-                if (!lines) setLines(linesFromDraft(einvoice))
-              }}
-              data-test-subj="einvoice-form-vat-mode" />
-          </EuiFormRow>
+          <CustomerPicker label={t('einvoicing.columns.customer')} value={form.customer_id}
+            onChange={(value) => { if (value) set('customer_id')(Number(value)) }} data-test-subj="einvoice-form-customer" />
+          <Switch label={t('einvoicing.fields.prices_include_vat')} checked={form.prices_include_vat}
+            onChange={(event) => {
+              set('prices_include_vat')(event.currentTarget.checked)
+              if (!lines) setLines(linesFromDraft(einvoice))
+            }}
+            data-test-subj="einvoice-form-vat-mode" />
         </>
       )}
-    </div>
+    </Stack>
   )
 
-  const failureCallout = failure && (
-    <>
-      <EuiCallOut color="danger" iconType="error" size="s" title={failure.text} data-test-subj="einvoice-action-error">
-        {failure.details?.length > 0 && <ul>{failure.details.map((text, index) => <li key={index}>{text}</li>)}</ul>}
-        {failure.data?.einvoice_id && failure.data.einvoice_id !== id && (
-          <EuiButtonEmpty size="xs" onClick={() => onOpen?.(failure.data.einvoice_id)} data-test-subj="einvoice-open-other">{t('einvoicing.detail.open_other')}</EuiButtonEmpty>
-        )}
-      </EuiCallOut>
-      <EuiSpacer size="s" />
-    </>
-  )
+  const facts = (snapshot) => [
+    [t('einvoicing.fields.issued_on'), einvoice.issued_on ? formatDay(einvoice.issued_on) : t('einvoicing.detail.date_at_generation')],
+    [t('einvoicing.fields.series'), einvoice.number_text ?? `${einvoice.series} · ${t('einvoicing.detail.number_at_generation')}`],
+    [t('einvoicing.fields.prices_include_vat'), einvoice.prices_include_vat ? t('einvoicing.detail.gross') : t('einvoicing.detail.net')],
+    [t('einvoicing.fields.payment_method'), einvoice.payment_method
+      ? `${paymentMethodText(einvoice.payment_method)}${einvoice.payment_due_date ? ` · ${formatDay(einvoice.payment_due_date)}` : ''}` : '—'],
+    einvoice.file_name && [t('einvoicing.transmissions.file'), <span key="file" data-test-subj="einvoice-file-name">{einvoice.file_name}</span>],
+    einvoice.sdi_id && [t('einvoicing.columns.sdi_id'), einvoice.sdi_id],
+    einvoice.schema_version && [t('einvoicing.transmissions.schema'), `${einvoice.schema_version} · ${einvoice.spec_version}`],
+    snapshot?.channel && [t('einvoicing.detail.channel'), snapshot.channel.pec
+      ? t('einvoicing.detail.channel_pec', { code: snapshot.channel.recipient_code, pec: snapshot.channel.pec })
+      : t('einvoicing.detail.channel_code', { code: snapshot.channel.recipient_code })],
+    einvoice.courtesy_copy_required && [t('einvoicing.detail.courtesy'), einvoice.courtesy_copy_done_at
+      ? t('einvoicing.detail.courtesy_given', { when: formatDateTime(einvoice.courtesy_copy_done_at), by: einvoice.courtesy_copy_done_by || '—' })
+      : t('einvoicing.detail.courtesy_pending')],
+    einvoice.certification_override_reason && [t('einvoicing.detail.override'), einvoice.certification_override_reason],
+    einvoice.discard_reason && [t('einvoicing.detail.discard_reason'), einvoice.discard_reason],
+    einvoice.notes && !draft && [t('einvoicing.fields.notes'), einvoice.notes],
+  ].filter(Boolean)
 
   const body = () => {
     if (loadError && !einvoice) {
-      return (
-        <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="einvoice-load-error">
-          <EuiButton size="s" onClick={() => load()} data-test-subj="einvoice-retry">{t('einvoicing.retry')}</EuiButton>
-        </EuiCallOut>
-      )
+      return <ErrorAlert error={loadError} data-test-subj="einvoice-load-error">
+        <RetryButton onClick={() => load()} testSubj="einvoice-retry" label={t('einvoicing.retry')} />
+      </ErrorAlert>
     }
-    if (!einvoice || !form) return <EuiSkeletonText lines={6} />
-    const snapshot = einvoice.recipient_snapshot
+    if (!einvoice || !form) return <Stack gap="xs">{[0, 1, 2, 3, 4, 5].map((row) => <Skeleton key={row} height={14} />)}</Stack>
     return (
       <>
-        {failureCallout}
+        {badges()}
+        {failure && (
+          <ErrorAlert error={failure.text} data-test-subj="einvoice-action-error">
+            {failure.details?.length > 0 && <ul>{failure.details.map((text, index) => <li key={index}>{text}</li>)}</ul>}
+            {failure.data?.einvoice_id && failure.data.einvoice_id !== id && (
+              <Button variant="subtle" size="compact-sm" mt={4} onClick={() => onOpen?.(failure.data.einvoice_id)} data-test-subj="einvoice-open-other">
+                {t('einvoicing.detail.open_other')}
+              </Button>
+            )}
+          </ErrorAlert>
+        )}
         {done && (
-          <>
-            <EuiCallOut color="success" iconType="check" size="s" title={done} onDismiss={() => setDone('')} data-test-subj="einvoice-action-done" />
-            <EuiSpacer size="s" />
-          </>
+          <Group gap={6} c="green.8" wrap="nowrap" data-test-subj="einvoice-action-done">
+            <IconCircleCheck size={18} aria-hidden />
+            <Text size="sm" flex={1}>{done}</Text>
+            <CloseButton size="sm" aria-label={t('ui.close')} onClick={() => setDone('')} />
+          </Group>
         )}
         <WarningsCallout warnings={warnings} einvoice={einvoice} onDismiss={() => setWarnings([])} />
-        {warnings.length > 0 && <EuiSpacer size="s" />}
-        {einvoice.credited && (
-          <>
-            <EuiText size="s" color="subdued"><p data-test-subj="einvoice-credited-help">{t('einvoicing.detail.credited_help')}</p></EuiText>
-            <EuiSpacer size="s" />
-          </>
-        )}
-        {einvoice.checks && (
-          <>
-            <ChecksCallout checks={einvoice.checks} einvoice={einvoice} />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <EuiDescriptionList
-          type="column"
-          compressed
-          data-test-subj="einvoice-facts"
-          listItems={[
-            { title: t('einvoicing.fields.issued_on'), description: einvoice.issued_on ? formatDay(einvoice.issued_on) : t('einvoicing.detail.date_at_generation') },
-            { title: t('einvoicing.fields.series'), description: einvoice.number_text ?? `${einvoice.series} · ${t('einvoicing.detail.number_at_generation')}` },
-            { title: t('einvoicing.fields.prices_include_vat'), description: einvoice.prices_include_vat ? t('einvoicing.detail.gross') : t('einvoicing.detail.net') },
-            { title: t('einvoicing.fields.payment_method'), description: einvoice.payment_method ? `${paymentMethodText(einvoice.payment_method)}${einvoice.payment_due_date ? ` · ${formatDay(einvoice.payment_due_date)}` : ''}` : '—' },
-            ...(einvoice.file_name ? [{ title: t('einvoicing.transmissions.file'), description: <span data-test-subj="einvoice-file-name">{einvoice.file_name}</span> }] : []),
-            ...(einvoice.sdi_id ? [{ title: t('einvoicing.columns.sdi_id'), description: einvoice.sdi_id }] : []),
-            ...(einvoice.schema_version ? [{ title: t('einvoicing.transmissions.schema'), description: `${einvoice.schema_version} · ${einvoice.spec_version}` }] : []),
-            ...(snapshot?.channel ? [{
-              title: t('einvoicing.detail.channel'),
-              description: snapshot.channel.pec
-                ? t('einvoicing.detail.channel_pec', { code: snapshot.channel.recipient_code, pec: snapshot.channel.pec })
-                : t('einvoicing.detail.channel_code', { code: snapshot.channel.recipient_code }),
-            }] : []),
-            ...(einvoice.courtesy_copy_required ? [{
-              title: t('einvoicing.detail.courtesy'),
-              description: einvoice.courtesy_copy_done_at
-                ? t('einvoicing.detail.courtesy_given', { when: formatDateTime(einvoice.courtesy_copy_done_at), by: einvoice.courtesy_copy_done_by || '—' })
-                : t('einvoicing.detail.courtesy_pending'),
-            }] : []),
-            ...(einvoice.certification_override_reason ? [{ title: t('einvoicing.detail.override'), description: einvoice.certification_override_reason }] : []),
-            ...(einvoice.discard_reason ? [{ title: t('einvoicing.detail.discard_reason'), description: einvoice.discard_reason }] : []),
-            ...(einvoice.notes && !draft ? [{ title: t('einvoicing.fields.notes'), description: einvoice.notes }] : []),
-          ]}
-        />
-        <EuiSpacer size="m" />
-        {draft && canIssue && (
-          <>
-            {headerForm()}
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <EuiTitle size="xxs"><h3>{t('einvoicing.lines.title')}</h3></EuiTitle>
+        {einvoice.credited && <Text size="sm" c="dimmed" data-test-subj="einvoice-credited-help">{t('einvoicing.detail.credited_help')}</Text>}
+        {einvoice.checks && <ChecksCallout checks={einvoice.checks} einvoice={einvoice} />}
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" verticalSpacing={6} data-test-subj="einvoice-facts">
+          {facts(einvoice.recipient_snapshot).map(([label, value]) => (
+            <div key={label}>
+              <Text size="xs" c="dimmed">{label}</Text>
+              <Text size="sm">{value}</Text>
+            </div>
+          ))}
+        </SimpleGrid>
+        {draft && canIssue && headerForm()}
+        <Title order={4} size="h6">{t('einvoicing.lines.title')}</Title>
         <LinesTable einvoice={einvoice} editable={draft && canIssue && !lines && !einvoice.self_invoice} descriptions={descriptions}
           withoutDdt={linesWith(einvoice.checks, 'deferred_requires_ddt')}
           onDescription={(number, text) => {
             editedRef.current = true
             setDescriptions((previous) => ({ ...previous, [number]: text }))
           }} />
-        {draft && canIssue && free && (
-          <>
-            <EuiSpacer size="s" />
-            {lines ? (
-              <FreeLinesEditor lines={lines} onChange={(next) => { editedRef.current = true; setLines(next) }} pricesIncludeVat={form.prices_include_vat}
-                natures={natures} naturesError={naturesError} customerId={form.customer_id} errors={lineErrors} disabled={Boolean(busy)} />
-            ) : (
-              <EuiButtonEmpty size="s" iconType="pencil" onClick={() => { editedRef.current = true; setLines(linesFromDraft(einvoice)) }} css={target} data-test-subj="einvoice-edit-lines">
-                {t('einvoicing.detail.edit_lines')}
-              </EuiButtonEmpty>
-            )}
-          </>
-        )}
-        <EuiSpacer size="m" />
-        <EuiTitle size="xxs"><h3>{t('einvoicing.detail.summary')}</h3></EuiTitle>
+        {draft && canIssue && free && (lines ? (
+          <FreeLinesEditor lines={lines} onChange={(next) => { editedRef.current = true; setLines(next) }} pricesIncludeVat={form.prices_include_vat}
+            natures={natures} naturesError={naturesError} customerId={form.customer_id} errors={lineErrors} disabled={Boolean(busy)} />
+        ) : (
+          <Group>
+            <Button variant="subtle" onClick={() => { editedRef.current = true; setLines(linesFromDraft(einvoice)) }} data-test-subj="einvoice-edit-lines">
+              {t('einvoicing.detail.edit_lines')}
+            </Button>
+          </Group>
+        ))}
+        <Title order={4} size="h6">{t('einvoicing.detail.summary')}</Title>
         <SummaryTable einvoice={einvoice} />
-        {(einvoice.transmissions?.length > 0 || einvoice.receipts?.length > 0) && <EuiHorizontalRule margin="m" />}
         <TransmissionsTable einvoice={einvoice} busy={busy}
           onDownload={(row) => download(`transmission:${row.id}`, transmissionXmlPath(id, row.id), row.file_name)} />
-        {einvoice.receipts?.length > 0 && <EuiSpacer size="m" />}
         <ReceiptsTable einvoice={einvoice} busy={busy}
           onDownload={(row) => download(`receipt:${row.id}`, receiptFilePath(id, row.id), `ricevuta-${row.kind}.xml`)} />
-        <EuiSpacer size="m" />
         <LinksList einvoice={einvoice} onOpen={(other) => onOpen?.(other)} />
         {einvoice.retention?.until && (
-          <EuiText size="xs" color="subdued"><p data-test-subj="einvoice-retention">
+          <Text size="xs" c="dimmed" data-test-subj="einvoice-retention">
             {t('einvoicing.detail.retention', { years: einvoice.retention.years, until: formatDay(einvoice.retention.until) })}
-          </p></EuiText>
+          </Text>
         )}
       </>
     )
   }
 
+  const askGenerate = () => {
+    if (dirty) {
+      setFailure({ text: t('einvoicing.detail.save_first'), details: [] })
+      return
+    }
+    ask({ title: t('einvoicing.detail.generate_title'), message: t('einvoicing.detail.generate_text', { series: einvoice.series }),
+      confirmLabel: t('einvoicing.detail.generate') }, generate)
+  }
+
   const footer = () => {
     if (!einvoice || !canIssue) return null
-    const button = (name, label, onClick, props = {}) => (
-      <EuiFlexItem grow={false} key={name}>
-        <OnlineOnly showReason={false}>
-          <EuiButton size="s" isLoading={busy === name} isDisabled={Boolean(busy) && busy !== name} onClick={onClick} css={target}
-            data-test-subj={`einvoice-${name.replace(/_/g, '-')}`} {...props}>
-            {label}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiFlexItem>
+    const button = (name, label, onClick, { primary = false, color, icon, disabled, testSubj, title: hint } = {}) => (
+      <OnlineOnly key={name} showReason={false}>
+        <Button variant={primary ? 'filled' : 'default'} color={color} leftSection={icon} loading={busy === name}
+          disabled={disabled ?? (Boolean(busy) && busy !== name)} onClick={onClick} title={hint}
+          data-test-subj={testSubj ?? `einvoice-${name.replace(/_/g, '-')}`}>
+          {label}
+        </Button>
+      </OnlineOnly>
     )
     const errors = einvoice.checks?.errors?.length ?? 0
     return (
-      <EuiFlyoutFooter>
+      <Stack gap="sm">
         {allowed('mark_sent') && (
-          <>
-            <EuiFlexGroup gutterSize="s" alignItems="flexEnd" responsive={false} wrap>
-              <EuiFlexItem style={{ minWidth: 200 }}>
-                <EuiFormRow label={t('einvoicing.detail.sdi_id')} helpText={t('einvoicing.detail.sdi_id_help')} display="rowCompressed">
-                  <EuiFieldText compressed maxLength={40} value={sdiId} onChange={(event) => setSdiId(event.target.value)} data-test-subj="einvoice-sdi-id" />
-                </EuiFormRow>
-              </EuiFlexItem>
-              {button('mark_sent', t('einvoicing.detail.mark_sent'), markSent, { fill: true })}
-            </EuiFlexGroup>
-            <EuiSpacer size="s" />
-          </>
+          <Group gap="sm" align="flex-end" wrap="wrap">
+            <TextInput flex="1 1 12rem" label={t('einvoicing.detail.sdi_id')} description={t('einvoicing.detail.sdi_id_help')} maxLength={40}
+              value={sdiId} onChange={(event) => setSdiId(event.currentTarget.value)} data-test-subj="einvoice-sdi-id" />
+            {button('mark_sent', t('einvoicing.detail.mark_sent'), markSent, { primary: true })}
+          </Group>
         )}
-        <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" wrap responsive={false}>
-          {allowed('delete') && button('delete', t('einvoicing.detail.delete'), remove, { color: 'danger' })}
+        <Group gap="sm" justify="flex-end" wrap="wrap">
+          {allowed('delete') && button('delete', t('einvoicing.detail.delete'), () => ask({
+            title: t('einvoicing.detail.delete_title'), message: t('einvoicing.detail.delete_text'), confirmLabel: t('einvoicing.detail.delete'), danger: true,
+          }, remove), { color: 'red' })}
           {allowed('refresh') && button('refresh', t('einvoicing.detail.refresh'), () => run('refresh', post('refresh'), { success: t('einvoicing.detail.refreshed') }))}
-          {allowed('checks') && button('checks', t('einvoicing.detail.recheck'), recheck, { iconType: 'refresh', 'data-test-subj': 'einvoice-recheck' })}
+          {allowed('checks') && button('checks', t('einvoicing.detail.recheck'), recheck, { icon: <IconRefresh size={16} />, testSubj: 'einvoice-recheck' })}
           {allowed('edit') && dirty && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" isDisabled={Boolean(busy)} onClick={() => { apply(einvoice); setFailure(null) }} css={target} data-test-subj="einvoice-reset">
-                {t('einvoicing.detail.reset')}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
+            <Button variant="subtle" disabled={Boolean(busy)} onClick={() => { apply(einvoice); setFailure(null) }} data-test-subj="einvoice-reset">
+              {t('einvoicing.detail.reset')}
+            </Button>
           )}
-          {allowed('edit') && button('save', t('einvoicing.detail.save'), save, { isDisabled: !dirty || dueWithoutMethod || (Boolean(busy) && busy !== 'save') })}
-          {allowed('download') && button('download_xml', t('einvoicing.detail.download_xml'), () => download('download_xml', xmlPath(id), einvoice.file_name || 'fattura.xml'), { iconType: 'download' })}
-          {allowed('pdf') && button('pdf', t('einvoicing.detail.pdf'), () => download('pdf', pdfPath(id), 'copia-di-cortesia.pdf'), { iconType: 'document' })}
-          {allowed('import_receipt') && button('import_receipt', t('einvoicing.detail.import_receipt'), () => setModal('receipt'), { iconType: 'importAction' })}
-          {allowed('courtesy_copy') && button('courtesy_done', t('einvoicing.detail.courtesy_done'), courtesyDone)}
-          {allowed('regenerate') && button('regenerate', t('einvoicing.detail.regenerate'), regenerate, { fill: true })}
-          {allowed('discard') && button('discard', t('einvoicing.detail.discard'), () => setModal('discard'), { color: 'danger' })}
-          {allowed('credit_note') && button('credit_note', t('einvoicing.detail.credit_note'), () => setModal('credit_note'), { color: 'warning' })}
-          {allowed('generate') && button('generate', t('einvoicing.detail.generate'), generate, {
-            fill: true, isDisabled: errors > 0 || dirty || (Boolean(busy) && busy !== 'generate'), title: errors > 0 ? t('einvoicing.detail.generate_blocked') : undefined,
+          {allowed('edit') && button('save', t('einvoicing.detail.save'), save, { disabled: !dirty || dueWithoutMethod || (Boolean(busy) && busy !== 'save') })}
+          {allowed('download') && button('download_xml', t('einvoicing.detail.download_xml'), () => download('download_xml', xmlPath(id), einvoice.file_name || 'fattura.xml'),
+            { icon: <IconDownload size={16} /> })}
+          {allowed('pdf') && button('pdf', t('einvoicing.detail.pdf'), () => download('pdf', pdfPath(id), 'copia-di-cortesia.pdf'), { icon: <IconFileText size={16} /> })}
+          {allowed('import_receipt') && button('import_receipt', t('einvoicing.detail.import_receipt'), () => setModal('receipt'), { icon: <IconFileImport size={16} /> })}
+          {allowed('courtesy_copy') && button('courtesy_done', t('einvoicing.detail.courtesy_done'), () => ask({
+            title: t('einvoicing.detail.courtesy_title'), message: t('einvoicing.detail.courtesy_text'), confirmLabel: t('einvoicing.detail.courtesy_done'),
+          }, courtesyDone))}
+          {allowed('regenerate') && button('regenerate', t('einvoicing.detail.regenerate'), () => ask({
+            title: t('einvoicing.detail.regenerate_title'), message: t('einvoicing.detail.regenerate_text'), confirmLabel: t('einvoicing.detail.regenerate'),
+          }, regenerate), { primary: true })}
+          {allowed('discard') && button('discard', t('einvoicing.detail.discard'), () => setModal('discard'), { color: 'red' })}
+          {allowed('credit_note') && button('credit_note', t('einvoicing.detail.credit_note'), () => {
+            setCreditDate(millToday())
+            setModal('credit_note')
+          }, { color: 'yellow' })}
+          {allowed('generate') && button('generate', t('einvoicing.detail.generate'), askGenerate, {
+            primary: true, disabled: errors > 0 || dirty || (Boolean(busy) && busy !== 'generate'), title: errors > 0 ? t('einvoicing.detail.generate_blocked') : undefined,
           })}
-        </EuiFlexGroup>
+        </Group>
         {allowed('generate') && einvoice.source === 'partita' && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiSwitch compressed label={t('einvoicing.detail.link_payments')} checked={linkPayments}
-                  onChange={(event) => setLinkPayments(event.target.checked)} data-test-subj="einvoice-link-payments" />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </>
+          <Group justify="flex-end">
+            <Switch label={t('einvoicing.detail.link_payments')} checked={linkPayments} onChange={(event) => setLinkPayments(event.currentTarget.checked)}
+              data-test-subj="einvoice-link-payments" />
+          </Group>
         )}
-      </EuiFlyoutFooter>
+      </Stack>
     )
   }
 
   return (
     <>
-      <EuiFlyout onClose={onClose} size={layout === 'phone' ? 'fill' : 'l'} ownFocus aria-labelledby="einvoice-flyout-title" data-test-subj="einvoice-flyout">
-        <EuiFlyoutHeader hasBorder>{header()}</EuiFlyoutHeader>
-        <EuiFlyoutBody>{body()}</EuiFlyoutBody>
-        {footer()}
-      </EuiFlyout>
+      <FormDrawer title={title} size="lg" onClose={onClose} footer={footer()} data-test-subj="einvoice-flyout">
+        {body()}
+      </FormDrawer>
+      {question && (
+        <ConfirmModal
+          title={question.title}
+          confirmLabel={question.confirmLabel}
+          danger={question.danger}
+          onClose={() => setQuestion(null)}
+          onConfirm={() => {
+            const { action } = question
+            setQuestion(null)
+            action()
+          }}
+        >
+          {question.message}
+        </ConfirmModal>
+      )}
       {modal === 'discard' && (
         <ReasonModal
           title={t('einvoicing.detail.discard_title', { number: einvoice?.number_text ?? '' })}
           description={t('einvoicing.detail.discard_help')}
           label={t('credits.reason')}
           minLength={REASON_MIN}
-          confirmText={t('einvoicing.detail.discard')}
-          danger
+          maxLength={REASON_MAX}
+          confirmLabel={t('einvoicing.detail.discard')}
           testSubj="einvoice-discard"
           onConfirm={discard}
-          onCancel={() => setModal(null)}
+          onClose={() => setModal(null)}
         />
       )}
       {modal === 'credit_note' && (
@@ -730,14 +643,16 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
           description={t('einvoicing.detail.credit_note_help')}
           label={t('credits.reason')}
           minLength={REASON_MIN}
-          confirmText={t('einvoicing.detail.credit_note')}
-          withDate
-          dateLabel={t('einvoicing.fields.issued_on')}
-          initialDate={millToday()}
+          maxLength={REASON_MAX}
+          confirmLabel={t('einvoicing.detail.credit_note')}
+          danger={false}
+          canConfirm={Boolean(creditDate)}
           testSubj="einvoice-credit-note"
           onConfirm={creditNote}
-          onCancel={() => setModal(null)}
-        />
+          onClose={() => setModal(null)}
+        >
+          <DateField label={t('einvoicing.fields.issued_on')} value={creditDate} onChange={setCreditDate} data-test-subj="einvoice-credit-note-date" />
+        </ReasonModal>
       )}
       {modal === 'receipt' && einvoice && (
         <ReceiptsUploadModal
@@ -751,7 +666,6 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
           }}
         />
       )}
-      {dialog}
     </>
   )
 }

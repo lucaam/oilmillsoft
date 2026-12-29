@@ -1,33 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonGroup,
-  EuiButtonIcon,
-  EuiCallOut,
-  EuiCheckbox,
-  EuiComboBox,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { ActionIcon, Box, Button, Checkbox, Group, SegmentedControl, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
 import { fetchCounted, loadAccount, newIdempotencyKey, parseAmount, sumAmounts } from '../credits/creditsApi'
 import {
   RT_DOCUMENTS_PATH, RT_KINDS, RT_NUMBER_RE, RT_SERIAL_RE, codeText, errorText, formatDay, isZeroRate, itemText, parseMoney, parseRate,
@@ -36,33 +15,26 @@ import {
 let rowKey = 1
 const emptyRow = () => ({ key: `vat-${rowKey++}`, vat_rate: '', nature: '', taxable: '', vat: '' })
 const AMOUNT_FIELDS = Object.freeze(['amount_cash', 'amount_electronic', 'amount_not_collected'])
-// the refusals of a void or a return that name one field (wave G): shown on the field itself
+// the refusals of a void or a return that name one field: shown on the field itself
 const FIELD_ERRORS = Object.freeze(['issued_on', 'customer_id'])
 // an original is a sale of the cash register (a void or a return is never voided or returned)
 const isSale = (row) => !row?.rt_document_kind || row.rt_document_kind === 'sale'
 
-// A commercial document of the cash register (docs/specs/parere-ondata-g.md §3.6, the `manual` RT
-// adapter): the operator copies what the till printed. The software never sends anything to the
-// AdE: the RT does. `einvoice-rt` (opened from EInvoicesPage, einvoice.issue):
-// - the kind (`einvoice-rt-kind-<kind>`): a sale; a void or a return of an earlier sale, for the
-//   administrators (can(user, 'einvoice.override')), naming the original (`einvoice-rt-original`:
-//   the sales among the commercial documents, by their `rt_document_kind`; a void starts from
-//   the original's amounts by payment), never dated before it nor of another customer (400
-//   date_before_original, rt_customer_mismatch: on the field they name);
-// - the RT's serial (`einvoice-rt-serial`), the number "zzzz-nnnn" (`einvoice-rt-number`: the
-//   day's closing and the document), the date (`einvoice-rt-date`, never future);
-// - the gross amounts by payment: cash, electronic (the POS: the reconciliation compares it with
-//   the POS payments, RT_POS_MISMATCH), not collected (`einvoice-rt-cash`, `-electronic`,
-//   `-not-collected`), their total `einvoice-rt-total`;
-// - the VAT breakdown, optional (`einvoice-rt-vat-<i>-<field>`, `einvoice-rt-vat-add`), adding up
-//   to the total; the customer (`einvoice-rt-customer`), and for a sale the partite it certifies
-//   (`einvoice-rt-credit-<id>`) and the payments it documents (`einvoice-rt-payment-<id>`).
-// Saved with `einvoice-rt-save` (Idempotency-Key, online only). Props: { user, onClose, onSaved }
+// the server already searched: Select must not filter the options again on their label
+const KEEP_ALL = ({ options }) => options
+
+// A commercial document of the cash register (the `manual` RT adapter): the operator copies what
+// the till printed; the software never sends anything to the AdE, the RT does.
+// - the kind: a sale; a void or a return of an earlier sale, for the administrators, naming the
+//   original (the sales among the commercial documents), never dated before it nor of another
+//   customer (400 date_before_original, rt_customer_mismatch: on the field they name);
+// - the RT's serial, the number "zzzz-nnnn", the date (never future);
+// - the gross amounts by payment (the electronic part is compared with the POS payments), the
+//   optional VAT breakdown adding up to the total; the customer, and for a sale the partite it
+//   certifies and the payments it documents.
+// Saved with an Idempotency-Key, online only. Props: { user, onClose, onSaved }
 export default function RtDocumentFlyout({ user, onClose, onSaved }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { layout, touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const canVoid = can(user, 'einvoice.override')
   const [kind, setKind] = useState('sale')
   const [serial, setSerial] = useState('')
@@ -119,7 +91,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
       const data = await apiFetch(`/fiscal-documents/?${query}`)
       setOriginalsError('')
       const sales = (data?.results ?? []).filter(isSale)
-      // the rows by id: the option itself carries only its label and value (EUI spreads the rest)
+      // the rows by id: an option carries only its label and value
       setOriginalRows((previous) => ({ ...previous, ...Object.fromEntries(sales.map((row) => [row.id, row])) }))
       setOriginalOptions(sales.map((row) => ({
         value: row.id, label: t('einvoicing.rt.original_option', { number: row.number, serial: row.rt_serial || '—', date: formatDay(row.issued_on), amount: formatEuro(row.amount) }),
@@ -192,11 +164,9 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
     try {
       const document = await apiFetch(RT_DOCUMENTS_PATH, { method: 'POST', body, idempotencyKey: keyRef.current.key })
       keyRef.current = null
-      addToast({
-        title: t('einvoicing.rt.saved', { number: document.number }),
-        text: (document.warnings ?? []).map(itemText).join(' '),
-        color: document.warnings?.length ? 'warning' : 'success',
-      })
+      const warnings = (document.warnings ?? []).map(itemText).join(' ')
+      if (warnings) notify.warning(t('einvoicing.rt.saved', { number: document.number }), warnings)
+      else notify.success(t('einvoicing.rt.saved', { number: document.number }))
       onSaved?.(document)
       onClose()
     } catch (err) {
@@ -211,7 +181,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
     }
   }
 
-  const setAmount = (field) => (event) => setAmounts((previous) => ({ ...previous, [field]: event.target.value }))
+  const setAmount = (field) => (value) => setAmounts((previous) => ({ ...previous, [field]: value }))
   // the original of a void or a return; a void has its amounts, so empty ones start from its split
   const pickOriginal = (selection) => {
     setOriginal(selection)
@@ -227,141 +197,128 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
   const kinds = canVoid ? RT_KINDS : ['sale']
 
   return (
-    <EuiFlyout onClose={onClose} size={layout === 'phone' ? 'fill' : 'm'} ownFocus aria-labelledby="einvoice-rt-title" data-test-subj="einvoice-rt">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s"><h2 id="einvoice-rt-title">{t('einvoicing.rt.title')}</h2></EuiTitle>
-        <EuiText size="xs" color="subdued"><p>{t('einvoicing.rt.description')}</p></EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {kinds.length > 1 && (
-          <EuiFormRow fullWidth label={t('einvoicing.rt.kind')}>
-            <EuiButtonGroup legend={t('einvoicing.rt.kind')} isFullWidth buttonSize={touch ? 'm' : 's'}
-              options={kinds.map((id) => ({ id, label: t(`einvoicing.rt.kinds.${id}`), 'data-test-subj': `einvoice-rt-kind-${id}` }))}
-              idSelected={kind} onChange={(id) => { setKind(id); setFieldErrors({}) }} data-test-subj="einvoice-rt-kind" />
-          </EuiFormRow>
-        )}
-        {!sale && (
-          <EuiFormRow fullWidth label={t('einvoicing.rt.original')} helpText={t('einvoicing.rt.original_help')}
-            isInvalid={Boolean(originalsError)} error={originalsError || undefined}>
-            <EuiComboBox fullWidth async singleSelection={{ asPlainText: true }} options={originalOptions} selectedOptions={original}
-              onSearchChange={searchOriginals} onFocus={() => { if (!originalOptions.length) searchOriginals('') }} onChange={pickOriginal}
-              data-test-subj="einvoice-rt-original" />
-          </EuiFormRow>
-        )}
-        <EuiFlexGroup gutterSize="m" wrap>
-          <EuiFlexItem style={{ minWidth: 160 }}>
-            <EuiFormRow label={t('einvoicing.rt.serial')} helpText={t('einvoicing.rt.serial_help')}>
-              <EuiFieldText maxLength={20} value={serial} onChange={(event) => setSerial(event.target.value.toUpperCase())} data-test-subj="einvoice-rt-serial" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem style={{ minWidth: 140 }}>
-            <EuiFormRow label={t('einvoicing.rt.number')} helpText={t('einvoicing.rt.number_help')}>
-              <EuiFieldText maxLength={9} placeholder="0001-0001" value={number} onChange={(event) => setNumber(event.target.value)} data-test-subj="einvoice-rt-number" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem style={{ minWidth: 150 }}>
-            <EuiFormRow label={t('einvoicing.fields.issued_on')} isInvalid={Boolean(fieldErrors.issued_on)} error={fieldErrors.issued_on || undefined}
-              helpText={originalRow ? t('einvoicing.rt.date_from_original', { date: formatDay(originalRow.issued_on) }) : undefined}>
-              <EuiFieldText type="date" min={originalRow?.issued_on || undefined} max={millToday()} value={issuedOn} isInvalid={Boolean(fieldErrors.issued_on)}
-                onChange={(event) => { setIssuedOn(event.target.value); clearField('issued_on') }} data-test-subj="einvoice-rt-date" />
-            </EuiFormRow>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiFlexGroup gutterSize="m" wrap>
-          {[['amount_cash', 'cash'], ['amount_electronic', 'electronic'], ['amount_not_collected', 'not-collected']].map(([field, subj]) => (
-            <EuiFlexItem key={field} style={{ minWidth: 140 }}>
-              <EuiFormRow label={t(`einvoicing.rt.${field}`)} isInvalid={values[field] === null}>
-                <EuiFieldText inputMode="decimal" append="€" value={amounts[field]} isInvalid={values[field] === null} onChange={setAmount(field)}
-                  data-test-subj={`einvoice-rt-${subj}`} />
-              </EuiFormRow>
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGroup>
-        <EuiText size="s"><p data-test-subj="einvoice-rt-total">{t('einvoicing.rt.total', { amount: total ? formatEuro(total) : '—' })}</p></EuiText>
-        <EuiText size="xs" color="subdued"><p>{t('einvoicing.rt.pos_help')}</p></EuiText>
-        <EuiSpacer size="m" />
-        <EuiTitle size="xxs"><h3>{t('einvoicing.rt.breakdown')}</h3></EuiTitle>
-        {rows.map((row, index) => (
-          <EuiFlexGroup key={row.key} gutterSize="s" alignItems="flexEnd" wrap responsive={false}>
-            <EuiFlexItem style={{ minWidth: 90 }}>
-              <EuiFormRow label={t('einvoicing.lines.vat_rate')}>
-                <EuiFieldText inputMode="decimal" append="%" value={row.vat_rate} onChange={(event) => setRow(row.key, 'vat_rate', event.target.value)} data-test-subj={`einvoice-rt-vat-${index}-rate`} />
-              </EuiFormRow>
-            </EuiFlexItem>
-            {isZeroRate(row.vat_rate) && (
-              <EuiFlexItem style={{ minWidth: 90 }}>
-                <EuiFormRow label={t('einvoicing.lines.vat_nature')}>
-                  <EuiFieldText maxLength={4} value={row.nature} onChange={(event) => setRow(row.key, 'nature', event.target.value.toUpperCase())} data-test-subj={`einvoice-rt-vat-${index}-nature`} />
-                </EuiFormRow>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem style={{ minWidth: 110 }}>
-              <EuiFormRow label={t('einvoicing.columns.taxable')}>
-                <EuiFieldText inputMode="decimal" append="€" value={row.taxable} onChange={(event) => setRow(row.key, 'taxable', event.target.value)} data-test-subj={`einvoice-rt-vat-${index}-taxable`} />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem style={{ minWidth: 110 }}>
-              <EuiFormRow label={t('einvoicing.columns.vat')}>
-                <EuiFieldText inputMode="decimal" append="€" value={row.vat} onChange={(event) => setRow(row.key, 'vat', event.target.value)} data-test-subj={`einvoice-rt-vat-${index}-vat`} />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonIcon iconType="trash" color="danger" display="base" aria-label={t('einvoicing.lines.remove')} css={target}
-                onClick={() => setRows((previous) => previous.filter((item) => item.key !== row.key))} data-test-subj={`einvoice-rt-vat-${index}-remove`} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
+    <FormDrawer
+      title={t('einvoicing.rt.title')}
+      subtitle={t('einvoicing.rt.description')}
+      size="md"
+      onClose={busy ? () => {} : onClose}
+      data-test-subj="einvoice-rt"
+      footer={(
+        <Group justify="space-between">
+          <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="einvoice-rt-cancel">{t('einvoicing.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={busy} onClick={save} data-test-subj="einvoice-rt-save">{t('einvoicing.rt.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+    >
+      {kinds.length > 1 && (
+        <Stack gap={4}>
+          <Text size="sm" fw={500}>{t('einvoicing.rt.kind')}</Text>
+          <SegmentedControl
+            fullWidth
+            value={kind}
+            onChange={(id) => { setKind(id); setFieldErrors({}) }}
+            data={kinds.map((id) => ({ value: id, label: <span data-test-subj={`einvoice-rt-kind-${id}`}>{t(`einvoicing.rt.kinds.${id}`)}</span> }))}
+            aria-label={t('einvoicing.rt.kind')}
+            data-test-subj="einvoice-rt-kind"
+          />
+        </Stack>
+      )}
+      {!sale && (
+        <Select
+          label={t('einvoicing.rt.original')}
+          description={t('einvoicing.rt.original_help')}
+          error={originalsError || null}
+          searchable
+          clearable
+          filter={KEEP_ALL}
+          data={originalOptions.map((option) => ({ value: String(option.value), label: option.label }))}
+          value={original.length ? String(original[0].value) : null}
+          onSearchChange={(text) => { if (text !== original[0]?.label) searchOriginals(text) }}
+          onDropdownOpen={() => { if (!originalOptions.length) searchOriginals('') }}
+          onChange={(value) => {
+            const option = originalOptions.find((item) => String(item.value) === value)
+            pickOriginal(option ? [option] : [])
+          }}
+          nothingFoundMessage={t('einvoicing.rt.originals_none')}
+          data-test-subj="einvoice-rt-original"
+        />
+      )}
+      <Group gap="md" align="flex-start" wrap="wrap">
+        <TextInput miw={160} label={t('einvoicing.rt.serial')} description={t('einvoicing.rt.serial_help')} maxLength={20} value={serial}
+          onChange={(event) => setSerial(event.currentTarget.value.toUpperCase())} data-test-subj="einvoice-rt-serial" />
+        <TextInput miw={140} label={t('einvoicing.rt.number')} description={t('einvoicing.rt.number_help')} maxLength={9} placeholder="0001-0001" value={number}
+          onChange={(event) => setNumber(event.currentTarget.value)} data-test-subj="einvoice-rt-number" />
+        <DateField miw={150} label={t('einvoicing.fields.issued_on')} error={fieldErrors.issued_on || null}
+          description={originalRow ? t('einvoicing.rt.date_from_original', { date: formatDay(originalRow.issued_on) }) : undefined}
+          min={originalRow?.issued_on || undefined} max={millToday()} value={issuedOn}
+          onChange={(value) => { setIssuedOn(value); clearField('issued_on') }} data-test-subj="einvoice-rt-date" />
+      </Group>
+      <Group gap="md" align="flex-start" wrap="wrap">
+        {[['amount_cash', 'cash'], ['amount_electronic', 'electronic'], ['amount_not_collected', 'not-collected']].map(([field, subj]) => (
+          <DecimalInput key={field} w={150} label={t(`einvoicing.rt.${field}`)} unit="€" value={amounts[field]} error={values[field] === null}
+            onChange={setAmount(field)} data-test-subj={`einvoice-rt-${subj}`} />
         ))}
-        <EuiButtonEmpty size="s" iconType="plusInCircle" onClick={() => setRows((previous) => [...previous, emptyRow()])} css={target} data-test-subj="einvoice-rt-vat-add">
-          {t('einvoicing.rt.add_rate')}
-        </EuiButtonEmpty>
-        <EuiSpacer size="m" />
-        <EuiFormRow fullWidth label={t('einvoicing.rt.customer')} helpText={sale ? t('einvoicing.rt.customer_help') : t('einvoicing.rt.customer_help_original')}
-          isInvalid={Boolean(fieldErrors.customer_id)} error={fieldErrors.customer_id || undefined}>
-          <CustomerComboBox value={customerId} onChange={(id) => { setCustomerId(id ? String(id) : ''); clearField('customer_id') }} data-test-subj="einvoice-rt-customer" />
-        </EuiFormRow>
-        {linksError && <EuiCallOut color="danger" size="s" iconType="error" title={linksError} data-test-subj="einvoice-rt-links-error" />}
-        {sale && credits.length > 0 && (
-          <div data-test-subj="einvoice-rt-credits">
-            <EuiTitle size="xxs"><h3>{t('einvoicing.rt.credits')}</h3></EuiTitle>
-            {credits.map((credit) => (
-              <EuiFormRow key={credit.id} display="columnCompressed"
-                label={t('credits.fiscal.link_row', { number: credit.queue_number, amount: formatEuro(credit.amount_due) })}>
-                <EuiFieldText compressed inputMode="decimal" value={shares[credit.id] ?? ''}
-                  onChange={(event) => setShares((previous) => ({ ...previous, [credit.id]: event.target.value }))} data-test-subj={`einvoice-rt-credit-${credit.id}`} />
-              </EuiFormRow>
-            ))}
-          </div>
-        )}
-        {sale && payments.length > 0 && (
-          <div data-test-subj="einvoice-rt-payments">
-            <EuiSpacer size="s" />
-            <EuiTitle size="xxs"><h3>{t('einvoicing.rt.payments')}</h3></EuiTitle>
-            {payments.map((payment) => (
-              <EuiCheckbox key={payment.id} id={`einvoice-rt-payment-${payment.id}`} checked={paymentIds.includes(payment.id)}
-                label={t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) })}
-                onChange={() => setPaymentIds((previous) => (previous.includes(payment.id) ? previous.filter((id) => id !== payment.id) : [...previous, payment.id]))}
-                css={target} data-test-subj={`einvoice-rt-payment-${payment.id}`} />
-            ))}
-          </div>
-        )}
-        <EuiSpacer size="m" />
-        <EuiFormRow fullWidth label={t('einvoicing.fields.notes')}>
-          <EuiTextArea fullWidth rows={2} maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} data-test-subj="einvoice-rt-notes" />
-        </EuiFormRow>
-        {error && <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="einvoice-rt-error" />}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="einvoice-rt-cancel">{t('einvoicing.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill isLoading={busy} onClick={save} css={target} data-test-subj="einvoice-rt-save">{t('einvoicing.rt.save')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+      </Group>
+      <Box>
+        <Text size="sm" fw={600} data-test-subj="einvoice-rt-total">{t('einvoicing.rt.total', { amount: total ? formatEuro(total) : '—' })}</Text>
+        <Text size="xs" c="dimmed">{t('einvoicing.rt.pos_help')}</Text>
+      </Box>
+      <Stack gap="xs">
+        <Title order={4} size="h6">{t('einvoicing.rt.breakdown')}</Title>
+        {rows.map((row, index) => (
+          <Group key={row.key} gap="xs" align="flex-end" wrap="wrap">
+            <DecimalInput w={100} label={t('einvoicing.lines.vat_rate')} unit="%" value={row.vat_rate} onChange={(value) => setRow(row.key, 'vat_rate', value)}
+              data-test-subj={`einvoice-rt-vat-${index}-rate`} />
+            {isZeroRate(row.vat_rate) && (
+              <TextInput w={90} label={t('einvoicing.lines.vat_nature')} maxLength={4} value={row.nature}
+                onChange={(event) => setRow(row.key, 'nature', event.currentTarget.value.toUpperCase())} data-test-subj={`einvoice-rt-vat-${index}-nature`} />
+            )}
+            <DecimalInput w={120} label={t('einvoicing.columns.taxable')} unit="€" value={row.taxable} onChange={(value) => setRow(row.key, 'taxable', value)}
+              data-test-subj={`einvoice-rt-vat-${index}-taxable`} />
+            <DecimalInput w={120} label={t('einvoicing.columns.vat')} unit="€" value={row.vat} onChange={(value) => setRow(row.key, 'vat', value)}
+              data-test-subj={`einvoice-rt-vat-${index}-vat`} />
+            <ActionIcon variant="light" color="red" size="input-sm" aria-label={t('einvoicing.lines.remove')}
+              onClick={() => setRows((previous) => previous.filter((item) => item.key !== row.key))} data-test-subj={`einvoice-rt-vat-${index}-remove`}>
+              <IconTrash size={18} />
+            </ActionIcon>
+          </Group>
+        ))}
+        <Group>
+          <Button variant="subtle" leftSection={<IconPlus size={16} />} onClick={() => setRows((previous) => [...previous, emptyRow()])} data-test-subj="einvoice-rt-vat-add">
+            {t('einvoicing.rt.add_rate')}
+          </Button>
+        </Group>
+      </Stack>
+      <CustomerPicker label={t('einvoicing.rt.customer')} description={sale ? t('einvoicing.rt.customer_help') : t('einvoicing.rt.customer_help_original')}
+        error={fieldErrors.customer_id || null} value={customerId}
+        onChange={(id) => { setCustomerId(id ? String(id) : ''); clearField('customer_id') }} data-test-subj="einvoice-rt-customer" />
+      <ErrorAlert error={linksError} data-test-subj="einvoice-rt-links-error" />
+      {sale && credits.length > 0 && (
+        <Stack gap="xs" data-test-subj="einvoice-rt-credits">
+          <Title order={4} size="h6">{t('einvoicing.rt.credits')}</Title>
+          {credits.map((credit) => (
+            <DecimalInput key={credit.id} label={t('credits.fiscal.link_row', { number: credit.queue_number, amount: formatEuro(credit.amount_due) })} unit="€"
+              value={shares[credit.id] ?? ''} onChange={(value) => setShares((previous) => ({ ...previous, [credit.id]: value }))}
+              data-test-subj={`einvoice-rt-credit-${credit.id}`} />
+          ))}
+        </Stack>
+      )}
+      {sale && payments.length > 0 && (
+        <Stack gap="xs" data-test-subj="einvoice-rt-payments">
+          <Title order={4} size="h6">{t('einvoicing.rt.payments')}</Title>
+          {payments.map((payment) => (
+            <Checkbox key={payment.id} checked={paymentIds.includes(payment.id)}
+              label={t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) })}
+              onChange={() => setPaymentIds((previous) => (previous.includes(payment.id) ? previous.filter((id) => id !== payment.id) : [...previous, payment.id]))}
+              data-test-subj={`einvoice-rt-payment-${payment.id}`} />
+          ))}
+        </Stack>
+      )}
+      <Textarea label={t('einvoicing.fields.notes')} autosize minRows={2} maxLength={500} value={notes} onChange={(event) => setNotes(event.currentTarget.value)}
+        data-test-subj="einvoice-rt-notes" />
+      <ErrorAlert error={error} data-test-subj="einvoice-rt-error" />
+    </FormDrawer>
   )
 }

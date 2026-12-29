@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { EuiButton, EuiCallOut, EuiPageTemplate, EuiSpacer } from '@elastic/eui'
+import { Button, Tooltip } from '@mantine/core'
+import { IconCash, IconFileImport, IconInfoCircle, IconPlus } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 import OnlineOnly from '../offline/OnlineOnly'
+import { Page, StatusBadge } from '../ui'
 import EInvoiceFlyout from '../features/einvoicing/EInvoiceFlyout'
 import EInvoicesList from '../features/einvoicing/EInvoicesList'
 import NewEInvoiceFlyout from '../features/einvoicing/NewEInvoiceFlyout'
@@ -12,22 +13,13 @@ import ReceiptsUploadModal from '../features/einvoicing/ReceiptsUploadModal'
 import RtDocumentFlyout from '../features/einvoicing/RtDocumentFlyout'
 import { TAB_IDS } from '../features/einvoicing/einvoicingApi'
 
-// The e-invoices (docs/specs/parere-ondata-g.md §3), route /einvoices for the STAFF
-// (`einvoice-page`), one tab each (`einvoice-tab-<id>`, `?tab=`): "Bozze" (drafts), "Emesse e
-// inviate" (generated, sent, delivered, issued without delivery), "Esiti e scarti" (rejected by the
-// SdI, discarded), "Tutte". An e-invoice opens in its flyout (`?einvoice=<id>`: an id, never a
-// name). With can(user, 'einvoice.issue'), online only: a new draft (`einvoice-new-open`), the SdI
-// receipts imported by hand (`einvoice-receipts-open`), a commercial document of the cash register
-// (`einvoice-rt-open`). The other screens open an e-invoice with /einvoices?tab=all&einvoice=<id>
-// (EInvoiceLink). The adapter is the manual one (`einvoice-manual-notice`): the office
-// downloads the XML and uploads it to the SdI itself; nothing is ever sent to a provider from
-// here. The e-invoicing policy is in "Regole amministrative" (EInvoicingPolicyPanel); the mill's
-// FatturaPA data in the settings (MillEInvoiceDataPanel); the customer's in its flyout
-// (CustomerEInvoicePanel). The lists reload on the `einvoice.` events.
+// The e-invoices of the STAFF, one tab each (`?tab=`): drafts, issued and sent, outcomes and
+// rejections, all. An e-invoice opens in its drawer (`?einvoice=<id>`: an id, never a name; the
+// other screens link here with EInvoiceLink). With can(user, 'einvoice.issue'), online only: a new
+// draft, the SdI receipts imported by hand, a commercial document of the cash register. The
+// adapter is the manual one: the office downloads the XML and uploads it to the SdI itself.
 export default function EInvoicesPage({ user }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(false)
   const [receipts, setReceipts] = useState(false)
@@ -47,42 +39,48 @@ export default function EInvoicesPage({ user }) {
     }
     return next
   }, { replace: true }), [setParams])
-  const selectTab = (next) => update({ tab: next })
   const open = useCallback((id, answerWarnings) => {
     if (answerWarnings) setWarnings((previous) => ({ ...previous, [id]: answerWarnings }))
     update({ einvoice: id })
   }, [update])
   const close = () => update({ einvoice: null })
 
+  const actions = canIssue ? (
+    <>
+      <OnlineOnly showReason={false}>
+        <Button variant="default" leftSection={<IconCash size={16} />} onClick={() => setRt(true)} data-test-subj="einvoice-rt-open">{t('einvoicing.page.rt')}</Button>
+      </OnlineOnly>
+      <OnlineOnly showReason={false}>
+        <Button variant="default" leftSection={<IconFileImport size={16} />} onClick={() => setReceipts(true)} data-test-subj="einvoice-receipts-open">
+          {t('einvoicing.page.receipts')}
+        </Button>
+      </OnlineOnly>
+      <OnlineOnly showReason={false}>
+        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="einvoice-new-open">{t('einvoicing.page.new')}</Button>
+      </OnlineOnly>
+    </>
+  ) : null
+
   return (
-    <div data-test-subj="einvoice-page">
-      <EuiPageTemplate.Header
-        pageTitle={t('nav.einvoices')}
-        description={t('einvoicing.page.description')}
-        rightSideItems={canIssue ? [
-          <OnlineOnly key="new" showReason={false}>
-            <EuiButton fill iconType="plusInCircle" onClick={() => setCreating(true)} css={target} data-test-subj="einvoice-new-open">{t('einvoicing.page.new')}</EuiButton>
-          </OnlineOnly>,
-          <OnlineOnly key="receipts" showReason={false}>
-            <EuiButton iconType="importAction" onClick={() => setReceipts(true)} css={target} data-test-subj="einvoice-receipts-open">{t('einvoicing.page.receipts')}</EuiButton>
-          </OnlineOnly>,
-          <OnlineOnly key="rt" showReason={false}>
-            <EuiButton iconType="tableDensityNormal" onClick={() => setRt(true)} css={target} data-test-subj="einvoice-rt-open">{t('einvoicing.page.rt')}</EuiButton>
-          </OnlineOnly>,
-        ] : undefined}
-        tabs={TAB_IDS.map((id) => ({
-          label: t(`einvoicing.page.tab_${id}`),
-          isSelected: id === tab,
-          onClick: () => selectTab(id),
-          'data-test-subj': `einvoice-tab-${id}`,
-          css: target,
-        }))}
-      />
-      <EuiPageTemplate.Section>
-        <EuiCallOut size="s" iconType="iInCircle" title={t('einvoicing.page.manual_notice')} data-test-subj="einvoice-manual-notice" />
-        <EuiSpacer size="m" />
-        <EInvoicesList user={user} tab={tab} onOpen={open} reloadKey={reloadKey} />
-      </EuiPageTemplate.Section>
+    <Page
+      title={t('nav.einvoices')}
+      badge={(
+        // the adapter is the manual one: nothing leaves the mill by itself
+        <Tooltip label={t('einvoicing.page.manual_notice')}>
+          <StatusBadge tone="info" variant="outline" leftSection={<IconInfoCircle size={12} />} tabIndex={0} data-test-subj="einvoice-manual-notice">
+            {t('einvoicing.page.manual_badge')}
+          </StatusBadge>
+        </Tooltip>
+      )}
+      description={t('einvoicing.page.description')}
+      help="einvoices"
+      actions={actions}
+      tabs={TAB_IDS.map((id) => ({ value: id, label: t(`einvoicing.page.tab_${id}`), 'data-test-subj': `einvoice-tab-${id}` }))}
+      tab={tab}
+      onTabChange={(next) => update({ tab: next })}
+      data-test-subj="einvoice-page"
+    >
+      <EInvoicesList key={tab} user={user} tab={tab} onOpen={open} reloadKey={reloadKey} />
       {openId && (
         <EInvoiceFlyout
           key={openId}
@@ -114,6 +112,6 @@ export default function EInvoicesPage({ user }) {
       )}
       {receipts && <ReceiptsUploadModal onClose={() => setReceipts(false)} onImported={reload} />}
       {rt && <RtDocumentFlyout user={user} onClose={() => setRt(false)} />}
-    </div>
+    </Page>
   )
 }

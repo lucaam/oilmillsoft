@@ -1,19 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
+import { ActionIcon, Button, Group, NativeSelect, Paper, Stack, Text, TextInput } from '@mantine/core'
+import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { apiFetch } from '../../lib/api'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { DecimalInput } from '../../ui'
 import { divideDecimal, errorText, isZeroRate, parsePrice, parseQuantity, parseRate, trimDecimal } from './einvoicingApi'
 
 let nextKey = 1
@@ -69,17 +59,12 @@ export function validateLines(lines, t) {
   return Object.keys(errors).length ? { errors, body: null } : { errors: {}, body }
 }
 
-// The lines of a free e-invoice (`einvoice-line-<index>-<field>`, `einvoice-line-add`,
-// `einvoice-line-remove-<index>`): description, quantity and unit, unit price (gross or net per
+// The lines of a free e-invoice: description, quantity and unit, unit price (gross or net per
 // `pricesIncludeVat`, up to 8 decimals), VAT rate, the nature of a zero rate (the code tables in
 // force at the date) and the customer's DDT of a deferred invoice of goods. Decimal strings only.
-// A list that could not be read says so (`einvoice-lines-ddt-error`, `naturesError`): it never looks
-// like "no DDT" or "no nature".
-// Props: { lines, onChange, pricesIncludeVat, natures, naturesError?, customerId, errors, disabled }
+// A list that could not be read says so: it never looks like "no DDT" or "no nature".
 export default function FreeLinesEditor({ lines, onChange, pricesIncludeVat, natures = [], naturesError = '', customerId, errors = {}, disabled = false }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [notes, setNotes] = useState([])
   const [notesError, setNotesError] = useState('')
 
@@ -101,88 +86,59 @@ export default function FreeLinesEditor({ lines, onChange, pricesIncludeVat, nat
 
   const update = (key, field, value) => onChange(lines.map((line) => (line.key === key ? { ...line, [field]: value } : line)))
   const remove = (key) => onChange(lines.filter((line) => line.key !== key))
-  const natureOptions = [{ value: '', text: '—' }, ...natures.map((row) => ({ value: row.code, text: `${row.code} · ${row.description}` }))]
-  const noteOptions = [{ value: '', text: t('einvoicing.lines.no_ddt') }, ...notes.map((note) => ({ value: String(note.id), text: `${note.label} · ${note.issued_on}` }))]
+  const natureOptions = [{ value: '', label: '—' }, ...natures.map((row) => ({ value: row.code, label: `${row.code} · ${row.description}` }))]
+  const noteOptions = [{ value: '', label: t('einvoicing.lines.no_ddt') }, ...notes.map((note) => ({ value: String(note.id), label: `${note.label} · ${note.issued_on}` }))]
 
   return (
-    <div data-test-subj="einvoice-lines-editor">
+    <Stack gap="sm" data-test-subj="einvoice-lines-editor">
       {lines.map((line, index) => {
         const own = errors[line.key] || {}
         const subj = (field) => `einvoice-line-${index}-${field}`
         const zero = isZeroRate(line.vat_rate)
         return (
-          <EuiPanel key={line.key} hasBorder paddingSize="s" data-test-subj={`einvoice-line-${index}`}>
-            <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
-              <EuiFlexItem>
-                <EuiFormRow fullWidth label={t('einvoicing.lines.description')} isInvalid={Boolean(own.description)} error={own.description}>
-                  <EuiFieldText fullWidth maxLength={1000} value={line.description} disabled={disabled} isInvalid={Boolean(own.description)}
-                    onChange={(event) => update(line.key, 'description', event.target.value)} data-test-subj={subj('description')} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiFormRow hasEmptyLabelSpace>
-                  <EuiButtonIcon iconType="trash" color="danger" display="base" size={touch ? 'm' : 's'} isDisabled={disabled}
-                    aria-label={t('einvoicing.lines.remove')} onClick={() => remove(line.key)} css={target} data-test-subj={`einvoice-line-remove-${index}`} />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-              <EuiFlexItem style={{ minWidth: 110 }}>
-                <EuiFormRow label={t('einvoicing.lines.quantity')} isInvalid={Boolean(own.quantity)} error={own.quantity}>
-                  <EuiFieldText inputMode="decimal" value={line.quantity} disabled={disabled} isInvalid={Boolean(own.quantity)}
-                    onChange={(event) => update(line.key, 'quantity', event.target.value)} data-test-subj={subj('quantity')} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem style={{ minWidth: 80 }}>
-                <EuiFormRow label={t('einvoicing.lines.unit')}>
-                  <EuiFieldText maxLength={10} value={line.unit} disabled={disabled || !line.quantity.trim()}
-                    onChange={(event) => update(line.key, 'unit', event.target.value)} data-test-subj={subj('unit')} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem style={{ minWidth: 150 }}>
-                <EuiFormRow label={pricesIncludeVat ? t('einvoicing.lines.price_gross') : t('einvoicing.lines.price_net')}
-                  isInvalid={Boolean(own.unit_price)} error={own.unit_price}>
-                  <EuiFieldText inputMode="decimal" append="€" value={line.unit_price} disabled={disabled} isInvalid={Boolean(own.unit_price)}
-                    onChange={(event) => update(line.key, 'unit_price', event.target.value)} data-test-subj={subj('price')} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem style={{ minWidth: 100 }}>
-                <EuiFormRow label={t('einvoicing.lines.vat_rate')} isInvalid={Boolean(own.vat_rate)} error={own.vat_rate}>
-                  <EuiFieldText inputMode="decimal" append="%" value={line.vat_rate} disabled={disabled} isInvalid={Boolean(own.vat_rate)}
-                    onChange={(event) => update(line.key, 'vat_rate', event.target.value)} data-test-subj={subj('rate')} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              {zero && (
-                <EuiFlexItem style={{ minWidth: 200 }}>
-                  <EuiFormRow label={t('einvoicing.lines.vat_nature')} isInvalid={Boolean(own.vat_nature || naturesError)}
-                    error={own.vat_nature || naturesError || undefined}>
-                    <EuiSelect options={natureOptions} value={line.vat_nature} disabled={disabled} isInvalid={Boolean(own.vat_nature)}
-                      onChange={(event) => update(line.key, 'vat_nature', event.target.value)} data-test-subj={subj('nature')} />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              )}
-              {notes.length > 0 && (
-                <EuiFlexItem style={{ minWidth: 180 }}>
-                  <EuiFormRow label={t('einvoicing.lines.ddt')}>
-                    <EuiSelect options={noteOptions} value={line.delivery_note_id} disabled={disabled}
-                      onChange={(event) => update(line.key, 'delivery_note_id', event.target.value)} data-test-subj={subj('ddt')} />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-          </EuiPanel>
+          <Paper key={line.key} withBorder p="sm" data-test-subj={`einvoice-line-${index}`}>
+            <Stack gap="xs">
+              <Group gap="xs" align="flex-end" wrap="nowrap">
+                <TextInput flex={1} label={t('einvoicing.lines.description')} maxLength={1000} value={line.description} disabled={disabled}
+                  error={own.description} onChange={(event) => update(line.key, 'description', event.currentTarget.value)} data-test-subj={subj('description')} />
+                <ActionIcon variant="light" color="red" size="input-sm" disabled={disabled} aria-label={t('einvoicing.lines.remove')}
+                  onClick={() => remove(line.key)} data-test-subj={`einvoice-line-remove-${index}`}>
+                  <IconTrash size={18} />
+                </ActionIcon>
+              </Group>
+              <Group gap="xs" align="flex-start" wrap="wrap">
+                <DecimalInput w={110} label={t('einvoicing.lines.quantity')} value={line.quantity} disabled={disabled} error={own.quantity}
+                  onChange={(value) => update(line.key, 'quantity', value)} data-test-subj={subj('quantity')} />
+                <TextInput w={90} label={t('einvoicing.lines.unit')} maxLength={10} value={line.unit} disabled={disabled || !line.quantity.trim()}
+                  onChange={(event) => update(line.key, 'unit', event.currentTarget.value)} data-test-subj={subj('unit')} />
+                <DecimalInput w={150} label={pricesIncludeVat ? t('einvoicing.lines.price_gross') : t('einvoicing.lines.price_net')} unit="€"
+                  value={line.unit_price} disabled={disabled} error={own.unit_price}
+                  onChange={(value) => update(line.key, 'unit_price', value)} data-test-subj={subj('price')} />
+                <DecimalInput w={100} label={t('einvoicing.lines.vat_rate')} unit="%" value={line.vat_rate} disabled={disabled} error={own.vat_rate}
+                  onChange={(value) => update(line.key, 'vat_rate', value)} data-test-subj={subj('rate')} />
+                {zero && (
+                  <NativeSelect miw={200} label={t('einvoicing.lines.vat_nature')} data={natureOptions} value={line.vat_nature} disabled={disabled}
+                    error={own.vat_nature || naturesError || undefined}
+                    onChange={(event) => update(line.key, 'vat_nature', event.currentTarget.value)} data-test-subj={subj('nature')} />
+                )}
+                {notes.length > 0 && (
+                  <NativeSelect miw={180} label={t('einvoicing.lines.ddt')} data={noteOptions} value={line.delivery_note_id} disabled={disabled}
+                    onChange={(event) => update(line.key, 'delivery_note_id', event.currentTarget.value)} data-test-subj={subj('ddt')} />
+                )}
+              </Group>
+            </Stack>
+          </Paper>
         )
       })}
-      {notesError && <EuiText size="xs" color="danger"><p data-test-subj="einvoice-lines-ddt-error">{notesError}</p></EuiText>}
-      {errors._lines && <EuiText size="s" color="danger"><p data-test-subj="einvoice-lines-error">{errors._lines}</p></EuiText>}
-      <EuiSpacer size="s" />
-      <EuiButtonEmpty iconType="plusInCircle" size="s" isDisabled={disabled} onClick={() => onChange([...lines, emptyLine()])} css={target}
-        data-test-subj="einvoice-line-add">
-        {t('einvoicing.lines.add')}
-      </EuiButtonEmpty>
-      <EuiText size="xs" color="subdued">
-        <p>{pricesIncludeVat ? t('einvoicing.lines.gross_help') : t('einvoicing.lines.net_help')}</p>
-      </EuiText>
-    </div>
+      {notesError && <Text size="xs" c="red" data-test-subj="einvoice-lines-ddt-error">{notesError}</Text>}
+      {errors._lines && <Text size="sm" c="red" data-test-subj="einvoice-lines-error">{errors._lines}</Text>}
+      <Group justify="space-between" align="center" wrap="wrap">
+        <Button variant="subtle" leftSection={<IconPlus size={16} />} disabled={disabled} onClick={() => onChange([...lines, emptyLine()])}
+          data-test-subj="einvoice-line-add">
+          {t('einvoicing.lines.add')}
+        </Button>
+        <Text size="xs" c="dimmed">{pricesIncludeVat ? t('einvoicing.lines.gross_help') : t('einvoicing.lines.net_help')}</Text>
+      </Group>
+    </Stack>
   )
 }
