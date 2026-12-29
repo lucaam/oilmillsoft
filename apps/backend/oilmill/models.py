@@ -5534,7 +5534,7 @@ class OilAnalysis(models.Model):
     median_fruity = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)  # Mf
     ethyl_esters = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # FAEE, mg/kg
     waxes = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # C42+C44+C46, mg/kg
-    # fix round of wave G (Q-6): the lampante's waxes limit is on C40+C42+C44+C46 (Reg. 2026/2358)
+    # the lampante's waxes limit is on C40+C42+C44+C46 (Reg. 2026/2358)
     waxes_c40_c46 = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg
     polyphenols = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg, no legal limit
     extra_results = models.JSONField(default=dict, db_default={}, blank=True)
@@ -5588,12 +5588,10 @@ class OilAnalysis(models.Model):
 
 
 class OilQualityLimit(models.Model):
-    """A limit of a parameter for a category (WG-Q, §1.2; Reg. UE 2022/2104 annex I, table A), with
-    its validity and source, seeded by migration 0089: the value in force on a day is the row with
-    the latest ``valid_from`` not after it. ``comparison``: how the analysis' value meets it
-    (``lte``: at most, ``gt``: above, ``eq``: equal; EVO Md = 0.0), at ``decimals`` decimals.
-    ``verified`` False for what a domain review could not read: a warning, never a block. The waxes
-    (purity) never decide either. Only the superuser changes them."""
+    """A limit of a parameter for a category (Reg. UE 2022/2104 annex I, table A), with its validity
+    and source: the value in force on a day is the row with the latest ``valid_from`` not after it.
+    ``comparison`` and ``decimals``: how the analysis' value meets it. ``verified`` False: a warning,
+    never a block. Only the superuser changes them."""
 
     PARAMETER_CHOICES = [
         ("free_acidity", "Free acidity (% oleic acid)"),
@@ -5644,14 +5642,10 @@ class OilQualityLimit(models.Model):
 
 
 class MillingTemperatureReading(models.Model):
-    """A temperature reading of a milling (WG-Q owns it, WG-H reads it; §1.2): the line and the
-    milling (the batch running on the line at the instant; SET_NULL because the queue deletes a
-    batch without oil, the reading keeps its line and instant), the point, the instant, the
-    degrees (one decimal; outside −5…60 °C it is a typing error, ``invalid_value``), the source
-    (by hand, a probe with ``Authorization: Device`` like the scale, a CSV import) and the probe.
-    ``(source, source_ref)`` identifies a reading at its producer: a second ingest of the same pair
-    is a duplicate. Immutable: a mistake is voided with a reason, and the "a freddo" eligibility of
-    its milling recomputed."""
+    """A temperature reading of a milling: the line, the milling running on it at the instant, the
+    point, the degrees and the source (by hand, a probe with ``Authorization: Device``, a CSV
+    import). SET_NULL on the batch: the queue deletes a batch without oil, the reading keeps its line.
+    ``(source, source_ref)`` identifies a reading at its producer. Immutable: voided with a reason."""
 
     POINT_MALAXER_PASTE = "malaxer_paste"
     POINT_DECANTER_INLET = "decanter_inlet"
@@ -5705,7 +5699,7 @@ class MillingTemperatureReading(models.Model):
         return f"{self.line_id} {self.point} {self.celsius} °C ({self.measured_at})"
 
 
-# --- wave G, WG-S: pomace, vegetation water and their spreading (§2.2-§2.4, migration 0090) ---------
+# --- Pomace, vegetation water and their spreading -------------------------------------------------
 
 SPREADING_MATERIAL_VEGETATION_WATER = "vegetation_water"
 SPREADING_MATERIAL_WET_POMACE = "wet_pomace"
@@ -5717,10 +5711,9 @@ EER_CODE_VALIDATOR = RegexValidator(regex=r"^\d{6}\*?$", message="Codice EER: 6 
 
 
 class PomaceInventory(models.Model):
-    """A count of the pomace actually there against the theoretical stock of the SIAN register
-    (WG-S, §2.2): the difference is a ``loss`` (G6) or a ``surplus`` (G7) PomaceMovement naming
-    it, whose draft is ``pomace_inventory:<id>``; the report (verbale) in the protected archive.
-    Voided with a reason, never deleted."""
+    """A count of the pomace actually there against the theoretical stock of the SIAN register: the
+    difference is a ``loss`` (G6) or a ``surplus`` (G7) PomaceMovement naming it; the report
+    (verbale) in the protected archive. Voided with a reason, never deleted."""
 
     campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="pomace_inventories")
     counted_on = models.DateField()
@@ -5749,18 +5742,10 @@ class PomaceInventory(models.Model):
 
 
 class PomaceMovement(models.Model):
-    """A movement of the virgin olive pomace (WG-S, §2.2), in kg with 2 decimals (the SIAN unit,
-    guida v6 §9.5.3 p. 99). ``theoretical_production``: at the completion of a milling,
-    olives_kg × ``sian_pomace_percent`` / 100, an internal movement with **no** SIAN line (G1 and G2
-    are not for the production, p. 74); ``exit``: to a ``destination``, its draft ``pomace:<id>``
-    (G3, G4, G5, G9; TG* for the customer's pomace, question Q-ICQRF-6); ``customer_return``: the
-    pomace the customer keeps; ``loss``/``surplus``: the difference of a PomaceInventory (G6/G7);
-    ``opening_balance``; ``reversal``. Immutable: a mistake is reversed (``reverses``).
-
-    ``owner`` null = the mill's pomace. An exit names its counterparty (a Customer with VAT number,
-    CUAA and SIAN subject code), the exit weighing, the DDT and the fiscal document as they come; a
-    ``waste`` exit its EER code and FIR (``fir_required``; D.Lgs. 152/2006, to be verified). The
-    counterparty and the carrier are personal data: never in the audit nor in events."""
+    """A movement of the virgin olive pomace, in kg (the SIAN unit, guida v6 §9.5.3 p. 99).
+    ``theoretical_production`` (olives_kg × ``sian_pomace_percent``) has no SIAN line; an exit has
+    its draft ``pomace:<id>``. Immutable: a mistake is reversed. ``owner`` null = the mill's pomace.
+    The counterparty and the carrier are personal data: never in the audit nor in events."""
 
     KIND_THEORETICAL_PRODUCTION = "theoretical_production"
     KIND_EXIT = "exit"
@@ -5778,14 +5763,14 @@ class PomaceMovement(models.Model):
         (KIND_OPENING_BALANCE, "Opening balance"),
         (KIND_REVERSAL, "Reversal"),
     ]
-    # the destinations of an exit and their codes for the mill's pomace (§2.2, all verified=False)
+    # the destinations of an exit and their SIAN codes for the mill's pomace (all verified=False)
     DESTINATION_POMACE_PLANT = "pomace_plant"  # G3: a pomace extraction plant or another Italian company
     DESTINATION_FOREIGN_COMPANY = "foreign_company"  # G4
     DESTINATION_OWN_ESTABLISHMENT = "own_establishment"  # G5
     DESTINATION_BIOGAS_THIRD_PARTY = "biogas_third_party"  # G3, never G9 (p. 74)
     DESTINATION_OWN_REUSE = "own_reuse"  # G9: energy, compost or spreading in the mill's own company
-    DESTINATION_SPREADING_THIRD_PARTY = "spreading_third_party"  # G3 (Q-ICQRF-7)
-    DESTINATION_WASTE = "waste"  # the code is question Q-ICQRF-8
+    DESTINATION_SPREADING_THIRD_PARTY = "spreading_third_party"  # G3 (to be verified with the ICQRF)
+    DESTINATION_WASTE = "waste"  # the code is a question for the ICQRF
     DESTINATION_CHOICES = [
         ("", "Not an exit"),
         (DESTINATION_POMACE_PLANT, "Pomace plant or other Italian company"),
@@ -5880,10 +5865,9 @@ class PomaceMovement(models.Model):
 
 
 class VegetationWaterContainer(models.Model):
-    """A container of the vegetation water (WG-S, §2.3; L. 574/1996 art. 6: silos, tanks or basins,
-    with the storage notified to the mayor; the water stays at most 30 days): code, volume (m³,
-    3 decimals), the comune (ISTAT), the details of the storage notice. ``is_default``: where a
-    milling's water goes unless said otherwise (one at most). Deactivated, never deleted in use."""
+    """A container of the vegetation water (L. 574/1996 art. 6: the storage is notified to the mayor
+    and lasts at most 30 days), volume in m³. ``is_default``: where a milling's water goes unless
+    said otherwise (one at most). Deactivated, never deleted in use."""
 
     code = models.CharField(max_length=16, unique=True)
     name = models.CharField(max_length=80)
@@ -5910,12 +5894,9 @@ class VegetationWaterContainer(models.Model):
 
 
 class VegetationWaterMovement(models.Model):
-    """A movement of the vegetation water of a container (WG-S, §2.3), in m³ with 3 decimals.
-    ``production``: of a milling, ``measured`` (a flow meter, the level of the basin), which prevails,
-    or estimated (olives_kg / 1000 × the line's ratio, the Campania guide's defaults by system);
-    ``spreading`` (its SpreadingEvent), ``waste_exit`` (EER, FIR, carrier, counterparty), the
-    transfers (``pair``), ``loss``, ``opening_balance``, ``reversal``. The physical stock of a
-    container never goes below zero (``stock_negative``, under the container's lock). Immutable."""
+    """A movement of the vegetation water of a container, in m³. A ``production`` is measured or
+    estimated (olives_kg / 1000 × the line's ratio); the measured one prevails. The physical stock of
+    a container never goes below zero, under the container's lock. Immutable."""
 
     KIND_PRODUCTION = "production"
     KIND_SPREADING = "spreading"
