@@ -467,7 +467,6 @@
       "member_invoice_mode_member": "With the policy \"the member invoices\" the invoice is the member's.",
       "already_invoiced": "The payment already has its invoice on the member's behalf.",
       "payment_voided": "The payment is voided.",
-      "permission_denied": "The members' settlements are the administrators'.",
       "invalid_plan": "The plan is not the campaign's.",
       "lines_required": "The payment pays no settlement of contributions.",
       "member_invoice_not_due": "Private member: no invoice on its behalf.",

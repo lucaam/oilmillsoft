@@ -102,9 +102,12 @@ describe('the refusal of a member settlement to the office', () => {
     const expected = 'Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).'
     for (const code of ['permission_denied', 'member_settlement_admins_only']) {
       expect(errorText(new ApiError('x', 403, { code, detail: 'Non consentito.' }), 'purchases.payments.failed')).toBe(expected)
-      expect(cooperativeErrorText(t, new ApiError('x', 403, { code, detail: 'Non consentito.' }), 'cooperative.request_failed'))
-        .toBe('Le liquidazioni dei soci sono degli amministratori.')
     }
+    expect(cooperativeErrorText(t, new ApiError('x', 403, { code: 'member_settlement_admins_only', detail: 'Non consentito.' }), 'cooperative.request_failed'))
+      .toBe('Le liquidazioni dei soci sono degli amministratori.')
+    // in the cooperative the refusal has its own code: a role refusal is any other one
+    expect(cooperativeErrorText(t, new ApiError('Permessi insufficienti.', 403, { code: 'permission_denied', detail: 'Permessi insufficienti.' }), 'cooperative.request_failed'))
+      .toBe('Permessi insufficienti.')
   })
 })
 

@@ -467,7 +467,6 @@
       "member_invoice_mode_member": "Con la politica «il socio fattura» la fattura è del socio.",
       "already_invoiced": "Il pagamento ha già la sua fattura per conto del socio.",
       "payment_voided": "Il pagamento è stornato.",
-      "permission_denied": "Le liquidazioni dei soci sono degli amministratori.",
       "invalid_plan": "Il piano non è quello della campagna.",
       "lines_required": "Il pagamento non paga liquidazioni di conferimenti.",
       "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto.",
