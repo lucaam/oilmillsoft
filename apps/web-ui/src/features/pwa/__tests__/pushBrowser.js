@@ -28,6 +28,8 @@ export function pushBrowser({ userAgent = CHROME, secure = true, apis = true, pe
   vi.stubGlobal('isSecureContext', secure)
   vi.stubGlobal('navigator', {
     userAgent,
+    // read by the focus handling of Mantine's tooltips and popovers (floating-ui)
+    platform: userAgent === IPHONE ? 'iPhone' : 'Linux x86_64',
     maxTouchPoints: userAgent === IPHONE ? 5 : 0,
     onLine: true,
     ...(apis ? { serviceWorker: { ready: Promise.resolve(registration), getRegistration: async () => registration } } : {}),

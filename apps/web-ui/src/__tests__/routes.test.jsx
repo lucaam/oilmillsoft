@@ -527,7 +527,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       'GET /admin-policy/sian/', 'GET /admin-policy/haccp/', 'GET /haccp/registers/', 'GET /haccp/retention/',
       'GET /admin-policy/spreading/', 'GET /spreading/rule-sets/', 'GET /admin-policy/quality/',
       'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/', 'GET /admin-policy/booking/', 'GET /admin-policy/own_account/',
-      'GET /admin-policy/retail/', 'GET /admin-policy/cooperative/',
+      'GET /admin-policy/retail/', 'GET /admin-policy/cooperative/', 'GET /cooperative/overview/',
     ]))
   })
 })

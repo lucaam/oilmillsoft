@@ -329,7 +329,10 @@
       "product_article_logo_attached": "Article's organic logo uploaded",
       "labels_lot_data_updated": "Lot's maximum values at the TMC changed",
       "booking_verification_capped": "Booking codes over the daily limit",
-      "purchase_intake_resynced": "Olive intake aligned with its edited weighing"
+      "purchase_intake_resynced": "Olive intake aligned with its edited weighing",
+      "einvoice_series_start_set": "Invoice numbering starting point set",
+      "einvoice_progressive_set": "SdI transmission progressive set",
+      "spreading_rule_set_created": "New version of the spreading rules"
     },
     "subtitle": "Who did what and when; some queue actions can be undone from here.",
     "refresh": "Refresh",
