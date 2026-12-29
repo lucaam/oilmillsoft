@@ -83,6 +83,20 @@ def test_anonymous_callers_are_refused_before_the_switch(client, nominatim, sett
     assert nominatim == []
 
 
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_VIEWER, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT])
+def test_only_the_staff_ask_the_address_suggestions(client, nominatim, role):
+    client.force_login(UserFactory(role=role))
+    refused = client.get(URL, {"q": "via roma 12 monopoli"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert list(nominatim) == []
+    for staff in (UserProfile.ROLE_OFFICE, UserProfile.ROLE_ADMIN, UserProfile.ROLE_SUPERUSER):
+        cache.clear()
+        client.force_login(UserFactory(role=staff))
+        assert client.get(URL, {"q": "via roma 12 monopoli"}).status_code == 200, staff
+    assert len(nominatim) == 3
+
+
 def test_nominatim_gets_one_request_per_second_and_a_generic_user_agent(office, nominatim, monkeypatch):
     """Nominatim's usage policy: at most 1 request/s and a User-Agent naming the application, never the mill."""
     monkeypatch.setattr(reference, "NOMINATIM_WAIT_SECONDS", 0)
