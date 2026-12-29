@@ -207,7 +207,7 @@ riconciliazione **Molitura non certificata** ([Riconciliazione](/manuale/funzion
 6. Se compare **Sostituisce la fattura annullata**, lascia **Nessuna** oppure scegli la fattura
    annullata che questa sostituisce: vedi [Emettere la fattura sostitutiva](#emettere-la-fattura-sostitutiva).
 7. Scegli il **Tipo di documento**: **Fattura** (TD01, immediata) o **Fattura differita** (TD24).
-   Le autofatture sono sempre TD01.
+   Le autofatture sono sempre TD01: l'autofattura differita mensile non è ancora disponibile.
 8. Lascia vuote **Data della fattura** e **Serie** per usare quelle predefinite, oppure scegline una.
 9. Se vuoi, indica **Modalità di pagamento**, **Scadenza del pagamento** (richiede la modalità) e
    **Causale**. La causale si stampa nella fattura: non scriverci dati personali di altri.
@@ -514,11 +514,10 @@ Regole dell'annullo e del reso:
 - non certificano partite né incassi.
 
 :::caution
-Il programma non controlla se il documento originale è lo scontrino di una vendita al
-[banco](/manuale/funzioni/vendite/banco/). Un annullo o un reso registrato da qui annulla solo il
-documento: la vendita resta confermata, le confezioni e i sottoprodotti non tornano in magazzino e la
-riga S0 del registro SIAN non cambia. Annulli e resi delle vendite al banco si registrano solo dal
-banco.
+Lo scontrino di una vendita al [banco](/manuale/funzioni/vendite/banco/) non si annulla e non si
+rende da qui: il programma risponde "Il documento è di una vendita al banco: annullo e reso si
+registrano dal banco.". Registra l'annullo o il reso dalla scheda **Vendite** del banco, che riporta
+la merce in magazzino e aggiorna il registro SIAN.
 :::
 
 Il documento compare nella scheda **Documenti fiscali** di **Crediti aperti**. La riconciliazione

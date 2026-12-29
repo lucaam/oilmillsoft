@@ -30,14 +30,16 @@ Nel menu hai tutte le pagine delle sezioni **Lavorazione**, **Clienti e vendite*
 ### Quando arriva un cliente
 
 1. Se è nuovo, crealo in [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/): codice
-   fiscale o partita IVA, recapiti, consensi per gli avvisi. Per ogni cliente della campagna
-   compila anche il profilo di conformità, con la destinazione dell'olio e il fascicolo
+   fiscale o partita IVA, recapiti, consensi per gli avvisi. Prima cercalo per codice fiscale o
+   partita IVA: se ha già due schede, chiedi a un amministratore di unirle. Per ogni cliente
+   della campagna compila anche il profilo di conformità, con la destinazione dell'olio e il fascicolo
    aziendale: vedi [Autoconsumo](/manuale/funzioni/sian/autoconsumo/#compilare-il-profilo-di-conformità-del-cliente).
 2. Le olive vengono pesate dalla bilancia o dal muletto, oppure registri la pesata a mano.
    Assegna ogni pesata al cliente e validala: vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
 3. Stampa la ricevuta con il QR: il cliente lo usa per seguire la sua partita. Vedi
    [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
-4. Metti in coda le pesate del cliente: diventano una partita. Vedi
+4. Metti in coda le pesate del cliente: quelle dello stesso giorno entrano nella stessa partita,
+   anche se le accodi una alla volta. Vedi
    [Coda](/manuale/funzioni/conferimento/coda/).
 
 ### Durante la molitura
@@ -86,7 +88,9 @@ Queste operazioni sono degli amministratori. Se ti servono, chiedi a chi ha il r
 - Modificare il listino e riaprire gli addebiti chiusi.
 - Modificare o cancellare una pesata validata; annullare una validazione dopo 15 minuti.
 - Annullare pagamenti, documenti fiscali, DDT, fatture elettroniche e vendite di sottoprodotti.
-- Gestire il libro soci e le liquidazioni della cooperativa.
+- Unire due schede dello stesso cliente.
+- Gestire il libro soci e le liquidazioni della cooperativa. Con le funzioni della cooperativa
+  accese è il libro soci a decidere chi è **Socio**: dalla scheda del cliente non si cambia.
 - Cambiare impostazioni del frantoio, regole amministrative, modelli di notifica e utenti.
 
 Alcune operazioni, come le rettifiche di giacenza, le correzioni dell'olio, la conferma delle

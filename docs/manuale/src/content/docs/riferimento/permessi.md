@@ -82,7 +82,7 @@ S = Superuser, A = Amministratore, U = Ufficio, T = Tablet, M = Mulettista, V = 
 
 Dentro **Impostazioni** le sezioni del frantoio sono solo degli amministratori; gli altri vedono le proprie preferenze. Dentro **Soci** il libro soci e le liquidazioni sono solo degli amministratori.
 
-Il server dà alcune letture ridotte anche a ruoli che non vedono la pagina, perché servono altrove: l'elenco dei clienti al tablet e al mulettista (per la vista tablet e le pesate), le botti al tablet in forma ridotta (per la destinazione dell'olio), le regole amministrative all'ufficio (per applicarle).
+Il server dà alcune letture ridotte anche a ruoli che non vedono la pagina, perché servono altrove: l'elenco dei clienti al tablet e al mulettista (per la vista tablet, le pesate e la coda) con solo numero, nome, comune e provincia, le botti al tablet in forma ridotta (per la destinazione dell'olio), le regole amministrative all'ufficio (per applicarle).
 
 ## Azioni
 
@@ -117,7 +117,8 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `customers.manage` | Anagrafica dei clienti, consenso agli avvisi | personale d'ufficio |
+| `customers.manage` | Anagrafica dei clienti, consenso agli avvisi; lo stato di socio solo con la cooperativa spenta | personale d'ufficio |
+| `customers.merge` | Unire un cliente doppio in quello da tenere: pesate, partite, crediti, profili di conformità e prenotazioni passano, il doppione viene eliminato | amministratori |
 | `offline.customer_ops` | Creare o modificare clienti senza rete | personale d'ufficio |
 | `reminders.opt_out` | Registrare l'opposizione del cliente ai riepiloghi di pagamento | personale d'ufficio |
 | `price_list.write` | Listini e loro voci | amministratori |
@@ -263,12 +264,20 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Una pesata validata la modificano o eliminano solo gli amministratori: gli altri ricevono "Pesata validata: solo un amministratore può modificarla.". Il cliente di una pesata validata non si cambia.
 - Una pesata del conto proprio con un'assunzione di olive non si elimina: si invalida.
 - La validazione si annulla dall'ufficio entro 15 minuti dalla validazione; dopo, solo gli amministratori: "Annullare una validazione dopo 15 minuti spetta a un amministratore.". Una validazione senza ora registrata è solo degli amministratori.
-- Il Mulettista valida le pesate e le mette in coda, creando la partita.
+- Il Mulettista valida le pesate e le mette in coda: la pesata entra nella partita in coda del cliente con una pesata dello stesso giorno, altrimenti in una partita nuova.
+- Il server non manda i prezzi al Mulettista e rifiuta un prezzo scritto da lui.
 
 ### Provenienza e documento del cliente
 - Prima della validazione: ufficio e Mulettista.
 - Pesata validata: solo il personale d'ufficio.
 - Partita in molitura, pronta o ritirata: solo gli amministratori; gli altri ricevono "La partita è già in molitura: ... la corregge un amministratore.".
+- Quando il tuo ruolo non può più correggere il documento del cliente, la pesata non offre l'azione.
+
+### Clienti
+- Il Tablet e il Mulettista leggono dei clienti solo numero, nome, comune e provincia, anche dentro pesate e partite. Cercano per numero, nome, comune o badge: la ricerca non guarda codice fiscale, partita IVA e telefoni, e un filtro su questi dati, sullo stato di socio o sulla qualità dei dati non trova nessuno.
+- Il Mulettista crea un cliente solo assegnando una pesata, con nome e cognome: gli altri dati li completa l'ufficio.
+- Con le funzioni della cooperativa accese, lo stato di socio si cambia solo dal libro soci: il server rifiuta il cambio dalla scheda del cliente con "Con la cooperativa attiva lo stato di socio si cambia dal libro soci.".
+- Un cliente con pesate, partite o documenti non si elimina. Un doppione con documenti o registrazioni a suo nome, oltre a pesate, partite, crediti, profili di conformità e prenotazioni, non si unisce.
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
@@ -288,6 +297,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Scaricare il file di invio segue la regola **Chi conferma**: non basta poter vedere il registro.
 
 ### Account degli utenti
+- Un amministratore non gestisce gli account superuser e non assegna il ruolo **Superuser**: "Solo un superuser gestisce gli account superuser e il loro ruolo.".
 - Nessuno cambia il proprio ruolo, si disattiva o si elimina.
 - Un account che ha già lavorato (pesate, incassi, registrazioni) non si elimina: si disattiva.
 - Deve restare sempre almeno un superuser attivo.

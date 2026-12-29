@@ -68,7 +68,8 @@ avviso.
 
 La partita passa in **Pronte** con l'olio. Con **In deposito** l'olio è caricato nella botte a nome del
 cliente. Se la botte contiene olio di altri proprietari compare l'avviso **Partita #N completata, con
-avvisi sulla botte**.
+avvisi sulla botte**. Lo stesso avviso compare quando la resa è fuori dall'intervallo usuale, con il
+testo **Avviso (…)** e il codice `yield_out_of_range`: vedi [Quantità, densità e resa](#quantità-densità-e-resa).
 
 <!-- screenshot: queue-completa | /queue | tablet | Completamento di una partita con olio e destinazione -->
 
@@ -90,14 +91,18 @@ registrato** e il registro SIAN non riceve nessuna riga finché l'olio manca. Ap
 2. Scrivi la quantità e scegli **Salva l'olio**.
 
 La prima misura di una molitura completata senza olio è ammessa anche con il blocco al completamento,
-finché la partita non è ritirata né consegnata.
+finché la partita non è consegnata. Dopo la prima misura, con il blocco al completamento o con la
+partita già ritirata, l'olio si cambia solo con **Correggi olio**.
+
+**Segna ritirata** non controlla l'olio: una partita completata senza olio si segna ritirata lo
+stesso. La prima misura si registra anche dopo il ritiro, con **Modifica litri** sulla card della
+corsia **Ritirate**, e il registro SIAN riceve allora la sua riga T0A o T0B. Con **In deposito** la
+botte riceve il carico.
 
 :::caution
-**Segna ritirata** non controlla l'olio: una partita completata senza olio si segna ritirata lo
-stesso. Da quel momento l'olio non si registra più, né con **Modifica litri** né con **Correggi
-olio**, e il registro SIAN non riceve mai la riga T0A o T0B della molitura. Registra l'olio prima
-del ritiro. Se è già successo, usa **Annulla ritiro** (si può finché non c'è una consegna né un
-incasso sul credito provvisorio), registra l'olio con **Modifica litri** e segna di nuovo il ritiro.
+Una partita ritirata resta nella corsia **Ritirate** per due giorni dalla sua ultima modifica, poi
+passa all'**Archivio**, dove le partite non hanno azioni. Registra l'olio finché la partita è sulla
+bacheca: dall'archivio non si registra più, e la riga SIAN della molitura non nasce.
 :::
 
 ### Completare con Avanza
@@ -220,11 +225,17 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
 - La **Resa attesa** è la percentuale di olio sulle olive sotto la quale la card mostra **Resa sotto
   l'attesa (…)**. Vuota: nessun avviso. Densità e resa attesa le imposta un amministratore in
   [Impostazioni](/manuale/amministrazione/impostazioni/).
-- Il programma non controlla se la resa è verosimile. Rifiuta l'olio solo oltre 999 litri per kg
-  di olive (per esempio grammi scritti al posto dei kg): una resa del 120 % si salva senza avvisi,
-  e sopra la **Resa attesa** non compare nessun avviso. Controlla la resa che compare sotto il campo
-  prima di salvare. Un valore sbagliato si cambia con **Modifica litri** finché l'olio non è
-  bloccato, poi con **Correggi olio**.
+- Al completamento con l'olio, con **Completa…** o con **Avanza…**, il programma controlla la resa
+  (kg di olio su kg di olive × 100). Sotto l'8,00 % o sopra il 30,00 % il completamento passa lo
+  stesso, con un avviso: con **Completa…** compare **Partita #N completata, con avvisi sulla botte**
+  con il testo **Avviso (…)** e il codice `yield_out_of_range`; con **Avanza…** lo stesso testo è nel
+  riepilogo, preceduto dal numero della partita. Serve a trovare gli errori di battitura, per esempio
+  litri scritti al posto dei kg. **Modifica litri** non mostra l'avviso.
+- Le soglie 8,00 % e 30,00 % sono i valori iniziali: la pagina
+  [Impostazioni](/manuale/amministrazione/impostazioni/) non ha ancora i campi per cambiarle.
+- Il programma rifiuta l'olio solo oltre 999 litri per kg di olive (per esempio grammi scritti al
+  posto dei kg). Controlla la resa che compare sotto il campo prima di salvare. Un valore sbagliato
+  si cambia con **Modifica litri** finché l'olio non è bloccato, poi con **Correggi olio**.
 
 ### Quando l'olio si blocca
 
@@ -237,7 +248,8 @@ quando l'olio si cambia solo con la correzione formale:
 
 In ogni caso l'olio è bloccato quando:
 
-- la partita è ritirata;
+- la partita è ritirata e l'olio è registrato: una partita ritirata senza olio riceve ancora la
+  prima misura;
 - la partita ha una consegna registrata;
 - c'è una correzione in attesa della seconda conferma.
 
@@ -341,9 +353,14 @@ Il cambio vale solo per le partite in **Pronte**, senza consegna. Con una correz
 prima confermare o annullare.
 
 **Il registro SIAN non ha la riga della molitura.**
-La molitura è stata completata senza olio. Registra l'olio con **Modifica litri**: la bozza nasce in
-quel momento. Se la partita è già ritirata, prima usa **Annulla ritiro** (vedi
+La molitura è stata completata senza olio. Registra l'olio con **Modifica litri**, anche se la partita
+è già nella corsia **Ritirate**: la bozza nasce in quel momento (vedi
 [Completare senza olio](#completare-senza-olio)).
+
+**Dopo il completamento compare «Avviso (yield_out_of_range)».**
+La resa della partita è sotto l'8,00 % o sopra il 30,00 %. Controlla l'olio scritto: se è sbagliato,
+correggilo con **Modifica litri** o, se l'olio è già bloccato, con **Correggi olio**. Se è giusto,
+non serve fare niente.
 
 ## Vedi anche
 

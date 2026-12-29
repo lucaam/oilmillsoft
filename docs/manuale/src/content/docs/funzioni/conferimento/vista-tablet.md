@@ -23,13 +23,13 @@ del **Mulettista**; la usano anche il **Tablet** e il personale d'ufficio. Dal m
 
 ## Cosa mostra
 
-L'elenco contiene tutti i clienti dell'anagrafica, in ordine di codice. Colonne:
+L'elenco contiene tutti i clienti dell'anagrafica, in ordine di codice. Le colonne sono tre:
+**Codice**, **Cliente** e **Comune/Prov.** (comune e provincia).
 
-- **Codice** e **Cliente**;
-- **Comune/Prov.**;
-- **Contatti** e **Fiscale** (codice fiscale o partita IVA): nascoste all'apertura, perché lo schermo
-  di un tablet allo scarico lo vedono in molti. Si mostrano con **Colonne**, e la scelta resta su
-  questo dispositivo.
+Codice fiscale, partita IVA, telefoni, email e indirizzo non compaiono, per nessun ruolo: lo
+schermo di un tablet allo scarico lo vedono in molti. Al **Tablet** e al **Mulettista** il server
+manda del cliente solo numero, nome, comune e provincia: gli altri dati non arrivano sul
+dispositivo.
 
 **Ultimo aggiornamento: …** dice l'ora in cui sono stati letti i dati. L'elenco si aggiorna da solo quando
 qualcuno crea o modifica un cliente e comunque ogni minuto. Se il server non risponde, l'elenco
@@ -37,17 +37,16 @@ resta quello dell'ultimo caricamento, con l'ora e un messaggio di errore con **R
 
 ## Cercare un cliente
 
-1. Nel campo di ricerca scrivi una o più parole: codice, nome, codice fiscale, partita IVA,
-   telefono, comune o provincia. Maiuscole e accenti non contano.
-2. L'elenco si riordina per pertinenza: prima chi corrisponde nel codice, poi nel nome, poi nei
-   dati fiscali, nei telefoni e nel luogo. Un cliente che corrisponde a più parole sale in cima.
+1. Nel campo di ricerca scrivi una o più parole: codice, nome, comune o provincia. Maiuscole e
+   accenti non contano. Il codice fiscale, la partita IVA e il telefono non si cercano da qui.
+2. L'elenco si riordina per pertinenza: prima chi corrisponde nel codice, poi nel nome, poi nel
+   comune e nella provincia. Un cliente che corrisponde a più parole sale in cima.
 3. Per restringere usa il filtro **Provincia**.
 
-Esempio: con «rossi 12» vengono prima i clienti di nome Rossi che hanno 12 nel codice. Il testo
+Esempio: con «prova 12» vengono prima i clienti di nome Prova che hanno 12 nel codice. Il testo
 cercato non finisce nell'indirizzo della pagina.
 
-Se una notifica riguarda un cliente, toccandola la riga del cliente si evidenzia per qualche
-secondo.
+Se una notifica riguarda un cliente, toccandola la riga del cliente si evidenzia per 6 secondi.
 
 ## Registrare una pesata per un cliente
 
@@ -99,6 +98,11 @@ tocchi un campo.
 e crea il cliente al volo con **Nuovo cliente rapido** (vedi
 [Pesate](/manuale/funzioni/conferimento/pesate/#associare-il-cliente)); l'ufficio completa poi la
 scheda.
+
+**Non trovo il cliente con il codice fiscale o il telefono.** La vista tablet cerca solo per
+codice, nome, comune e provincia. Cerca il cliente per nome o codice. Il personale d'ufficio
+cerca per codice fiscale, partita IVA o telefono nella pagina
+[Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/#cercare-un-cliente).
 
 **Non trovo il menu delle altre pagine.** Sei nella vista a schermo intero: usa **Menu**, oppure
 **Home** o **Indietro** per uscire dalla vista.

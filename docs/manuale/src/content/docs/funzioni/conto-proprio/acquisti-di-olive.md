@@ -90,7 +90,7 @@ L'assunzione mostra poi "Avvisi confermati:" con il motivo. Finché un avviso no
 
 ### Cambiare il contratto o l'ora del commerciante
 
-Il programma collega da solo l'assunzione al contratto di olive del fornitore in vigore il giorno della consegna. Puoi cambiarlo finché il prezzo non è approvato. Contratto e ora del commerciante si cambiano solo su un'assunzione di tipo **Acquisto**: un **Conferimento del socio** e le **Olive proprie** non hanno contratto.
+Il programma collega da solo l'assunzione al contratto di olive del fornitore in vigore il giorno della consegna. Un contratto di meno di 12 mesi senza il motivo della deroga vale fino alla fine di legge, anche dopo la **Fine** scritta (vedi [Contratti](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-contratto)). Puoi cambiarlo finché il prezzo non è approvato. Contratto e ora del commerciante si cambiano solo su un'assunzione di tipo **Acquisto**: un **Conferimento del socio** e le **Olive proprie** non hanno contratto.
 
 1. Apri l'assunzione.
 2. In **Contratto** scegli un altro contratto del fornitore, oppure **Senza contratto**.
@@ -158,7 +158,7 @@ Si valorizzano solo le assunzioni di tipo **Acquisto**. Per le altre il dettagli
 - **Conferimento del socio**: "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa." Il valore lo calcola il piano di [liquidazione](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/);
 - **Olive proprie**: "Le olive proprie non si valorizzano né si pagano."
 
-Su queste assunzioni restano la conferma degli avvisi e **Storna**.
+Su queste assunzioni restano la conferma degli avvisi e **Storna**. Non compaiono tra le scadenze dei fornitori e non si pagano dalla scheda **Pagamenti**.
 
 | Modo del prezzo | Come si calcola | Esempio: 1.000,00 kg di olive, 180,00 kg di olio, resa 18,00 % |
 |---|---|---|
@@ -204,7 +204,12 @@ L'assunzione passa ad **Approvata**. Da questo momento compare nelle scadenze de
 2. Premi **Revoca l'approvazione**.
 3. Scrivi il motivo (da 10 a 200 caratteri) e conferma.
 
-La valorizzazione torna modificabile. Non si revoca un'assunzione pagata o autofatturata: storna prima il pagamento; un'autofattura già emessa si annulla con una nota di credito (vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/)).
+La valorizzazione torna modificabile. Il programma non revoca l'approvazione di un'assunzione:
+
+- pagata: "L'assunzione ha pagamenti: storna prima i pagamenti." Storna il pagamento (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#stornare-un-pagamento));
+- in un'autofattura o in un documento del fornitore: "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima." Annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)), oppure elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)).
+
+Un'autofattura già generata libera l'assunzione solo se lo SdI la scarta e un amministratore la porta in **Annullata dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)): la nota di credito di un'autofattura non è ancora gestita.
 
 ## Stornare un'assunzione
 
@@ -233,7 +238,7 @@ Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.
 - **Giacenza delle olive**: nel registro SIAN il controllo **Giacenza di olive non negativa** blocca la conferma di un B3 o di un B0 che porterebbe sotto zero le olive del frantoio caricate prima (A1, A2, A3, AP), per biologico e certificazione.
 - **Resa del prezzo e resa del registro**: la resa usata per il prezzo non cambia mai l'olio della molitura né la riga B3. Una resa diversa da quella del registro dà l'avviso "La resa del prezzo (…) è diversa da quella del registro (…)". Una resa lontana più di 5 punti da quella attesa dalle [impostazioni](/manuale/amministrazione/impostazioni/) dà un avviso informativo.
 - **Partite cumulative**: con più fornitori nella stessa partita la resa del singolo fornitore non esiste: i prezzi a resa, a olio o a qualità rispondono "La partita è cumulativa: la resa del singolo fornitore non esiste."
-- **Correggere una pesata convalidata**: se la pesata conto proprio cambia (netto, data, provenienza, DDT del fornitore), l'assunzione riprende i nuovi dati, ricalcola gli avvisi e torna **Da valorizzare**; la riga A1 segue. Il programma rifiuta la modifica se l'assunzione è approvata, pagata o fatturata.
+- **Correggere una pesata convalidata**: se la pesata conto proprio cambia (netto, data, provenienza, DDT del fornitore), l'assunzione riprende i nuovi dati, ricalcola gli avvisi e torna **Da valorizzare**; la riga A1 segue. Se il contratto dell'assunzione non copre la nuova data, il programma collega quello in vigore quel giorno. Il programma rifiuta la modifica se l'assunzione è approvata, pagata o fatturata.
 
 ## Problemi frequenti
 
@@ -251,6 +256,9 @@ Hai selezionato assunzioni di fornitori diversi con la regola **Un solo fornitor
 
 **"Manca il contratto scritto con il fornitore: la regola del frantoio lo richiede."**
 La regola è **Blocco**: la pesata non si convalida senza un contratto in vigore il giorno della consegna. Fai registrare il contratto, oppure fai cambiare la regola a un amministratore.
+
+**"Si valorizzano e si pagano solo le olive acquistate."**
+L'assunzione non è un **Acquisto**: è un **Conferimento del socio** o sono **Olive proprie**. Succede se l'assunzione diventa un conferimento dalla pagina **Soci** mentre la scheda **Assunzioni** è aperta: l'elenco può mostrare ancora il tipo di prima. Ricarica la pagina e riapri l'assunzione: il dettaglio dice come si paga.
 
 ## Vedi anche
 

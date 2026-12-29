@@ -230,7 +230,8 @@ riquadro **Termini di pagamento e regime IVA**:
 3. Scegli il **Regime IVA**: **Non indicato**, **Privato**, **Regime ordinario**, **Produttore
    agricolo esonerato**, **Regime forfettario** o **Produttore agricolo in regime speciale**. È solo
    un'informazione: il programma non calcola l'IVA da qui, ma la usa per gli avvisi (per esempio
-   l'autofattura della molenda).
+   l'autofattura della molenda) e per rifiutare la vendita di olio sfuso a un **Privato** (vedi
+   [Olio sfuso](/manuale/funzioni/conto-proprio/olio-sfuso/#regole-e-controlli)).
 4. Premi **Salva i termini**.
 
 ## Ritiro con saldo aperto

@@ -66,7 +66,7 @@ manda le pesate al programma. Vedi [Muletto](/manuale/installazione/muletto/).
 sottoprodotto. Vedi [Sottoprodotti](/manuale/funzioni/sottoprodotti/sottoprodotti/).
 
 **Partita.** Le pesate di un solo cliente molite insieme. Ha un numero per campagna e una
-posizione nella coda. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
+posizione nella coda. Finché è in coda riceve le altre pesate del cliente dello stesso giorno. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
 
 **Personale d'ufficio.** In questo manuale, chi ha ruolo **Superuser**, **Amministratore** o
 **Ufficio**.

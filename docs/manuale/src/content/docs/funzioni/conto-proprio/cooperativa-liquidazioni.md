@@ -73,7 +73,7 @@ Due comparti non possono avere la stessa categoria, certificazione e biologico.
 
 Il calcolo di una bozza è un'anteprima: i valori si fissano solo all'approvazione.
 
-Il piano conta tutti i conferimenti della campagna. Il loro valore lo calcola solo il piano: in **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva.
+Il piano conta tutti i conferimenti della campagna. Il loro valore lo calcola solo il piano: in **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva, e non compare tra le scadenze dei fornitori. Il socio riceve il valore dei conferimenti solo da acconti e saldi della liquidazione.
 
 ## Registrare un acconto
 

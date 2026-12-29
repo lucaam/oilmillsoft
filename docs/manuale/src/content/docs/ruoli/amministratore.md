@@ -19,6 +19,7 @@ Vedi la [panoramica dell'amministrazione](/manuale/amministrazione/).
 
 | Area | Operazioni | Dove |
 |---|---|---|
+| Clienti | unire un cliente doppio in quello da tenere | [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/#unire-un-cliente-doppio) |
 | Pesate | modificare o cancellare una pesata validata; annullare una validazione dopo 15 minuti | [Pesate](/manuale/funzioni/conferimento/pesate/) |
 | Prezzi | modificare il listino, riaprire gli addebiti chiusi, ricalcolare i ricavi | [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/), [Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/) |
 | Pagamenti | annullare un pagamento, concordare una scadenza, avviare la scansione della riconciliazione | [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/), [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) |

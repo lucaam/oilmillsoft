@@ -16,8 +16,8 @@ Non richiedono un account:
 
 | Pagina | Cosa mostra | API che usa |
 |---|---|---|
-| `/public_queue` | La coda per la TV, con un QR per ogni partita in molitura o pronta. Si aggiorna ogni 30 secondi. | `GET /api/v1/public-queue/` |
-| `/public/partita?t=<token>` | La partita aperta dal QR della TV: stato, olive, cliente mascherato e, per una partita in coda, i tempi previsti. Senza PIN. | `GET /api/v1/public/partite/<token>/` (e `.../qr/`) |
+| `/public_queue` | La coda per la TV, con un QR per ogni partita in molitura o pronta e la fine prevista delle partite in molitura. Si aggiorna ogni 30 secondi. | `GET /api/v1/public-queue/` |
+| `/public/partita?t=<token>` | La partita aperta dal QR della TV: stato, olive, cliente mascherato; per una partita in coda attesa, inizio e fine previsti, per una in molitura la fine prevista. Senza PIN. Dopo una lettura non riuscita mostra «Dati non aggiornati: ultima lettura alle HH:MM.». | `GET /api/v1/public/partite/<token>/` (e `.../qr/`) |
 | `/public/weighing?t=<token>` | La pesata e la partita di un cliente, aperta dal QR della ricevuta o dal link dell'avviso «olio pronto»; con il PIN, l'area cliente. | `/api/v1/public/links/<token>/...` |
 | `/public/unlock` | Lo sblocco del nome completo con la data di nascita. | `POST /api/v1/public/links/<token>/unlock/` |
 | `/public/booking`, `/public/booking/manage` | La prenotazione online, se accesa nelle [regole amministrative](/manuale/amministrazione/regole-amministrative/) (spenta per default). | `/api/v1/public/booking/...` |

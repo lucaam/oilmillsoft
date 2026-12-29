@@ -117,7 +117,7 @@ confezioni davvero ottenute.
 9. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
    confezione. Spegnilo se le confezioni restano senza etichetta (TL1).
 10. Compila **Da consumarsi preferibilmente entro**: il modulo lo lascia vuoto, ma senza il lotto non
-   avrà mai l'etichetta (vedi [Termine minimo e campagna di raccolta](#termine-minimo-e-campagna-di-raccolta)).
+   ha l'etichetta (vedi [Termine minimo e campagna di raccolta](#termine-minimo-e-campagna-di-raccolta)).
    Se vuoi, compila **Campagna di raccolta** (nella forma 2026/2027) e **Note**.
 11. Premi **Registra il confezionamento**.
 
@@ -165,8 +165,9 @@ confezioni, capacità, designazione con l'origine e l'eventuale biologico (guida
 Il cartello riporta lotto, designazione, origine, data del confezionamento, cliente (solo il
 numero), termine minimo e campagna di raccolta se indicati, e per ogni formato le confezioni
 prodotte e quelle ancora in giacenza. Il pulsante c'è solo per i lotti senza etichetta non
-ancora etichettati. Il cartello di un lotto dell'olio del frantoio si stampa dalla pagina
-[Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#stampare-il-cartello-di-un-lotto-l1).
+ancora etichettati, finché ci sono confezioni del lotto ancora in frantoio: quando i DDT le hanno
+restituite tutte, il pulsante sparisce. Il cartello di un lotto dell'olio del frantoio si stampa
+dalla pagina [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#stampare-il-cartello-di-un-lotto-l1).
 
 ## Stornare un confezionamento
 
@@ -253,13 +254,14 @@ Una consegna della coda il cui ritiro è in un DDT non si annulla: compare "Il r
 del …: annulla prima il DDT in Confezionamento, poi la consegna.". Annulla prima il DDT, poi la
 consegna (vedi [Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/)).
 
-:::caution
-L'annullamento non controlla le fatture. Un DDT citato da una fattura differita (TD24) si annulla lo
-stesso: la fattura emessa resta con il riferimento a un DDT annullato, e una bozza che lo cita si
-emette ancora. Prima di annullare un DDT cerca in
-[Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/) le fatture differite che lo
-citano e decidi con il commercialista come correggerle.
-:::
+Un DDT citato da una fattura elettronica, di solito una fattura differita (TD24), non si annulla:
+compare "Il DDT è in una fattura elettronica: elimina la bozza o stornala con una nota di credito,
+poi annulla il DDT.". Vale anche per una bozza. In
+[Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/) elimina la bozza, oppure
+emetti la nota di credito della fattura (vedi
+[Annullare una fattura emessa con la nota di credito](/manuale/funzioni/vendite/fatture-elettroniche/#annullare-una-fattura-emessa-con-la-nota-di-credito)).
+Il DDT si annulla quando la nota di credito ha la ricevuta di consegna o di mancata consegna dello
+SdI, oppure dopo l'annullo di una fattura scartata.
 
 ## Chiudere una richiesta
 
@@ -371,11 +373,16 @@ partita IVA nessun DDT si emette.
   aperta all'ICQRF: conviene classificare prima l'olio (vedi
   [Qualità](/manuale/funzioni/molitura/qualita/) e il
   [Registro SIAN](/manuale/funzioni/sian/registro/)).
-- La categoria del lotto è quella scelta al confezionamento e non cambia più, nemmeno quando la
-  botte viene classificata dopo. Un lotto confezionato in attesa resta in attesa: niente etichetta
-  completa, niente vendita al banco, e i DDT lo descrivono «Olio in attesa di classificazione».
-  Per cambiarla storna il confezionamento, finché il lotto non è in un DDT emesso, e registralo di
-  nuovo.
+- La categoria del lotto è quella scelta al confezionamento. Un lotto in attesa non ha l'etichetta
+  completa e i DDT lo descrivono «Olio in attesa di classificazione». Prende la categoria quando
+  classifichi l'olio del cliente in quella botte (T10, vedi
+  [Classificazione](/manuale/funzioni/sian/classificazione/#classificare-lolio)), se non è stornato
+  ed è stato confezionato dopo l'ultimo carico della botte e non oltre il giorno della
+  classificazione. Un lotto confezionato prima di un carico successivo resta in attesa: contiene
+  olio diverso da quello analizzato. Se alla fine del giorno il cliente non ha più olio nella botte,
+  la classificazione è rifiutata con «Il proprietario non ha olio in questa botte in quella data.».
+  Lo storno della classificazione non riporta il lotto in attesa. Negli altri casi, per cambiare la
+  categoria storna il confezionamento, finché il lotto non è in un DDT emesso, e registralo di nuovo.
 - La categoria scelta deve essere quella dell'olio nella botte. Il modulo propone quella del
   registro SIAN, ma non blocca una scelta diversa: lotto ed etichette nascono con la categoria
   scelta, e la differenza emerge solo nel registro SIAN, dove la bozza del TL non supera il
@@ -425,9 +432,9 @@ partita IVA nessun DDT si emette.
   confezionatore (L. 9/2013 art. 7 c. 3). Deve essere successivo al giorno del
   confezionamento. Un termine oltre il massimo delle regole delle etichette dà solo un avviso.
 - Per un lotto del cliente il modulo non propone la TMC e la accetta vuota, ma senza TMC
-  l'etichetta non si stampa, nemmeno quella di solo lotto e TMC. La TMC non si aggiunge dopo: si
-  rimedia solo stornando il confezionamento (finché il lotto non è in un DDT emesso) e registrandolo
-  di nuovo con la TMC.
+  l'etichetta non si stampa, nemmeno quella di solo lotto e TMC. Non ancora disponibile: aggiungere
+  la TMC a un lotto già confezionato. Per ora si rimedia stornando il confezionamento (finché il
+  lotto non è in un DDT emesso) e registrandolo di nuovo con la TMC.
 - La **Campagna di raccolta** è quella delle olive (per esempio 2026/2027) e può comparire in
   etichetta solo se tutto l'olio viene da quella raccolta (L. 9/2013 art. 7). È diversa dalla
   campagna SIAN, che va dal 1/7 al 30/6.
@@ -510,6 +517,11 @@ sede legale o partita IVA del frantoio. Chiedi a un amministratore di inserirli 
 
 **"Il lotto è in un DDT emesso: annulla prima il DDT."** Per stornare il confezionamento un
 amministratore deve prima annullare i DDT che contengono il lotto.
+
+**"Il DDT è in una fattura elettronica: elimina la bozza o stornala con una nota di credito, poi
+annulla il DDT."** Una fattura, di solito una differita (TD24), cita il DDT. Elimina la bozza, oppure
+emetti la nota di credito della fattura e aspetta la ricevuta dello SdI; poi annulla il DDT (vedi
+[Annullare un DDT](#annullare-un-ddt)).
 
 **"Ci sono litri da restituire: …" alla chiusura.** Restano confezioni del lotto da
 restituire. Emetti il DDT con le confezioni restanti. Se le confezioni non esistono, il

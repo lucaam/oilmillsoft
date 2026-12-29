@@ -212,7 +212,9 @@ in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN.
 
 **Cambio di cliente.** Quando una pesata passa a un altro cliente il programma riemette il suo
 link: il QR e il PIN della copia già stampata non funzionano più, così il vecchio cliente non vede
-la partita del nuovo. Il programma non lo segnala: stampa una nuova copia cliente (vedi
+la partita del nuovo. Se la pesata aveva già una ricevuta compare **Cliente cambiato: il QR della
+ricevuta già stampata non funziona più.** con **Ristampa la copia per il cliente**: stampa una
+nuova copia cliente (vedi
 [Pesate](/manuale/funzioni/conferimento/pesate/#dopo-un-cambio-di-cliente-con-la-ricevuta-già-stampata)).
 
 **Durata del link.** Il link del QR vale finché l'olio non è ritirato e poi altri 30 giorni. Una
@@ -227,8 +229,9 @@ molitura in poi solo gli amministratori, e ogni modifica resta nel
 provenienza la corregge un amministratore.**
 
 **Biologico e DOP/IGP fanno partite separate.** Olive biologiche e convenzionali non si moliscono
-nella stessa partita, né olive DOP o IGP con altre. Anche le denominazioni contano: scrivila
-sempre allo stesso modo, perché due denominazioni scritte diversamente fanno due partite. Se la
+nella stessa partita, né olive DOP o IGP con altre. Anche le denominazioni contano. Maiuscole e
+spazi non contano: «Terra di Bari» e «terra di  bari» sono la stessa denominazione. Due nomi diversi,
+come «Terra di Bari» e «Terra Bari», fanno invece due partite. Se la
 pesata è in una partita ancora in coda e la nuova provenienza la renderebbe diversa dalle altre
 pesate della partita, il salvataggio è rifiutato: togli prima la partita dalla coda. Le olive in
 conversione al biologico non sono BIO: lascia spento **Biologico (BIO)**. La provenienza serve alla
