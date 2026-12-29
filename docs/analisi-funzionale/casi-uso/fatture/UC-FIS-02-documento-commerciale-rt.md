@@ -5,7 +5,7 @@ area: Fatture elettroniche e registratore telematico
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Amministrazione, Banco]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -120,6 +120,7 @@ Reso parziale 0043-0002 del 13/12 di 20,00 €: resta valido per 30,00 €. Un s
 | D4 | Il programma ora fa così (R19): annulli e resi degli scontrini del banco si registrano solo dal banco. Va bene? | Banco, Amministrazione | Prima si potevano registrare anche da «Documento commerciale RT», senza aggiornare merce e vendita. |
 | D5 | Registrate scontrini anche da Crediti › documenti fiscali? | Ufficio | Esistono due modi con controlli diversi (R31). |
 | D6 | Quando il cliente chiede la fattura dopo lo scontrino, come la gestite oggi nei corrispettivi? | Amministrazione | Il doppio conteggio è da verificare (R32), anche con il commercialista. |
+| D7 | Con la correzione in arrivo, dai «Documenti fiscali» il documento di una vendita al banco si potrà solo stornare per un errore di registrazione: la vendita tornerà «documento da registrare», e l'annullo fiscale si farà solo dal banco. Va bene, o anche l'errore di registrazione va corretto solo dal banco? | Amministrazione, Titolare | Scelta provvisoria della correzione in arrivo (correzioni del programma ancora in corso), legata a X2. Oggi un amministratore annulla il documento senza effetti su merce e S0. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

@@ -110,3 +110,13 @@ Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto dec
 | MOL10 | (non presente nell'interfaccia) resa minima dell'avviso | 8 % · scelta provvisoria (parere di rilascio) | UC-MOL-04 |
 | MOL11 | (non presente nell'interfaccia) resa massima dell'avviso | 30 % · scelta provvisoria (parere di rilascio) | UC-MOL-04 |
 | ARC5 | (non presente nell'interfaccia) come le pesate entrano in una partita | «Stesso giorno» · scelta provvisoria (parere di rilascio §1) | UC-MOL-01, UC-CON-02 |
+
+## Nelle correzioni in arrivo (3)
+
+Scelte già prese per correzioni non ancora nel rilascio: la regola si scriverà quando il codice entra.
+
+| Domanda | Testo | Per chi |
+|---|---|---|
+| [UC-FIS-02](casi-uso/fatture/UC-FIS-02-documento-commerciale-rt.md)/D7 | Con la correzione in arrivo, dai «Documenti fiscali» il documento di una vendita al banco si potrà solo stornare per un errore di registrazione: la vendita tornerà «documento da registrare», e l'annullo fiscale si farà solo dal banco. Va bene, o anche l'errore di registrazione va corretto solo dal banco? | Amministrazione, Titolare |
+| [UC-PRO-01](casi-uso/prodotto/UC-PRO-01-confezionamento.md)/D12 | Con la correzione in arrivo, se l'origine di un lotto manca varrà l'origine predefinita delle Regole solo se la botte la giustifica: un'origine DOP/IGP su una botte non certificata sarà rifiutata. Confermi? | Titolare |
+| [UC-SIA-03](casi-uso/sian/UC-SIA-03-classificare-olio.md)/D8 | I lotti confezionati prima dell'ultimo carico della botte non prendono da soli la categoria della classificazione (X6); con la correzione in arrivo la classificazione li segnalerà con un avviso. Come vanno classificati: con un'analisi propria, con la categoria della botte di allora, o in un altro modo? | Titolare, Amministrazione |

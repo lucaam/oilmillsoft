@@ -398,6 +398,12 @@ function writeProvisional(docs) {
       rows.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${text} | ${linked.join(', ') || '—'} |`)
     }
   }
+  const coming = []
+  for (const doc of docs) {
+    for (const [id, question, who, why] of tablesAfter(doc.user, 'Domande per il frantoio')) {
+      if (/correzione in arrivo/i.test(`${question} ${why || ''}`)) coming.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${question} | ${who || ''} |`)
+    }
+  }
   const settingRows = []
   if (settings) {
     for (const line of settings.user.split('\n')) {
@@ -413,9 +419,10 @@ function writeProvisional(docs) {
     'Ciascuna ha una domanda nel fascicolo del titolare. Se la risposta è «va bene», la regola perde la dicitura «scelta provvisoria»; ' +
     'altrimenti diventa una modifica (vedi [README](README.md#dalla-revisione-alla-modifica)).\n\n' +
     `## Nei casi d'uso (${rows.length})\n\n| Regola | Che cosa fa oggi il programma | Domanda (per chi) |\n|---|---|---|\n${rows.join('\n')}\n\n` +
-    `## Nelle impostazioni (${settingRows.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${settingRows.join('\n')}\n`
+    `## Nelle impostazioni (${settingRows.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${settingRows.join('\n')}\n\n` +
+    `## Nelle correzioni in arrivo (${coming.length})\n\nScelte già prese per correzioni non ancora nel rilascio: la regola si scriverà quando il codice entra.\n\n| Domanda | Testo | Per chi |\n|---|---|---|\n${coming.join('\n')}\n`
   writeFileSync(join(ROOT, 'scelte-provvisorie.md'), out)
-  console.log(`scelte-provvisorie.md: ${rows.length} regole, ${settingRows.length} impostazioni`)
+  console.log(`scelte-provvisorie.md: ${rows.length} regole, ${settingRows.length} impostazioni, ${coming.length} in arrivo`)
 }
 
 function summaries(docs) {
