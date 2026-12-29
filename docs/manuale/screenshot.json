@@ -496,7 +496,15 @@
     ]
   },
   "reconciliation-partite": {
-    "attendi": "recon-partita-row-3"
+    "attendi": "recon-partita-row-3",
+    "azioni": [
+      {
+        "click": "shell-sidebar-toggle"
+      },
+      {
+        "attendi": "recon-partita-row-3"
+      }
+    ]
   },
   "reconciliation-items": {
     "attendi": "recon-tab-items",
@@ -1343,6 +1351,12 @@
       },
       {
         "click": "haccp-register-close"
+      },
+      {
+        "attendi": "haccp-register-warning-ko_without_nc"
+      },
+      {
+        "click": "shell-sidebar-toggle"
       },
       {
         "attendi": "haccp-register-warning-ko_without_nc"

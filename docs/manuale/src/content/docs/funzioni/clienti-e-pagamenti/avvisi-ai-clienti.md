@@ -62,6 +62,8 @@ recapiti si registrano nella scheda del [cliente](/manuale/funzioni/clienti-e-pa
 
 <!-- screenshot: notice-queue-card | /queue | office | Scheda di una partita completata con i pulsanti di avviso e l'esito -->
 
+![Scheda di una partita completata con i pulsanti di avviso e l'esito](../../../../assets/screenshot/notice-queue-card.png)
+
 ## Avvisare tutti i clienti con olio pronto
 
 1. Dal menu, in **Lavorazione**, apri **Coda** e premi **Avvisa i pronti**.
@@ -115,6 +117,8 @@ passo 4 conta i crediti della selezione di quel momento.
 Anche qui parte un solo messaggio per cliente, sul suo credito più scaduto.
 
 <!-- screenshot: credits-riepilogo-multiplo | /credits | office | Una riga selezionata in Crediti aperti con il pulsante Invia riepilogo ai selezionati -->
+
+![Una riga selezionata in Crediti aperti con il pulsante Invia riepilogo ai selezionati](../../../../assets/screenshot/credits-riepilogo-multiplo.png)
 
 ## Vedere i riepiloghi inviati di una partita
 

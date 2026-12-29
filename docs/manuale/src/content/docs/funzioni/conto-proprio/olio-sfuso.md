@@ -51,6 +51,8 @@ Se il programma chiede una conferma, elenca gli avvisi. Scrivi il **Motivo della
 
 <!-- screenshot: purchases-acquisto-olio | /purchases?tab=oil | office | Il modulo di un acquisto di olio sfuso da un fornitore -->
 
+![Il modulo di un acquisto di olio sfuso da un fornitore](../../../../assets/screenshot/purchases-acquisto-olio.png)
+
 ## Comprare l'olio di un cliente
 
 Il frantoio può comprare l'olio di un cliente, in tutto o in parte. Il cliente resta proprietario del resto.

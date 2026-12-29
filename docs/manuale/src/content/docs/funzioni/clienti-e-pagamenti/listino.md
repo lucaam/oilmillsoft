@@ -19,6 +19,8 @@ modificano.
 
 <!-- screenshot: price-list-voci | /price_list | admin | Listino in vigore con le voci e il riquadro della molenda -->
 
+![Listino in vigore con le voci e il riquadro della molenda](../../../../assets/screenshot/price-list-voci.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |

@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Regole amministrative**. La pagina è `/admin_p
 
 <!-- screenshot: admin-policies-conformita | /admin_policies | admin | La scheda Conformità con le soglie di legge -->
 
+![La scheda Conformità con le soglie di legge](../../../assets/screenshot/admin-policies-conformita.png)
+
 Le regole sono divise in schede, una per area: **Conformità**, **Giacenze**, **Crediti e incassi**, **Notifiche**, **Confezionamento**, **Registro SIAN**, **Sottoprodotti**, **Qualità**, **Spandimento**, **Fatturazione elettronica**, **HACCP**, **Conto proprio**, **Cooperativa**, **Prenotazioni**, **Etichette**, **Banco**. Questa pagina descrive ogni scheda e i suoi valori iniziali; come la regola cambia il lavoro di ogni giorno è spiegato nella pagina della funzione, indicata in ogni sezione.
 
 ## Chi può fare cosa
@@ -200,6 +202,8 @@ gli anni nuovi. Se la lettura non riesce compare **Impossibile leggere il riepil
 conservazione.**: premi **Riprova**.
 
 <!-- screenshot: admin-policies-qualita-conservazione | /admin_policies?tab=quality | admin | Il riquadro Documenti oltre la conservazione sotto le regole della qualità -->
+
+![Il riquadro Documenti oltre la conservazione sotto le regole della qualità](../../../assets/screenshot/admin-policies-qualita-conservazione.png)
 
 ## Spandimento
 

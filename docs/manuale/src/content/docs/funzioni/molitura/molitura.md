@@ -75,6 +75,8 @@ per esempio la botte contiene olio di altri proprietari, oppure la resa è fuori
 
 <!-- screenshot: queue-completa | /queue | tablet | Completamento di una partita con olio e destinazione -->
 
+![Completamento di una partita con olio e destinazione](../../../../assets/screenshot/queue-completa.png)
+
 Se non scegli la destinazione, il campo mostra quella che il programma applicherà: la destinazione
 precedente della molitura (se era stata riaperta), altrimenti la **Destinazione predefinita** delle
 regole delle giacenze (di default **Restituzione immediata**).
@@ -181,6 +183,8 @@ Se la seconda conferma non serve, la correzione si applica subito. Altrimenti la
 **In attesa di seconda conferma** e l'olio resta quello di prima finché un altro utente non decide.
 
 <!-- screenshot: queue-correzione-olio | /queue | admin | Correzione dell'olio misurato con la richiesta in attesa e lo storico -->
+
+![Correzione dell'olio misurato con la richiesta in attesa e lo storico](../../../../assets/screenshot/queue-correzione-olio.png)
 
 ### Confermare o respingere una correzione
 

@@ -59,6 +59,8 @@ Il testo nasce **Da verificare**. Ogni codice ha un solo testo attivo: per sosti
 
 <!-- screenshot: products-testi | /products?tab=texts | admin | Testi delle categorie e dell'origine con lo stato della verifica -->
 
+![Testi delle categorie e dell'origine con lo stato della verifica](../../../../assets/screenshot/products-testi.png)
+
 ### Confermare un testo
 
 Un amministratore rilegge il testo e sceglie **Conferma** sulla sua riga. Il testo diventa **Verificato**.
@@ -106,6 +108,8 @@ Un articolo non si cancella: per toglierlo dalle stampe spegni **Attivo**.
 Nell'elenco, la colonna **Avvisi** mostra cosa l'etichetta segnalerà con qualunque lotto: per esempio la dichiarazione nutrizionale assente o le condizioni di conservazione mancanti.
 
 <!-- screenshot: products-articolo | /products?tab=articles | office | Scheda di un articolo con le diciture facoltative -->
+
+![Scheda di un articolo con le diciture facoltative](../../../../assets/screenshot/products-articolo.png)
 
 ### Diciture facoltative
 

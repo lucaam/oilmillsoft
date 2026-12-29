@@ -14,6 +14,8 @@ pagina iniziale. Dal menu, in **Lavorazione**, apri **Coda**.
 
 <!-- screenshot: queue-bacheca | /queue | tablet | Bacheca della coda con le corsie In coda, In molitura, Pronte e Ritirate -->
 
+![Bacheca della coda con le corsie In coda, In molitura, Pronte e Ritirate](../../../../assets/screenshot/queue-bacheca.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |

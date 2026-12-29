@@ -13,6 +13,8 @@ Le soglie sono nella pagina **Regole amministrative**, scheda **Conformità**, r
 
 <!-- screenshot: thresholds-tabella | /admin_policies | admin | Il riquadro Soglie di legge con le versioni in vigore -->
 
+![Il riquadro Soglie di legge con le versioni in vigore](../../../assets/screenshot/thresholds-tabella.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -86,6 +88,8 @@ nuova versione.
    la tabella si aggiorna.
 
 <!-- screenshot: admin-policies-correggi-soglia | /admin_policies | superuser | La finestra Correggi la soglia di una versione futura, con il valore modificabile -->
+
+![La finestra Correggi la soglia di una versione futura, con il valore modificabile](../../../assets/screenshot/admin-policies-correggi-soglia.png)
 
 La data di inizio non si corregge dalla pagina. Il programma salva solo i campi che hai cambiato; se
 ne rifiuta uno, il motivo compare sotto il campo. Chi ha corretto e quali campi restano nel

@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Impostazioni**. La pagina è `/settings`.
 
 <!-- screenshot: settings-operative | /settings | admin | Sezioni del frantoio nella pagina Impostazioni -->
 
+![Sezioni del frantoio nella pagina Impostazioni](../../../assets/screenshot/settings-operative.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet, Mulettista, Visualizzatore |

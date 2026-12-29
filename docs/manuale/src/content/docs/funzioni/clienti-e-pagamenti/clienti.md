@@ -14,6 +14,8 @@ Dal menu, in **Clienti e vendite**, apri **Clienti**.
 
 <!-- screenshot: customers-elenco | /customers | office | Elenco dei clienti con i filtri sulla qualità dei dati -->
 
+![Elenco dei clienti con i filtri sulla qualità dei dati](../../../../assets/screenshot/customers-elenco.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -200,6 +202,8 @@ Per sapere cosa manca a un cliente:
 
 <!-- screenshot: customers-da-correggere | /customers | office | I riquadri Da correggere e Da completare nella scheda di un cliente con dati mancanti -->
 
+![I riquadri Da correggere e Da completare nella scheda di un cliente con dati mancanti](../../../../assets/screenshot/customers-da-correggere.png)
+
 Quando i dati sono a posto, i riquadri non compaiono più e il cliente esce da **Da correggere**. I
 riquadri leggono i dati salvati: cambiano dopo il salvataggio, non mentre scrivi.
 
@@ -283,6 +287,8 @@ da tenere ed elimina il doppione. Serve la rete: senza, il pulsante resta disatt
    chiude e l'elenco si aggiorna.
 
 <!-- screenshot: customers-unisci-doppione | /customers | admin | La finestra Unisci un doppione con quello che passa al cliente da tenere -->
+
+![La finestra Unisci un doppione con quello che passa al cliente da tenere](../../../../assets/screenshot/customers-unisci-doppione.png)
 
 Passano al cliente da tenere le pesate, le partite, tutti i crediti delle partite (aperti, saldati o
 annullati), i profili di conformità e le prenotazioni del doppione. Se il doppione si era opposto ai

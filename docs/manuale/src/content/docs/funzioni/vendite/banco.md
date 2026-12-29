@@ -226,6 +226,8 @@ totali vanno copiati nel programma, che li confronta con i documenti registrati.
 
 <!-- screenshot: retail-chiusura | /retail?tab=close | office | Il giorno del banco, la chiusura Z e il confronto con i documenti -->
 
+![Il giorno del banco, la chiusura Z e il confronto con i documenti](../../../../assets/screenshot/retail-chiusura.png)
+
 1. Esegui la chiusura giornaliera sul registratore.
 2. Apri la scheda **Chiusura** e controlla il **Giorno**.
 3. Leggi **Il giorno del banco**: **Vendite confermate**, quelle **Senza documento**, **Totale**,

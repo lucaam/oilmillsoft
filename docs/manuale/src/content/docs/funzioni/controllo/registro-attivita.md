@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Registro attività**.
 
 <!-- screenshot: audit-elenco | /audit | office | Elenco dei movimenti con evento, tipo, operatore e data -->
 
+![Elenco dei movimenti con evento, tipo, operatore e data](../../../../assets/screenshot/audit-elenco.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |

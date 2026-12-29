@@ -13,6 +13,8 @@ Dal menu, in **Amministrazione**, apri **Acquisti**.
 
 <!-- screenshot: purchases-schede | /purchases?tab=intakes | admin | La pagina Acquisti con le sue schede -->
 
+![La pagina Acquisti con le sue schede](../../../../assets/screenshot/purchases-schede.png)
+
 ## Conto terzi e conto proprio
 
 Nel **conto terzi** olive e olio restano del cliente. La [partita](/manuale/riferimento/glossario/) raccoglie le pesate di un solo cliente, che paga la molitura.

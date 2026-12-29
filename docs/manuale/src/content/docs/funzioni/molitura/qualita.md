@@ -75,6 +75,8 @@ da aggiornare**.
 
 <!-- screenshot: quality-botti | /quality?tab=tanks | office | Olio per proprietario con scadenze di classificazione e stato del cartello -->
 
+![Olio per proprietario con scadenze di classificazione e stato del cartello](../../../../assets/screenshot/quality-botti.png)
+
 ### Stampare il cartello della botte
 
 1. Nella scheda **Botti**, sulla riga della botte, scegli **Stampa cartello**.
@@ -147,6 +149,8 @@ compare l'avviso **La categoria del laboratorio è diversa da quella proposta**.
 
 <!-- screenshot: quality-analisi | /quality?tab=analyses | office | Nuova analisi con la categoria proposta e i valori fuori limite -->
 
+![Nuova analisi con la categoria proposta e i valori fuori limite](../../../../assets/screenshot/quality-analisi.png)
+
 ### Allegare e scaricare il rapporto
 
 1. Sulla riga dell'analisi scegli **Allega rapporto**.
@@ -195,6 +199,8 @@ La scheda **Moliture e temperature** elenca le moliture avviate, dalla più rece
 Il filtro sceglie l'idoneità. **Dettaglio** apre la molitura con i motivi, le letture e la soglia.
 
 <!-- screenshot: quality-moliture | /quality?tab=millings | office | Dettaglio di una molitura con idoneità «a freddo» e letture di temperatura -->
+
+![Dettaglio di una molitura con idoneità «a freddo» e letture di temperatura](../../../../assets/screenshot/quality-moliture.png)
 
 Una molitura è **Idonea** quando valgono tutte queste condizioni:
 

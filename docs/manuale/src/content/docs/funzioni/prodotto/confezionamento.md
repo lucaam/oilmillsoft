@@ -25,6 +25,8 @@ richiedono la connessione al server (vedi [Lavorare senza rete](/manuale/per-ini
 
 <!-- screenshot: bottling-richieste | /bottling | office | Elenco delle richieste di confezionamento con i litri attesi e restituiti -->
 
+![Elenco delle richieste di confezionamento con i litri attesi e restituiti](../../../../assets/screenshot/bottling-richieste.png)
+
 ## Chi può fare cosa
 
 La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzatore** non la
@@ -137,6 +139,8 @@ giorno.
 
 <!-- screenshot: bottling-confezionamento | /bottling | office | Registrazione di un confezionamento con l'anteprima di litri e densità -->
 
+![Registrazione di un confezionamento con l'anteprima di litri e densità](../../../../assets/screenshot/bottling-confezionamento.png)
+
 ## Etichettare un lotto confezionato senza etichetta
 
 Un lotto registrato senza etichetta (TL1) ha il pulsante **Etichettato il…** finché ci sono
@@ -220,6 +224,8 @@ Compare "DDT 12/2026 emesso" con i litri e i kg. Il programma:
 Premi **Stampa (2 copie)** per stampare subito.
 
 <!-- screenshot: bottling-ddt | /bottling | office | Emissione del DDT con le righe precompilate dai lotti -->
+
+![Emissione del DDT con le righe precompilate dai lotti](../../../../assets/screenshot/bottling-ddt.png)
 
 ## Stampare un DDT
 

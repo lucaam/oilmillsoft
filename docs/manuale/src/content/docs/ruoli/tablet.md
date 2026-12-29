@@ -24,6 +24,8 @@ nel **Menu** delle viste a schermo intero, come la **Vista tablet**. Vedi
 
 <!-- screenshot: ruolo-tablet-coda | /queue | tablet | La coda attiva vista dal tablet -->
 
+![La coda attiva vista dal tablet](../../../assets/screenshot/ruolo-tablet-coda.png)
+
 ## La giornata tipo
 
 1. All'inizio del turno entra con l'utente del tablet. Se il tablet è condiviso, ognuno usa

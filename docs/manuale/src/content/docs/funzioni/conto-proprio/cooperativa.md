@@ -20,6 +20,8 @@ Le funzioni sono spente di default: finché restano spente la pagina mostra solo
 
 <!-- screenshot: cooperative-spenta | /cooperative | admin | La pagina Soci con le funzioni della cooperativa spente -->
 
+![La pagina Soci con le funzioni della cooperativa spente](../../../../assets/screenshot/cooperative-spenta.png)
+
 ## Chi può fare cosa
 
 La pagina è aperta a **Superuser**, **Amministratore** e **Ufficio**. **Tablet**, **Mulettista** e **Visualizzatore** non la vedono.

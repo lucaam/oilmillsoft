@@ -70,6 +70,8 @@ altre.
 
 <!-- screenshot: sian-classifica | /sian_registry?tab=classifications | office | Il modulo Classifica l'olio con botte, proprietario e categoria -->
 
+![Il modulo Classifica l'olio con botte, proprietario e categoria](../../../../assets/screenshot/sian-classifica.png)
+
 ### Le regole della qualità
 
 La classificazione segue le regole della scheda **Qualità** delle Regole amministrative:

@@ -19,6 +19,8 @@ d'ufficio. Gli amministratori confermano gli "altri" documenti e stornano quelli
 
 <!-- screenshot: credits-documenti-fiscali | /credits?tab=documents | office | La scheda Documenti fiscali con l'elenco dei documenti e i filtri -->
 
+![La scheda Documenti fiscali con l'elenco dei documenti e i filtri](../../../../assets/screenshot/credits-documenti-fiscali.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -300,6 +302,8 @@ banco».". Dopo lo storno registra il documento giusto dal Banco con **Registra 
 <!-- DA VERIFICARE: «Storna» sugli scontrini del banco solo per un errore di inserimento è una scelta provvisoria dell'integratore (refactor/web-ui-int a01a370f), da confermare con il titolare. -->
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
+
+![La finestra di storno di un documento con il tipo di storno e il documento rettificativo](../../../../assets/screenshot/credits-storno-documento.png)
 
 ## Regole e controlli
 

@@ -21,6 +21,8 @@ Dal menu, in **Lavorazione**, apri **Vista pubblica** per vedere la TV come la v
 
 <!-- screenshot: public-queue-tv | /public_queue | anonimo | La Vista Pubblica sulla TV con le partite in molitura e pronte e i loro QR -->
 
+![La Vista Pubblica sulla TV con le partite in molitura e pronte e i loro QR](../../../../assets/screenshot/public-queue-tv.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |

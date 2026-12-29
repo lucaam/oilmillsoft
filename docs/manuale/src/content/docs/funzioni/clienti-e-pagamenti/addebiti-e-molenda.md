@@ -17,6 +17,8 @@ Si lavora dalla scheda della partita in coda: dal menu, in **Lavorazione**, apri
 
 <!-- screenshot: charges-flyout | /queue | office | Addebiti di una partita completata con il totale -->
 
+![Addebiti di una partita completata con il totale](../../../../assets/screenshot/charges-flyout.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -138,6 +140,8 @@ consegna (il tablet l'ha segnata ritirata): in quel caso si registra soltanto.
     distintivo **Molenda** con i kg, oppure **Consegnata**.
 
 <!-- screenshot: delivery-modal | /queue | office | Consegna con pagamento in olio e molenda calcolata -->
+
+![Consegna con pagamento in olio e molenda calcolata](../../../../assets/screenshot/delivery-modal.png)
 
 Nella stessa operazione il programma:
 

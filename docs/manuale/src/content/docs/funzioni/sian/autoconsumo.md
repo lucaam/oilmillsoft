@@ -22,6 +22,8 @@ molitura; il mulettista può indicare il DDT del cliente sulle pesate.
 
 <!-- screenshot: autoconsumo-elenco | /self_use | office | La vista Autoconsumo con lo stato dei clienti verso la soglia -->
 
+![La vista Autoconsumo con lo stato dei clienti verso la soglia](../../../../assets/screenshot/autoconsumo-elenco.png)
+
 ## Chi può fare cosa
 
 | Azione | **Superuser** | **Amministratore** | **Ufficio** | **Tablet** | **Mulettista** |

@@ -13,6 +13,8 @@ Dal menu, in **Sistema**, apri **Utenti**. La pagina è `/users`.
 
 <!-- screenshot: users-elenco | /users | admin | Elenco degli utenti con ruolo e stato -->
 
+![Elenco degli utenti con ruolo e stato](../../../assets/screenshot/users-elenco.png)
+
 Nell'elenco non compaiono gli account dei dispositivi (bilancia, muletto, sonde): quelli si gestiscono con i loro token, vedi [Dispositivi](/manuale/amministrazione/dispositivi/).
 
 ## Chi può fare cosa
