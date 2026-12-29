@@ -543,6 +543,59 @@ def test_the_standard_seed_has_no_data_of_the_manual(manuale):
     assert not Member.objects.exists() and not Campaign.objects.filter(label=manuale).exists()
 
 
+# the SSO settings that configure_sso writes on the E2E stack (dev/e2e/compose.yml)
+E2E_SSO = ("http://sso:5556/dex", "http://web-ui:5176/api/v1/auth/oidc/callback/")
+
+
+def _sso_of_the_e2e_stack():
+    AppConfiguration.objects.filter(pk=AppConfiguration.get_current().pk).update(
+        oidc_provider_url=E2E_SSO[0], oidc_callback_url=E2E_SSO[1])
+
+
+def _names_on_screen():
+    config = AppConfiguration.get_current()
+    return {
+        "users": {user.username: user.get_full_name()
+                  for user in User.objects.filter(username__in=["e2e.admin", "e2e.office", "e2e.viewer"])},
+        "filler": Customer.objects.get(customer_number="C0006").full_name,
+        "load": TankMovement.objects.get(milling_batch__ticket__weighings__source_ref="e2e-W7",
+                                         movement_type=TankMovement.TYPE_LOAD).notes,
+        "price_list": PriceList.objects.filter(valid_from=Campaign.bounds_for(timezone.localdate())[1])
+                                       .order_by("id").values_list("name", flat=True).first(),
+        "sso": (config.oidc_provider_url, config.oidc_callback_url),
+    }
+
+
+def test_the_standard_seed_keeps_the_names_the_e2e_specs_search_for_and_the_sso_of_the_stack():
+    _sso_of_the_e2e_stack()
+
+    seed_e2e(password="Secret123!")
+
+    assert _names_on_screen() == {
+        "users": {"e2e.admin": "E2E admin", "e2e.office": "E2E office", "e2e.viewer": "E2E viewer"},
+        "filler": "Cliente E2E 06", "load": "Carico seed E2E", "price_list": "Listino E2E", "sso": E2E_SSO,
+    }
+
+
+def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manuale):
+    _sso_of_the_e2e_stack()
+
+    seed_e2e_manuale(password="Secret123!")
+
+    assert _names_on_screen() == {
+        "users": {"e2e.admin": "Amministratore", "e2e.office": "Ufficio", "e2e.viewer": "Consultazione"},
+        "filler": "Cliente Prova 06", "load": "Giacenza iniziale", "price_list": "Listino della campagna",
+        "sso": ("https://sso.example.it/realms/frantoio", "https://frantoio.example.it/api/v1/auth/oidc/callback/"),
+    }
+    texts = [*User.objects.values_list("first_name", flat=True), *User.objects.values_list("last_name", flat=True),
+             *Customer.objects.values_list("full_name", flat=True), *TankMovement.objects.values_list("notes", flat=True),
+             *PriceList.objects.values_list("name", flat=True), *PriceList.objects.values_list("notes", flat=True),
+             *MillingBatch.objects.values_list("notes", flat=True)]
+    assert [text for text in texts if "E2E" in text or "seed" in text.lower()] == []
+    # the accounts keep their usernames: the captures sign in with them
+    assert User.objects.filter(username__in=[username for username, _role in E2E_USERS]).count() == len(E2E_USERS)
+
+
 def _next(month, day):
     """The next ``day``/``month`` after today: a clock never behind the real one (the model defaults stamp it)."""
     today = timezone.localdate()
