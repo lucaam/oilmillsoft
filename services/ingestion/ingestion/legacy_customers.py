@@ -512,11 +512,29 @@ def open_session(backend_url, username, password, timeout=30):
     return session
 
 
+MEMBER_BOOK_WARNING = "Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci."
+
+
+def _code(response):
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("code") if isinstance(body, dict) else None
+
+
 def create_customer(session, backend_url, payload, timeout=30):
+    """POST the customer: ``(body, warning)``. With the cooperative on the members' book decides who is a member
+    (409 member_book_managed): the customer is created without ``is_member``, the warning says to register it."""
     url = f"{backend_url.rstrip('/')}/customers/"
     response = session.post(url, json=payload, headers=_csrf_headers(session), timeout=timeout)
+    warning = None
+    if response.status_code == 409 and payload.get("is_member") and _code(response) == "member_book_managed":
+        payload = {key: value for key, value in payload.items() if key != "is_member"}
+        response = session.post(url, json=payload, headers=_csrf_headers(session), timeout=timeout)
+        warning = MEMBER_BOOK_WARNING
     response.raise_for_status()
-    return response.json()
+    return response.json(), warning
 
 # ----------------------------------------------------------------------
 # Detailed error/warning entry builders
@@ -850,7 +868,10 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
 
     # Chiamata API
     try:
-        create_customer(args.session, args.backend_url, cleaned)
+        _body, member_warning = create_customer(args.session, args.backend_url, cleaned)
+        if member_warning:
+            warnings.append(make_warning_entry(line=line_num, customer_code=customer_code, warning_msg=member_warning,
+                                               stage="member_book", raw=raw, payload=cleaned))
         logger.info(f"[OK] {cleaned['customer_number']}")
         return 1
     except requests.exceptions.RequestException as e:

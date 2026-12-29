@@ -339,3 +339,15 @@ def test_the_quality_filters_cost_the_same_queries_for_one_or_many_customers(off
     CustomerFactory.create_batch(10, email="", mobile="", country_code="IT", phone="080123456")
     with django_assert_max_num_queries(10):
         assert office_client.get("/api/v1/customers/?correction_code=missing_email").json()["count"] == 11
+
+
+def test_with_the_cooperative_on_the_import_creates_a_customer_without_its_membership(office_client):
+    # services/ingestion's create_customer sends the payload again without is_member on this refusal
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(cooperative_mode="on")
+    payload = {**PERSON, "customer_number": "L1042", "is_member": True}
+    refused = _post(office_client, payload)
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (409, "member_book_managed", "is_member")
+    assert not Customer.objects.filter(customer_number="L1042").exists()
+    created = _post(office_client, {key: value for key, value in payload.items() if key != "is_member"})
+    assert created.status_code == 201, created.content
+    assert Customer.objects.get(customer_number="L1042").is_member is False

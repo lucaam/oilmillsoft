@@ -183,3 +183,41 @@ TAX_CODE_CASES = [
 @pytest.mark.parametrize(("code", "valid"), TAX_CODE_CASES)
 def test_the_tax_code_rule_is_the_backend_s(code, valid):
     assert lc.is_valid_codice_fiscale(code) is valid
+
+
+class _Response:
+    def __init__(self, status_code, body):
+        self.status_code, self._body = status_code, body
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise lc.requests.exceptions.HTTPError(response=self)
+
+
+class _Session:
+    """The backend with the cooperative on: a payload with is_member true is refused (409 member_book_managed)."""
+
+    cookies = ()
+
+    def __init__(self):
+        self.sent = []
+
+    def post(self, url, json=None, **kwargs):
+        self.sent.append(json)
+        if json.get("is_member"):
+            return _Response(409, {"code": "member_book_managed", "field": "is_member"})
+        return _Response(201, {"id": 7, **json})
+
+
+def test_a_member_of_the_old_program_is_created_and_left_to_the_members_book():
+    session = _Session()
+    body, warning = lc.create_customer(session, "http://backend.invalid/api/v1", {"full_name": "Rossi Mario", "is_member": True})
+    assert (body["id"], [("is_member" in sent) for sent in session.sent]) == (7, [True, False])
+    assert warning == "Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci."
+    plain = _Session()
+    assert lc.create_customer(plain, "http://backend.invalid/api/v1", {"full_name": "Bianchi Anna", "is_member": False}) == (
+        {"id": 7, "full_name": "Bianchi Anna", "is_member": False}, None)
+    assert len(plain.sent) == 1
