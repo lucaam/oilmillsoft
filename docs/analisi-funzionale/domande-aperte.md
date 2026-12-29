@@ -4,7 +4,7 @@
 
 Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una domanda per più persone compare in ciascuna. Le risposte si danno nel fascicolo di revisione.
 
-## Titolare (324)
+## Titolare (326)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -46,6 +46,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D5 | Il programma ora fa così: l'opposizione ai riepiloghi del doppione passa al cliente tenuto, mentre consenso agli avvisi e lingua restano quelli del cliente tenuto (R24, R25). Va bene? | Unire non deve far ricevere messaggi a chi li aveva rifiutati. |
 | [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D6 | Il programma ora fa così: uniscono solo amministratori e titolare, non l'ufficio (R1). Va bene? | L'unione non si annulla (R27). |
 | [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D7 | Preferite che il sistema impedisca i doppioni sul codice fiscale (blocco) o solo che avvisi? | Ci sono casi veri di più schede con lo stesso codice (per esempio una ditta individuale e la persona). |
+| [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D9 | Dopo l'unione, QR e PIN delle ricevute già stampate per il doppione continuano a funzionare e mostrano il cliente tenuto (R26), perché si tratta della stessa persona. Va bene, o volete che smettano di funzionare? | È una scelta di chi ha fatto l'unione, da confermare. |
 | [UC-CLI-03](casi-uso/clienti/UC-CLI-03-importare-clienti.md)/D5 | Il campo «SOCIO» del vecchio gestionale è aggiornato? Tutti quelli segnati sono soci oggi? Userete la cooperativa del gestionale (libro soci)? | Da subito decide il prezzo da socio (R21); con la cooperativa già attiva quei clienti vengono scartati (R35). |
 | [UC-CLI-03](casi-uso/clienti/UC-CLI-03-importare-clienti.md)/D7 | Preferite che un codice fiscale con il controllo sbagliato venga importato lo stesso (e poi corretto), invece di scartare il cliente o togliere il codice? | Nella scheda il gestionale lo accetta e lo segnala (UC-CLI-01 R12); l'import invece lo scarta (R15). |
 | [UC-CLI-03](casi-uso/clienti/UC-CLI-03-importare-clienti.md)/D9 | Il programma ora riconosce una ditta dalla forma societaria, dal codice fiscale di 11 cifre o dalla partita IVA senza codice fiscale di persona; una ditta individuale tiene il nome com'è scritto e ha anche nome e cognome divisi (R7, R33). Va bene? | Una ditta senza forma societaria e senza partita IVA viene divisa come una persona (R9). |
@@ -109,6 +110,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D1 | Vendete olio sfuso? A chi: imbottigliatori, raffinerie, commercianti, altri frantoi? | Decide quanto si usano S1, S2, S3 (R9). |
 | [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D2 | Il programma ora fa così: lo sfuso non si vende a un privato o a un cliente senza partita IVA, e un acquirente senza codice SIAN si conferma con un motivo (R12, R29). Va bene? A ristoranti, mense o negozi vendete sfuso? | Prima la vendita accettava qualunque acquirente. Per le collettività la conferma è una scelta provvisoria. |
 | [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D4 | Portate olio in deposito presso terzi o in altre vostre sedi? | V1, V2. |
+| [UC-PRP-04](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)/D8 | Le uscite verso un'altra vostra sede o in deposito presso terzi non controllano chi riceve l'olio (R31), perché restano vostre. Va bene? | È una scelta del pacchetto TRADE, da confermare. |
 | [UC-PRP-05](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md)/D1 | Comprate olive o olio da produttori agricoli esonerati, per cui il frantoio deve fare l'autofattura? Chi vi dà le percentuali di compensazione da inserire? | Finché un amministratore non le inserisce in «Soglie di legge», l'autofattura resta bloccata (R23). |
 | [UC-PRP-05](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md)/D2 | Entro quanto pagate di solito le olive? 30 giorni dalla consegna vi sembra giusto? | Le olive sono considerate deperibili (R2), in attesa del consulente. |
 | [UC-PRP-05](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md)/D4 | Chi deve poter stornare un pagamento: solo gli amministratori o anche l'ufficio? | R13. |
@@ -469,7 +471,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-SOT-02](casi-uso/sottoprodotti/UC-SOT-02-sansa.md)/D9 | Il programma ora fa così (R38, R39): elenca le moliture della campagna in corso rimaste senza sansa, e chi può rettificare la registra con la percentuale di oggi alla data della molitura. Va bene? Vi servono anche quelle delle campagne passate? | Le moliture delle campagne passate non compaiono nell'elenco (R38). |
 | [UC-SOT-04](casi-uso/sottoprodotti/UC-SOT-04-spandimento.md)/D2 | Allegate una relazione tecnica a ogni comunicazione? | Oggi senza relazione serve una conferma (scelta provvisoria 20, R17). |
 
-## Ufficio (152)
+## Ufficio (153)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -488,6 +490,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D2 | Il programma ora fa così: resta il numero del cliente dalla cui scheda parte l'unione, scelto dall'amministratore (R1). Va bene? | Il numero è quello che il cliente conosce e che il mulettista indica sul muletto. |
 | [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D7 | Preferite che il sistema impedisca i doppioni sul codice fiscale (blocco) o solo che avvisi? | Ci sono casi veri di più schede con lo stesso codice (per esempio una ditta individuale e la persona). |
 | [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D8 | I dati che ha solo il doppione devono passare da soli al cliente tenuto, invece di copiarli a mano? | Oggi la finestra li elenca e chiede di copiarli prima (R23). |
+| [UC-CLI-02](casi-uso/clienti/UC-CLI-02-unire-clienti.md)/D9 | Dopo l'unione, QR e PIN delle ricevute già stampate per il doppione continuano a funzionare e mostrano il cliente tenuto (R26), perché si tratta della stessa persona. Va bene, o volete che smettano di funzionare? | È una scelta di chi ha fatto l'unione, da confermare. |
 | [UC-CLI-03](casi-uso/clienti/UC-CLI-03-importare-clienti.md)/D1 | Il programma ora divide il nome come «Cognome Nome», senza girarlo e senza guardare le maiuscole (R4, R8): nel vostro vecchio gestionale i nomi sono scritti tutti così? | Un nome scritto «Nome Cognome» verrebbe diviso al contrario. |
 | [UC-CLI-03](casi-uso/clienti/UC-CLI-03-importare-clienti.md)/D2 | Il programma ora tiene le particelle con il cognome e, con due cognomi o un secondo nome, sceglie con il codice fiscale; senza codice fiscale lascia l'avviso «Nome da verificare» (R5, R6, R34). Va bene? | Per i clienti senza codice fiscale l'ufficio controlla i nomi dal file degli avvisi. |
 | [UC-CLI-03](casi-uso/clienti/UC-CLI-03-importare-clienti.md)/D3 | Il programma ora importa l'email del vecchio archivio, se c'è, e tralascia quelle scritte male (R12, R32): va bene? | Senza email il cliente resta «Da completare» (R31). |

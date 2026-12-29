@@ -5,7 +5,7 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -79,6 +79,7 @@ L'olio ancora «in attesa di classificazione» non si vende mai, e lo sfuso non 
 | R28 | L'incasso dell'acquirente si imputa alla vendita dal conto del cliente: «Imputa acconto» elenca, sotto «Vendite di sfuso», le vendite non stornate ancora da incassare con il loro residuo («Vendita di sfuso #… · … · residuo …») e ne propone una se il cliente non ha partite aperte. L'importo non supera il residuo della vendita né quanto resta dell'incasso. L'elenco delle vendite di sfuso non mostra pagato né residuo. | Calcolo · cambiata il 29/12/2026 |
 | R29 | Un acquirente, o un «Destinatario diverso», con partita IVA ma senza «Codice soggetto SIAN» nella scheda chiede una conferma con motivo: «L'acquirente non risulta un operatore dell'olio: conferma che lo rivende o lo confeziona.» Il sistema non la chiede per un operatore dell'olio senza codice SIAN, ma la scheda del cliente non ha la voce per segnarlo. | Conferma · scelta provvisoria · cambiata il 29/12/2026 |
 | R30 | Per un acquirente fuori dall'Italia, nell'Unione Europea o extra UE, la fattura suggerita è «Fattura esterna (emessa fuori dal gestionale)», senza le scadenze TD01 e TD24: «Emessa la fattura, registrala in Documenti fiscali › Nuovo documento.» Il DDT resta il documento delle righe S2 o S3. | Avviso · scelta provvisoria · cambiata il 29/12/2026 |
+| R31 | Le uscite di sfuso verso un'altra sede del frantoio (S4) o in deposito presso terzi (S5) non controllano se il destinatario è un consumatore finale: l'olio resta del frantoio, non è una vendita. | Automatico · scelta provvisoria |
 
 ## Esempio
 Vendita di 5.000,00 kg di extra vergine dalla botte P1 a una società italiana, consegna il 10/11, prezzo 8,0000 €/kg, IVA 4 %.
@@ -117,6 +118,7 @@ Vendita di 5.000,00 kg di extra vergine dalla botte P1 a una società italiana, 
 | D5 | Il programma ora fa così: l'incasso di una vendita di sfuso si imputa dal conto del cliente (R28). Va bene, o volete vedere pagato e residuo anche nell'elenco delle vendite? | Amministrazione | Prima la pagina non collegava l'incasso alla vendita. |
 | D6 | Vendete sfuso all'estero? Chi emette la fattura, visto che il gestionale suggerisce di emetterla fuori (R30)? | Amministrazione | Le fatture a clienti esteri il gestionale non le emette ancora. |
 | D7 | Avete acquirenti che lavorano l'olio ma non hanno il codice SIAN? Volete poterli segnare come operatori dell'olio nella loro scheda? | Ufficio, Amministrazione | Oggi la conferma di R29 si chiede a ogni loro vendita. |
+| D8 | Le uscite verso un'altra vostra sede o in deposito presso terzi non controllano chi riceve l'olio (R31), perché restano vostre. Va bene? | Titolare | È una scelta del pacchetto TRADE, da confermare. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

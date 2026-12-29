@@ -17,7 +17,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-CLI-01 | [Registrare un cliente](casi-uso/clienti/UC-CLI-01-registrare-cliente.md) | Ufficio, Titolare | 31 | 7 | da revisionare |
-| UC-CLI-02 | [Unire due clienti doppi](casi-uso/clienti/UC-CLI-02-unire-clienti.md) | Ufficio, Titolare | 29 | 8 | da revisionare |
+| UC-CLI-02 | [Unire due clienti doppi](casi-uso/clienti/UC-CLI-02-unire-clienti.md) | Ufficio, Titolare | 29 | 9 | da revisionare |
 | UC-CLI-03 | [Importare i clienti dal gestionale precedente](casi-uso/clienti/UC-CLI-03-importare-clienti.md) | Titolare, Ufficio | 35 | 9 | da revisionare |
 | UC-CLI-04 | [Consensi e dati personali del cliente](casi-uso/clienti/UC-CLI-04-consensi-privacy.md) | Titolare, Ufficio | 27 | 7 | da revisionare |
 
@@ -109,7 +109,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-PRP-01 | [Comprare olive (contratti e assunzioni)](casi-uso/conto-proprio/UC-PRP-01-acquistare-olive.md) | Titolare, Amministrazione | 41 | 8 | da revisionare |
 | UC-PRP-02 | [Molire le olive del frantoio](casi-uso/conto-proprio/UC-PRP-02-molitura-conto-proprio.md) | Titolare, Molitura | 28 | 5 | da revisionare |
 | UC-PRP-03 | [Comprare olio sfuso](casi-uso/conto-proprio/UC-PRP-03-acquistare-olio-sfuso.md) | Titolare, Amministrazione | 26 | 5 | da revisionare |
-| UC-PRP-04 | [Vendere olio sfuso](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md) | Titolare, Amministrazione | 30 | 7 | da revisionare |
+| UC-PRP-04 | [Vendere olio sfuso](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md) | Titolare, Amministrazione | 31 | 8 | da revisionare |
 | UC-PRP-05 | [Pagare i fornitori e le autofatture](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md) | Amministrazione | 28 | 7 | da revisionare |
 
 ## Cooperativa
@@ -136,7 +136,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 27 | 5 | da revisionare |
 | UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 17 | 4 | da revisionare |
 
-Totale: 72 casi d'uso, 2383 regole, 504 domande.
+Totale: 72 casi d'uso, 2384 regole, 506 domande.
 
 ## Documenti di supporto
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.
