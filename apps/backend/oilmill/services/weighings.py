@@ -38,11 +38,12 @@ class LifecycleError(DomainError):
 
 
 class ValidationResult(tuple):
-    """``(weighing, ticket or None)`` of validate(); ``already_applied``: validated before this call."""
+    """``(weighing, ticket or None)`` of validate(); ``already_applied``: validated before this call; ``warnings``: the
+    price's (``manual_price_kept``); ``event``: the automatic enqueue's audit event."""
 
-    def __new__(cls, weighing, ticket, already_applied=False):
+    def __new__(cls, weighing, ticket, already_applied=False, warnings=(), event=None):
         result = super().__new__(cls, (weighing, ticket))
-        result.already_applied = already_applied
+        result.already_applied, result.warnings, result.event = already_applied, list(warnings), event
         return result
 
 
@@ -386,7 +387,8 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         weighing.validated_at = timezone.now()
         weighing.validated_by = actor if getattr(actor, "is_authenticated", False) else None
         # the price is fixed from here on: an automatic one takes the list in force on the day weighed
-        fields = ["is_validated", "validated_at", "validated_by", *_follow_the_list(weighing)[0]]
+        followed, warnings = _follow_the_list(weighing)
+        fields = ["is_validated", "validated_at", "validated_by", *followed]
         weighing.save(update_fields=fields)
         audit(
             "weighing.validated",
@@ -396,7 +398,7 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
             target=weighing,
             undoable=True,
         )
-        ticket = None
+        ticket = event = None
         if own:
             # the olives become the mill's (the OliveIntake and its A1/AP): services.purchases
             # builds their own partita, never the third-party auto-enqueue below
@@ -408,11 +410,11 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
                 raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         elif auto_enqueue and weighing.queue_ticket_id is None:
             try:
-                ticket, _event = queue.enqueue_automatic(weighing.customer, [weighing], actor=actor)
+                ticket, event = queue.enqueue_automatic(weighing.customer, [weighing], actor=actor)
             except PartitaError:
                 ticket = None  # enqueued meanwhile by someone else: nothing to do
         weighing.refresh_from_db()
-        return ValidationResult(weighing, ticket)
+        return ValidationResult(weighing, ticket, warnings=warnings, event=event)
 
 
 def invalidate(pk, *, actor):

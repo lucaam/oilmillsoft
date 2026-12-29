@@ -181,8 +181,14 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
                                         expected_version=version)
         if error:
             return error
-        weighing = result[0]
-        return with_etag(Response({**self._output(weighing), "already_applied": result.already_applied}), weighing)
+        weighing, ticket = result
+        body = {**self._output(weighing), "already_applied": result.already_applied}
+        if self.reader_is_staff():  # the warnings name prices: the office's only
+            body["warnings"] = result.warnings
+        if ticket is not None and result.event is not None:
+            body["queue"] = {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number,
+                             "attached": result.event.event_type == "queue.weighings_attached", "event_id": result.event.id}
+        return with_etag(Response(body), weighing)
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):

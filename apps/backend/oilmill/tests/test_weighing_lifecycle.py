@@ -302,6 +302,35 @@ def test_the_reason_of_a_correction_of_the_weights_is_in_its_audit(client):
     assert (too_long.status_code, too_long.json().get("code"), too_long.json().get("field")) == (400, "invalid_reason", "reason")
 
 
+def test_the_validation_answers_its_price_warnings_and_where_the_delivery_queued(client):
+    config = AppConfiguration.get_current()
+    config.auto_enqueue_validated_weighings = True
+    config.save()
+    _as(client, UserProfile.ROLE_OFFICE)
+    customer = CustomerFactory()
+    weighing = WeighingFactory(customer=customer, is_validated=False, source="manual", applied_price_per_kg=Decimal("0.2500"),
+                               price_source=Weighing.PRICE_MANUAL)
+    body = _post(client, f"/api/v1/weighings/{weighing.id}/validate/").json()
+    ticket = QueueTicket.objects.get(weighings=weighing)
+    assert body.get("queue") == {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "attached": False,
+                                 "event_id": AuditEvent.objects.get(event_type="queue.enqueued", target_id=str(ticket.id)).id}
+    assert [warning["code"] for warning in body.get("warnings", [])] == ["manual_price_kept"]
+
+
+def test_the_replay_of_an_assignment_keeps_its_warnings(client):
+    import uuid
+
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(customer=None, is_validated=False, source="manual", applied_price_per_kg=Decimal("0.2500"),
+                               price_source=Weighing.PRICE_MANUAL)
+    key, body = str(uuid.uuid4()), json.dumps({"customer_id": CustomerFactory().id})
+    url = f"/api/v1/weighings/{weighing.id}/assign-customer/"
+    first = client.post(url, body, content_type="application/json", headers={"Idempotency-Key": key}).json()
+    replay = client.post(url, body, content_type="application/json", headers={"Idempotency-Key": key}).json()
+    assert [warning["code"] for warning in first["warnings"]] == ["manual_price_kept"]
+    assert replay.get("warnings") == first["warnings"]
+
+
 def test_weighings_can_be_searched_beyond_the_first_page(client):
     client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
     old_customer = CustomerFactory(full_name="Oleificio Antico", customer_number="C9001")
