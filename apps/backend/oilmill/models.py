@@ -2886,20 +2886,10 @@ class PaymentAllocation(models.Model):
 
 
 class OliveIntake(models.Model):
-    """The olives that became the mill's (wave H, H0-3; docs/specs/parere-ondata-h.md §1.2 point 4,
-    §2.2 point 1): a purchase, a member's contribution (conferimento) or the mill's own harvest, born
-    from one validated weighing of account ``own``. The same effect in the register (a load of
-    olives of the mill: A1/A2/A3 by the supplier's area, AP for the own harvest) and the same prices.
-    The schema only: WH-P owns the service (``services.purchases``: the intake at the validation,
-    its valuation and its reversal), WH-C creates the contributions. WH-P adds the link to its
-    purchase contract (``contract``, a nullable FK of migration 0114+).
-
-    ``supplier``: the counterparty (null only for ``own_harvest``); ``kg`` and ``received_at``
-    copied from the weighing (net kg, 3 decimals; ``occurred_at``). The valuation: ``price_status``
-    ``open`` → ``priced`` → ``approved`` (frozen: ``price_approved_immutable``), with the yield used
-    for the price (never written on the batch nor on the B3: §1.2 point 3), the category, the unit
-    price and the amount. A mistake is voided with a reason (the A1 gets its cancellation). Audit
-    ``purchase.*`` with ids, kg and amounts, never the supplier's name."""
+    """The olives that became the mill's, born from one validated weighing of account ``own``: a
+    purchase, a member's contribution (conferimento) or the mill's own harvest (SIAN A1/A2/A3, AP).
+    Written by ``services.purchases``; ``price_status`` goes ``open`` → ``priced`` → ``approved``
+    (frozen). A mistake is voided with a reason. Audit with ids, kg and amounts, never the name."""
 
     KIND_PURCHASE = "purchase"
     KIND_CONTRIBUTION = "contribution"
@@ -2913,8 +2903,8 @@ class OliveIntake(models.Model):
     PRICE_PRICED = "priced"
     PRICE_APPROVED = "approved"
     PRICE_STATUS_CHOICES = [(PRICE_OPEN, "Open"), (PRICE_PRICED, "Priced"), (PRICE_APPROVED, "Approved")]
-    # the yield the price uses (§1.2 point 3): the partita's industrial yield, a laboratory's, or one
-    # agreed by contract (kept apart: ``price_yield_differs_from_register``)
+    # the yield the price uses: the partita's industrial yield, a laboratory's, or one agreed by
+    # contract (never written on the batch nor on the register)
     YIELD_INDUSTRIAL = "industrial"
     YIELD_LAB = "lab"
     YIELD_CONVENTIONAL = "conventional"
@@ -2943,8 +2933,7 @@ class OliveIntake(models.Model):
     void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
-    # --- WH-P (migration 0114, §1.2 points 2-4): the contract, the valuation and the register key ---
-    # the purchase contract the olives are delivered under (null: none, ``contract_missing``)
+    # the purchase contract the olives are delivered under (null: none)
     contract = models.ForeignKey(
         "PurchaseContract", on_delete=models.PROTECT, null=True, blank=True, related_name="intakes"
     )
@@ -2959,8 +2948,7 @@ class OliveIntake(models.Model):
     )
     amount_fixed_on = models.DateField(null=True, blank=True)
     price_lines = models.JSONField(default=list, db_default=[], blank=True)
-    # the warnings found when the intake was recorded (codes and ids only: ``contract_missing``,
-    # ``FASCICOLO_REQUIRED``, ``olive_trader_delivery_late``...), the ones confirmed and why
+    # the warnings found when the intake was recorded (codes and ids only), the ones confirmed and why
     warnings = models.JSONField(default=list, db_default=[], blank=True)
     acknowledged = models.JSONField(default=list, db_default=[], blank=True)
     confirmation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
@@ -2997,12 +2985,9 @@ class OliveIntake(models.Model):
 
 
 class SupplierPayment(models.Model):
-    """A payment made by the mill to a supplier (wave H, H0-12; §1.2 point 10): olives or bulk oil
-    bought, a member's settlement (WH-C). The schema only: WH-P owns the service (the cash limit of
-    D.Lgs. 231/2007 art. 49, which applies to the mill paying too: 409 ``cash_limit``; the due dates
-    of D.Lgs. 198/2021 art. 4). Never deleted: voided with ``void_kind`` and a reason
-    (``supplier_payment_void_roles``, ADMINS by default). The method as ``Payment``'s, without
-    ``oil``. Audit ``supplier_payment.*`` with ids and amounts, never the supplier's name."""
+    """A payment made by the mill to a supplier: olives or bulk oil bought, a member's settlement.
+    Never deleted: voided with ``void_kind`` and a reason. The methods are ``Payment``'s without
+    ``oil``. Audit with ids and amounts, never the supplier's name."""
 
     METHOD_CASH = Payment.METHOD_CASH
     METHOD_POS = Payment.METHOD_POS
@@ -3042,22 +3027,21 @@ class SupplierPayment(models.Model):
 
 
 class SupplierPaymentAllocation(models.Model):
-    """The part of a supplier payment allocated to what it pays (wave H, H0-12): an ``OliveIntake``, a bulk
-    oil purchase (WH-P) or a member's settlement (WH-C), exactly one of them
-    (``supplier_payment_allocation_target``). Never above what is due (WH-P's service)."""
+    """The part of a supplier payment allocated to what it pays: an ``OliveIntake``, a bulk oil
+    purchase or a member's settlement, exactly one of them. Never above what is due."""
 
     payment = models.ForeignKey(SupplierPayment, on_delete=models.PROTECT, related_name="allocations")
     intake = models.ForeignKey(OliveIntake, on_delete=models.PROTECT, null=True, blank=True, related_name="allocations")
-    # WH-P (migration 0114): a bulk oil purchase (a supplier's, or a customer's oil bought by the mill)
+    # a bulk oil purchase (a supplier's, or a customer's oil bought by the mill)
     oil_purchase = models.ForeignKey(
         "OilPurchase", on_delete=models.PROTECT, null=True, blank=True, related_name="allocations"
     )
-    # WH-C (migration 0121): what the cooperative owes a member (an advance, a balance, a ristorno paid)
+    # what the cooperative owes a member (an advance, a balance, a ristorno paid)
     member_settlement = models.ForeignKey(
         "MemberSettlement", on_delete=models.PROTECT, null=True, blank=True, related_name="allocations"
     )
-    # WH-C fix round (migration 0123, domain review B-2): with ``member_invoice_mode=member_issues`` the
-    # member's own invoice of this payment (every payment is an operation effected, art. 34 c. 7)
+    # with ``member_invoice_mode=member_issues``, the member's own invoice of this payment (DPR
+    # 633/72 art. 34 c. 7: every payment is an operation effected)
     member_document = models.ForeignKey(
         "PurchaseDocument", on_delete=models.PROTECT, null=True, blank=True, related_name="member_allocations"
     )
@@ -3069,7 +3053,6 @@ class SupplierPaymentAllocation(models.Model):
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="supplier_payment_allocation_amount_positive"),
-            # WH-P, widened by WH-C: exactly one of the targets (an intake, an oil purchase, a member's settlement)
             models.CheckConstraint(
                 condition=models.Q(intake__isnull=False, oil_purchase__isnull=True, member_settlement__isnull=True)
                 | models.Q(intake__isnull=True, oil_purchase__isnull=False, member_settlement__isnull=True)
@@ -3085,19 +3068,14 @@ class SupplierPaymentAllocation(models.Model):
         ]
 
 
-# --- wave H, WH-P: the own account's contracts, bulk oil bought and sold, suppliers' documents (0114) ---
+# --- Own account: contracts, bulk oil bought and sold, suppliers' documents ------------------------
 
 
 class PurchaseContract(models.Model):
-    """A written contract of transfer of agricultural products (WH-P, docs/specs/parere-ondata-h.md
-    §1.2 point 2; D.Lgs. 198/2021 art. 3): the mill buys olives or bulk oil from a supplier, or
-    sells bulk oil (``bulk_oil_sale``: the mill is then the "fornitore", art. 2 lett. i). Numbered
-    per year of ``start_date`` (``numbering.allocate("contract:<aaaa>")``). A duration below
-    ``AGRI_CONTRACT_MIN_MONTHS`` needs ``derogation_reason`` (art. 3 c. 4: otherwise it counts as
-    twelve months). Prices versioned by day in ``PurchaseContractPrice``. Never deleted: voided with a
-    reason while no intake nor purchase uses it. ``signed_file``: the signed copy (personal data,
-    served only to the STAFF with ``no-store``). Audit ``purchase.contract_*`` with ids, codes, kg and
-    amounts, never the counterparty's name."""
+    """A written contract of transfer of agricultural products (D.Lgs. 198/2021 art. 3): the mill
+    buys olives or bulk oil, or sells bulk oil. Numbered per year of ``start_date``; prices
+    versioned by day in ``PurchaseContractPrice``. Voided, never deleted. ``signed_file`` is
+    personal data, served only to the staff; the audit never has the counterparty's name."""
 
     SUBJECT_OLIVES = "olives"
     SUBJECT_BULK_OIL = "bulk_oil"
@@ -3117,7 +3095,7 @@ class PurchaseContract(models.Model):
         (PRICE_PER_QUALITY, "EUR per kg of oil by category"),
         (PRICE_TO_BE_FIXED, "Determinable price, fixed later"),
     ]
-    # the modes that need the individual yield of the supplier's olives (``yield_not_individual``)
+    # the modes that need the individual yield of the supplier's olives
     YIELD_MODES = (PRICE_PER_YIELD, PRICE_PER_KG_OIL, PRICE_PER_QUALITY)
     YIELD_INDUSTRIAL = "industrial"
     YIELD_LAB = "lab"
@@ -3144,7 +3122,7 @@ class PurchaseContract(models.Model):
     price_fixing_date = models.DateField(null=True, blank=True)
     yield_basis = models.CharField(max_length=12, choices=YIELD_BASIS_CHOICES, default=YIELD_INDUSTRIAL,
                                    db_default=YIELD_INDUSTRIAL)
-    # a yield agreed by contract, kept apart from the register (``price_yield_differs_from_register``)
+    # a yield agreed by contract, kept apart from the register
     conventional_yield_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True)
     payment_terms = models.TextField(blank=True, default="", db_default="")
@@ -3181,7 +3159,7 @@ class PurchaseContract(models.Model):
 
 
 class PurchaseContractPrice(models.Model):
-    """A price of a contract from a day on (WH-P, §1.2 point 3): the ``base`` price of its mode (EUR
+    """A price of a contract from a day on: the ``base`` price of its mode (EUR
     per kg of olives, per point of yield, per kg of oil; for ``per_quality`` one row per category of
     the oil), or a ``premium`` agreed by contract (organic, DOP/IGP, a cultivar) added per kg of the
     same basis. 4 decimals. Immutable: a new price is a new row with a later ``valid_from``."""
@@ -3220,20 +3198,10 @@ class PurchaseContractPrice(models.Model):
 
 
 class OilPurchase(models.Model):
-    """Bulk oil the mill bought (WH-P, §1.2 points 6-7), loaded into one of its tanks with a
-    ``purchase_load`` (C0/C1/C2 by the seller's area, ``movement:<id>`` of the load):
-
-    - ``supplier``: from a company, with the category it declares, its origin (the register's one,
-      ``origin_code``, may be the destination tank's designation after a confirmation:
-      ``origin_tank_mismatch``, guida v6 p. 56), its DDT and the analysis it sent;
-    - ``customer_tank``: a customer's oil in deposit (T0B) bought by the mill: the
-      ``sold_to_mill_unload`` (T6, "vedasi note", guida v6 p. 82) of the customer's oil and the C0 of
-      the mill, the same tank or another;
-    - ``customer_milling``: the oil of a partita given back at once (T0A) and bought in part: the C0 of
-      the part bought (the T0A registers all the oil).
-
-    Never edited: voided with a reason (its movements reversed). Audit ``purchase.oil_*`` with ids,
-    kg, codes and amounts, never a name."""
+    """Bulk oil the mill bought, loaded into one of its tanks with a ``purchase_load``: from a
+    supplier, a customer's oil in deposit (T0B, guida v6 p. 82), or part of a partita's oil given
+    back at once (T0A). Never edited: voided with a reason (its movements reversed). Audit with
+    ids, kg, codes and amounts, never a name."""
 
     SOURCE_SUPPLIER = "supplier"
     SOURCE_CUSTOMER_TANK = "customer_tank"
@@ -3305,15 +3273,9 @@ class OilPurchase(models.Model):
 
 
 class BulkOilSale(models.Model):
-    """Bulk oil the mill sold (WH-P, §1.2 point 9): its lines per tank, each a ``sale_unload`` with
-    its register line ``sale:<line id>`` (S1/S2/S3 by the buyer's area; S5 to a third party's deposit,
-    the oil still the mill's; S4 to another establishment of the company). ``recipient``: who receives
-    the goods when it is not the buyer (a triangulation, guida v6 p. 83: the line's ``customer`` is the
-    recipient, ``principal_customer`` the buyer). Oil "in attesa di classificazione" is not sold
-    (``category_unclassified_sale``, policy ``bulk_sale_unclassified``). The DDT (``DeliveryNote`` of
-    kind ``oil_sale``) and the invoice (TD01 within 12 days, or TD24 with the month's DDTs: policy
-    ``bulk_sale_invoice_mode``) follow. Never edited: voided with a reason (its movements reversed,
-    409 ``sale_in_ddt`` while its DDT is issued)."""
+    """Bulk oil the mill sold: one line per tank, each a ``sale_unload`` (SIAN S1-S5).
+    ``recipient``: who receives the goods when it is not the buyer (a triangulation, guida v6
+    p. 83). Never edited: voided with a reason (its movements reversed)."""
 
     DEST_SALE = "sale"
     DEST_THIRD_PARTY_DEPOSIT = "third_party_deposit"
@@ -3365,7 +3327,7 @@ class BulkOilSale(models.Model):
 
 
 class BulkOilSaleLine(models.Model):
-    """A tank of a bulk sale (WH-P): its kg, the register's category of the oil there and its
+    """A tank of a bulk sale: its kg, the register's category of the oil there and its
     provenance at the sale, the analysis it refers to, the price per kg (4 decimals), the net amount
     and the VAT rate (explicit and saved: ``DEFAULT_VAT_RATE`` is the milling's, never a sale's)."""
 
@@ -3401,11 +3363,9 @@ class BulkOilSaleLine(models.Model):
 
 
 class PurchaseDocument(models.Model):
-    """A document of a supplier the mill received (WH-P, §1.2 point 8): the purchase invoice (TD01, or
-    TD24 with the month's DDTs) of a supplier in the special, ordinary or flat-rate regime, with its
-    amounts and its file (``purchase_document``, personal data). Linked to the intakes and the oil
-    purchases it bills (``PurchaseDocumentLink``). The self-invoice of an exempt producer is the
-    mill's own e-invoice (series AF), not this. Voided with a reason, never deleted."""
+    """A supplier's document the mill received (a purchase invoice), with its amounts and its file
+    (personal data), linked to what it bills (``PurchaseDocumentLink``). The self-invoice of an
+    exempt producer is the mill's own e-invoice, not this. Voided with a reason, never deleted."""
 
     TYPE_CHOICES = [("TD01", "TD01 invoice"), ("TD24", "TD24 deferred invoice"), ("TD02", "TD02 advance invoice"),
                     ("TD04", "TD04 credit note"), ("other", "Other document")]
@@ -3442,7 +3402,7 @@ class PurchaseDocument(models.Model):
 
 
 class PurchaseDocumentLink(models.Model):
-    """What a supplier's document bills: one intake or one oil purchase per link (WH-P)."""
+    """What a supplier's document bills: one intake or one oil purchase per link."""
 
     document = models.ForeignKey(PurchaseDocument, on_delete=models.PROTECT, related_name="links")
     intake = models.ForeignKey(OliveIntake, on_delete=models.PROTECT, null=True, blank=True, related_name="document_links")
@@ -3464,7 +3424,7 @@ class PurchaseDocumentLink(models.Model):
         ]
 
 
-# --- wave H, WH-C: the cooperative (docs/specs/parere-ondata-h.md §2; migration 0121) ------------------
+# --- The cooperative --------------------------------------------------------------------------------
 
 
 class Member(models.Model):
