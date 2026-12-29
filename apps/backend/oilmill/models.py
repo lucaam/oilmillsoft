@@ -4535,23 +4535,19 @@ class DeliveryNoteLine(models.Model):
         ]
 
 
-# --- wave F, ADM-4: the SIAN register (§9.2, migration 0081) --------------------------------------
+# --- The SIAN register ----------------------------------------------------------------------------
 
 
 class SianOperationCode(models.Model):
-    """An operation code of the SIAN oil register with its validity (ADM-4): unit (bulk in kg,
-    packaged in litres, or both for the packaging codes: the bulk unloaded in kg and the packaged
-    oil loaded in litres, guida v6 §8.17), whether it needs a tank, a lot, a document, the
-    category at the end of the operation, and whether it is a third-party (conto terzi) operation.
-    Seeded by migration 0082 from the guide v6, all with ``verified=False`` until checked on the
-    specification in force (check ``code_unverified``); only the superuser changes them."""
+    """An operation code of the SIAN oil register with its validity: unit (bulk in kg, packaged in
+    litres, guida v6 §8.17), what it requires and whether it is a conto terzi operation. Seeded from
+    the guida v6 with ``verified=False`` until checked on the specification in force; only the
+    superuser changes them."""
 
     UNIT_KG = "kg"
     UNIT_LITERS = "l"
     UNIT_KG_LITERS = "kg_l"
-    # domain fix of wave H (B-1): the oil that leaves or enters as bulk in kg with its tank, or packaged in
-    # litres with its lot (guida v6 p. 61 and §8.17 p. 88: the kg for the bulk oil, the litres for the
-    # packaged): S1-S5, S7, S8, S10, C0-C3, C5 (migration 0133)
+    # bulk in kg with its tank, or packaged in litres with its lot (guida v6 p. 61, §8.17 p. 88)
     UNIT_KG_OR_LITERS = "kg_or_l"
     UNIT_CHOICES = [(UNIT_KG, "kg"), (UNIT_LITERS, "L"), (UNIT_KG_LITERS, "kg and L"),
                     (UNIT_KG_OR_LITERS, "kg with the tank, or L with the lot")]
@@ -4585,10 +4581,10 @@ class SianOperationCode(models.Model):
 
 
 class SianSubmission(models.Model):
-    """A file of confirmed SIAN lines produced by an export adapter (ADM-4, §9.3): generated,
-    uploaded by hand to the SIAN portal, then its outcome imported. The file holds CUAA and names:
-    it lives here (``content``), never under MEDIA_ROOT (served without authentication), and is
-    downloaded only from an authenticated endpoint with ``Cache-Control: no-store``."""
+    """A file of confirmed SIAN lines produced by an export adapter, uploaded by hand to the SIAN
+    portal, then its outcome imported. The file holds CUAA and names: it lives here (``content``),
+    never under MEDIA_ROOT, and is downloaded only from an authenticated endpoint with
+    ``Cache-Control: no-store``."""
 
     STATUS_GENERATED = "generated"
     STATUS_UPLOADED = "uploaded"
@@ -4635,25 +4631,13 @@ class SianSubmission(models.Model):
 
 
 class SianOperation(models.Model):
-    """A line of the SIAN register (ADM-4, §9.3): born as a draft from a fact of the system (the
-    hooks of services.sian_hooks, ``source_key`` stable: ``batch:<id>``, ``movement:<id>``,
-    ``run:<id>``, ``ddt:<id>:run:<run_id>``...), reviewed and confirmed by a person, exported by
-    an adapter, then accepted or rejected. The quantities come from the source, never typed in.
-    From ``exported`` on a line is immutable: a correction is a new ``revision`` that ``corrects``
-    the head. ``customer`` null = the mill's own oil. ``code`` null only for a draft whose code is
-    chosen by hand (``needs_code``). ``action``: what the line does at the SIAN (a new
-    registration, the update or the cancellation of one already there). ``registration_seq``: the
-    internal progressive of the register, unique and never reused, allocated by the SIAN service
-    with ``numbering.allocate(REGISTRATION_COUNTER)`` under its lock (null until allocated).
-    ``milling_batch`` is SET_NULL: the queue deletes a batch without oil when the partita goes
-    back to the queue; the line keeps its partita (``ticket``) and ``source_key``.
-
-    Wave G (G0-4, docs/specs/parere-ondata-g.md §0): the pomace lines (codes G*/TG*, seeded by
-    migration 0091) carry their kg in ``pomace_kg``, never in ``oil_kg``; their source keys,
-    registered by WG-S through services.sian: ``pomace:<PomaceMovement id>`` (an exit, G3/G4/G5/G9,
-    or TG* for the customer's pomace) and ``pomace_inventory:<PomaceInventory id>`` (G6/G7 for the
-    difference); ``classification:<id>`` stays, its line naming the analysis (``document_type``
-    ``lab_report``). Placeholders until WG-S and WG-Q fill services/sian/sources.py."""
+    """A line of the SIAN register: a draft born from a fact of the system (``source_key``, e.g.
+    ``batch:<id>``), confirmed by a person, exported, then accepted or rejected. The quantities come
+    from the source, never typed in. From ``exported`` on it is immutable: a correction is a new
+    ``revision`` that ``corrects`` the head. ``customer`` null = the mill's own oil.
+    ``registration_seq`` is allocated under the lock of ``REGISTRATION_COUNTER`` and never reused.
+    ``milling_batch`` SET_NULL: the queue deletes a batch without oil when the partita goes back to
+    the queue; the line keeps its ``ticket`` and ``source_key``. Pomace lines carry ``pomace_kg``."""
 
     REGISTRATION_COUNTER = "sian:registration"
     ACTION_INSERT = "insert"
@@ -4689,15 +4673,12 @@ class SianOperation(models.Model):
         ("commercial", "Commercial document"),
         ("none", "None"),
         ("see_notes", "See the notes"),  # guida v6 §8.13.13: the T6 of the oil sold to the mill
-        # wave G (G0-4): the test report of a classification (T10/O0, T11/O1; how the official adapter
-        # maps it is question Q-ICQRF-2) and the waste form of a pomace or vegetation water sent away
+        # the test report of a classification and the waste form of a pomace or vegetation water
         ("lab_report", "Laboratory test report"),
         ("fir", "Waste identification form (FIR)"),
-        # wave H (H0-5): the mill's weighing or purchase receipt, the document of an A1 when the
-        # supplier's DDT is missing and the invoice comes later (to be verified, Q-H-ICQRF-2)
+        # the mill's receipt, the document of an A1 when the supplier's DDT is missing (to be verified)
         ("receipt", "Weighing or purchase receipt of the mill"),
-        # domain fix of wave H (A-2): the certificate of the control body of a C9 (guida v6 p. 70 and
-        # §11.2 p. 108: "il riferimento alla certificazione emessa dall'Organismo di Controllo")
+        # the certificate of the control body of a C9 (guida v6 p. 70, §11.2 p. 108)
         ("certificate", "Certificate of the control body"),
     ]
 
@@ -4711,9 +4692,8 @@ class SianOperation(models.Model):
     campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="sian_operations")
     due_date = models.DateField()
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations")
-    # wave H (H0-5): the "committente" of a triangulation of the own account (guida v6 §8.14.1 p. 83): who
-    # buys (or sells) when another subject receives (or delivers) the goods, ``customer`` being the
-    # latter (the "fornitore/destinatario"). Null: no triangulation
+    # the "committente" of a triangulation (guida v6 §8.14.1 p. 83): who buys (or sells) when another
+    # subject, ``customer``, receives (or delivers) the goods. Null: no triangulation
     principal_customer = models.ForeignKey(
         Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="principal_sian_operations"
     )
@@ -4739,7 +4719,7 @@ class SianOperation(models.Model):
     olives_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     oil_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     oil_liters = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    # wave G (G0-4): the pomace of the G*/TG* lines, in kg (guida v6 §9.5.3 p. 99), never in oil_kg
+    # the pomace of the G*/TG* lines, in kg (guida v6 §9.5.3 p. 99), never in oil_kg
     pomace_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     category = models.CharField(max_length=16, blank=True, default="", db_default="")
     # the category at the end of the operation (the codes with ``requires_category_end``)
@@ -4753,9 +4733,8 @@ class SianOperation(models.Model):
     origin_specific = models.CharField(max_length=60, blank=True, default="", db_default="")
     cold_extraction = models.BooleanField(default=False, db_default=False)  # "estratto a freddo"
     first_cold_pressing = models.BooleanField(default=False, db_default=False)  # "prima spremitura a freddo"
-    # the qualification and the origin at the end of the operation (fix round of wave F, M9: the
-    # transfers T12/T16/M1/M2 and the changes T10/T11/O0/O1/N carry both ends, guida v6 pp. 69,
-    # 79); null/"" where the code has no end (a load, an unload)
+    # the qualification and the origin at the end of the operation (transfers and changes of
+    # category carry both ends, guida v6 pp. 69, 79); null/"" where the code has no end
     is_organic_end = models.BooleanField(null=True, blank=True)
     origin_code_end = models.CharField(max_length=2, blank=True, default="", db_default="")
     origin_specific_end = models.CharField(max_length=60, blank=True, default="", db_default="")
@@ -4827,13 +4806,10 @@ class SianOperation(models.Model):
 
 
 class OilClassification(models.Model):
-    """A classification of the oil of one owner in one tank (fix round of wave F, A1): the
-    category attributed after the analysis to oil "in attesa di classificazione" (T10 for a
-    customer's oil, O0 for the mill's), or a change of category of oil already classified (T11,
-    O1), guida v6 §8.11.4 pp. 69-70 and §8.13.8 pp. 79-80. ``owner`` null = the mill. ``kg`` is the
-    owner's stock in the tank at the end of ``classified_on`` when recorded. A fact like the
-    movements: never edited nor deleted, only reversed (ADMINS, with a reason); its SIAN line is
-    ``classification:<id>`` (services.sian.sources)."""
+    """A classification of the oil of one owner in one tank: the category attributed after the
+    analysis to oil "in attesa di classificazione" (T10, O0 for the mill's), or a change of category
+    (T11, O1), guida v6 §8.11.4 and §8.13.8. ``owner`` null = the mill; ``kg`` the owner's stock in
+    the tank at the end of ``classified_on``. Never edited nor deleted, only reversed with a reason."""
 
     tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="oil_classifications")
     owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_classifications")
@@ -4842,9 +4818,8 @@ class OilClassification(models.Model):
     category_to = models.CharField(max_length=16)
     kg = models.DecimalField(max_digits=10, decimal_places=2)
     analysis_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
-    # wave G (WG-Q, §1.2): the analysis the classification rests on (``analysis_ref`` stays for the
-    # history and is filled from it: "RdP n. X del gg/mm/aaaa – Lab"); PROTECT: an analysis in use is
-    # not voided while the classification stands (``analysis_in_use``)
+    # the analysis the classification rests on (``analysis_ref`` is filled from it); PROTECT: an
+    # analysis in use is not voided while the classification stands
     analysis = models.ForeignKey(
         "OilAnalysis", on_delete=models.PROTECT, null=True, blank=True, related_name="classifications"
     )
@@ -4869,14 +4844,10 @@ class OilClassification(models.Model):
 
 
 class DopCertification(models.Model):
-    """The certification of the mill's DOP/IGP oil in a tank by the control body (domain fix of wave H,
-    A-2; guida v6 §8.11.5 p. 70 and §11.2 pp. 104-108): the C9 that changes the origin from "13" (atto a
-    divenire DOP/IGP) to "12" (DOP/IGP) for the oil in the tank. ``kg`` the oil certified, the
-    certificate's number and date (the C9's ``certificate_*`` fields and its document), the certifying
-    body (a company: no personal data). ``certified_at`` the moment of the change in the register: the
-    oil of the tank is certified from then until its next load (``services.dop``). A fact like the
-    classifications: never edited nor deleted, only voided with a reason (before any lot bottled as
-    certified from it); its SIAN line is ``dop_cert:<id>``."""
+    """The certification of the mill's DOP/IGP oil in a tank by the control body: the C9 that
+    changes the origin from "13" (atto a divenire DOP/IGP) to "12" (guida v6 §8.11.5 p. 70, §11.2).
+    The oil of the tank is certified from ``certified_at`` until its next load (``services.dop``).
+    Never edited nor deleted, only voided with a reason before any lot is bottled from it."""
 
     tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="dop_certifications")
     certified_at = models.DateTimeField()
@@ -4909,15 +4880,14 @@ class DopCertification(models.Model):
         return f"Certificazione {self.id}: {self.certification.upper()} {self.certification_name}"
 
 
-# --- wave F, ADM-6: by-products, the pit (nocciolino) in bags (§10.2, migration 0083) -----------
+# --- By-products sold in units (the pit, nocciolino, in bags) -------------------------------------
 
 
 class ByProduct(models.Model):
-    """A by-product sold in units (ADM-6): e.g. "Nocciolino sacco 20 kg". Its stock is
-    Σ units × direction of its movements, never below zero (services.byproducts, under the
-    product's lock). ``classification``: until it is ``by_product`` (D.Lgs. 152/2006 art. 184-bis
-    and Allegato X, checked by an administrator with a note) the UI warns; ``waste`` stops the
-    sale. Not in the SIAN register."""
+    """A by-product sold in units, e.g. "Nocciolino sacco 20 kg". Its stock is Σ units × direction
+    of its movements, never below zero under the product's lock. Until its ``classification`` is
+    ``by_product`` (D.Lgs. 152/2006 art. 184-bis) the UI warns; ``waste`` stops the sale. Not in
+    the SIAN register."""
 
     KIND_NOCCIOLINO = "nocciolino"
     KIND_OTHER = "other"
@@ -4955,12 +4925,10 @@ class ByProduct(models.Model):
 
 
 class ByProductSale(models.Model):
-    """A sale of by-products paid on the spot (ADM-6, §10.3): lines priced from the price list
-    of ``sold_on``, the fiscal document (or the reason it is still to be issued, which opens
-    ``SALE_WITHOUT_DOCUMENT``), its ``sale`` movements. Never deleted: voided (ADMINS, with a
-    reason), which reverses the movements. ``customer`` null: a passer-by, non-member price.
-    ``amount`` is what the customer pays, VAT included: Σ the lines' ``amount_gross`` (payments
-    and documents are gross, review of wave E C2)."""
+    """A sale of by-products paid on the spot: lines priced from the price list of ``sold_on``, the
+    fiscal document (or the reason it is still to be issued), its ``sale`` movements. Voided, never
+    deleted, which reverses the movements. ``customer`` null: a passer-by, non-member price.
+    ``amount`` is what the customer pays, VAT included."""
 
     METHOD_CHOICES = [choice for choice in Payment.METHOD_CHOICES if choice[0] != Payment.METHOD_OIL]
 
@@ -4980,8 +4948,8 @@ class ByProductSale(models.Model):
     void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
-    # wave H (WH-R, §5.2 point 1): the counter sale whose by-product lines this sale unloads (its fiscal
-    # document is the counter sale's commercial document; RETAIL_WITHOUT_RT_DOCUMENT covers it)
+    # the counter sale whose by-product lines this sale unloads (its fiscal document is the counter
+    # sale's)
     retail_sale = models.ForeignKey(
         "RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="byproduct_sales"
     )
@@ -4997,11 +4965,9 @@ class ByProductSale(models.Model):
 
 
 class ByProductSaleLine(models.Model):
-    """A product of a sale: units × the unit price of its price list item (4 decimals, in the
-    list's terms: with or without VAT, ``AdminPolicy.price_list_vat_mode``), the amount with 2.
-    The VAT is frozen at the sale, as on the closed charges (review C2): ``vat_rate`` (percent),
-    ``vat_included`` (whether ``unit_price`` and ``amount`` include it) and ``amount_gross``, what
-    the customer pays for the line (= ``amount`` when included)."""
+    """A product of a sale: units × the unit price of its price list item, in the list's terms
+    (``AdminPolicy.price_list_vat_mode``). The VAT is frozen at the sale: ``vat_rate``,
+    ``vat_included`` and ``amount_gross``, what the customer pays for the line."""
 
     sale = models.ForeignKey(ByProductSale, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey(ByProduct, on_delete=models.PROTECT, related_name="sale_lines")
@@ -5033,7 +4999,7 @@ class ByProductSaleLine(models.Model):
 
 
 class ByProductMovement(models.Model):
-    """A movement of a by-product's stock (ADM-6): immutable, a mistake is reversed
+    """A movement of a by-product's stock: immutable, a mistake is reversed
     (``reversal``, which ``reverses`` it). ``kg`` = units × the product's unit weight."""
 
     KIND_PRODUCTION = "production"
