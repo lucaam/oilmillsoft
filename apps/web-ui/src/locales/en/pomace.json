@@ -183,7 +183,8 @@
       "water_estimate_missing": "No water estimate: the line has no extraction system.",
       "water_container_missing": "No default vegetation water container.",
       "pomace_percent_missing": "The pomace percentage declared to SIAN is missing.",
-      "storage_notice_missing": "The container has no storage notice to the mayor."
+      "storage_notice_missing": "The container has no storage notice to the mayor.",
+      "pomace_value_over_5pct": "Pomace left to the mill worth {{pomace_value}}: over 5 % of the price ({{cash_amount}})."
     },
     "errors": {
       "pomace_percent_missing": "The pomace percentage declared to SIAN is missing in the by-products rules.",
@@ -241,7 +242,7 @@
       "invalid_quantity": "Invalid quantity.",
       "reason_required": "Give a reason of at least 10 characters.",
       "invalid_pomace_movement": "The pomace exit is not a spreading.",
-      "movement_in_event": "The pomace exit is in a recorded spreading: void the spreading before reversing it.",
+      "movement_in_event": "The pomace exit is in a recorded spreading: void that first.",
       "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
       "file_content_mismatch": "The content of the file does not match its extension.",
       "declaration_required": "Declare the conditions of the day: no vegetable crop in place and the land not frozen, snow-covered, saturated or flooded (art. 5 c and e).",
@@ -251,7 +252,16 @@
       "ordinance_empty": "The ordinance suspends the spreading or reduces at least one limit.",
       "already_revoked": "The ordinance is already revoked.",
       "invalid_reference": "Enter the number of the ordinance.",
-      "own_partita_not_supported": "The pomace of an own-account partita stays with the mill."
+      "own_partita_not_supported": "The pomace of an own-account partita stays with the mill.",
+      "production_exists": "The milling already has its pomace.",
+      "production_empty": "The partita has no olives to compute the pomace from.",
+      "movement_reversed": "The pomace exit was reversed.",
+      "rule_set_not_after_previous": "The new version must start after the region's latest (from {{previous_valid_from}}).",
+      "invalid_url": "The address of the source starts with http:// or https://.",
+      "source_required": "Give the source.",
+      "invalid_days": "Invalid number of days: 0 to 366.",
+      "invalid_year_mode": "Invalid spreading year.",
+      "invalid_year_start": "Invalid start day and month of the year."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",
@@ -309,7 +319,11 @@
       "recon_subject": "Container {{code}} · {{days}} days",
       "storage_notice_missing": "No storage notice",
       "measure_date": "The measure is of the milling of {{when}}.",
-      "date_help": "The stock cannot go below zero."
+      "date_help": "The stock cannot go below zero.",
+      "milling_measure": "Measure of a milling",
+      "milling": "Milling",
+      "milling_help": "Without an estimate too: the measure counts at the date of the milling and replaces the estimate, if any.",
+      "millings_failed": "The millings could not be read."
     },
     "spreading": {
       "load_failed": "Could not load the spreading plan.",
@@ -448,8 +462,8 @@
       "report_failed": "Could not attach the report.",
       "notice_auto": "Without a choice: the plot's sent notice for that material.",
       "notice_any": "Automatic",
-      "container_help": "The water leaves the container: its stock never goes below zero.",
-      "no_container": "No container",
+      "container_help": "The spreading draws the water from the chosen container; its stock never goes below zero.",
+      "no_container": "No container: no water is drawn from a tank",
       "plate": "Plate",
       "performer": "Performed by",
       "event_failed": "Could not record the spreading.",
@@ -487,7 +501,11 @@
       "revoke_title": "Revoke the ordinance",
       "revoke_failed": "Could not revoke the ordinance.",
       "revoked_toast": "Ordinance revoked",
-      "download_report": "Download the technical report"
+      "download_report": "Download the technical report",
+      "pomace_exit": "Pomace exit",
+      "pomace_exit_help": "The exit of the pomace register the spread pomace comes from.",
+      "pomace_exit_none": "None: not linked to the pomace register",
+      "pomace_exits_failed": "The pomace exits could not be read."
     },
     "policy": {
       "load_failed": "Could not load the rules.",
@@ -517,10 +535,43 @@
       "warning_days": "Warning on stored water after (days)",
       "warning_days_help": "Beyond the storage limit a reconciliation item opens.",
       "rule_sets": "Rules by region",
-      "rule_sets_help": "Limits in m³/ha per year; the superuser updates the versions.",
+      "rule_sets_help": "Limits in m³/ha per year. An administrator adds a new version from the day it holds.",
       "valid_from": "In force from",
       "verified": "Verified",
-      "rule_set_notes": "Notes"
+      "rule_set_notes": "Notes",
+      "version": {
+        "new": "New version",
+        "title": "New version of the rules",
+        "help": "It starts from the region's latest version; the one in force ends the day before the new one.",
+        "region": "Region",
+        "name": "Name",
+        "valid_from": "In force from",
+        "notice_lead_days": "Notice to the mayor (days)",
+        "storage_max_days": "Longest storage of the water (days)",
+        "limits": "Limits",
+        "limits_help": "In m³/ha per year. Empty: no limit, and the spreading of that material is refused.",
+        "av_traditional_m3_ha": "Water, traditional cycle",
+        "av_continuous_m3_ha": "Water, continuous cycle",
+        "av_mixed_m3_ha": "Water, mixed cycle",
+        "wet_pomace_traditional_m3_ha": "Wet pomace, traditional cycle",
+        "wet_pomace_continuous_m3_ha": "Wet pomace, continuous cycle",
+        "year_mode": "Spreading year",
+        "year_modes": {
+          "rolling_365": "Any 365 days",
+          "fixed": "From a fixed day"
+        },
+        "year_start_day": "Start day",
+        "year_start_month": "Start month",
+        "source": "Source",
+        "source_title": "Law or resolution",
+        "source_url": "Address of the source",
+        "notes": "Notes",
+        "reason": "Reason",
+        "reason_help": "The version holds from a past day: at least {{min}} characters.",
+        "save": "Save the version",
+        "saved": "Rules \"{{name}}\" in force from {{date}}",
+        "save_failed": "The new version of the rules could not be saved."
+      }
     },
     "download_fir": "Download the FIR",
     "download_failed": "The file could not be downloaded.",
@@ -545,6 +596,21 @@
       "save_failed": "Who keeps the pomace could not be changed.",
       "load_failed": "The partite could not be loaded.",
       "empty": "No partita with pomace produced this campaign."
+    },
+    "missing": {
+      "title_one": "{{count}} milling without its pomace",
+      "title_other": "{{count}} millings without their pomace",
+      "help": "Completed while the percentage was missing: record their pomace, at the date of the milling.",
+      "help_read_only": "Completed while the percentage was missing: an administrator records their pomace.",
+      "completed_at": "Completed on",
+      "olives": "Olives",
+      "theoretical": "Theoretical pomace",
+      "record": "Record the pomace",
+      "record_title": "Pomace of partita {{number}}",
+      "record_help": "Recorded at the date of the milling with today's percentage.",
+      "recorded": "Pomace of partita {{number}} recorded",
+      "record_failed": "The pomace of the milling could not be recorded.",
+      "load_failed": "The millings without pomace could not be read."
     }
   }
 }

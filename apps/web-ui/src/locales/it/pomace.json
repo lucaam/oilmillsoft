@@ -183,7 +183,8 @@
       "water_estimate_missing": "Nessuna stima delle acque: la linea non ha il sistema di estrazione.",
       "water_container_missing": "Nessun contenitore predefinito delle acque.",
       "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN.",
-      "storage_notice_missing": "Il contenitore non ha la comunicazione di stoccaggio al sindaco."
+      "storage_notice_missing": "Il contenitore non ha la comunicazione di stoccaggio al sindaco.",
+      "pomace_value_over_5pct": "Sansa lasciata al frantoio per {{pomace_value}}: oltre il 5 % del corrispettivo ({{cash_amount}})."
     },
     "errors": {
       "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN nelle regole dei sottoprodotti.",
@@ -241,7 +242,7 @@
       "invalid_quantity": "Quantità non valida.",
       "reason_required": "Indica un motivo di almeno 10 caratteri.",
       "invalid_pomace_movement": "L'uscita di sansa non è uno spandimento.",
-      "movement_in_event": "L'uscita di sansa è in uno spandimento registrato: per stornarla annulla prima lo spandimento.",
+      "movement_in_event": "L'uscita di sansa è in uno spandimento registrato: va annullato prima.",
       "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
       "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione.",
       "declaration_required": "Dichiara le condizioni del giorno: nessuna coltura orticola in atto e terreno non gelato, innevato, saturo d'acqua né inondato (art. 5 lett. c ed e).",
@@ -251,7 +252,16 @@
       "ordinance_empty": "L'ordinanza sospende lo spandimento o riduce almeno un limite.",
       "already_revoked": "L'ordinanza è già revocata.",
       "invalid_reference": "Indica il numero dell'ordinanza.",
-      "own_partita_not_supported": "La sansa di una partita conto proprio resta al frantoio."
+      "own_partita_not_supported": "La sansa di una partita conto proprio resta al frantoio.",
+      "production_exists": "La molitura ha già la sua sansa.",
+      "production_empty": "La partita non ha olive da cui calcolare la sansa.",
+      "movement_reversed": "L'uscita di sansa è stata stornata.",
+      "rule_set_not_after_previous": "La nuova versione deve iniziare dopo l'ultima della regione (dal {{previous_valid_from}}).",
+      "invalid_url": "L'indirizzo della fonte inizia con http:// o https://.",
+      "source_required": "Indica la fonte.",
+      "invalid_days": "Numero di giorni non valido: da 0 a 366.",
+      "invalid_year_mode": "Anno di spandimento non valido.",
+      "invalid_year_start": "Giorno e mese d'inizio dell'anno non validi."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",
@@ -309,7 +319,11 @@
       "recon_subject": "Contenitore {{code}} · {{days}} giorni",
       "storage_notice_missing": "Senza comunicazione di stoccaggio",
       "measure_date": "La misura vale per la molitura del {{when}}.",
-      "date_help": "La giacenza non può scendere sotto zero."
+      "date_help": "La giacenza non può scendere sotto zero.",
+      "milling_measure": "Misura di una molitura",
+      "milling": "Molitura",
+      "milling_help": "Anche senza stima: la misura vale alla data della molitura e sostituisce la stima, se c'è.",
+      "millings_failed": "Impossibile leggere le moliture."
     },
     "spreading": {
       "load_failed": "Impossibile caricare il piano di spandimento.",
@@ -448,8 +462,8 @@
       "report_failed": "Impossibile allegare la relazione.",
       "notice_auto": "Senza scelta: la comunicazione inviata del terreno per quel materiale.",
       "notice_any": "Automatica",
-      "container_help": "Le acque escono dal contenitore: la sua giacenza non scende mai sotto zero.",
-      "no_container": "Nessun contenitore",
+      "container_help": "Lo spandimento scarica le acque dal contenitore scelto; la sua giacenza non scende sotto zero.",
+      "no_container": "Nessun contenitore: non scarica le acque da una vasca",
       "plate": "Targa",
       "performer": "Eseguito da",
       "event_failed": "Impossibile registrare lo spandimento.",
@@ -487,7 +501,11 @@
       "revoke_title": "Revoca l'ordinanza",
       "revoke_failed": "Impossibile revocare l'ordinanza.",
       "revoked_toast": "Ordinanza revocata",
-      "download_report": "Scarica la relazione tecnica"
+      "download_report": "Scarica la relazione tecnica",
+      "pomace_exit": "Uscita di sansa",
+      "pomace_exit_help": "L'uscita del registro della sansa da cui vengono le sanse sparse.",
+      "pomace_exit_none": "Nessuna: non collegata al registro della sansa",
+      "pomace_exits_failed": "Impossibile leggere le uscite di sansa."
     },
     "policy": {
       "load_failed": "Impossibile caricare le regole.",
@@ -517,10 +535,43 @@
       "warning_days": "Avviso sulle acque stoccate dopo (giorni)",
       "warning_days_help": "Oltre il limite di stoccaggio si apre un punto di riconciliazione.",
       "rule_sets": "Regole per regione",
-      "rule_sets_help": "Limiti in m³/ha all'anno; le versioni le aggiorna il superuser.",
+      "rule_sets_help": "Limiti in m³/ha all'anno. Un amministratore aggiunge una nuova versione dalla data in cui vale.",
       "valid_from": "In vigore dal",
       "verified": "Verificate",
-      "rule_set_notes": "Note"
+      "rule_set_notes": "Note",
+      "version": {
+        "new": "Nuova versione",
+        "title": "Nuova versione delle regole",
+        "help": "Parte dall'ultima versione della regione; quella in vigore finisce il giorno prima della nuova.",
+        "region": "Regione",
+        "name": "Nome",
+        "valid_from": "In vigore dal",
+        "notice_lead_days": "Preavviso al sindaco (giorni)",
+        "storage_max_days": "Stoccaggio massimo delle acque (giorni)",
+        "limits": "Limiti",
+        "limits_help": "In m³/ha all'anno. Vuoto: nessun limite, e lo spandimento di quel materiale è rifiutato.",
+        "av_traditional_m3_ha": "Acque, ciclo tradizionale",
+        "av_continuous_m3_ha": "Acque, ciclo continuo",
+        "av_mixed_m3_ha": "Acque, ciclo misto",
+        "wet_pomace_traditional_m3_ha": "Sanse umide, ciclo tradizionale",
+        "wet_pomace_continuous_m3_ha": "Sanse umide, ciclo continuo",
+        "year_mode": "Anno di spandimento",
+        "year_modes": {
+          "rolling_365": "Qualsiasi 365 giorni",
+          "fixed": "Da un giorno fisso"
+        },
+        "year_start_day": "Giorno d'inizio",
+        "year_start_month": "Mese d'inizio",
+        "source": "Fonte",
+        "source_title": "Norma o delibera",
+        "source_url": "Indirizzo della fonte",
+        "notes": "Note",
+        "reason": "Motivo",
+        "reason_help": "La versione vale da un giorno passato: almeno {{min}} caratteri.",
+        "save": "Salva la versione",
+        "saved": "Regole «{{name}}» in vigore dal {{date}}",
+        "save_failed": "Impossibile salvare la nuova versione delle regole."
+      }
     },
     "download_fir": "Scarica il FIR",
     "download_failed": "Impossibile scaricare il file.",
@@ -545,6 +596,21 @@
       "save_failed": "Impossibile cambiare chi tiene la sansa.",
       "load_failed": "Impossibile caricare le partite.",
       "empty": "Nessuna partita con la sansa prodotta in questa campagna."
+    },
+    "missing": {
+      "title_one": "{{count}} molitura senza la sua sansa",
+      "title_other": "{{count}} moliture senza la loro sansa",
+      "help": "Completate mentre mancava la percentuale: registra la loro sansa, alla data della molitura.",
+      "help_read_only": "Completate mentre mancava la percentuale: la loro sansa la registra un amministratore.",
+      "completed_at": "Completata il",
+      "olives": "Olive",
+      "theoretical": "Sansa teorica",
+      "record": "Registra la sansa",
+      "record_title": "Sansa della partita {{number}}",
+      "record_help": "Si registra alla data della molitura con la percentuale di oggi.",
+      "recorded": "Sansa della partita {{number}} registrata",
+      "record_failed": "Impossibile registrare la sansa della molitura.",
+      "load_failed": "Impossibile leggere le moliture senza sansa."
     }
   }
 }

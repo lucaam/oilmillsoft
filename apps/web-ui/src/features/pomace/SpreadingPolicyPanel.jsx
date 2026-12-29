@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Paper, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconLock, IconRefresh } from '@tabler/icons-react'
+import { IconLock, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, notify } from '../../ui'
-import { SPREADING, m3Text } from './pomaceApi'
+import { SPREADING, errorText, m3Text } from './pomaceApi'
+import RuleSetFlyout from './RuleSetFlyout'
 
 // The `spreading` section of the administrative rules: the region whose rule set applies (none:
 // the spreading is off), the warning days of the stored vegetation water and, read only, the
@@ -29,6 +30,7 @@ function Policy({ canWrite, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  const [adding, setAdding] = useState(false)
   const mounted = useRef(true)
 
   const load = useCallback(async () => {
@@ -133,13 +135,39 @@ function Policy({ canWrite, onSaved }) {
         </Stack>
       </form>
       <Stack gap="xs" mt="lg">
-        <Title order={3} size="h5">{t('pomace.policy.rule_sets')}</Title>
+        <Group justify="space-between" align="center" wrap="wrap">
+          <Title order={3} size="h5">{t('pomace.policy.rule_sets')}</Title>
+          {canWrite && (
+            <OnlineOnly>
+              <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)} data-test-subj="policy-spreading-version-new">
+                {t('pomace.policy.version.new')}
+              </Button>
+            </OnlineOnly>
+          )}
+        </Group>
         <Text size="xs" c="dimmed">{t('pomace.policy.rule_sets_help')}</Text>
         <Box data-test-subj="policy-spreading-rule-sets">
           <DataTable items={ruleSets} columns={columns} searchable={false} stickyHeader={false} caption={t('pomace.policy.rule_sets')}
             rowProps={(row) => ({ 'data-test-subj': `policy-spreading-rule-set-${row.region}` })} />
         </Box>
       </Stack>
+      {adding && (
+        <RuleSetFlyout
+          ruleSets={ruleSets}
+          region={region || saved.spreading_region || ''}
+          onClose={() => setAdding(false)}
+          onSaved={async (ruleSet) => {
+            setAdding(false)
+            notify.success(t('pomace.policy.version.saved', { name: ruleSet.name, date: ruleSet.valid_from }))
+            try {
+              const sets = await apiFetch(SPREADING.ruleSets)
+              if (mounted.current) setRuleSets(sets)
+            } catch (err) {
+              notify.error(errorText(err, 'pomace.policy.load_failed'))
+            }
+          }}
+        />
+      )}
     </Paper>
   )
 }

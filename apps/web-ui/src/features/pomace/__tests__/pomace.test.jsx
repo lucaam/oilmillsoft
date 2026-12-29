@@ -1086,11 +1086,244 @@ describe('the opening balance of the water', { timeout: 20_000 }, () => {
     const { unmount } = wrap(<VegetationWaterTab user={office} />)
     fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
     await screen.findByTestId('vegwater-movement-modal')
-    expect(kinds()).toEqual(['waste_exit', 'loss'])
+    expect(kinds()).toEqual(['waste_exit', 'production', 'loss'])
     unmount()
     wrap(<VegetationWaterTab user={admin} />)
     fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
     await screen.findByTestId('vegwater-movement-modal')
-    expect(kinds()).toEqual(['waste_exit', 'loss', 'opening_balance'])
+    expect(kinds()).toEqual(['waste_exit', 'production', 'loss', 'opening_balance'])
+  })
+})
+
+describe('the millings completed without their pomace', { timeout: 20_000 }, () => {
+  const batch = { milling_batch_id: 31, ticket_id: 11, queue_number: 12, completed_at: '2026-11-20T10:00:00+01:00', olives_kg: '1000.00', theoretical_kg: '400.00' }
+  const base = (extra = {}) => ({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
+    'GET /pomace/missing-productions/': { count: 1, next: null, previous: null, results: [batch] }, ...extra })
+
+  it('the administrator records the pomace of one, with a reason', async () => {
+    let reads = 0
+    const calls = server(base({
+      'GET /pomace/missing-productions/': () => {
+        reads += 1
+        return { count: reads === 1 ? 1 : 0, results: reads === 1 ? [batch] : [] }
+      },
+      'POST /pomace/missing-productions/': [movement({ id: 40, kind: 'theoretical_production' }), 201],
+    }))
+    wrap(<PomaceTab user={admin} />)
+    const section = await screen.findByTestId('pomace-missing')
+    expect(section).toHaveTextContent('1 molitura senza la sua sansa')
+    const row = within(section).getByTestId('pomace-missing-row-31')
+    expect(row).toHaveTextContent('Partita 12')
+    expect(row).toHaveTextContent('1000 kg')
+    expect(row).toHaveTextContent('400 kg')
+    fireEvent.click(within(row).getByTestId('pomace-missing-record-31'))
+    const modal = await screen.findByTestId('pomace-missing-record-modal')
+    fireEvent.change(within(modal).getByTestId('pomace-missing-record-reason'), { target: { value: 'Percentuale indicata oggi' } })
+    fireEvent.click(within(modal).getByTestId('pomace-missing-record-confirm'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ path: '/pomace/missing-productions/', body: { milling_batch_id: 31, reason: 'Percentuale indicata oggi' } })
+    expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await toastWith('Sansa della partita 12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.queryByTestId('pomace-missing')).toBeNull())
+  })
+
+  it('a refusal stays in the dialog; without the percentage nothing is recorded; the office only reads', async () => {
+    const calls = server(base({ 'POST /pomace/missing-productions/': [{ detail: 'x', code: 'production_exists', milling_batch_id: 31 }, 409] }))
+    const { unmount } = wrap(<PomaceTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('pomace-missing-record-31'))
+    const modal = await screen.findByTestId('pomace-missing-record-modal')
+    fireEvent.change(within(modal).getByTestId('pomace-missing-record-reason'), { target: { value: 'Percentuale indicata oggi' } })
+    fireEvent.click(within(modal).getByTestId('pomace-missing-record-confirm'))
+    expect(await within(modal).findByTestId('pomace-missing-record-error')).toHaveTextContent('La molitura ha già la sua sansa.')
+    unmount()
+    server(base({ 'GET /pomace/summary/': summary({ percent_configured: false, sian_pomace_percent: null }) }))
+    const second = wrap(<PomaceTab user={admin} />)
+    expect(await screen.findByTestId('pomace-missing-record-31')).toBeDisabled()
+    second.unmount()
+    server(base())
+    wrap(<PomaceTab user={office} />)
+    const section = await screen.findByTestId('pomace-missing')
+    expect(section).toHaveTextContent('la loro sansa la registra un amministratore')
+    expect(within(section).queryByTestId('pomace-missing-record-31')).toBeNull()
+    expect(posts(calls)).toHaveLength(1)
+  })
+
+  it('shows nothing when every milling has its pomace, and an error when the list cannot be read', async () => {
+    server(base({ 'GET /pomace/missing-productions/': { count: 0, results: [] } }))
+    const { unmount } = wrap(<PomaceTab user={admin} />)
+    expect(await screen.findByTestId('pomace-summary')).toBeInTheDocument()
+    expect(screen.queryByTestId('pomace-missing')).toBeNull()
+    unmount()
+    server(base({ 'GET /pomace/missing-productions/': [{ detail: 'boom' }, 500] }))
+    wrap(<PomaceTab user={admin} />)
+    expect(await screen.findByTestId('pomace-missing-error')).toHaveTextContent('boom')
+  })
+})
+
+describe('the value of the pomace left to the mill', { timeout: 20_000 }, () => {
+  it('marks the partita whose pomace is worth more than 5 % of the price', async () => {
+    const partita = (fields) => ({ ticket_id: 11, queue_number: 12, campaign: '2026/27', status: 'completed', customer: { id: 22, customer_number: 'C0012', full_name: 'Mario' },
+      olives_kg: '1000.00', customer_keeps_pomace: null, customer_keeps: false, production_kg: '400.00', returned_kg: '0.00', kinds: {}, warnings: [], ...fields })
+    server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 }, 'GET /pomace/partite/': { count: 2, results: [
+      partita({ warnings: [{ code: 'pomace_value_over_5pct', severity: 'info', ticket_id: 11, pomace_value: '40.00', cash_amount: '600.00' }] }),
+      partita({ ticket_id: 13, queue_number: 14 }),
+    ] } })
+    wrap(<PomaceTab user={office} />)
+    const mark = await screen.findByTestId('pomace-partita-value-11')
+    expect(mark).toHaveAccessibleName(/Sansa lasciata al frantoio per 40,00\s€: oltre il 5 % del corrispettivo \(600,00\s€\)\./)
+    expect(screen.queryByTestId('pomace-partita-value-13')).toBeNull()
+  })
+})
+
+describe('a spreading of wet pomace and its exit', { timeout: 20_000 }, () => {
+  const sent = { id: 8, comune_code: '072006', status: 'sent', sent_on: '2026-11-01', protocol_number: 'PG 1', form: 'AVS', period_from: '2026-12-01',
+    period_to: '2027-03-31', year_from: null, year_to: null, planned_m3: { vegetation_water: '0.000', wet_pomace: '50.000' }, has_report: true,
+    plots: [{ id: 1, parcel_id: 5, material: 'wet_pomace', planned_m3: '50.000' }] }
+  const routes = (extra = {}) => ({
+    'GET /spreading/status/': status({ limits: { vegetation_water: '80.000', wet_pomace: '50.000' } }), 'GET /spreading/parcels/': [parcel],
+    'GET /spreading/notices/': { results: [sent], count: 1 }, 'GET /spreading/events/': { results: [], count: 0 },
+    'GET /vegetation-water/containers/': [container()], 'GET /spreading/ordinances/': [],
+    'GET /pomace/movements/': { count: 4, results: [
+      movement({ id: 21, destination: 'own_reuse', code: 'G9', counterparty: null, kg: '300.00', occurred_at: '2026-11-24T10:00:00+01:00' }),
+      movement({ id: 22, destination: 'pomace_plant' }),
+      movement({ id: 23, destination: 'spreading_third_party', reversed_by_id: 30 }),
+      movement({ id: 24, destination: 'spreading_third_party', spreading_event_id: 41 }),
+    ] },
+    'POST /spreading/events/': [{ id: 50, warnings: [] }, 201], ...extra,
+  })
+  const declare = (modal) => {
+    fireEvent.click(within(modal).getByTestId('spreading-event-declared_no_vegetable_crops'))
+    fireEvent.click(within(modal).getByTestId('spreading-event-declared_soil_suitable'))
+  }
+
+  it('links the spreading to an exit of the pomace register still free', async () => {
+    const calls = server(routes())
+    wrap(<SpreadingTab user={office} />)
+    fireEvent.click(await screen.findByTestId('spreading-subtab-events'))
+    fireEvent.click(screen.getByTestId('spreading-event-new'))
+    const modal = await screen.findByTestId('spreading-event-modal')
+    expect(within(modal).queryByTestId('spreading-event-pomace-exit')).toBeNull() // the water's form
+    fireEvent.change(within(modal).getByTestId('spreading-event-material'), { target: { value: 'wet_pomace' } })
+    const exit = await within(modal).findByTestId('spreading-event-pomace-exit')
+    await waitFor(() => expect([...exit.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '21']))
+    expect(exit).toHaveTextContent('300 kg · Reimpiego nell\'impresa')
+    expect(calls.some((call) => call.url.endsWith('/pomace/movements/?kind=exit&page_size=100'))).toBe(true)
+    expect(within(modal).queryByTestId('spreading-event-container')).toBeNull()
+    fireEvent.change(exit, { target: { value: '21' } })
+    fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '5' } })
+    declare(modal)
+    fireEvent.click(within(modal).getByTestId('spreading-event-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0].body).toMatchObject({ material: 'wet_pomace', m3: '5', pomace_movement_id: 21 })
+    expect(posts(calls)[0].body.container_id).toBeUndefined()
+  })
+
+  it('a water spreading says what no container means and sends no exit', async () => {
+    const calls = server(routes())
+    wrap(<SpreadingTab user={office} />)
+    fireEvent.click(await screen.findByTestId('spreading-subtab-events'))
+    fireEvent.click(screen.getByTestId('spreading-event-new'))
+    const modal = await screen.findByTestId('spreading-event-modal')
+    const choice = within(modal).getByTestId('spreading-event-container')
+    expect(choice.querySelector('option[value=""]')).toHaveTextContent('Nessun contenitore: non scarica le acque da una vasca')
+    fireEvent.change(choice, { target: { value: '' } })
+    fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '5' } })
+    declare(modal)
+    fireEvent.click(within(modal).getByTestId('spreading-event-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0].body).toMatchObject({ material: 'vegetation_water', m3: '5' })
+    expect(posts(calls)[0].body.container_id).toBeUndefined()
+    expect(posts(calls)[0].body.pomace_movement_id).toBeUndefined()
+    expect(calls.some((call) => call.path === '/pomace/movements/')).toBe(false)
+  })
+})
+
+describe('the measure of a milling without an estimate', { timeout: 20_000 }, () => {
+  it('records the water measured for a milling chosen in the form, dated by the milling', async () => {
+    const calls = server({
+      'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [], count: 0 },
+      'GET /quality/millings/': { count: 2, results: [
+        { batch_id: 4, ticket_id: 11, queue_number: 12, customer_number: 'C0012', started_at: '2026-11-20T08:00:00+01:00', completed_at: '2026-11-20T10:00:00+01:00' },
+        { batch_id: 5, ticket_id: 13, queue_number: 14, customer_number: 'C0014', started_at: '2026-11-25T08:00:00+01:00', completed_at: null },
+      ] },
+      'POST /vegetation-water/movements/': [{ id: 60, kind: 'production', measured: true, warnings: [] }, 201],
+    })
+    wrap(<VegetationWaterTab user={office} />)
+    fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
+    const modal = await screen.findByTestId('vegwater-movement-modal')
+    fireEvent.change(within(modal).getByTestId('vegwater-movement-kind'), { target: { value: 'production' } })
+    const milling = await within(modal).findByTestId('vegwater-movement-milling')
+    await waitFor(() => expect([...milling.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '4']))
+    expect(milling).toHaveTextContent('Partita 12')
+    expect(calls.some((call) => call.url.endsWith('/quality/millings/?page_size=50'))).toBe(true)
+    expect(within(modal).queryByTestId('vegwater-movement-date')).toBeNull()
+    fireEvent.change(within(modal).getByTestId('vegwater-movement-m3'), { target: { value: '2,5' } })
+    expect(within(modal).getByTestId('vegwater-movement-save')).toBeDisabled() // the milling first
+    fireEvent.change(milling, { target: { value: '4' } })
+    fireEvent.click(within(modal).getByTestId('vegwater-movement-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0].body).toEqual({ container_id: 2, kind: 'production', m3: '2.5', milling_batch_id: 4 })
+  })
+})
+
+describe('a new version of the spreading rules', { timeout: 20_000 }, () => {
+  const national = { id: 1, region: 'national', name: 'Nazionale L. 574/1996', valid_from: '1996-11-27', valid_to: null, av_traditional_m3_ha: '50.000',
+    av_continuous_m3_ha: '80.000', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null, wet_pomace_continuous_m3_ha: null, notice_lead_days: 30,
+    storage_max_days: 30, year_mode: 'rolling_365', year_start_month: null, year_start_day: null, source_title: 'L. 574/1996',
+    source_url: 'https://www.normattiva.it/l574', verified: false, notes: 'Scelta prudente' }
+  const rules = { spreading_region: 'national', av_storage_warning_days: 25, updated_at: null, updated_by_username: null }
+
+  it('the administrator adds one from the region\'s latest, and the list reloads', async () => {
+    let reads = 0
+    const calls = server({
+      'GET /admin-policy/spreading/': rules,
+      'GET /spreading/rule-sets/': () => {
+        reads += 1
+        return reads === 1 ? [national] : [{ ...national, id: 2, valid_from: '2027-07-01', av_continuous_m3_ha: '60.000' }, { ...national, valid_to: '2027-06-30' }]
+      },
+      'POST /spreading/rule-sets/': [{ ...national, id: 2, valid_from: '2027-07-01', av_continuous_m3_ha: '60.000' }, 201],
+    })
+    wrap(<SpreadingPolicyPanel user={admin} />)
+    fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
+    const flyout = await screen.findByTestId('policy-spreading-version-flyout')
+    expect(within(flyout).getByTestId('policy-spreading-version-name')).toHaveValue('Nazionale L. 574/1996')
+    expect(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha')).toHaveValue('80.000')
+    expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled() // the day first
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: '2027-07-01' } })
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha'), { target: { value: '60' } })
+    expect(within(flyout).queryByTestId('policy-spreading-version-reason')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('policy-spreading-version-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ method: 'POST', path: '/spreading/rule-sets/' })
+    expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(posts(calls)[0].body).toEqual({
+      region: 'national', name: 'Nazionale L. 574/1996', valid_from: '2027-07-01', notice_lead_days: 30, storage_max_days: 30,
+      av_traditional_m3_ha: '50.000', av_continuous_m3_ha: '60', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null,
+      wet_pomace_continuous_m3_ha: null, year_mode: 'rolling_365', source_title: 'L. 574/1996', source_url: 'https://www.normattiva.it/l574', notes: '',
+    })
+    expect(await toastWith('Regole «Nazionale L. 574/1996» in vigore dal 2027-07-01')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('2027-07-01'))
+    expect(reads).toBe(2)
+  })
+
+  it('a version from a past day needs a reason; a refused field shows under it; the office adds none', async () => {
+    const calls = server({
+      'GET /admin-policy/spreading/': rules, 'GET /spreading/rule-sets/': [national],
+      'POST /spreading/rule-sets/': [{ detail: 'x', code: 'rule_set_not_after_previous', field: 'valid_from', previous_valid_from: '1996-11-27' }, 409],
+    })
+    const { unmount } = wrap(<SpreadingPolicyPanel user={admin} />)
+    fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
+    const flyout = await screen.findByTestId('policy-spreading-version-flyout')
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: '1990-01-01' } })
+    expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled()
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-reason'), { target: { value: 'Delibera ritrovata in archivio' } })
+    fireEvent.click(within(flyout).getByTestId('policy-spreading-version-save'))
+    expect(await within(flyout).findByText('La nuova versione deve iniziare dopo l\'ultima della regione (dal 1996-11-27).')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('policy-spreading-version-error')).toBeNull()
+    expect(posts(calls)[0].body).toMatchObject({ valid_from: '1990-01-01', reason: 'Delibera ritrovata in archivio' })
+    unmount()
+    wrap(<SpreadingPolicyPanel user={office} />)
+    expect(await screen.findByTestId('policy-spreading-rule-set-national')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-spreading-version-new')).toBeNull()
   })
 })

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Radio, Stack, Text, Title } from '@mantine/core'
-import { IconRefresh } from '@tabler/icons-react'
+import { Box, Button, Group, Radio, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
+import { IconInfoCircle, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatKg } from '../../lib/format'
+import { formatEuro, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
@@ -68,11 +68,27 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     { field: 'returned_kg', name: t('pomace.partite.returned'), align: 'right', render: (value) => formatKg(value) },
     {
       name: t('pomace.partite.owner'),
-      render: (row) => (
-        <StatusBadge tone={row.customer_keeps ? 'secondary' : 'neutral'} data-test-subj={`pomace-partita-owner-${row.ticket_id}`}>
-          {owner(row.customer_keeps)}{row.customer_keeps_pomace === null ? ` · ${t('pomace.partite.by_policy')}` : ''}
-        </StatusBadge>
-      ),
+      render: (row) => {
+        // informative (DPR 633/72 art. 11): the pomace left to the mill worth more than 5 % of the price
+        const overValue = (row.warnings ?? []).find((warning) => warning.code === 'pomace_value_over_5pct')
+        const hint = overValue && t('pomace.warnings.pomace_value_over_5pct', {
+          pomace_value: formatEuro(overValue.pomace_value), cash_amount: formatEuro(overValue.cash_amount),
+        })
+        return (
+          <Group gap={6} wrap="nowrap">
+            <StatusBadge tone={row.customer_keeps ? 'secondary' : 'neutral'} data-test-subj={`pomace-partita-owner-${row.ticket_id}`}>
+              {owner(row.customer_keeps)}{row.customer_keeps_pomace === null ? ` · ${t('pomace.partite.by_policy')}` : ''}
+            </StatusBadge>
+            {overValue && (
+              <Tooltip label={hint} multiline w={280}>
+                <ThemeIcon variant="transparent" color="blue" size="sm" role="img" aria-label={hint} data-test-subj={`pomace-partita-value-${row.ticket_id}`}>
+                  <IconInfoCircle size={16} />
+                </ThemeIcon>
+              </Tooltip>
+            )}
+          </Group>
+        )
+      },
     },
   ]
   // an own partita has no customer: its pomace is the mill's, never a choice

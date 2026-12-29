@@ -341,18 +341,34 @@ function WaterMovementModal({ containers, measure, canAdjust = false, onClose, o
   const [eer, setEer] = useState('')
   const [firNumber, setFirNumber] = useState('')
   const [firFile, setFirFile] = useState(null)
+  const [millings, setMillings] = useState(null)
+  const [millingsError, setMillingsError] = useState('')
+  const [millingId, setMillingId] = useState('')
   const { busy, error, save, reset } = useSave(onSaved)
   const amount = parseM3(m3)
   const waste = kind === 'waste_exit'
   const needsReason = REASON_KINDS.includes(kind)
+  // the measure of a milling chosen here, one without an estimate too (else from its estimate's row)
+  const millingMeasure = !measure && kind === 'production'
   const invalid = !amount || !containerId || (needsReason && reason.trim().length < REASON_MIN)
-    || (waste && (!EER.test(eer.trim()) || !firNumber.trim() || !firFile))
+    || (waste && (!EER.test(eer.trim()) || !firNumber.trim() || !firFile)) || (millingMeasure && !millingId)
   const changed = (setter) => (value) => { reset(); setter(value) }
+
+  // the latest millings, read when the measure of one is asked
+  useEffect(() => {
+    if (!millingMeasure || millings) return undefined
+    let alive = true
+    apiFetch(`${WATER.millings}?page_size=50`)
+      .then((data) => { if (alive) setMillings((data.results ?? []).filter((row) => row.completed_at)) })
+      .catch((err) => { if (alive) setMillingsError(errorText(err, 'pomace.water.millings_failed')) })
+    return () => { alive = false }
+  }, [millingMeasure, millings])
   const submit = () => {
     const fields = {
       // a measure is of its milling: the server dates it the completion
-      container_id: Number(containerId), kind, m3: amount, ...(!measure && day !== millToday() ? { occurred_at: day } : {}),
+      container_id: Number(containerId), kind, m3: amount, ...(!measure && !millingMeasure && day !== millToday() ? { occurred_at: day } : {}),
       ...(reason.trim() ? { reason: reason.trim() } : {}), ...(measure ? { milling_batch_id: measure.milling_batch_id } : {}),
+      ...(millingMeasure ? { milling_batch_id: Number(millingId) } : {}),
       ...(waste ? { eer_code: eer.trim(), fir_number: firNumber.trim(), ...(counterparty ? { counterparty_id: Number(counterparty) } : {}),
         ...(carrier.trim() ? { carrier_text: carrier.trim() } : {}), ...(transport.trim() ? { transport_document: transport.trim() } : {}) } : {}),
     }
@@ -366,10 +382,18 @@ function WaterMovementModal({ containers, measure, canAdjust = false, onClose, o
           data={containerOptions(containers)} data-test-subj="vegwater-movement-container" />
         {!measure && (
           <NativeSelect label={t('pomace.columns.kind')} value={kind} onChange={(event) => changed(setKind)(event.currentTarget.value)}
-            data={kinds.map((value) => ({ value, label: t(`pomace.water.kinds.${value}`) }))} data-test-subj="vegwater-movement-kind" />
+            data={kinds.map((value) => ({ value, label: t(value === 'production' ? 'pomace.water.milling_measure' : `pomace.water.kinds.${value}`) }))}
+            data-test-subj="vegwater-movement-kind" />
+        )}
+        {millingMeasure && (
+          <NativeSelect label={t('pomace.water.milling')} required description={t('pomace.water.milling_help')} value={millingId}
+            error={millingsError || undefined} onChange={(event) => changed(setMillingId)(event.currentTarget.value)}
+            data={[{ value: '', label: '' }, ...(millings ?? []).map((row) => ({ value: String(row.batch_id),
+              label: `${t('pomace.partita', { number: row.queue_number })} · ${formatDateTime(row.completed_at)}${row.customer_number ? ` · ${row.customer_number}` : ''}` }))]}
+            data-test-subj="vegwater-movement-milling" />
         )}
         <DecimalInput label={t('pomace.water.m3')} required unit="m³" value={m3} error={m3 !== '' && !amount} onChange={changed(setM3)} data-test-subj="vegwater-movement-m3" />
-        {measure ? (
+        {millingMeasure ? null : measure ? (
           <Text size="xs" c="dimmed" data-test-subj="vegwater-movement-measure-date">{t('pomace.water.measure_date', { when: formatDateTime(measure.occurred_at) })}</Text>
         ) : (
           <DateField label={t('pomace.exit.date')} description={t('pomace.water.date_help')} value={day} max={millToday()} onChange={changed(setDay)}
