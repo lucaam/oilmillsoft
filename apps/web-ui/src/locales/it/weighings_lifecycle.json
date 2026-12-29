@@ -92,6 +92,8 @@
     "list_price": "Torna al prezzo del listino",
     "list_price_done": "Pesata {{id}}: prezzo del listino {{price}}",
     "list_price_failed": "Impossibile tornare al prezzo del listino.",
-    "undo_list_price": "Rimetti alla pesata {{id}} il prezzo scritto a mano {{price}}"
+    "undo_list_price": "Rimetti alla pesata {{id}} il prezzo scritto a mano {{price}}",
+    "validated_attached": "Pesata {{id}} validata e aggiunta alla partita #{{number}}",
+    "validated_enqueued": "Pesata {{id}} validata e accodata nella partita #{{number}}"
   }
 }

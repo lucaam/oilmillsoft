@@ -310,6 +310,23 @@ export default function WeighingsPage({ user }) {
     const result = await rowOperation.submit('weighing.validate', weighingRef(weighing))
     await afterSubmit(result, ({ alreadyApplied, data: answer }) => {
       warnKeptPrices(answer)
+      // the settings' automatic enqueue: the partita it joined or made, and the undo of that enqueue
+      // (the queue's operators': the forklift would get a 403)
+      const enqueued = answer?.queue
+      if (enqueued) {
+        const number = enqueued.queue_number ?? '—'
+        notify.success(t(enqueued.attached ? 'weighings_lifecycle.validated_attached' : 'weighings_lifecycle.validated_enqueued', { id: weighing.id, number }))
+        if (perms.queue && enqueued.event_id) {
+          undoStore.setLastAction({
+            type: 'weighing_enqueue',
+            page: 'weighings',
+            weighingId: weighing.id,
+            description: enqueued.attached ? t('weighings_lifecycle.undo_attach', { number }) : t('weighings_lifecycle.undo_enqueue', { number }),
+            undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: enqueued.event_id } },
+          })
+        }
+        return
+      }
       // the undo (invalidation) is the office's: the forklift would get a 403
       if (!alreadyApplied && perms.invalidate && !weighing.provisional) {
         undoStore.setLastAction({

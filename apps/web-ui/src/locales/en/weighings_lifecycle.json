@@ -92,6 +92,8 @@
     "list_price": "Back to the list price",
     "list_price_done": "Weighing {{id}}: list price {{price}}",
     "list_price_failed": "Could not go back to the list price.",
-    "undo_list_price": "Put the hand-typed price {{price}} back on weighing {{id}}"
+    "undo_list_price": "Put the hand-typed price {{price}} back on weighing {{id}}",
+    "validated_attached": "Weighing {{id}} validated and added to partita #{{number}}",
+    "validated_enqueued": "Weighing {{id}} validated and queued in partita #{{number}}"
   }
 }

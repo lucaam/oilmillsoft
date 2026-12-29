@@ -142,6 +142,46 @@ describe('WeighingsPage', () => {
     expect(call.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  describe('a validation the settings enqueue at once', () => {
+    it('says the partita it joined and registers the undo of that enqueue, only after the answer', async () => {
+      let release
+      routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+        release = () => resolve(answer({ ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: [],
+          queue: { queue_ticket_id: 7, queue_number: 3, attached: true, event_id: 501 } }))
+      })
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(release).toBeTypeOf('function'))
+      expect(undoStore.getLastAction()).toBeNull()
+      release()
+      await waitFor(() => expect(toastTitles()).toContain('Pesata 10 validata e aggiunta alla partita #3'))
+      expect(undoStore.getLastAction()).toMatchObject({
+        type: 'weighing_enqueue',
+        description: 'Togli dalla partita #3',
+        undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 501 } },
+      })
+    })
+
+    it('says the new partita it made, with the undo that takes it out of the queue', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: [],
+        queue: { queue_ticket_id: 8, queue_number: 4, attached: false, event_id: 502 } }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Pesata 10 validata e accodata nella partita #4'))
+      expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla coda la partita #4', undo: { body: { event_id: 502 } } })
+    })
+
+    it('gives the forklift the partita without an undo it could not run', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false,
+        queue: { queue_ticket_id: 8, queue_number: 4, attached: false, event_id: 502 } }
+      routes['GET /auth/state/'] = { authenticated: true, user: FORKLIFT }
+      renderPage({ user: FORKLIFT })
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Pesata 10 validata e accodata nella partita #4'))
+      expect(undoStore.getLastAction()).toBeNull()
+    })
+  })
+
   it('registers no undo when the validation fails, and says why', async () => {
     routes['POST /weighings/10/validate/'] = () => answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400)
     renderPage()
