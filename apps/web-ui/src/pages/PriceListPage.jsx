@@ -461,13 +461,13 @@ export default function PriceListPage({ user }) {
     { field: 'kind', name: t('price_list.page.col_kind'), render: (kind) => kindLabel(kind, t) },
     { field: 'price_member', name: t('price_list.page.col_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },
     { field: 'price_non_member', name: t('price_list.page.col_non_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },
-    { id: 'minimum', name: t('price_list.page.col_minimum'), render: (item) => (item.kind === 'milling' ? minimumText(item) : '—') },
     {
       field: 'vat_rate',
       name: t('price_list.page.col_vat'),
       align: 'right',
       render: (value) => <span data-test-subj="price-item-vat">{vatRateText(value, detail?.default_vat_rate, t)}</span>,
     },
+    { id: 'minimum', name: t('price_list.page.col_minimum'), render: (item) => (item.kind === 'milling' ? minimumText(item) : '—') },
   ]
   const rowActions = editable ? [{
     name: t('price_list.page.item_edit'),
