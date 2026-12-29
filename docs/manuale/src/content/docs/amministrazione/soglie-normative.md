@@ -50,7 +50,7 @@ L'unità e il periodo vengono dalle versioni precedenti della stessa soglia: non
 L'elenco **Soglia** propone solo le soglie che hanno già almeno una versione.
 
 :::caution
-Una versione con una data passata cambia i controlli da quel giorno in poi, anche per le operazioni già registrate che il programma ricontrolla (per esempio la posizione di autoconsumo di un cliente). Per questo chiede il motivo, che resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione) insieme al segno «retroattiva», solo per i giorni della loro conservazione (30 di default): la versione resta, chi l'ha creata e perché no.
+Una versione con una data passata cambia i controlli da quel giorno in poi, anche per le operazioni già registrate che il programma ricontrolla (per esempio la posizione di autoconsumo di un cliente). Per questo chiede il motivo, che resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) insieme al segno «retroattiva», solo per i giorni della loro conservazione (30 di default): la versione resta, chi l'ha creata e perché no.
 :::
 
 Il programma rifiuta la versione quando:
@@ -75,7 +75,7 @@ nuova versione.
 
 La data di inizio non si corregge dalla pagina. Il programma salva solo i campi che hai cambiato; se
 ne rifiuta uno, il motivo compare sotto il campo. Chi ha corretto e quali campi restano nel
-[Registro attività](/manuale/funzioni/controllo/movimenti/). Serve la rete.
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/). Serve la rete.
 
 ## Le soglie
 
@@ -130,4 +130,4 @@ Senza una soglia in vigore il programma non usa mai un valore di riserva: il con
 ## Vedi anche
 
 - [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
-- [Registro attività](/manuale/funzioni/controllo/movimenti/)
+- [Registro attività](/manuale/funzioni/controllo/registro-attivita/)

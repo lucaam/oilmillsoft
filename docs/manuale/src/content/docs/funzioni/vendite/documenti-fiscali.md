@@ -237,7 +237,7 @@ controlla. Fino ad allora l'incasso che lo usa resta tra i punti **Incasso senza
 4. Conferma.
 
 Lo stato diventa **Confermato** e i punti di riconciliazione dei suoi incassi si chiudono. La
-conferma resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/) con il nome di chi l'ha
+conferma resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) con il nome di chi l'ha
 fatta. Puoi confermare anche dal punto della riconciliazione, con **Conferma documento**.
 
 ## Stornare un documento

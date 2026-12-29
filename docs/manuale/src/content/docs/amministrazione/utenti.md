@@ -41,7 +41,7 @@ Un amministratore non vede **Superuser** tra i ruoli da assegnare né nel filtro
 La tabella completa, pagina per pagina e azione per azione, è in [Permessi per ruolo](/manuale/riferimento/permessi/). Una parte delle azioni (correzione dell'olio, rettifiche delle giacenze, chiusura della riconciliazione, conferma del SIAN, storni) si può allargare dagli amministratori all'ufficio dalle [Regole amministrative](/manuale/amministrazione/regole-amministrative/#i-ruoli-configurabili).
 
 :::tip
-Un account per persona, anche per il tablet di sala se lo usa sempre la stessa persona. Il [Registro attività](/manuale/funzioni/controllo/movimenti/) scrive l'operatore con il suo username: un account condiviso non dice più chi ha fatto cosa.
+Un account per persona, anche per il tablet di sala se lo usa sempre la stessa persona. Il [Registro attività](/manuale/funzioni/controllo/registro-attivita/) scrive l'operatore con il suo username: un account condiviso non dice più chi ha fatto cosa.
 :::
 
 ## Creare un utente
@@ -147,7 +147,7 @@ Se è spenta **Consenti l'accesso locale (utente e password) quando l'SSO è att
 
 - Tentativi di accesso sbagliati: dopo 10 password sbagliate in 15 minuti per lo stesso username dallo stesso indirizzo, quell'indirizzo resta bloccato per quell'account fino alla fine dei 15 minuti. Dopo 50 da qualunque indirizzo l'account è bloccato per tutti, sempre per 15 minuti. Il messaggio è "Troppi tentativi di accesso: riprova tra qualche minuto.". Dalla pagina non si sblocca: il tecnico usa il comando `unlock_login`, vedi [Comandi](/manuale/riferimento/comandi/). Una password giusta azzera il conteggio.
 - Offline: la gestione degli utenti non funziona senza rete. I pulsanti restano disattivati con "Gestione utenti non disponibile offline".
-- Registro: ogni creazione, cambio di ruolo, attivazione, nuova password ed eliminazione finisce nel [Registro attività](/manuale/funzioni/controllo/movimenti/), con l'operatore. La password non viene mai registrata.
+- Registro: ogni creazione, cambio di ruolo, attivazione, nuova password ed eliminazione finisce nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/), con l'operatore. La password non viene mai registrata.
 
 ## Problemi frequenti
 

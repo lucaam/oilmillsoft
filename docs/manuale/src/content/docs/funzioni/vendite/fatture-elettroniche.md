@@ -246,7 +246,7 @@ Non ancora disponibile: indicare da quale numero riprende una serie già usata n
 programma, e da quale progressivo riprendono i nomi dei file inviati allo SdI. Nessuna pagina li
 chiede, quindi la prima fattura di una serie nell'anno ha il numero 1. Se hai già emesso fatture
 quest'anno, chiedi all'assistenza prima di generare la prima. Quando sono impostati, il
-[Registro attività](/manuale/funzioni/controllo/movimenti/) riporta **Punto di partenza della
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di partenza della
 numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**.
 :::
 

@@ -143,7 +143,7 @@ Salva con **Salva notifiche cliente**. Un canale è attivo solo se è abilitato 
 
 ## Regole e controlli
 
-- Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento **Impostazioni modificate** con i soli nomi dei campi cambiati: mai i valori, mai i segreti.
+- Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento **Impostazioni modificate** con i soli nomi dei campi cambiati: mai i valori, mai i segreti.
 - Password, client secret e token non tornano mai dal server alla pagina.
 - I codici delle operazioni SIAN, anch'essi del solo superuser, non sono qui: sono nella pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
 

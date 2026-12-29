@@ -34,7 +34,7 @@ L'ufficio non apre la pagina, ma il programma legge le regole per lui: per esemp
 
 Ogni scheda mostra chi l'ha modificata per ultimo e quando, per esempio "Ultima modifica ... di ...". Finché nessuno l'ha toccata compare "Valori predefiniti, mai modificati".
 
-La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione del Registro attività (30 giorni di default): dopo, delle regole resta solo il valore attuale.
+La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione del Registro attività (30 giorni di default): dopo, delle regole resta solo il valore attuale.
 
 :::note
 Una regola del frantoio può essere più prudente della legge, mai meno. Per esempio il tetto di autoconsumo può abbassare la soglia di legge, non alzarla. I valori di legge sono le [Soglie normative](/manuale/amministrazione/soglie-normative/).
@@ -275,7 +275,7 @@ Le funzioni della cooperativa sono spente di default. Accese, la pagina **Soci**
 | **Valore nominale della quota**, **Capitale minimo del socio**, **Capitale massimo del socio** | vuoti | Dallo statuto; nessun valore di legge precaricato. Fuori dai limiti serve una conferma. |
 | **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma. |
 | **Fattura del conferimento** | **La cooperativa per conto del socio** | Art. 34 c. 7 DPR 633/72 (dal 2027 art. 133 c. 6 TU IVA). Oppure **La emette il socio**. |
-| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa sulla parte a capitale dei soci persone fisiche. La percentuale non si scrive qui: è la [soglia normativa](/manuale/amministrazione/soglie-normative/) in vigore oggi, e sotto il campo compare con la sua fonte, per esempio «Aliquota 12,50 % dal …: DL 63/2002 art. 6 c. 2 (verificato)», con il link **Fonte**. Senza una soglia in vigore compare «L'aliquota della ritenuta non è nelle soglie normative.». |
+| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa sulla parte a capitale dei soci persone fisiche. La percentuale non si scrive qui: è la [soglia normativa](/manuale/amministrazione/soglie-normative/) in vigore oggi. Su **No** sotto il campo compare «Facoltativa, sulla parte a capitale dei soci persone fisiche: accesa, mostra l'aliquota in vigore.». Appena scegli **Sì**, anche prima di salvare, il programma legge l'aliquota e la mostra con la sua fonte, per esempio «Aliquota 12,50 % dal …: DL 63/2002 art. 6 c. 2 (verificato)», con il link **Fonte** se la soglia lo indica. Senza una soglia in vigore compare «L'aliquota della ritenuta non è nelle soglie normative.»; se la lettura non riesce, «Impossibile leggere l'aliquota della ritenuta in vigore.»: ricarica la pagina. |
 | **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso. |
 | **IVA del prezzo deliberato** | **Imponibile, IVA in aggiunta** | Oppure **IVA compresa**. Da verificare con il commercialista. |
 | **Regime IVA della cooperativa** | **Non indicato** | Finché non è indicato si applica la compensazione, con un avviso. |

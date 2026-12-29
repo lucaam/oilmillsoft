@@ -23,7 +23,7 @@ L'integrazione impianti (`plant`) non ha un token: il programma non lo emette e 
 
 Il dispositivo manda la chiave a ogni chiamata. Il programma conserva solo un'impronta della chiave, mai la chiave. Ogni token può scrivere solo le proprie pesate: il muletto non può inviare pesate "della bilancia" e viceversa, e nessun utente può spacciarsi per un dispositivo.
 
-Gli account dei dispositivi non compaiono in [Utenti e ruoli](/manuale/amministrazione/utenti/). Nel [Registro attività](/manuale/funzioni/controllo/movimenti/) le pesate arrivate dai dispositivi hanno come operatore `device-scale` o `device-forklift`.
+Gli account dei dispositivi non compaiono in [Utenti e ruoli](/manuale/amministrazione/utenti/). Nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) le pesate arrivate dai dispositivi hanno come operatore `device-scale` o `device-forklift`.
 
 ## Controllare il segnale di vita
 
@@ -57,7 +57,7 @@ Guarda il riquadro **Dispositivi** all'apertura, prima delle prime pesate. Una b
 
 Se un token è stato copiato da chi non doveva, o un dispositivo va dismesso, ci sono due strade. Nessuna pagina del programma lo fa.
 
-- Dal file di configurazione del server. Il tecnico svuota la variabile del dispositivo e riavvia il programma: il token viene revocato e il server rifiuta il dispositivo. Nel [Registro attività](/manuale/funzioni/controllo/movimenti/) compare **Dispositivo disattivato**. Per riattivarlo il tecnico scrive di nuovo una chiave nella variabile e riavvia: compare **Dispositivo attivato**. Vedi [Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo).
+- Dal file di configurazione del server. Il tecnico svuota la variabile del dispositivo e riavvia il programma: il token viene revocato e il server rifiuta il dispositivo. Nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) compare **Dispositivo disattivato**. Per riattivarlo il tecnico scrive di nuovo una chiave nella variabile e riavvia: compare **Dispositivo attivato**. Vedi [Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo).
 - Dall'amministrazione tecnica di Django. Il superuser apre `/admin/`, l'elenco dei token dei dispositivi, e toglie la spunta di attivo. Da quel momento il server rifiuta il dispositivo. Il token resta disattivato ai riavvii finché la variabile resta impostata, e si riattiva dalla stessa pagina.
 
 Per sostituire una chiave compromessa il tecnico ne scrive una nuova nella variabile e riavvia il programma: la vecchia smette di funzionare. Se il superuser aveva disattivato il token da Django, va poi riattivato da lì. I token dei dispositivi non si eliminano: il registro delle attività li cita.

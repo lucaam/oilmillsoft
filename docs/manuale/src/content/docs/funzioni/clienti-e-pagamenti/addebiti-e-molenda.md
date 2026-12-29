@@ -95,7 +95,7 @@ Solo gli amministratori.
 
 1. Apri gli addebiti chiusi e premi **Riapri addebiti**.
 2. Conferma: le righe automatiche vengono ricalcolate dal listino, quelle a mano restano.
-   Compare "Addebiti riaperti". La riapertura resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
+   Compare "Addebiti riaperti". La riapertura resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
 
 La riapertura è rifiutata:
 

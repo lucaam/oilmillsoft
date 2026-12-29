@@ -55,7 +55,7 @@ Lo fa solo il **Superuser**, dopo aver riscontrato il codice sulla specifica SIA
 5. Se serve, correggi la **Descrizione**.
 6. Premi **Salva**. Compare "Codice ... salvato."
 
-Ogni modifica resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/). Gli altri ruoli
+Ogni modifica resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/). Gli altri ruoli
 leggono "Solo il superutente modifica i codici."
 
 :::note

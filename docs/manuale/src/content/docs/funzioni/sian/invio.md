@@ -216,7 +216,7 @@ salvata." e la riga si apre.
   **Scadute** finché il file non è segnato **Caricato sul portale**. Genera il file solo quando
   stai per caricarlo.
 - **Gli scaricamenti del file** (che contiene CUAA e nomi dei clienti) restano nel
-  [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione) solo per i giorni della loro
+  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) solo per i giorni della loro
   conservazione. Invii, esiti e rettifiche con il loro motivo restano invece nel registro.
 - **Prima caricato, poi esito.** L'esito si importa solo su un file segnato **Caricato sul
   portale** ("Segna prima l'invio come caricato sul portale.").

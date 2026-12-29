@@ -86,7 +86,7 @@ Il valore predefinito è **30 giorni**: senza cambiarlo, lo storico delle azioni
 mese si cancella ogni notte e non torna. La pulizia cancella tutti gli eventi, anche quelli che
 servono per i controlli (modifiche delle bozze SIAN, motivi dei ritardi, pesate eliminate, storia
 di regole e soglie): l'elenco di cosa si perde e cosa resta è in
-[Registro delle attività](/manuale/funzioni/controllo/movimenti/#conservazione). Fai decidere al titolare quanto tenerlo prima di aprire
+[Registro delle attività](/manuale/funzioni/controllo/registro-attivita/#conservazione). Fai decidere al titolare quanto tenerlo prima di aprire
 la campagna. I backup conservano gli eventi cancellati finché tieni quei backup.
 :::
 

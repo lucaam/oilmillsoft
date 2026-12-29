@@ -163,7 +163,7 @@ di classificazione** e dai la categoria con la
 :::
 
 La modifica, con chi l'ha fatta e il motivo, resta solo nel registro delle attività: lo **Storico**
-della riga e il [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione) la conservano per i
+della riga e il [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) la conservano per i
 giorni impostati (30 di default), poi si perde.
 
 I tipi di documento sono:
@@ -258,7 +258,7 @@ bozza.
 
 La riga torna **Bozza** e si modifica di nuovo. Il numero di registrazione interno resta nello
 storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nel
-[Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), per i giorni della loro
 conservazione. Una riga già esportata non si ritira: si corregge con una rettifica.
 
 ## Scartare una bozza

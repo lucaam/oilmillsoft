@@ -118,7 +118,7 @@ giusto così.
 
 Un punto chiuso resta chiuso anche alle scansioni successive. Se la stessa condizione ricompare dopo
 che il punto si era risolto da solo, si apre un punto nuovo. Chi chiude, quando e con quale motivo
-resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
+resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
 
 :::caution
 Un punto chiuso a mano non si riapre più per lo stesso oggetto. Se chiudi un **Incasso senza

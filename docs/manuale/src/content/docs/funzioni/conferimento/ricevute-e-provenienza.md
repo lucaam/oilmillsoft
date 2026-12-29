@@ -82,11 +82,13 @@ averla consegnata, il PIN sulla carta del cliente non vale più.
 
 ## Rigenerare il link pubblico
 
-Il QR della ricevuta apre la pagina pubblica della pesata. Lo stesso link compare come QR sulla TV
-della sala, quindi chiunque può provarlo. Se qualcuno sbaglia più volte la data di nascita o il
-PIN, il link si blocca e il cliente non entra più. L'ufficio riceve la notifica **Link di una
-ricevuta bloccato**. Rigenera il link anche dopo aver cambiato il cliente di una pesata con la
-ricevuta già stampata.
+Il QR della ricevuta apre la pagina pubblica della pesata. Se chi ha la ricevuta, o il link del
+messaggio «olio pronto», sbaglia più volte la data di nascita o il PIN, il link si blocca e il
+cliente non entra più. L'ufficio riceve la notifica **Link di una ricevuta bloccato**. Rigenera il
+link anche dopo aver cambiato il cliente di una pesata con la ricevuta già stampata.
+
+Il QR della TV è un altro link: apre solo la pagina della partita, senza PIN né data di nascita, e
+non blocca mai la ricevuta. La rigenerazione non lo cambia.
 
 1. Nel menu della pesata scegli **Rigenera link pubblico**.
 2. Compare **Link pubblico rigenerato**.
@@ -150,7 +152,7 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
 Ogni modifica aggiorna subito il campo **Cultivar** della provenienza che hai aperto.
 
 Due cultivar non possono avere lo stesso nome, nemmeno con maiuscole diverse. Le modifiche
-richiedono la rete e restano nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
+richiedono la rete e restano nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
 
 ## Il DDT del cliente
 
@@ -184,7 +186,7 @@ assegnato e il PIN è già sulla carta.
   1° luglio ha la ricevuta della campagna precedente e la partita della nuova (vedi
   [Campagna](/manuale/amministrazione/campagna/)).
 - I numeri possono avere buchi: se una pesata viene eliminata, la sua ricevuta sparisce con lei e
-  il numero resta solo nel [Registro attività](/manuale/funzioni/controllo/movimenti/), per i giorni della
+  il numero resta solo nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/), per i giorni della
   loro conservazione (30 di default). Dopo, nulla dice più a quale pesata apparteneva il numero
   mancante.
 - Se la stampa non riesce, il numero non si consuma e il PIN non cambia.
@@ -207,7 +209,7 @@ scaduto, il programma ne crea uno nuovo.
 **Chi modifica la provenienza.** Chi registra le pesate, **Mulettista** compreso, finché la pesata
 non è validata. Dopo, il personale d'ufficio, finché la partita non entra in molitura. Dalla
 molitura in poi solo gli amministratori, e ogni modifica resta nel
-[Registro attività](/manuale/funzioni/controllo/movimenti/) con i dati prima e dopo. I messaggi sono
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/) con i dati prima e dopo. I messaggi sono
 **Pesata validata: la provenienza la corregge l'ufficio.** e **La partita è già in molitura: la
 provenienza la corregge un amministratore.**
 

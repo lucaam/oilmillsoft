@@ -276,7 +276,7 @@ i dati di un cliente: una richiesta di accesso o di cancellazione si gestisce fu
 con il consulente privacy. Si elimina solo un cliente senza pesate, partite né documenti.
 
 **Registro delle modifiche.** Ogni creazione, modifica ed eliminazione resta nel
-[Registro attività](/manuale/funzioni/controllo/movimenti/) con chi l'ha fatta. Della modifica il registro
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/) con chi l'ha fatta. Della modifica il registro
 tiene i nomi dei campi cambiati, mai i valori.
 
 ## Problemi frequenti

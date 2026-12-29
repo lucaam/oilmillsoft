@@ -296,7 +296,7 @@ lettura con la nota **Pesata validata: il prezzo lo modifica un amministratore.*
 
 Una pesata validata la eliminano solo gli amministratori. Una pesata in una partita già in
 molitura non si elimina. L'eliminazione non si annulla. Resta registrata nel
-[Registro attività](/manuale/funzioni/controllo/movimenti/), e il registro delle operazioni conserva i
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/), e il registro delle operazioni conserva i
 dati della pesata eliminata: pesi, cliente, provenienza e numero della sua ricevuta.
 
 :::caution
@@ -385,7 +385,7 @@ la pesata mostra il prezzo da non socio, correggilo con **Modifica prezzo** prim
 
 **Pesata validata.** È la base degli addebiti: per questo solo un amministratore ne cambia pesi e
 prezzo o la elimina, e l'**Ufficio** ne annulla la validazione solo nei primi 15 minuti. Ogni
-modifica resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/) con i valori prima e dopo.
+modifica resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) con i valori prima e dopo.
 
 **Pesata in una partita.** Finché la partita è in coda, la pesata si può invalidare o eliminare:
 esce dalla partita, e una partita rimasta vuota si toglie dalla coda. Non succede se la partita
@@ -399,7 +399,7 @@ cliente: prima un amministratore deve riaprirli (vedi
 del dispositivo. Se il dispositivo la rimanda, per esempio dopo un'interruzione della rete, il
 programma la riconosce e non crea una seconda pesata. Se arriva lo stesso riferimento con pesi
 diversi, la pesata registrata non cambia e nel
-[Registro attività](/manuale/funzioni/controllo/movimenti/) compare **Pesata in conflitto
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/) compare **Pesata in conflitto
 all'importazione**: controllala con chi gestisce il dispositivo. Succede anche quando il
 dispositivo rimanda una pesata di cui hai già corretto i pesi: la pesata corretta resta com'è.
 

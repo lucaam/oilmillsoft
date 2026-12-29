@@ -88,10 +88,10 @@ Le partite pronte o ritirate da oltre 2 giorni finiscono nell'archivio della cod
 | **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione. Spento: le mette in coda l'operatore. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
-| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del [Registro attività](/manuale/funzioni/controllo/movimenti/) vengono cancellati, tutti. 0 = conserva tutto. |
+| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del [Registro attività](/manuale/funzioni/controllo/registro-attivita/) vengono cancellati, tutti. 0 = conserva tutto. |
 
 :::danger
-La conservazione cancella tutti gli eventi più vecchi del numero di giorni indicato, compresi quelli che servono a dimostrare un obbligo di legge: il programma non li distingue. Ogni notte alle 3:15 li elimina. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa, oppure scrivi 0. Vedi [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione).
+La conservazione cancella tutti gli eventi più vecchi del numero di giorni indicato, compresi quelli che servono a dimostrare un obbligo di legge: il programma non li distingue. Ogni notte alle 3:15 li elimina. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa, oppure scrivi 0. Vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 :::
 
 ## Vista pubblica
@@ -133,7 +133,7 @@ Salva con **Salva i dati per la fattura elettronica**. Le regole della fatturazi
 
 ## Regole e controlli
 
-- Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
+- Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 

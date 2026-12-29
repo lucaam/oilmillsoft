@@ -19,7 +19,7 @@ Ogni controllo è un **Blocco** o un **Avviso**:
 - un **Blocco** esclude la riga dalla conferma o dal file finché non la correggi;
 - un **Avviso** si accetta con una spunta nella conferma. L'accettazione resta nello storico
   della riga con il tuo nome, per i giorni di conservazione del
-  [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione) (30 di default).
+  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) (30 di default).
 
 <!-- screenshot: sian-controlli-riga | /sian_registry?tab=drafts | admin | I controlli di una bozza con un blocco e un avviso -->
 
@@ -98,7 +98,7 @@ SIAN**, sezione **Controlli**.
   **Motivo della registrazione tardiva**: **Malfunzionamento del SIAN attestato da AGEA** oppure
   **Altro motivo**, con una **Spiegazione** da 10 a 300 caratteri. Un malfunzionamento attestato
   da AGEA esclude la responsabilità (guida SIAN v6 §7.1). Motivo e spiegazione restano solo nel
-  [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
+  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), per i giorni della loro
   conservazione: conserva l'attestazione di AGEA anche fuori dal programma.
 - **Le righe si controllano insieme.** Il controllo della giacenza legge le righe già inviate più
   quelle che stai confermando. Un T6 confermato da solo mentre la sua T0B è ancora in bozza è

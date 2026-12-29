@@ -99,7 +99,7 @@ pesate coinvolte: un amministratore riapre gli addebiti di quelle partite dalla 
 poi riprova.
 
 Il nuovo prezzo cambia la riga di molitura delle partite ancora aperte. Ogni pesata cambiata resta
-nel [Registro attività](/manuale/funzioni/controllo/movimenti/) con il prezzo di prima e quello nuovo.
+nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) con il prezzo di prima e quello nuovo.
 
 :::caution
 Il prezzo cambia tutte le pesate validate del cliente nel periodo scelto. Prima di applicarlo

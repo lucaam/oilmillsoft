@@ -48,7 +48,7 @@ Prima di farlo considera che queste operazioni cambiano dati già usati in regis
 
 ## Ogni settimana e a fine campagna
 
-- Controlla nel [Registro attività](/manuale/funzioni/controllo/movimenti/) le operazioni sensibili:
+- Controlla nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) le operazioni sensibili:
   correzioni, annulli, modifiche di pesate validate.
 - Verifica che il [Registro SIAN](/manuale/funzioni/sian/registro/) non abbia registrazioni
   scadute e che la [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/)

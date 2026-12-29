@@ -1,6 +1,6 @@
 ---
 title: Clienti e schermi pubblici
-description: "Cosa vedono i clienti del frantoio senza un account: la TV della coda, la pagina della ricevuta con il QR e le prenotazioni."
+description: "Cosa vedono i clienti del frantoio senza un account: la TV della coda con il QR della partita, la pagina della ricevuta con il QR e il PIN, e le prenotazioni."
 sidebar:
   order: 7
 ---
@@ -12,18 +12,21 @@ spiegare ai clienti cosa possono fare.
 ## La TV della coda
 
 Sulla TV della sala la **Vista pubblica** mostra le partite in molitura e quelle pronte, e conta
-quelle in coda. I nomi dei clienti non compaiono mai per intero. Vedi
-[Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
+quelle in coda. I nomi dei clienti non compaiono mai per intero. Ogni scheda di un cliente ha un
+QR: inquadrandolo, il cliente vede sul telefono numero, stato e kg della sua partita, senza PIN.
+Vedi [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/#la-pagina-della-partita-dal-qr-della-tv).
 
 ## La ricevuta con il QR
 
-Alla consegna delle olive l'ufficio o il mulettista stampa una ricevuta con un QR. Inquadrandolo con il
-telefono il cliente vede lo stato della sua partita: in coda, in molitura, pronta. Vedi
+Alla consegna delle olive l'ufficio o il mulettista stampa una ricevuta con un QR; la copia cliente
+porta anche il PIN. Inquadrando il QR il cliente vede lo stato della sua partita: in coda, in
+molitura, pronta. Con il PIN apre l'area cliente: olio, pesate, addebiti e consegna. L'area cliente
+si apre solo dal QR della ricevuta, mai da quello della TV. Vedi
 [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/) e
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 
-Se il link del QR viene bloccato dopo troppi tentativi errati, o il cliente perde la ricevuta,
-l'ufficio può rigenerare il link dalla pesata.
+Se il link della ricevuta viene bloccato dopo troppi tentativi errati, o il cliente perde la
+ricevuta, l'ufficio rigenera il link dalla pesata e stampa una nuova copia cliente.
 
 ## Gli avvisi
 
@@ -40,6 +43,6 @@ Se il frantoio le usa, i clienti possono prenotare il conferimento. Vedi
 ## I dati personali
 
 Sugli schermi pubblici non compaiono mai codice fiscale, partita IVA, telefono, indirizzo o
-nome completo. Cosa mostra la pagina del QR, e con quale protezione, è descritto in
+nome completo. Cosa mostrano le pagine dei QR, e con quale protezione, è descritto in
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/). Se un cliente chiede
 quali dati il frantoio tiene su di lui, rivolgiti al titolare.
