@@ -11,7 +11,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Max, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
 from .. import oil_categories
@@ -644,13 +644,10 @@ def issue_sale_note(sale_id, data, *, actor):
         addressee = notes_service.own_site_recipient(config) if customer is None else notes_service.recipient(customer)
         causale = causale or SALE_REASONS[sale.destination]
         year = day.year
-        floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
-        number = numbering.allocate(notes_service.key(year), floor=floor)
-        previous = DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").first()
-        if previous is not None and previous.issued_on > day:
-            raise PurchaseError(409, "ddt_date_before_previous",
-                                f"Il DDT {previous.number}/{year} è del {previous.issued_on:%d/%m/%Y}: la data non può precederlo.",
-                                previous_number=previous.number, previous_issued_on=previous.issued_on.isoformat())
+        try:
+            number = notes_service.allocate_number(day)
+        except BottlingError as exc:
+            raise PurchaseError(exc.status, exc.code, str(exc), **exc.extra) from None
         note = DeliveryNote(kind=DeliveryNote.KIND_OIL_SALE, year=year, number=number, issued_on=day, customer=customer,
                             reason=causale, transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count,
                             notes=note_text, issued_by=user_or_none(actor))
