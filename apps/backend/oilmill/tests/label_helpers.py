@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from oilmill.models import CategoryLabelText, LabelTemplate, OriginLabelText, TankMovement
 from oilmill.services import bottling, stock
-from oilmill.tests.adm3_helpers import R, bottle, mill_data, office_user, tank  # noqa: F401 (re-exported)
+from oilmill.tests.bottling_helpers import R, bottle, mill_data, office_user, tank  # noqa: F401 (re-exported)
 from oilmill.tests.factories import ProductArticleFactory
 
 D = Decimal

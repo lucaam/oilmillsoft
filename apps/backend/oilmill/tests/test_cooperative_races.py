@@ -29,9 +29,7 @@ from oilmill.services.einvoicing.common import EInvoiceError
 from oilmill.services.purchases import PurchaseError
 from oilmill.services.weighings import LifecycleError
 from oilmill.tests import einvoice_helpers
-from oilmill.tests.factories import SupplierPaymentAllocationFactory
-from oilmill.tests.lock_helpers import interleave
-from oilmill.tests.whc_helpers import (
+from oilmill.tests.cooperative_helpers import (
     NOW,
     TODAY,
     admin,
@@ -43,7 +41,9 @@ from oilmill.tests.whc_helpers import (
     setup,
     third_party_weighing,
 )
-from oilmill.tests.whp_helpers import compensation, policy, supplier
+from oilmill.tests.factories import SupplierPaymentAllocationFactory
+from oilmill.tests.lock_helpers import interleave
+from oilmill.tests.own_account_helpers import compensation, policy, supplier
 
 D = Decimal
 REFUSALS = (PurchaseError, LifecycleError, credits.CreditError)

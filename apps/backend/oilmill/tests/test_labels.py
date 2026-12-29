@@ -25,7 +25,7 @@ from oilmill.models import (
     SianOperationCode,
 )
 from oilmill.services import bottling, labels, pdf
-from oilmill.tests.adm3_helpers import ROLES, STAFF, criteria_lot, login, patch, post
+from oilmill.tests.bottling_helpers import ROLES, STAFF, criteria_lot, login, patch, post
 from oilmill.tests.factories import (
     LaboratoryFactory,
     OilAnalysisFactory,
@@ -35,7 +35,7 @@ from oilmill.tests.factories import (
     SianOperationFactory,
     TastingPanelFactory,
 )
-from oilmill.tests.whe_helpers import (
+from oilmill.tests.label_helpers import (
     ARTICLES,
     CATEGORY_TEXTS,
     COLD,
@@ -373,7 +373,7 @@ def test_e05_organic_and_dop_only_on_a_lot_that_carries_them():
     OriginLabelText.objects.create(origin_code="13", text="DOP Terra di Bari", verified=True, verified_at=timezone.now())
     _refused(lambda: _compose(run, fmt, dop, layout), 409, "dop_claim_not_certified")
     # the domain fix of wave H (A-2): a C9 line alone does not certify; the certification of the tank's oil after
-    # its last load and before the bottling does (test_hfd_sian.py records it through the service)
+    # its last load and before the bottling does (test_sian_qualifications.py records it through the service)
     c9 = SianOperationCode.objects.filter(code="C9").first()  # seeded by 0111 (H0-5)
     SianOperationFactory(code=c9, source_key="manual:" + "c" * 32, status="confirmed", tank=run.tank, operation_date=run.performed_on,
                          customer=None, is_third_party=False, olives_kg=None, oil_kg=D("100.00"))

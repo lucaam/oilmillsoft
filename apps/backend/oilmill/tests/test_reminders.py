@@ -708,7 +708,7 @@ def test_the_staff_types_are_on_by_default_for_the_staff_only():
 
 def test_the_seed_0067_adds_the_types_of_notification_prefs():
     """NOT-P06: the migration's copy of the staff types is the list of notification_prefs (the
-    seed itself, forward and back, is tested in test_wave_e_schema.py)."""
+    seed itself, forward and back, is tested in test_schema_credits_stock_compliance.py)."""
     seed = importlib.import_module("oilmill.migrations.0067_not_seed_reminders")
     later = importlib.import_module("oilmill.migrations.0070_portal_locked_preference")  # portal.locked
     review = importlib.import_module("oilmill.migrations.0074_threshold_crossed_preference")  # the domain review A3

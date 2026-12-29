@@ -9,8 +9,8 @@ from django.utils import timezone
 
 from oilmill.models import AppConfiguration, Counter, TankMovement
 from oilmill.services import bottling, delivery_notes, stock
-from oilmill.tests.adm2_helpers import ROLES, D, R, login, patch, post, put, t0b, tank  # noqa: F401 (re-exported)
 from oilmill.tests.factories import CustomerFactory, PackagingFormatFactory, UserFactory, WeighingFactory
+from oilmill.tests.stock_helpers import ROLES, D, R, login, patch, post, put, t0b, tank  # noqa: F401 (re-exported)
 
 TL_ORDERS = "/api/v1/bottling/orders/"
 DDT = "/api/v1/delivery-notes/"

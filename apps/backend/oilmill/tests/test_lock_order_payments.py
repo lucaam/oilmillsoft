@@ -50,7 +50,7 @@ from oilmill.services import queue as queue_service
 from oilmill.services.einvoicing import issue, rt
 from oilmill.services.einvoicing.common import EInvoiceError
 from oilmill.tests import einvoice_helpers as eh
-from oilmill.tests import wgs_helpers as wh
+from oilmill.tests import pomace_helpers as wh
 from oilmill.tests.credit_helpers import collected_partita
 from oilmill.tests.factories import (
     ByProductFactory,

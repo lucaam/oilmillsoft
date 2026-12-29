@@ -481,10 +481,7 @@ def _create_fiscal_document(einvoice, *, actor):
               "amount": quantize(einvoice.total_amount),
               "notes": f"Fattura elettronica {einvoice.document_type} {drafts.number_text(einvoice)}",
               "other_kind": FiscalDocument.OTHER_SELF_INVOICE if einvoice.self_invoice else ""}
-    try:
-        document_row = credits._create_document(fields, customer=einvoice.customer, actor=actor, cause="einvoice")
-    except credits.CreditError as exc:
-        raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    document_row = credits._create_document(fields, customer=einvoice.customer, actor=actor, cause="einvoice")
     document_row.source = FiscalDocument.SOURCE_SDI
     document_row.save(update_fields=["source"])
     return document_row
@@ -547,10 +544,7 @@ def _link_sale(einvoice, document_row, *, actor):
         return None
     from .. import byproducts
 
-    try:
-        byproducts.link_document(sale.id, {"fiscal_document_id": document_row.id}, actor=actor)
-    except byproducts.ByProductError as exc:
-        raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    byproducts.link_document(sale.id, {"fiscal_document_id": document_row.id}, actor=actor)
     return sale.id
 
 

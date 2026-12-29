@@ -102,7 +102,7 @@ def test_the_sections_cover_every_policy_field_once():
                 - set(AdminPolicy.RETIRED_FIELDS))  # wave H fix round: retail_bulk_sale, a column kept
     listed = [field for fields in AdminPolicy.SECTIONS.values() for field in fields]
     assert sorted(listed) == sorted(concrete) and len(listed) == len(set(listed))
-    # the sections of wave E (wave F's: test_wave_f_schema)
+    # the sections of wave E (wave F's: test_schema_bottling_sian_byproducts)
     assert {section: set(AdminPolicy.SECTIONS[section]) for section in POLICY_DEFAULTS} == {
         section: set(defaults) for section, defaults in POLICY_DEFAULTS.items()
     }

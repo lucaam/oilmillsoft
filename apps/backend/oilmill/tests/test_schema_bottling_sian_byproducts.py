@@ -87,7 +87,7 @@ WAVE_F_POLICY_DEFAULTS = {
         "sian_registry_start_date": None, "sian_default_origin_code": "1", "sian_rettifica_four_eyes": True,
         "sian_measured_tolerance_percent": D("0.00"),
     },
-    # wave G extends the section with the pomace (test_wave_g_schema.py)
+    # wave G extends the section with the pomace (test_schema_quality_einvoicing_haccp.py)
     "byproducts": {"byproduct_unverified_sale": "confirm"},
 }
 
@@ -114,7 +114,7 @@ def test_the_wave_f_sections_and_the_sian_role_field(client):
         section: set(WAVE_F_POLICY_DEFAULTS[section]) for section in ("bottling", "sian")
     }
     # wave G (G0-3) extends byproducts with the pomace and adds spreading, quality, einvoicing and
-    # haccp (test_wave_g_schema.py)
+    # haccp (test_schema_quality_einvoicing_haccp.py)
     assert set(AdminPolicy.SECTIONS["byproducts"]) >= set(WAVE_F_POLICY_DEFAULTS["byproducts"])
     assert set(AdminPolicy.SECTIONS) >= {"compliance", "stock", "credits", "notifications", "bottling", "sian", "byproducts"}
     assert "sian_confirm_roles" in AdminPolicy.ROLE_FIELDS
@@ -628,7 +628,6 @@ def test_the_wave_f_sian_hooks_keep_the_final_signatures():
     run.save(update_fields=["reversed_at"])
     assert sian_hooks.on_bottling_run_reversed(run, actor=actor) is None
     assert SianOperation.objects.get().status == "cancelled"
-    assert sian_hooks.AVAILABLE
     assert sian_hooks.due_counts(date(2026, 11, 25)) == {"due_soon": 0, "overdue": 0}
     assert AuditEvent.objects.filter(event_type__in=["sian.draft_created", "sian.draft_cancelled"]).count() == 2
 

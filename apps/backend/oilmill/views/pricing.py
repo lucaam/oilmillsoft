@@ -21,6 +21,7 @@ from ..services import pricing
 from ..services.audit import record as audit
 from ..services.partita import require_third_party
 from ..services.pricing import ChargesError
+from .common import error_response
 
 
 class PriceListItemSerializer(serializers.ModelSerializer):
@@ -113,8 +114,7 @@ def _list_payload(price_list, *, items=True):
 
 
 def _valid_from_taken():
-    return Response({"detail": "Esiste già un listino con questa data di inizio.", "code": "valid_from_taken"},
-                    status=status.HTTP_400_BAD_REQUEST)
+    return error_response("Esiste già un listino con questa data di inizio.", code="valid_from_taken", http_status=status.HTTP_400_BAD_REQUEST)
 
 
 def _snapshot(price_list, *, items=False):
@@ -165,8 +165,7 @@ class PriceListsView(APIView):
         if copy_from not in (None, ""):
             source = PriceList.objects.filter(pk=copy_from).first() if str(copy_from).isdigit() else None
             if source is None:
-                return Response({"detail": "Listino da copiare non trovato.", "code": "invalid_copy_from"},
-                                status=status.HTTP_400_BAD_REQUEST)
+                return error_response("Listino da copiare non trovato.", code="invalid_copy_from", http_status=status.HTTP_400_BAD_REQUEST)
         data = {key: value for key, value in request.data.items() if key != "copy_from"}
         if source is not None:
             for key in ("notes", "molenda_mode", "molenda_percent", "oil_value_per_kg", "molenda_kg_per_quintal"):
@@ -206,10 +205,10 @@ class CurrentPriceListView(APIView):
         try:
             day = date.fromisoformat(raw) if raw else None
         except ValueError:
-            return Response({"detail": "Data non valida (AAAA-MM-GG).", "code": "invalid_date"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Data non valida (AAAA-MM-GG).", code="invalid_date", http_status=status.HTTP_400_BAD_REQUEST)
         price_list = pricing.applicable_price_list(day)
         if price_list is None:
-            return Response({"detail": "Nessun listino in vigore.", "code": "no_price_list"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Nessun listino in vigore.", code="no_price_list", http_status=status.HTTP_404_NOT_FOUND)
         return Response(_list_payload(price_list))
 
 
@@ -219,7 +218,7 @@ class PriceListDetailView(APIView):
     def get(self, request, pk):
         price_list = PriceList.objects.filter(pk=pk).first()
         if price_list is None:
-            return Response({"detail": "Listino non trovato.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Listino non trovato.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(_list_payload(price_list))
 
     def patch(self, request, pk):
@@ -263,10 +262,8 @@ def _save_item(serializer, **extra):
     except IntegrityError as exc:
         message = str(exc)
         if "uq_price_list_active_milling" in message:
-            return None, Response({"detail": "Il listino ha già una voce di molitura attiva.", "code": "milling_exists"},
-                                  status=status.HTTP_400_BAD_REQUEST)
-        return None, Response({"detail": "Codice già presente nel listino.", "code": "code_taken"},
-                              status=status.HTTP_400_BAD_REQUEST)
+            return None, error_response("Il listino ha già una voce di molitura attiva.", code="milling_exists", http_status=status.HTTP_400_BAD_REQUEST)
+        return None, error_response("Codice già presente nel listino.", code="code_taken", http_status=status.HTTP_400_BAD_REQUEST)
 
 
 class PriceListItemsView(APIView):
@@ -366,8 +363,7 @@ class TicketChargesView(APIView):
     def post(self, request, ticket_id):
         note = request.data.get("note") or ""
         if not isinstance(note, str) or len(note) > 80:
-            return Response({"detail": "Nota non valida (massimo 80 caratteri).", "code": "invalid_note"},
-                            status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Nota non valida (massimo 80 caratteri).", code="invalid_note", http_status=status.HTTP_400_BAD_REQUEST)
         result = pricing.add_line(ticket_id, request.data.get("item_id"), request.data.get("quantity"),
                                   actor=request.user, note=note)
         return Response(_charges_payload(_reload(ticket_id), result), status=status.HTTP_201_CREATED)

@@ -22,7 +22,6 @@ from oilmill.services import molenda, sian_hooks, staff_alerts, stock
 from oilmill.services import queue as queue_service
 from oilmill.services.sian import SianError, checks, classifications, register, review, submissions
 from oilmill.services.sian.adapters.provisional_csv_v0 import OPERATION_COLUMNS, operation_row, quantities
-from oilmill.tests.adm2_helpers import milled, price_list
 from oilmill.tests.factories import BottlingRunFactory, DeliveryNoteLineFactory, UserFactory
 from oilmill.tests.sian_helpers import (
     NOW,
@@ -42,6 +41,7 @@ from oilmill.tests.sian_helpers import (
     setup_time,
     tank,
 )
+from oilmill.tests.stock_helpers import milled, price_list
 
 pytestmark = pytest.mark.django_db
 OPS = "/api/v1/sian/operations/"

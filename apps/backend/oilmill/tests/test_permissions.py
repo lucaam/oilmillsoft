@@ -206,7 +206,8 @@ def test_the_event_types_each_role_reads(client):
     for event_type in types:
         audit.record(event_type, {}, actor=None)
     readable = {
-        UserProfile.ROLE_OFFICE: [t for t in types if not t.startswith(("cooperative.", "novel."))],
+        UserProfile.ROLE_OFFICE: [t for t in types if not t.startswith(("cooperative.", "novel."))
+                                  or t in ("cooperative.contribution_recorded", "cooperative.weighing_delivery_set")],
         UserProfile.ROLE_ADMIN: [t for t in types if not t.startswith("novel.")],
         UserProfile.ROLE_SUPERUSER: types,
     }
@@ -232,6 +233,24 @@ def test_the_office_never_reads_an_event_naming_a_member_in_another_family(clien
     assert [row["id"] for row in client.get("/api/v1/audit-events/").json()] == [plain.id]
     client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
     assert [row["id"] for row in client.get("/api/v1/audit-events/").json()] == [plain.id, named.id]
+
+
+def test_who_reads_the_contributions_reads_their_events_with_the_member(client):
+    contribution = audit.record("cooperative.contribution_recorded", {
+        "intake_id": 1, "weighing_id": 2, "member_id": 3, "member_number": 7, "kg": "100.000", "converted": False,
+    }, actor=None)
+    delivery = audit.record("cooperative.weighing_delivery_set",
+                            {"weighing_id": 2, "member_id": 3, "member_number": 7, "mode": "contribution"}, actor=None)
+    advance = audit.record("cooperative.advance_recorded", {"member_id": 3}, actor=None)
+    named = audit.record("purchase.intake_updated", {"intake_id": 1, "member_id": 3}, actor=None)
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    assert sorted(row["id"] for row in client.get("/api/v1/audit-events/").json()) == [contribution.id, delivery.id]
+    client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
+    assert sorted(row["id"] for row in client.get("/api/v1/audit-events/").json()) == [
+        contribution.id, delivery.id, advance.id, named.id]
+    for role in (UserProfile.ROLE_VIEWER, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT):
+        client.force_login(UserFactory(role=role))
+        assert client.get("/api/v1/audit-events/").status_code == 403, role
 
 
 def test_the_audit_lists_keep_their_queries_with_the_rows(client):

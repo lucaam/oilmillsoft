@@ -204,14 +204,14 @@ def test_a_discarded_invoice_does_not_hold_the_charges(mill):
 def test_the_delivery_of_an_invoiced_partita_is_not_undone(client, mill):
     """The undo of a delivery reopens the charges: with an e-invoice it was a ProtectedError (500)."""
     from oilmill.models import CustomerCampaignProfile
-    from oilmill.tests import adm2_helpers
+    from oilmill.tests import stock_helpers
     from oilmill.tests.factories import AdminPolicyFactory, CustomerCampaignProfileFactory
 
     AdminPolicyFactory(molenda_tank_required=False)
-    adm2_helpers.price_list()
+    stock_helpers.price_list()
     customer = h.company_customer()
     CustomerCampaignProfileFactory(customer=customer, fascicolo_status=CustomerCampaignProfile.FASCICOLO_PRESENT)
-    ticket, _batch = adm2_helpers.milled(customer=customer)
+    ticket, _batch = stock_helpers.milled(customer=customer)
     office = login(client, R.ROLE_OFFICE)
     url = f"/api/v1/queue-tickets/{ticket.id}/delivery/"
     delivered = post(office, url, {"payment_mode": "oil", "acknowledge": ["molenda_without_tank"]})

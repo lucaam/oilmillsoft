@@ -15,7 +15,7 @@ from django.utils import timezone
 from oilmill.models import PriceList, PriceListItem
 from oilmill.services import retail
 from oilmill.tests.factories import ByProductFactory, ByProductMovementFactory, PriceListItemFactory
-from oilmill.tests.whe_helpers import R, article, mill_lot, mill_oil, office_user  # noqa: F401 (re-exported)
+from oilmill.tests.label_helpers import R, article, mill_lot, mill_oil, office_user  # noqa: F401 (re-exported)
 
 D = Decimal
 ROME = ZoneInfo("Europe/Rome")

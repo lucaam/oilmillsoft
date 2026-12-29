@@ -216,7 +216,7 @@ def portal_data(link, *, request) -> dict:
     settlement = _related(ticket, "settlement") if ticket is not None else None
     weighings = list(ticket.weighings.all()) if ticket is not None else [weighing]
     charges = pricing.summary(ticket) if ticket is not None else None
-    # review D2: the gross amounts (VAT included), as the credit and the reminders show them
+    # the gross amounts (VAT included), as the credit and the reminders show them
     amounts = pricing.delivery_amounts(settlement, charges) if settlement is not None and charges is not None else None
     return {
         "branding": portal_branding(request, AppConfiguration.get_current()),

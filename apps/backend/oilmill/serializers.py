@@ -514,7 +514,7 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         fields = [
             "id",
             "customer",
-            # wave H (H0-1): "third_party" (customer set) or "own" (the mill's, customer null), read-only
+            # "third_party" (customer set) or "own" (the mill's, customer null), read-only
             "account",
             "weighings",
             "batch",
@@ -591,7 +591,7 @@ class MillingBatchSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-# StorageTankSerializer and TankMovementSerializer: in oilmill.views.tanks (wave E, E0).
+# StorageTankSerializer and TankMovementSerializer: in oilmill.views.tanks.
 
 
 class WeighingConfigurationSerializer(serializers.ModelSerializer):

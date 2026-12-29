@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 from ..models import Weighing
 from ..permissions import INTAKE, roles_required
 from ..services import receipts
+from .common import error_response
 
 
 class WeighingReceiptView(APIView):
@@ -35,7 +36,7 @@ class WeighingReceiptView(APIView):
         try:
             printed = receipts.print_receipt(pk, actor=request.user, **options)
         except Weighing.DoesNotExist:
-            return Response({"detail": "Pesata non trovata.", "code": "not_found"}, status=404)
+            return error_response("Pesata non trovata.", code="not_found", http_status=404)
         receipt = printed.receipt
         response = HttpResponse(printed.pdf, content_type="application/pdf")
         filename = f"ricevuta-{receipt.campaign.label.replace('/', '-')}-{receipt.number}.pdf"

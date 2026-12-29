@@ -149,14 +149,6 @@ def parse_moment(value, field="occurred_at"):
     return moment
 
 
-def _parse_day(value, field, *, default=None):
-    """An ISO day, not in the future; ``default`` when absent (400 ``invalid_date``)."""
-    try:
-        return credits.parse_day(value, field, default=default)
-    except credits.CreditError as exc:
-        raise ByProductError(exc.status, exc.code, str(exc), **exc.extra) from None
-
-
 def _publish(actor, **ids):
     staff_alerts.publish(EVENT, actor=actor, **ids)
 
@@ -507,15 +499,6 @@ def _parse_lines(raw):
     return lines
 
 
-def _document_choice(data):
-    """``("new", fields)``, ``("existing", id)``, ``("pending", reason)`` or ``(None, None)``: the
-    rule of the payments (services.credits)."""
-    try:
-        return credits._document_choice(data)
-    except credits.CreditError as exc:
-        raise ByProductError(exc.status, exc.code, str(exc), **exc.extra) from None
-
-
 def _existing_document(document_id, customer, *, actor):
     """An existing document for a sale of ``customer`` (None: a passer-by), locked: not voided, of
     the same customer or of nobody, never an invoice without a customer."""
@@ -544,10 +527,7 @@ def _new_document(fields, *, customer, amount, actor, cause):
         raise _customer_required()
     if fields["amount"] is None:
         fields = {**fields, "amount": amount}
-    try:
-        return credits._create_document(fields, customer=customer, actor=actor, cause=cause)
-    except credits.CreditError as exc:
-        raise ByProductError(exc.status, exc.code, str(exc), **exc.extra) from None
+    return credits._create_document(fields, customer=customer, actor=actor, cause=cause)
 
 
 def _cash_limit(day) -> Decimal:
@@ -582,11 +562,11 @@ def record_sale(data, *, actor):
     if not credits.is_choice(method, ByProductSale.METHOD_CHOICES):
         raise ByProductError(400, "invalid_method", "Metodo di pagamento non valido.", field="method")
     lines = _parse_lines(data.get("lines"))
-    sold_on = _parse_day(data.get("sold_on"), "sold_on", default=timezone.localdate())
+    sold_on = credits.parse_day(data.get("sold_on"), "sold_on", default=timezone.localdate())
     reference = _optional_text(data, "reference", REFERENCE_MAX)
     notes = _optional_text(data, "notes", 2000)
     acknowledge = _acknowledged(data)
-    choice, document_value = _document_choice(data)
+    choice, document_value = credits._document_choice(data)
     if choice == "new" and document_value["kind"] == FiscalDocument.KIND_INVOICE and customer_id is None:
         raise _customer_required()
 
@@ -749,7 +729,7 @@ def link_document(sale_id, data, *, actor):
     """The fiscal document of a sale issued later (``{fiscal_document_id}`` or ``{fiscal_document:
     {...}}``): 409 ``sale_voided``, ``sale_has_document``; the reconciliation item resolves."""
     data = data if isinstance(data, dict) else {}
-    choice, value = _document_choice({"fiscal_document": data.get("fiscal_document"),
+    choice, value = credits._document_choice({"fiscal_document": data.get("fiscal_document"),
                                       "fiscal_document_id": data.get("fiscal_document_id")})
     if choice is None:
         raise ByProductError(400, "fiscal_document_required", "Indica il documento fiscale da collegare.")

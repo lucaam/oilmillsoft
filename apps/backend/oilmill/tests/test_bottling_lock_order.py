@@ -13,7 +13,7 @@ from django.db import connection
 from oilmill.models import BottlingOrder, DeliveryNote, TankMovement
 from oilmill.services import bottling, delivery_notes, numbering, stock
 from oilmill.services.sian import SianError, register, review
-from oilmill.tests.adm3_helpers import D, bottle_run, can, criteria_lot, ddt, deposit, mill_data, request
+from oilmill.tests.bottling_helpers import D, bottle_run, can, criteria_lot, ddt, deposit, mill_data, request
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.lock_helpers import interleave
 from oilmill.tests.sian_helpers import TODAY, line, mark_sent, producer, setup_time
@@ -187,8 +187,8 @@ def test_the_reclassification_of_a_lot_racing_its_gift_never_deadlocks(monkeypat
     classified, with no deadlock."""
     from oilmill.models import BottlingRun, FinishedGoodsMovement
     from oilmill.services import finished_goods
-    from oilmill.tests.whe_helpers import mill_lot, mill_oil
-    from oilmill.tests.whr_helpers import reseed
+    from oilmill.tests.label_helpers import mill_lot, mill_oil
+    from oilmill.tests.retail_helpers import reseed
 
     setup_time(monkeypatch)
     reseed()

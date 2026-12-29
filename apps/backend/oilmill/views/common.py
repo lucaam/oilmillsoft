@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, connection
@@ -14,7 +15,7 @@ from ..errors import DomainError
 from ..models import (
     UserProfile,
 )
-from ..notification_prefs import NOTIFICATION_TYPES, default_preferences_for  # noqa: F401 (re-exported)
+from ..notification_prefs import default_preferences_for
 from ..pagination import StandardPagination
 from ..services.common import as_id
 
@@ -66,6 +67,17 @@ def id_param(request, name):
     return value
 
 
+def date_param(request, name):
+    """An ISO date query parameter; None when missing or empty, else 400 ``invalid_date``."""
+    value = request.query_params.get(name)
+    if value in (None, ""):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise DomainError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
+
+
 def paginate(view, request, queryset, serialize):
     """A page of ``queryset`` (``?page=&page_size=``), its rows given by ``serialize(rows)``."""
     paginator = StandardPagination()
@@ -103,16 +115,6 @@ def _record_audit_event(event_type, payload, *, actor, **kwargs):
     return record(event_type, payload, actor=actor, **kwargs)
 
 
-def _get_request_username(request):
-    if request.user.is_authenticated:
-        return getattr(request.user, 'username', None)
-    return None
-
-
-def _get_default_preferences_for_role(role):
-    return default_preferences_for(role)
-
-
 def _get_default_auto_close_fullscreen_views_for_role(role):
     return role not in {
         UserProfile.ROLE_SUPERUSER,
@@ -141,7 +143,7 @@ def _get_or_create_profile(user):
         user=user,
         defaults={
             "role": initial_role,
-            "notification_preferences": _get_default_preferences_for_role(initial_role),
+            "notification_preferences": default_preferences_for(initial_role),
             "auto_close_fullscreen_views": _get_default_auto_close_fullscreen_views_for_role(initial_role),
             "is_active": True,
         },
@@ -190,14 +192,15 @@ def home(request):
     )
 
 
-def form_body(request, json_fields=frozenset()) -> dict:
-    """A JSON object, or a multipart form's values without its ``file`` and with ``json_fields`` decoded; else {}."""
+def form_body(request, json_fields=frozenset(), skip=frozenset({"file"})) -> dict:
+    """A JSON object, or a multipart form's values without the ``skip`` ones (the files) and with ``json_fields``
+    decoded; else {}."""
     data = request.data
     if not hasattr(data, "getlist"):
         return data if isinstance(data, dict) else {}
     body = {}
     for key in data.keys():
-        if key == "file":
+        if key in skip:
             continue
         value = data.get(key)
         if key in json_fields and isinstance(value, str):

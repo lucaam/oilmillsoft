@@ -20,9 +20,9 @@ from django.utils import timezone
 from oilmill.models import AdminPolicy, AuditEvent, BottlingRun, DopCertification, SianOperation, TankMovement
 from oilmill.services import bottling, countries, delivery_notes, finished_goods, labels, stock
 from oilmill.services.sian import SianError, certifications, checks, review, sources
-from oilmill.tests.adm3_helpers import ROLES, STAFF, login, post
+from oilmill.tests.bottling_helpers import ROLES, STAFF, login, post
 from oilmill.tests.factories import CustomerFactory, OliveIntakeFactory, SianOperationFactory, UserFactory
-from oilmill.tests.whe_helpers import R, article, mill_data, mill_lot, mill_oil, office_user, tank, template, texts
+from oilmill.tests.label_helpers import R, article, mill_data, mill_lot, mill_oil, office_user, tank, template, texts
 
 pytestmark = pytest.mark.django_db
 D = Decimal

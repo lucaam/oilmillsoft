@@ -13,6 +13,7 @@ from django.utils.dateparse import parse_date
 from ..errors import DomainError
 from ..models import AdminPolicy, MillingTemperatureReading, SpreadingRuleSet
 from .audit import record as audit
+from .common import iso, user_or_none
 
 # the JSON fields edited as a list of codes, with their choices
 LIST_FIELDS = {"cold_temperature_points": MillingTemperatureReading.POINT_CHOICES}
@@ -58,7 +59,7 @@ def snapshot(section, policy) -> dict:
 def payload(section, policy=None) -> dict:
     policy = policy or AdminPolicy.get_current()
     data = snapshot(section, policy)
-    data["updated_at"] = timezone.localtime(policy.updated_at).isoformat() if policy.updated_at else None
+    data["updated_at"] = iso(policy.updated_at)
     data["updated_by_username"] = policy.updated_by.get_username() if policy.updated_by_id else None
     return data
 
@@ -258,7 +259,7 @@ def update(section, body, *, actor):
         before = snapshot(section, policy)
         for field, value in values.items():
             setattr(policy, field, value)
-        policy.updated_by = actor if getattr(actor, "pk", None) else None
+        policy.updated_by = user_or_none(actor)
         policy.save()
         after = snapshot(section, policy)
         if before != after:

@@ -3,8 +3,7 @@ certificates (ADMINS: they name a person), the millings' temperatures, the reten
 Entries and documents are voided, never edited or deleted.
 """
 
-import json
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.db.models import Prefetch
 from django.urls import path
@@ -27,7 +26,7 @@ from ..services import haccp
 from ..services.common import CENT, iso, start_of, username
 from ..services.haccp import HaccpError
 from .archive import ProtectedFileView
-from .common import file_ref, flag, paginate, paginate_rows
+from .common import date_param, file_ref, flag, form_body, paginate, paginate_rows
 from .policy_sections import section_view
 
 # the fields of a multipart body that carry JSON (lists, objects, booleans)
@@ -39,22 +38,7 @@ FILE_FIELDS = frozenset({"attachment", "file"})
 
 
 def _body(request):
-    """The body as a dict: JSON as it is; a multipart or form body with its JSON fields decoded."""
-    data = request.data
-    if hasattr(data, "getlist"):
-        body = {}
-        for key in data.keys():
-            if key in FILE_FIELDS:
-                continue
-            value = data.get(key)
-            if key in JSON_FIELDS and isinstance(value, str):
-                try:
-                    value = json.loads(value)
-                except ValueError:
-                    pass
-            body[key] = value
-        return body
-    return data if isinstance(data, dict) else {}
+    return form_body(request, JSON_FIELDS, skip=FILE_FIELDS)
 
 
 def _upload(request, name):
@@ -73,16 +57,6 @@ def _int_param(request, name):
     if number <= 0:
         raise HaccpError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name)
     return number
-
-
-def _date_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise HaccpError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 def _tank(tank):
@@ -217,7 +191,7 @@ class EntriesView(APIView):
         code = (request.query_params.get("register") or "").strip()
         if code:
             queryset = queryset.filter(register_type__code=code)
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         if date_from:
             queryset = queryset.filter(occurred_at__gte=start_of(date_from))
         if date_to:
@@ -558,7 +532,7 @@ class TemperaturesView(APIView):
         if point and point not in dict(MillingTemperatureReading.POINT_CHOICES):
             raise HaccpError(400, "invalid_parameter", "Parametro non valido: point.", field="point")
         queryset = haccp.temperature_readings(
-            date_from=_date_param(request, "date_from"), date_to=_date_param(request, "date_to"),
+            date_from=date_param(request, "date_from"), date_to=date_param(request, "date_to"),
             line_id=_int_param(request, "line_id"), point=point, include_voided=flag(request, "include_voided"),
         )
         limit = haccp.cold_limit()

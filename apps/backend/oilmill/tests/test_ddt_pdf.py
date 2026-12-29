@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from oilmill.models import AuditEvent, DeliveryNote
 from oilmill.services import bottling, delivery_notes, pdf
-from oilmill.tests.adm3_helpers import (
+from oilmill.tests.bottling_helpers import (
     DDT,
     R,
     bottle_run,

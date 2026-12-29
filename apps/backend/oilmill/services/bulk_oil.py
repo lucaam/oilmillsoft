@@ -69,11 +69,6 @@ SALE_CATEGORIES = (oil_categories.EVO, oil_categories.VIRGIN, oil_categories.LAM
 EXTERNAL_INVOICE = "external_invoice"
 
 
-def _err(exc):
-    """A ``stock.StockError`` as a ``PurchaseError`` (the same status, code and data)."""
-    return PurchaseError(exc.status, exc.code, str(exc), **exc.extra)
-
-
 def _moment(data, field):
     moment = parse_moment(data.get(field), field, default=timezone.now())
     return None if abs(timezone.now() - moment) < timedelta(seconds=1) else moment
@@ -265,13 +260,10 @@ def _from_supplier(data, *, kg, unit_price, notes, moment, codes, actor):
                       confirmation_reason=reason, notes=notes, created_by=user_or_none(actor))
         purchase.campaign = Campaign.for_date(local_day(purchase.purchased_at))
         purchase.save()
-        try:
-            movement, load_warnings = stock._move(
-                kind=TM.KIND_PURCHASE_LOAD, tank=tank, owner=None, kg=kg, actor=actor, reason="Acquisto di olio sfuso",
-                document_ref=ddt_number, occurred_at=moment, acknowledge=sorted(codes), origin_keys={group},
-            )
-        except stock.StockError as exc:
-            raise _err(exc) from None
+        movement, load_warnings = stock._move(
+            kind=TM.KIND_PURCHASE_LOAD, tank=tank, owner=None, kg=kg, actor=actor, reason="Acquisto di olio sfuso",
+            document_ref=ddt_number, occurred_at=moment, acknowledge=sorted(codes), origin_keys={group},
+        )
         purchase.load_movement = movement
         return _finish_purchase(purchase, [movement], unit_price=unit_price, warnings=warnings + load_warnings, actor=actor)
 
@@ -326,20 +318,17 @@ def _from_customer(data, source, *, kg, unit_price, notes, moment, codes, actor)
         purchase.campaign = Campaign.for_date(local_day(purchase.purchased_at))
         purchase.save()
         movements = []
-        try:
-            if from_tank is not None:
-                unload, _unload_warnings = stock._move(
-                    kind=TM.KIND_SOLD_TO_MILL_UNLOAD, tank=from_tank, owner=customer.id, kg=kg, actor=actor,
-                    reason="Olio del cliente acquistato dal frantoio", occurred_at=moment,
-                )
-                purchase.unload_movement = unload
-                movements.append(unload)
-            load, load_warnings = stock._move(
-                kind=TM.KIND_PURCHASE_LOAD, tank=tank, owner=None, kg=kg, actor=actor, reason="Olio del cliente acquistato dal frantoio",
-                occurred_at=moment, acknowledge=sorted(codes), origin_keys=keys or None,
+        if from_tank is not None:
+            unload, _unload_warnings = stock._move(
+                kind=TM.KIND_SOLD_TO_MILL_UNLOAD, tank=from_tank, owner=customer.id, kg=kg, actor=actor,
+                reason="Olio del cliente acquistato dal frantoio", occurred_at=moment,
             )
-        except stock.StockError as exc:
-            raise _err(exc) from None
+            purchase.unload_movement = unload
+            movements.append(unload)
+        load, load_warnings = stock._move(
+            kind=TM.KIND_PURCHASE_LOAD, tank=tank, owner=None, kg=kg, actor=actor, reason="Olio del cliente acquistato dal frantoio",
+            occurred_at=moment, acknowledge=sorted(codes), origin_keys=keys or None,
+        )
         purchase.load_movement = load
         movements.append(load)
         return _finish_purchase(purchase, movements, unit_price=unit_price, warnings=warnings + load_warnings, actor=actor)
@@ -369,11 +358,8 @@ def void_oil_purchase(purchase_id, data, *, actor):
         movements = [movement for movement in (purchase.load_movement, purchase.unload_movement) if movement is not None]
         stock.lock_tanks(*(movement.storage_tank_id for movement in movements))
         before = purchase_snapshot(purchase)
-        try:
-            stock.reverse_all(stock.live(TM.objects.filter(pk__in=[movement.id for movement in movements])), reason=reason,
-                              actor=actor)
-        except stock.StockError as exc:
-            raise _err(exc) from None
+        stock.reverse_all(stock.live(TM.objects.filter(pk__in=[movement.id for movement in movements])), reason=reason,
+                          actor=actor)
         purchase.voided_at, purchase.voided_by, purchase.void_reason = timezone.now(), user_or_none(actor), reason
         purchase.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("purchase.oil_voided", {"oil_purchase_id": purchase.id, "reason": reason}, actor=actor, target=purchase,
@@ -535,11 +521,8 @@ def record_bulk_sale(data, *, actor):
             keys = stock.owner_origin_keys(line["tank_id"], None)
             group = sources.merged(keys)
             origin = sources.merge_origins(tank_mill_origins(line["tank_id"]))
-            try:
-                movement, _move_warnings = stock._move(kind=TM.KIND_SALE_UNLOAD, tank=line["tank_id"], owner=None, kg=line["kg"],
-                                                       actor=actor, reason="Vendita di olio sfuso", occurred_at=moment)
-            except stock.StockError as exc:
-                raise _err(exc) from None
+            movement, _move_warnings = stock._move(kind=TM.KIND_SALE_UNLOAD, tank=line["tank_id"], owner=None, kg=line["kg"],
+                                                   actor=actor, reason="Vendita di olio sfuso", occurred_at=moment)
             amount = quantize(line["kg"] * line["unit_price"]) if line["unit_price"] is not None else None
             if amount is not None:
                 taxable += amount
@@ -591,10 +574,7 @@ def void_bulk_sale(sale_id, data, *, actor):
         stock.lock_tanks(*(line.tank_id for line in lines))
         before = sale_snapshot(sale)
         movements = stock.live(TM.objects.filter(pk__in=[line.tank_movement_id for line in lines if line.tank_movement_id]))
-        try:
-            stock.reverse_all(movements, reason=reason, actor=actor)
-        except stock.StockError as exc:
-            raise _err(exc) from None
+        stock.reverse_all(movements, reason=reason, actor=actor)
         sale.voided_at, sale.voided_by, sale.void_reason = timezone.now(), user_or_none(actor), reason
         sale.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("sale.voided", {"sale_id": sale.id, "reason": reason}, actor=actor, target=sale, before=before,
@@ -607,15 +587,11 @@ def void_bulk_sale(sale_id, data, *, actor):
 def issue_sale_note(sale_id, data, *, actor):
     """The DDT ``oil_sale`` of a bulk sale, one bulk line per tank: ``(note, warnings)``."""
     from . import delivery_notes as notes_service
-    from .bottling import BottlingError
 
     data = data if isinstance(data, dict) else {}
-    try:
-        day, backdate_reason, warnings = notes_service.issue_day(data.get("issued_on"), data.get("backdate_reason") or "")
-        transport_by, carrier_name = notes_service._transport(data.get("transport_by"), data.get("carrier_name") or "")
-        packages_count = notes_service._packages(data.get("packages_count"))
-    except BottlingError as exc:
-        raise PurchaseError(exc.status, exc.code, str(exc), **exc.extra) from None
+    day, backdate_reason, warnings = notes_service.issue_day(data.get("issued_on"), data.get("backdate_reason") or "")
+    transport_by, carrier_name = notes_service._transport(data.get("transport_by"), data.get("carrier_name") or "")
+    packages_count = notes_service._packages(data.get("packages_count"))
     causale = parse_text(data.get("reason"), "reason", max_length=notes_service.REASON_MAX)
     note_text = parse_text(data.get("notes"), "notes", max_length=notes_service.NOTES_MAX)
     config = AppConfiguration.get_current()
@@ -644,10 +620,7 @@ def issue_sale_note(sale_id, data, *, actor):
         addressee = notes_service.own_site_recipient(config) if customer is None else notes_service.recipient(customer)
         causale = causale or SALE_REASONS[sale.destination]
         year = day.year
-        try:
-            number = notes_service.allocate_number(day)
-        except BottlingError as exc:
-            raise PurchaseError(exc.status, exc.code, str(exc), **exc.extra) from None
+        number = notes_service.allocate_number(day)
         note = DeliveryNote(kind=DeliveryNote.KIND_OIL_SALE, year=year, number=number, issued_on=day, customer=customer,
                             reason=causale, transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count,
                             notes=note_text, issued_by=user_or_none(actor))

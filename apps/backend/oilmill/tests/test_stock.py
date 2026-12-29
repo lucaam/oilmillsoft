@@ -14,7 +14,6 @@ from django.utils import timezone
 
 from oilmill.models import AdminPolicy, AuditEvent, Campaign, TankMovement
 from oilmill.services import sian_hooks, stock
-from oilmill.tests.adm2_helpers import ROLES, D, R, balance, login, milled, post, t0b, tank
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     CustomerFactory,
@@ -22,6 +21,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
+from oilmill.tests.stock_helpers import ROLES, D, R, balance, login, milled, post, t0b, tank
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement

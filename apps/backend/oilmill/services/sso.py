@@ -107,7 +107,7 @@ class LoginOutcome:
 
 def sso_available() -> bool:
     """SSO can be used only when enabled for the installation (OILMILL_OIDC_ENABLED)."""
-    return bool(getattr(settings, "OIDC_ENABLED", False))
+    return bool(settings.OIDC_ENABLED)
 
 
 def sso_active(config=None) -> bool:
@@ -195,7 +195,7 @@ def transport_error(url):
     """None when ``url`` may carry SSO traffic: https, a loopback http address, debug on, or
     the explicit opt-in (OILMILL_OIDC_ALLOW_INSECURE_ISSUER). Otherwise the reason (English,
     for logs and command output)."""
-    if not url or settings.DEBUG or getattr(settings, "OIDC_ALLOW_INSECURE_ISSUER", False):
+    if not url or settings.DEBUG or settings.OIDC_ALLOW_INSECURE_ISSUER:
         return None
     parts = urlsplit(url)
     if parts.scheme == "https" or (parts.scheme == "http" and _is_loopback(parts.hostname or "")):
@@ -205,7 +205,7 @@ def transport_error(url):
 
 def _backchannel_base() -> str:
     """The development back-channel; refused (ignored, loudly) with debug off."""
-    base = getattr(settings, "OIDC_BACKCHANNEL_URL", "")
+    base = settings.OIDC_BACKCHANNEL_URL
     if base and not settings.DEBUG:
         logger.error("OILMILL_OIDC_BACKCHANNEL_URL is for development only: ignored with debug off")
         return ""
@@ -222,7 +222,7 @@ def _require_configured(config):
 
 
 def _timeout() -> float:
-    return float(getattr(settings, "OIDC_HTTP_TIMEOUT_SECONDS", 10))
+    return float(settings.OIDC_HTTP_TIMEOUT_SECONDS)
 
 
 def _rewrite(url, issuer, base):
@@ -609,7 +609,7 @@ def _finish_login(request, user, identity, role, *, created=False, linked=False)
     # An absolute end (a datetime: a number of seconds would slide with every request, the
     # sessions being saved at each one): after it the provider is asked again, so a person
     # disabled there loses access within SSO_SESSION_HOURS even with the tablet in use.
-    request.session.set_expiry(timezone.now() + timedelta(hours=float(getattr(settings, "SSO_SESSION_HOURS", 12))))
+    request.session.set_expiry(timezone.now() + timedelta(hours=float(settings.SSO_SESSION_HOURS)))
 
 
 # ── linking an existing account ─────────────────────────────────────────────────────────

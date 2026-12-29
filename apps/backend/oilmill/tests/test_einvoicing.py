@@ -620,8 +620,8 @@ def test_a_partita_needs_closed_charges_and_rates_of_its_own(office, mill):
 
 def test_an_item_without_its_rate_is_not_invoiced_with_the_default(office, mill):
     from oilmill.services import pricing
-    from oilmill.tests.adm2_helpers import price_list
     from oilmill.tests.credit_helpers import completed_partita
+    from oilmill.tests.stock_helpers import price_list
 
     listed = price_list()
     ticket = completed_partita(h.company_customer())

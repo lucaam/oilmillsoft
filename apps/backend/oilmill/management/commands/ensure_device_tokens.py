@@ -18,11 +18,11 @@ DEVELOPMENT_KEYS = {"dev-scale-token-0123456789abcdef", "dev-forklift-token-0123
 DEVICES = {
     "scale": ("OILMILL_SCALE_DEVICE_TOKEN", ["scale_device"], [DeviceToken.SCOPE_INGEST, DeviceToken.SCOPE_SCALE_CONFIG]),
     "forklift": ("OILMILL_FORKLIFT_DEVICE_TOKEN", ["forklift.log"], [DeviceToken.SCOPE_INGEST]),
-    # wave G (WG-Q): the temperature probes of the millings, no weighing source
+    # the temperature probes of the millings, no weighing source
     "temperature": ("OILMILL_TEMPERATURE_DEVICE_TOKEN", [], [TEMPERATURE_SCOPE]),
 }
 # Devices whose endpoint does not exist yet: never issued (the dashboard would list them as silent
-# forever), and a token issued before is revoked. The plant gateway (WH-I, OPC-UA/Modbus, read only)
+# forever), and a token issued before is revoked. The plant gateway (OPC-UA/Modbus, read only)
 # waits for its ingest endpoint (views/plant.py has only the policy section).
 DEFERRED_DEVICES = {
     "plant": ("OILMILL_PLANT_DEVICE_TOKEN", [], [PLANT_SCOPE]),

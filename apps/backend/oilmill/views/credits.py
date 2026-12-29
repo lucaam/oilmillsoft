@@ -38,7 +38,7 @@ from ..services.common import day_iso, iso, quantize, text
 from ..services.credits import CreditError
 from ..services.einvoicing.common import visible_fiscal_documents
 from ..spreadsheet import number_cell, text_cell
-from .common import flag, int_param, paginate, paginate_rows, row_or_404
+from .common import error_response, flag, int_param, paginate, paginate_rows, row_or_404
 
 PAYMENT_PROJECTION = (
     "id", "customer_id", "amount", "method", "received_on", "fiscal_document_id", "allocated", "unallocated", "warnings",
@@ -116,7 +116,7 @@ def payment_payload(payment, *, warnings=None):
         "fiscal_document": document_brief(document),
         "has_document": document is not None and document.voided_at is None,
         "document_certifies": document is not None and document.certifies,
-        # review C5: the days the document came after the payment (None without a document)
+        # the days the document came after the payment (None without a document)
         "certification_delay_days": credits.certification_delay(payment.received_on, document.issued_on)
         if document is not None and document.voided_at is None else None,
         "document_pending_reason": payment.document_pending_reason,
@@ -373,7 +373,7 @@ class CreditDetailView(APIView):
     def get(self, request, pk):
         credit = _credits_queryset().filter(pk=pk).first()
         if credit is None:
-            return Response({"detail": "Credito non trovato.", "code": "not_found"}, status=404)
+            return error_response("Credito non trovato.", code="not_found", http_status=404)
         return Response(credit_payload(credit, certification=certification_map([credit]).get(credit.ticket_id)))
 
     @idempotent(projection=CREDIT_PROJECTION)
@@ -399,7 +399,7 @@ class PickupCheckView(APIView):
     def get(self, request, ticket_id):
         ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
         if ticket is None:
-            return Response({"detail": "Partita non trovata.", "code": "not_found"}, status=404)
+            return error_response("Partita non trovata.", code="not_found", http_status=404)
         return Response(credits.pickup_check(ticket))
 
 
@@ -411,7 +411,7 @@ class CustomerAccountView(APIView):
     def get(self, request, pk):
         customer = Customer.objects.filter(pk=pk).first()
         if customer is None:
-            return Response({"detail": "Cliente non trovato.", "code": "not_found"}, status=404)
+            return error_response("Cliente non trovato.", code="not_found", http_status=404)
         campaign = _campaign_param(request)
         today = timezone.localdate()
         credit_rows = _credits_queryset().filter(customer=customer).order_by("-created_at", "-id")
@@ -492,7 +492,7 @@ class PaymentDetailView(APIView):
     def get(self, request, pk):
         payment = _payments_queryset().filter(pk=pk).first()
         if payment is None:
-            return Response({"detail": "Incasso non trovato.", "code": "not_found"}, status=404)
+            return error_response("Incasso non trovato.", code="not_found", http_status=404)
         return Response(payment_payload(payment))
 
 
@@ -729,7 +729,7 @@ class FiscalDocumentDetailView(APIView):
 
 
 class FiscalDocumentVoidView(APIView):
-    """``{void_kind, reason, corrective_number?, corrective_date?}`` (ADMINS, review C4)."""
+    """``{void_kind, reason, corrective_number?, corrective_date?}`` (ADMINS)."""
 
     permission_classes = [roles_required(*ADMINS)]
 
@@ -887,8 +887,7 @@ class CreditsPolicyView(APIView):
             policy = AdminPolicy.objects.select_for_update().get(pk=1)
             values, errors = _validate_policy(request.data, policy)
             if errors:
-                return Response({"detail": "Regole non valide.", "code": "invalid_policy", "errors": errors},
-                                status=status.HTTP_400_BAD_REQUEST)
+                return error_response("Regole non valide.", code="invalid_policy", http_status=status.HTTP_400_BAD_REQUEST, errors=errors)
             before = {field: getattr(policy, field) for field in values}
             for field, value in values.items():
                 setattr(policy, field, value)

@@ -7,7 +7,7 @@ import json
 import pytest
 
 from oilmill.models import AppConfiguration, AuditEvent
-from oilmill.tests.adm2_helpers import R, login, patch
+from oilmill.tests.stock_helpers import R, login, patch
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/app-settings/"

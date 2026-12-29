@@ -14,8 +14,8 @@ from django.conf import settings
 from ..errors import DomainError
 from ..models import ProtectedFile
 from .audit import record as audit
+from .common import user_or_none
 
-DEFAULT_MAX_BYTES = 10 * 1024 * 1024
 CHUNK = 64 * 1024
 OCTET_STREAM = "application/octet-stream"
 # the types a stored file may be served as: never HTML, SVG or a script
@@ -47,7 +47,7 @@ class ArchiveError(DomainError):
 def max_bytes() -> int:
     """The largest file accepted (``PROTECTED_FILE_MAX_BYTES``, env ``OILMILL_PROTECTED_FILE_MAX_BYTES``,
     default 10 MiB)."""
-    return int(getattr(settings, "PROTECTED_FILE_MAX_BYTES", DEFAULT_MAX_BYTES))
+    return int(settings.PROTECTED_FILE_MAX_BYTES)
 
 
 def clean_filename(filename) -> str:
@@ -175,7 +175,7 @@ def store(content, *, kind, filename, actor, content_type=None) -> ProtectedFile
     row = ProtectedFile.objects.create(
         kind=kind, content=data, filename=name, content_type=stored_type,
         size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
-        created_by=actor if getattr(actor, "pk", None) else None,
+        created_by=user_or_none(actor),
     )
     audit("archive.stored", {"file_id": row.id, "kind": row.kind, "size_bytes": row.size_bytes, "sha256": row.sha256},
           actor=actor, target=row)
