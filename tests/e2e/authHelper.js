@@ -14,11 +14,25 @@ const SEED_USERS = {
 
 const AUTH_DIR = path.join(__dirname, '.auth')
 
-async function csrfHeaders(request) {
+/**
+ * Returns CSRF headers for the given request context.
+ *
+ * @param {import('@playwright/test').APIRequestContext} request
+ * @param {string|null} origin - Optional origin for the `Origin` header.
+ *   Required for HTTPS requests made via a non-browser (Node.js) request context,
+ *   because Django's CSRF middleware rejects HTTPS POSTs without Origin or Referer.
+ *   Pass the scheme+host, e.g. 'https://pwa.e2e'.
+ */
+async function csrfHeaders(request, origin = null) {
   await request.get('/api/v1/auth/state/')
   const state = await request.storageState()
   const csrf = state.cookies.find((cookie) => cookie.name === 'csrftoken')
-  return csrf ? { 'X-CSRFToken': csrf.value } : {}
+  const headers = csrf ? { 'X-CSRFToken': csrf.value } : {}
+  if (origin) {
+    headers.Origin = origin
+    headers.Referer = `${origin}/`
+  }
+  return headers
 }
 
 async function apiLogin(request, username, password) {
@@ -165,8 +179,8 @@ async function customerByNumber(request, customerNumber) {
  *   })
  *   await withSetting(page.request, { box_tare_kg: '6.000' }, fn, '/api/v1/weighing-settings/')
  */
-async function withSetting(request, changes, fn, endpoint = '/api/v1/app-settings/') {
-  const headers = await csrfHeaders(request)
+async function withSetting(request, changes, fn, endpoint = '/api/v1/app-settings/', origin = null) {
+  const headers = await csrfHeaders(request, origin)
   const storedResp = await request.get(endpoint)
   expect(storedResp.ok(), `GET ${endpoint}`).toBeTruthy()
   const stored = await storedResp.json()
@@ -176,7 +190,7 @@ async function withSetting(request, changes, fn, endpoint = '/api/v1/app-setting
   try {
     return await fn(stored)
   } finally {
-    const restoreResp = await request.patch(endpoint, { data: restore, headers: await csrfHeaders(request) })
+    const restoreResp = await request.patch(endpoint, { data: restore, headers: await csrfHeaders(request, origin) })
     expect(restoreResp.ok(), `PATCH ${endpoint} (restore)`).toBeTruthy()
   }
 }
@@ -190,8 +204,8 @@ async function withSetting(request, changes, fn, endpoint = '/api/v1/app-setting
  *     // milling_capacity is 2 here; the seed normally keeps it at 1
  *   })
  */
-async function withCapacity(request, capacity, fn) {
-  return withSetting(request, { milling_capacity: capacity }, fn, '/api/v1/app-settings/')
+async function withCapacity(request, capacity, fn, origin = null) {
+  return withSetting(request, { milling_capacity: capacity }, fn, '/api/v1/app-settings/', origin)
 }
 
 module.exports = {

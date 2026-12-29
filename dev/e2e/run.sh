@@ -20,9 +20,26 @@ case "$PROJECT" in
   *-e2e) ;;
   *) echo "Refusing to run: E2E_PROJECT must end with '-e2e' (got '$PROJECT')" >&2; exit 2 ;;
 esac
-COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f dev/e2e/compose.yml)
-# sso: Dex (dev/sso), the identity provider of the SSO specs
-SERVICES=(postgres redis sso backend worker web-ui)
+
+# PWA mode: activated when E2E_PROJECTS contains "pwa".  Adds the pwa overlay (Caddy,
+# prod web-ui, push-sink, VAPID keys) and starts web-ui-prod instead of web-ui (dev).
+# Mixing "pwa" with standard projects (chromium, tablet, phone) in the same run is not
+# supported: they need different stacks.
+_pwa_mode=false
+case ",${E2E_PROJECTS:-}," in
+  *,pwa,*) _pwa_mode=true ;;
+esac
+
+if [ "$_pwa_mode" = "true" ]; then
+  COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f dev/e2e/compose.yml -f dev/e2e/pwa.compose.yml)
+  # web-ui-prod replaces the dev Vite server; caddy and push-sink are new PWA services.
+  # sso: Dex (dev/sso), the identity provider of the SSO specs
+  SERVICES=(postgres redis sso backend worker web-ui-prod caddy push-sink)
+else
+  COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f dev/e2e/compose.yml)
+  # sso: Dex (dev/sso), the identity provider of the SSO specs
+  SERVICES=(postgres redis sso backend worker web-ui)
+fi
 
 # The browser image must match the installed @playwright/test version exactly.
 PW_VERSION="$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")"
@@ -46,6 +63,13 @@ fi
 
 echo "==> Migrations"
 "${COMPOSE[@]}" exec -T backend python manage.py migrate --noinput
+
+# PWA mode: build the static files for the production nginx.  Must run after migrate
+# (collectstatic copies admin CSS that Django discovers via installed apps).
+if [ "$_pwa_mode" = "true" ]; then
+  echo "==> Static files (collectstatic for web-ui-prod)"
+  "${COMPOSE[@]}" exec -T backend python manage.py collectstatic --noinput
+fi
 
 # E2E_FRESH=1: empty database — skip seed and superuser, read the setup code from the backend
 # log and pass it to Playwright as OILMILL_E2E_SETUP_CODE.
@@ -85,6 +109,9 @@ if [ "${E2E_FRESH:-0}" = "1" ] && [ ${#PW_PROJECTS[@]} -eq 0 ]; then
 fi
 
 echo "==> Playwright ${PW_VERSION}"
+# In PWA mode the base URL is https://pwa.e2e (set per-project in playwright.config.js);
+# the global env var still needs a value for the standard projects' setup step, so keep
+# the web-ui address.  The pwa project's baseURL overrides it.
 set +e
 docker run --rm \
   --network "${PROJECT}_default" \
