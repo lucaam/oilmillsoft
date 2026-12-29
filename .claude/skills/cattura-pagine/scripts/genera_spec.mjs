@@ -117,10 +117,13 @@ async function stableShot(page, options) {
 fs.mkdirSync(USCITA, { recursive: true })
 
 // I campi data nativi (<input type="date">) seguono la lingua dell'interfaccia del browser, non il
-// locale del contesto: con solo locale it-IT escono come mm/dd/yyyy. Funziona l'ambiente del
-// processo del browser con LANG e LANGUAGE insieme (verificato il 2026-12-29 con Playwright 1.60:
-// --lang=it-IT tra gli argomenti di lancio non basta, LANG da solo nemmeno).
-test.use({ launchOptions: { env: { ...process.env, LANG: 'it_IT.UTF-8', LANGUAGE: 'it_IT:it' } } })
+// locale del contesto: con solo locale it-IT escono come mm/dd/yyyy. Servono due cose (verificate
+// il 2026-12-29 con Playwright 1.60):
+// - l'ambiente del processo del browser con LANG e LANGUAGE insieme (--lang=it-IT tra gli argomenti
+//   di lancio non basta, LANG da solo nemmeno);
+// - il Chromium completo (channel 'chromium'): la headless shell di default mostra i campi vuoti
+//   come dd/mm/yyyy anche con LANG e LANGUAGE, il Chromium completo come gg/mm/aaaa.
+test.use({ channel: 'chromium', launchOptions: { env: { ...process.env, LANG: 'it_IT.UTF-8', LANGUAGE: 'it_IT:it' } } })
 
 for (const voce of VOCI) {
   test.describe(\`cattura \${voce.id}\`, () => {
