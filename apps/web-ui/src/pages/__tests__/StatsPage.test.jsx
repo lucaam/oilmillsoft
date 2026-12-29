@@ -8,6 +8,7 @@ const insights = {
     throughput_liters_per_hour_actual: 104.2,
     avg_milling_minutes: 47,
     avg_milling_minutes_actual: 47,
+    measured_counts: { weighing_to_queue: 12, queue_to_milling: 10, milling: 8, window: 20 },
     estimates_source: { weighing_to_queue: 'measured', queue_to_milling: 'measured', milling: 'measured' },
   },
   charts: { period_weights: [], period_milling: [], period_oil: [] },
@@ -47,24 +48,36 @@ describe('StatsPage', () => {
     expect(await screen.findByTestId('stats-expected-throughput')).toHaveTextContent('Valori attesi non impostati')
   })
 
-  it('shows the milling minutes of the settings, saying so, while too few millings are measured', async () => {
-    // without measured millings the actual average is a fixed 50: the server's estimate is the settings'
-    const configured = { ...insights, kpis: { ...insights.kpis, avg_milling_minutes: 45, avg_milling_minutes_actual: 50,
-      estimates_source: { ...insights.kpis.estimates_source, milling: 'configured' } } }
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => configured }))
+  // the average of the millings measured is null without any; the queue's estimate is the settings' until 3 are
+  const configured = (actual, count) => ({ ...insights, kpis: { ...insights.kpis, avg_milling_minutes: 45, avg_milling_minutes_actual: actual,
+    measured_counts: { ...insights.kpis.measured_counts, milling: count }, estimates_source: { ...insights.kpis.estimates_source, milling: 'configured' } } })
+
+  it('shows «—» without a measured milling, and the settings\' minutes as the queue\'s estimate', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => configured(null, 0) }))
     renderPage()
     const tile = await screen.findByTestId('stats-avg-milling')
-    expect(await within(tile).findByTestId('stats-avg-milling-value')).toHaveTextContent(/^45$/)
-    expect(within(tile).getByTestId('stats-avg-milling-source')).toHaveTextContent('Dalle Impostazioni, fino a 3 moliture completate')
+    expect(await within(tile).findByTestId('stats-avg-milling-value')).toHaveTextContent(/^—$/)
+    expect(within(tile).queryByTestId('stats-avg-milling-count')).toBeNull()
+    expect(within(tile).getByTestId('stats-avg-milling-source')).toHaveTextContent('Le stime della coda usano 45 min dalle Impostazioni, fino a 3 moliture completate')
   })
 
-  it('shows the average of every measured milling without a source line', async () => {
+  it('shows the real average of one or two millings, while the estimate is still the settings\'', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => configured('62.5', 2) }))
+    renderPage()
+    const tile = await screen.findByTestId('stats-avg-milling')
+    expect(await within(tile).findByTestId('stats-avg-milling-value')).toHaveTextContent(/^62,5$/)
+    expect(within(tile).getByTestId('stats-avg-milling-count')).toHaveTextContent('Su 2 moliture misurate')
+    expect(within(tile).getByTestId('stats-avg-milling-source')).toHaveTextContent('45 min dalle Impostazioni')
+  })
+
+  it('shows the average of the millings measured without a source line', async () => {
     // the estimate averages only the latest millings
     const measured = { ...insights, kpis: { ...insights.kpis, avg_milling_minutes: 40 } }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => measured }))
     renderPage()
     const tile = await screen.findByTestId('stats-avg-milling')
     expect(await within(tile).findByTestId('stats-avg-milling-value')).toHaveTextContent(/^47$/)
+    expect(within(tile).getByTestId('stats-avg-milling-count')).toHaveTextContent('Su 8 moliture misurate')
     expect(within(tile).queryByTestId('stats-avg-milling-source')).toBeNull()
   })
 
