@@ -4,7 +4,7 @@
 
 Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto decidere prima di poterle chiedere al titolare: gli sviluppatori (le scelte 1-28 di `piano-ripresa.md` §4), il parere di rilascio, o un pacchetto di correzioni. Ciascuna ha una domanda nel fascicolo del titolare. Se la risposta è «va bene», la regola perde la dicitura «scelta provvisoria»; altrimenti diventa una modifica (vedi [README](README.md#dalla-revisione-alla-modifica)).
 
-## Nei casi d'uso (70)
+## Nei casi d'uso (71)
 
 | Regola | Che cosa fa oggi il programma | Domanda (per chi) |
 |---|---|---|
@@ -77,6 +77,7 @@ Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto dec
 | [UC-SOT-01](casi-uso/sottoprodotti/UC-SOT-01-nocciolino.md)/R17 | Ogni voce di listino del nocciolino ha la sua aliquota IVA, senza un'aliquota di partenza: una voce senza aliquota non si salva e non si vende («La voce del listino non ha la sua aliquota IVA»). | D4 (Amministrazione) |
 | [UC-SOT-01](casi-uso/sottoprodotti/UC-SOT-01-nocciolino.md)/R32 | Su un listino già usato da addebiti chiusi molitura e servizi non si cambiano più, ma il prezzo del nocciolino sì: la voce «Sottoprodotto» si aggiunge, si cambia e si toglie anche lì. La pagina lo dice: «Sottoprodotti e prodotti finiti restano modificabili.» | D7 (Amministrazione) |
 | [UC-SOT-02](casi-uso/sottoprodotti/UC-SOT-02-sansa.md)/R21 | La bozza della sansa del cliente nasce senza codice (TG3 o TG9 suggeriti): il codice lo sceglie l'amministratore prima di confermarla. | D5 (Amministrazione) |
+| [UC-SOT-03](casi-uso/sottoprodotti/UC-SOT-03-acque-vegetazione.md)/R26 | Calo, misura, travaso e uscita come rifiuto li registra anche l'ufficio. La «Giacenza iniziale» la registra solo chi può rettificare, come quella della sansa: per gli altri non compare tra i tipi di movimento. | D7 (Titolare) |
 | [UC-SOT-04](casi-uso/sottoprodotti/UC-SOT-04-spandimento.md)/R17 | Senza relazione tecnica allegata il sistema chiede «Confermo l'invio senza la relazione tecnica allegata» prima di segnarla inviata. | D2 (Titolare, Amministrazione) |
 
 ## Nelle impostazioni (26)
