@@ -362,3 +362,11 @@ def test_completing_with_an_impossible_yield_warns_the_operator(client):
 
     assert body["status"] == "completed"
     assert {"code": "yield_out_of_range", "yield_percent": "120.00", "min_percent": "8.00", "max_percent": "30.00"} in body["warnings"]
+
+
+@pytest.mark.parametrize(("role", "shown"), [(UserProfile.ROLE_TABLET, True), (UserProfile.ROLE_FORKLIFT, True),
+                                            (UserProfile.ROLE_VIEWER, False), (UserProfile.ROLE_OFFICE, True)])
+def test_the_queue_and_the_intake_read_how_a_delivery_joins_a_partita(client, role, shown):
+    _as(client, role)
+    body = client.get("/api/v1/app-settings/").json()
+    assert body.get("partita_join_mode") == ("same_day" if shown else None)
