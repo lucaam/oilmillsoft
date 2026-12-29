@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ActionIcon, Box, Button, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconCash, IconX } from '@tabler/icons-react'
+import { IconCash, IconLink, IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
@@ -8,6 +8,8 @@ import { formatDateTime, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import PaymentReminderAction from '../notifications/PaymentReminderAction'
+import AllocateModal from './AllocateModal'
+import LinkCreditDocumentModal from './LinkCreditDocumentModal'
 import LinkDocumentFlyout from './LinkDocumentFlyout'
 import PaymentFlyout from './PaymentFlyout'
 import ReasonModal from './ReasonModal'
@@ -88,7 +90,8 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const [linking, setLinking] = useState(null)
   const [voiding, setVoiding] = useState(null)
   const [agreeing, setAgreeing] = useState(null)
-  const [busyId, setBusyId] = useState(null)
+  const [allocating, setAllocating] = useState(null) // the payment whose advance is allocated
+  const [linkingCredit, setLinkingCredit] = useState(null) // the credit a recorded document is linked to
   const [unallocating, setUnallocating] = useState(null) // { payment, allocation }
   const [unlinking, setUnlinking] = useState(null) // { credit, document }
   const [reminders, setReminders] = useState(null) // the credit whose summaries are shown
@@ -113,22 +116,6 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   if (!can(user, 'credits.read') || !customer?.id) return null
   if (loadError) return <ErrorAlert error={loadError} data-test-subj="credits-account-error" />
   if (!account) return <Stack gap="xs">{[0, 1, 2, 3, 4, 5].map((line) => <Skeleton key={line} height={14} radius="sm" />)}</Stack>
-
-  const allocate = async (payment) => {
-    if (busyId) return
-    setBusyId(payment.id)
-    try {
-      await submissions.send(`allocate:${payment.id}`, (idempotencyKey) => apiFetch(`/payments/${payment.id}/allocations/`, {
-        method: 'POST', body: { auto: true }, idempotencyKey,
-      }))
-      notify.success(t('credits.account.allocated'))
-      changed()
-    } catch (err) {
-      notify.error(errorText(err, 'credits.account.allocate_failed'))
-    } finally {
-      setBusyId(null)
-    }
-  }
 
   // { void_kind, reason, corrective_number?, corrective_date? } from VoidModal
   const voidPayment = async (fields) => {
@@ -204,21 +191,32 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     { field: 'due_date', name: t('credits.columns.due_date'), render: (value, credit) => (
       <Group gap={4} wrap="nowrap">{value || '—'}{credit.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: credit.overdue_days })}</StatusBadge>}</Group>
     ) },
-    { field: 'documents', name: t('credits.columns.documents'), render: (documents, credit) => (documents.length
-      ? documents.map((document) => (
-        <Group key={document.link_id} gap={4} wrap="nowrap">
-          <span>{documentLabel(t, document)}{document.voided ? ` (${t('credits.voided')})` : ''}</span>
-          {canUnlink && !document.voided && (
-            <OnlineOnly showReason={false}>
-              <ActionIcon variant="subtle" color="gray" aria-label={t('credits.account.unlink')} title={t('credits.account.unlink')}
-                onClick={() => setUnlinking({ credit, document })} data-test-subj={`credits-account-unlink-${document.link_id}`}>
-                <IconX size={14} />
-              </ActionIcon>
-            </OnlineOnly>
-          )}
-        </Group>
-      ))
-      : '—') },
+    { field: 'documents', name: t('credits.columns.documents'), render: (documents, credit) => (
+      <Stack gap={2} align="flex-start">
+        {documents.length === 0 && '—'}
+        {documents.map((document) => (
+          <Group key={document.link_id} gap={4} wrap="nowrap">
+            <span>{documentLabel(t, document)}{document.voided ? ` (${t('credits.voided')})` : ''}</span>
+            {canUnlink && !document.voided && (
+              <OnlineOnly showReason={false}>
+                <ActionIcon variant="subtle" color="gray" aria-label={t('credits.account.unlink')} title={t('credits.account.unlink')}
+                  onClick={() => setUnlinking({ credit, document })} data-test-subj={`credits-account-unlink-${document.link_id}`}>
+                  <IconX size={14} />
+                </ActionIcon>
+              </OnlineOnly>
+            )}
+          </Group>
+        ))}
+        {canUnlink && credit.status !== 'cancelled' && (
+          <OnlineOnly showReason={false}>
+            <Button variant="subtle" leftSection={<IconLink size={14} />} onClick={() => setLinkingCredit(credit)}
+              data-test-subj={`credits-account-link-existing-${credit.id}`}>
+              {t('credits.link_existing.open')}
+            </Button>
+          </OnlineOnly>
+        )}
+      </Stack>
+    ) },
     // the amount to certify is the delivery's total (cash and the molenda's value)
     { field: 'certification', name: t('credits.certification.title'), render: (certification, credit) => (certification ? (
       <span data-test-subj={`credits-account-certification-${credit.id}`}>
@@ -301,7 +299,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         <Group gap={4} wrap="wrap">
           {Number(payment.unallocated) > 0 && openCredits.length > 0 && can(user, 'payments.write') && (
             <OnlineOnly showReason={false}>
-              <Button variant="subtle" loading={busyId === payment.id} onClick={() => allocate(payment)} data-test-subj={`credits-account-allocate-${payment.id}`}>
+              <Button variant="subtle" onClick={() => setAllocating(payment)} data-test-subj={`credits-account-allocate-${payment.id}`}>
                 {t('credits.account.allocate')}
               </Button>
             </OnlineOnly>
@@ -399,6 +397,32 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
           testSubj="credits-void"
           onConfirm={voidPayment}
           onCancel={() => setVoiding(null)}
+        />
+      )}
+      {allocating && (
+        <AllocateModal
+          payment={allocating}
+          credits={openCredits}
+          submissions={submissions}
+          onClose={() => setAllocating(null)}
+          onAllocated={() => {
+            setAllocating(null)
+            notify.success(t('credits.account.allocated'))
+            changed()
+          }}
+        />
+      )}
+      {linkingCredit && (
+        <LinkCreditDocumentModal
+          credit={linkingCredit}
+          customerId={customer.id}
+          submissions={submissions}
+          onClose={() => setLinkingCredit(null)}
+          onLinked={() => {
+            setLinkingCredit(null)
+            notify.success(t('credits.link_existing.saved'))
+            changed()
+          }}
         />
       )}
       {unallocating && (

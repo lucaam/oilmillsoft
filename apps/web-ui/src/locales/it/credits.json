@@ -451,6 +451,29 @@
       "channel": "Canale",
       "outcome": "Esito",
       "by": "Inviato da"
+    },
+    "allocate": {
+      "title": "Imputa l'acconto di {{amount}}",
+      "help": "Proposta la partita con la scadenza più vecchia: scegline un'altra o cambia l'importo.",
+      "credit": "Partita",
+      "credit_option": "Partita {{number}} · {{campaign}} · residuo {{residual}} · scadenza {{due}}",
+      "amount": "Importo da imputare",
+      "invalid": "Scegli la partita e scrivi un importo maggiore di zero.",
+      "too_much": "Al massimo {{available}}: quanto resta dell'incasso e del residuo della partita."
+    },
+    "link_existing": {
+      "open": "Collega un documento",
+      "title": "Collega un documento alla partita {{number}}",
+      "document": "Documento",
+      "document_option": "{{document}} · da collegare {{remaining}}",
+      "amount": "Importo da collegare",
+      "save": "Collega",
+      "saved": "Documento collegato alla partita",
+      "empty": "Nessun documento del cliente con un importo ancora da collegare.",
+      "invalid": "Scegli il documento e scrivi un importo maggiore di zero.",
+      "too_much": "Al massimo {{available}}: quanto resta da collegare del documento.",
+      "load_failed": "Impossibile leggere i documenti del cliente.",
+      "failed": "Impossibile collegare il documento."
     }
   }
 }
