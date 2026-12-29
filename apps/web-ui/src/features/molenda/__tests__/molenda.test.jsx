@@ -67,9 +67,11 @@ function preview(url) {
 
 let requests
 let postAnswers
+let noteAnswer
 beforeEach(() => {
   requests = []
   postAnswers = []
+  noteAnswer = null
   clearToasts()
   base = { sian_mode: 't0a' }
   undoStore.clearLastAction()
@@ -81,6 +83,7 @@ beforeEach(() => {
     if (url.includes('/delivery/undo/')) return postAnswers.shift() ?? json({ ticket_id: 7, status: 'completed', reversals: [] })
     if (url.includes('/delivery/') && method === 'POST') return postAnswers.shift() ?? json({ settlement: { id: 40, ticket_id: 7 }, movements: [], warnings: [] }, 201)
     if (url.includes('/storage-tanks/')) return json({ results: [S1, MILL_TANK, OLD_TANK], next: null })
+    if (url.includes('/delivery-notes/')) return noteAnswer ?? json({ detail: 'Non trovato.', code: 'not_found' }, 404)
     return json({})
   }))
 })
@@ -404,14 +407,39 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     expect(await toastWith('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
   })
 
-  it('reports a refused undo with its reason', async () => {
-    postAnswers = [json({ code: 'credit_has_payments', detail: 'Incassi presenti.' }, 409)]
+  it('says how much is allocated to the credit, an advance among it, when the undo is refused (409 credit_has_payments)', async () => {
+    postAnswers = [json({ code: 'credit_has_payments', credit_id: 11, allocated: '30.00',
+      detail: 'La partita ha incassi imputati: stornali o spostali prima di annullare la consegna.' }, 409)]
     const onChanged = vi.fn()
     const settled = ticket('collected', { settlement: { payment_mode: 'oil', molenda_kg: '3.78', oil_returned_kg: '34.01', amount_due_cash: '8.00' } })
     wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Il credito della consegna ha già degli incassi: annullali prima.')).toHaveAttribute('data-toast-color', 'red')
+    expect(await toastWith('Alla partita sono imputati 30,00\u00a0€ di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.'))
+      .toHaveAttribute('data-toast-color', 'red')
     expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('names the DDT that carries the withdrawal when the undo is refused (409 movement_in_ddt)', async () => {
+    postAnswers = [json({ code: 'movement_in_ddt', movement_id: 88, note_id: 5, detail: 'Il ritiro è in un DDT emesso: annulla prima il DDT.' }, 409)]
+    noteAnswer = json({ id: 5, kind: 'return', year: 2026, number: 12, label: '12/2026', issued_on: '2026-11-20', status: 'issued', lines: [] })
+    const onChanged = vi.fn()
+    const settled = ticket('collected', { settlement: { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' } })
+    wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
+    fireEvent.click(screen.getByTestId('delivery-undo'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    expect(await toastWith('Il ritiro è nel DDT 12/2026 del 20/11/26: annulla prima il DDT in Confezionamento, poi la consegna.'))
+      .toHaveAttribute('data-toast-color', 'red')
+    expect(requests.filter((request) => request.url.includes('/delivery-notes/')).map((request) => request.url.replace(/^.*\/api\/v1/, ''))).toEqual(['/delivery-notes/5/'])
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('still says to void the DDT first when the DDT cannot be read', async () => {
+    postAnswers = [json({ code: 'movement_in_ddt', movement_id: 88, note_id: 5, detail: 'Il ritiro è in un DDT emesso: annulla prima il DDT.' }, 409)]
+    const settled = ticket('collected', { settlement: { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' } })
+    wrap(<DeliveryButton ticket={settled} user={as('office')} />)
+    fireEvent.click(screen.getByTestId('delivery-undo'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    expect(await toastWith('Il ritiro è in un DDT emesso: annulla prima il DDT.')).toHaveAttribute('data-toast-color', 'red')
   })
 })

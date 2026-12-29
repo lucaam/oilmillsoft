@@ -63,7 +63,7 @@
     "undo": "Annulla consegna",
     "undo_aria": "Annulla la consegna della partita #{{number}}",
     "undo_title": "Annullare la consegna della partita #{{number}}?",
-    "undo_confirm": "I movimenti di botte della consegna vengono stornati, gli addebiti riaperti e la partita torna \"pronta\".",
+    "undo_confirm": "I movimenti di botte della consegna vengono stornati, gli addebiti chiusi dalla consegna riaperti e la partita torna \"pronta\".",
     "undone": "Consegna della partita #{{number}} annullata",
     "undo_failed": "Annullamento della consegna non riuscito.",
     "warnings": {
@@ -89,7 +89,6 @@
       "molenda_tank_required": "Le regole richiedono una botte del frantoio per la molenda.",
       "invalid_tank": "Botte non valida.",
       "no_delivery": "Questa partita non ha una consegna.",
-      "credit_has_payments": "Il credito della consegna ha già degli incassi: annullali prima.",
       "confirmation_required": "Conferma gli avvisi per procedere.",
       "fascicolo_no_sale": "Molenda non consentita: il produttore non ha il fascicolo aziendale. Scegli il pagamento in denaro o aggiorna il profilo.",
       "molenda_exceeds_oil": "La molenda calcolata supera l'olio prodotto: indica la molenda trattenuta con il motivo.",
@@ -97,6 +96,10 @@
       "late_reason_required": "Registrazione tardiva: indica il motivo (da 10 a 200 caratteri).",
       "covered_not_selectable": "Con la molenda a percentuale o a quintale l'olio paga solo le righe della molitura: chiudi e riapri la consegna."
     },
-    "covered_fixed": "Con la molenda a percentuale o a quintale l'olio paga le righe della molitura."
+    "covered_fixed": "Con la molenda a percentuale o a quintale l'olio paga le righe della molitura.",
+    "undo_refused": {
+      "credit_has_payments": "Alla partita sono imputati {{amount}} di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.",
+      "movement_in_ddt": "Il ritiro è nel DDT {{ddt}} del {{date}}: annulla prima il DDT in Confezionamento, poi la consegna."
+    }
   }
 }
