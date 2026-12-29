@@ -517,7 +517,7 @@ def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category(
     h.price(virgin)
     _refused(lambda: h.draft([line(run, virgin, 1)]), 409, "article_category_mismatch")
     BottlingRun.objects.filter(pk=run.pk).update(category="lampante")
-    _refused(lambda: h.draft([line(run, article, 1)]), 409, "sale_category_not_retail")
+    _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_lampante_sale")
     BottlingRun.objects.filter(pk=run.pk).update(category="pending")
     # guida v6 §7.7 p. 56: the oil "in attesa di classificazione" is not put on sale, never with a
     # confirmation, with the code of the warehouse and the DDT; the counter does not offer it

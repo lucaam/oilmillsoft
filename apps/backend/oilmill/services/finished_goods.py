@@ -183,11 +183,16 @@ def require_mill_lot(run):
 
 
 def require_classified(run):
+    """A lot that goes to a third party (a sale, a gift, the counter): classified and not lampante."""
     # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is the oil not yet put on sale
     category = oc.normalize(run.category) or oc.PENDING
     if category == oc.PENDING:
         raise FinishedGoodsError(409, "category_unclassified_sale",
                                  f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende.",
+                                 run_id=run.id, lot_code=run.lot_code, category=category)
+    # the lampante oil is not for the consumer: a lot reclassified lampante after its bottling stays at the mill
+    if category == oc.LAMPANTE:
+        raise FinishedGoodsError(409, "category_lampante_sale", f"Il lotto {run.lot_code} è olio lampante: non si vende né si regala.",
                                  run_id=run.id, lot_code=run.lot_code, category=category)
 
 

@@ -180,6 +180,21 @@ def _pending_lot(**options):
     return mill_lot(mill_oil(category="pending"), category="pending", acknowledge=["tl_unclassified"], **options)
 
 
+def test_a_lot_reclassified_lampante_never_leaves_to_a_third_party_either(office):
+    mill_data()
+    run, _warnings, fmt = _pending_lot(units=20, kg="13.74")
+    BottlingRun.objects.filter(pk=run.pk).update(category="lampante")  # its tank classified lampante
+    buyer = CustomerFactory(full_name="Bottega degli Ulivi", country_code="IT")
+    sold = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 2}]})
+    assert (sold.status_code, sold.json().get("code"), sold.json().get("category")) == (409, "category_lampante_sale", "lampante")
+    for kind in ("gift", "retail_sale"):
+        refused = _refused(lambda kind=kind: finished_goods.record_movement(run, fmt, kind=kind, units=1, occurred_at=None,
+                                                                            actor=office_user()), 409, "category_lampante_sale")
+        assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "lampante"}
+    _move(run, fmt, "breakage", 1, reason="Bottiglia caduta dal bancale")
+    assert _stock(run, fmt) == 19
+
+
 def test_the_oil_in_attesa_di_classificazione_never_leaves_to_a_third_party(office):
     mill_data()
     run, _warnings, fmt = _pending_lot(units=20, kg="13.74")
