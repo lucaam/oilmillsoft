@@ -47,6 +47,10 @@
       "text": "Get OilMill alerts even when the app is closed.",
       "enable": "Turn on",
       "dismiss": "Not now"
+    },
+    "repair": {
+      "action": "Repair the app",
+      "hint": "Downloads the app to this device again. Pending operations are kept."
     }
   }
 }
