@@ -625,13 +625,30 @@ def lines():
     return lambda count: [ProcessingLineFactory() for _ in range(count)]
 
 
-def test_the_only_active_line_mills_every_partita(tablet, lines):
+def test_the_only_active_line_mills_every_partita_without_being_stored(tablet, lines):
     [line] = lines(1)
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
 
     assert _status(tablet, ticket, "milling").status_code == 200
 
-    assert MillingBatch.objects.get(ticket=ticket).line_id == line.id
+    batch = MillingBatch.objects.get(ticket=ticket)
+    assert (batch.line_id, ProcessingLine.for_batch(batch)) == (None, line)  # the line stays unsaid
+
+
+def test_a_partita_of_a_booking_mills_on_the_line_of_its_slot(tablet, lines):
+    from oilmill.models import Booking, BookingCalendar, BookingSlot
+
+    first, second = lines(2)
+    starts = timezone.now() - timedelta(hours=1)
+    slot = BookingSlot.objects.create(calendar=BookingCalendar.objects.create(line=second), line=second, starts_at=starts,
+                                      ends_at=starts + timedelta(minutes=30))
+    booking = Booking.objects.create(code="PR-T001", token_hash="0" * 64, status=Booking.STATUS_CONVERTED,
+                                     source=Booking.SOURCE_OFFICE, confirmation_mode="manual", slot=slot, estimated_kg=Decimal("100"))
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, booking=booking)
+
+    assert _status(tablet, ticket, "milling").status_code == 200
+
+    assert MillingBatch.objects.get(ticket=ticket).line_id == second.id != first.id
 
 
 def test_with_two_lines_the_start_names_the_line_and_the_milling_keeps_it(tablet, lines):
