@@ -288,6 +288,21 @@ describe('the undo of an allocation and of a document link', () => {
     await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/customers/7/account/'))).toHaveLength(2))
   })
 
+  it('names the bulk oil sale of an allocation to it, not a partita', async () => {
+    const toSale = { ...allocated, allocations: [{ id: 71, payment_id: 5, credit_id: null, ticket_id: null, queue_number: null, bulk_sale_id: 8, amount: '20.00' }] }
+    server([['/customers/7/account/', account({ credits: [], payments: [toSale] })]])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-unallocate-71'))
+    expect(await screen.findByTestId('credits-unallocate-modal')).toHaveTextContent('Togliere 20,00 € dalla vendita di sfuso n. 8?')
+  })
+
+  it('offers the allocation of an advance without an open partita: a bulk oil sale may take it', async () => {
+    const advance = { ...allocated, allocated: '0.00', unallocated: '20.00', allocations: [] }
+    server([['/customers/7/account/', account({ credits: [], payments: [advance] })]])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('credits-account-allocate-5')).toBeInTheDocument()
+  })
+
   it('unlinks a document from the partita, and says a refusal', async () => {
     const { writes } = server([
       [/^DELETE \/fiscal-documents\/9\/credits\/90\/$/, [{ detail: '', code: 'einvoice_links_immutable' }, 409]],

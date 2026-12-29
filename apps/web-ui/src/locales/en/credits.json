@@ -233,7 +233,8 @@
       "unlink_title": "Unlink {{document}} from partita {{number}}?",
       "unlink_text": "The document stays recorded; the partita is no longer certified by it.",
       "unlinked": "Document unlinked",
-      "unlink_failed": "The document could not be unlinked."
+      "unlink_failed": "The document could not be unlinked.",
+      "unallocate_sale_title": "Remove {{amount}} from the bulk oil sale no. {{id}}?"
     },
     "columns": {
       "partita": "Partita",
@@ -466,7 +467,8 @@
       "target": "Partita or bulk oil sale",
       "help_sales": "The partita due the longest is proposed: choose another one or a bulk oil sale, or change the amount.",
       "too_much_sale": "At most {{available}}: what is left of the payment and of the sale's residual.",
-      "sales_failed": "The customer's bulk oil sales could not be read: only the partite can be chosen."
+      "sales_failed": "The customer's bulk oil sales could not be read: only the partite can be chosen.",
+      "nothing": "No open partita and no bulk oil sale to collect."
     },
     "link_existing": {
       "open": "Link a document",

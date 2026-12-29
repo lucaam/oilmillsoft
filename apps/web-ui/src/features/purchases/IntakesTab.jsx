@@ -175,7 +175,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
             <Button variant="light" color="red" disabled={write.busy} onClick={() => setModal('void')} data-test-subj="intake-void">{t('purchases.common.void')}</Button>
           </OnlineOnly>
         )}
-        {canApprove && approved && (
+        {canApprove && purchase && approved && (
           <OnlineOnly>
             <Button variant="light" color="yellow" disabled={write.busy} onClick={() => setModal('revoke')} data-test-subj="intake-revoke">{t('purchases.intakes.revoke')}</Button>
           </OnlineOnly>

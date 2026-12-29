@@ -233,7 +233,8 @@
       "unlink_title": "Scollegare {{document}} dalla partita {{number}}?",
       "unlink_text": "Il documento resta registrato; la partita non ne è più certificata.",
       "unlinked": "Documento scollegato",
-      "unlink_failed": "Impossibile scollegare il documento."
+      "unlink_failed": "Impossibile scollegare il documento.",
+      "unallocate_sale_title": "Togliere {{amount}} dalla vendita di sfuso n. {{id}}?"
     },
     "columns": {
       "partita": "Partita",
@@ -466,7 +467,8 @@
       "target": "Partita o vendita di sfuso",
       "help_sales": "Proposta la partita con la scadenza più vecchia: scegline un'altra o una vendita di sfuso, o cambia l'importo.",
       "too_much_sale": "Al massimo {{available}}: quanto resta dell'incasso e del residuo della vendita.",
-      "sales_failed": "Impossibile leggere le vendite di sfuso del cliente: si imputa solo alle partite."
+      "sales_failed": "Impossibile leggere le vendite di sfuso del cliente: si imputa solo alle partite.",
+      "nothing": "Nessuna partita aperta e nessuna vendita di sfuso da incassare."
     },
     "link_existing": {
       "open": "Collega un documento",

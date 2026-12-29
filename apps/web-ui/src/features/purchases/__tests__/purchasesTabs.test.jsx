@@ -188,6 +188,16 @@ describe('the intakes that are not purchases', () => {
     expect(within(flyout).getByTestId('intake-void')).toBeInTheDocument()
   })
 
+  it('offers no revocation of an approval on an intake that is not a purchase (old data)', async () => {
+    server([['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', page([intake({ kind: 'contribution', supplier: SUPPLIER, price_status: 'approved', unit_price: '0.8000', amount: '1000.00' })])]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    const flyout = await screen.findByTestId('intake-flyout')
+    expect(within(flyout).getByTestId('intake-not-valued')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('intake-revoke')).toBeNull()
+  })
+
   it('values and approves the olives bought, and names the refusal of any other', async () => {
     server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([intake({ price_status: 'priced', unit_price: '0.8000', amount: '1000.00' })])]])
     wrap(<IntakesTab user={admin} />)

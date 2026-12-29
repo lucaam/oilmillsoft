@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DecimalInput, ErrorAlert } from '../../ui'
+import { DecimalInput, ErrorAlert, Notice } from '../../ui'
 import { loadBulkSales } from '../purchases/purchasesApi'
 import { dayText } from '../purchases/purchasesModel'
 import { compareAmounts, errorText, parseAmount } from './creditsApi'
@@ -33,6 +33,7 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
   const [targetKey, setTargetKey] = useState(sorted[0] ? String(sorted[0].id) : '')
   const [amount, setAmount] = useState(proposed(sorted[0]))
   const [sales, setSales] = useState([])
+  const [salesRead, setSalesRead] = useState(false)
   const [salesError, setSalesError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,6 +58,7 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
       .catch((failure) => {
         if (failure?.name !== 'AbortError') setSalesError(errorText(failure, 'credits.allocate.sales_failed'))
       })
+      .finally(() => { if (!request.signal.aborted) setSalesRead(true) })
     return () => request.abort()
     // once per payment: the credits come with it
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,12 +111,15 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
     ? [...(creditOptions.length ? [{ group: t('credits.allocate.group_credits'), items: creditOptions }] : []),
       { group: t('credits.allocate.group_sales'), items: saleOptions }]
     : creditOptions
+  // no partita open and no sale to collect: nothing to allocate the advance to yet
+  const nothing = creditOptions.length === 0 && saleOptions.length === 0 && (salesRead || !payment.customer_id)
 
   return (
     <Modal opened onClose={busy ? () => {} : onClose} title={t('credits.allocate.title', { amount: formatEuro(payment.unallocated) })}
       attributes={{ content: { 'data-test-subj': 'credits-allocate-modal' } }}>
       <Stack gap="md">
         <Text size="sm" c="dimmed">{t(saleOptions.length ? 'credits.allocate.help_sales' : 'credits.allocate.help')}</Text>
+        {nothing && <Notice tone="info" title={t('credits.allocate.nothing')} data-test-subj="credits-allocate-nothing" />}
         <NativeSelect
           label={t(saleOptions.length ? 'credits.allocate.target' : 'credits.allocate.credit')}
           data={data}
@@ -129,7 +134,7 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="credits-allocate-cancel">{t('credits.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} onClick={save} data-test-subj="credits-allocate-confirm">{t('credits.account.allocate')}</Button>
+            <Button loading={busy} disabled={nothing} onClick={save} data-test-subj="credits-allocate-confirm">{t('credits.account.allocate')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

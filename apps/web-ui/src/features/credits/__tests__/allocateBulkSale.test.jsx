@@ -74,4 +74,12 @@ describe('the allocation of an advance to a bulk oil sale', () => {
     fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/payments/5/allocations/', body: { credit_id: 11, amount: '30.00' } }]))
   })
+
+  it('says there is nothing to allocate to when the customer has no open partita and no sale to collect', async () => {
+    const { writes } = server([['/purchases/bulk-sales/', page([sale({ residual: '0.00', paid: '676.00' })])]])
+    renderUi(<AllocateModal payment={payment} credits={[]} submissions={submissions} onClose={vi.fn()} onAllocated={vi.fn()} />)
+    expect(await screen.findByTestId('credits-allocate-nothing')).toHaveTextContent('Nessuna partita aperta e nessuna vendita di sfuso da incassare.')
+    expect(screen.getByTestId('credits-allocate-confirm')).toBeDisabled()
+    expect(writes).toEqual([])
+  })
 })

@@ -297,7 +297,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
       name: t('credits.columns.actions'),
       render: (payment) => (payment.voided_at ? null : (
         <Group gap={4} wrap="wrap">
-          {Number(payment.unallocated) > 0 && openCredits.length > 0 && can(user, 'payments.write') && (
+          {Number(payment.unallocated) > 0 && can(user, 'payments.write') && (
             <OnlineOnly showReason={false}>
               <Button variant="subtle" onClick={() => setAllocating(payment)} data-test-subj={`credits-account-allocate-${payment.id}`}>
                 {t('credits.account.allocate')}
@@ -427,9 +427,9 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
       )}
       {unallocating && (
         <ConfirmModal
-          title={t('credits.account.unallocate_title', {
-            amount: formatEuro(unallocating.allocation.amount), number: unallocating.allocation.queue_number ?? '—',
-          })}
+          title={unallocating.allocation.bulk_sale_id
+            ? t('credits.account.unallocate_sale_title', { amount: formatEuro(unallocating.allocation.amount), id: unallocating.allocation.bulk_sale_id })
+            : t('credits.account.unallocate_title', { amount: formatEuro(unallocating.allocation.amount), number: unallocating.allocation.queue_number ?? '—' })}
           confirmLabel={t('credits.account.unallocate')}
           onlineOnly
           onConfirm={unallocate}
