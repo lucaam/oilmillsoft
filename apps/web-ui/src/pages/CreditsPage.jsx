@@ -180,6 +180,7 @@ function CreditsTab({ user }) {
   const columns = [
     {
       name: t('credits.page.expand'),
+      isExpander: true,
       hideable: false,
       render: (row) => (
         <ActionIcon variant="subtle" color="gray" aria-label={t('credits.page.expand')} aria-expanded={Boolean(expanded[row.customer.id])}

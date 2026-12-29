@@ -1,19 +1,22 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Checkbox, Flex, Skeleton, Table, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Checkbox, Flex, Group, Skeleton, Table, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconArrowDown, IconArrowUp, IconSelector } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { columnKey } from './columns'
-import { cellContent, columnAlign, rowAttributes, truncated } from './cells'
+import { cellContent, columnAlign, keepsWhole, rowAttributes, truncated } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
+import classes from './TableView.module.css'
 
 const SELECTED_BG = 'var(--mantine-primary-color-light)'
 // the app's header height, which the shell's main sets
 const HEADER_HEIGHT = 'var(--app-header-height, 0px)'
 const stop = (event) => event.stopPropagation()
 
-// A table wider than its box scrolls sideways in it: the box is then at most as tall as the
-// window and the header sticks inside it (a sticky header cannot follow the page out of a
-// box that scrolls). A table that fits keeps its header under the app's header.
+// The table takes the width of its box and long texts wrap. One that still does not fit (a
+// narrow screen, a drawer) scrolls sideways in its box, with the row actions kept in view: the
+// box is then at most as tall as the window and the header sticks inside it (a sticky header
+// cannot follow the page out of a box that scrolls). A table that fits keeps its header under
+// the app's header.
 function useWide(container, table) {
   const [wide, setWide] = useState(false)
   useEffect(() => {
@@ -70,7 +73,10 @@ export default function TableView({
   const [table, setTable] = useState(null)
   const wide = useWide(container, table)
   const hasActions = actions?.length > 0
-  const width = columns.length + (selection ? 1 : 0) + (primaryAction ? 1 : 0) + (hasActions ? 1 : 0)
+  // the primary action and the ⋯ share the last column, which stays in view when the table scrolls
+  const hasEnd = Boolean(primaryAction) || hasActions
+  const endClass = wide ? classes.end : undefined
+  const width = columns.length + (selection ? 1 : 0) + (hasEnd ? 1 : 0)
   const pageIds = rows.map(idOf)
   const selectedOnPage = selection ? pageIds.filter((id) => selection.selected.has(id)).length : 0
   const skeleton = skeletonRows > 0
@@ -100,16 +106,16 @@ export default function TableView({
         {columns.map((column, index) => (
           <Table.Th
             key={`${index}-${columnKey(column)}`}
-            w={column.width}
+            w={column.width ?? (column.isExpander ? '1%' : undefined)}
             ta={columnAlign(column)}
             aria-sort={sortOf(column)}
             data-test-subj={column['data-test-subj']}
           >
-            {sortable(column) ? <SortHeader column={column} sort={sort} onSort={onSort} /> : column.name}
+            {column.isExpander && <VisuallyHidden>{column.name}</VisuallyHidden>}
+            {!column.isExpander && (sortable(column) ? <SortHeader column={column} sort={sort} onSort={onSort} /> : column.name)}
           </Table.Th>
         ))}
-        {primaryAction && <Table.Th><VisuallyHidden>{t('table.primary_action')}</VisuallyHidden></Table.Th>}
-        {hasActions && <Table.Th><VisuallyHidden>{t('common.actions')}</VisuallyHidden></Table.Th>}
+        {hasEnd && <Table.Th className={endClass}><VisuallyHidden>{t('common.actions')}</VisuallyHidden></Table.Th>}
       </Table.Tr>
     </Table.Thead>
   )
@@ -135,7 +141,7 @@ export default function TableView({
         const expanded = expandedRows?.[id]
         return (
           <Fragment key={id}>
-            <Table.Tr bg={selected ? SELECTED_BG : undefined} {...rowAttributes(rowProps, row)}>
+            <Table.Tr bg={selected ? SELECTED_BG : undefined} data-selected={selected || undefined} {...rowAttributes(rowProps, row)}>
               {selection && (
                 <Table.Td onClick={stop}>
                   <Checkbox
@@ -150,15 +156,25 @@ export default function TableView({
                 const isHeader = Boolean(rowHeader) && column.field === rowHeader
                 const Cell = isHeader ? Table.Th : Table.Td
                 return (
-                  <Cell key={`${index}-${columnKey(column)}`} scope={isHeader ? 'row' : undefined} fw={isHeader ? 500 : undefined} ta={columnAlign(column)}>
+                  <Cell
+                    key={`${index}-${columnKey(column)}`}
+                    scope={isHeader ? 'row' : undefined}
+                    fw={isHeader ? 500 : undefined}
+                    ta={columnAlign(column)}
+                    className={keepsWhole(column) ? classes.whole : undefined}
+                  >
                     {truncated(column, cellContent(column, row))}
                   </Cell>
                 )
               })}
-              {primaryAction && (
-                <Table.Td>{primary && <PrimaryActionButton action={primary} row={row} touch={touch} />}</Table.Td>
+              {hasEnd && (
+                <Table.Td className={endClass}>
+                  <Group gap={4} wrap="nowrap" justify="flex-end">
+                    {primary && <PrimaryActionButton action={primary} row={row} touch={touch} />}
+                    {hasActions && <RowActions actions={actions} row={row} touch={touch} />}
+                  </Group>
+                </Table.Td>
               )}
-              {hasActions && <Table.Td><RowActions actions={actions} row={row} touch={touch} /></Table.Td>}
             </Table.Tr>
             {expanded !== undefined && expanded !== null && (
               <Table.Tr>
@@ -187,7 +203,6 @@ export default function TableView({
         highlightOnHover={!skeleton}
         tabularNums
         verticalSpacing="xs"
-        style={{ width: 'max-content', minWidth: '100%' }}
       >
         {caption && <caption><VisuallyHidden>{caption}</VisuallyHidden></caption>}
         {head}

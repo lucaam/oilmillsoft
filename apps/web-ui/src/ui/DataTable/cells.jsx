@@ -26,6 +26,9 @@ export const isEmptyContent = (content) => content === null || content === undef
 
 export const columnAlign = (column) => column.align ?? (column.dataType === 'number' ? 'right' : undefined)
 
+// "37,79 kg" or "29/12/26, 14:41" broken over two lines reads as two values
+export const keepsWhole = (column) => columnAlign(column) === 'right' || ['number', 'date'].includes(column.dataType)
+
 // truncateText: true (one line) or { lines }; the width caps the text, else 16rem.
 export function truncated(column, content) {
   const truncate = column.truncateText

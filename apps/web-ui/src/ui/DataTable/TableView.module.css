@@ -1,0 +1,31 @@
+/* Numbers, dates and amounts on one line: the long texts of the other columns wrap instead. */
+.whole {
+  white-space: nowrap;
+}
+
+/* The actions of a row stay at the end of a table that scrolls sideways, on the surface the
+   table sits on (the page, or a drawer, modal or panel), with a line where the rest slides
+   under them; a hovered or selected row colours them too. */
+.end {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+  background-color: var(--app-page, var(--mantine-color-body));
+  background-image: linear-gradient(var(--row-bg, transparent), var(--row-bg, transparent));
+  box-shadow: inset 1px 0 0 var(--table-border-color);
+}
+
+:where(.mantine-Paper-root) .end,
+thead[data-sticky] .end {
+  background-color: var(--mantine-color-body);
+}
+
+tr[data-selected] > .end {
+  --row-bg: var(--mantine-primary-color-light);
+}
+
+@media (hover: hover) {
+  tr[data-hover]:hover > .end {
+    --row-bg: var(--tr-hover-bg);
+  }
+}

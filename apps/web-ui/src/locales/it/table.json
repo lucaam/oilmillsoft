@@ -10,7 +10,6 @@
     "load_error": "Impossibile caricare l'elenco",
     "retry": "Riprova",
     "stale": "Dati delle {{time}}",
-    "primary_action": "Azione principale",
     "columns": "Colonne",
     "choose_columns": "Scegli le colonne da mostrare",
     "search_clear": "Svuota la ricerca",
