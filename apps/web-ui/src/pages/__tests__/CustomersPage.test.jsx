@@ -261,7 +261,7 @@ describe('saving', () => {
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { is_olive_trader: false } } }))
   })
 
-  // TRADE: the oil operator flag of CustomerSerializer (STAFF), a box sent as a changed field
+  // the oil operator flag of CustomerSerializer (STAFF), a box sent as a changed field
   it('marks a company as an oil operator with its box and sends only that field', async () => {
     routes['GET /customers/'] = () => json({ results: [{ ...CUSTOMER, is_oil_operator: false }, COMPANY], next: null })
     routes['PATCH /customers/7/'] = () => json({ ...CUSTOMER, is_oil_operator: true, version: 4 }, 200, { ETag: '"4"' })
