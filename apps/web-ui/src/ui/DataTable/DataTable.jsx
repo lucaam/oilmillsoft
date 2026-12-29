@@ -500,6 +500,7 @@ function DataTableView({
           fittedSize={serverPages ? null : fittedSize}
           onPage={changePage}
           onPageSize={changePageSize}
+          testSubj={pagination?.testSubj}
         />
       )}
     </Stack>
@@ -533,8 +534,9 @@ function RoutedDataTable({ urlText, ...props }) {
 // width }, actions { name, icon, color, onClick, available, enabled }; onQueryChange gets
 // { text, chips, filters }.
 // A list the server pages: pagination={{ total, pageIndex, pageSize, onChange({ pageIndex,
-// pageSize }) }} with `items` the current page, and `sort` with onSortChange(sort) when the
-// server sorts (only the columns with `sortable` then sort).
+// pageSize }), testSubj? (the page buttons' prefix, data-table-page) }} with `items` the current
+// page, and `sort` with onSortChange(sort) when the server sorts (only the columns with
+// `sortable` then sort).
 // selection={{ selected (a Set of ids), onChange(Set), isSelectable(row), notSelectableLabel }}:
 // the page keeps the chosen rows for actions of its own (no bulkActions); a row isSelectable
 // refuses is shown disabled, with the label in a tooltip.
