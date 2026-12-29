@@ -126,10 +126,9 @@ def test_a_supplier_payment_and_the_void_of_its_intake_never_deadlock(monkeypatc
     assert result["overlap"] == "follower_waiting", result  # the supplier first, for both
     voided = OliveIntake.objects.get(pk=intake.id).voided_at is not None
     paid = SupplierPaymentAllocation.objects.filter(intake=intake).exists()
-    if first == "payment":
-        assert result["outcomes"] == {"payment": "ok", "void": "intake_paid"} and paid and not voided
-    else:
-        assert result["outcomes"] == {"void": "ok", "payment": "intake_voided"} and voided and not paid
+    # an approved intake is voided only after revoking its approval: the void is refused either way
+    refusal = "intake_paid" if first == "payment" else "intake_approved"
+    assert result["outcomes"] == {"payment": "ok", "void": refusal} and paid and not voided
 
 
 # --- 11. an own partita created or extended against its removal ---------------------------------------

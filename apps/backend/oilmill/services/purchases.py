@@ -854,6 +854,8 @@ def _check_voidable(intake):
                             intake_id=intake.id, ticket_id=ticket.id)
     if live_allocations(intake) > 0:
         raise PurchaseError(409, "intake_paid", "L'assunzione ha pagamenti: storna prima i pagamenti.", intake_id=intake.id)
+    if intake.price_status == OI.PRICE_APPROVED:
+        raise PurchaseError(409, "intake_approved", "Revoca prima l'approvazione del prezzo.", intake_id=intake.id)
     invoiced = live_self_invoice_lines(olive_intake=intake).values_list("einvoice_id", flat=True).first()
     if invoiced is not None or intake.document_links.filter(document__voided_at__isnull=True).exists():
         raise PurchaseError(409, "intake_invoiced", "L'assunzione è in una fattura o autofattura.", intake_id=intake.id,
