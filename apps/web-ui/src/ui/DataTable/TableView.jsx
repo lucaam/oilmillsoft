@@ -8,7 +8,7 @@ import RowActions, { PrimaryActionButton } from './RowActions'
 
 const SELECTED_BG = 'var(--mantine-primary-color-light)'
 // the app's header height; EUI's fixed header sets the second while pages still use it
-const HEADER_HEIGHT = 'var(--app-header-height, var(--euiFixedHeadersOffset, 0px))'
+const HEADER_HEIGHT = 'var(--app-header-height, 0px)'
 const stop = (event) => event.stopPropagation()
 
 // A table wider than its box scrolls sideways in it: the box is then at most as tall as the

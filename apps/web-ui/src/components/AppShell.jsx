@@ -9,7 +9,7 @@ import { IconBell, IconHelpCircle, IconLayoutSidebarLeftCollapse, IconLayoutSide
 import Navigation from './Navigation'
 import UndoButton from './UndoButton'
 import BrandMark from './BrandMark'
-import LegacyPage, { HEADER_HEIGHT } from './LegacyPage'
+import { HEADER_HEIGHT } from './headerHeight'
 import SyncBanner from '../offline/SyncBanner'
 import SyncIndicator from '../offline/SyncIndicator'
 import InstallMenuItem, { InstallHelpModal } from '../features/pwa/InstallMenuItem'
@@ -157,7 +157,7 @@ export default function AppShell({
         <PushPrompt user={user} />
         {error && <Box px={{ base: 'md', md: 'xl' }} pt="md"><ErrorAlert error={error} /></Box>}
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>
-          <LegacyPage><Outlet /></LegacyPage>
+          <Outlet />
         </Suspense>
       </Shell.Main>
     </Shell>
