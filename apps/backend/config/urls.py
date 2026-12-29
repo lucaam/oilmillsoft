@@ -1,8 +1,8 @@
 from django.apps import apps
 from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path, re_path
-from django.views.static import serve
+from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from oilmill.admin_login import throttled_admin_login
@@ -114,6 +114,5 @@ urlpatterns = [
     path("api/v1/", include(router.urls)),
 ]
 
-urlpatterns += [
-    re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
-]
+# the uploads (the mill's logo) in development only: in production nginx serves /media from the volume
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
