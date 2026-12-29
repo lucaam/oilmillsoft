@@ -372,7 +372,7 @@
       "agreement_note_required": "Write the note of the agreement.",
       "reason_required": "Write the reason.",
       "reason_too_long": "The text exceeds 200 characters.",
-      "credit_has_payments": "The partita has payments allocated: void them first.",
+      "credit_has_payments": "The partita has payments allocated: remove the allocations from the customer's account, or void the payments, then try again.",
       "open_balance": "Balance to settle at the office before the pickup.",
       "threshold_missing": "A legal threshold is missing: tell the administrator.",
       "invalid_customer": "Customer not found.",

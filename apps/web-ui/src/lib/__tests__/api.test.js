@@ -219,7 +219,7 @@ describe('describeError', () => {
     // wave H fix round: the edit of a weighing whose intake is approved, paid or invoiced, the undo of an own
     // partita of two suppliers, the void of a bulk sale with payments
     const codes = ['charges_closed', 'partita_has_charges', 'partita_has_notices', 'price_list_changed', 'weighing_has_intake',
-      'own_partita_mixed_supplier', 'sale_paid']
+      'own_partita_mixed_supplier', 'sale_paid', 'credit_has_payments', 'link_gone']
     try {
       await i18n.changeLanguage('en')
       for (const code of codes) {

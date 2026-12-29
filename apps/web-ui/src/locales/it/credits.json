@@ -372,7 +372,7 @@
       "agreement_note_required": "Scrivi la nota dell'accordo.",
       "reason_required": "Scrivi il motivo.",
       "reason_too_long": "Il testo supera i 200 caratteri.",
-      "credit_has_payments": "La partita ha incassi imputati: stornali prima.",
+      "credit_has_payments": "La partita ha incassi imputati: togli le imputazioni dal conto del cliente, o storna gli incassi, poi riprova.",
       "open_balance": "Saldo da regolare in ufficio prima del ritiro.",
       "threshold_missing": "Soglia normativa mancante: avvisa l'amministratore.",
       "invalid_customer": "Cliente non trovato.",
