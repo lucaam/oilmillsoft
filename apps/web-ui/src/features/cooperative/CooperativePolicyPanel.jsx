@@ -48,7 +48,8 @@ function Policy({ canWrite, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  // the source of the withholding's rate in force, from the overview (undefined: not read yet)
+  // the source of the withholding's rate in force, from the overview, read once the withholding is on
+  // (undefined: not read yet)
   const [reference, setReference] = useState(undefined)
   const mounted = useRef(true)
 
@@ -73,7 +74,10 @@ function Policy({ canWrite, onSaved }) {
     return () => { mounted.current = false }
   }, [load])
 
+  const withholdingOn = form?.ristorno_withholding === 'on'
+  const referenceRead = reference !== undefined
   useEffect(() => {
+    if (!withholdingOn || referenceRead) return undefined
     const request = new AbortController()
     loadOverview({ signal: request.signal })
       .then((data) => setReference(data?.ristorno_withholding_reference ?? null))
@@ -81,7 +85,7 @@ function Policy({ canWrite, onSaved }) {
         if (failure?.name !== 'AbortError') setReference({ error: failure })
       })
     return () => request.abort()
-  }, [])
+  }, [withholdingOn, referenceRead])
 
   if (loadError && !saved) {
     return (
@@ -142,7 +146,9 @@ function Policy({ canWrite, onSaved }) {
 
   const serverError = (field) => (fieldErrors[field] ? [].concat(fieldErrors[field]).join(' ') : null)
   let withholdingHelp = null
-  if (reference?.error) withholdingHelp = t('cooperative.policy.withholding_reference_failed')
+  if (!withholdingOn) withholdingHelp = t('cooperative.policy.ristorno_withholding_off_help')
+  else if (reference === undefined) withholdingHelp = null
+  else if (reference?.error) withholdingHelp = t('cooperative.policy.withholding_reference_failed')
   else if (reference === null) withholdingHelp = t('cooperative.policy.withholding_reference_missing')
   else if (reference) {
     withholdingHelp = (

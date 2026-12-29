@@ -79,7 +79,8 @@
       "vat_title": "IVA dei conferimenti",
       "vat_note": "Scelte da verificare con il commercialista: le fatture totalizzano i pagamenti, gli imponibili il valore liquidato.",
       "withholding_reference_missing": "L'aliquota della ritenuta non è nelle soglie normative.",
-      "withholding_reference_failed": "Impossibile leggere l'aliquota della ritenuta in vigore."
+      "withholding_reference_failed": "Impossibile leggere l'aliquota della ritenuta in vigore.",
+      "ristorno_withholding_off_help": "Facoltativa, sulla parte a capitale dei soci persone fisiche: accesa, mostra l'aliquota in vigore."
     },
     "members": {
       "new": "Ammetti un socio",

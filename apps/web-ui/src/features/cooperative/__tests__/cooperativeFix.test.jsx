@@ -205,16 +205,25 @@ describe('the policy and the contributions', { timeout: 20_000 }, () => {
     expect(screen.queryByTestId('policy-cooperative-vat-regime-unknown')).toBeNull()
   })
 
-  it('says the withholding rate in force with its source, from the overview, instead of a fixed law', async () => {
-    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', { ...OVERVIEW, ristorno_withholding_reference: {
-      source_title: 'TUIR art. 266', source_url: 'https://example.org/tuir', rate: '12.50', valid_from: '2027-01-01', valid_to: null } }]])
+  it('says the withholding rate in force with its source once the withholding is on, instead of a fixed law', async () => {
+    const reads = []
+    const answer = (reference) => () => {
+      reads.push('/cooperative/overview/')
+      return { ...OVERVIEW, ristorno_withholding_reference: reference }
+    }
+    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', answer({ source_title: 'TUIR art. 266', source_url: 'https://example.org/tuir',
+      rate: '12.50', valid_from: '2027-01-01', valid_to: null })]])
     const { unmount } = wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    const select = await screen.findByTestId('policy-cooperative-ristorno_withholding')
+    expect(screen.getByText(/accesa, mostra l'aliquota in vigore/)).toBeInTheDocument()
+    expect(reads).toEqual([])
+    fireEvent.change(select, { target: { value: 'on' } })
     const reference = await screen.findByTestId('policy-cooperative-withholding-reference')
     expect(reference).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
     expect(within(reference).getByRole('link')).toHaveAttribute('href', 'https://example.org/tuir')
     expect(screen.queryByText(/art\. 266 c\. 2 TU/)).toBeNull()
     unmount()
-    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', { ...OVERVIEW, ristorno_withholding_reference: null }]])
+    server([['/admin-policy/cooperative/', { ...POLICY, ristorno_withholding: 'on' }], ['/cooperative/overview/', answer(null)]])
     wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
     expect(await screen.findByText("L'aliquota della ritenuta non è nelle soglie normative.")).toBeInTheDocument()
   })

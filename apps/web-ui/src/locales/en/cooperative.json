@@ -79,7 +79,8 @@
       "vat_title": "VAT of the contributions",
       "vat_note": "Choices to be verified with the accountant: the invoices total the payments, their taxables the settled value.",
       "withholding_reference_missing": "The withholding rate is not among the regulatory thresholds.",
-      "withholding_reference_failed": "The withholding rate in force could not be read."
+      "withholding_reference_failed": "The withholding rate in force could not be read.",
+      "ristorno_withholding_off_help": "Optional, on the capital part of the members who are natural persons: on, it shows the rate in force."
     },
     "members": {
       "new": "Admit a member",
