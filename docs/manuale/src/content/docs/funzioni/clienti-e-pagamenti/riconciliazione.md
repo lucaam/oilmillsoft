@@ -91,7 +91,7 @@ non esiste più, per esempio dopo aver chiuso l'ultimo punto dell'ultima pagina.
 | **Pagamento elettronico RT diverso dal POS** | la parte elettronica di uno scontrino è diversa dagli incassi POS registrati con lui | **Apri documento**, **Chiudi** |
 | **Vendita al banco senza documento commerciale** | una vendita al banco confermata senza lo scontrino | **Apri le vendite del banco**, **Chiudi** |
 | **Chiusura del registratore diversa dai documenti** | la chiusura giornaliera non corrisponde agli scontrini del registratore e del giorno | **Apri la chiusura del banco**, **Chiudi** |
-| Non riscosso al banco (la pagina non ne mostra ancora il nome) | una vendita al banco confermata con una parte **Non riscosso**; resta aperto finché qualcuno non lo chiude, e si risolve se la vendita viene annullata | **Apri le vendite del banco**, **Chiudi** quando hai incassato |
+| **Vendita al banco non riscossa** | una vendita al banco confermata con una parte **Non riscosso**; resta aperto finché qualcuno non lo chiude, e si risolve se la vendita viene annullata | **Apri le vendite del banco**, **Chiudi** quando hai incassato |
 | **Acque stoccate oltre il limite** | le acque di vegetazione di un contenitore sono stoccate oltre il limite delle regole della regione, mai più di 30 giorni (L. 574/1996 art. 6) | **Apri le acque di vegetazione**, **Chiudi** |
 
 **Apri documento** apre il documento con l'importo, quanto ne coprono gli incassi collegati e quanto
@@ -99,6 +99,10 @@ non esiste più, per esempio dopo aver chiuso l'ultimo punto dell'ultima pagina.
 banco** che paga, se ce ne sono, e i **Crediti**. Ogni vendita al banco riporta numero, giorno e
 importo ("Vendita n. … · … · …"), con lo stato tra parentesi se non è confermata (per esempio
 **Annullata**).
+
+**Apri le vendite del banco** apre la scheda **Vendite** del
+[Banco](/manuale/funzioni/vendite/banco/#consultare-le-vendite-del-giorno) sul giorno della vendita
+del punto.
 
 Ogni riga mostra solo le azioni che il tuo ruolo può usare. Un documento che non certifica niente
 (un annullo o un reso del registratore, una nota di credito, un'autofattura) non offre i
@@ -127,7 +131,11 @@ Chiudi solo un punto che non richiede azioni: per esempio un documento senza ris
 giusto così. Un **Incasso senza documento** non ha **Chiudi**: si risolve solo con il documento o
 con lo storno dell'incasso (vedi [Regole e controlli](#regole-e-controlli)).
 
-1. In **Punti aperti** premi **Chiudi** sulla riga. Si apre **Chiudi il punto «…»**.
+1. In **Punti aperti** premi **Chiudi** sulla riga. Si apre **Chiudi il punto «…»**, con il nome del
+   punto. Sotto il titolo compare "Chiudi solo un punto che non richiede azioni: resta chiuso anche
+   alle scansioni successive."; per una **Vendita al banco non riscossa** compare invece "Chiudilo
+   quando l'importo è incassato: non si chiude da solo e resta chiuso anche alle scansioni
+   successive.".
 2. Scrivi il **Motivo**, da 10 a 200 caratteri, senza dati personali.
 3. Premi **Chiudi**. Compare "Punto chiuso".
 
@@ -182,11 +190,12 @@ aperti (giorni)**). Vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#avvi
 prima di «documento senza riscontro»**), per dare il tempo di collegare l'incasso.
 
 **Il non riscosso del banco non è un credito.** La parte **Non riscosso** di una vendita al banco
-non entra in **Crediti aperti**: la segue solo il suo punto, di gravità **Avviso** per default.
-Nella colonna **Oggetto** compare la vendita con numero, giorno e totale. Il programma non registra
-il pagamento successivo: il punto resta aperto finché non lo chiudi con un motivo. Vedi
-[Banco](/manuale/funzioni/vendite/banco/#pagamento-e-contante).
-<!-- DA VERIFICARE: il punto RETAIL_NOT_COLLECTED (services/reconciliation.py:60 e :92, services/retail.py:1243-1245) non ha un nome nella UI: manca reconciliation.codes.RETAIL_NOT_COLLECTED in locales/it/reconciliation.json, quindi nella colonna Punto, nella finestra Chiudi il punto e nelle regole Crediti e incassi compare la chiave; il codice non è in RECON_CODES (features/credits/creditsApi.js:21-25), quindi il filtro per tipo non lo offre. Quando la UI lo aggiunge, metti il nome in grassetto nella tabella. -->
+non entra in **Crediti aperti**: la segue solo il suo punto, **Vendita al banco non riscossa**, di
+gravità **Avviso** per default. Nella colonna **Oggetto** compare la vendita con numero, giorno e
+importo non riscosso: "Vendita al banco n. … del …, non riscossi …". Il programma non registra il
+pagamento successivo: il punto resta aperto finché non lo chiudi con un motivo. Il punto si filtra per
+tipo come gli altri, e nella sezione **Crediti e incassi** delle regole può anche bloccare la
+consegna. Vedi [Banco](/manuale/funzioni/vendite/banco/#pagamento-e-contante).
 
 Le regole citate sono in [Regole amministrative](/manuale/amministrazione/regole-amministrative/),
 sezione **Crediti e incassi**.
@@ -204,7 +213,7 @@ certifica solo dopo la conferma di un amministratore (**Conferma documento**).
 senza documento** non lo ha per nessuno: collega o registra il documento, oppure storna l'incasso.
 
 **"Questo punto si chiude solo risolvendolo: collega o registra il documento dell'incasso, oppure
-annulla l'incasso."** Il punto è un **Incasso senza documento**, che non si chiude con un motivo.
+storna l'incasso."** Il punto è un **Incasso senza documento**, che non si chiude con un motivo.
 L'elenco si ricarica e la riga perde **Chiudi**. Usa **Collega documento** o **Registra
 documento**; se l'incasso è sbagliato, un amministratore lo storna con **Storna incasso**.
 

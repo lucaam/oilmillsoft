@@ -38,14 +38,16 @@ Nel menu hai tutte le pagine delle sezioni **Lavorazione**, **Clienti e vendite*
    Assegna ogni pesata al cliente e validala: vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
 3. Stampa la ricevuta con il QR: il cliente lo usa per seguire la sua partita. Vedi
    [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
-4. Metti in coda le pesate del cliente: quelle dello stesso giorno entrano nella stessa partita,
-   anche se le accodi una alla volta. Vedi
-   [Coda](/manuale/funzioni/conferimento/coda/).
+4. Metti in coda le pesate del cliente con **Inserisci in coda**. Se il cliente ha già in coda una
+   partita che può riceverle, il programma chiede in quale partita va la pesata, oppure se crearne
+   una nuova.
+   Vedi [Mettere una pesata in coda](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda)
+   e [Coda](/manuale/funzioni/conferimento/coda/).
 
 ### Durante la molitura
 
 1. Segui la [Coda](/manuale/funzioni/conferimento/coda/): le partite passano da **In coda** a
-   **In molitura** a **Pronta**.
+   **In molitura** a **Pronta**. Con più linee attive, all'avvio scegli la linea della partita.
 2. A fine molitura registra l'olio e la sua destinazione: vedi
    [Molitura](/manuale/funzioni/molitura/molitura/) e [Botti](/manuale/funzioni/molitura/botti/).
 3. Avvisa il cliente che l'olio è pronto: vedi

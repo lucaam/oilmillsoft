@@ -162,12 +162,12 @@ Il dispositivo non chiama il server da più di 12 minuti, o non l'ha mai chiamat
 
 - Bilancia o muletto: il servizio è fermo o non raggiunge il backend. Controlla
   `docker compose ps` e il suo log.
-- **disattivato**: la sua variabile nel `.env` è vuota, o è stato disattivato dall'admin di
+- **Revocato**: la sua variabile nel `.env` è vuota, o è stato disattivato dall'admin di
   Django. Imposta la chiave e applica con `docker compose up -d`, oppure riattivalo dall'admin.
 - **mai visto** per un dispositivo che non hai: svuota la sua variabile nel `.env` e applica con
-  `docker compose up -d`; il backend lo revoca e risulta **disattivato**
+  `docker compose up -d`; il backend lo revoca e risulta **Revocato**
   ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
-- `plant` **disattivato**: è il token dell'integrazione impianti di una versione precedente,
+- `plant` **Revocato**: è il token dell'integrazione impianti di una versione precedente,
   revocato all'avvio perché la funzione non è ancora disponibile. Non serve fare nulla.
 
 ## Tempo reale e schermi

@@ -48,11 +48,12 @@ Un lotto del frantoio nasce dall'olio di proprietà del frantoio in una botte. Q
 2. In **Botte** scegli la botte. L'elenco mostra solo le botti con olio del frantoio, con i kg disponibili. Se non ce ne sono, compare **Nessuna botte con olio del frantoio.**
 3. In **Olio sfuso** scrivi i kg che escono dalla botte, al massimo con due decimali.
 4. In **Categoria** scegli **Olio extra vergine di oliva**, **Olio di oliva vergine** o **In attesa di classificazione**.
-5. In **Confezioni** scrivi quante confezioni hai riempito per ogni formato. Sotto compare il totale dei litri.
-6. Controlla **TMC**. Il programma propone la data di oggi più i mesi delle regole (18 di default).
-7. Compila **Campagna di raccolta** (per esempio `2026/2027`) solo se tutto l'olio del lotto viene da quella raccolta.
-8. Lascia acceso **Etichettato (L); spento: L1, da etichettare dopo** se le confezioni sono già etichettate. Spegnilo se le etichetti dopo: il lotto L1 ha bisogno del cartello finché resta senza etichetta (vedi [Etichettare un lotto L1](#etichettare-un-lotto-l1)).
-9. Scegli **Registra il lotto**. Con un olio **In attesa di classificazione** il programma chiede una conferma: scegli **Conferma e registra**.
+5. Controlla **Origine dell'olio**: il programma propone l'origine predefinita delle regole del registro SIAN, di solito 1 - Italia. Le origini DOP/IGP (12, 13 e 14) non sono nell'elenco: se l'origine predefinita è una di queste, il programma propone la prima delle altre. Scegline un'altra se l'olio ha un'origine diversa. Per una botte di olio DOP/IGP il campo non c'è: il lotto prende l'origine 13 ("atto a divenire"), oppure 12 se la botte ha la certificazione C9.
+6. In **Confezioni** scrivi quante confezioni hai riempito per ogni formato. Sotto compare il totale dei litri.
+7. Controlla **TMC**. Il programma propone la data di oggi più i mesi delle regole (18 di default). Puoi cambiarla anche dopo, fino alla prima stampa delle etichette del lotto (vedi [Etichette](/manuale/funzioni/prodotto/etichette/#la-tmc-e-i-valori-massimi-del-lotto)).
+8. Compila **Campagna di raccolta** (per esempio `2026/2027`) solo se tutto l'olio del lotto viene da quella raccolta.
+9. Lascia acceso **Etichettato (L); spento: L1, da etichettare dopo** se le confezioni sono già etichettate. Spegnilo se le etichetti dopo: il lotto L1 ha bisogno del cartello finché resta senza etichetta (vedi [Etichettare un lotto L1](#etichettare-un-lotto-l1)).
+10. Scegli **Registra il lotto**. Con un olio **In attesa di classificazione** il programma chiede una conferma: scegli **Conferma e registra**.
 
 Il programma:
 - assegna il numero di lotto con il formato delle regole del confezionamento, con la stessa numerazione dei lotti dei clienti;
@@ -65,7 +66,7 @@ Il lotto compare nell'elenco con l'operazione (L o L1), la data di confezionamen
 Se il lotto viene registrato con degli avvisi (densità fuori intervallo, provenienza mista, TMC lunga), la scheda li mostra sotto **Lotto ... registrato.** Leggili prima di chiudere.
 
 :::note
-Il lotto del frantoio si registra sempre con la data e l'ora di oggi. L'origine SIAN del lotto è quella predefinita nelle regole del registro SIAN (di solito "1", Italia). Un olio DOP/IGP prende l'origine 13 ("atto a divenire"), oppure 12 se la botte ha la certificazione C9.
+Il lotto del frantoio si registra sempre con la data e l'ora di oggi.
 :::
 
 ## Stampare il cartello di un lotto L1
@@ -192,7 +193,8 @@ Il programma rifiuta lo storno se:
 - **Olio lampante.** Non si confeziona.
 - **In attesa di classificazione.** Si confeziona solo con una conferma, perché la regola è una domanda aperta all'ICQRF. L'olio in attesa di classificazione è olio non ancora messo in commercio (guida SIAN v6, §7.7, p. 56): per decisione del titolare non si vende mai. Il lotto quindi non si regala e non si vende: nella scheda **Magazzino** ha il segno **In attesa di classificazione**, il movimento non offre **Omaggio** né **Vendita con DDT**, il banco non lo propone e la stampa dell'etichetta completa di un articolo è rifiutata. Il controllo è anche nel server: un omaggio o una vendita con DDT di quel lotto è rifiutato con «Il lotto … è in attesa di classificazione: non si vende né si regala finché non è classificato.», e il DDT rifiutato non consuma il numero. Anche il [banco](/manuale/funzioni/vendite/banco/#cosa-si-vende-e-cosa-no) rifiuta il lotto. Restano possibili punto vendita aziendale, svuotamento, rottura e reso. Conviene classificare l'olio prima di confezionarlo.
 - **La classificazione della botte aggiorna il lotto.** Quando classifichi l'olio del frantoio di una botte (O0, vedi [Classificazione](/manuale/funzioni/sian/classificazione/#classificare-lolio)), i lotti del frantoio in attesa confezionati da quella botte prendono la nuova categoria. Vale per i lotti non stornati confezionati dopo l'ultimo carico della botte e non oltre il giorno della classificazione: un lotto confezionato prima di un carico successivo contiene olio diverso da quello analizzato e resta in attesa. Il cambio resta nel registro delle attività. Lo storno della classificazione non riporta i lotti in attesa: se la classificazione era sbagliata, storna i lotti e registrali di nuovo. Un lotto rimasto in attesa si corregge solo stornandolo, finché non ha altri movimenti (vedi [Stornare un lotto del frantoio](#stornare-un-lotto-del-frantoio)), e registrandolo di nuovo.
-- **TMC.** Non può precedere la data di confezionamento. Una TMC oltre i mesi di avviso delle regole (24 di default) dà solo un avviso: la L. 9/2013 art. 7 non fissa un massimo. I 18 mesi proposti sono una prassi, non un limite di legge.
+- **Origine.** Le origini 12, 13 e 14 sono dei lotti DOP/IGP: per un lotto da una botte senza certificazione DOP/IGP il modulo non le offre, nemmeno quando una di loro è l'origine predefinita delle regole. Il lotto da una botte DOP/IGP prende l'origine dal programma (vedi [Biologico e DOP/IGP](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp)).
+- **TMC.** Deve seguire il giorno del confezionamento. Una TMC oltre i mesi di avviso delle regole (24 di default) dà solo un avviso: la L. 9/2013 art. 7 non fissa un massimo. I 18 mesi proposti sono una prassi, non un limite di legge. Dopo la prima stampa delle etichette del lotto la TMC non cambia più.
 - **Campagna di raccolta.** Si scrive `AAAA/AAAA` con due anni consecutivi. È una tua dichiarazione: indicala solo se il lotto viene al 100 % da quella raccolta (L. 9/2013 art. 7 c. 3). È distinta dalla campagna SIAN, che va dal 1/7 al 30/6.
 - **Movimenti datati.** Un movimento non precede il confezionamento del lotto e non è nel futuro.
 - **Dati del frantoio per il DDT.** Senza ragione sociale, sede legale e partita IVA il DDT non si emette: "Mancano i dati del frantoio (...): completali nelle Impostazioni." Li inseriscono gli amministratori in [Impostazioni](/manuale/amministrazione/impostazioni/).
@@ -209,6 +211,8 @@ Lo storno dello svuotamento riprende l'olio dalla botte. Se quell'olio è già u
 **"Giacenza insufficiente: disponibili ..." registrando il lotto.** I kg di **Olio sfuso** superano l'olio del frantoio nella botte. Correggi i kg o scegli un'altra botte.
 
 **"Un olio ... non si confeziona senza etichetta (TL1)".** La botte contiene olio DOP/IGP. Accendi **Etichettato (L); spento: L1, da etichettare dopo**.
+
+**"Origini del lotto non caricate: il lotto avrà quella di default delle regole."** Il programma non è riuscito a leggere le origini, di solito per la rete, e il campo **Origine dell'olio** non compare. Se registri così, il lotto prende l'origine predefinita delle regole del registro SIAN. Per sceglierla, chiudi il modulo e riaprilo con la rete.
 
 **"Le confezioni del lotto non sono etichettate".** Il lotto è un L1. Le confezioni escono solo dopo l'etichettatura: registrala con **Etichettato il…** (vedi [Etichettare un lotto L1](#etichettare-un-lotto-l1)).
 

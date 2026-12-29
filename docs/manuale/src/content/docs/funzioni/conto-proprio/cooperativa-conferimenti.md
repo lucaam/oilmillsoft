@@ -53,12 +53,12 @@ Gli avvisi si confermano con un motivo sull'assunzione, in **Acquisti**, scheda 
 
 ## Stornare un conferimento
 
-Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni**: la sua riga A1 si annulla. Valgono i blocchi di ogni assunzione: non si storna se la pesata è in una partita in coda (toglila prima dalla partita), se le olive sono già state molite, se ha pagamenti o se è in una fattura. Per un conferimento il programma lo rifiuta anche con "Il conferimento è in un piano approvato o il socio ha acconti: correggi con una rettifica." in due casi:
+Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni**: la sua riga A1 si annulla. Valgono i blocchi di ogni assunzione: non si storna se la pesata è in una partita in coda (toglila prima dalla partita), se le olive sono già state molite, se ha pagamenti o se è in una fattura. Per un conferimento il programma lo rifiuta anche in due casi:
 
-- il conferimento è in un piano di liquidazione approvato;
-- il socio ha acconti non stornati nella campagna.
+- il conferimento è in un piano di liquidazione approvato: "Il conferimento è in un piano di liquidazione approvato: non si storna più.";
+- il socio ha acconti non stornati nella campagna: "Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni.".
 
-Nel secondo caso storna prima gli acconti non pagati in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/).
+Nel secondo caso storna prima gli acconti non pagati in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/), poi storna il conferimento.
 
 :::caution
 Oggi un conferimento entrato in un piano approvato non si corregge più: non si storna e nessuna rettifica lo esclude. Controlla kg e socio prima di approvare il piano.

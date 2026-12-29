@@ -281,13 +281,15 @@ Anche un documento commerciale del registratore si corregge prima sul registrato
 l'annullo o il reso. Registra l'annullo o il reso in
 [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico).
 Per lo scontrino di una vendita al banco annullo e reso si registrano solo dal
-[Banco](/manuale/funzioni/vendite/banco/#annullare-una-vendita): da Fatture elettroniche il
-programma li rifiuta con "Il documento è di una vendita al banco: annullo e reso si registrano dal
-banco.".
+[Banco](/manuale/funzioni/vendite/banco/#annullare-una-vendita), che riporta anche la merce in
+giacenza: in Fatture elettroniche lo scontrino di una vendita al banco non si sceglie come documento
+originale.
 
-Lo **Storna** di questa scheda non annulla una vendita al banco: la vendita resta confermata e la
-merce resta scaricata. Se la vendita non ha resi, si apre il punto **Vendita al banco senza
-documento commerciale**. Per riportare la merce in giacenza annulla la vendita dal Banco.
+Per questo, nella riga del documento di una vendita al banco confermata, al posto di **Storna** c'è
+**Annulla dal banco**. Il pulsante apre la scheda **Vendite** del Banco sul giorno del documento:
+lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga. Passandoci
+sopra il puntatore compare "Il documento è di una vendita al banco: annullo e reso si registrano dal
+Banco, che riprende anche la merce.".
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 

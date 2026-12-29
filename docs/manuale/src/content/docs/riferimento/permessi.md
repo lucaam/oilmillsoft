@@ -92,7 +92,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `weighings.manage` | Registrare una pesata, assegnare il cliente, correggere i pesi di una pesata non validata, validarla, metterla in coda | ufficio e Mulettista |
+| `weighings.manage` | Registrare una pesata, assegnare il cliente, correggere i pesi di una pesata non validata, validarla, metterla in coda scegliendo la partita | ufficio e Mulettista |
 | `weighings.price` | Prezzi delle pesate, eliminazione di una pesata non validata, nuovo link QR della ricevuta | personale d'ufficio |
 | `weighings.edit_validated` | Correggere i pesi di una pesata validata (fino alla molitura) o eliminarla | amministratori |
 | `weighings.invalidate` | Annullare la validazione di una pesata | personale d'ufficio, poi solo amministratori (vedi sotto) |
@@ -105,7 +105,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri | ufficio e Tablet |
+| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri; la linea all'avvio la sceglie solo il personale d'ufficio (vedi sotto) | ufficio e Tablet |
 | `milling.destination` | Destinazione dell'olio a fine molitura (T0A o T0B, botte) | ufficio e Tablet |
 | `queue.notify_customer` | Avvisi email e SMS al cliente («olio pronto») | personale d'ufficio |
 | `booking.read` | Vedere calendari, slot e prenotazioni | ufficio e Tablet |
@@ -172,7 +172,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `ddt.void` | Annullare un DDT | amministratori |
 | `formats.write` | Formati delle confezioni | amministratori |
 | `bottling.policy` | Regole del confezionamento | amministratori |
-| `labels.write` | Dati in etichetta degli articoli, testi, modelli | personale d'ufficio; segnare un testo come verificato: amministratori |
+| `labels.write` | Dati in etichetta degli articoli, testi, modelli, TMC e valori massimi alla TMC dei lotti | personale d'ufficio; segnare un testo come verificato: amministratori |
 | `labels.print` | Stampare le etichette | personale d'ufficio |
 | `labels.policy` | Regole delle etichette | amministratori |
 
@@ -264,7 +264,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Una pesata validata la modificano o eliminano solo gli amministratori: gli altri ricevono "Pesata validata: solo un amministratore può modificarla.". Il cliente di una pesata validata non si cambia.
 - Una pesata del conto proprio con un'assunzione di olive non si elimina: si invalida.
 - La validazione si annulla dall'ufficio entro 15 minuti dalla validazione; dopo, solo gli amministratori: "Annullare una validazione dopo 15 minuti spetta a un amministratore.". Una validazione senza ora registrata è solo degli amministratori.
-- Il Mulettista valida le pesate e le mette in coda: la pesata entra nella partita in coda del cliente con una pesata dello stesso giorno, altrimenti in una partita nuova.
+- Il Mulettista valida le pesate e le mette in coda. Se il cliente ha una partita in coda che può ricevere la pesata, sceglie lui la partita o una partita nuova: la partita dello stesso giorno è già scelta anche quando le Impostazioni dicono di chiedere all'operatore, perché il Mulettista non legge le impostazioni del frantoio.
 - Il server non manda i prezzi al Mulettista e rifiuta un prezzo scritto da lui.
 
 ### Provenienza e documento del cliente
@@ -281,6 +281,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
+- La linea della molitura si sceglie all'avvio solo dal personale d'ufficio, che legge le linee di lavorazione. Il Tablet avvia senza scegliere: vale la linea della prenotazione, se c'è.
 - Una partita si rimuove dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.

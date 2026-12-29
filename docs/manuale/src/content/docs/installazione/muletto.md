@@ -122,7 +122,7 @@ docker compose up -d
      `docker compose rm -sf forklift-daemon`.
   2. Nel `.env` togli `forklift` da `COMPOSE_PROFILES` e svuota `OILMILL_FORKLIFT_DEVICE_TOKEN`.
   3. Applica con `docker compose up -d`: il backend riparte e revoca la chiave, e nel riquadro
-     **Dispositivi** della **Dashboard** il dispositivo `forklift` risulta **disattivato**
+     **Dispositivi** della **Dashboard** il dispositivo `forklift` risulta **Revocato**
      ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
 
 Le pesate con lo stesso evento registrate due volte (per esempio dopo l'import di un backup del

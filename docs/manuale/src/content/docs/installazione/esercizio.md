@@ -103,8 +103,9 @@ docker compose exec backend python manage.py purge_audit_events
 ## Dispositivi
 
 Nella **Dashboard**, riquadro **Dispositivi**, ogni dispositivo mostra quando ha chiamato il server
-l'ultima volta ("visto … min fa"), **mai visto** o **disattivato**. **disattivato** vuol dire che
-la sua variabile nel `.env` è vuota, o che un Superuser lo ha disattivato dall'admin di Django.
+l'ultima volta ("visto … min fa"), **mai visto** o **Revocato**. **Revocato** vuol dire che la
+sua variabile nel `.env` è vuota, o che un Superuser lo ha disattivato dall'admin di Django: il
+backend rifiuta le sue chiamate.
 
 - Bilancia e muletto inviano un segnale ogni 5 minuti anche senza pesate. Un dispositivo senza
   segnali da più di 12 minuti, o mai visto, è fermo.

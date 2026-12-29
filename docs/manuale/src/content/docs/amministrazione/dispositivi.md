@@ -17,9 +17,9 @@ I dispositivi di campo mandano i dati al programma senza una persona davanti: il
 | Registri del muletto K54 | `forklift` | `OILMILL_FORKLIFT_DEVICE_TOKEN` | Inviare le pesate lette dai registri del muletto |
 | Sonde di temperatura | `temperature` | `OILMILL_TEMPERATURE_DEVICE_TOKEN` | Inviare le letture di temperatura delle moliture |
 
-Il tecnico scrive le chiavi nel file di configurazione del server: almeno 24 caratteri, diverse da quelle di sviluppo. A ogni avvio il programma crea o aggiorna il token di ogni dispositivo la cui variabile è impostata (comando `ensure_device_tokens`, vedi [Comandi](/manuale/riferimento/comandi/)). Un dispositivo che non ha mai avuto la variabile non ha un token e non compare. Se il tecnico svuota la variabile di un dispositivo che aveva un token, al riavvio successivo il token viene revocato e il dispositivo compare come "disattivato".
+Il tecnico scrive le chiavi nel file di configurazione del server: almeno 24 caratteri, diverse da quelle di sviluppo. A ogni avvio il programma crea o aggiorna il token di ogni dispositivo la cui variabile è impostata (comando `ensure_device_tokens`, vedi [Comandi](/manuale/riferimento/comandi/)). Un dispositivo che non ha mai avuto la variabile non ha un token e non compare. Se il tecnico svuota la variabile di un dispositivo che aveva un token, al riavvio successivo il token viene revocato e il dispositivo compare come **Revocato**.
 
-L'integrazione impianti (`plant`) non ha un token: il programma non lo emette e revoca quello creato da una versione precedente, che compare come "disattivato".
+L'integrazione impianti (`plant`) non ha un token: il programma non lo emette e revoca quello creato da una versione precedente, che compare come **Revocato**.
 
 Il dispositivo manda la chiave a ogni chiamata. Il programma conserva solo un'impronta della chiave, mai la chiave. Ogni token può scrivere solo le proprie pesate: il muletto non può inviare pesate "della bilancia" e viceversa, e nessun utente può spacciarsi per un dispositivo.
 
@@ -29,14 +29,14 @@ Gli account dei dispositivi non compaiono in [Utenti e ruoli](/manuale/amministr
 
 Il lettore della bilancia e quello del muletto mandano un segnale di vita ogni 5 minuti, anche quando non ci sono pesate. Le sonde aggiornano l'ultimo contatto quando inviano una lettura.
 
-Dal menu, in **Lavorazione**, apri **Dashboard**. Il riquadro **Dispositivi** mostra ogni dispositivo con il nome e lo stato:
+Dal menu, in **Lavorazione**, apri **Dashboard**. Il riquadro **Dispositivi** mostra ogni dispositivo con il nome, un pallino colorato e lo stato:
 
-| Stato | Significato |
-|---|---|
-| "visto N min fa", entro 12 minuti | Il dispositivo risponde. |
-| "visto N min fa", oltre 12 minuti | Fermo: nessun contatto da più di 12 minuti: il dispositivo, la sua rete o il programma che lo legge sono fermi. |
-| "mai visto" | Il token esiste ma il dispositivo non si è mai collegato. |
-| "disattivato" | Il token è stato revocato: il tecnico ha svuotato la variabile del dispositivo, oppure il superuser lo ha disattivato dall'amministrazione tecnica di Django. |
+| Stato | Pallino | Significato |
+|---|---|---|
+| "visto N min fa", entro 12 minuti | verde | Il dispositivo risponde. |
+| "visto N min fa", oltre 12 minuti | rosso | Fermo: nessun contatto da più di 12 minuti: il dispositivo, la sua rete o il programma che lo legge sono fermi. |
+| "mai visto" | rosso | Il token esiste ma il dispositivo non si è mai collegato. |
+| **Revocato** | grigio | Il token è stato revocato e il server rifiuta il dispositivo: il tecnico ha svuotato la variabile del dispositivo, oppure il superuser lo ha disattivato dall'amministrazione tecnica di Django. Il dispositivo resta nell'elenco. |
 
 <!-- screenshot: dashboard-dispositivi | /dashboard | admin | Riquadro Dispositivi con lo stato della bilancia e del muletto -->
 
@@ -57,8 +57,8 @@ Guarda il riquadro **Dispositivi** all'apertura, prima delle prime pesate. Una b
 
 Se un token è stato copiato da chi non doveva, o un dispositivo va dismesso, ci sono due strade. Nessuna pagina del programma lo fa.
 
-- Dal file di configurazione del server. Il tecnico svuota la variabile del dispositivo e riavvia il programma: il token viene revocato e il server rifiuta il dispositivo. Nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) compare **Dispositivo disattivato**. Per riattivarlo il tecnico scrive di nuovo una chiave nella variabile e riavvia: compare **Dispositivo attivato**. Vedi [Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo).
-- Dall'amministrazione tecnica di Django. Il superuser apre `/admin/`, l'elenco dei token dei dispositivi, e toglie la spunta di attivo. Da quel momento il server rifiuta il dispositivo. Il token resta disattivato ai riavvii finché la variabile resta impostata, e si riattiva dalla stessa pagina.
+- Dal file di configurazione del server. Il tecnico svuota la variabile del dispositivo e riavvia il programma: il token viene revocato, il server rifiuta il dispositivo e la dashboard lo mostra come **Revocato**. Nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) compare **Dispositivo disattivato**. Per riattivarlo il tecnico scrive di nuovo una chiave nella variabile e riavvia: compare **Dispositivo attivato**. Vedi [Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo).
+- Dall'amministrazione tecnica di Django. Il superuser apre `/admin/`, l'elenco dei token dei dispositivi, e toglie la spunta di attivo. Da quel momento il server rifiuta il dispositivo e la dashboard lo mostra come **Revocato**. Il token resta disattivato ai riavvii finché la variabile resta impostata, e si riattiva dalla stessa pagina.
 
 Per sostituire una chiave compromessa il tecnico ne scrive una nuova nella variabile e riavvia il programma: la vecchia smette di funzionare. Se il superuser aveva disattivato il token da Django, va poi riattivato da lì. I token dei dispositivi non si eliminano: il registro delle attività li cita.
 

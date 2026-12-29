@@ -141,8 +141,8 @@ non risponde nemmeno la pagina, il browser mostra la sua pagina d'errore: riprov
 
 ## Quali dati restano sul dispositivo
 
-Per lavorare senza rete il dispositivo conserva una copia ridotta dei dati: coda, ultime 50
-pesate, alcune impostazioni (tara e peso massimo dei cassoni, capienza di molitura, nome del
+Per lavorare senza rete il dispositivo conserva una copia ridotta dei dati: coda con le stime dei
+tempi, ultime 50 pesate, alcune impostazioni (tara e peso massimo dei cassoni, capienza di molitura, nome del
 frantoio). I clienti compaiono con il numero e il nome mascherato
 (per esempio "G\*\*\* D\*\*\*"); nomi completi, codici fiscali e prezzi non vengono salvati.
 Senza rete il selettore dei clienti cerca per numero cliente e tra i clienti già aperti

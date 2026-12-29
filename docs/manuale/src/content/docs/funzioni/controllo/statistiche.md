@@ -45,7 +45,8 @@ Questi tempi sono reali e contano tutte le moliture concluse. Le previsioni dell
 [dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative) e della coda usano invece la
 media delle ultime 20 moliture, quando ce ne sono almeno 3, e prima i tempi previsti delle
 impostazioni: per questo **Tempo medio molitura (min)** può essere diverso dalla **Durata molitura**
-della dashboard. Il ritmo atteso si imposta in
+della dashboard. La dashboard scrive sotto **Previsioni operative** se le sue stime vengono dalla
+media misurata o dai tempi delle impostazioni. Il ritmo atteso si imposta in
 [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi).
 
 ## La scheda Campagne
@@ -126,6 +127,10 @@ la campagna intera.
 
 **"Non è stato possibile caricare le statistiche di campagna."** Il server non ha risposto. Premi
 **Riprova**: rilegge anche l'elenco delle campagne, se non era stato letto.
+
+**Tempo medio molitura (min) dice 50 e non c'è ancora nessuna molitura.** Senza moliture concluse
+il riquadro mostra 50 minuti, un valore fisso del programma: non è un tempo misurato né la
+**Durata di una molitura** delle impostazioni. Cambia con la prima molitura conclusa.
 
 **Il tablet non apre la pagina.** Le statistiche sono solo per il personale d'ufficio.
 

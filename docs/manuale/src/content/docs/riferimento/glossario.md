@@ -49,6 +49,11 @@ Interscambio (SdI). Vedi [Fatture elettroniche](/manuale/funzioni/vendite/fattur
 **HACCP.** Il sistema di autocontrollo igienico degli alimenti, con i suoi registri. Vedi
 [HACCP](/manuale/funzioni/sottoprodotti/haccp/).
 
+**Linea.** Una linea di lavorazione dell'impianto, con il suo sistema di estrazione. Con più linee
+attive l'ufficio indica all'avvio su quale linea va la partita. La linea decide la menzione «a
+freddo» ammessa e serve alle stime di sansa e acque di vegetazione. Vedi
+[Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione).
+
 **Lordo, tara, netto.** Il lordo è il peso delle olive con i cassoni; la tara è il peso dei
 cassoni; il netto è lordo meno tara. Il numero di cassoni, se non è indicato, si calcola dal
 lordo e dal peso massimo per cassone. Vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
@@ -66,7 +71,8 @@ manda le pesate al programma. Vedi [Muletto](/manuale/installazione/muletto/).
 sottoprodotto. Vedi [Sottoprodotti](/manuale/funzioni/sottoprodotti/sottoprodotti/).
 
 **Partita.** Le pesate di un solo cliente molite insieme. Ha un numero per campagna e una
-posizione nella coda. Finché è in coda riceve le altre pesate del cliente dello stesso giorno. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
+posizione nella coda. Finché è in coda può ricevere altre pesate del cliente, secondo
+l'impostazione **Pesate successive dello stesso cliente**. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
 
 **Personale d'ufficio.** In questo manuale, chi ha ruolo **Superuser**, **Amministratore** o
 **Ufficio**.
@@ -77,7 +83,9 @@ posizione nella coda. Finché è in coda riceve le altre pesate del cliente dell
 **Regole amministrative.** Le scelte del frantoio su chi può fare certe operazioni e con quali
 limiti. Vedi [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
-**Resa.** Quanto olio si è ottenuto dalle olive di una partita.
+**Resa.** Quanto olio si è ottenuto dalle olive di una partita: kg di olio su 100 kg di olive. Una
+resa fuori dalle rese previste delle Impostazioni dà un avviso. Vedi
+[Molitura](/manuale/funzioni/molitura/molitura/#quantità-densità-e-resa).
 
 **Ristorno.** La parte del risultato della cooperativa restituita ai soci. Vedi
 [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).

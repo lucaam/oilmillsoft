@@ -201,15 +201,15 @@ L'assunzione passa ad **Approvata**. Da questo momento compare nelle scadenze de
 ### Revocare l'approvazione
 
 1. Apri l'assunzione **Approvata**.
-2. Premi **Revoca l'approvazione**.
+2. Premi **Revoca l'approvazione**. La finestra ricorda "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.".
 3. Scrivi il motivo (da 10 a 200 caratteri) e conferma.
 
 La valorizzazione torna modificabile. Il programma non revoca l'approvazione di un'assunzione:
 
 - pagata: "L'assunzione ha pagamenti: storna prima i pagamenti." Storna il pagamento (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#stornare-un-pagamento));
-- in un'autofattura o in un documento del fornitore: "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima." Annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)), oppure elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)).
+- in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento." Annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)), oppure elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)).
 
-Un'autofattura già generata libera l'assunzione solo se lo SdI la scarta e un amministratore la porta in **Annullata dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)): la nota di credito di un'autofattura non è ancora gestita.
+Un'autofattura già generata libera l'assunzione solo se lo SdI la scarta e un amministratore la porta in **Annullata dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)). Il messaggio cita la nota di credito, ma la nota di credito di un'autofattura non è ancora gestita: il programma la rifiuta con "La rettifica di un'autofattura non è ancora gestita.".
 
 ## Stornare un'assunzione
 
@@ -222,8 +222,8 @@ La riga A1 si annulla: se era già stata inviata al SIAN, il registro prepara la
 - le olive sono in una partita ancora in coda: "Le olive sono in una partita in coda: toglile dalla partita prima.";
 - le olive sono già state molite: "Le olive sono già state molite (B3): l'assunzione non si storna.";
 - l'assunzione ha pagamenti: "L'assunzione ha pagamenti: storna prima i pagamenti.";
-- l'assunzione è in una fattura, in un'autofattura o in un documento del fornitore: "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima.";
-- per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato o il socio ha acconti nella campagna (vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento)).
+- l'assunzione è in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento." (vedi [Revocare l'approvazione](#revocare-lapprovazione));
+- per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato ("Il conferimento è in un piano di liquidazione approvato: non si storna più.") o il socio ha acconti nella campagna ("Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni."). Vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento).
 
 Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.
 
@@ -256,6 +256,9 @@ Hai selezionato assunzioni di fornitori diversi con la regola **Un solo fornitor
 
 **"Manca il contratto scritto con il fornitore: la regola del frantoio lo richiede."**
 La regola è **Blocco**: la pesata non si convalida senza un contratto in vigore il giorno della consegna. Fai registrare il contratto, oppure fai cambiare la regola a un amministratore.
+
+**"Permessi insufficienti per questa operazione."**
+Il server ha rifiutato l'operazione al tuo ruolo, per esempio l'approvazione del prezzo o la sua revoca da parte di chi non è amministratore. La pagina mostra il messaggio del server così com'è. Chiedi l'operazione a un amministratore.
 
 **"Si valorizzano e si pagano solo le olive acquistate."**
 L'assunzione non è un **Acquisto**: è un **Conferimento del socio** o sono **Olive proprie**. Succede se l'assunzione diventa un conferimento dalla pagina **Soci** mentre la scheda **Assunzioni** è aperta: l'elenco può mostrare ancora il tipo di prima. Ricarica la pagina e riapri l'assunzione: il dettaglio dice come si paga.

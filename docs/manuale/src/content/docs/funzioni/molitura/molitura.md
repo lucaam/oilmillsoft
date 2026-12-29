@@ -29,7 +29,7 @@ La registrano il personale d'ufficio e il **Tablet** in sala, dalle card della c
 | Vedere una correzione in attesa | Sì | Sì | Sì | No | No | No |
 | Chiedere, confermare o respingere una correzione dell'olio | Sì | Sì | Solo se la regola lo permette | No | No | No |
 | Annullare una richiesta di correzione | Sì | Sì | Solo la propria | No | No | No |
-| Impostare densità dell'olio e resa attesa | Sì | Sì | No | No | No | No |
+| Impostare densità dell'olio, resa attesa e rese previste | Sì | Sì | No | No | No | No |
 | Cambiare le regole della correzione | Sì | Sì | No | No | No | No |
 
 La correzione dell'olio segue la regola **Chi corregge** delle
@@ -41,6 +41,7 @@ amministratori, oppure anche l'ufficio. Chi chiede una correzione non può confe
 | Dato | Come si ottiene |
 |---|---|
 | Inizio | L'ora in cui la partita entra **In molitura**. |
+| Linea | Quella scelta all'avvio o, per una partita prenotata, quella dello slot della prenotazione. Con una sola linea attiva il programma usa quella. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura). |
 | Fine | L'ora del completamento. Non può precedere l'inizio. |
 | Olio in kg e in litri | Scrivi la quantità in una unità; l'altra la calcola il programma con la densità. |
 | Unità misurata | Quella in cui hai scritto la quantità: **L** o **kg**. |
@@ -67,9 +68,10 @@ avviso.
 5. Scegli **Completa e salva**.
 
 La partita passa in **Pronte** con l'olio. Con **In deposito** l'olio è caricato nella botte a nome del
-cliente. Se la botte contiene olio di altri proprietari compare l'avviso **Partita #N completata, con
-avvisi sulla botte**. Lo stesso avviso compare quando la resa è fuori dall'intervallo usuale, con il
-testo **Avviso (…)** e il codice `yield_out_of_range`: vedi [Quantità, densità e resa](#quantità-densità-e-resa).
+cliente. Se c'è qualcosa da controllare compare **Partita #N completata, con avvisi**, con il motivo:
+per esempio la botte contiene olio di altri proprietari, oppure la resa è fuori dalle rese previste
+(**Resa …, sotto la minima prevista (…): controlla l'olio registrato.**). Vedi
+[Quantità, densità e resa](#quantità-densità-e-resa).
 
 <!-- screenshot: queue-completa | /queue | tablet | Completamento di una partita con olio e destinazione -->
 
@@ -110,7 +112,8 @@ bacheca: dall'archivio non si registra più, e la riga SIAN della molitura non n
 **Avanza…** completa la partita che è in molitura da più tempo e avvia le partite in coda fino alla
 capienza. Nella finestra **Avanza la molitura** scrivi l'olio e la destinazione della partita che si
 completa, poi scegli **Avanza la coda**. Funziona solo con la rete. Le partite che il controllo del fascicolo
-non lascia partire restano in coda e compaiono in **Partite non avviate**.
+non lascia partire restano in coda e compaiono in **Partite non avviate**. Gli avvisi della partita
+completata, come quello della resa, compaiono nel messaggio finale, preceduti dal numero della partita.
 
 ## Scegliere la destinazione
 
@@ -148,8 +151,9 @@ Finché l'olio non è bloccato puoi modificarlo dalla coda:
 2. Correggi la quantità in **Olio della partita #N** e scegli **Salva l'olio**.
 
 Con **In deposito** la botte segue la nuova quantità: il programma registra la differenza come
-**Correzione dell'olio**. Dopo il salvataggio puoi tornare al valore di prima con **Annulla ultima
-azione**, se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
+**Correzione dell'olio**. Se la resa è fuori dalle rese previste compare **Olio della partita #N
+salvato, con avvisi**, con lo stesso testo del completamento. Dopo il salvataggio puoi tornare al
+valore di prima con **Annulla ultima azione**, se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
 **Al completamento della molitura** (il default) la prima misura su una partita in **Pronte**
 blocca subito l'olio: l'annullamento viene rifiutato e il valore si cambia solo con **Correggi
 olio**.
@@ -225,14 +229,17 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
 - La **Resa attesa** è la percentuale di olio sulle olive sotto la quale la card mostra **Resa sotto
   l'attesa (…)**. Vuota: nessun avviso. Densità e resa attesa le imposta un amministratore in
   [Impostazioni](/manuale/amministrazione/impostazioni/).
-- Al completamento con l'olio, con **Completa…** o con **Avanza…**, il programma controlla la resa
-  (kg di olio su kg di olive × 100). Sotto l'8,00 % o sopra il 30,00 % il completamento passa lo
-  stesso, con un avviso: con **Completa…** compare **Partita #N completata, con avvisi sulla botte**
-  con il testo **Avviso (…)** e il codice `yield_out_of_range`; con **Avanza…** lo stesso testo è nel
-  riepilogo, preceduto dal numero della partita. Serve a trovare gli errori di battitura, per esempio
-  litri scritti al posto dei kg. **Modifica litri** non mostra l'avviso.
-- Le soglie 8,00 % e 30,00 % sono i valori iniziali: la pagina
-  [Impostazioni](/manuale/amministrazione/impostazioni/) non ha ancora i campi per cambiarle.
+- Ogni volta che registri l'olio, con **Completa…**, **Avanza…** o **Modifica litri**, il programma
+  controlla la resa (kg di olio su kg di olive × 100) con la **Resa minima prevista** e la **Resa
+  massima prevista** delle [Impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi):
+  all'inizio 8,00 % e 30,00 %. Fuori da queste rese l'olio si salva lo stesso, con un avviso:
+  **Resa …, sotto la minima prevista (…): controlla l'olio registrato.** oppure **Resa …, sopra la
+  massima prevista (…): controlla l'olio registrato.** Il titolo è **Partita #N completata, con
+  avvisi** dopo **Completa…** e **Olio della partita #N salvato, con avvisi** dopo **Modifica litri**;
+  con **Avanza…** il testo è nel messaggio finale, preceduto dal numero della partita. Serve a
+  trovare gli errori di battitura, per esempio litri scritti al posto dei kg.
+- Le due rese le cambia un amministratore. Un campo vuoto toglie quel limite: con tutti e due vuoti
+  il programma non controlla la resa.
 - Il programma rifiuta l'olio solo oltre 999 litri per kg di olive (per esempio grammi scritti al
   posto dei kg). Controlla la resa che compare sotto il campo prima di salvare. Un valore sbagliato
   si cambia con **Modifica litri** finché l'olio non è bloccato, poi con **Correggi olio**.
@@ -357,10 +364,16 @@ La molitura è stata completata senza olio. Registra l'olio con **Modifica litri
 è già nella corsia **Ritirate**: la bozza nasce in quel momento (vedi
 [Completare senza olio](#completare-senza-olio)).
 
-**Dopo il completamento compare «Avviso (yield_out_of_range)».**
-La resa della partita è sotto l'8,00 % o sopra il 30,00 %. Controlla l'olio scritto: se è sbagliato,
-correggilo con **Modifica litri** o, se l'olio è già bloccato, con **Correggi olio**. Se è giusto,
-non serve fare niente.
+**«Resa …, sotto la minima prevista (…): controlla l'olio registrato.»**
+La resa della partita è fuori dalle rese previste delle Impostazioni (all'inizio 8,00 % e 30,00 %).
+Controlla l'olio scritto: se è sbagliato, correggilo con **Modifica litri** o, se l'olio è già
+bloccato, con **Correggi olio**. Se è giusto, non serve fare niente. Vale lo stesso per **Resa …,
+sopra la massima prevista (…): controlla l'olio registrato.**
+
+**Nel riepilogo di Avanza compare «Avviso (yield_out_of_range)».**
+Succede quando alcune partite non sono partite e il riepilogo resta aperto con **Partite non
+avviate**: l'avviso è quello della resa fuori dalle rese previste. Controlla l'olio della partita
+completata come sopra.
 
 ## Vedi anche
 

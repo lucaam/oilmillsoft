@@ -112,7 +112,7 @@ Ogni modifica resta nel Registro attività.
 | **Formato del file** | `provisional_csv_v0` | Il formato del file per il portale. Oggi c'è solo quello provvisorio |
 | **Codice dello stabilimento** | Vuoto | Lettere, cifre, `-`, `/`, `_`, al massimo 20. Va nel nome del file e nel file |
 | **CUAA del frantoio** | Vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo "impostato" |
-| **Origine predefinita** | Macro-area 1 | La macro-area SIAN dell'olio senza una provenienza indicata. Nel confezionamento è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp)) |
+| **Origine predefinita** | Macro-area 1 | La macro-area SIAN dell'olio senza una provenienza indicata. Nel confezionamento dei lotti dei clienti e dei lotti del frantoio è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp) e [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)) |
 
 Il termine di registrazione non è una regola di questa scheda: viene dalla soglia normativa
 **Termine di registrazione SIAN** (6 giorni, DM 23/12/2013 art. 5 c. 4) e dalla regola della zona

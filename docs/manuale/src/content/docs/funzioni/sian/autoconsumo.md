@@ -218,7 +218,8 @@ Chi può cambiarlo dipende dallo stato della pesata: il mulettista e l'ufficio p
 validazione, l'ufficio dopo ("Pesata validata: il documento lo corregge l'ufficio."), solo gli
 amministratori con la partita in molitura ("La partita è già in molitura: il documento lo
 corregge un amministratore."). Quando il tuo ruolo non può più cambiarlo, la pesata non offre
-**DDT del cliente**.
+**DDT del cliente**: se il DDT è registrato, lo leggi nella scheda della pesata, che apri con **Apri
+la pesata**. Lì **DDT del cliente** riporta numero e data, in sola lettura.
 
 ## Regole e controlli
 

@@ -150,7 +150,7 @@ Decidi `OILMILL_ADDRESS_LOOKUP_ENABLED` con il titolare: è un dato che lascia i
 | `OILMILL_FORKLIFT_LOG_DIR` | La cartella dell'host che contiene `extrim.log`. Default `./data/forklift`, relativo alla radice del repository. |
 
 Una variabile vuota o assente spegne il dispositivo: al successivo avvio del backend la sua
-chiave viene revocata e nella **Dashboard** il dispositivo risulta **disattivato**. Imposta una
+chiave viene revocata e nella **Dashboard** il dispositivo risulta **Revocato**. Imposta una
 chiave solo per i dispositivi che esistono davvero: un dispositivo con la chiave ma che non
 chiama mai il server resta **mai visto**. `OILMILL_PLANT_DEVICE_TOKEN` non serve più: il backend
 la ignora e revoca un token dell'impianto emesso da una versione precedente. I dettagli sono in
@@ -254,7 +254,7 @@ nuova, perde le chiavi del portale e l'impronta dei contatti delle prenotazioni.
   vecchia smette di funzionare.
 - **Revocare.** Svuota la variabile e applica con `docker compose up -d`. All'avvio il backend
   cancella la chiave del dispositivo, che da quel momento viene rifiutato, e nella **Dashboard**
-  risulta **disattivato**. Nei Movimenti compare **Dispositivo disattivato**. Una chiave impostata
+  risulta **Revocato**. Nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) compare **Dispositivo disattivato**. Una chiave impostata
   di nuovo lo riattiva al successivo avvio (**Dispositivo attivato**).
 - **Disattivare dall'admin di Django.** Entra in `https://<server>/admin/` con un Superuser,
   apri "Device tokens", scegli il dispositivo e togli la spunta a "Is active". Il dispositivo

@@ -83,8 +83,9 @@ nel registro SIAN e registra il documento tra i
 [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/). Se il cliente aveva chiesto la
 fattura, prepara anche la bozza della fattura (vedi
 [Chiedere la fattura](#chiedere-la-fattura)). Se una parte è **Non riscosso**, apre un punto della
-[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) con l'importo da incassare
-(vedi [Pagamento e contante](#pagamento-e-contante)). Con **Nuova vendita** riparti da capo.
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), **Vendita al banco non
+riscossa**, con l'importo da incassare (vedi [Pagamento e contante](#pagamento-e-contante)). Con
+**Nuova vendita** riparti da capo.
 
 :::tip
 Matricola e numero sono già proposti: il programma prende la matricola dell'ultimo documento
@@ -134,6 +135,11 @@ Nella scheda **Vendite** scegli il **Giorno** e, se serve, lo **Stato**: **Bozza
 **Annullata**, **Scartata**. Ogni riga mostra le confezioni (e quelle rese), il **Totale**, il
 **Pagamento** diviso tra contanti e POS, il numero del **Documento** e le azioni che il tuo ruolo può
 fare. Se la vendita ha un cliente, compare il suo numero, mai il nome.
+
+Altre pagine aprono questa scheda già sul giorno giusto: **Apri le vendite del banco** nei punti della
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) la apre sul giorno della
+vendita, **Annulla dal banco** nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento)
+sul giorno del documento.
 
 Dopo un'azione (documento, fattura, reso, annullo) la scheda mostra l'esito e gli avvisi del
 programma. Leggili e premi **Chiudi**.
@@ -221,15 +227,19 @@ totali vanno copiati nel programma, che li confronta con i documenti registrati.
 1. Esegui la chiusura giornaliera sul registratore.
 2. Apri la scheda **Chiusura** e controlla il **Giorno**.
 3. Leggi **Il giorno del banco**: **Vendite confermate**, quelle **Senza documento**, **Totale**,
-   **Contanti**, **Elettronico (POS)** e, per ogni registratore, i documenti e il netto del giorno.
+   **Contanti**, **Elettronico (POS)** e, per ogni registratore, i documenti e il netto del giorno
+   ("Registratore …: … documenti, netto …"). Se il registratore ha documenti senza la divisione del
+   pagamento, sotto compare il loro importo: "… da documenti senza ripartizione: nella chiusura
+   possono stare in contanti, elettronico o non riscosso.".
 4. In **Chiusura giornaliera (Z)** inserisci **Matricola RT**, **Numero della chiusura** (quattro
    cifre), **Totale**, **Contanti**, **Elettronico** e **Non riscosso**, come stampati. Contanti,
    elettronico e non riscosso devono fare il totale.
 5. Premi **Registra la chiusura**.
 
 In **Chiusure del giorno** la colonna **Confronto con i documenti** mostra **Coincide** oppure
-**Differenza** con l'importo. Una differenza apre il punto di riconciliazione "Chiusura del
-registratore diversa dai documenti".
+**Differenza** con l'importo. Sotto, se il registratore ha documenti senza la divisione del
+pagamento, compare "… senza ripartizione" con il loro importo. Una differenza apre il punto di
+riconciliazione "Chiusura del registratore diversa dai documenti".
 
 Il confronto usa tutti i documenti commerciali registrati con quella matricola in quel giorno: le
 vendite, meno annulli e resi. Le vendite annullate con un documento di un altro giorno contano nel
@@ -289,18 +299,21 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 
 - Contanti, POS e non riscosso devono fare il totale della vendita, IVA inclusa.
 - **Non riscosso** non crea un credito del cliente: l'importo non compare in **Crediti aperti** e
-  nessun riepilogo lo chiede. Una vendita confermata con una parte non riscossa apre invece un punto
-  della [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), di gravità
-  **Avviso** per default, con l'importo non riscosso. Il punto resta aperto finché non viene
-  chiuso con un motivo, da chi la regola **Chi chiude i punti** autorizza (per default gli
-  amministratori): chiudilo quando hai incassato. Se annulli la vendita, il punto si risolve da solo.
-  <!-- DA VERIFICARE: il punto RETAIL_NOT_COLLECTED (services/reconciliation.py:60, services/retail.py:1243-1245) non ha ancora un nome nella UI: manca reconciliation.codes.RETAIL_NOT_COLLECTED in locales/it/reconciliation.json e il codice non è in RECON_CODES (features/credits/creditsApi.js:21-25). Quando la UI lo aggiunge, scrivi il nome del punto in grassetto. -->
+  nessun riepilogo lo chiede. Una vendita confermata con una parte non riscossa apre invece il punto
+  **Vendita al banco non riscossa** della
+  [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), di gravità **Avviso**
+  per default. Nella colonna **Oggetto** il punto riporta la vendita e l'importo non riscosso:
+  "Vendita al banco n. … del …, non riscossi …". Il punto resta aperto finché non viene chiuso con
+  un motivo, da chi la regola **Chi chiude i punti** autorizza (per default gli amministratori):
+  chiudilo quando hai incassato. Se annulli la vendita, il punto si risolve da solo.
 - Il contante è vietato da 5.000 € in su, anche con più pagamenti frazionati (D.Lgs. 231/2007 art.
   49). La soglia è quella in vigore nelle [soglie normative](/manuale/amministrazione/soglie-normative/):
   una vendita con contanti pari o superiori è rifiutata.
-- Se la vendita ha un cliente, il programma somma i suoi contanti degli ultimi giorni (la finestra
-  della regola dei crediti, 7 giorni di default), anche sulle partite: se arrivano alla soglia chiede
-  una conferma con una nota. Una vendita anonima non ha questo controllo.
+- Se la vendita ha un cliente, il programma somma i suoi contanti nei 7 giorni prima e dopo oggi
+  (regola **Finestra dei contanti frazionati (giorni)**): incassi, vendite di sottoprodotti e altre
+  vendite al banco. Se con questa vendita arrivano alla soglia, chiede una conferma con una nota:
+  "Contanti dello stesso cliente nei … giorni prima e dopo oggi vicini alla soglia (…): conferma con
+  una nota.". Una vendita anonima non ha questo controllo.
 - Il frantoio deve accettare le carte di debito e di credito (DL 179/2012 art. 15).
 
 ### Cosa si vende e cosa no
@@ -344,9 +357,12 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   il reso al massimo quanto resta da rendere. Nessuno dei due può precedere il documento originale ed
   entrambi sono del cliente dell'originale.
 - Annullo e reso di una vendita al banco si registrano solo da questa pagina, che riporta la merce
-  in magazzino e aggiorna il registro SIAN (S0 o C8). Da **Fatture elettroniche** (**Documento commerciale
-  RT**) il programma rifiuta l'annullo o il reso dello scontrino di una vendita al banco: «Il
-  documento è di una vendita al banco: annullo e reso si registrano dal banco.».
+  in magazzino e aggiorna il registro SIAN (S0 o C8). In **Fatture elettroniche**, nel **Documento
+  commerciale RT** di annullo o reso, lo scontrino di una vendita al banco compare in **Documento
+  originale** con "· vendita al banco" e non si sceglie (vedi
+  [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico)).
+  Nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento) il suo
+  documento ha **Annulla dal banco** al posto di **Storna**.
 - Il reso va in quarantena per default (regola **Il reso torna subito in vendita** spenta). Accesa, le
   confezioni rese tornano subito vendibili.
 - Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale
@@ -416,13 +432,15 @@ confezioni ancora da rendere; **Annulla** non compare dopo un reso.
 stornala con una nota di credito, dalle
 [fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
 
-**"Il documento è di una vendita al banco: annullo e reso si registrano dal banco."** Hai registrato
-l'annullo o il reso dello scontrino da **Fatture elettroniche**. Registralo da questa pagina, scheda
-**Vendite**, con **Annulla** o **Reso** sulla riga della vendita.
+**"Il documento è della vendita al banco n. …: annulla la vendita dal Banco, che registra anche il
+documento di annullo."** Hai registrato l'annullo dello scontrino da **Fatture elettroniche**. Premi
+**Apri le vendite del banco** sotto il messaggio, scegli il **Giorno** della vendita e premi
+**Annulla** sulla sua riga. Per un reso il messaggio è "Il documento è della vendita al banco n. …:
+registra il reso dal Banco, che registra anche il documento di reso.": premi **Reso** sulla riga.
 
-**Un punto di riconciliazione per una vendita con il non riscosso.** La vendita ha una parte **Non
-riscosso**. Quando il cliente ha pagato, chiudi il punto con un motivo, o chiedilo a un
-amministratore (vedi
+**Un punto di riconciliazione per una vendita con il non riscosso.** Il punto è **Vendita al banco
+non riscossa**: la vendita ha una parte **Non riscosso**. Quando il cliente ha pagato, chiudi il
+punto con un motivo, o chiedilo a un amministratore (vedi
 [Chiudere un punto](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/#chiudere-un-punto)).
 
 ## Vedi anche

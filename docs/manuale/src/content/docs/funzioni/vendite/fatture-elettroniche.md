@@ -496,7 +496,8 @@ invece da [Banco](/manuale/funzioni/vendite/banco/).
 1. Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche** e premi **Documento commerciale RT**.
 2. Scegli il **Tipo**: **Vendita**, oppure **Annullo** o **Reso** (solo gli amministratori).
 3. Per un annullo o un reso scegli il **Documento originale**, il documento di vendita che annulli o
-   rendi.
+   rendi. Lo scontrino di una vendita al banco compare con "· vendita al banco" e non si sceglie
+   (vedi sotto).
 4. Compila **Matricola dell'RT** (lettere e cifre, fino a 20), **Numero** nella forma zzzz-nnnn
    (chiusura e documento) e **Data del documento**, mai futura.
 5. Riporta gli importi lordi: **Contanti**, **Pagamento elettronico**, **Non riscosso**. Il totale è
@@ -515,9 +516,12 @@ Regole dell'annullo e del reso:
 
 :::caution
 Lo scontrino di una vendita al [banco](/manuale/funzioni/vendite/banco/) non si annulla e non si
-rende da qui: il programma risponde "Il documento è di una vendita al banco: annullo e reso si
-registrano dal banco.". Registra l'annullo o il reso dalla scheda **Vendite** del banco, che riporta
-la merce in magazzino e aggiorna il registro SIAN.
+rende da qui. In **Documento originale** compare disattivato, con "· vendita al banco" dopo numero,
+matricola, data e importo, e sotto il campo compare "Le vendite al banco si annullano e si rendono
+dal Banco." con il link **Apri le vendite del banco**. Registra l'annullo o il
+reso dalla scheda **Vendite** del banco, con **Annulla** o **Reso** sulla riga della vendita: il
+banco registra anche il documento di annullo o di reso, riporta la merce in magazzino e aggiorna il
+registro SIAN.
 :::
 
 Il documento compare nella scheda **Documenti fiscali** di **Crediti aperti**. La riconciliazione
@@ -683,6 +687,13 @@ dell'altro programma viene prima di quello indicato, non serve cambiare nulla. V
 pannello lo dice con **La serie … ha già documenti nel …: il punto di partenza non si cambia più.**
 Se i numeri si sovrappongono a quelli dell'altro programma, segnalalo all'assistenza prima di
 generare altri documenti della serie.
+
+**«Il documento è della vendita al banco n. …: annulla la vendita dal Banco, che registra anche il
+documento di annullo.»** Il documento originale scelto è lo scontrino di una vendita al banco. Premi
+**Apri le vendite del banco** sotto il messaggio e annulla la vendita dalla scheda **Vendite** (vedi
+[Annullare una vendita](/manuale/funzioni/vendite/banco/#annullare-una-vendita)). Per un reso il
+messaggio dice "registra il reso dal Banco, che registra anche il documento di reso.": registralo
+con **Reso** sulla riga della vendita.
 
 ## Vedi anche
 
