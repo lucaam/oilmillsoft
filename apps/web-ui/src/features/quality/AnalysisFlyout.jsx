@@ -7,7 +7,7 @@ import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
-import { CATEGORIES, PARAMETERS, categoryLabel, codeText, parameterBody, paths, qualityErrorText } from './qualityApi'
+import { CATEGORIES, PARAMETERS, categoryLabel, codeText, outOfRangeText, parameterBody, paths, qualityErrorText } from './qualityApi'
 import { subjectText } from './SamplesTab'
 
 const PREVIEW_DELAY_MS = 400
@@ -149,10 +149,7 @@ export default function AnalysisFlyout({ samples = [], laboratories = [], panels
             <List size="sm">
               {preview.out_of_range.map((item) => (
                 <List.Item key={`${item.parameter}-${item.category}`} data-test-subj={`quality-analysis-out-${item.parameter}-${item.category}`}>
-                  {t('quality.analyses.out_of_range', {
-                    parameter: t(`quality.parameters.${item.parameter}`), value: item.value, category: categoryLabel(item.category, t),
-                    comparison: t(`quality.comparisons.${item.comparison}`), limit: item.limit,
-                  })}
+                  {outOfRangeText(item, t)}
                 </List.Item>
               ))}
             </List>

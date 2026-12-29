@@ -158,6 +158,7 @@ describe('BottlingPolicyPanel', () => {
     wrap(<BottlingPolicyPanel user={{ role: 'admin' }} onSaved={onSaved} />)
     const field = await screen.findByTestId('policy-bottling-lot-format')
     expect(screen.getByTestId('policy-bottling-next-lot')).toHaveTextContent('L26-0007')
+    expect(screen.getByText('Proponi le confezioni etichettate (TL)')).toBeInTheDocument()
     fireEvent.change(field, { target: { value: 'L{nnnn}' } })
     expect(screen.getByTestId('policy-bottling-next-lot')).toHaveTextContent(/nessuna anteprima/)
     expect(screen.getByText(/deve contenere l'anno/)).toBeInTheDocument()

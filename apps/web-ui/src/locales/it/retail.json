@@ -197,7 +197,7 @@
       "save_failed": "Impossibile salvare le regole del banco",
       "saved": "Regole del banco salvate.",
       "updated": "Ultima modifica {{when}} di {{who}}",
-      "never_updated": "Valori di default",
+      "never_updated": "Valori predefiniti, mai modificati.",
       "save": "Salva",
       "retail_require_rt_document": "Vendita senza documento del registratore",
       "retail_require_rt_document_help": "Una vendita confermata con il documento da emettere apre un punto di riconciliazione.",

@@ -151,6 +151,7 @@ describe('RetailPolicyPanel', () => {
     const onSaved = vi.fn()
     wrap(<RetailPolicyPanel user={admin} onSaved={onSaved} />)
     const select = await screen.findByTestId('policy-retail-retail_void_roles')
+    expect(screen.getByText('Valori predefiniti, mai modificati.')).toBeInTheDocument()
     expect(screen.getByTestId('policy-retail-save')).toBeDisabled()
     fireEvent.change(select, { target: { value: 'staff' } })
     fireEvent.click(screen.getByTestId('policy-retail-save'))

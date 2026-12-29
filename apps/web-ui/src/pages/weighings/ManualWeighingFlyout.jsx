@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Checkbox, Group, NativeSelect, Paper, SimpleGr
 import { IconAlertTriangle, IconDeviceFloppy, IconMinus, IconPlus } from '@tabler/icons-react'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import { describeError } from '../../lib/api'
-import { formatWeight } from '../../lib/format'
+import { formatNumber, formatWeight } from '../../lib/format'
 import { withUndo } from '../../lib/undoStore'
 import { useOfflineOperation } from '../../offline/useOfflineOperation'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
@@ -12,6 +12,9 @@ import { recall } from '../../offline/sessionCache'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer } from '../../ui'
 import { decimalInput, defaultTare, isDecimal, sameKg, weighingPreview } from './weighingMath'
 import { millLocalNow, millLocalOf, millLocalToIso } from './weighingModel'
+
+// the tare the server would take, with the language's separator
+const kgPlaceholder = (value) => (value ? formatNumber(value, { maximumFractionDigits: 3 }) : undefined)
 
 const MAX_BOXES = 999
 const FORM_ID = 'manual-weighing-form'
@@ -247,7 +250,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 withAsterisk
                 unit="kg"
                 value={form.tare_kg}
-                placeholder={defaultTare(decimalInput(form.gross_kg), settings.boxTareKg, settings.limitKg) || settings.boxTareKg}
+                placeholder={kgPlaceholder(defaultTare(decimalInput(form.gross_kg), settings.boxTareKg, settings.limitKg) || settings.boxTareKg)}
                 onChange={(value) => set({ tare_kg: value, tare_confirmed: false })}
                 error={errorOf('tare')}
                 data-test-subj="manual-weighing-tare"

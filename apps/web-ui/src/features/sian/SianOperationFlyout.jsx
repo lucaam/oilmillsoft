@@ -336,6 +336,11 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const actions = line?.actions ?? []
   const today = millToday()
   const dateBounds = line?.date_bounds ?? null
+  // the days the operation may take, as people read them; one day when the first weighing and the milling's end share it
+  const lastDay = dateBounds?.[1] ?? today
+  const boundsHelp = !dateBounds ? undefined : dateBounds[0] === lastDay
+    ? t('sian.flyout.date_bounds_day', { day: formatDate(lastDay) })
+    : t('sian.flyout.date_bounds', { min: formatDate(dateBounds[0]), max: formatDate(lastDay) })
 
   // the categories of the vocabulary (the policy's, with the guide's labels) but `excluded`, the
   // current and the saved one kept
@@ -463,7 +468,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                   {editable.has('operation_date') && (
                     <DateField label={t('sian.fields.operation_date')} min={dateBounds?.[0] ?? undefined} max={dateBounds?.[1] ?? today} value={form.operation_date}
                       onChange={set('operation_date')} error={fieldError('operation_date')}
-                      description={dateBounds ? t('sian.flyout.date_bounds', { min: dateBounds[0], max: dateBounds[1] }) : undefined} data-test-subj="sian-op-date" />
+                      description={boundsHelp} data-test-subj="sian-op-date" />
                   )}
                   {editable.has('category') && (
                     <div>

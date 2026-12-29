@@ -380,6 +380,7 @@
     "load_failed": "The audit events could not be loaded.",
     "undone": "Event undone",
     "undo_failed": "The undo failed.",
-    "search": "Search events"
+    "search": "Search events",
+    "reason": "Reason: {{reason}}"
   }
 }

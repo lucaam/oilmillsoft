@@ -27,7 +27,7 @@
     "production": "Prodotta nella campagna",
     "percent": "Percentuale dichiarata",
     "last_inventory": "Ultimo inventario",
-    "owner_default": "La sansa del conto terzi resta per default a: {{owner}}.",
+    "owner_default": "Se non si indica altro, la sansa del conto terzi resta al {{owner}}.",
     "sian_note": "Uscite e inventari diventano bozze da confermare nel registro SIAN.",
     "customers_stock": "Sansa dei clienti: {{list}}",
     "owners": {

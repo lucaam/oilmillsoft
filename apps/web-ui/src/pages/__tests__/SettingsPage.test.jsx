@@ -88,6 +88,7 @@ describe('SettingsPage, the mill settings', () => {
     expect(screen.getByTestId('settings-member_price_per_kg').value).toBe('0,30')
     expect(screen.getByTestId('settings-oil-density').value).toBe('0,9160')
     expect(screen.getByTestId('settings-expected-yield').value).toBe('')
+    expect(screen.getByText('Prezzo predefinito delle pesate secondo il tipo di cliente.')).toBeInTheDocument()
 
     fireEvent.change(screen.getByTestId('settings-member_price_per_kg'), { target: { value: '0.42' } })
     fireEvent.change(screen.getByTestId('settings-milling_capacity'), { target: { value: '3' } })

@@ -1043,8 +1043,8 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
       total_kg: '361.000', group: { is_organic: false, certification: '' }, due_date: null, is_overdue: false,
       joinable_partite: [{ id: 12, queue_number: 8, status: 'queued', same_day: true }, { id: 14, queue_number: 10, status: 'queued', same_day: false }],
     }
-    const openChoice = async () => {
-      await renderQueue()
+    const openChoice = async (user) => {
+      await renderQueue(user)
       await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
       await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('/app-settings/'))).toBe(true))
       fireEvent.click(screen.getByTestId('queue-add-open'))
@@ -1077,6 +1077,20 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
       fireEvent.click(within(modal).getByTestId('queue-suggestion-target-submit'))
       await waitFor(() => expect(writes).toHaveLength(1))
       expect(writes[0].body).toMatchObject({ customer_id: 22, target: 'new' })
+    })
+
+    it('lets the tablet ask too: nothing chosen in advance when the settings say to ask', async () => {
+      suggestions = [JOINABLE]
+      joinMode = 'ask'
+      enqueueAnswer = { status: 200, body: { queue_ticket_id: 12, queue_number: 8, event_id: 704, attached: true } }
+      const modal = await openChoice({ id: 7, role: 'tablet', username: 'e2e.tablet' })
+      expect(radio(modal, 'queue-suggestion-target-12')).not.toBeChecked()
+      expect(radio(modal, 'queue-suggestion-target-new')).not.toBeChecked()
+      expect(within(modal).getByTestId('queue-suggestion-target-submit')).toBeDisabled()
+      fireEvent.click(radio(modal, 'queue-suggestion-target-12'))
+      fireEvent.click(within(modal).getByTestId('queue-suggestion-target-submit'))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0].body).toMatchObject({ customer_id: 22, weighing_ids: [203, 204], target_ticket_id: 12 })
     })
 
     it('sends nothing when the operator closes the choice', async () => {

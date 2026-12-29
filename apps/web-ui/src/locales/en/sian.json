@@ -370,7 +370,8 @@
       "uploaded_done": "Submission #{{id}} marked as uploaded.",
       "uploaded_failed": "The submission could not be marked as uploaded.",
       "uploaded_confirm_one": "Do you confirm you uploaded the file ({{count}} line) to the SIAN portal? The lateness of the line is measured from now.",
-      "uploaded_confirm_other": "Do you confirm you uploaded the file ({{count}} lines) to the SIAN portal? The lateness of the lines is measured from now."
+      "uploaded_confirm_other": "Do you confirm you uploaded the file ({{count}} lines) to the SIAN portal? The lateness of the lines is measured from now.",
+      "adapter_version": "Version {{version}}"
     },
     "outcome": {
       "title": "Outcome of submission #{{id}}",
@@ -452,7 +453,8 @@
       "rettifica_source_present": "The fact is still there: the line is corrected with the current values. To cancel it, reverse the fact at its source.",
       "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled.",
       "category_milled_help": "Without an analysis the milled oil stays awaiting classification.",
-      "category_classify": "Classify the tank's oil"
+      "category_classify": "Classify the tank's oil",
+      "date_bounds_day": "Only {{day}} (from the first weighing to the end of the milling)."
     },
     "manual": {
       "title": "Recorded by hand on the portal",

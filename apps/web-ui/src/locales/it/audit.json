@@ -309,7 +309,7 @@
       "cooperative_share_movement_voided": "Movimento delle quote stornato",
       "cooperative_commitment_saved": "Impegno di conferimento salvato",
       "cooperative_weighing_delivery_set": "Conferimento o servizio scelto sulla pesata",
-      "cooperative_delivery_defaulted": "Pesata del socio resa conferimento di default",
+      "cooperative_delivery_defaulted": "Pesata del socio resa conferimento (consegna predefinita)",
       "cooperative_contribution_recorded": "Conferimento registrato",
       "cooperative_plan_created": "Piano di liquidazione creato",
       "cooperative_plan_updated": "Piano di liquidazione modificato",
@@ -380,6 +380,7 @@
     "load_failed": "Impossibile caricare i movimenti.",
     "undone": "Evento annullato",
     "undo_failed": "Annullamento non riuscito.",
-    "search": "Cerca eventi"
+    "search": "Cerca eventi",
+    "reason": "Motivo: {{reason}}"
   }
 }

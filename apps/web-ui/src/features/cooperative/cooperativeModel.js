@@ -1,6 +1,6 @@
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { FOUR_DIGIT_YEAR, formatDate, formatEuro, formatKg, formatPercent, readableDates } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, formatEuro, formatKg, formatNumber, formatPercent, readableDates } from '../../lib/format'
 
 // Pure helpers of the cooperative. The server checks every rule again: here only what the forms need
 // to say before sending.
@@ -40,18 +40,25 @@ export const percentValue = (text) => decimalValue(text, 2, { zero: true, max: 1
 export const euro = (value) => (value === null || value === undefined || value === '' ? '—' : formatEuro(value))
 export const kg = (value, digits = 3) => (value === null || value === undefined || value === '' ? '—' : formatKg(value, digits))
 
+// the amounts in euro a code names (`threshold` is a threshold's code, `ratio` and `rate` are not euro)
+const EURO_KEYS = Object.freeze(['limit', 'estimate', 'advances', 'amount', 'outstanding', 'paid', 'expected_amount', 'allocated',
+  'total_amount', 'residual', 'subscribed', 'share_value_min', 'share_value_max', 'expected', 'share_nominal_value', 'capital'])
+const KG_KEYS = Object.freeze(['shortfall_kg', 'expected_kg', 'delivered_kg'])
+// decimals the texts follow with their unit (« %»): the language's separator only
+const DECIMAL_KEYS = Object.freeze(['ratio_percent', 'threshold_percent', 'kg_ratio_percent', 'value_ratio_percent', 'free_acidity'])
+
 // The values a translated code may name (numbers, dates, codes: never a name).
 export function codeValues(data) {
   if (!data || typeof data !== 'object') return {}
   const values = {}
-  for (const key of ['member_number', 'number', 'limit', 'estimate', 'advances', 'amount', 'ratio', 'outstanding', 'paid', 'expected_amount',
-    'allocated', 'total_amount', 'residual', 'threshold', 'vat_regime', 'basis', 'ratio_percent', 'threshold_percent',
-    'shortfall_kg', 'expected_kg', 'delivered_kg', 'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'subscribed',
-    'share_value_min', 'share_value_max', 'free_acidity', 'category', 'intake_id', 'expected', 'share_nominal_value',
-    'exit_date', 'day', 'einvoice_id', 'rate', 'resolution_date', 'series', 'vat_rate', 'capital', 'kg_ratio_percent',
-    'value_ratio_percent', 'supplier_payment_id', 'vat_mode', 'proposal', 'reason', 'source_title']) {
+  for (const key of ['member_number', 'number', ...EURO_KEYS, 'ratio', 'threshold', 'vat_regime', 'basis', ...KG_KEYS, ...DECIMAL_KEYS,
+    'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'category', 'intake_id', 'exit_date', 'day', 'einvoice_id', 'rate',
+    'resolution_date', 'series', 'vat_rate', 'supplier_payment_id', 'vat_mode', 'proposal', 'reason', 'source_title']) {
     if (data[key] !== undefined && data[key] !== null) values[key] = data[key]
   }
+  for (const key of EURO_KEYS) if (key in values) values[key] = euro(values[key])
+  for (const key of KG_KEYS) if (key in values) values[key] = kg(values[key])
+  for (const key of DECIMAL_KEYS) if (key in values) values[key] = formatNumber(values[key])
   // the days a warning names, as people read them
   for (const key of ['due_on', 'paid_on', 'since', 'limit_date', 'exit_date', 'resolution_date', 'day']) {
     if (typeof values[key] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(values[key])) values[key] = formatDate(values[key], FOUR_DIGIT_YEAR)

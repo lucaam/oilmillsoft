@@ -80,12 +80,13 @@ describe('the cultivars of the mill', () => {
     expect(onChanged).toHaveBeenCalledTimes(2)
   })
 
-  it('asks before a rename, saying it changes the weighings already recorded, and sends nothing on cancel', async () => {
+  it('asks before a rename of an unused cultivar, saying nothing else changes, and sends nothing on cancel', async () => {
     renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
     fireEvent.change(await screen.findByTestId('cultivar-name-2'), { target: { value: 'Leccino di Puglia' } })
     fireEvent.click(screen.getByTestId('cultivar-rename-2'))
     expect(screen.getByTestId('cultivar-rename-question-2')).toHaveTextContent(
-      'Il nome cambia anche sulle pesate che hanno già «Leccino», comprese quelle delle campagne passate.')
+      /^«Leccino» non è usata da pesate o contratti: rinominarla non cambia nient'altro\.$/)
+    expect(screen.getByTestId('cultivar-rename-confirm-2')).toHaveTextContent(/^Rinomina$/)
     expect(writes()).toEqual([])
     fireEvent.click(screen.getByTestId('cultivar-rename-cancel-2'))
     expect(screen.queryByTestId('cultivar-rename-question-2')).not.toBeInTheDocument()
@@ -99,7 +100,7 @@ describe('the cultivars of the mill', () => {
     expect(screen.queryByTestId('cultivar-delete-1')).toBeNull()
     fireEvent.click(screen.getByTestId('cultivar-rename-1'))
     expect(screen.getByTestId('cultivar-rename-question-1')).toHaveTextContent(
-      '«Coratina» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
+      '«Coratina» è già usata da pesate o contratti: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
     expect(screen.queryByTestId('cultivar-rename-confirm-1')).toBeNull()
     fireEvent.click(screen.getByTestId('cultivar-replace-1'))
     await waitFor(() => expect(screen.getByTestId('cultivar-name-3')).toHaveDisplayValue('Coratina tardiva'))
@@ -117,7 +118,7 @@ describe('the cultivars of the mill', () => {
     fireEvent.click(screen.getByTestId('cultivar-rename-4'))
     fireEvent.click(screen.getByTestId('cultivar-rename-confirm-4'))
     expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent(
-      '«Ogliarola» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
+      '«Ogliarola» è già usata da pesate o contratti: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
   })
 
   it('says the new cultivar was created and the old one stays active when turning it off fails', async () => {
@@ -140,7 +141,7 @@ describe('the cultivars of the mill', () => {
       renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
       fireEvent.click(await screen.findByTestId('cultivar-delete-4'))
       fireEvent.click(screen.getByTestId('cultivar-delete-confirm-4'))
-      expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent('«Ogliarola» is already used on some weighings: turn it off instead of deleting it.')
+      expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent('«Ogliarola» is already used by weighings or contracts: turn it off instead of deleting it.')
     } finally {
       await i18n.changeLanguage('it')
     }

@@ -140,6 +140,7 @@
     "bulk_summary_one": "{{count}} partita · avvisi in invio: {{queued}}, saltati: {{skipped}}",
     "bulk_summary_other": "{{count}} partite · avvisi in invio: {{queued}}, saltati: {{skipped}}",
     "reminder_results_sent_one": "Riepiloghi in invio: {{queued}} ({{count}} credito selezionato)",
-    "reminder_results_sent_other": "Riepiloghi in invio: {{queued}} ({{count}} crediti selezionati)"
+    "reminder_results_sent_other": "Riepiloghi in invio: {{queued}} ({{count}} crediti selezionati)",
+    "preview_public_host": "[indirizzo pubblico]"
   }
 }

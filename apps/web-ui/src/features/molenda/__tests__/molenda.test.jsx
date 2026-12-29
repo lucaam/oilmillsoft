@@ -428,10 +428,11 @@ describe('DeliveryButton', () => {
   })
 
   it('says after the undo which charges reopened, from its answer', async () => {
-    const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00', charges_closed_by_delivery: true }
-    const undo = async (answerBody) => {
+    const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' }
+    const undo = async (answerBody, closedByDelivery) => {
       postAnswers = [json(answerBody)]
-      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { charges_closed_at: '2026-11-19T10:00:00+01:00', settlement })} user={as('office')} onChanged={vi.fn()} />)
+      const settled = ticket('collected', { charges_closed_at: '2026-11-19T10:00:00+01:00', settlement: { ...settlement, charges_closed_by_delivery: closedByDelivery } })
+      const { unmount } = wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={vi.fn()} />)
       fireEvent.click(screen.getByTestId('delivery-undo'))
       fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
       const toast = await findToast('Consegna della partita n. 12 annullata')
@@ -439,8 +440,17 @@ describe('DeliveryButton', () => {
       clearToasts()
       return toast.textContent
     }
-    expect(await undo({ ticket_id: 7, status: 'completed', reversals: [], charges_reopened: true })).toContain('Gli addebiti chiusi dalla consegna sono di nuovo aperti.')
-    expect(await undo({ ticket_id: 7, status: 'completed', reversals: [], charges_reopened: false })).toContain('Gli addebiti, chiusi prima della consegna, restano chiusi.')
+    const answer = (reopened) => ({ ticket_id: 7, status: 'completed', reversals: [], charges_reopened: reopened })
+    expect(await undo(answer(true), true)).toContain('Gli addebiti chiusi dalla consegna sono di nuovo aperti.')
+    expect(await undo(answer(false), false)).toContain('Gli addebiti, chiusi prima della consegna, restano chiusi.')
+    // closed by the delivery and reopened since on another device: this ticket still shows them
+    // closed, the server had nothing to reopen, and the toast promises nothing
+    const stale = await undo(answer(false), true)
+    expect(stale).not.toContain('restano chiusi')
+    expect(stale).not.toContain('di nuovo aperti')
+    // closed before the delivery and reopened since: the answer says they are open now
+    expect(await undo({ ...answer(false), charges_closed: false }, false)).not.toContain('restano chiusi')
+    expect(await undo({ ...answer(false), charges_closed: true }, false)).toContain('Gli addebiti, chiusi prima della consegna, restano chiusi.')
   })
 
   it('says when the partita stays collected after the undo (it was picked up before the delivery)', async () => {

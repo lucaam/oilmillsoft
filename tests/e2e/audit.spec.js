@@ -67,4 +67,27 @@ test.describe('Movimenti', () => {
       }
     }
   })
+
+  test('il motivo di una correzione si legge sotto l\'evento', async ({ page }) => {
+    const request = page.request
+    const customer = await customerByNumber(request, 'C0054')
+    const weighing = await okJson(await request.post('/api/v1/weighings/manual/', {
+      data: { customer_id: customer.id, occurred_at: new Date().toISOString(), gross_kg: '250', movement_type: 1 },
+      headers: await csrfHeaders(request),
+    }), 'manual weighing for C0054')
+    try {
+      const reason = `Tara rifatta sul posto ${weighing.id}`
+      await okJson(await request.patch(`/api/v1/weighings/${weighing.id}/`, {
+        data: { tare_kg: '12.000', reason },
+        headers: { ...(await csrfHeaders(request)), 'If-Match': `"${weighing.version}"` },
+      }), 'the corrected tare')
+      const events = await okJson(await request.get('/api/v1/audit-events/?event_type=weighing.edited&limit=20'), 'the edits')
+      const edited = events.find((event) => event.payload?.weighing_id === weighing.id)
+      expect(edited?.payload?.reason).toBe(reason)
+      await page.goto('/audit')
+      await expect(page.locator(`[data-test-subj="audit-row-${edited.id}"] [data-test-subj="audit-event-reason"]`)).toHaveText(new RegExp(`^(Motivo|Reason): ${reason}$`))
+    } finally {
+      await request.delete(`/api/v1/weighings/${weighing.id}/`, { headers: await csrfHeaders(request) })
+    }
+  })
 })

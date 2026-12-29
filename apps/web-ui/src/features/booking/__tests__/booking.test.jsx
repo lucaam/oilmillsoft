@@ -342,6 +342,12 @@ describe('public booking pages', () => {
     expect(await screen.findByTestId('public-booking-disabled')).toHaveTextContent('La prenotazione online non è attiva')
   })
 
+  it('says the kilos a line takes as people write them, never the API\'s decimals', async () => {
+    server([[/^GET \/public\/booking\/\?/, { ...INFO, lines: [{ ...INFO.lines[0], min_kg: '100.000', max_kg: '5000.000' }] }]])
+    wrap(<PublicBookingPage />, '/public/booking')
+    expect(await screen.findByText('Da 100 kg a 5000 kg.')).toBeInTheDocument()
+  })
+
   it('sends a request with the slot, the contact and the version of the information read, then opens the booking', async () => {
     const day = api.addDays(TODAY, 3)
     const { writes } = server([

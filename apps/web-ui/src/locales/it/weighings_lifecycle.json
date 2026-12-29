@@ -99,6 +99,10 @@
     "manual_price_kept_bulk_one": "La pesata {{ids}} resta con il prezzo scritto a mano, diverso dal listino del cliente.",
     "manual_price_kept_bulk_other": "Le pesate {{ids}} restano con il prezzo scritto a mano, diverso dal listino del cliente.",
     "summary_one": "{{count}} pesata · aggiornato alle {{time}}",
-    "summary_other": "{{count}} pesate · aggiornato alle {{time}}"
+    "summary_other": "{{count}} pesate · aggiornato alle {{time}}",
+    "partita_number": "n. {{number}}",
+    "bulk_enqueued_one": "Partita in coda: {{numbers}}",
+    "bulk_enqueued_other": "Partite in coda: {{numbers}}",
+    "bulk_enqueued_undo": "Ogni inserimento in coda si annulla dal Registro attività."
   }
 }

@@ -262,6 +262,19 @@ describe('OilCorrectionAction', () => {
     expect(undoStore.getLastAction()).toBeNull() // no undo: a correction is corrected by another one
   })
 
+  it('writes the oil with two decimals, and in the history the kg under the litres', async () => {
+    stubApi([
+      [(path) => path.includes('/oil-corrections/?batch_id=31'), { results: [{ ...pending, can_approve: false, can_cancel: true }] }],
+      [(path) => path.includes('/oil-corrections/?status=pending'), { results: [] }],
+      [(path) => path.includes('/admin-policy/compliance/'), { oil_correction_four_eyes_percent: '2.00' }],
+    ])
+    renderUi(wrap(<OilCorrectionAction ticket={ticket} user={ADMIN} onChanged={vi.fn()} />))
+    fireEvent.click(await screen.findByTestId('oilcorr-open'))
+    expect(await screen.findByTestId('oilcorr-pending')).toHaveTextContent('41,25 L · 37,79 kg → 39,80 L · 36,46 kg')
+    const row = await screen.findByTestId('oilcorr-history-row-5')
+    for (const text of ['41,25 L', '37,79 kg', '39,80 L', '36,46 kg']) expect(within(row).getByText(text)).toBeInTheDocument()
+  })
+
   it('shows the pending badge and lets another administrator approve', async () => {
     let approved = false
     stubApi([
@@ -342,6 +355,8 @@ describe('the administrative panels', () => {
     const onSaved = vi.fn()
     renderUi(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={onSaved} />))
     fireEvent.click(within(await screen.findByTestId('policy-selfuse-mode-block')).getByRole('radio'))
+    // the legal threshold as the language writes it, never the API's «350.00»
+    expect(screen.getByTestId('policy-selfuse-cap')).toHaveAttribute('placeholder', '350')
     fireEvent.change(screen.getByTestId('policy-selfuse-cap'), { target: { value: '250' } })
     fireEvent.click(screen.getByTestId('policy-compliance-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())

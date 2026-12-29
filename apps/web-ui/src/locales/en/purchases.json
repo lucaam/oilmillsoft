@@ -561,7 +561,7 @@
       },
       "help": {
         "own_milling_pooling": "Per supplier: the price's yield is the single supplier's. Pooled: no prices by yield or quality.",
-        "own_milling_codes": "B3 by default; always B3 for PDO/PGI oil (SIAN guide v6 p. 64).",
+        "own_milling_codes": "B3 by default; always B3 for PDO/PGI oil.",
         "a1_aggregation": "One line per weighing, or a daily summary per supplier (SIAN guide v6 p. 63).",
         "purchase_contract_required": "Legislative Decree 198/2021 art. 3: a warning, a confirmation with a reason or a block of the validation.",
         "perishable_olives": "Yes: payment within 30 days; no: 60 (to be verified with the consultant).",
@@ -702,7 +702,8 @@
       "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them.",
       "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
       "intake_settled_advances": "The member has advances in the campaign: ask an administrator to void the unpaid ones (Members › Settlements).",
-      "intake_approved": "The intake's price is approved: revoke the approval first, then void it."
+      "intake_approved": "The intake's price is approved: revoke the approval first, then void it.",
+      "intake_settled_advances_admin": "The member has advances in the campaign: void the unpaid ones first (Members › Settlements)."
     },
     "warnings": {
       "generic": "Warning ({{code}})",

@@ -12,7 +12,7 @@ import VoidModal from '../features/credits/VoidModal'
 import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
 import { REASON_MIN, RECON_CODES, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
 import { apiFetch, fetchAll, fetchPage, onDataChanged } from '../lib/api'
-import { formatDate, formatEuro, formatKg } from '../lib/format'
+import { formatDate, formatEuro, formatKg, formatNumber } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
 
@@ -291,7 +291,8 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
               data-test-subj={`recon-link-${kind}-select`} />
             {kind === 'credit' && (
               <DecimalInput label={t('reconciliation.link.amount')} description={t('reconciliation.link.amount_help')} unit="€" value={amount}
-                placeholder={item.document?.amount} onChange={setAmount} data-test-subj="recon-link-credit-amount" />
+                placeholder={item.document?.amount ? formatNumber(item.document.amount, { minimumFractionDigits: 2 }) : undefined} onChange={setAmount}
+                data-test-subj="recon-link-credit-amount" />
             )}
           </>
         )}
