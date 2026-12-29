@@ -47,12 +47,14 @@ Cosa c'è in `dev/` (niente di questo finisce in produzione):
 
 ### Test
 
+Con un nome di progetto proprio, mai `oilmillsoft` (lo stack di sviluppo); le suite complete sotto `flock /tmp/oilmill-suite.lock`, gli E2E sotto `flock /tmp/oilmill-e2e.lock` (vedi CLAUDE.md).
+
 ```bash
-docker compose --profile test run --rm backend-test      # ruff + makemigrations --check + pytest (PostgreSQL)
-docker compose --profile test run --rm ingestion-test    # parser di ingestion e daemon
-docker compose -f docker-compose.yml -f dev/simulators/compose.yml --profile test run --rm simulators-test
+docker compose -p oilmill-<nome>-test --profile test run --rm backend-test      # ruff + makemigrations --check + pytest (PostgreSQL)
+docker compose -p oilmill-<nome>-test --profile test run --rm ingestion-test    # parser di ingestion e daemon
+docker compose -p oilmill-<nome>-test -f docker-compose.yml -f dev/simulators/compose.yml --profile test run --rm simulators-test
 npm ci && npm run -w apps/web-ui lint && npm run -w apps/web-ui test -- --run && npm run -w apps/web-ui build
-dev/e2e/run.sh                   # stack isolato (progetto oilmill-e2e), dati di seed; E2E_FRESH=1: database vuoto
+E2E_PROJECT=oilmill-<nome>-e2e dev/e2e/run.sh   # stack isolato, dati di seed; E2E_FRESH=1: database vuoto
 ```
 
 Le stesse verifiche girano in CI (`.github/workflows/ci.yml`; gli E2E di notte e su richiesta).

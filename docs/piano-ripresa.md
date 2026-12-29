@@ -391,10 +391,6 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
 - **Linee**: l'avanzamento della coda non accetta ancora la linea (`line_id`, facoltativo).
 - **Test**: `PriceListFactory` data ogni listino un giorno dopo il precedente; in una suite lunga può superare oggi (corretto solo nei test del prezzo).
 - **Salute del backend**: `/healthz` non controlla Postgres (scritto in [go-live.md](go-live.md) §5).
-- **Documentazione da allineare**:
-  - [go-live.md](go-live.md) §1.1 punto 7 dice che manca un comando per il numero iniziale delle fatture: ora c'è il numero di partenza (scelta 45);
-  - lo stesso §1.1 punto 5 cita solo le scelte 1-28;
-  - il README, nella sezione «Test», usa `docker compose` senza `-p`, contro la regola del §2.
 
 **Dai blocchi di lavoro di novembre** (limiti noti, non ricontrollati tutti il 29/12)
 - **Interfaccia**:
