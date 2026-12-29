@@ -29,7 +29,7 @@ La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzat
 | Inserire e modificare testi di categoria e di origine | sì | sì | sì |
 | Confermare un testo (da **Da verificare** a **Verificato**) | sì | sì | no |
 | Creare e modificare modelli di etichetta | sì | sì | sì |
-| Inserire i valori massimi alla TMC di un lotto | sì | sì | sì |
+| Inserire la TMC e i valori massimi alla TMC di un lotto | sì | sì | sì |
 | Vedere l'anteprima, stampare e ristampare | sì | sì | sì |
 | Cambiare le regole delle etichette (scheda **Etichette** delle Regole amministrative) | sì | sì | no |
 
@@ -143,11 +143,11 @@ Il programma non propone mai valori predefiniti.
 1. Apri la scheda **Stampe** e scegli **Nuova stampa**. Si apre **Stampa di etichette**.
 2. In **Lotto** scegli il lotto. Ogni lotto indica se è del **frantoio** o di un **cliente**, con il numero del cliente.
 3. In **Articolo** scegli l'articolo. L'elenco mostra solo gli articoli attivi di un formato del lotto. Per un lotto di un cliente con le regole su **Solo lotto, campagna e TMC** l'articolo non serve.
-4. Se l'articolo dichiara l'acidità, compila **Valori massimi alla TMC del lotto** (sotto).
+4. Controlla il riquadro **Dati del lotto …**: la **TMC del lotto** e, se l'articolo dichiara l'acidità, i **Valori massimi alla TMC**. Se mancano o sono sbagliati, correggili e salvali (vedi [La TMC e i valori massimi del lotto](#la-tmc-e-i-valori-massimi-del-lotto)).
 5. Controlla **Modello**: il programma propone il **Modello predefinito** dell'articolo, se è attivo. Scegline un altro se serve: un modello scelto a mano resta anche se poi cambi articolo.
 6. In **Confezioni** scrivi quante etichette servono. Vuoto: tutte le confezioni del formato nel lotto.
 7. In **Di scorta** aggiungi le etichette in più.
-8. In **TMC** scegli **entro il gg/mm/aaaa** o **entro fine mm/aaaa**.
+8. In **Formato della TMC**, accanto a **Di scorta**, scegli come stampare il termine: **entro il gg/mm/aaaa** o **entro fine mm/aaaa**. Il campo cambia solo la stampa, non la data del lotto.
 9. Scegli **Anteprima**. Compaiono il numero di etichette e la griglia del foglio, gli **Avvisi** e i pannelli **Fronte** e **Retro** come verranno stampati.
 10. Controlla gli avvisi e scegli **Stampa**. Il programma registra la stampa e apre il PDF.
 
@@ -161,15 +161,18 @@ Per un lotto di un cliente con più formati, l'etichetta di sola lotto e TMC pre
 
 <!-- screenshot: products-stampa | /products?tab=prints | office | Anteprima di una stampa con i pannelli fronte e retro e gli avvisi -->
 
-### Valori massimi alla TMC
+### La TMC e i valori massimi del lotto
 
-L'etichetta con l'acidità dichiara i valori massimi previsti alla data della TMC, non quelli dell'analisi.
+Scelto il lotto, il modulo della stampa mostra il riquadro **Dati del lotto …** con il numero del lotto. Lì aggiungi o correggi la TMC del lotto, per esempio quella di un lotto di un cliente confezionato senza TMC. L'etichetta con l'acidità dichiara anche i valori massimi previsti alla data della TMC, non quelli dell'analisi: i loro campi compaiono solo se l'articolo scelto dichiara l'acidità.
 
-1. Nel modulo della stampa, in **Valori massimi alla TMC del lotto**, compila **Acidità (%)**, **Perossidi (meq O2/kg)**, **Cere (mg/kg)**, **K232** e **K270**.
-2. Sotto ogni campo compare il valore dell'analisi del lotto: il massimo non può essere più basso.
-3. Scegli **Salva i valori**, poi rifai l'anteprima.
+1. In **TMC del lotto** indica la data. Sotto il campo compare "Si cambia fino alla prima stampa del lotto.".
+2. Se l'articolo dichiara l'acidità, in **Valori massimi alla TMC** compila **Acidità (%)**, **Perossidi (meq O2/kg)**, **Cere (mg/kg)**, **K232** e **K270**. Sotto ogni campo compare il valore dell'analisi del lotto: il massimo non può essere più basso.
+3. Scegli **Salva i dati del lotto**. Il pulsante si attiva solo dopo una modifica e richiede la rete.
+4. Rifai l'anteprima: il salvataggio toglie quella di prima.
 
-I valori restano sul lotto e valgono per le stampe successive.
+TMC e valori restano sul lotto e valgono per le stampe successive. Se svuoti **TMC del lotto** e salvi, il lotto tiene la TMC di prima: il programma non la toglie mai.
+
+Dopo la prima stampa del lotto la TMC non cambia più: sotto **TMC del lotto** compare "Il lotto … ha già etichette stampate: la TMC non cambia più.". Anche una data che non segue il giorno del confezionamento compare sotto il campo, per esempio "La TMC non può precedere il confezionamento.". I valori massimi si cambiano anche dopo la prima stampa.
 
 ### Ristampare
 
@@ -182,7 +185,7 @@ Per stampare con i dati nuovi, fai una **Nuova stampa**.
 ### Dati obbligatori
 
 La stampa è rifiutata con "Mancano dati obbligatori dell'etichetta: ..." quando manca uno di questi dati:
-- **Campagna e TMC**: il lotto non ha la TMC. La TMC si indica al confezionamento: la pagina non permette ancora di aggiungerla dopo, quindi per stampare l'etichetta storna il confezionamento e registralo di nuovo con la TMC (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#termine-minimo-e-campagna-di-raccolta));
+- **Campagna e TMC**: il lotto non ha la TMC. Indicala in **TMC del lotto**, nel riquadro **Dati del lotto …** del modulo della stampa, e salvala (vedi [La TMC e i valori massimi del lotto](#la-tmc-e-i-valori-massimi-del-lotto));
 - **Categoria del lotto**: il lotto è "in attesa di classificazione". Prende la categoria quando classifichi l'olio della sua botte, se è stato confezionato dopo l'ultimo carico della botte e non oltre il giorno della classificazione (vedi [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli) e [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio));
 - **Testo della categoria** o **Testo dell'origine**: nessun testo attivo per quel codice;
 - **Responsabile**: mancano ragione sociale e indirizzo del frantoio, oppure nome e indirizzo del cliente. Un lotto del frantoio non ha un cliente da indicare: usa **Il frantoio**;
@@ -219,10 +222,11 @@ Una dicitura non sostenuta dai dati sarebbe una dichiarazione falsa: il programm
 
 ### TMC e campagna di raccolta
 
-- La TMC si stampa come "Da consumarsi preferibilmente entro il gg/mm/aaaa", oppure "entro fine mm/aaaa" (L. 9/2013 art. 7 c. 1).
+- La TMC si stampa come "Da consumarsi preferibilmente entro il gg/mm/aaaa", oppure "entro fine mm/aaaa", secondo il **Formato della TMC** della stampa (L. 9/2013 art. 7 c. 1).
 - La TMC la stabilisce il confezionatore sotto la propria responsabilità (art. 7 c. 3). Per i lotti del frantoio il programma propone la data di confezionamento più 18 mesi: è una prassi, non un limite di legge. Per i lotti dei clienti il campo parte vuoto.
 - Oltre i mesi di avviso delle regole (24 di default) la stampa segnala "TMC a ... mesi". La legge non fissa un massimo, quindi non blocca.
-- Una TMC precedente al confezionamento è rifiutata.
+- La TMC deve seguire il giorno del confezionamento: una TMC precedente o dello stesso giorno è rifiutata.
+- La TMC di un lotto si aggiunge o si cambia in **TMC del lotto** fino alla prima stampa del lotto: le etichette stampate la riportano, quindi dopo resta quella.
 - Prima della TMC si stampa "Campagna di raccolta 2026/2027", solo se il lotto ha la campagna (art. 7 c. 3).
 
 :::caution
@@ -277,6 +281,8 @@ Nella scheda **Etichette** delle [Regole amministrative](/manuale/amministrazion
 **"L'acidità va dichiarata con perossidi, cere, K232 e K270 di un'analisi".** L'analisi del lotto o della botte non ha tutti i parametri. Completala in [Qualità](/manuale/funzioni/molitura/qualita/), oppure spegni la dicitura sull'acidità.
 
 **"Un valore massimo alla TMC è sotto quello dell'analisi del lotto".** Alza il valore massimo indicato: non può essere migliore di quello misurato.
+
+**"Il lotto … ha già etichette stampate: la TMC non cambia più."** Compare sotto **TMC del lotto**. Il lotto ha già una stampa: la sua TMC resta quella stampata. Se è sbagliata, il lotto va stornato e confezionato di nuovo (vedi [Stornare un confezionamento](/manuale/funzioni/prodotto/confezionamento/#stornare-un-confezionamento) e [Stornare un lotto del frantoio](/manuale/funzioni/prodotto/prodotto-finito/#stornare-un-lotto-del-frantoio)).
 
 **La colonna Prezzo (non soci) dice "Nessun prezzo nel listino".** Il prezzo dell'articolo viene da una voce di tipo **Prodotto finito** del listino in vigore, con l'articolo scelto in **Articolo del prodotto finito**. Chiedi a un amministratore di aggiungerla (vedi [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/#prodotto-finito)).
 

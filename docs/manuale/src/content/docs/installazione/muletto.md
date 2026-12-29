@@ -22,7 +22,28 @@ alla tara misurata dal muletto (0 = nessuna tara); il netto lo calcola il backen
 - Nel `.env`, `OILMILL_FORKLIFT_DEVICE_TOKEN` con una chiave di almeno 24 caratteri.
 - Il file di log del K54, con il nome `extrim.log`, in una cartella del server.
 
-<!-- DA VERIFICARE: come il log del K54 arriva sul server (condivisione di rete, copia, software del ricevitore). Il repository non lo descrive, e non contiene un log vero del dispositivo: il formato è verificato solo con le righe dei test. Confrontarlo con un log reale prima della campagna. -->
+## Portare il log sul server
+
+Il repository non dice come il software del ricevitore del K54 scrive il log. Il daemon legge solo
+un file locale del server, quindi scegli una di queste due strade.
+
+- **Cartella condivisa sul server (consigliata).** Condividi in SMB (Samba) la cartella di
+  `OILMILL_FORKLIFT_LOG_DIR` e fai scrivere `extrim.log` dal software del ricevitore direttamente
+  lì. Il file resta sul disco del server e cresce in coda: il daemon controlla il file ogni 2 secondi e
+  legge le righe nuove. Nella condivisione imposta i permessi dei file nuovi a `644` (in Samba
+  `create mask = 0644`), così l'utente del daemon li legge.
+- **Copia pianificata.** Se il software scrive solo sul PC del ricevitore, copia `extrim.log` nella
+  cartella del server a intervalli regolari, per esempio ogni minuto. Le pesate arrivano con il
+  ritardo della copia. Una copia che crea un file nuovo, o che svuota il file e lo riscrive, è
+  vista dal daemon come una rotazione: rilegge il file dall'inizio e reinvia tutte le righe, e il
+  backend scarta come doppioni quelle già ricevute. Non crea pesate doppie, ma a ogni copia il
+  daemon rimanda l'intero file.
+
+Se invece monti sul server una cartella del PC del ricevitore (CIFS), usa l'opzione di mount
+`serverino`: con `noserverino`, o con un PC che non fornisce i numeri di inode, il numero del file
+può cambiare da solo e il daemon rileggerebbe il log dall'inizio.
+
+<!-- PROVVISORIO: da verificare con un log reale prima della campagna. Il repository non contiene un log vero del K54 (il formato è verificato solo con le righe dei test) e non descrive il software del ricevitore: confermare quale delle due strade permette e che le righe abbiano il formato sotto. -->
 
 ## Configurare il daemon
 
@@ -45,7 +66,31 @@ La cartella è montata in sola lettura in `/data/forklift`: il daemon non modifi
 daemon gira come utente con uid 1000: `extrim.log` deve essere leggibile da quell'utente, e la
 cartella attraversabile (per esempio permessi `644` sul file e `755` sulla cartella).
 
-<!-- DA VERIFICARE: un volume forklift_state creato da una versione in cui il daemon girava come root (prima del commit 31f2f29) contiene forklift_offset.json di root; l'immagine nuova (uid 1000, services/ingestion/Dockerfile) potrebbe non riuscire a riscriverlo. Non provato. -->
+### Volume di stato di una versione precedente
+
+Fino al commit `31f2f29` il daemon girava come root. Un volume `forklift_state` creato allora
+contiene la cartella `/data/state` e `forklift_offset.json` di root, e Docker non cambia i
+permessi di un volume che esiste già: il daemon nuovo (uid 1000) non riesce a salvare la posizione.
+Nel log compare `delivery failed (PermissionError: ...)`, e il daemon rimanda le stesse righe a ogni
+tentativo (il backend le scarta come doppioni).
+
+Dopo il primo aggiornamento di un'installazione che aveva già il muletto, cerca i file che non
+sono dell'utente del daemon:
+
+```sh
+docker compose run --rm --no-deps forklift-daemon find /data/state ! -user 1000
+```
+
+Se il comando stampa qualche percorso, correggi il proprietario una volta:
+
+```sh
+docker compose stop forklift-daemon
+docker compose run --rm --no-deps --user root forklift-daemon chown -R 1000:1000 /data/state
+docker compose up -d
+```
+
+Ripeti il controllo: ora non stampa nulla, e nel log del daemon non compare più
+`PermissionError`. La correzione non tocca la posizione salvata: il daemon riparte da lì.
 
 ## Formato delle righe
 
@@ -122,7 +167,7 @@ docker compose up -d
      `docker compose rm -sf forklift-daemon`.
   2. Nel `.env` togli `forklift` da `COMPOSE_PROFILES` e svuota `OILMILL_FORKLIFT_DEVICE_TOKEN`.
   3. Applica con `docker compose up -d`: il backend riparte e revoca la chiave, e nel riquadro
-     **Dispositivi** della **Dashboard** il dispositivo `forklift` risulta **disattivato**
+     **Dispositivi** della **Dashboard** il dispositivo `forklift` risulta **Revocato**
      ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
 
 Le pesate con lo stesso evento registrate due volte (per esempio dopo l'import di un backup del

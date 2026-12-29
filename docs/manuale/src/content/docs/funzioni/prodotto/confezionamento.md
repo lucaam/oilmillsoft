@@ -23,7 +23,7 @@ Il percorso di una richiesta:
 La pagina ha tre schede: **Richieste**, **DDT** e **Formati**. Le operazioni che scrivono dati
 richiedono la connessione al server (vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
 
-<!-- screenshot: bottling-richieste | /bottling | office | Elenco delle richieste di confezionamento con i litri restituiti -->
+<!-- screenshot: bottling-richieste | /bottling | office | Elenco delle richieste di confezionamento con i litri attesi e restituiti -->
 
 ## Chi può fare cosa
 
@@ -117,7 +117,8 @@ confezioni davvero ottenute.
 9. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
    confezione. Spegnilo se le confezioni restano senza etichetta (TL1).
 10. Compila **Da consumarsi preferibilmente entro**: il modulo lo lascia vuoto, ma senza il lotto non
-   ha l'etichetta (vedi [Termine minimo e campagna di raccolta](#termine-minimo-e-campagna-di-raccolta)).
+   ha l'etichetta. Puoi indicarlo anche dopo, fino alla prima stampa delle etichette del lotto (vedi
+   [Termine minimo e campagna di raccolta](#termine-minimo-e-campagna-di-raccolta)).
    Se vuoi, compila **Campagna di raccolta** (nella forma 2026/2027) e **Note**.
 11. Premi **Registra il confezionamento**.
 
@@ -407,7 +408,8 @@ partita IVA nessun DDT si emette.
   **Origine dell'olio**, che parte dall'origine di default delle regole del registro SIAN (1,
   Italia). Le origini 12, 13 e 14 sono dei lotti DOP/IGP: per gli altri lotti il modulo non le offre,
   nemmeno quando una di loro è il default delle regole. In quel caso propone la prima delle altre
-  origini, e il lotto nasce con quella.
+  origini, e il lotto nasce con quella. Lo stesso vale per i lotti dell'olio del frantoio (vedi
+  [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)).
 - Si può confezionare olio DOP "atto a divenire", mentre la guida SIAN (p. 107) ammette solo
   l'olio certificato: è una decisione del titolare, ancora aperta. L'olio certificato travasato
   in un'altra botte perde la certificazione.
@@ -432,9 +434,13 @@ partita IVA nessun DDT si emette.
   confezionatore (L. 9/2013 art. 7 c. 3). Deve essere successivo al giorno del
   confezionamento. Un termine oltre il massimo delle regole delle etichette dà solo un avviso.
 - Per un lotto del cliente il modulo non propone la TMC e la accetta vuota, ma senza TMC
-  l'etichetta non si stampa, nemmeno quella di solo lotto e TMC. Non ancora disponibile: aggiungere
-  la TMC a un lotto già confezionato. Per ora si rimedia stornando il confezionamento (finché il
-  lotto non è in un DDT emesso) e registrandolo di nuovo con la TMC.
+  l'etichetta non si stampa, nemmeno quella di solo lotto e TMC.
+- La TMC di un lotto già confezionato si aggiunge o si cambia nel modulo della stampa delle
+  etichette, nel campo **TMC del lotto** del riquadro **Dati del lotto …**, fino alla prima
+  stampa del lotto (vedi
+  [La TMC e i valori massimi del lotto](/manuale/funzioni/prodotto/etichette/#la-tmc-e-i-valori-massimi-del-lotto)).
+  Dopo la prima stampa non cambia più: "Il lotto … ha già etichette stampate: la TMC non cambia
+  più.".
 - La **Campagna di raccolta** è quella delle olive (per esempio 2026/2027) e può comparire in
   etichetta solo se tutto l'olio viene da quella raccolta (L. 9/2013 art. 7). È diversa dalla
   campagna SIAN, che va dal 1/7 al 30/6.

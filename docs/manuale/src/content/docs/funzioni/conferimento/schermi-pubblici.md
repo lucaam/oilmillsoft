@@ -46,12 +46,14 @@ Il cliente, senza account:
   avvio**, cioè fra quanti minuti si stima che parta la prossima molitura.
 - **Molitura e ritiro**: una scheda per ogni partita in molitura e per ogni partita pronta, con il
   numero (**#12**), lo stato (**In molitura** o **Pronte**), il **Cliente** con il nome mascherato,
-  il **Codice cliente**, i kg di **Olive**, l'ora **Fine prevista** per quelle in molitura, l'ora
-  **Pronta alle** per quelle pronte, e il QR della partita. Se le schede non stanno in una
-  schermata, le pagine ruotano da sole (**Pagina N/M**, **cambio tra N s**); si va avanti e
-  indietro anche con **Pagina precedente** e **Pagina successiva** o con le frecce della tastiera.
-- **Stato della molitura**: le partite **In molitura** con i kg e **Avviata alle**, e le partite
-  **Pronte** con kg, litri di olio e **pronta dalle**, dalla prima finita.
+  il **Codice cliente**, i kg di **Olive**, in **Fine prevista** l'ora di fine stimata per quelle
+  in molitura (**A momenti** quando quell'ora è passata), l'ora **Pronta alle** per quelle pronte,
+  e il QR della partita. Se le schede non stanno in una schermata, le pagine ruotano da sole
+  (**Pagina N/M**, **cambio tra N s**); si va avanti e indietro anche con **Pagina precedente** e
+  **Pagina successiva** o con le frecce della tastiera.
+- **Stato della molitura**: le partite **In molitura** con i kg, **Avviata alle** e la fine
+  stimata (**Fine prevista alle …**, oppure **Fine prevista a momenti**), e le partite **Pronte**
+  con kg, litri di olio e **pronta dalle**, dalla prima finita.
 
 Le partite ancora in coda non hanno una scheda: la TV le conta in **In attesa**. La loro posizione
 e l'inizio stimato il cliente li vede dalla pagina del QR della sua ricevuta. Le partite del
@@ -69,8 +71,10 @@ durata è la media delle ultime 20 moliture concluse, quando ce ne sono almeno 3
 
 - Ogni partita in coda prende il primo posto che si libera tra le moliture contemporanee e lo tiene
   per una durata.
-- Una partita in molitura finisce, nella stima, una durata dopo la sua ora di avvio. Se la
-  molitura dura di più, la fine prevista diventa l'ora attuale finché la partita non è completata.
+- Una partita in molitura finisce, nella stima, una durata dopo la sua ora di avvio.
+- Se la molitura dura di più, la TV scrive **A momenti** nella scheda e **Fine prevista a
+  momenti** in **Stato della molitura**, finché la partita non è completata. Anche la pagina della
+  pesata e l'area cliente scrivono **A momenti** come **Fine prevista**, mai un'ora già passata.
 
 Una molitura che dura più o meno del previsto sposta le stime di tutte quelle dopo: sono
 indicazioni, non appuntamenti. La TV mostra anche **Avviata alle** in **Stato della molitura**.
@@ -162,9 +166,9 @@ La pagina mostra:
 - **Numero in coda**, cioè il numero della partita;
 - **Netto** e **Tara**;
 - il **Cliente** mascherato, oppure **Non associato**;
-- in **Dettagli**: **Data e ora**, **Fonte**, **Codice cliente** e, mentre la partita è in coda o
-  in molitura, **Inizio stimato** e **Fine prevista**. Per una partita in molitura **Inizio
-  stimato** è l'ora in cui la molitura è partita;
+- in **Dettagli**: **Data e ora**, **Fonte** e **Codice cliente**. Mentre la partita è in coda,
+  anche **Inizio stimato** e **Fine prevista**. Mentre è in molitura, **In molitura** con l'ora in
+  cui la molitura è partita («dalle …») e **Fine prevista**;
 - **Mostra il nome del cliente**, per lo sblocco del nome;
 - l'**Area cliente**, con il campo del PIN.
 
@@ -200,9 +204,9 @@ L'**Area cliente** mostra al cliente tutta la sua partita.
 L'area mostra:
 
 - **Partita n. N – campagna AAAA/AA** e i passaggi **Conferito**, **In coda**, **In molitura**,
-  **Pronto**, **Ritirato**, con **Inizio previsto** e **Fine prevista** mentre la partita è in coda
-  o in molitura. Per una partita in molitura **Inizio previsto** è l'ora in cui la molitura è
-  partita;
+  **Pronto**, **Ritirato**. Mentre la partita è in coda, sotto i passaggi compaiono **Inizio
+  previsto** e **Fine prevista**. Mentre è in molitura, **In molitura** con l'ora in cui la molitura
+  è partita («dalle …») e **Fine prevista**;
 - l'**Olio**: **Olio in kg**, **Olio in litri**, **Resa** e la data di fine molitura;
 - le **Pesate** della partita: data e ora, lordo, cassoni, tara, netto, provenienza (cultivar,
   BIO, DOP/IGP, data di raccolta) e stato;
@@ -306,9 +310,10 @@ partita. Per l'area cliente il cliente inquadri il QR della sua ricevuta.
 **«La partita non è più in coda».** Compare dal QR della TV dopo il ritiro dell'olio. Il cliente
 usi il QR della ricevuta, che vale ancora 30 giorni dal ritiro.
 
-**Sulla TV la «Fine prevista» di una partita in molitura è l'ora attuale.** La molitura dura più
-della media: la stima non va prima di adesso. La fine vera è quella del completamento, che fa
-passare la partita tra le **Pronte**.
+**Sulla TV una partita in molitura dice «A momenti».** La molitura dura più della stima: l'ora di
+fine prevista è passata e la partita non è ancora completata. La fine vera è quella del
+completamento, che fa passare la partita tra le **Pronte**. Nella pagina della pesata e nell'area
+cliente, intanto, la **Fine prevista** dice **A momenti**.
 
 **La TV mostra «Dati non aggiornati».** Vedi [Rimettere la TV in funzione](#rimettere-la-tv-in-funzione).
 

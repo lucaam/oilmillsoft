@@ -12,16 +12,19 @@ spiegare ai clienti cosa possono fare.
 ## La TV della coda
 
 Sulla TV della sala la **Vista pubblica** mostra le partite in molitura e quelle pronte, e conta
-quelle in coda. I nomi dei clienti non compaiono mai per intero. Ogni scheda di un cliente ha un
-QR: inquadrandolo, il cliente vede sul telefono numero, stato e kg della sua partita, senza PIN.
+quelle in coda. Per una partita in molitura mostra l'ora di fine prevista, o **A momenti** quando
+quell'ora è passata. I nomi dei clienti non compaiono mai per intero. Ogni scheda di un cliente
+ha un QR: inquadrandolo, il cliente vede sul telefono numero, stato e kg della sua partita, senza
+PIN.
 Vedi [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/#la-pagina-della-partita-dal-qr-della-tv).
 
 ## La ricevuta con il QR
 
 Alla consegna delle olive l'ufficio o il mulettista stampa una ricevuta con un QR; la copia cliente
-porta anche il PIN. Inquadrando il QR il cliente vede lo stato della sua partita: in coda, in
-molitura, pronta. Con il PIN apre l'area cliente: olio, pesate, addebiti e consegna. L'area cliente
-si apre solo dal QR della ricevuta, mai da quello della TV. Vedi
+porta anche il PIN. Inquadrando il QR il cliente vede lo stato della sua partita: in coda, con
+l'inizio e la fine previsti; in molitura, con l'ora di avvio e la fine prevista; pronta. Con il
+PIN apre l'area cliente: olio, pesate, addebiti e consegna. L'area cliente si apre solo dal QR
+della ricevuta, mai da quello della TV. Vedi
 [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/) e
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 

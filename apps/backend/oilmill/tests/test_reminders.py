@@ -649,6 +649,27 @@ def test_each_event_names_its_own_placeholders():
     assert set(notices.PLACEHOLDERS_BY_EVENT["payment_reminder"]) >= {"amount_due", "due_date", "open_total", "partita_count"}
 
 
+def test_all_notifications_off_stays_off_and_reading_the_profile_never_writes(client):
+    user = UserFactory(role=R.ROLE_TABLET)
+    client.force_login(user)
+    response = _patch(client, "/api/v1/me/", {"notification_preferences": []})
+    assert response.status_code == 200
+    assert response.json()["notification_preferences"] == []
+    saved_at = UserProfile.objects.get(user=user).updated_at
+
+    with CaptureQueriesContext(connection) as queries:
+        body = client.get("/api/v1/me/").json()
+    assert body["notification_preferences"] == []  # the user's choice, not the role's defaults
+    profile = UserProfile.objects.get(user=user)
+    assert profile.notification_preferences == []
+    assert profile.updated_at == saved_at
+    profile_writes = [
+        q["sql"] for q in queries.captured_queries
+        if q["sql"].lstrip().upper().startswith(("UPDATE", "INSERT")) and "oilmill_userprofile" in q["sql"]
+    ]
+    assert profile_writes == []  # the session may be saved; the profile never is
+
+
 def test_the_preferences_keep_every_notification_type(client):
     user = UserFactory(role=R.ROLE_OFFICE)
     client.force_login(user)

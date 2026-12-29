@@ -40,7 +40,9 @@ con **Nascondi navigazione** per avere più spazio.
 - **Annulla**: annulla la tua ultima azione. Vedi sotto.
 - **Notifiche**: apre il **Centro notifiche**.
 - **Menu utente**: il tuo nome e il tuo ruolo, la **Lingua**, la **Modalità touch**, il
-  **Tema scuro**, **Guida** (apre questo manuale in una nuova scheda) ed **Esci**.
+  **Tema scuro**, **Installa app** se il dispositivo può installare l'app (vedi
+  [Installare l'app](/manuale/per-iniziare/installare-app/)), **Guida** (apre questo manuale in una
+  nuova scheda) ed **Esci**.
 
 ## La guida di ogni pagina
 
@@ -127,8 +129,9 @@ modificano solo gli amministratori: vedi [Impostazioni del frantoio](/manuale/am
 
 ## Le viste a schermo intero
 
-La **Vista tablet** e la **Vista pubblica** occupano tutto lo schermo, senza menu: sono fatte
-per i tablet e per la TV della sala. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/)
+La **Vista tablet** e la **Vista pubblica** occupano tutto lo schermo: al posto del menu normale
+hanno **Menu**, con le altre pagine del ruolo e, se il dispositivo può installare l'app,
+**Installa app**. Sono fatte per i tablet e per la TV della sala. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/)
 e [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 
 ## Se una pagina non si apre

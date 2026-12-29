@@ -282,10 +282,12 @@ Il programma parte con la linea L1 «Linea 1», senza sistema di estrazione: fin
 amministratore non lo indica, nessuna molitura è idonea alle menzioni «a freddo».
 
 :::caution
-Il programma attribuisce ogni molitura all'unica linea attiva del frantoio. Con più linee attive la
-molitura non ha una linea: risulta **Non idonea** con **Linea non indicata** e la lettura a mano viene
-rifiutata con **Indica la linea.** Finché non si può scegliere la linea della molitura, tieni attiva
-una sola linea se usi le menzioni «a freddo».
+Con una sola linea attiva il programma attribuisce ogni molitura a quella linea. Con più linee
+attive il personale d'ufficio sceglie la linea all'avvio (**Su quale linea va la partita #…?**, vedi
+[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)); una partita
+prenotata prende la linea dello slot. Una molitura avviata con **Non indicata**, dal **Tablet** o con
+**Avanza…** senza prenotazione non ha una linea: risulta **Non idonea** con **Linea non indicata** e
+la lettura a mano viene rifiutata con **Indica la linea.**
 :::
 
 Cambiare il sistema di estrazione o la potenzialità di una linea dopo la data della dichiarazione a
@@ -446,7 +448,9 @@ La linea non ha il sistema di estrazione. Un amministratore lo indica nella sche
 **Ricalcola** sulle moliture già completate.
 
 **Le moliture sono «Non idonea» con «Linea non indicata».**
-Nel frantoio ci sono più linee attive. Vedi l'avviso in [Linee di lavorazione](#linee-di-lavorazione).
+Ci sono più linee attive e la molitura è partita senza linea: con **Non indicata**, dal **Tablet** o
+con **Avanza…**, senza prenotazione. Vedi l'avviso in [Linee di lavorazione](#linee-di-lavorazione).
+Non ancora disponibile: indicare la linea dopo l'avvio.
 
 **«Manca la «Dichiarazione a freddo»».**
 Le regole della qualità non hanno la data di presentazione, oppure la dichiarazione è ritirata. Un

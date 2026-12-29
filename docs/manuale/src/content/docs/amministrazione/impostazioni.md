@@ -1,6 +1,6 @@
 ---
 title: Impostazioni del frantoio
-description: Nome, logo e colori, tara delle cassette, capienza e tempi della molitura, prezzi di riserva, coda e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio, numerazione da un altro programma.
+description: Nome, logo e colori, tara delle cassette, capienza, tempi e rese previste della molitura, prezzi di riserva, coda, partite e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio, numerazione da un altro programma.
 sidebar:
   order: 3
 ---
@@ -69,12 +69,16 @@ delle ultime 20 (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#previsi
 | **Kg moliti al giorno** | 0,00 kg/giorno | Come sopra, per giorno. |
 | **Densità dell'olio** | 0,9160 kg/L | Conversione tra kg e litri dell'olio, tra 0,8500 e 0,9500. Vale per le registrazioni successive: le moliture già registrate tengono la densità con cui sono state registrate. |
 | **Resa attesa** | vuoto | Percentuale di olio sulle olive. Sotto questo valore la partita mostra «Resa sotto l'attesa». Vuoto: nessun avviso. |
+| **Resa minima prevista** | 8,00 % | Sotto questa resa la registrazione dell'olio avvisa, senza bloccarla. Da 0 a 100, con due decimali. Vuoto: nessun limite. |
+| **Resa massima prevista** | 30,00 % | Sopra questa resa la registrazione dell'olio avvisa, senza bloccarla. Da 0 a 100, con due decimali. Vuoto: nessun limite. |
 
 Il SIAN usa i kg: i litri sono un dato di comodo calcolato con la densità. Il valore 0,916 è quello della guida SIAN.
 
-Al completamento con l'olio il programma avvisa quando la resa è sotto l'8,00 % o sopra il 30,00 %
-(vedi [Molitura](/manuale/funzioni/molitura/molitura/#quantità-densità-e-resa)). Non ancora
-disponibile: cambiare queste due soglie da questa pagina.
+La resa è il rapporto tra kg di olio e kg di olive, per cento. Le due rese previste valgono per ogni
+registrazione dell'olio: completamento, **Avanza…** e **Modifica litri**. L'avviso dice la resa
+della partita e il limite superato, per esempio **Resa …, sotto la minima prevista (…): controlla
+l'olio registrato.**, e serve a scoprire un errore di battitura (vedi
+[Molitura](/manuale/funzioni/molitura/molitura/#quantità-densità-e-resa)).
 
 ## Prezzi
 
@@ -92,15 +96,27 @@ della coda. Le partite pronte restano sulla bacheca finché non sono ritirate.
 
 | Campo | Default | Effetto |
 |---|---|---|
-| **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione: nella partita in coda del cliente con una pesata dello stesso giorno, se c'è, altrimenti in una partita nuova. Spento: le mette in coda l'operatore. |
+| **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione, nella partita che decide il campo seguente. Spento: le mette in coda l'operatore. |
+| **Pesate successive dello stesso cliente** | **Nella partita dello stesso giorno, da sole** | Cosa succede a una pesata quando il cliente ha già una partita in coda. Le tre scelte sono spiegate sotto la tabella. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
 | **Conservazione degli eventi tecnici** | 400 giorni | Dopo quanti giorni si cancellano gli eventi tecnici del [Registro attività](/manuale/funzioni/controllo/registro-attivita/): spostamenti della coda, link pubblici delle ricevute, prenotazioni online, richieste di invio degli avvisi. Gli altri eventi non si cancellano mai. 0 = conserva tutto. |
 
-Una pesata messa in coda entra nella partita in coda del cliente con una pesata dello stesso
-giorno, se c'è: è la regola iniziale, scelta del titolare. Le condizioni sono in
-[Coda](/manuale/funzioni/conferimento/coda/#regole-e-controlli). Non ancora disponibile: cambiare
-questa regola da questa pagina, per esempio per avere sempre una partita nuova.
+**Pesate successive dello stesso cliente** vale per **Inserisci in coda** nella pagina Pesate,
+per **Accoda** nella coda e per l'accodamento automatico:
+
+- **Nella partita dello stesso giorno, da sole**: **Accoda** e l'accodamento automatico mettono le
+  pesate nella partita in coda del cliente con una pesata dello stesso giorno, se c'è, altrimenti in
+  una partita nuova. **Inserisci in coda** chiede all'operatore la partita, con quella dello stesso
+  giorno già scelta;
+- **Chiedi all'operatore (l'accodamento automatico crea una partita nuova)**: **Inserisci in coda**
+  chiede la partita e il personale d'ufficio non trova niente di già scelto; **Accoda** e
+  l'accodamento automatico creano sempre una partita nuova;
+- **Sempre in una partita nuova**: ogni pesata accodata fa una partita nuova, senza domande.
+
+Quali partite possono ricevere una pesata (stessa provenienza, stessa campagna, prima della
+molitura) è in [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli). Il cambio vale
+per le pesate accodate dopo il salvataggio: le partite già formate non cambiano.
 
 Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del numero di giorni indicato. Gli eventi che servono a dimostrare un obbligo di legge sono normativi e restano, qualunque sia il valore: registro SIAN, pesate eliminate, incassi e documenti, regole e soglie, utenti. L'elenco delle due classi è in [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 

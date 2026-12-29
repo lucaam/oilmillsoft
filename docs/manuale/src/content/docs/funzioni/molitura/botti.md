@@ -61,7 +61,7 @@ Nella colonna **Stato** possono comparire:
   la qualifica comune. L'olio convenzionale non ha indicazioni nell'elenco: lo dicono i dettagli
   della botte.
 
-<!-- screenshot: tanks-elenco | /tanks | office | Elenco delle botti con riempimento, proprietari e avvisi -->
+<!-- screenshot: tanks-elenco | /tanks | office | Elenco delle botti con riempimento, proprietari e stato -->
 
 ### Dettagli di una botte
 

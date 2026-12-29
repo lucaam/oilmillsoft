@@ -197,6 +197,10 @@ torna **Arrivata**.
 
 Un cliente segnato **Assente** che arriva in ritardo si registra allo stesso modo.
 
+All'avvio della molitura una partita prenotata va sulla linea dello slot: con più linee attive la
+finestra della linea propone **Quella della prenotazione** (vedi
+[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)).
+
 ## Gli stati della prenotazione
 
 | Stato | Quando | Azioni |

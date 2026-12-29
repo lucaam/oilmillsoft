@@ -176,7 +176,7 @@ manuali se servono.
      ```
   2. Nel `.env` togli `scale` da `COMPOSE_PROFILES` e svuota `OILMILL_SCALE_DEVICE_TOKEN`.
   3. Applica con `docker compose up -d`: il backend riparte e revoca la chiave, e nel riquadro
-     **Dispositivi** della **Dashboard** il dispositivo `scale` risulta **disattivato**
+     **Dispositivi** della **Dashboard** il dispositivo `scale` risulta **Revocato**
      ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
 - **Tornare alla configurazione precedente:** rimetti i valori nella scheda **Configurazione bilancia** e riavvia `socket-reader`.
 

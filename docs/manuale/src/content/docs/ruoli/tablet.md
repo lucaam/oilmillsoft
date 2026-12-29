@@ -18,6 +18,10 @@ Sul tablet conviene la **Modalità touch** (**Menu utente** → **Modalità touc
 grandi e nessuna informazione nascosta nei tooltip. Vedi
 [Muoversi nel programma](/manuale/per-iniziare/interfaccia/#le-preferenze).
 
+Per installare l'app sul tablet premi **Installa app** nel **Menu utente** della **Coda**, oppure
+nel **Menu** delle viste a schermo intero, come la **Vista tablet**. Vedi
+[Installare l'app](/manuale/per-iniziare/installare-app/).
+
 <!-- screenshot: ruolo-tablet-coda | /queue | tablet | La coda attiva vista dal tablet -->
 
 ## La giornata tipo
@@ -26,9 +30,10 @@ grandi e nessuna informazione nascosta nei tooltip. Vedi
    il proprio utente: le operazioni vengono registrate a nome di chi le fa.
 2. Quando arriva un cliente prenotato, fai il check-in: la prenotazione diventa una partita.
    Vedi [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
-3. Metti in coda le pesate pronte con **Accoda**: se il cliente ha già una partita in coda con una
-   pesata dello stesso giorno, le pesate entrano in quella, altrimenti nasce una partita nuova.
-   Porta le partite **In molitura** quando entrano nelle macchine. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
+3. Metti in coda le pesate pronte con **Accoda**: le pesate entrano nella partita del cliente già
+   in coda o in una partita nuova, secondo le impostazioni del frantoio. Porta le partite **In
+   molitura** quando entrano nelle macchine; il tablet non sceglie la linea, che è quella della
+   prenotazione se c'è. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
    passaggi sono nel menu della card. Con la capienza piena la corsia **In coda** mostra
    **Capienza piena N/M**. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
 4. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi

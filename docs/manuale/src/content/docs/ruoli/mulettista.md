@@ -10,8 +10,12 @@ allo scarico. Registra e valida le pesate e le assegna al cliente, senza vedere 
 
 ## Cosa vedi quando entri
 
-Entri nella **Vista tablet**, a schermo intero. Nel menu hai anche **Pesate**,
+Entri nella **Vista tablet**, a schermo intero. Nel **Menu** hai anche **Pesate**,
 **Vista pubblica** e **Impostazioni**. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
+
+Per installare l'app sul dispositivo dello scarico premi **Installa app** nel **Menu**: c'è solo
+se il dispositivo può installarla e l'app non è già installata. Vedi
+[Installare l'app](/manuale/per-iniziare/installare-app/).
 
 <!-- screenshot: ruolo-mulettista-vista-tablet | /tablet_customers | forklift | La vista tablet allo scarico -->
 
@@ -28,10 +32,11 @@ Entri nella **Vista tablet**, a schermo intero. Nel menu hai anche **Pesate**,
    con la rete. Poi valida la pesata.
 4. Se serve, stampa la ricevuta con il QR per il cliente e registra la provenienza delle olive.
    Vedi [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
-5. Metti in coda la pesata validata con **Inserisci in coda**: se il cliente ha già una partita
-   in coda con una pesata dello stesso giorno, la pesata entra in quella partita, altrimenti nasce
-   una partita nuova. Funziona solo con la rete. Se il cliente ha portato carichi in giorni diversi
-   da molire insieme, lascia che sia l'ufficio a formare la partita. Vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
+5. Metti in coda la pesata validata con **Inserisci in coda**. Se il cliente ha già una partita in
+   coda che può riceverla, scegli nella finestra **Aggiungi alla partita #N** oppure **Crea una
+   partita nuova**: la partita con pesate dello stesso giorno è già scelta. Compare **Pesata
+   aggiunta alla partita #N** oppure **Pesata inserita in coda**. Funziona solo con la rete. Vedi
+   [Mettere una pesata in coda](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda).
 6. Se hai sbagliato una pesata o una validazione, chiama l'ufficio: per il Mulettista
    **Annulla** vale solo per la provenienza, non per pesate, validazioni e messa in coda.
 
@@ -50,8 +55,8 @@ offline. Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 - Completare i dati di un cliente creato al volo: lo fa l'ufficio.
 - Cancellare pesate o modificarne una già validata.
 - Annullare la validazione di una pesata.
-- Aprire la coda, unire in una partita pesate di giorni diversi e seguire la molitura: lo fanno
-  l'ufficio e il tablet della sala.
+- Aprire la coda, togliere una partita dalla coda e seguire la molitura: lo fanno l'ufficio e il
+  tablet della sala.
 
 Per queste cose chiama l'ufficio. L'elenco completo è in
 [Permessi per ruolo](/manuale/riferimento/permessi/).

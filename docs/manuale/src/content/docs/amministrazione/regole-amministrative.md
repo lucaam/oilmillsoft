@@ -53,9 +53,7 @@ Sei operazioni sono degli amministratori di default. Il titolare può allargarle
 | **Conto proprio** | **Chi storna un pagamento a un fornitore** | Stornare un pagamento a un fornitore | **Amministratori** | **Ufficio e amministratori** |
 | **Banco** | **Chi annulla e registra i resi** | Annullare una vendita al banco, registrare un reso, rimettere in vendita, annullare una chiusura giornaliera | **Amministratori** | **Ufficio e amministratori** |
 
-Dopo il salvataggio il server applica subito il nuovo gruppo. Nella tua scheda i pulsanti si aggiornano da soli; chi aveva già il programma aperto li vede aggiornati quando ricarica la pagina, ma il server applica comunque la regola nuova.
-
-<!-- DA VERIFICARE: dopo il salvataggio AdminPoliciesPage ricarica solo l'utente corrente (refreshUser); per gli altri utenti policy_roles si rilegge da /auth/state/ al successivo caricamento. Non ho trovato un evento websocket che lo aggiorni. -->
+Dopo il salvataggio il server applica subito il nuovo gruppo, a ogni richiesta. Nella tua scheda i pulsanti si aggiornano da soli. Gli altri utenti non ricevono nessun avviso: chi aveva già il programma aperto vede i pulsanti di prima finché non ricarica la pagina del browser o non rientra. Nel frattempo, se prova un'operazione che non gli è più permessa, il server la rifiuta con l'errore dei permessi insufficienti.
 
 ## Conformità
 
@@ -101,7 +99,7 @@ Termini di pagamento, documento di ogni incasso, ritiro con saldo aperto, IVA de
 | **Scadenza dei soci** | **A fine campagna** | Oppure **Come gli altri clienti** o **Dopo N giorni**. |
 | **Giorni per i soci** | vuoto | Il valore N di **Dopo N giorni**. |
 | **Ritiro con saldo aperto** | **Solo avviso** | Oppure **Blocca il tablet**: il tablet non segna ritirata una partita con un residuo; l'ufficio sì, con l'avviso. |
-| **Finestra dei contanti frazionati (giorni)** | 7 | Più incassi in contanti dello stesso cliente in questi giorni, prima e dopo la data dell'incasso, che raggiungono il limite del contante chiedono una conferma con una nota. L'avviso dell'incasso dice il periodo contato, «dal … al …». |
+| **Finestra dei contanti frazionati (giorni)** | 7 | Più incassi, vendite di sottoprodotti e vendite al banco in contanti dello stesso cliente in questi giorni, prima e dopo il giorno dell'operazione, che raggiungono il limite del contante chiedono una conferma con una nota. L'avviso dell'incasso dice il periodo contato, «dal … al …»; quelli del banco e dei sottoprodotti dicono «nei … giorni prima e dopo». |
 | **Documento fiscale dell'incasso** | **Obbligatorio** | Oppure **Avviso**. Un incasso senza documento apre comunque il punto «Incasso senza documento». |
 | **Prezzi del listino** | **IVA inclusa** | Oppure **IVA esclusa**: crediti, incassi e documenti usano il lordo con l'aliquota di ogni voce. Il cambio vale dalle partite i cui addebiti cambiano o si chiudono dopo. |
 | **Chi chiude i punti** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
@@ -152,7 +150,7 @@ Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'
 | **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |
 | **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo «impostato». |
-| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp)). |
+| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento dei lotti dei clienti e dei lotti del frantoio è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp) e [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)). |
 
 I codici delle operazioni SIAN non sono in questa scheda: li modifica solo il superuser dalla pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
 

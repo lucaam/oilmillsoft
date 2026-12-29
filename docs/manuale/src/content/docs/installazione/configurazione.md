@@ -59,8 +59,7 @@ evita i caratteri `@`, `:`, `/`, `#`, `?` e `%`. `token_urlsafe` usa solo letter
 :::caution
 Postgres legge `POSTGRES_PASSWORD` solo quando crea il database, al primo avvio sul volume vuoto.
 Se la cambi dopo nel `.env`, il backend non si collega più. Per cambiarla davvero, cambiala prima
-nel database e poi nel `.env`.
-<!-- DA VERIFICARE: procedura di cambio della password di Postgres (ALTER USER) non descritta nel repository. -->
+nel database e poi nel `.env`: vedi [Cambiare la password del database](#cambiare-la-password-del-database).
 :::
 
 ## Indirizzi (obbligatori)
@@ -150,7 +149,7 @@ Decidi `OILMILL_ADDRESS_LOOKUP_ENABLED` con il titolare: è un dato che lascia i
 | `OILMILL_FORKLIFT_LOG_DIR` | La cartella dell'host che contiene `extrim.log`. Default `./data/forklift`, relativo alla radice del repository. |
 
 Una variabile vuota o assente spegne il dispositivo: al successivo avvio del backend la sua
-chiave viene revocata e nella **Dashboard** il dispositivo risulta **disattivato**. Imposta una
+chiave viene revocata e nella **Dashboard** il dispositivo risulta **Revocato**. Imposta una
 chiave solo per i dispositivi che esistono davvero: un dispositivo con la chiave ma che non
 chiama mai il server resta **mai visto**. `OILMILL_PLANT_DEVICE_TOKEN` non serve più: il backend
 la ignora e revoca un token dell'impianto emesso da una versione precedente. I dettagli sono in
@@ -247,6 +246,40 @@ La chiave serve anche a riconoscere i contatti della prenotazione online: con la
 limiti per contatto ripartono da zero. Un backup fatto con la chiave vecchia, ripristinato con la
 nuova, perde le chiavi del portale e l'impronta dei contatti delle prenotazioni.
 
+### Cambiare la password del database
+
+Fallo fuori dall'orario di lavoro: dal passo 3 al passo 5 il backend non riesce ad aprire nuove
+connessioni al database e le richieste falliscono.
+
+1. Fai un backup ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#fare-un-backup)).
+2. Genera la password nuova:
+   ```sh
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+3. Cambiala nel database. Apri `psql` nel container `postgres`, con l'utente e il database del
+   `.env`:
+   ```sh
+   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+   ```
+   Al prompt scrivi `\password` (cambia la password dell'utente con cui sei entrato, quello di
+   `POSTGRES_USER`), incolla due volte la password nuova, poi esci con `\q`. `\password` manda
+   al server la password già cifrata: non resta né nella cronologia della shell né nel log di
+   Postgres.
+4. Nel `.env` scrivi la password nuova in `POSTGRES_PASSWORD`.
+5. Applica la modifica:
+   ```sh
+   docker compose up -d
+   ```
+   Compose ricrea i servizi che leggono la password: `postgres` (il volume del database resta, e
+   Postgres ignora la variabile su un database che esiste già), `backend`, `worker`, `beat` e,
+   con la bilancia, `socket-reader`.
+6. Controlla che il backend si colleghi: `docker compose ps` mostra `backend` "healthy", e
+   `docker compose logs --tail 50 backend` non contiene `password authentication failed`.
+7. Fai un backup nuovo: quelli vecchi contengono una copia del `.env` con la password di prima.
+
+Se il backend non si collega, il database e il `.env` hanno password diverse: ripeti il passo 3
+con la password scritta nel `.env`.
+
 ### Cambiare o revocare la chiave di un dispositivo
 
 - **Cambiare.** Metti la nuova chiave nel `.env` e applica con `docker compose up -d`: il backend
@@ -254,7 +287,7 @@ nuova, perde le chiavi del portale e l'impronta dei contatti delle prenotazioni.
   vecchia smette di funzionare.
 - **Revocare.** Svuota la variabile e applica con `docker compose up -d`. All'avvio il backend
   cancella la chiave del dispositivo, che da quel momento viene rifiutato, e nella **Dashboard**
-  risulta **disattivato**. Nei Movimenti compare **Dispositivo disattivato**. Una chiave impostata
+  risulta **Revocato**. Nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) compare **Dispositivo disattivato**. Una chiave impostata
   di nuovo lo riattiva al successivo avvio (**Dispositivo attivato**).
 - **Disattivare dall'admin di Django.** Entra in `https://<server>/admin/` con un Superuser,
   apri "Device tokens", scegli il dispositivo e togli la spunta a "Is active". Il dispositivo

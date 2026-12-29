@@ -64,7 +64,7 @@ Per ogni dispositivo (`scale`, `forklift`, `temperature`) legge la variabile cor
 | Caso | Uscita | Effetto |
 |---|---|---|
 | Chiave impostata | `Device token '<nome>' ready` | Crea o aggiorna il token. Il database conserva solo l'hash della chiave. Un token revocato da una variabile vuota torna attivo, con l'evento di audit `device.activated`. |
-| Variabile vuota o assente, token con una chiave registrata | `<variabile> empty: device '<nome>' revoked` | Cancella la chiave e disattiva il token, con l'evento di audit `device.deactivated`. Nella **Dashboard** il dispositivo risulta **disattivato**. |
+| Variabile vuota o assente, token con una chiave registrata | `<variabile> empty: device '<nome>' revoked` | Cancella la chiave e disattiva il token, con l'evento di audit `device.deactivated`. Nella **Dashboard** il dispositivo risulta **Revocato**. |
 | Variabile vuota o assente, nessun token o già revocato | `<variabile> empty: device '<nome>' off` | Nulla. |
 | Chiave sotto i 24 caratteri | `<variabile>: Device keys must be at least 24 characters long.` | Errore: l'avvio del backend si ferma. |
 | Chiave pubblica di sviluppo con debug spento | `<variabile> is the public development key: set a real key when OILMILL_DEBUG is off.` | Errore: l'avvio del backend si ferma. |
@@ -74,7 +74,7 @@ qualunque cosa dica `OILMILL_PLANT_DEVICE_TOKEN`, e revoca quello emesso da una 
 precedente (`device 'plant' revoked: its endpoint does not exist yet`).
 
 Un token disattivato dall'admin di Django resta disattivato a ogni avvio finché la sua variabile
-resta impostata. Se la variabile viene svuotata e poi impostata di nuovo, il token torna attivo.
+resta impostata, e nella **Dashboard** risulta **Revocato**. Se la variabile viene svuotata e poi impostata di nuovo, il token torna attivo.
 
 ### ensure_superuser
 
