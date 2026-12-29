@@ -637,8 +637,18 @@ describe('WeighingsPage', () => {
       await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita #5'))
       const call = requests().find((request) => request.url.endsWith('/weighings/12/enqueue/'))
       expect(call.body).toEqual({ target_ticket_id: 8 })
-      // the office's settings are not the forklift's to read
-      expect(requests().some((request) => request.url.endsWith('/app-settings/'))).toBe(false)
+    })
+
+    it('chooses nothing in advance for the forklift either when the settings say to ask', async () => {
+      // partita_join_mode is the intake's to read too
+      routes['GET /app-settings/'] = { partita_join_mode: 'ask' }
+      renderPage({ user: FORKLIFT })
+      const line = await row('e2e-W12')
+      await settingsRead()
+      fireEvent.click(within(line).getByTestId('weighing-enqueue'))
+      const modal = await screen.findByTestId('weighing-enqueue-modal')
+      expect(optionInput(modal, 7)).not.toBeChecked()
+      expect(within(modal).getByTestId('weighing-enqueue-submit')).toBeDisabled()
     })
   })
 

@@ -157,7 +157,7 @@ export default function WeighingsPage({ user }) {
   const [manual, setManual] = useState(null) // { customerId, initialForm, replaceOpId }
   const [assignFor, setAssignFor] = useState(null)
   const [enqueueFor, setEnqueueFor] = useState(null)
-  const joinMode = usePartitaJoinMode(perms.price)
+  const joinMode = usePartitaJoinMode(perms.manage)
   const [detailId, setDetailId] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [actionError, setActionError] = useState('')

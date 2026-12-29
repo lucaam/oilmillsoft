@@ -136,7 +136,9 @@
       "line_booking": "The one of the booking",
       "line_none": "Not stated",
       "on_line": "line {{line}}",
-      "end_soon": "ending any moment"
+      "end_soon": "ending any moment",
+      "enqueue_choice_title": "Which partita do the weighings of {{customer}} go to?",
+      "enqueue_choose": "Choose where to queue the weighings."
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

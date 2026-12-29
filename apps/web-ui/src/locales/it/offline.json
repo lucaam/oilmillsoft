@@ -193,7 +193,8 @@
       "no_weighings": "Nessuna pesata validata del cliente nel periodo scelto.",
       "source_not_allowed": "Questa sorgente di pesate non è ammessa per il dispositivo o l'utente.",
       "source_ref_required": "Ogni pesata di un dispositivo deve avere il suo riferimento.",
-      "invalid_line": "La linea scelta non esiste o non è più attiva: scegline un'altra."
+      "invalid_line": "La linea scelta non esiste o non è più attiva: scegline un'altra.",
+      "partita_would_be_empty": "La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",

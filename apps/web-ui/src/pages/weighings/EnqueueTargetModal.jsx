@@ -4,15 +4,18 @@ import { Button, Group, Modal, Radio, Stack, Text } from '@mantine/core'
 
 const RULE = 'rule'
 
-// The partita of an enqueue when the customer has partite that can take the weighing
+// The partita of an enqueue when the customer has partite that can take the deliveries
 // (`joinable_partite` of the server, same day first): one of them, or a new one. With
 // `partita_join_mode` "ask" nothing is chosen in advance; otherwise the partita of the same day
 // is, as the server's own rule would do. `offline`: the rows come from the device, which knows no
 // partite: the server's rule (chosen in advance) or a new one.
+// A weighing's (`weighing`), or a suggestion's of the queue (`suggestion`: its joinable_partite,
+// title and texts of its own).
 //   onConfirm('new' | <partita id> | null)
-export default function EnqueueTargetModal({ weighing, offline = false, joinMode = null, onConfirm, onClose }) {
+export default function EnqueueTargetModal({ weighing = null, suggestion = null, offline = false, joinMode = null, onConfirm, onClose }) {
   const { t } = useTranslation()
-  const partite = offline ? [] : weighing.joinable_partite || []
+  const queue = Boolean(suggestion)
+  const partite = offline ? [] : (suggestion ?? weighing)?.joinable_partite ?? []
   const sameDay = joinMode === 'ask' ? null : partite.find((partita) => partita.same_day)
   const [choice, setChoice] = useState(() => {
     if (offline) return RULE
@@ -20,7 +23,7 @@ export default function EnqueueTargetModal({ weighing, offline = false, joinMode
   })
   const chosen = partite.find((partita) => String(partita.id) === choice)
 
-  let confirmLabel = t('weighings.enqueue')
+  let confirmLabel = queue ? t('queue.board.enqueue') : t('weighings.enqueue')
   if (choice === 'new') confirmLabel = t('weighings_lifecycle.enqueue_new')
   else if (chosen) confirmLabel = t('weighings_lifecycle.enqueue_join', { number: chosen.queue_number })
   const target = () => {
@@ -32,14 +35,16 @@ export default function EnqueueTargetModal({ weighing, offline = false, joinMode
     <Modal
       opened
       onClose={onClose}
-      title={t('weighings_lifecycle.enqueue_choice_title', { id: weighing.id })}
-      attributes={{ content: { 'data-test-subj': 'weighing-enqueue-modal' } }}
+      title={queue
+        ? t('queue.board.enqueue_choice_title', { customer: suggestion.customer_number ?? '—' })
+        : t('weighings_lifecycle.enqueue_choice_title', { id: weighing.id })}
+      attributes={{ content: { 'data-test-subj': queue ? 'queue-suggestion-target-modal' : 'weighing-enqueue-modal' } }}
     >
       <Stack gap="md">
         {offline && <Text size="sm" data-test-subj="weighing-enqueue-offline">{t('weighings_lifecycle.enqueue_offline')}</Text>}
         <Radio.Group
           label={t('weighings_lifecycle.enqueue_choice_label')}
-          name={`enqueue-target-${weighing.id}`}
+          name={queue ? `enqueue-suggestion-${suggestion.customer_id}` : `enqueue-target-${weighing.id}`}
           value={choice}
           onChange={setChoice}
         >
@@ -52,7 +57,7 @@ export default function EnqueueTargetModal({ weighing, offline = false, joinMode
                 description={t(partita.same_day ? 'weighings_lifecycle.enqueue_same_day' : 'weighings_lifecycle.enqueue_other_day', {
                   status: t(`offline.queue_status.${partita.status}`),
                 })}
-                wrapperProps={{ 'data-test-subj': `weighing-enqueue-target-${partita.id}` }}
+                wrapperProps={{ 'data-test-subj': queue ? `queue-suggestion-target-${partita.id}` : `weighing-enqueue-target-${partita.id}` }}
               />
             ))}
             {offline && (
@@ -62,17 +67,19 @@ export default function EnqueueTargetModal({ weighing, offline = false, joinMode
               value="new"
               label={t('weighings_lifecycle.enqueue_new')}
               description={t('weighings_lifecycle.enqueue_new_help')}
-              wrapperProps={{ 'data-test-subj': 'weighing-enqueue-target-new' }}
+              wrapperProps={{ 'data-test-subj': queue ? 'queue-suggestion-target-new' : 'weighing-enqueue-target-new' }}
             />
           </Stack>
         </Radio.Group>
-        {!choice && <Text size="xs" c="dimmed">{t('weighings_lifecycle.enqueue_choose')}</Text>}
+        {!choice && <Text size="xs" c="dimmed">{queue ? t('queue.board.enqueue_choose') : t('weighings_lifecycle.enqueue_choose')}</Text>}
         <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={onClose} data-autofocus data-test-subj="weighing-enqueue-cancel">{t('common.cancel')}</Button>
+          <Button variant="default" onClick={onClose} data-autofocus data-test-subj={queue ? 'queue-suggestion-target-cancel' : 'weighing-enqueue-cancel'}>
+            {t('common.cancel')}
+          </Button>
           <Button
             disabled={!choice}
             onClick={() => onConfirm(target())}
-            data-test-subj="weighing-enqueue-submit"
+            data-test-subj={queue ? 'queue-suggestion-target-submit' : 'weighing-enqueue-submit'}
           >
             {confirmLabel}
           </Button>
