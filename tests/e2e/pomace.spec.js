@@ -183,7 +183,8 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
   })
 
   test('WGS-4: a vegetation water container, its opening balance and a waste exit that asks for the FIR', async ({ page }) => {
-    await loginAs(page, 'office')
+    // an opening balance is the stock adjusters' (stock_adjustment_roles: the administrators by default)
+    await loginAs(page, 'admin')
     const code = `V${Date.now() % 1000000}`
     await page.goto('/byproducts?tab=vegetation_water')
 
