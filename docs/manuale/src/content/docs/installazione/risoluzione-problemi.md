@@ -1,6 +1,6 @@
 ---
 title: Risoluzione dei problemi
-description: Sintomo, causa e rimedio per i problemi più comuni del server - avvio, accesso, bilancia, muletto, tempo reale, TV della coda, backup.
+description: Sintomo, causa e rimedio per i problemi più comuni del server - avvio, accesso, bilancia, muletto, tempo reale, TV della coda, Redis, backup.
 sidebar:
   order: 14
 ---
@@ -35,6 +35,7 @@ Un passo del comando di avvio è fallito. Leggi la causa con `docker compose log
 | `... is the public development key: set a real key when OILMILL_DEBUG is off.` | Hai copiato una chiave di sviluppo: generane una nuova. |
 | `password authentication failed for user "oilmill"` | `POSTGRES_PASSWORD` è cambiata dopo la creazione del database: rimetti quella di prima ([Configurazione](/manuale/installazione/configurazione/#segreti-e-database-obbligatori)). |
 | un errore durante `Applying oilmill.<numero>...` | Una migrazione è fallita: torna alla versione precedente ([Aggiornamenti](/manuale/installazione/aggiornamenti/#tornare-indietro)). |
+| `RuntimeError: Fatture sostituite da più fatture vive (id […]): annulla le copie prima.` durante `Applying oilmill.0149_einvoice_live_replacement...` | Due fatture elettroniche non scartate sostituiscono la stessa fattura scartata; gli id sono quelli delle fatture sostituite. Torna alla versione precedente ([Aggiornamenti](/manuale/installazione/aggiornamenti/#tornare-indietro)), fai lasciare dall'ufficio una sola fattura valida al posto di ciascuna, poi aggiorna di nuovo. |
 
 Per lanciare un comando di gestione mentre il backend non sta in piedi usa `run` al posto di
 `exec`: `docker compose run --rm --no-deps backend python manage.py showmigrations oilmill`.
@@ -86,6 +87,17 @@ nginx imposta `OILMILL_NUM_PROXIES=2` nel `.env` ([HTTPS](/manuale/installazione
 Il backend lo stampa a ogni avvio solo finché non esiste nessun account di persona:
 `docker compose logs backend | grep -A 3 "setup code"`. Se non compare, un account esiste già:
 entra con quello, oppure creane uno con `docker compose exec backend python manage.py createsuperuser`.
+
+**Uno script che entra con utente e password riceve `415` con il codice `unsupported_media_type`.**
+Il login (`/api/v1/auth/login/`) e la creazione del primo account
+(`/api/v1/auth/bootstrap-first-user/`) accettano solo un corpo JSON, con
+`Content-Type: application/json`: un form (`application/x-www-form-urlencoded` o `multipart`)
+viene rifiutato. Manda il corpo in JSON, come fa `scripts/migrate_customers.py`.
+
+**Un indirizzo `/api/` aperto nel browser mostra solo JSON.**
+In produzione, con `OILMILL_DEBUG=false`, l'API risponde solo in JSON: la pagina HTML navigabile
+di Django REST framework c'è solo con il debug acceso, nello stack di sviluppo. nginx aggiunge alle
+risposte di `/api/` la Content-Security-Policy `default-src 'none'; frame-ancestors 'none'`.
 
 **L'accesso con l'SSO non riesce.**
 La pagina di accesso mostra il motivo (per esempio **Il provider SSO non risponde: riprova tra poco.**).
@@ -232,6 +244,23 @@ origine di `OILMILL_CSRF_TRUSTED_ORIGINS`. Imposta la variabile.
 In HTTP il browser non le supporta ([HTTPS](/manuale/installazione/https/)). In HTTPS controlla
 che `OILMILL_VAPID_PRIVATE_KEY` sia impostata, che `OILMILL_OUTBOUND_MESSAGES_ENABLED` non sia
 `false` e che il `worker` raggiunga i servizi push ([Requisiti](/manuale/installazione/requisiti/#rete)).
+
+## Redis
+
+**Nel log del backend compare `Cache … failed: Redis unreachable, continuing without it` (o `Attempt counter unavailable`).**
+Il backend non raggiunge Redis e continua senza: nessuna richiesta fallisce per questo. Finché
+Redis non torna:
+
+- accesso, salvataggi e suggerimento degli indirizzi funzionano, ma i limiti dei tentativi di
+  accesso ([Account bloccati](/manuale/installazione/esercizio/#account-bloccati)) e delle
+  richieste non contano;
+- le pagine non si aggiornano da sole e gli avvisi ai clienti risultano non inviati: vedi
+  [Tempo reale e schermi](#tempo-reale-e-schermi) e
+  [Avvisi ai clienti e notifiche](#avvisi-ai-clienti-e-notifiche);
+- il `worker` non risponde sul broker e diventa `unhealthy`: avvisi e compiti periodici aspettano.
+
+Controlla con `docker compose ps redis` e `docker compose logs --tail 50 redis`, poi riavvialo
+con `docker compose restart redis`.
 
 ## Backup e ripristino
 

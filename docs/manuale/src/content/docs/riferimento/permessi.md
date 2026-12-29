@@ -233,7 +233,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `supplier_payments.void` | Stornare un pagamento a un fornitore | Regola **Chi storna un pagamento a un fornitore**; se paga un socio, solo amministratori |
 | `own_account.policy` | Regole del conto proprio | amministratori |
 | `cooperative.members` | Libro soci, anche solo per vederlo | amministratori |
-| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS) | amministratori |
+| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS), i loro documenti fiscali e i pagamenti che liquidano un socio, anche nel **Registro attività** | amministratori |
 | `cooperative.policy` | Regole della cooperativa | amministratori |
 
 ### Notifiche e amministrazione
@@ -278,10 +278,11 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Il Mulettista crea un cliente solo assegnando una pesata, con nome e cognome: gli altri dati li completa l'ufficio.
 - Con le funzioni della cooperativa accese, lo stato di socio si cambia solo dal libro soci: il server rifiuta il cambio dalla scheda del cliente con "Con la cooperativa attiva lo stato di socio si cambia dal libro soci.".
 - Un cliente con pesate, partite o documenti non si elimina. Un doppione con documenti o registrazioni a suo nome, oltre a pesate, partite, crediti, profili di conformità e prenotazioni, non si unisce.
+- Il suggerimento degli indirizzi (**Cerca indirizzo** nella scheda cliente) è solo del personale d'ufficio: il server rifiuta la ricerca di Tablet, Mulettista e Visualizzatore.
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
-- La linea della molitura si sceglie all'avvio solo dal personale d'ufficio, che legge le linee di lavorazione. Il Tablet avvia senza scegliere: vale la linea della prenotazione, se c'è.
+- Nella pagina **Coda** la linea della molitura la sceglie all'avvio solo il personale d'ufficio. Il Tablet avvia senza scegliere: vale la linea della prenotazione, se c'è.
 - Una partita si rimuove dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.
@@ -302,6 +303,12 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Nessuno cambia il proprio ruolo, si disattiva o si elimina.
 - Un account che ha già lavorato (pesate, incassi, registrazioni) non si elimina: si disattiva.
 - Deve restare sempre almeno un superuser attivo.
+
+### Registro attività
+- L'Ufficio vede gli eventi di tutte le aree, tranne quelli della cooperativa (libro soci, quote, impegni e conferimenti dei soci, piani di liquidazione, acconti, ristorni), che vedono solo gli amministratori.
+- Chi non ha `cooperative.settlement` non vede nemmeno gli eventi di una fattura per conto di un socio, del suo documento fiscale, di un pagamento che liquida un socio, né un evento che nomina un socio o una sua liquidazione.
+- Un'area nuova, che il programma non ha ancora assegnato, la vede solo il Superuser.
+- L'elenco dei tipi nel filtro **Tipo evento** li contiene tutti: per un tipo che il ruolo non vede la tabella resta vuota. Vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#chi-può-fare-cosa).
 
 ### Dispositivi
 - Bilancia, muletto e sonde entrano con il proprio token e scrivono solo i propri dati: vedi [Dispositivi](/manuale/amministrazione/dispositivi/).

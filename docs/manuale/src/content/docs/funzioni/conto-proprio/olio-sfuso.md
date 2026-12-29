@@ -128,7 +128,7 @@ Il DDT prende il numero della serie dell'anno, la stessa dei DDT del confezionam
 Il programma rifiuta il DDT se:
 
 - la data precede la consegna: "Il DDT non può precedere la consegna del …";
-- la data precede quella dell'ultimo DDT dell'anno;
+- la data precede quella dell'ultimo DDT dell'anno, anche dell'ultimo DDT di un altro programma indicato nelle [Impostazioni](/manuale/amministrazione/impostazioni/#numerazione-da-un-altro-programma): "Il DDT precedente è del …: la data non può precederlo.";
 - mancano i dati del frantoio mittente nelle [impostazioni](/manuale/amministrazione/impostazioni/).
 
 Se il destinatario non ha un indirizzo, il DDT si emette con l'avviso "Il destinatario non ha un indirizzo: completalo prima di stampare il DDT."

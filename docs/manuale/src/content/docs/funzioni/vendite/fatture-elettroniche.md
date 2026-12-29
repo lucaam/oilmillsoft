@@ -149,9 +149,9 @@ dopo 00009 viene 0000A, dopo 0000Z viene 00010.
 7. Premi **Salva**. Compare **Numerazione della serie … nel … salvata.**
 
 Il primo documento della serie in quell'anno riceve il numero successivo: dopo il 40 dell'altro
-programma viene il 41. Per una serie delle fatture la data indicata vale come quella dell'ultima
-fattura della serie: una fattura dello stesso anno con una data precedente non si genera. Per i DDT
-continua solo il numero: il programma confronta la data di un DDT solo con i DDT emessi da lui.
+programma viene il 41. La data indicata vale come quella dell'ultimo documento della serie: una
+fattura dello stesso anno con una data precedente non si genera, e il primo DDT dell'anno non può
+avere una data precedente («Il DDT n. … è del …: la data non può precederlo.»).
 
 Puoi correggere l'indicazione finché la serie non ha un documento in quell'anno. Dopo, al posto del
 pulsante, il pannello dice **La serie … ha già documenti nel …: il punto di partenza non si cambia
@@ -220,7 +220,7 @@ riconciliazione **Molitura non certificata** ([Riconciliazione](/manuale/funzion
 | **Libera** | Righe scritte dall'ufficio, con l'aliquota di ogni riga | Vedi [Fattura libera](#fattura-libera) |
 | **Autofattura molenda** | L'olio della molenda ceduto da un produttore agricolo esonerato | TD01 nella serie delle autofatture. Vedi [Autofattura della molenda](#autofattura-della-molenda) |
 | **Vendita di sfuso** | Le vendite di olio sfuso del frantoio a un acquirente | TD01, o TD24 con il DDT di ogni vendita. Vedi [Acquisti](/manuale/funzioni/conto-proprio/acquisti/) |
-| **Autofattura acquisti** | Le olive (assunzioni approvate) e l'olio comprati da un produttore agricolo esonerato | TD01 nella serie delle autofatture. Vedi [Acquisti](/manuale/funzioni/conto-proprio/acquisti/) |
+| **Autofattura acquisti** | Le olive (assunzioni di tipo **Acquisto** con il prezzo approvato) e l'olio comprati da un produttore agricolo esonerato. Un conferimento del socio e le olive proprie non si autofatturano | TD01 nella serie delle autofatture. Vedi [Acquisti](/manuale/funzioni/conto-proprio/acquisti/) |
 
 Due origini non si scelgono qui: la fattura che il cliente chiede al banco (**Vendita al banco**)
 nasce dalla pagina [Banco](/manuale/funzioni/vendite/banco/#chiedere-la-fattura), quella per conto
@@ -285,6 +285,11 @@ dei pagamenti, da cui decorre il termine di emissione (art. 21 c. 2 lett. g-bis)
 
 Una data che scrivi tu non cambia più. Se cambi il tipo di documento di una bozza, serie e data che
 non hai toccato passano a quelle del nuovo tipo.
+
+La serie AS numera solo le fatture per conto dei soci e non è mai la serie predefinita di un'altra
+fattura. All'**Ufficio** non compare in **Serie**. Un amministratore la vede tra le serie delle
+autofatture, ma se la sceglie per un'autofattura il programma rifiuta con «La serie dei soci numera
+solo le fatture per conto dei soci.».
 
 ## Correggere una bozza
 
@@ -442,16 +447,23 @@ tipo: per una fattura le fatture, per un'autofattura (**Autofattura molenda**, *
 acquisti**) le autofatture. Le note di credito e le fatture **Per conto del socio** non compaiono. Ogni voce riporta il tipo di
 documento, il numero con la data e l'importo.
 
-- Con **Nessuna** il programma collega da solo la fattura annullata dello stesso cliente che
-  fatturava le stesse partite, le stesse vendite o gli stessi acquisti, se è una sola. Una fattura
-  libera non si collega da sola: scegli tu la fattura in **Sostituisce la fattura annullata**.
-- Con una fattura scelta il programma controlla che sia dello stesso cliente, annullata dopo lo
-  scarto e non già sostituita. Non controlla che fatturi le stesse operazioni: verificalo tu prima
-  di creare la bozza.
+- Con **Nessuna** il programma collega da solo la fattura annullata dello stesso cliente e dello
+  stesso tipo che fatturava le stesse partite, le stesse vendite o gli stessi acquisti, se è una
+  sola. Una fattura libera non si collega da sola: scegli tu la fattura in **Sostituisce la fattura
+  annullata**.
+- Con una fattura scelta il programma controlla che sia dello stesso cliente e dello stesso tipo
+  (una fattura per una fattura, un'autofattura per un'autofattura, mai una nota di credito),
+  annullata dopo lo scarto e non già sostituita. Non controlla che fatturi le stesse operazioni:
+  verificalo tu prima di creare la bozza.
+
+Una fattura annullata è sostituita da una sola bozza o fattura: se due bozze la scelgono nello
+stesso momento, la seconda riceve «La fattura scartata è già sostituita da un'altra.».
 
 Il collegamento si decide quando crei la bozza e dopo non cambia. Per cambiarlo elimina la bozza e
-creane una nuova. Se anche la fattura sostitutiva viene annullata dopo lo scarto, la fattura
-originale torna tra quelle da sostituire.
+creane una nuova. Anche il cliente di una bozza che sostituisce un'altra fattura non cambia: in una
+fattura libera, con **Modifica le righe**, un altro cliente è rifiutato con «La fattura da
+sostituire è di un altro cliente.». Per un altro cliente crea un'altra bozza. Se anche la fattura
+sostitutiva viene annullata dopo lo scarto, la fattura originale torna tra quelle da sostituire.
 
 ## Annullare una fattura emessa con la nota di credito
 
@@ -519,7 +531,7 @@ Lo scontrino di una vendita al [banco](/manuale/funzioni/vendite/banco/) non si 
 rende da qui. In **Documento originale** compare disattivato, con "· vendita al banco" dopo numero,
 matricola, data e importo, e sotto il campo compare "Le vendite al banco si annullano e si rendono
 dal Banco." con il link **Apri le vendite del banco**. Il link apre la scheda **Vendite** del
-banco sul giorno degli scontrini del banco dell'elenco; se sono di giorni diversi, su oggi.
+banco sul giorno delle vendite di quegli scontrini; se sono di giorni diversi, su oggi.
 Registra l'annullo o il reso da lì, con **Annulla** o **Reso** sulla riga della vendita: il
 banco registra anche il documento di annullo o di reso, riporta la merce in magazzino e aggiorna il
 registro SIAN.
@@ -691,8 +703,8 @@ generare altri documenti della serie.
 
 **«Il documento è della vendita al banco n. …: annulla la vendita dal Banco, che registra anche il
 documento di annullo.»** Il documento originale scelto è lo scontrino di una vendita al banco. Premi
-**Apri le vendite del banco** sotto il messaggio: la scheda **Vendite** si apre sul giorno dello
-scontrino. Annulla la vendita da lì (vedi
+**Apri le vendite del banco** sotto il messaggio: la scheda **Vendite** si apre sul giorno della
+vendita. Annulla la vendita da lì (vedi
 [Annullare una vendita](/manuale/funzioni/vendite/banco/#annullare-una-vendita)). Per un reso il
 messaggio dice "registra il reso dal Banco, che registra anche il documento di reso.": registralo
 con **Reso** sulla riga della vendita.

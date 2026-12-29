@@ -60,6 +60,8 @@ Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni*
 
 Nel secondo caso storna prima gli acconti non pagati in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/), poi storna il conferimento.
 
+Anche l'invalidazione della pesata storna il conferimento, con gli stessi blocchi. Nella pagina **Pesate** i due casi della cooperativa hanno un solo messaggio: «Il conferimento è in un piano approvato o il socio ha acconti: non si storna più.». Controlla in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/) se il piano della campagna è approvato o se il socio ha acconti.
+
 :::caution
 Oggi un conferimento entrato in un piano approvato non si corregge più: non si storna e nessuna rettifica lo esclude. Controlla kg e socio prima di approvare il piano.
 :::

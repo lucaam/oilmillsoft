@@ -133,7 +133,7 @@ Il programma crea la partita in coda, senza cliente, e risponde "Partita #… cr
 Si aggiungono olive solo a una partita ancora in coda.
 
 :::note
-Con la regola **Un solo fornitore per partita** una partita conto proprio raccoglie le olive di un solo fornitore. Una partita non mescola mai olive biologiche e convenzionali, né olive DOP/IGP con altre.
+Con la regola **Un solo fornitore per partita** una partita conto proprio raccoglie le olive di un solo fornitore. Una partita non mescola mai olive biologiche e convenzionali, né olive DOP/IGP con altre. Il nome della denominazione si confronta senza badare a maiuscole e spazi: «Terra di Bari» e «terra di  BARI» sono la stessa DOP.
 :::
 
 <!-- screenshot: purchases-partite | /purchases?tab=partite | office | Le partite conto proprio e le assunzioni ancora da mettere in partita -->
@@ -220,10 +220,11 @@ La riga A1 si annulla: se era già stata inviata al SIAN, il registro prepara la
 - le olive sono in una partita ancora in coda: "Le olive sono in una partita in coda: toglile dalla partita prima.";
 - le olive sono già state molite: "Le olive sono già state molite (B3): l'assunzione non si storna.";
 - l'assunzione ha pagamenti: "L'assunzione ha pagamenti: storna prima i pagamenti.";
+- il prezzo è approvato, per esempio perché un amministratore l'ha approvato mentre il dettaglio era aperto: "Revoca prima l'approvazione del prezzo.";
 - l'assunzione è in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." (vedi [Revocare l'approvazione](#revocare-lapprovazione));
 - per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato ("Il conferimento è in un piano di liquidazione approvato: non si storna più.") o il socio ha acconti nella campagna ("Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni."). Vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento).
 
-Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.
+Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti: nella pagina **Pesate** l'invalidazione è rifiutata con il motivo. Per un'assunzione con il prezzo approvato il messaggio è "Revoca prima l'approvazione del prezzo.": fai revocare l'approvazione a un amministratore (vedi [Revocare l'approvazione](#revocare-lapprovazione)), poi invalida la pesata.
 
 ## Regole e controlli
 

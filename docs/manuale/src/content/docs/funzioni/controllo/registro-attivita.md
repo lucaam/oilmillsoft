@@ -18,8 +18,11 @@ Dal menu, in **Sistema**, apri **Registro attività**.
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
 | Vedere i movimenti | sì | sì | sì | — | — | — |
+| Vedere gli eventi della cooperativa e dei pagamenti ai soci | sì | sì | — | — | — | — |
 | Annullare un evento della coda | sì | sì | sì | — | — | — |
 | Cambiare per quanto tempo si conservano gli eventi tecnici | sì | sì | — | — | — | — |
+
+Chi ha il ruolo **Ufficio** vede gli eventi di tutte le aree tranne quelli della cooperativa: libro soci, quote, impegni e conferimenti dei soci, piani di liquidazione, acconti, ristorni. Non vede nemmeno gli eventi delle fatture emesse per conto di un socio, dei loro documenti fiscali e dei pagamenti che liquidano un socio. Questi eventi li vedono solo gli amministratori.
 
 ## Cosa registra
 
@@ -41,14 +44,15 @@ Il registro copre tutte le aree. Tra gli eventi più utili:
 - registri: SIAN (bozze, conferme, rettifiche, esportazioni, esiti), sansa, acque, spandimento con le versioni delle regole regionali (**Nuova versione delle regole di spandimento**), HACCP, qualità;
 - fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione impostato** (anche per i DDT) e **Progressivo d'invio allo SdI impostato**. Le imposta un amministratore dalle **Impostazioni**: vedi [Riprendere la numerazione da un altro programma](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma);
 - amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, anche quelle delle pesate (**Impostazioni delle pesate modificate**), configurazione della bilancia (**Configurazione della bilancia modificata**), modelli di notifica, dispositivi attivati o disattivati;
-- file: archiviazione e scaricamento di documenti protetti.
+- file: archiviazione e scaricamento di documenti protetti;
+- cooperativa, solo per gli amministratori: ammissione, modifica e uscita dei soci, documenti dei soci, movimenti delle quote, impegni e conferimenti, piani di liquidazione, acconti, ristorni, fatture per conto dei soci.
 
-Sulla pagina compaiono gli ultimi 120 eventi. Gli altri restano nel database: quelli normativi sempre, quelli tecnici fino alla scadenza della conservazione (vedi [Conservazione](#conservazione)).
+Sulla pagina compaiono gli ultimi 120 eventi che il tuo ruolo può vedere. Gli altri restano nel database: quelli normativi finché il tecnico non li cancella a mano, dopo almeno 10 anni; quelli tecnici fino alla scadenza della conservazione (vedi [Conservazione](#conservazione)).
 
 ## Cercare un evento
 
 - **Cerca eventi**: filtra le righe caricate per testo, per esempio il numero del cliente o della partita.
-- **Tipo evento**: scegli un tipo dall'elenco. Il filtro chiede al server gli ultimi 120 eventi di quel tipo, non solo quelli già sulla pagina: sopra la tabella compare "Ultimi 120 eventi di tipo «...»".
+- **Tipo evento**: scegli un tipo dall'elenco. Il filtro chiede al server gli ultimi 120 eventi di quel tipo, non solo quelli già sulla pagina: sopra la tabella compare "Ultimi 120 eventi di tipo «...»". L'elenco contiene tutti i tipi del programma, anche quelli che il tuo ruolo non vede: per questi la tabella resta vuota, con "Nessun movimento trovato.".
 - **Operatore**: filtra per username tra gli operatori degli eventi caricati.
 - **Annullabili**: mostra solo gli eventi della coda che si possono ancora annullare.
 - **Aggiorna**: ricarica l'elenco. La pagina si aggiorna anche da sola quando cambiano clienti, pesate o coda.
@@ -85,25 +89,35 @@ Il programma divide gli eventi in due classi. La classe dipende dal tipo di even
 
 | Classe | Quali eventi | Per quanto tempo |
 |---|---|---|
-| Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti); i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione degli eventi tecnici**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): 400 per default, 0 = sempre |
-| Normativi | tutti gli altri, compresi la modifica di una partita in coda (cliente e kg), le pesate aggiunte a una partita e il loro annullamento, e le consegne | sempre: il programma non li cancella mai in automatico |
+| Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti), tranne quelli che registrano l'olio della molitura; i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione degli eventi tecnici**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): 400 per default, 0 = sempre |
+| Normativi | tutti gli altri, compresi la modifica di una partita in coda (cliente e kg), le pesate aggiunte a una partita e il loro annullamento, le consegne, e i cambi di stato e gli avanzamenti della coda che registrano i chili o i litri dell'olio | il programma non li cancella mai in automatico; il tecnico può cancellare a mano quelli di almeno 10 anni solari interi prima |
 
 - Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del limite.
 - La pagina non mostra gli eventi tecnici oltre il limite, anche prima della cancellazione notturna.
-- Il tecnico può lanciare la stessa pulizia a mano con il comando `purge_audit_events`: vedi [Comandi](/manuale/riferimento/comandi/).
+- Il tecnico può lanciare la stessa pulizia a mano con il comando `purge_audit_events`: vedi [Comandi](/manuale/riferimento/comandi/#purge_audit_events).
 - Aprire la pagina non cancella mai nulla.
 
-Restano quindi sempre, tra gli altri:
+Restano quindi, tra gli altri, finché nessuno li cancella a mano:
 
 - le modifiche delle bozze SIAN, con il motivo;
 - gli avvisi accettati alla conferma SIAN e il motivo del ritardo, compreso il malfunzionamento attestato da AGEA;
 - le conferme SIAN ritirate o invalidate e chi le aveva date, e gli scaricamenti del file SIAN;
 - le pesate eliminate, con il numero della loro ricevuta;
+- chi ha registrato dalla coda l'olio di una molitura;
 - la storia delle regole amministrative e delle soglie normative: chi le ha cambiate, quando e, per le versioni retroattive, il motivo;
 - i cambi di ruolo e di stato degli utenti;
 - incassi, storni, documenti fiscali, correzioni dell'olio e movimenti di botte.
 
 Dopo i giorni impostati si perdono solo gli eventi tecnici: per esempio chi ha spostato una partita in coda e quando, chi ha rigenerato il link di una ricevuta, gli sblocchi del nome dalla pagina pubblica, la storia di una prenotazione e le richieste di invio degli avvisi. Gli eventi cancellati non si recuperano, se non da un backup.
+
+### Cancellare gli eventi normativi più vecchi
+
+Gli eventi normativi si cancellano solo a mano, dal server, con il comando `purge_regulatory_audit`: vedi [Comandi](/manuale/riferimento/comandi/#purge_regulatory_audit). Se e quando farlo lo decide il titolare, che lo chiede al tecnico.
+
+- Il comando conta gli anni solari interi: con 10 anni, nel 2026 cancella gli eventi fino al 31 dicembre 2015, e quelli del 2016 restano.
+- Non accetta meno di 10 anni, il termine di conservazione delle scritture contabili (art. 2220 del Codice civile).
+- Prima dice quanti eventi cancellerebbe, senza toccarli; li cancella solo se il tecnico conferma.
+- La pulizia lascia nel registro un evento `audit.regulatory_purged`, con operatore "—".
 
 ## Cosa non contiene
 
@@ -123,13 +137,17 @@ Restano invece i motivi scritti dagli operatori, per esempio quello di una confe
 
 **Il filtro Operatore non elenca un collega.** L'elenco contiene solo gli operatori degli eventi caricati. Scegli prima un **Tipo evento**.
 
+**Scelgo un tipo della cooperativa e compare "Nessun movimento trovato.".** Con il ruolo **Ufficio** gli eventi della cooperativa, delle fatture per conto dei soci e dei pagamenti ai soci non si vedono, anche se il tipo è nell'elenco. Chiedi a un amministratore.
+
 **Annulla risponde con un errore.** La partita è cambiata dopo l'evento: un altro operatore l'ha già spostata. Correggi dalla [Coda](/manuale/funzioni/conferimento/coda/).
 
 **«La partita è già in molitura: le pesate aggiunte restano.»** Hai annullato un'aggiunta di pesate dopo l'avvio della molitura. Le pesate restano nella partita: dopo l'avvio non si tolgono più.
 
 **«Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.»** Gli addebiti della partita sono chiusi. Chiedi a un amministratore di riaprirli, poi annulla di nuovo.
 
-**«Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.»** Le pesate di quell'evento sono già uscite dalla partita, per esempio con un altro annullamento, oppure sono le sole rimaste nella partita: il programma non lascia una partita senza pesate.
+**«Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.»** Le pesate di quell'evento sono già uscite dalla partita, per esempio con un altro annullamento.
+
+**«La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.»** Dalla partita sono uscite le altre pesate e restano solo quelle aggiunte. Se la partita non serve, toglila dalla [Coda](/manuale/funzioni/conferimento/coda/#togliere-una-partita-dalla-coda).
 
 ## Vedi anche
 

@@ -346,7 +346,7 @@ Il pulsante **Annulla** annulla l'ultima operazione accettata dal server
 | Operazione | Cosa fa **Annulla** |
 |---|---|
 | Partita accodata (suggerimento o inserimento manuale) | **Annulla l'inserimento della partita #N**: la toglie, finché è in coda |
-| Pesate di un suggerimento entrate in una partita già in coda | **Togli dalla partita #N**: toglie dalla partita solo quelle pesate, finché la partita è in coda; la partita resta |
+| Pesate di un suggerimento entrate in una partita già in coda | **Togli dalla partita #N**: toglie dalla partita solo quelle pesate, finché la partita è in coda e ha altre pesate; la partita resta |
 | Passaggio di stato | **Riporta la partita #N a «stato»**, finché la partita è ancora nello stato in cui l'hai lasciata |
 | Partita rimossa | **Rimetti in coda la partita #N**: torna con il suo numero, se è ancora libero, e le pesate ancora libere |
 | **Modifica litri** | **Ripristina l'olio della partita #N**, se nessuno l'ha cambiato nel frattempo e l'olio non si è bloccato |
@@ -448,6 +448,11 @@ partita nuova**.
 
 **«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla** dopo
 l'avvio della molitura. Le pesate restano nella partita.
+
+**«La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.»** Nel
+frattempo sono uscite dalla partita le altre pesate, e restano solo quelle aggiunte. Se la partita
+non serve, toglila con **Rimuovi dalla coda** (vedi
+[Togliere una partita dalla coda](#togliere-una-partita-dalla-coda)).
 
 **«La partita ha addebiti registrati…» alla rimozione.** Elimina prima le righe degli addebiti
 (con gli addebiti aperti), poi rimuovi la partita.

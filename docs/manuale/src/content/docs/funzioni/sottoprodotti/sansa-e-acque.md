@@ -117,6 +117,11 @@ crea righe SIAN.
 Il pulsante c'è solo per chi può rettificare. Gli altri vedono l'elenco con "Completate mentre
 mancava la percentuale: la loro sansa la registra un amministratore."
 
+L'elenco mostra solo le moliture della campagna in corso, e il programma registra solo la loro
+sansa: la produzione di una molitura di un'altra campagna cambierebbe il registro di una campagna
+chiusa. Se la campagna cambia mentre l'elenco è aperto, **Registra la sansa** risponde «La molitura è
+di un'altra campagna.».
+
 ### Scegliere chi tiene la sansa di una partita
 
 La sezione **Chi tiene la sansa delle partite** elenca tutte le partite della campagna in corso che
@@ -132,7 +137,9 @@ pagina**. Se il cambio di pagina non riesce, l'elenco tiene le righe che vedi e 
 
 La sansa già prodotta passa al nuovo proprietario: il programma storna la produzione teorica e la
 registra di nuovo, con gli stessi kg e la stessa data, a nome del nuovo proprietario. Le giacenze
-del frantoio e del cliente cambiano anche per i giorni passati.
+del frantoio e del cliente cambiano anche per i giorni passati. Le produzioni stornate non contano:
+anche dopo più cambi, la sansa **Prodotta nella campagna** e l'avviso sul valore della sansa
+contano solo l'ultima registrazione.
 
 Le partite conto proprio non hanno **Cambia**. Una partita compare nell'elenco solo dopo il
 completamento della molitura, quando ha la sua produzione teorica. Dopo un ritiro del cliente il
