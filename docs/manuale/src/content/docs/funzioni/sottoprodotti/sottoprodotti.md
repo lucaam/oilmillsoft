@@ -160,8 +160,9 @@ Il programma può chiedere una conferma prima di salvare, in **Conferma la vendi
 
 - l'articolo è **Da verificare** e la regola chiede la conferma dell'ufficio;
 - il cliente ha altri contanti nei giorni vicini alla vendita e, con questa, raggiunge il limite del
-  contante: compare "Contanti dello stesso cliente nei … giorni prima e dopo questa vendita: …
-  (soglia …). Possibile frazionamento.". Scrivi una nota e premi **Conferma e registra**.
+  contante: compare "I contanti dello stesso cliente nei … giorni prima e dopo questa vendita
+  raggiungono la soglia (… su …): possibile frazionamento, conferma con una nota.". Scrivi una nota
+  e premi **Conferma e registra**.
 
 <!-- screenshot: sottoprodotti-vendita | /byproducts?tab=sales | office | La nuova vendita di nocciolino con prezzo, IVA e documento fiscale -->
 
