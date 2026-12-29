@@ -33,7 +33,7 @@ Il percorso di una campagna:
 | Scaricare il prospetto del socio | sì | sì | no |
 | Stornare un pagamento a un socio (in **Acquisti**, scheda **Pagamenti**) | sì | sì | no |
 
-**Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. L'ufficio non vede le liquidazioni dei soci nemmeno nei pagamenti della pagina **Acquisti**.
+**Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. L'ufficio non vede le liquidazioni dei soci nemmeno nei pagamenti della pagina **Acquisti**, né le fatture per conto dei soci (serie AS) nella pagina **Fatture elettroniche**.
 
 ## Creare il piano di liquidazione
 
@@ -167,7 +167,7 @@ Con la regola **Fattura del conferimento** su **La cooperativa per conto del soc
 - una riga per voce pagata; il totale è il pagamento, IVA compresa;
 - per un socio in regime speciale, il riferimento ALI-COMP su ogni riga.
 
-La bozza si genera e si invia allo SdI dalla pagina **Fatture elettroniche** (origine **Per conto del socio**): vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
+La bozza si genera e si invia allo SdI dalla pagina **Fatture elettroniche** (origine **Per conto del socio**): vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/). Lì la generano, la inviano e ne importano le ricevute solo gli amministratori: per l'ufficio le fatture per conto dei soci non compaiono.
 
 Nessuna fattura nasce per un socio **Privato** ("Socio privato: nessuna fattura per suo conto."), per un saldo negativo, né per un ristorno dei servizi (vedi [Ristorni](/manuale/funzioni/conto-proprio/cooperativa-ristorni/)).
 

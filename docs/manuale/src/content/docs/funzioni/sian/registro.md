@@ -154,17 +154,17 @@ apre già filtrato su una partita: il filtro compare come **Partita #...** e si 
 4. Scrivi il **Motivo**, da 10 a 300 caratteri.
 5. Premi **Salva le modifiche**. Compare "Modifiche salvate."
 
-:::caution
-La **Categoria** di una T0A o di una T0B si salva senza i controlli dell'analisi che valgono per la
-classificazione. Una T0B portata a extravergine fa risultare extravergine, nel registro e nelle
-operazioni che seguono (confezionamento compreso), un olio mai analizzato. Lascia **Olio in attesa
-di classificazione** e dai la categoria con la
-[classificazione](/manuale/funzioni/sian/classificazione/) (T10), che chiede l'analisi.
-:::
+La **Categoria** di una T0A, T0B o C4 segue la regola dell'analisi della classificazione. Di
+default l'extravergine e il vergine sono rifiutati con "Senza analisi l'olio molito resta in attesa:
+registra la classificazione con l'analisi.". Lascia **Olio in attesa di classificazione** e dai la
+categoria con la [classificazione](/manuale/funzioni/sian/classificazione/) (T10 o O0), che chiede
+l'analisi. Il lampante segue **Lampante senza analisi**, che di default chiede solo una conferma alla
+classificazione: sulla bozza si salva. Le due regole sono nella scheda **Qualità** delle Regole
+amministrative (vedi [Qualità](/manuale/funzioni/molitura/qualita/)).
 
-La modifica, con chi l'ha fatta e il motivo, resta solo nel registro delle attività: lo **Storico**
-della riga e il [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) la conservano per i
-giorni impostati (30 di default), poi si perde.
+La modifica, con chi l'ha fatta e il motivo, resta nel registro delle attività: la vedi nello
+**Storico** della riga e nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione),
+che non la cancella mai in automatico.
 
 I tipi di documento sono:
 
@@ -222,8 +222,7 @@ tolleranza.
    - **Escluse da un blocco**: righe che non si confermano finché non le correggi;
    - **Serve un altro utente**: righe di cui hai già dato la prima conferma;
    - **Avvisi da accettare**: spunta ogni avviso. L'icona **Cosa verifica il controllo** accanto
-     all'avviso spiega cosa controlla. L'accettazione resta nello storico con il tuo nome, per i
-     giorni di conservazione del Registro attività.
+     all'avviso spiega cosa controlla. L'accettazione resta nello storico con il tuo nome.
 5. Se una riga è oltre il termine, scegli il **Motivo della registrazione tardiva** e scrivi la
    **Spiegazione**, da 10 a 300 caratteri.
 6. Premi **Conferma**. Compare "Confermate: ...; in attesa della seconda conferma: ...".
@@ -257,9 +256,9 @@ bozza.
    "Conferma ritirata."
 
 La riga torna **Bozza** e si modifica di nuovo. Il numero di registrazione interno resta nello
-storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nel
-[Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), per i giorni della loro
-conservazione. Una riga già esportata non si ritira: si corregge con una rettifica.
+storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano nel
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), che non li
+cancella mai in automatico. Una riga già esportata non si ritira: si corregge con una rettifica.
 
 ## Scartare una bozza
 

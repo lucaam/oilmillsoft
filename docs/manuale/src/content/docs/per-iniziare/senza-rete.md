@@ -2,7 +2,7 @@
 title: Lavorare senza rete
 description: Cosa si può fare quando la rete o il server non rispondono, come partono le operazioni salvate sul dispositivo e come si risolvono i conflitti.
 sidebar:
-  order: 4
+  order: 6
 ---
 <!-- uc: UC-ACC-03 -->
 
@@ -80,10 +80,18 @@ Dal pannello puoi:
 Le operazioni restano sul dispositivo al massimo 48 ore. Quelle con dati dei clienti (nuovo
 cliente, modifica di un cliente) 24 ore: dopo, i dati vengono cancellati dal dispositivo.
 
-:::caution[Senza rete non ricaricare la pagina]
-Oggi una pagina ricaricata senza rete non si riapre: il browser mostra la sua pagina
-d'errore. Con la rete assente non ricaricare la pagina e non chiudere la scheda. Le operazioni salvate non si perdono, ma partono solo quando riapri
-il programma con la rete.
+### Ricaricare la pagina senza rete
+
+Con il collegamento sicuro (indirizzo `https://`) il programma si riapre anche senza rete, dopo
+che è stato aperto almeno una volta con la rete: ricaricando la pagina, o riaprendo l'app, vedi il
+programma in stato offline, con i dati già letti e le operazioni in attesa. I dati vengono solo
+dalla copia ridotta salvata dal programma (vedi sotto), mai da una pagina vecchia del browser.
+Il manuale invece senza rete non si apre.
+
+:::caution[In HTTP non ricaricare la pagina senza rete]
+Se l'indirizzo comincia con `http://`, una pagina ricaricata senza rete non si riapre: il browser
+mostra la sua pagina d'errore. Con la rete assente non ricaricare la pagina e non chiudere la
+scheda. Le operazioni salvate non si perdono, ma partono solo quando riapri il programma con la rete.
 :::
 
 ## Risolvere un conflitto
@@ -122,12 +130,14 @@ registro delle attività resta corretto.
 
 ## Se il server era spento all'avvio
 
-Se la pagina del programma si apre ma il server dei dati non risponde, il programma parte con
-l'ultima sessione salvata sul dispositivo e mostra **Sessione da verificare**. Se invece non
-risponde nemmeno la pagina, il browser mostra la sua pagina d'errore: riprova quando il server
-è di nuovo acceso. I dati mostrati sono quelli salvati sul
-dispositivo, con la loro ora. Appena il server torna, il programma verifica la sessione e
+Se il server non risponde quando apri il programma, il programma parte con l'ultima sessione
+salvata sul dispositivo e mostra **Sessione da verificare**. I dati mostrati sono quelli salvati
+sul dispositivo, con la loro ora. Appena il server torna, il programma verifica la sessione e
 aggiorna i dati.
+
+In HTTP questo vale solo se la pagina del programma si apre e non risponde il server dei dati; se
+non risponde nemmeno la pagina, il browser mostra la sua pagina d'errore: riprova quando il server
+è di nuovo acceso.
 
 ## Quali dati restano sul dispositivo
 

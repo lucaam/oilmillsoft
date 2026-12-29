@@ -120,7 +120,7 @@ mancava la percentuale: la loro sansa la registra un amministratore."
 ### Scegliere chi tiene la sansa di una partita
 
 La sezione **Chi tiene la sansa delle partite** elenca le partite della campagna in corso che hanno
-già la produzione teorica, con **Partita**, **Cliente**, **Prodotta**, **Ritirata** e **Sansa a**:
+già la produzione teorica, le 100 più recenti, con **Partita**, **Cliente**, **Prodotta**, **Ritirata** e **Sansa a**:
 **Cliente** o **Frantoio**, con "come da regola" quando la partita segue la regola.
 
 1. Sulla partita premi **Cambia**. Si apre **Sansa della partita ...**.
@@ -193,8 +193,8 @@ nello spandimento (vedi
 Se la sansa della partita resta al cliente e il cliente la porta via:
 
 1. Premi **Ritiro del cliente**. Si apre **Sansa ritirata dal cliente**.
-2. Scegli la **Partita**: l'elenco mostra le partite della campagna con la sansa del cliente,
-   con "Prodotta ..., già ritirata ...".
+2. Scegli la **Partita**: l'elenco mostra le partite della campagna con la sansa del cliente, le
+   100 più recenti, con "Prodotta ..., già ritirata ...".
 3. Indica la **Quantità** e premi **Registra**. Compare "Ritiro registrato".
 
 Se la partita non è nell'elenco, la sua sansa resta al frantoio: cambia prima chi la tiene (vedi
@@ -233,8 +233,8 @@ L'inventario confronta la sansa contata con la giacenza teorica e registra la di
 5. Premi **Registra**. Compare "Inventario registrato".
 
 Per esempio, con una giacenza teorica di 5.000,00 kg e una fisica di 4.700,00 kg nasce una G6 di
-300,00 kg. Gli inventari compaiono nella tabella **Inventari** con **Teorica**, **Giacenza
-fisica** e **Differenza**. Sulla riga di un inventario con il verbale, l'icona **Scarica il
+300,00 kg. La tabella **Inventari** mostra gli ultimi 10 inventari, per giorno della conta, con
+**Teorica**, **Giacenza fisica** e **Differenza**. Sulla riga di un inventario con il verbale, l'icona **Scarica il
 verbale** salva il file sul computer. **Annulla** storna la differenza e annulla la sua bozza SIAN,
 o la rettifica se già inviata: lo fa chi può rettificare, con un motivo di almeno 10 caratteri.
 

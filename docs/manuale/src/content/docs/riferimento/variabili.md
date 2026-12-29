@@ -124,6 +124,9 @@ gateway dell'impianto e revoca quello emesso da una versione precedente.
 |---|---|---|---|
 | `OILMILL_VAPID_PUBLIC_KEY` | no | vuota | Chiave pubblica VAPID, data al browser. |
 | `OILMILL_VAPID_PRIVATE_KEY` | no | vuota | Chiave privata VAPID. Vuota: nessuna notifica push. |
+| `OILMILL_PUSH_ALLOWED_HOSTS` | no | `fcm.googleapis.com,updates.push.services.mozilla.com,*.push.services.mozilla.com,web.push.apple.com,*.push.apple.com,*.notify.windows.com` | Servizi push a cui il server consegna; `*.dominio` per i sottodomini. Difesa contro le richieste verso indirizzi arbitrari: di norma non si cambia. |
+| `OILMILL_THROTTLE_PUSH_TEST` | no | `6/min` | Prove di notifica (**Invia prova**) per utente. |
+| `OILMILL_THROTTLE_PUSH_SUBSCRIBE` | no | `30/hour` | Attivazioni delle notifiche per utente. |
 | `OILMILL_VAPID_SUBJECT` | no | `mailto:admin@example.com` (`.env.example`: `mailto:admin@example.it`) | Contatto dichiarato ai servizi push: metti un indirizzo vero, Apple rifiuta `example.com`. Funzionano solo in HTTPS. |
 
 ## SSO
