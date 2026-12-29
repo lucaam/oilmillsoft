@@ -6277,14 +6277,13 @@ class SpreadingEvent(models.Model):
         return f"Spandimento {self.id} del {self.spread_on}"
 
 
-# --- wave G, WG-F: the FatturaPA, its SdI receipts and the code tables (§3.3-§3.8, migration 0092) ---
+# --- The FatturaPA, its SdI receipts and the code tables -----------------------------------------
 
 
 class FiscalRegimeCode(models.Model):
-    """A code of the FatturaPA table RegimeFiscale (RF01…; WG-F, §3.3), versioned by ``valid_from``
-    and by the first schema version that accepts it (``schema_from``: RF21 only from 1.2.4, from
-    11/1/2027): a table, never fixed choices. Filled by WG-F with its sources; only the superuser
-    changes it."""
+    """A code of the FatturaPA table RegimeFiscale (RF01…), versioned by ``valid_from`` and by the
+    first schema version that accepts it (``schema_from``): a table, never fixed choices. Only the
+    superuser changes it."""
 
     code = models.CharField(max_length=4, validators=[fiscal_regime_code_validator])
     description = models.CharField(max_length=200)
@@ -6310,9 +6309,9 @@ class FiscalRegimeCode(models.Model):
 
 
 class VatNatureCode(models.Model):
-    """A code of the FatturaPA table Natura (N1, N2.1 … N7; WG-F, §3.3) of the lines without VAT,
-    versioned like FiscalRegimeCode. ``stamp_duty``: whether its amounts count for the stamp duty
-    threshold (N1, N2.x, N4: to be verified)."""
+    """A code of the FatturaPA table Natura (N1, N2.1 … N7) of the lines without VAT, versioned like
+    FiscalRegimeCode. ``stamp_duty``: whether its amounts count for the stamp duty threshold (to be
+    verified)."""
 
     code = models.CharField(max_length=6)
     description = models.CharField(max_length=200)
@@ -6339,11 +6338,9 @@ class VatNatureCode(models.Model):
 
 
 class TaxLegalReference(models.Model):
-    """The legal reference of a concept as printed in documents and notes (WG-F, §3.5): the VAT
-    consolidated text (D.Lgs. 10/2026) renumbers the articles from 1/1/2027, so "art. 34, c. 6,
-    DPR 633/72" becomes "art. 133, c. 5, D.Lgs. 10/2026" for a document of that date.
-    ``concept`` is a stable key (e.g. ``agri_exemption``); the row in force on a day has the latest
-    ``valid_from`` not after it. Filled by WG-F with its sources."""
+    """The legal reference of a concept as printed in documents and notes: the VAT consolidated text
+    (D.Lgs. 10/2026) renumbers the articles from 1/1/2027. ``concept`` is a stable key (e.g.
+    ``agri_exemption``); the row in force on a day has the latest ``valid_from`` not after it."""
 
     concept = models.CharField(max_length=40)
     text = models.CharField(max_length=200)
@@ -6368,11 +6365,9 @@ class TaxLegalReference(models.Model):
 
 
 class EInvoiceSeries(models.Model):
-    """A numbering series of the e-invoices (WG-F, §3.4; art. 21: progressive per series and year,
-    allocated at the generation with ``numbering.allocate("einvoice:<code>:<year>")``, never on a
-    draft). Seeded by migration 0093: ``A`` for TD01, TD02, TD04, TD24 and ``AF`` for the
-    self-invoices of art. 34 c. 6 (registered apart); the choice of the series is to be verified
-    with the commercialista. ``document_types``: the TD codes it numbers."""
+    """A numbering series of the e-invoices (DPR 633/72 art. 21: progressive per series and year),
+    allocated at the generation, never on a draft. ``document_types``: the TD codes it numbers; the
+    choice of the series is to be verified with the commercialista."""
 
     code = models.CharField(max_length=4, unique=True, validators=[RegexValidator(r"^[A-Z0-9]{1,4}$")])
     description = models.CharField(max_length=120)
@@ -6392,17 +6387,11 @@ class EInvoiceSeries(models.Model):
 
 
 class EInvoice(models.Model):
-    """A FatturaPA of the mill (WG-F, §3.4-§3.8). A ``draft`` has no number: the number is
-    allocated at the generation (``EInvoiceSeries``), with the XML in the protected archive
-    (``xml_file``, ``IT<IdCodice>_<progressive>.xml``), the schema and specification versions of the
-    date (1.2.3 until 10/1/2027, 1.2.4 from 11/1/2027) and the ``FiscalDocument`` it is
-    (``source="sdi"``, which certifies only from ``delivered`` or ``issued_not_delivered``). From
-    ``generated`` on it is immutable (``document_immutable``): a mistake is a TD04 that
-    ``corrects`` it, or a correction and a new sending after a rejection (NS). ``customer`` is the
-    buyer, or the seller of a self-invoice (``self_invoice``: SoggettoEmittente CC, the producer
-    exempt under art. 34 c. 6). ``recipient_snapshot``: the counterparty as at the generation,
-    personal data, never in the audit or in events. Its lines (EInvoiceLine) link the partite,
-    charges and DDT (TD24)."""
+    """A FatturaPA of the mill. A ``draft`` has no number: it is allocated at the generation, with
+    the XML in the protected archive and the ``FiscalDocument`` it is. From ``generated`` on it is
+    immutable: a mistake is a TD04 that ``corrects`` it, or a new sending after a rejection (NS).
+    ``customer`` is the buyer, or the seller of a self-invoice. ``recipient_snapshot`` is personal
+    data, never in the audit or in events."""
 
     TD01 = "TD01"
     TD02 = "TD02"
@@ -6417,8 +6406,8 @@ class EInvoice(models.Model):
     STATUS_DELIVERED = "delivered"
     STATUS_ISSUED_NOT_DELIVERED = "issued_not_delivered"
     STATUS_REJECTED = "rejected"
-    # WG-F: a rejected e-invoice (NS) that will not be sent again with its number (ADMINS, with a
-    # reason): its FiscalDocument is voided, a new invoice (``replaces``) bills the same operations
+    # a rejected e-invoice (NS) that will not be sent again with its number: its FiscalDocument is
+    # voided, a new invoice (``replaces``) bills the same operations
     STATUS_DISCARDED = "discarded"
     STATUS_CHOICES = [
         (STATUS_DRAFT, "Draft"),
@@ -6429,24 +6418,22 @@ class EInvoice(models.Model):
         (STATUS_REJECTED, "Rejected (NS)"),
         (STATUS_DISCARDED, "Discarded after a rejection"),
     ]
-    # the states that certify (§3.4): delivered, or issued and at the customer's disposal
+    # the states that certify: delivered, or issued and at the customer's disposal
     CERTIFYING_STATUSES = (STATUS_DELIVERED, STATUS_ISSUED_NOT_DELIVERED)
-    # WG-F: what the draft was built from (services.einvoicing.drafts)
+    # what the draft was built from (services.einvoicing.drafts)
     SOURCE_PARTITA = "partita"
     SOURCE_BYPRODUCT_SALE = "byproduct_sale"
     SOURCE_FREE = "free"
     SOURCE_CREDIT_NOTE = "credit_note"
     SOURCE_SELF_INVOICE = "self_invoice"
-    # WH-P (§1.2 points 8-9): the bulk oil sold (TD01, or TD24 with its DDTs) and the self-invoice of
-    # the olives or the oil bought from an exempt producer (art. 34 c. 6, series AF)
+    # the bulk oil sold, and the self-invoice of the olives or the oil bought from an exempt producer
+    # (DPR 633/72 art. 34 c. 6)
     SOURCE_BULK_SALE = "bulk_sale"
     SOURCE_PURCHASE = "purchase"
-    # wave H (WH-R, §5.2 point 5): the invoice a customer asks for at the counter (a TD01 that refers to
-    # the commercial document of its sale, ``retail_sale``)
+    # the invoice a customer asks for at the counter (a TD01 that refers to its sale's document)
     SOURCE_RETAIL_SALE = "retail_sale"
-    # WH-C (§2.2 point 5): the invoice the cooperative issues on behalf of a contributing member at each
-    # payment of the price (DPR 633/72 art. 34 c. 7, from 2027 TU IVA art. 133 c. 6): TD01, CC, the member
-    # the seller (``self_invoice``), its own series (``AS``, to be verified)
+    # the invoice the cooperative issues on behalf of a contributing member at each payment (DPR
+    # 633/72 art. 34 c. 7): the member is the seller, its own series (to be verified)
     SOURCE_MEMBER_SETTLEMENT = "member_settlement"
     SOURCE_CHOICES = [
         (SOURCE_PARTITA, "Partite (charges)"),
@@ -6491,8 +6478,8 @@ class EInvoice(models.Model):
     generated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     sent_at = models.DateTimeField(null=True, blank=True)
     sent_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    # WG-F (migration 0100): the source of the draft; whether its amounts were entered gross (the
-    # price list's ``included`` mode: the VAT is taken out per rate, so the gross is what was paid)
+    # the source of the draft; whether its amounts were entered gross (the VAT is taken out per
+    # rate, so the gross is what was paid)
     source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_FREE, db_default=SOURCE_FREE)
     prices_include_vat = models.BooleanField(default=True, db_default=True)
     # DatiPagamento, only when the office says how the customer pays (ModalitaPagamento MPxx)
@@ -6501,7 +6488,7 @@ class EInvoice(models.Model):
     byproduct_sale = models.ForeignKey(
         "ByProductSale", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoices"
     )
-    # wave H (WH-R): the counter sale an invoice on request bills (source ``retail_sale``)
+    # the counter sale an invoice on request bills (source ``retail_sale``)
     retail_sale = models.ForeignKey("RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoices")
     rejected_at = models.DateTimeField(null=True, blank=True)
     discarded_at = models.DateTimeField(null=True, blank=True)
@@ -6513,7 +6500,7 @@ class EInvoice(models.Model):
     # copy to the producer)
     courtesy_copy_done_at = models.DateTimeField(null=True, blank=True)
     courtesy_copy_done_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    # an administrator invoiced partite already certified by another document (§3.7, F-16): why
+    # an administrator invoiced partite already certified by another document: why
     certification_override_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
 
     class Meta:
@@ -6570,19 +6557,19 @@ class EInvoiceLine(models.Model):
         DeliveryNote, on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
     )
     other_data = models.JSONField(default=list, db_default=[], blank=True)
-    # WG-F (migration 0100): what the line bills, and its gross (what the customer pays for it: the
-    # entered amount when the draft's prices include VAT, else the net plus its share of the VAT)
+    # what the line bills, and its gross (what the customer pays for it: the entered amount when the
+    # draft's prices include VAT, else the net plus its share of the VAT)
     KIND_CHARGE = "charge"
     KIND_BYPRODUCT = "byproduct"
     KIND_MOLENDA_OIL = "molenda_oil"
     KIND_STAMP_DUTY = "stamp_duty"
     KIND_CREDIT = "credit"
     KIND_FREE = "free"
-    # WH-P: a line of bulk oil sold, the olives or the oil bought (self-invoice)
+    # a line of bulk oil sold, the olives or the oil bought (self-invoice)
     KIND_OIL_SALE = "oil_sale"
     KIND_OLIVES_PURCHASE = "olives_purchase"
     KIND_OIL_PURCHASE = "oil_purchase"
-    # WH-C: a payment to a contributing member (an advance, the balance, a ristorno), on its behalf
+    # a payment to a contributing member (an advance, the balance, a ristorno), on its behalf
     KIND_MEMBER_SETTLEMENT = "member_settlement"
     KIND_CHOICES = [
         (KIND_CHARGE, "Charge of a partita"),
@@ -6598,7 +6585,7 @@ class EInvoiceLine(models.Model):
     ]
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_FREE, db_default=KIND_FREE)
     amount_gross = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
-    # WH-P (migration 0114): what a line of the own account bills
+    # what a line of the own account bills
     bulk_sale_line = models.ForeignKey(
         "BulkOilSaleLine", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
     )
@@ -6608,7 +6595,7 @@ class EInvoiceLine(models.Model):
     oil_purchase = models.ForeignKey(
         "OilPurchase", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
     )
-    # WH-C (migration 0121): the payment to a member (its allocation to a member's settlement) the line bills
+    # the payment to a member (its allocation to a member's settlement) the line bills
     member_allocation = models.ForeignKey(
         "SupplierPaymentAllocation", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
     )
@@ -6631,12 +6618,10 @@ class EInvoiceLine(models.Model):
 
 
 class EInvoiceTransmission(models.Model):
-    """One file of an e-invoice sent to the SdI (WG-F, migration 0100): the first generation and
-    every correction sent again after a rejection (NS) with the same number and date. The file
-    name (``IT<IdCodice>_<progressive>.xml``) is unique: the SdI refuses a name already received.
-    The receipts name the file they answer (``NomeFile``); the e-invoice's ``xml_file``,
-    ``file_name`` and ``transmission_progressive`` are those of its latest transmission. Never
-    deleted (the retention of the policy ``einvoice_retention_years``)."""
+    """One file of an e-invoice sent to the SdI: the first generation and every correction sent
+    again after a rejection (NS) with the same number and date. The file name is unique (the SdI
+    refuses a name already received); the e-invoice's file fields are those of its latest
+    transmission. Never deleted."""
 
     einvoice = models.ForeignKey(EInvoice, on_delete=models.PROTECT, related_name="transmissions")
     file = models.ForeignKey(ProtectedFile, on_delete=models.PROTECT, related_name="einvoice_transmissions")
@@ -6662,11 +6647,9 @@ class EInvoiceTransmission(models.Model):
 
 
 class EInvoiceReceipt(models.Model):
-    """A receipt of the SdI imported for an e-invoice (WG-F, §3.4; by hand in this wave): RC
-    (delivered: it certifies), MC (not delivered: issued anyway, the copy to give the customer),
-    NS (rejected with the errors 00xxx: not issued, corrected and sent again). The receipts of the
-    public administration (NE, DT, AT) are refused. The file in the protected archive; its
-    ``sha256`` makes a second import of the same file a duplicate."""
+    """A receipt of the SdI imported for an e-invoice: RC (delivered: it certifies), MC (not
+    delivered: issued anyway), NS (rejected: corrected and sent again); the public administration's
+    are refused. Its ``sha256`` makes a second import of the same file a duplicate."""
 
     KIND_RC = "RC"
     KIND_MC = "MC"
@@ -6683,7 +6666,7 @@ class EInvoiceReceipt(models.Model):
     errors = models.JSONField(default=list, db_default=[], blank=True)
     imported_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     imported_at = models.DateTimeField(auto_now_add=True)
-    # WG-F (migration 0100): the file it answers (null for the receipts imported before)
+    # the file it answers (null for the older receipts)
     transmission = models.ForeignKey(
         EInvoiceTransmission, on_delete=models.PROTECT, null=True, blank=True, related_name="receipts"
     )
