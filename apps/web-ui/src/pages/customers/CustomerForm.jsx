@@ -29,6 +29,8 @@ import {
 } from './customerValidation'
 import { qualityIssues } from './customerQuality'
 import useCustomerSave from './useCustomerSave'
+import { FIELD_CODES, customerErrorText } from './customerErrors'
+import { loadOverview } from '../../features/cooperative/cooperativeApi'
 
 const FORM_ID = 'customer-form'
 const FORM_TAB = 'form'
@@ -122,6 +124,17 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
   }, [editing])
 
   useEffect(() => () => clearTimeout(communeTimer.current), [])
+
+  // with the cooperative on, the members' book decides who is a member: the server refuses the
+  // switch (409 member_book_managed), the form says so before. Without the overview, the server's
+  // refusal still shows under the field. Offline it is not read.
+  const [memberBook, setMemberBook] = useState(false)
+  useEffect(() => {
+    if (!online || !can(user, 'customers.manage')) return undefined
+    const controller = new AbortController()
+    loadOverview({ signal: controller.signal }).then((overview) => setMemberBook(overview?.enabled === true)).catch(() => {})
+    return () => controller.abort()
+  }, [online, user])
 
   useEffect(() => {
     const query = addressQuery.trim()
@@ -235,7 +248,13 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       if (replacesOpId) await getOutbox().discard(replacesOpId)
       onSaved(result)
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400 && error.data && typeof error.data === 'object') {
+      if (error instanceof ApiError && FIELD_CODES[error.code]) {
+        const field = error.data?.field || FIELD_CODES[error.code]
+        const text = customerErrorText(error, 'customers.validation.server_generic')
+        setServerErrors({ [field]: text })
+        setIssues([{ key: field, label: label(field), text }])
+        setFormError(t('customers.validation.server_fields'))
+      } else if (error instanceof ApiError && error.status === 400 && error.data && typeof error.data === 'object') {
         const parsed = parseServerError(error.data, label)
         setServerErrors(parsed.fields)
         setIssues(parsed.issues)
@@ -509,6 +528,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 data-test-subj={subj('conferitore')}
               />
               <Switch label={t('customers.form.is_member')} checked={form.is_member} onChange={(event) => set('is_member', event.currentTarget.checked)}
+                disabled={memberBook} description={memberBook ? t('customers.form.is_member_book') : undefined} error={err('is_member')}
                 data-test-subj={subj('is_member')} />
               {traderShown && (
                 <Switch label={t('customers.form.is_olive_trader')} description={t('customers.form.is_olive_trader_help')} checked={form.is_olive_trader}

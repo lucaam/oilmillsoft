@@ -287,6 +287,23 @@ describe('saving', { timeout: 60_000 }, () => {
     expect(within(panel).getByTestId('customer-form-quality')).not.toHaveTextContent('[object Object]')
   })
 
+  it('with the cooperative on, membership is the members\' book\'s: the switch is locked and says why', async () => {
+    routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'on', enabled: true })
+    renderPage()
+    const panel = await openEdit()
+    const member = field(panel, 'is_member')
+    await waitFor(() => expect(member).toBeDisabled())
+    expect(panel).toHaveTextContent('Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
+  })
+
+  it('with the cooperative off the switch stays free', async () => {
+    routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'off', enabled: false })
+    renderPage()
+    const panel = await openEdit()
+    await waitFor(() => expect(calls.some((call) => call.path === '/cooperative/overview/')).toBe(true))
+    expect(field(panel, 'is_member')).toBeEnabled()
+  })
+
   it('hides the olive trader switch from a customer the server sends without the field', async () => {
     renderPage()
     const panel = await openEdit()
