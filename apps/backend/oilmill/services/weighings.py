@@ -197,7 +197,10 @@ def edit(pk, changes, *, actor, expected_version=None, reason=None):
         if typed_price and weighing.price_source != Weighing.PRICE_MANUAL:
             changes["price_source"] = Weighing.PRICE_MANUAL
         elif "applied_price_per_kg" in changes and changes["applied_price_per_kg"] is None:
-            changes["price_source"] = Weighing.PRICE_AUTO  # cleared: the list applies again
+            # cleared: the list applies again, at once (a validated weighing would stay without a price)
+            changes["price_source"] = Weighing.PRICE_AUTO
+            if weighing.account != Weighing.ACCOUNT_OWN:  # the mill charges no milling of its own olives
+                changes["applied_price_per_kg"] = default_price(changes.get("customer", weighing.customer), price_day(weighing))
         if not changes:
             weighing.public_link_reissued = False
             return weighing

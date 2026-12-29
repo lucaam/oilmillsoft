@@ -272,3 +272,23 @@ def test_with_the_cooperative_on_the_members_book_on_the_day_of_the_weighing_dec
     assert whc_helpers.validate(before_admission)[0].applied_price_per_kg == Decimal(NON_MEMBER_PRICE)
     type(admitted.customer).objects.filter(pk=admitted.customer.pk).update(is_member=False)  # the flag says otherwise
     assert whc_helpers.validate(member_now)[0].applied_price_per_kg == Decimal(MEMBER_PRICE)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("validated", "role"), [(False, UserProfile.ROLE_OFFICE), (True, UserProfile.ROLE_ADMIN)])
+def test_a_price_cleared_takes_the_list_again(client, validated, role):
+    import json
+
+    _milling_list()
+    customer = CustomerFactory(is_member=False)
+    weighing = WeighingFactory(customer=customer, is_validated=validated, applied_price_per_kg=Decimal("0.3000"),
+                               price_source="manual")
+    staff = login(client, role)
+    response = staff.patch(f"/api/v1/weighings/{weighing.id}/", json.dumps({"applied_price_per_kg": None}),
+                           content_type="application/json")
+    assert response.status_code == 200, response.content
+    assert (response.json()["applied_price_per_kg"], response.json()["price_source"]) == (NON_MEMBER_PRICE, "auto")
+    weighing.refresh_from_db()
+    assert (weighing.applied_price_per_kg, weighing.price_source) == (Decimal(NON_MEMBER_PRICE), "auto")
+    event = AuditEvent.objects.get(event_type="weighing.edited")
+    assert (event.before["applied_price_per_kg"], event.after["applied_price_per_kg"]) == ("0.3000", NON_MEMBER_PRICE)
