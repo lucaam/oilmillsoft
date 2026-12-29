@@ -40,8 +40,8 @@ from celery import shared_task
 from django.conf import settings
 
 from .models import PushSubscription
-from .notification_prefs import types_for
-from .permissions import CAPABILITIES, user_role
+from .notification_prefs import STAFF_TYPES, types_for
+from .permissions import CAPABILITIES, STAFF, user_role
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +71,9 @@ STAFF_PUSH_TEXTS = {
 STAFF_PUSH_DATA_KEYS = ("event", "id", "ticket_id", "batch_id", "weighing_id", "booking_id", "status", "count")
 # the office events that ask somebody to act: delivered at once (Urgency: high)
 URGENT_EVENTS = frozenset({"oil_correction.requested", "oil_correction.threshold_crossed", "compliance.override", "portal.locked"})
+
+# the operational events that may be pushed (``operations_message`` decides on each payload)
+PUSHED_OPERATIONS = ("weighing.created", "queue.created", "queue.updated")
 
 # the title of a partita born queued (``queue.created``) or that reached one of these states (``queue.updated``)
 QUEUE_PUSH_TITLES = {
@@ -108,10 +111,21 @@ def push_configured() -> bool:
 
 
 def push_state(user) -> dict:
-    """``{public_key, enabled}`` for ``user``: off (and no key) without both VAPID keys or for a
-    role that receives no push."""
-    enabled = push_configured() and user_role(user) in CAPABILITIES["notifications.push"]
-    return {"public_key": vapid_public_key() if enabled else "", "enabled": enabled}
+    """``{public_key, enabled, push_events}`` for ``user``: off (no key, no events) without both
+    VAPID keys, with the outbound switch off or for a role that receives no push.
+    ``push_events``: what the server may push to this role, whatever the user's preferences (the
+    app leaves those notifications of the socket to the push): the operational events of its
+    types, and the office events for the STAFF while ``AdminPolicy.push_staff_events`` is on."""
+    role = user_role(user)
+    if not (push_configured() and role in CAPABILITIES["notifications.push"]):
+        return {"public_key": "", "enabled": False, "push_events": []}
+    from .services.staff_alerts import push_staff_events_enabled  # here: staff_alerts pushes through this module
+
+    allowed = types_for(role)
+    events = [event for event in PUSHED_OPERATIONS if event in allowed]
+    if role in STAFF and push_staff_events_enabled():
+        events += [event for event in STAFF_TYPES if event in STAFF_PUSH_TEXTS and event in allowed]
+    return {"public_key": vapid_public_key(), "enabled": True, "push_events": events}
 
 
 # --- subscriptions ----------------------------------------------------------------------------

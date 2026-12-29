@@ -20,11 +20,11 @@ from django.core.cache import cache
 from django.core.management import call_command
 from py_vapid import Vapid
 
-from oilmill import checks, push_notifications
+from oilmill import checks, notification_prefs, push_notifications
 from oilmill.models import PushSubscription, UserProfile
 from oilmill.permissions import CAPABILITIES, PushRoles
 from oilmill.tests import push_helpers
-from oilmill.tests.factories import PUSH_AUTH, PUSH_P256DH, PushSubscriptionFactory, UserFactory
+from oilmill.tests.factories import PUSH_AUTH, PUSH_P256DH, AdminPolicyFactory, PushSubscriptionFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -34,6 +34,8 @@ TEST_URL = "/api/v1/notifications/push/test/"
 ROLES = [R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE, R.ROLE_TABLET, R.ROLE_FORKLIFT, R.ROLE_VIEWER]
 PUSH_ROLES = [R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE, R.ROLE_TABLET, R.ROLE_FORKLIFT]
 FCM = "https://fcm.googleapis.com/fcm/send/abc123"
+OPERATIONS = ["weighing.created", "queue.created", "queue.updated"]
+OFF = {"public_key": "", "enabled": False, "push_events": []}
 
 
 @pytest.fixture
@@ -185,26 +187,62 @@ def test_the_push_roles_are_the_capability_of_the_frontend_mirror():
 
 @pytest.mark.parametrize("role", ROLES)
 def test_enabled_by_role_with_the_keys(client, push, role):
+    """With the office's pushes off (the policy's default) every push role gets the operational
+    events; the viewer nothing."""
     response = _login(client, role).get(URL)
     assert response.status_code == 200
-    enabled = role != R.ROLE_VIEWER
-    assert response.json() == {"public_key": push_helpers.VAPID_PUBLIC if enabled else "", "enabled": enabled}
+    if role == R.ROLE_VIEWER:
+        assert response.json() == OFF
+    else:
+        assert response.json() == {"public_key": push_helpers.VAPID_PUBLIC, "enabled": True, "push_events": OPERATIONS}
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_the_office_events_are_listed_only_for_the_staff_with_the_policy_on(client, push, role):
+    AdminPolicyFactory(push_staff_events=True)
+    body = _login(client, role).get(URL).json()
+    if role == R.ROLE_VIEWER:
+        assert body == OFF
+    elif role in (R.ROLE_TABLET, R.ROLE_FORKLIFT):
+        assert body["push_events"] == OPERATIONS
+    else:
+        assert body["push_events"] == OPERATIONS + notification_prefs.STAFF_TYPES
+
+
+def test_the_events_do_not_depend_on_the_preferences(client, push):
+    """push_events tells the app which notifications of the socket the push brings: the
+    preferences filter both alike, so they are not applied here."""
+    office = _login(client, R.ROLE_OFFICE)
+    UserProfile.objects.filter(user=office.user).update(notification_preferences=[])
+    assert office.get(URL).json()["push_events"] == OPERATIONS
+
+
+def test_every_listed_event_can_really_be_pushed():
+    for event in push_notifications.PUSHED_OPERATIONS:
+        payload = {"event": event, "id": 1, "queue_number": 3, "customer_number": "T1", "status": "queued",
+                   "previous_status": "registered"}
+        assert push_notifications.operations_message(payload) is not None, event
+    for event in notification_prefs.STAFF_TYPES:
+        assert push_notifications.staff_push_text({"event": event, "count": 1})[0], event
 
 
 @pytest.mark.parametrize("missing", ["OILMILL_VAPID_PUBLIC_KEY", "OILMILL_VAPID_PRIVATE_KEY"])
 def test_disabled_without_both_keys(client, push, monkeypatch, missing):
+    AdminPolicyFactory(push_staff_events=True)
     monkeypatch.delenv(missing)
-    assert _login(client, R.ROLE_OFFICE).get(URL).json() == {"public_key": "", "enabled": False}
+    assert _login(client, R.ROLE_OFFICE).get(URL).json() == OFF
 
 
 def test_the_outbound_switch_turns_push_off(client, push, settings):
     """OILMILL_OUTBOUND_MESSAGES_ENABLED=false (a restored copy, a test stack): no key for the
     browsers, no test push, no event pushed."""
     settings.OUTBOUND_MESSAGES_ENABLED = False
+    AdminPolicyFactory(push_staff_events=True)
+    assert _login(type(client)(), R.ROLE_OFFICE).get(URL).json() == OFF
     tablet = _login(client, R.ROLE_TABLET)
     PushSubscriptionFactory(user=tablet.user)
     UserProfile.objects.filter(user=tablet.user).update(notification_preferences=["weighing.created"])
-    assert tablet.get(URL).json() == {"public_key": "", "enabled": False}
+    assert tablet.get(URL).json() == OFF
     response = _send(tablet, "post", TEST_URL)
     assert (response.status_code, response.json()["code"]) == (409, "push_not_configured")
     assert push_notifications.send_push_event({"event": "weighing.created", "id": 1}) == 0
@@ -233,8 +271,8 @@ def test_the_outbound_switch_of_the_settings_turns_enabled_off():
         push_notifications.user_role = lambda user: "tablet"  # no database in this process
         print(json.dumps(push_notifications.push_state(None)))
     """
-    assert _production(probe) == {"public_key": "vapid-public", "enabled": True}
-    assert _production(probe, OILMILL_OUTBOUND_MESSAGES_ENABLED="false") == {"public_key": "", "enabled": False}
+    assert _production(probe) == {"public_key": "vapid-public", "enabled": True, "push_events": OPERATIONS}
+    assert _production(probe, OILMILL_OUTBOUND_MESSAGES_ENABLED="false") == OFF
 
 
 def test_anonymous_is_refused(client, push):
@@ -459,7 +497,7 @@ def test_the_generated_keys_turn_push_on(client, monkeypatch):
     public, private = _generated()
     monkeypatch.setenv("OILMILL_VAPID_PUBLIC_KEY", public)
     monkeypatch.setenv("OILMILL_VAPID_PRIVATE_KEY", private)
-    assert _login(client, R.ROLE_TABLET).get(URL).json() == {"public_key": public, "enabled": True}
+    assert _login(client, R.ROLE_TABLET).get(URL).json() == {"public_key": public, "enabled": True, "push_events": OPERATIONS}
 
 
 # --- the system check ---------------------------------------------------------------------------

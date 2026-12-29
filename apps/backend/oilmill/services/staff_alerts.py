@@ -52,7 +52,7 @@ DIGEST_AUDIT = "staff.digest_sent"
 CORRECTION_REMINDER_AGE = timedelta(hours=24)
 
 
-def _push_enabled() -> bool:
+def push_staff_events_enabled() -> bool:
     """``AdminPolicy.push_staff_events``, read without creating the row and in a savepoint: a
     failed read must not doom the caller's transaction (off, then)."""
     try:
@@ -84,7 +84,7 @@ def publish(event, *, actor=None, **ids):
         ids["actor_id"] = actor_id
     payload = realtime.slim_event({"event": event, **ids})
     realtime.publish_after_commit(GROUP, payload)
-    if event in STAFF_TYPES and _push_enabled():
+    if event in STAFF_TYPES and push_staff_events_enabled():
         _push_after_commit(payload)
 
 

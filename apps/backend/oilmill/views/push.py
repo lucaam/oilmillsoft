@@ -4,8 +4,10 @@ Paths relative to /api/v1/ (included by config/urls.py before the router). Permi
 ``permissions.PushRoles`` (the capability ``notifications.push``), the logic in
 ``push_notifications``. Errors are ``{detail, code}``.
 
-- ``GET notifications/push/`` (every role) -> ``{public_key, enabled}``: ``enabled`` is false,
-  and ``public_key`` empty, without both VAPID keys or for a role that receives no push (viewer).
+- ``GET notifications/push/`` (every role) -> ``{public_key, enabled, push_events}``: ``enabled``
+  false, ``public_key`` empty and ``push_events`` empty without both VAPID keys, with the outbound
+  switch off or for a role that receives no push (viewer); ``push_events`` lists the events the
+  server may push to this user (``push_notifications.push_state``).
 - ``POST notifications/push/`` (``notifications.push``) ``{subscription: {endpoint, keys: {p256dh, auth}}}``
   -> ``{subscribed: true}``: upsert by endpoint, the row passes to the current user. 400
   ``push_subscription_invalid`` or ``push_endpoint_not_allowed``.
