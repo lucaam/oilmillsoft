@@ -34,10 +34,11 @@
       "errors": {
         "push_endpoint_not_allowed": "Il servizio push di questo browser non è tra quelli ammessi dal server.",
         "push_subscription_invalid": "Il browser ha dato una sottoscrizione non valida. Riprova.",
+        "push_subscription_conflict": "Questo dispositivo è registrato da un altro utente: attiva di nuovo le notifiche.",
         "push_no_subscription": "Il server non conosce questo dispositivo: disattiva e riattiva le notifiche.",
         "push_not_configured": "Le notifiche push non sono configurate sul server.",
         "forbidden": "Il tuo ruolo non riceve notifiche push.",
-        "throttled": "Troppe prove ravvicinate. Riprova tra un minuto.",
+        "throttled": "Troppe richieste ravvicinate. Riprova tra un minuto.",
         "failed": "Operazione sulle notifiche non riuscita. Riprova."
       }
     },

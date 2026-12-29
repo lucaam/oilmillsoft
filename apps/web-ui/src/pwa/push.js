@@ -8,7 +8,9 @@ export const PUSH_TEST_PATH = '/notifications/push/test/'
 export const LOGOUT_TIMEOUT_MS = 2000
 const READY_TIMEOUT_MS = 5000
 
-const ERROR_CODES = new Set(['push_endpoint_not_allowed', 'push_subscription_invalid', 'push_no_subscription', 'push_not_configured'])
+const ERROR_CODES = new Set([
+  'push_endpoint_not_allowed', 'push_subscription_invalid', 'push_subscription_conflict', 'push_no_subscription', 'push_not_configured',
+])
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 

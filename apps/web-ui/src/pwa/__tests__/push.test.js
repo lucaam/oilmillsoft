@@ -150,6 +150,17 @@ describe('enablePush', () => {
     expect(await registration.pushManager.getSubscription()).toBeNull()
   })
 
+  it('undoes the browser subscription when the endpoint belongs to another user (409), then names the conflict', async () => {
+    const calls = []
+    const registration = fakeRegistration({ calls })
+    browser({ registration })
+    window.Notification.requestPermission = vi.fn(async () => 'granted')
+    vi.stubGlobal('fetch', vi.fn(async () => json({ detail: "L'endpoint è di un altro utente.", code: 'push_subscription_conflict' }, 409)))
+    const failure = await enablePush({ publicKey: KEY, registration }).catch((error) => error)
+    expect(pushErrorReason(failure)).toBe('push_subscription_conflict')
+    expect(calls).toEqual(['subscribe', 'unsubscribe https://fcm.googleapis.com/fcm/send/new'])
+  })
+
   it('replaces a subscription made with a previous server key', async () => {
     const calls = []
     const registration = fakeRegistration({ keyBytes: OLD_KEY_BYTES, calls })
@@ -239,6 +250,7 @@ describe('disablePush and sendTestPush', () => {
     [new ApiError('x', 404, { code: 'push_no_subscription' }), 'push_no_subscription'],
     [new ApiError('x', 409, { code: 'push_not_configured' }), 'push_not_configured'],
     [new ApiError('x', 400, { code: 'push_subscription_invalid' }), 'push_subscription_invalid'],
+    [new ApiError('x', 409, { code: 'push_subscription_conflict' }), 'push_subscription_conflict'],
     [new ApiError('x', 403, { detail: 'no' }), 'forbidden'],
     [new ApiError('x', 429, { detail: 'slow down' }), 'throttled'],
     [new ApiError('x', 500, null), null],
