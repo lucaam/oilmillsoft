@@ -1,10 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-// the toasts as the user sees them, whatever shows them (addToast or notify of src/ui)
-vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
 const downloads = []
 vi.mock('../../../lib/download', () => ({
   downloadApiFile: vi.fn(async (path, name) => {
@@ -22,16 +19,15 @@ import { cooperativeWarningText } from '../cooperativeModel'
 import { LIST_SOURCES, SOURCES } from '../../einvoicing/einvoicingApi'
 import { findToast } from '../../sian/__tests__/toasts'
 
-// WH-C fix round on the cooperative's pages: the payment with its Idempotency-Key (B6) and the VAT owed on the
-// member's behalf (domain review B-1), the invoice of a payment recorded without it (M-2), the statement and
-// the member's documents downloaded with lib/download.js (B3, B4), the member's withholding confirmed (A-3),
-// the policy's VAT fields (B-1, A-1) and financial year (M-4), the settled value only for the settlement (M4).
+// The payment of a settlement with its Idempotency-Key and the VAT owed on the member's behalf, the invoice
+// of a payment recorded without it, the statement and the member's documents downloaded, the member's
+// withholding confirmed, the policy's VAT fields and financial year, the settled value only for the settlement.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const t = i18n.getFixedT('it')
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/cooperative']}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node, { route: '/cooperative' })
 
 function server(routes) {
   const writes = []

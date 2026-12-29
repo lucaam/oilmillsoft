@@ -1,13 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-// the toasts as the user sees them, whatever shows them (addToast or notify of src/ui)
-vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
-vi.mock('../../../components/CustomerComboBox', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
-}))
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
@@ -16,15 +10,14 @@ import i18n from '../../../i18n'
 import PaymentsTab, { ALLOCATION_FIELDS, allocationBody, allocationText, needsMemberRate, targetText, termsText } from '../PaymentsTab'
 import WeighingAccountPanel from '../WeighingAccountPanel'
 
-// WH-C fix round on WH-P's pages (code review A2): a member's settlement among the payables is sent as a
-// member's settlement (never as an oil purchase), with its texts, its terms (none: its due date), the
+// A member's settlement among the payables is sent as a member's settlement (never as an oil purchase), with its texts, its terms (none: its due date), the
 // payment's allocations named by their kind and the rate of an ordinary member's product; the weighing's
 // panel says, read only, what the validation makes of a member's delivery.
 const admin = { id: 1, role: 'admin', policy_roles: { supplier_payment_void_roles: 'admins' } }
 const t = i18n.getFixedT('it')
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/purchases']}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node, { route: '/purchases' })
 
 function server(routes) {
   const writes = []

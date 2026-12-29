@@ -1,10 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-// the toasts as the user sees them, whatever shows them (addToast or notify of src/ui)
-vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
 
 import i18n from '../../../i18n'
 import CooperativePage from '../../../pages/CooperativePage'
@@ -26,14 +23,14 @@ import {
 } from '../cooperativeModel'
 import { findToast } from '../../sian/__tests__/toasts'
 
-// WH-C (parere-ondata-h.md §2): the cooperative page with its "off" state and its tabs by role, the
+// The cooperative page with its "off" state and its tabs by role, the
 // policy panel of the section, the members' book, the settlement (an advance above the ratio asks a
 // confirmation with a reason, the payment of a settlement), the helpers and the API module.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/cooperative') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/cooperative') => renderUi(node, { route: path })
 
 function server(routes) {
   const writes = []

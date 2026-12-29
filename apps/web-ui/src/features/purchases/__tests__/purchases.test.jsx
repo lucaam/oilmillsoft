@@ -1,14 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-// the toasts as the user sees them, whatever shows them (addToast or notify of src/ui)
-vi.mock('../../../notifications/NotificationProvider', () => import('../../sian/__tests__/toasts'))
 // the picker searches the customers on the server: a button that picks the customer 7 is enough here
-vi.mock('../../../components/CustomerComboBox', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
-}))
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
@@ -31,14 +25,14 @@ import WeighingAccountPanel from '../WeighingAccountPanel'
 import { centsOf, decimalInput, isOwnPartita, partitaOwnerText } from '../purchasesModel'
 import { expectNoToast, findToast } from '../../sian/__tests__/toasts'
 
-// WH-P (parere-ondata-h.md §1): the purchases page and its tabs (contracts, intakes, own partite, oil
+// The purchases page and its tabs (contracts, intakes, own partite, oil
 // purchases, bulk sales, suppliers' documents, payments and payables), the own-account policy, the
 // account of a weighing, the API module and its texts of the codes.
 const office = { id: 3, role: 'office', policy_roles: { supplier_payment_void_roles: 'admins' } }
 const admin = { id: 1, role: 'admin', policy_roles: { supplier_payment_void_roles: 'admins' } }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['x']) })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/purchases') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/purchases') => renderUi(node, { route: path })
 const t = i18n.getFixedT('it')
 
 // routes: [[pattern, answer]]: a string matches a GET whose path starts with it, a RegExp "METHOD path?query"
@@ -238,7 +232,7 @@ describe('PurchasesPage', { timeout: 20_000 }, () => {
 
 describe('ContractsTab', { timeout: 20_000 }, () => {
   it('creates a contract with its first price; a short one without derogation asks the legal length, then saves it', async () => {
-    // the domain fix of wave H (B-6, D.Lgs. 198/2021 art. 3 c. 4): a confirmation, not a refusal
+    // a confirmation, not a refusal: by law the contract lasts the minimum anyway
     let attempt = 0
     const asked = { code: 'contract_duration_below_minimum', severity: 'warning', days: 123, minimum_months: 12,
       conventional_end_date: '2027-09-30', derogation: false, confirm: true }
