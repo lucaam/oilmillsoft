@@ -301,9 +301,14 @@ export default function WeighingsPage({ user }) {
     ? { weighingOpId: weighing.opId }
     : { weighingId: weighing.id, version: weighing.version ?? null })
 
+  // what the operator can do about it: the list price from the detail, or an administrator's (a
+  // validated weighing's price is theirs)
+  const keptPriceFix = (weighing) => (canEditPrice(perms, { ...weighing, provisional: false })
+    ? t('weighings_lifecycle.manual_price_kept_fix')
+    : t('weighings_lifecycle.manual_price_kept_ask'))
   const warnKeptPrices = (data) => keptPrices(data).forEach((warning) => notify.warning(
     t('weighings_lifecycle.manual_price_kept_title'),
-    t('weighings_lifecycle.manual_price_kept', { id: data.id, manual: formatPricePerKg(warning.manual), list: formatPricePerKg(warning.list) }),
+    `${t('weighings_lifecycle.manual_price_kept', { id: data.id, manual: formatPricePerKg(warning.manual), list: formatPricePerKg(warning.list) })} ${keptPriceFix(data)}`,
   ))
 
   const validate = (weighing) => runAction(weighing, 'weighings.validate_failed', async () => {
@@ -643,17 +648,23 @@ export default function WeighingsPage({ user }) {
     }
     // one after the other: the validations of a mill never raced each other on the server
     const failures = []
+    const kept = []
     let queued = 0
     for (const weighing of targets) {
       try {
         const result = await bulkOperation.submit('weighing.validate', weighingRef(weighing))
         if (result?.queued) queued += 1
+        if (result?.ok && keptPrices(result.data).length > 0) kept.push(result.data)
       } catch (error) {
         failures.push(error)
       }
     }
     reportFailures(failures, 'weighings.bulk_validate_failed')
     if (queued > 0) notify.warning(t('weighings_lifecycle.bulk_queued', { count: queued }))
+    if (kept.length > 0) {
+      notify.warning(t('weighings_lifecycle.manual_price_kept_title'),
+        `${t('weighings_lifecycle.manual_price_kept_bulk', { count: kept.length, ids: kept.map((weighing) => weighing.id).join(', ') })} ${keptPriceFix(kept[0])}`)
+    }
     clearSelection()
     await reload({ quiet: true })
   }

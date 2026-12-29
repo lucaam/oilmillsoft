@@ -107,8 +107,12 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
     }
   }
 
+  // a saved price emptied: the server applies the list again (PATCH null), as «Torna al prezzo del listino»
+  const clearing = price === '' && base.price !== ''
   const save = () => {
-    if (saving || !priceValid) return undefined
+    if (saving) return undefined
+    if (clearing) return restoreList()
+    if (!priceValid) return undefined
     return send(decimalInput(price), 'weighings.price_save_failed', (saved) => {
       // the saved price is the new base: the reload that follows starts the editor from it. Without
       // a version in the answer, the last one known: at worst a 412, never a save without If-Match
@@ -122,10 +126,14 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const restoreList = () => {
     if (saving) return undefined
     const manual = weighing.applied_price_per_kg
+    // only a price typed by hand comes back typed: an automatic one is the list's anyway
+    const typed = priceSourceOf(weighing) === 'manual'
     return withUndo(() => send(null, 'weighings_lifecycle.list_price_failed', (saved) => {
       startFromServer({ ...latest.current, ...saved })
-      notify.success(t('weighings_lifecycle.list_price_done', { id: weighing.id, price: formatPricePerKg(saved?.applied_price_per_kg) }))
-      if (saved?.version == null) return
+      notify.success(saved?.applied_price_per_kg == null
+        ? t('weighings.price_saved')
+        : t('weighings_lifecycle.list_price_done', { id: weighing.id, price: formatPricePerKg(saved.applied_price_per_kg) }))
+      if (!typed || saved?.version == null) return
       undoStore.setLastAction({
         type: 'weighing_list_price',
         page: 'weighings',
@@ -175,7 +183,7 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
             leftSection={<IconDeviceFloppy size={16} />}
             onClick={save}
             loading={saving}
-            disabled={!priceValid || saving}
+            disabled={!(priceValid || clearing) || saving}
             data-test-subj="weighing-price-save"
           >
             {t('weighings_lifecycle.price_save')}

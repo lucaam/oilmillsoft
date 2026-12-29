@@ -670,14 +670,36 @@ describe('WeighingsPage', () => {
       await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
       expect(toastTitles()).toContain('Cliente C0041 associato')
       expect(toastOf('Prezzo scritto a mano mantenuto').color).toBe('yellow')
-      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/^La pesata 10 resta a 0,10\s€\/kg, il listino del cliente dice 0,12\s€\/kg: correggi il prezzo dal dettaglio se serve\.$/)
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/^La pesata 10 resta a 0,10\s€\/kg, il listino del cliente dice 0,12\s€\/kg\. Dal dettaglio puoi tornare al prezzo del listino\.$/)
     })
 
-    it('warns the office after a validation that kept it', async () => {
+    it('warns the office after a validation that kept it, and sends it to an administrator for the validated price', async () => {
       routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
       renderPage()
       fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
       await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/0,12\s€\/kg\. Per tornare al prezzo del listino chiedi a un amministratore\.$/)
+    })
+
+    it('tells an administrator the list price is in the detail, also of a validated weighing', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
+      renderPage({ user: { id: 1, username: 'e2e.admin', role: 'admin' } })
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/Dal dettaglio puoi tornare al prezzo del listino\.$/)
+    })
+
+    it('sums up the prices kept by a validation of the selected weighings', async () => {
+      const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12' }
+      routes['GET /weighings/'] = { count: 2, next: null, results: [WEIGHINGS[1], W12] }
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
+      routes['POST /weighings/12/validate/'] = { ...W12, is_validated: true, version: 5, already_applied: false, warnings: KEPT }
+      renderPage()
+      for (const id of [10, 'e2e-W12']) fireEvent.click(within(await row(id)).getByRole('checkbox'))
+      fireEvent.click(screen.getByTestId('weighings-bulk-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastOf('Prezzo scritto a mano mantenuto').message)
+        .toBe('Le pesate 10, 12 restano con il prezzo scritto a mano, diverso dal listino del cliente. Per tornare al prezzo del listino chiedi a un amministratore.')
     })
 
     it('says nothing when the server warns of nothing', async () => {
