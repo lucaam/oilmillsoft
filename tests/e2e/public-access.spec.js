@@ -1,5 +1,6 @@
 const { test, expect, devices } = require('@playwright/test')
 const { apiAs } = require('./authHelper')
+const { api } = require('./helpers/fase2')
 
 // defaultBrowserType cannot change inside a file (it needs another worker): Pixel 7 is Chromium anyway
 const { defaultBrowserType: _browser, ...PIXEL_7 } = devices['Pixel 7']
@@ -69,16 +70,18 @@ test.describe('Public Access And Layout', () => {
     const ticket = queue.queue.find((item) => item.queue_number === 1)
     expect(ticket.public_unlock_url).toBeUndefined()
     expect((await page.request.get(`/api/v1/public/links/${encodeURIComponent(ticket.public_token)}/`)).status()).toBe(404)
-    // the receipt's link of the partita's weighing, as the office prints it
+    // the receipt's link of the partita's weighing, as the office gives it ("Rigenera link pubblico")
     const office = await apiAs('office')
     let token
     try {
-      const weighings = await (await office.get('/api/v1/weighings/?page_size=200')).json()
-      token = (weighings.results ?? weighings).find((weighing) => weighing.queue_ticket_id === ticket.id && weighing.public_token)?.public_token
+      const client = api(office.request)
+      const weighings = await client.getJson('/weighings/?page_size=200')
+      const weighing = (weighings.results ?? weighings).find((item) => item.queue_ticket_id === ticket.id)
+      expect(weighing, 'the weighing of ticket #1').toBeTruthy()
+      token = await client.reissuePublicToken(weighing)
     } finally {
       await office.dispose()
     }
-    expect(token, "the receipt's link of ticket #1").toBeTruthy()
     const detail = await (await page.request.get(`/api/v1/public/links/${token}/`)).json()
     expect(detail.weighing.public_unlock_url).toContain(`t=${token}`)
 

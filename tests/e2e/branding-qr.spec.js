@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test')
 const fs = require('fs')
 const path = require('path')
 const { login, logout, createUser } = require('./authHelper')
+const { api } = require('./helpers/fase2')
 
 // Raster only: SVG/HTML logos are rejected by the backend (they could run script).
 const logoPath = path.join(__dirname, 'fixtures', 'mill-logo.png')
@@ -79,9 +80,12 @@ test.describe('Branding and QR flows', () => {
     })
 
     await test.step("A receipt's link opens the public weighing page", async () => {
-      const weighings = await (await page.request.get('/api/v1/weighings/?page_size=200')).json()
-      const token = (weighings.results ?? weighings).find((weighing) => weighing.public_token)?.public_token
-      expect(token).toBeTruthy()
+      // the seed prints no receipt: the link the office gives the customer ("Rigenera link pubblico")
+      const client = api(page)
+      const weighings = await client.getJson('/weighings/?page_size=200')
+      const weighing = (weighings.results ?? weighings).find((item) => item.queue_ticket_id)
+      expect(weighing, 'a weighing in a partita').toBeTruthy()
+      const token = await client.reissuePublicToken(weighing)
       await page.goto(`/public/weighing?t=${token}`)
       await expect(page.locator('body')).toContainText(/Scheda pubblica della pesata|Public weighing sheet/)
       // the stats' labels and the kilos formatted for people
