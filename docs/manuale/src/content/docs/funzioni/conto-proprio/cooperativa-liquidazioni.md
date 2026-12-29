@@ -73,7 +73,7 @@ Due comparti non possono avere la stessa categoria, certificazione e biologico.
 
 Il calcolo di una bozza è un'anteprima: i valori si fissano solo all'approvazione.
 
-Il piano conta tutti i conferimenti della campagna ancora **Da valorizzare**. Un conferimento valorizzato o approvato in **Acquisti**, scheda **Assunzioni**, compare tra i conferimenti non liquidabili: "Socio n. …: il conferimento #… è già valorizzato come acquisto (…)". Finché c'è, il piano non si approva: vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli) per toglierlo.
+Il piano conta tutti i conferimenti della campagna. Il loro valore lo calcola solo il piano: in **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva.
 
 ## Registrare un acconto
 

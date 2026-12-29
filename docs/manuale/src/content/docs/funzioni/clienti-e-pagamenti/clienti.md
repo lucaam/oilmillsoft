@@ -174,11 +174,12 @@ Per sapere cosa manca a un cliente:
 
 1. Premi **Da correggere**. L'elenco mostra solo i clienti con almeno un problema.
 2. Premi **Modifica** sulla riga del cliente.
-3. Leggi il riquadro **Da completare o correggere**, in testa alla scheda **Anagrafica**: elenca i
-   problemi trovati, per esempio «cellulare, email».
+3. Leggi i riquadri in testa alla scheda **Anagrafica**: **Da correggere** elenca i dati sbagliati
+   o che mancano per i documenti (per esempio «codice fiscale non valido»), **Da completare** quelli
+   che mancano solo per gli avvisi (email e cellulare).
 4. Correggi i campi e premi **Salva cliente**.
 
-<!-- screenshot: customers-da-correggere | /customers | office | Il riquadro Da completare o correggere nella scheda di un cliente con dati mancanti -->
+<!-- screenshot: customers-da-correggere | /customers | office | I riquadri Da correggere e Da completare nella scheda di un cliente con dati mancanti -->
 
 Quando il cliente non ha più problemi, il riquadro non compare più e il cliente esce da **Da
 correggere**. Il riquadro legge i dati salvati: cambia dopo il salvataggio, non mentre scrivi.

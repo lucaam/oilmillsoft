@@ -17,6 +17,7 @@ Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Acquist
 |---|---|---|---|
 | Registrare e stornare un acquisto di olio | sì | sì | sì |
 | Registrare e stornare una vendita di sfuso | sì | sì | sì |
+| Imputare un incasso dell'acquirente a una vendita di sfuso | sì | sì | sì |
 | Emettere e stampare il DDT di una vendita | sì | sì | sì |
 | Annullare il DDT di una vendita | sì | sì | no |
 | Creare i contratti di acquisto o di vendita di sfuso | sì | sì | no |
@@ -27,17 +28,21 @@ Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Acquist
 
 1. Nella scheda **Acquisti di olio** premi **Nuovo acquisto**.
 2. In **Origine dell'acquisto** scegli **Da un fornitore**.
-3. Scegli il **Fornitore** e la **Botte del frantoio** in cui va l'olio.
-4. Scrivi la **Quantità** in kg.
-5. Se conosci il prezzo, scrivi il **Prezzo** in €/kg (fino a 4 decimali). Senza prezzo l'acquisto non ha ancora un importo e non si paga.
-6. Se c'è, scegli il **Contratto** di acquisto di olio sfuso del fornitore.
-7. Scegli la **Categoria dichiarata** dal fornitore.
-8. Lascia **Origine (macro-area)** su **Dal paese del fornitore**, oppure scegli il codice della macro-area e compila **Paese o dettaglio**.
-9. Indica **Biologico** e **DOP/IGP** con la **Denominazione**, se valgono.
-10. Compila **DDT del fornitore** e **Data del DDT**.
-11. Premi **Salva**.
+3. Scegli il **Fornitore**.
+4. In **Data e ora dell'acquisto** indica quando l'olio è entrato in botte. Vuota vuol dire adesso.
+5. Scegli la **Botte del frantoio** in cui va l'olio.
+6. Scrivi la **Quantità** in kg.
+7. Se conosci il prezzo, scrivi il **Prezzo** in €/kg (fino a 4 decimali). Senza prezzo l'acquisto non ha ancora un importo e non si paga.
+8. Se c'è, scegli il **Contratto** di acquisto di olio sfuso del fornitore.
+9. Scegli la **Categoria dichiarata** dal fornitore.
+10. Lascia **Origine (macro-area)** su **Dal paese del fornitore**, oppure scegli il codice della macro-area e compila **Paese o dettaglio**.
+11. Indica **Biologico** e **DOP/IGP** con la **Denominazione**, se valgono.
+12. Compila **DDT del fornitore** e **Data del DDT**.
+13. Premi **Salva**.
 
-Il programma carica l'olio nella botte come olio del frantoio e prepara la riga C0, C1 o C2, secondo il paese del fornitore (Italia, altro Stato UE, Paese terzo). Il modulo non ha un campo per la data: data e ora dell'acquisto sono quelle della registrazione, quindi registra l'acquisto il giorno in cui l'olio entra in botte.
+Il programma carica l'olio nella botte come olio del frantoio e prepara la riga C0, C1 o C2, secondo il paese del fornitore (Italia, altro Stato UE, Paese terzo).
+
+La **Data e ora dell'acquisto** è la data del carico in botte e della riga del registro, e decide la campagna dell'acquisto. Con il prezzo, è anche il giorno da cui parte la scadenza del pagamento al fornitore. Non può essere nel futuro: il programma risponde "Data non valida." sotto il campo.
 
 Se il programma chiede una conferma, elenca gli avvisi. Scrivi il **Motivo della conferma** e premi **Conferma e salva**. Succede quando:
 
@@ -54,9 +59,10 @@ Il frantoio può comprare l'olio di un cliente, in tutto o in parte. Il cliente 
 
 1. Premi **Nuovo acquisto** e scegli **Olio in deposito di un cliente**.
 2. Scegli il **Cliente** e la **Botte del cliente** in cui sta il suo olio.
-3. In **Botte del frantoio** lascia **La stessa botte**, oppure scegli un'altra botte.
-4. Scrivi **Quantità** e, se lo conosci, **Prezzo**.
-5. Premi **Salva**.
+3. Se l'acquisto non è di adesso, compila **Data e ora dell'acquisto**.
+4. In **Botte del frantoio** lascia **La stessa botte**, oppure scegli un'altra botte.
+5. Scrivi **Quantità** e, se lo conosci, **Prezzo**.
+6. Premi **Salva**.
 
 Il programma registra l'uscita dell'olio dal cliente (T6) e il carico per il frantoio (C0). Con **La stessa botte** l'olio non si sposta: cambia proprietario. La riga T6 ha come documento "vedasi note", con la nota della guida SIAN v6 a p. 82; la fattura o l'autofattura d'acquisto si aggiunge dopo.
 
@@ -64,8 +70,9 @@ Il programma registra l'uscita dell'olio dal cliente (T6) e il carico per il fra
 
 1. Premi **Nuovo acquisto** e scegli **Olio di una molitura del cliente**.
 2. Scegli il **Cliente** e la **Partita del cliente**. L'elenco mostra solo le partite con l'olio restituito subito (T0A).
-3. Scegli la **Botte del frantoio**, scrivi **Quantità** e **Prezzo**.
-4. Premi **Salva**.
+3. Se l'acquisto non è di adesso, compila **Data e ora dell'acquisto**.
+4. Scegli la **Botte del frantoio**, scrivi **Quantità** e **Prezzo**.
+5. Premi **Salva**.
 
 Il T0A della molitura registra già tutto l'olio al cliente: il programma aggiunge solo il C0 della parte comprata. Non si compra più olio di quello della molitura, meno quello già comprato.
 
@@ -132,6 +139,23 @@ Se il destinatario non ha un indirizzo, il DDT si emette con l'avviso "Il destin
 
 Il resto del percorso è in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
 
+### Incassare una vendita
+
+L'acquirente paga la vendita con un incasso registrato nella sua anagrafica, poi imputato alla vendita.
+
+1. Apri la scheda **Contabilità** dell'acquirente (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)) e premi **Registra incasso**.
+2. Compila l'incasso come in [Registrare un incasso](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#registrare-un-incasso). In **Imputazione** scegli **Per partita** e lascia vuoti gli importi: l'incasso resta tutto come acconto. Con **Automatica, dai crediti più vecchi** andrebbe alle partite aperte del cliente.
+3. Sull'incasso premi **Imputa acconto**.
+4. In **Partita o vendita di sfuso** scegli la vendita nel gruppo **Vendite di sfuso**. Ogni vendita riporta numero, giorno della consegna e residuo.
+5. In **Importo da imputare** il programma propone il minore tra quanto resta dell'incasso e il residuo della vendita. Lascialo, oppure scrivi un importo più basso.
+6. Premi **Imputa acconto**. Compare "Acconto imputato".
+
+Nella colonna **Imputazioni** dell'incasso l'imputazione compare come "Vendita di sfuso · …". Si toglie con **Togli l'imputazione** (vedi [Togliere un'imputazione](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#togliere-unimputazione)).
+
+:::note
+Non ancora disponibile per un acquirente senza crediti di partita aperti: **Imputa acconto** compare solo se il cliente ha almeno una partita da pagare. Un acquirente che compra solo sfuso non vede il pulsante.
+:::
+
 ### Stornare una vendita
 
 1. Nella riga della vendita premi **Storna**.
@@ -153,7 +177,7 @@ I movimenti delle botti si stornano e le righe del registro seguono. Il programm
 - **Aliquota IVA**: ogni riga venduta con un prezzo ha la sua aliquota esplicita; il programma non usa un'aliquota di default. L'aliquota dell'olio venduto sfuso è una domanda aperta al commercialista.
 - **Triangolazione** (guida SIAN v6 p. 83): l'acquirente è il committente, il destinatario riceve la merce. Se il codice S1, S2 o S3 vada scelto sul paese dell'acquirente o del destinatario è una domanda aperta all'ICQRF (Q-H-ICQRF-17).
 - **Giacenza**: non si vende né si compra dal cliente più olio di quello in giacenza: "Quantità oltre la giacenza disponibile (…)."
-- **Incassi delle vendite**: non ancora disponibile. Un incasso del cliente non si imputa a una vendita di sfuso dall'interfaccia: l'imputazione a mano offre solo i crediti delle partite. Un'imputazione già registrata compare nel conto del cliente come "Vendita di sfuso · …" e si toglie con **Togli l'imputazione**.
+- **Incassi delle vendite**: si imputano solo alle vendite vere e proprie, non stornate e con un importo; un trasferimento in **Altra sede** o un **Deposito presso terzi** non si incassa. L'imputazione non supera il residuo della vendita, IVA inclusa, né la parte non imputata dell'incasso: "Al massimo …: quanto resta dell'incasso e del residuo della vendita." I contanti imputati alla stessa vendita restano sotto il limite di legge: oltre, "Contanti non ammessi da … in su: usa il POS o il bonifico." Se il programma non riesce a leggere le vendite del cliente, la finestra lo dice ("Impossibile leggere le vendite di sfuso del cliente: si imputa solo alle partite.") e propone solo le partite.
 
 :::danger
 Lo sfuso non si vende al consumatore finale: il Reg. (UE) 2022/2104 art. 4 par. 1 vuole l'olio per il consumatore in imballaggi fino a 5 litri con chiusura a perdere. Il programma lo blocca al [banco](/manuale/funzioni/vendite/banco/). Nella scheda **Vendite di sfuso** non controlla il tipo di acquirente: scegli solo imprese.
