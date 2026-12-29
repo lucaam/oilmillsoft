@@ -356,6 +356,67 @@ def test_a_second_advance_for_the_same_click_is_refused(tablet):
     assert AuditEvent.objects.filter(event_type="queue.advanced").count() == 2  # completed + started, each with a target
 
 
+def test_the_queue_events_name_the_partita_by_its_number_and_campaign(tablet):
+    _capacity(1)
+    first = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, queue_number=7)
+    second = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, queue_number=8)
+    campaign = first.campaign.label
+    _status(tablet, first, "milling")
+    assert _post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": first.id, "oil_liters": "40"}).status_code == 200
+    advanced = {event.payload["ticket_id"]: (event.payload.get("queue_number"), event.payload.get("campaign"))
+                for event in AuditEvent.objects.filter(event_type="queue.advanced")}
+    assert advanced == {first.id: (7, campaign), second.id: (8, campaign)}
+    assert AuditEvent.objects.get(event_type="queue.advance").payload.get("completed_queue_number") == 7
+    customer = CustomerFactory()
+    WeighingFactory(customer=customer)
+    ticket = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
+    due = (timezone.localdate() + timedelta(days=5)).isoformat()
+    assert tablet.patch(f"/api/v1/queue-tickets/{ticket['id']}/", json.dumps({"milling_due_date": due}),
+                        content_type="application/json").status_code == 200
+    removed = _post(tablet, f"/api/v1/queue-tickets/{ticket['id']}/remove/").json()
+    assert _undo(tablet, removed["event_id"]).status_code == 200
+    for event_type in ("queue.edited", "queue.undo.removed"):
+        payload = AuditEvent.objects.get(event_type=event_type).payload
+        assert (payload.get("queue_number"), payload.get("campaign")) == (ticket["queue_number"], campaign), event_type
+
+
+def test_the_undo_of_an_attach_names_the_partita_by_its_number_and_campaign(tablet):
+    config = AppConfiguration.get_current()
+    config.partita_join_mode = AppConfiguration.JOIN_SAME_DAY
+    config.save()
+    customer = CustomerFactory()
+    moment = timezone.now()  # one day for both deliveries
+    WeighingFactory(customer=customer, occurred_at=moment)
+    ticket = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
+    WeighingFactory(customer=customer, occurred_at=moment)
+    attached = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
+    assert _undo(tablet, attached["event_id"]).status_code == 200
+    payload = AuditEvent.objects.get(event_type="queue.undo.weighings_attached").payload
+    partita = QueueTicket.objects.get(pk=ticket["id"])
+    assert (payload.get("queue_number"), payload.get("campaign")) == (partita.queue_number, partita.campaign.label)
+
+
+def test_the_migration_names_the_partita_in_the_queue_events_written_with_its_id():
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("oilmill.migrations.0156_audit_queue_partita_number")
+    ticket = QueueTicketFactory(queue_number=12)
+    label = ticket.campaign.label
+    undone = AuditEvent.objects.create(event_type="queue.undo.removed", payload={"ticket_id": ticket.id, "weighing_ids": [3]})
+    advance = AuditEvent.objects.create(event_type="queue.advance", payload={"completed_id": ticket.id, "started_ids": []})
+    gone = AuditEvent.objects.create(event_type="queue.edited", payload={"ticket_id": 999999, "fields": ["olives_kg"]})
+    migration.forward(django_apps, None)
+    assert AuditEvent.objects.get(pk=undone.pk).payload == {"ticket_id": ticket.id, "weighing_ids": [3], "queue_number": 12,
+                                                             "campaign": label}
+    assert AuditEvent.objects.get(pk=advance.pk).payload["completed_queue_number"] == 12
+    assert AuditEvent.objects.get(pk=gone.pk).payload == {"ticket_id": 999999, "fields": ["olives_kg"]}  # no partita left
+    migration.backward(django_apps, None)
+    assert AuditEvent.objects.get(pk=undone.pk).payload == {"ticket_id": ticket.id, "weighing_ids": [3]}
+    assert "completed_queue_number" not in AuditEvent.objects.get(pk=advance.pk).payload
+
+
 def test_customer_and_kilos_of_a_manual_partita_are_fixed_before_milling_only(tablet):
     _capacity(2)
     created = _post(tablet, "/api/v1/queue-tickets/enqueue-customer/", {"customer_id": CustomerFactory().id, "olives_kg": "100"})

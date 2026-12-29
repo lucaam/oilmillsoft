@@ -33,7 +33,7 @@ from ..services import compliance, credits, stock
 from ..services import oil as oil_service
 from ..services import queue as queue_service
 from ..services.audit import record as audit
-from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of
+from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of, partita_ref
 from .common import (
     error_response,
     int_param,
@@ -115,8 +115,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                 for field, value in changes.items():
                     setattr(ticket, field, value)
                 ticket.save(update_fields=[*changes, "updated_at"])
-                audit("queue.edited", {"ticket_id": ticket.id, "fields": sorted(changes)}, actor=request.user, target=ticket,
-                      before=before, after={field: str(getattr(ticket, field)) for field in changes})
+                audit("queue.edited", {"ticket_id": ticket.id, **partita_ref(ticket), "fields": sorted(changes)},
+                      actor=request.user, target=ticket, before=before,
+                      after={field: str(getattr(ticket, field)) for field in changes})
         return Response(self.get_serializer(ticket).data)
 
     def _queue_call(self, operation, *args, **kwargs):

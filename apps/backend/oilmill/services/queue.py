@@ -42,6 +42,7 @@ from .partita import (
     group_of,
     is_third_party,
     matches_group,
+    partita_ref,
     total_kg,
 )
 
@@ -442,7 +443,8 @@ def _start_queued(free_slots, *, actor, now):
                 batch.started_at = now
                 batch.save(update_fields=["started_at"])
             started.append(ticket)
-            audit("queue.advanced", {"ticket_id": ticket.id, "previous_status": Q.STATUS_QUEUED, "current_status": Q.STATUS_MILLING},
+            audit("queue.advanced", {"ticket_id": ticket.id, **partita_ref(ticket), "previous_status": Q.STATUS_QUEUED,
+                                     "current_status": Q.STATUS_MILLING},
                   actor=actor, target=ticket, before=before_started, after=_snapshot(ticket))
     return started, skipped, warnings
 
@@ -486,8 +488,8 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
                                                    *oil_service.yield_warnings(batch.oil_kg, completed.olives_kg)]]
             milling_hooks.on_milling_completed(batch, actor=actor)
             sian_hooks.on_milling_completed(batch, actor=actor)
-            audit("queue.advanced", {"ticket_id": completed.id, "previous_status": Q.STATUS_MILLING, "current_status": Q.STATUS_COMPLETED,
-                                     **_oil_payload(oil_kg, oil_liters)},
+            audit("queue.advanced", {"ticket_id": completed.id, **partita_ref(completed), "previous_status": Q.STATUS_MILLING,
+                                     "current_status": Q.STATUS_COMPLETED, **_oil_payload(oil_kg, oil_liters)},
                   actor=actor, target=completed, before=before_completed, after=_snapshot(completed))
 
         running = len(milling) - (1 if completed is not None else 0)
@@ -514,8 +516,9 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             return {**result, "detail": "Nessun ticket in coda da avanzare."}, None
         event = audit(
             "queue.advance",
-            {"completed_id": result["completed_id"], "started_ids": result["started_ids"],
-             "started_queue_numbers": result["started_queue_numbers"], **_oil_payload(oil_kg, oil_liters)},
+            {"completed_id": result["completed_id"], "completed_queue_number": result["completed_queue_number"],
+             "started_ids": result["started_ids"], "started_queue_numbers": result["started_queue_numbers"],
+             **_oil_payload(oil_kg, oil_liters)},
             actor=actor,
         )
         return result, event
@@ -713,7 +716,8 @@ def _detach(payload, *, actor):
     ticket.olives_kg = total_kg(ticket)
     ticket.milling_due_date = milling_due_date(list(ticket.weighings.all()))
     ticket.save(update_fields=["olives_kg", "milling_due_date", "updated_at"])
-    audit("queue.undo.weighings_attached", {"ticket_id": ticket.id, "weighing_ids": [weighing.id for weighing in attached]},
+    audit("queue.undo.weighings_attached", {"ticket_id": ticket.id, **partita_ref(ticket),
+                                            "weighing_ids": [weighing.id for weighing in attached]},
           actor=actor, target=ticket, before=before, after=_snapshot(ticket))
 
 
@@ -980,7 +984,8 @@ def undo(event_id, *, actor):
             detail = "Pesate tolte dalla partita."
         else:  # queue.removed
             restored, weighing_ids = _restore_removed(payload, event, actor=actor)
-            audit("queue.undo.removed", {"ticket_id": restored.id, "weighing_ids": weighing_ids}, actor=actor, target=restored, after=_snapshot(restored))
+            audit("queue.undo.removed", {"ticket_id": restored.id, **partita_ref(restored), "weighing_ids": weighing_ids},
+                  actor=actor, target=restored, after=_snapshot(restored))
             detail = "Ticket rimosso ripristinato."
 
         event.undone_at = timezone.now()
