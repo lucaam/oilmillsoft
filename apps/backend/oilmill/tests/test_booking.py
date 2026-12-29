@@ -618,7 +618,7 @@ def test_b08_after_90_days_a_booking_never_converted_has_no_contact_and_still_co
 @pytest.mark.django_db
 def test_b09_the_audit_and_the_events_carry_ids_states_and_kg_never_names_or_contacts(client, office, monkeypatch):
     published = []
-    monkeypatch.setattr(realtime, "publish_after_commit", lambda groups, payload, push=False: published.append((groups, payload)))
+    monkeypatch.setattr(realtime, "publish_after_commit", lambda groups, payload: published.append((groups, payload)))
     _enable(confirmation="manual")
     calendar = _calendar()
     data = _request(client, calendar, _start(), contact_email=EMAIL).json()

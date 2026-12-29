@@ -50,6 +50,7 @@ from oilmill.tests.factories import (
     PartitaCreditFactory,
     PaymentAllocationFactory,
     PaymentFactory,
+    PushSubscriptionFactory,
     ReconciliationItemFactory,
     UserFactory,
     WeighingFactory,
@@ -292,9 +293,9 @@ def test_the_payments_are_listed_a_page_at_a_time_from_the_database(client):
     office = login(client, R.ROLE_OFFICE)
     with CaptureQueriesContext(connection) as queries:
         body = office.get("/api/v1/payments/", {"customer_id": customer.id, "page": 3, "page_size": 10}).json()
-    assert (body["count"], body["page"], len(body["results"])) == (25, 3, 5)
+    assert (body["count"], body["next"], len(body["results"])) == (25, None, 5)
     selects = [query["sql"] for query in queries.captured_queries if 'FROM "oilmill_payment"' in query["sql"]]
-    assert any("LIMIT 10 OFFSET 20" in sql for sql in selects)
+    assert any("LIMIT 5 OFFSET 20" in sql for sql in selects)  # the last page: its 5 rows, from the database
     assert not any("LIMIT 500" in sql for sql in selects)
 
 
@@ -346,7 +347,7 @@ def test_the_agreed_due_date_and_the_payment_terms_are_idempotent(client):
 
 def test_closing_an_item_and_removing_an_allocation_or_a_link_are_idempotent(client):
     admin = login(client, R.ROLE_ADMIN)
-    item = ReconciliationItemFactory()
+    item = ReconciliationItemFactory(code="DOCUMENT_AMOUNT_MISMATCH")
     url, key = f"/api/v1/reconciliation/items/{item.id}/close/", _key()
     body = {"reason": "Verificato con il cliente al telefono"}
     first, second = post(admin, url, body, **key), post(admin, url, body, **key)
@@ -382,14 +383,15 @@ def test_the_pushes_are_tasks_started_once_committed(queued, django_capture_on_c
     AdminPolicyFactory(push_staff_events=True)
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
         staff_alerts.publish("oil_correction.requested", id=5, batch_id=8, ticket_id=13)
-        realtime.publish_after_commit("operations", {"event": "customer.created", "id": 3}, push=True)
+        weighing = WeighingFactory()  # weighing.created, from the signal
         assert queued == []  # never before the commit, never in the request's own call
     for callback in callbacks:
         callback()
-    assert queued == [
-        ("oilmill.push_notifications.deliver_staff_push", {"event": "oil_correction.requested", "id": 5, "batch_id": 8, "ticket_id": 13}),
-        ("oilmill.push_notifications.deliver_push_event", {"event": "customer.created", "id": 3}),
+    assert [name for name, _payload in queued] == [
+        "oilmill.push_notifications.deliver_staff_push", "oilmill.push_notifications.deliver_push_event",
     ]
+    assert queued[0][1] == {"event": "oil_correction.requested", "id": 5, "batch_id": 8, "ticket_id": 13}
+    assert (queued[1][1]["event"], queued[1][1]["id"]) == ("weighing.created", weighing.id)
 
 
 def test_the_worker_registers_the_push_tasks():
@@ -419,11 +421,13 @@ def test_a_push_service_that_hangs_times_out_and_the_payment_is_recorded(client,
         calls.append(kwargs)
         raise requests.exceptions.Timeout("no answer")
 
+    monkeypatch.setenv("OILMILL_VAPID_PUBLIC_KEY", "test-public-key")
     monkeypatch.setenv("OILMILL_VAPID_PRIVATE_KEY", "test-key")
     monkeypatch.setattr(pywebpush, "webpush", hanging)
     AdminPolicyFactory(push_staff_events=True)
     colleague = UserFactory(role=R.ROLE_ADMIN)
-    PushSubscription.objects.create(user=colleague, endpoint="https://push.example/colleague", p256dh="k", auth="a")
+    UserProfile.objects.filter(user=colleague).update(notification_preferences=["payment.recorded"])
+    PushSubscriptionFactory(user=colleague)
     office = login(client, R.ROLE_OFFICE)
     with django_capture_on_commit_callbacks(execute=True):
         response = post(office, "/api/v1/payments/", {"customer_id": CustomerFactory().id, "amount": "27.00", "method": "pos",
@@ -450,7 +454,7 @@ def test_the_office_events_carry_their_author_and_its_own_push_is_skipped(sent, 
     assert sent == [("staff", {"event": "payment.recorded", "id": 1, "customer_id": 2, "actor_id": author.id}),
                     ("staff", {"event": "credit.overdue", "count": 3})]
     subscription = PushSubscription.objects.create(user=author, endpoint="https://push.example/author", p256dh="k", auth="a")
-    assert push_notifications.staff_subscriptions("payment.recorded", exclude_user_id=author.id).filter(pk=subscription.pk).count() == 0
+    assert push_notifications.recipients("payment.recorded", exclude_user_id=author.id).filter(pk=subscription.pk).count() == 0
 
 
 def test_a_payment_and_a_correction_say_who_made_them(client, sent, django_capture_on_commit_callbacks):

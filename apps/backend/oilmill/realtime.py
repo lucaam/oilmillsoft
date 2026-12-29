@@ -10,6 +10,12 @@ from django.db import transaction
 from .consumers import CLOSE_UNAUTHENTICATED, session_group, user_group
 
 logger = logging.getLogger(__name__)
+PUBLISH_LAYER = "publish"
+
+
+def publish_layer():
+    """The layer the requests publish through: ``publish`` (a short timeout) when configured."""
+    return get_channel_layer(PUBLISH_LAYER) if PUBLISH_LAYER in settings.CHANNEL_LAYERS else get_channel_layer()
 
 
 def allowed_websocket_origins():
@@ -21,7 +27,7 @@ def allowed_websocket_origins():
 def _force_disconnect(group, code, what) -> None:
     def _send():
         try:
-            layer = get_channel_layer()
+            layer = publish_layer()
             if layer is not None:
                 async_to_sync(layer.group_send)(group, {"type": "force.disconnect", "code": code})
         except Exception:
@@ -52,8 +58,7 @@ def disconnect_session(socket_id, code=CLOSE_UNAUTHENTICATED) -> None:
 
 
 # What an event may carry to every connected client (and to the push services): ids, numbers,
-# states, timestamps and counts (wave E: the staff digest), never personal data. The clients
-# refetch the details through the API.
+# states, timestamps and counts, never personal data. The clients refetch the details through the API.
 EVENT_KEYS = frozenset({"event", "id", "status", "queue_number", "customer_number", "updated_at", "count"})
 
 
@@ -77,16 +82,16 @@ def slim_event(payload) -> dict:
     return slim
 
 
-def publish_after_commit(groups, payload, push=False) -> None:
-    """Send ``payload`` to the socket ``groups`` ("operations", "customers", "staff") once the current
-    transaction commits; with ``push`` also as a web push. Only ids and states (``slim_event``);
-    a Redis or push outage is logged, never an error for the caller."""
+def publish_after_commit(groups, payload) -> None:
+    """Send ``payload`` to the socket ``groups`` ("operations", "staff") once the current
+    transaction commits. Only ids and states (``slim_event``); a Redis outage is logged, never an
+    error for the caller. Never a web push: those leave from ``signals`` and ``services.staff_alerts``."""
     groups = (groups,) if isinstance(groups, str) else tuple(groups)
     event = slim_event(payload)
 
     def _send():
         try:
-            layer = get_channel_layer()
+            layer = publish_layer()
         except Exception:
             logger.exception("Realtime layer unavailable for %s", event.get("event"))
             layer = None
@@ -95,12 +100,5 @@ def publish_after_commit(groups, payload, push=False) -> None:
                 async_to_sync(layer.group_send)(group, {"type": "event_message", "payload": event})
             except Exception:
                 logger.exception("Realtime publish to '%s' failed for %s", group, event.get("event"))
-        if push:
-            try:
-                from .push_notifications import queue_push_event
-
-                queue_push_event(event)  # a Celery task: a slow push service never holds the request
-            except Exception:
-                logger.exception("Web push failed for %s", event.get("event"))
 
     transaction.on_commit(_send)

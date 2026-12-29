@@ -1195,7 +1195,7 @@ def on_payment_voided(payment, *, actor, locked=()):
     if not payment.allocations.filter(member_settlement__isnull=False).exists():
         return
     if not has_capability(actor, "cooperative.settlement"):
-        raise CooperativeError(403, "permission_denied", "Il pagamento liquida un socio: serve la liquidazione della "
+        raise CooperativeError(403, "member_settlement_admins_only", "Il pagamento liquida un socio: serve la liquidazione della "
                                "cooperativa.", capability="cooperative.settlement")
     ids = payment_invoice_ids(payment.id)
     if set(ids) - set(locked):

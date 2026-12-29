@@ -187,7 +187,8 @@ def test_fascicolo_is_only_a_warning_with_the_explicit_message(admin):
     _ticket, batch = complete(customer=customer, kg="400.00", olives="2500.00", actor=admin)
     result = _results(batch_line(batch), admin)["fascicolo"]
     assert (result["passed"], result["severity"]) == (False, "warn")
-    assert "omessa registrazione" in result["message"] and "art. 16 c. 3" in result["message"]
+    assert result["message"] == ("Il produttore non ha il fascicolo aziendale per la campagna: la registrazione resta dovuta, "
+                                 "verifica il fascicolo prima di inviare.")
 
 
 def test_fascicolo_warns_when_the_legal_threshold_is_missing(admin):
@@ -246,9 +247,9 @@ def test_an_unload_takes_the_category_of_the_stock_and_follows_it(admin):
     _ticket, batch = deposit(storage, customer=customer, kg="48.00", actor=admin)
     t6 = _withdrawn(storage, customer, "10.00", admin)
     assert t6.category == "pending"
-    review.patch(batch_line(batch, "T0B").id, {"category": "evo", "reason": "Analisi del laboratorio: extravergine"}, actor=admin)
+    review.patch(batch_line(batch, "T0B").id, {"category": "lampante", "reason": "Analisi del laboratorio: lampante"}, actor=admin)
     t6.refresh_from_db()
-    assert t6.category == "evo"
+    assert t6.category == "lampante"
     with pytest.raises(SianError) as refused:  # an unload's category is derived
         review.patch(t6.id, {"category": "virgin", "reason": "Prova di modifica dello scarico"}, actor=admin)
     assert (refused.value.status, refused.value.code) == (400, "field_derived")

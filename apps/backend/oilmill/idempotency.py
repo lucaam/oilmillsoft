@@ -1,19 +1,8 @@
-"""``Idempotency-Key`` for the writes the offline outbox replays (docs/architecture.md,
-"Contratto offline"; spec fase-2-ux-offline.md §3.5).
-
-A decorator on the DRF actions, not a global middleware:
-- it runs after DRF's authentication, permissions and throttling, so a 401, 403 or 429 is
-  never stored;
-- the endpoints that accept a key are listed in the code;
-- the key row and the mutation share one transaction (and the view's thread, also under
-  ASGI): a concurrent request with the same key waits on the unique index until the first
-  one commits, then replays its outcome.
-
-The same key of the same user (UUID v4, ``Idempotency-Key`` header) gives one mutation; a
-retry gets the stored status and a projection of the body, with ``Idempotent-Replayed: true``.
-The same key with another request (method, path, If-Match or body) is a 422
-``idempotency_key_reused``. Statuses outside ``STORED`` roll everything back: the client may
-retry with the same key. Without the header nothing changes.
+"""``Idempotency-Key`` (UUID v4) for the writes the offline outbox replays (docs/architecture.md,
+"Contratto offline"): the same key of the same user gives one mutation, a retry gets the stored
+status and a projection of the body (``Idempotent-Replayed: true``), another request with the key
+is a 422 ``idempotency_key_reused``. A decorator after DRF's authentication, permissions and
+throttling, so a 401, 403 or 429 is never stored.
 """
 
 import hashlib
@@ -28,7 +17,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, ErrorDetail
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.utils.encoders import JSONEncoder
 
@@ -47,11 +36,10 @@ UUID_V4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 ERROR_KEYS = frozenset({
     "detail", "code", "current_version", "current_status", "updated_at", "started_at", "queue_ticket_id", "queue_number",
     "milling_capacity", "batch_id", "batch_version", "groups", "weighing_ids",
-    # ADM-1: the milling start guard's 409 fascicolo_required and the oil corrections' refusals
+    # the milling start guard's 409 fascicolo_required and the oil corrections' refusals
     "ticket_id", "reason_required", "overridable", "reason_invalid", "reason_code", "policy", "loaded_kg", "external_kg",
     "forecast_kg", "total_kg", "threshold_kg", "correction_id",
-    # the domain review of wave E: the structured reasons (A8), the missing threshold (A6), the
-    # molenda refused without a fascicolo (A1)
+    # the structured reasons, the missing threshold, the molenda refused without a fascicolo
     "reason_codes", "threshold", "kind", "campaign_id", "forecast_yield_percent",
 })
 SCRUBBED = "[omesso]"
@@ -80,10 +68,6 @@ class IdempotencyKeyInvalid(APIException):
     status_code = status.HTTP_400_BAD_REQUEST
     default_code = "idempotency_key_invalid"
     default_detail = "Idempotency-Key non valida: serve un UUID v4."
-
-    def __init__(self):
-        super().__init__()
-        self.detail = {"detail": ErrorDetail(self.default_detail, code=self.default_code), "code": self.default_code}
 
 
 def parse_key(value):
@@ -185,6 +169,9 @@ def _call(view, request, method, args, kwargs):
         return view.handle_exception(exc)
 
 
+# The key row and the mutation share one transaction: a concurrent request with the same key waits on
+# the unique index until the first one commits, then replays its outcome. A status outside STORED rolls
+# everything back, so the client may retry with the same key.
 def _execute(view, request, method, args, kwargs, key, projection):
     fingerprint = request_fingerprint(request)
     with transaction.atomic():

@@ -55,6 +55,30 @@ def test_the_container_healthcheck_passes_whatever_the_allowed_hosts():
     }
 
 
+HEALTH = """
+    import json
+    from django.test import Client
+    response = Client().get("/healthz", HTTP_HOST="127.0.0.1:8010")
+    body = response.json()
+    print(json.dumps([response.status_code, body["status"], body["database"]]))
+"""
+
+
+def _closed_port():
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+def test_the_healthcheck_reports_postgres():
+    assert _run(HEALTH) == [200, "ok", "ok"]
+    # Postgres down: the container turns unhealthy instead of answering 200 to every probe
+    unreachable = f"postgresql://oilmill:oilmill@127.0.0.1:{_closed_port()}/oilmill"
+    assert _run(HEALTH, OILMILL_DATABASE_URL=unreachable) == [503, "unavailable", "down"]
+
+
 def test_the_internal_hosts_are_added_once_and_a_wildcard_is_left_alone():
     hosts = _run("""
         import json
@@ -133,6 +157,31 @@ DISPATCH = """
     print(json.dumps(out))
 """
 
+PUBLISH = """
+    import json, logging, time
+    from oilmill import realtime
+
+    failures = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            failures.append(record.getMessage())
+
+    logging.getLogger("oilmill.realtime").addHandler(Collect())
+    start = time.monotonic()
+    realtime.publish_after_commit("operations", {"event": "queue.updated", "id": 1})  # no transaction: sent now
+    print(json.dumps([round(time.monotonic() - start, 1), failures]))
+"""
+
+
+def test_a_redis_that_cannot_be_used_holds_a_realtime_publish_a_few_seconds_at_most(redis_down):
+    # the events of a request are published from its on_commit through the publish layer: a stalled
+    # Redis held them up to 260 s (the websockets' 65 s socket timeout, retried)
+    for case, port in redis_down.items():
+        seconds, failures = _run(PUBLISH, OILMILL_REDIS_URL=f"redis://127.0.0.1:{port}/0")
+        assert failures == ["Realtime publish to 'operations' failed for queue.updated"], case  # logged, never raised
+        assert seconds < 6, (case, seconds)
+
 
 def test_a_redis_that_cannot_be_used_never_holds_a_request(redis_down):
     # The tasks and the realtime events are queued in transaction.on_commit, inside the request.
@@ -140,8 +189,8 @@ def test_a_redis_that_cannot_be_used_never_holds_a_request(redis_down):
     # retried 20 times), unreachable host minutes for a task (system TCP timeout, kombu retries) and
     # 20 s per realtime group (10 s connect timeout, retried).
     for case, port in redis_down.items():
-        # the realtime layer keeps 65 s of socket timeout for the websockets' 55 s blocking pop: a
-        # stalled Redis still holds a publish (docs/go-live.md, "Esercizio")
+        # the websockets' layer keeps 65 s of socket timeout for their 55 s blocking pop: a stalled Redis
+        # holds it (the requests publish through the publish layer instead, next test)
         channels = case != "stalled"
         out = _run(f"CHANNELS = {channels}\n" + textwrap.dedent(DISPATCH), OILMILL_REDIS_URL=f"redis://127.0.0.1:{port}/0")
         for what, (seconds, error) in out.items():

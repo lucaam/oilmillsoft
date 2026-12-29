@@ -19,7 +19,7 @@ def test_broadcast_happens_only_after_commit(monkeypatch, django_capture_on_comm
     assert published == []  # nothing sent while the transaction is open
     for callback in callbacks:
         callback()
-    assert set(published) == {"customers", "operations"}
+    assert published == ["operations"]  # the customers socket is gone
 
 
 def test_realtime_or_push_outage_never_breaks_the_write(monkeypatch, django_capture_on_commit_callbacks):

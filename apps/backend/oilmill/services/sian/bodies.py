@@ -8,8 +8,8 @@ from decimal import Decimal
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
-from ...models import AuditEvent, SianOperation
-from ..common import day_iso, iso, text, username
+from ...models import AuditEvent, OilCorrection, SianOperation
+from ..common import day_iso, iso, quantize, text, username
 from . import (
     ACCEPTED,
     ACCEPTED_WITH_ERRORS,
@@ -111,11 +111,36 @@ def code_body(code) -> dict:
     }
 
 
+def measured_kg(lines) -> dict:
+    """``{milling batch id: oil measured at the completion}`` of the batches of ``lines`` whose oil
+    was corrected (one query): the first applied correction's baseline."""
+    batch_ids = {line.milling_batch_id for line in lines if line.milling_batch_id and line.oil_kg is not None}
+    if not batch_ids:
+        return {}
+    found = {}
+    rows = (OilCorrection.objects.filter(batch_id__in=batch_ids, status=OilCorrection.STATUS_APPLIED).order_by("batch_id", "id")
+            .values_list("batch_id", "baseline_kg", "before_kg"))
+    for batch_id, baseline, before in rows:
+        found.setdefault(batch_id, baseline if baseline is not None else before)
+    return found
+
+
+def measured_body(line, measured, tolerance):
+    """The oil measured next to the one registered, or None when they are the same (no correction)."""
+    kg = measured.get(line.milling_batch_id) if line.milling_batch_id and line.oil_kg is not None else None
+    if kg is None or kg <= 0:
+        return None
+    deviation = Decimal(line.oil_kg) - Decimal(kg)
+    percent = quantize(deviation / Decimal(kg) * 100)
+    return {"oil_kg": text(kg), "deviation_kg": text(deviation), "deviation_percent": str(percent),
+            "tolerance_percent": str(tolerance), "beyond_tolerance": abs(percent) > tolerance}
+
+
 def _tank(tank):
     return {"id": tank.id, "code": tank.code, "name": tank.name, "sian_code": tank.sian_code} if tank is not None else None
 
 
-def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
+def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, detail=False) -> dict:
     customer = line.customer if line.customer_id else None
     principal = line.principal_customer if line.principal_customer_id else None
     run = line.bottling_run if line.bottling_run_id else None
@@ -140,7 +165,7 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "is_third_party": line.is_third_party,
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
                      "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
-        # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
+        # the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
         # STAFF's page; its name is in the customer's page, never here)
         "principal_customer_id": line.principal_customer_id,
         "principal_customer": {"id": principal.id, "customer_number": principal.customer_number} if principal is not None else None,
@@ -156,7 +181,8 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "olives_kg": text(line.olives_kg),
         "oil_kg": text(line.oil_kg),
         "oil_liters": text(line.oil_liters),
-        "pomace_kg": text(line.pomace_kg),  # wave G: the G*/TG* lines (WG-S)
+        "measured": measured_body(line, measured, tolerance),
+        "pomace_kg": text(line.pomace_kg),  # the G*/TG* lines
         "is_pomace": is_pomace(line),
         "category": line.category,
         "category_end": line.category_end,
@@ -261,7 +287,7 @@ def source_body(line) -> dict:
         return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
     if groups.get("manual"):
         return {"kind": "manual"}
-    if groups.get("pomace"):  # wave G (WG-S): a pomace exit or return
+    if groups.get("pomace"):  # a pomace exit or return
         return {"kind": "pomace", "movement_id": int(groups["pomace"])}
     if groups.get("pomace_inventory"):
         return {"kind": "pomace_inventory", "inventory_id": int(groups["pomace_inventory"])}

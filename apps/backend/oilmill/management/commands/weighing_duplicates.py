@@ -1,6 +1,6 @@
 """Report (and optionally remove) duplicate weighings.
 
-Two kinds of duplicates exist:
+Three kinds of duplicates exist:
 
 - *same reference*: ``(source, source_ref)`` stored twice before the unique constraint was
   restored; migration 0045 renamed the extra copies to ``<ref>#dup-<id>``;

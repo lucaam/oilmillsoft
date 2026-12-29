@@ -27,3 +27,9 @@ def test_refined_oils_never_come_out_of_a_milling():
 def test_what_may_be_packaged_and_what_carries_an_origin():
     assert oc.PACKAGEABLE == {"evo", "virgin"}
     assert "lampante" not in oc.WITH_ORIGIN and {"evo", "virgin", "pending"} <= oc.WITH_ORIGIN
+
+
+def test_the_codes_and_their_old_names_are_known_nothing_else():
+    assert [oc.is_known(value) for value in ("evo", "virgin", "lampante", "pending", " Extravergine ", "unclassified")] == [
+        True, True, True, True, True, True]
+    assert [oc.is_known(value) for value in (None, "", "olio buono")] == [False, False, False]

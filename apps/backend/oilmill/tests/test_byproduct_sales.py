@@ -593,8 +593,11 @@ def test_the_cash_split_counts_the_payments_and_the_sales_both_ways(office, pit)
     assert post(office, SALES, sale_body(pit, units=650, customer_id=first.id)).status_code == 201
     asked = pay(office, first, "2400.00")
     assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
+    today = timezone.localdate()
     assert asked.json()["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5000.00",
-                                         "limit": "5000.00", "window_days": 7}]
+                                         "limit": "5000.00", "window_days": 7,
+                                         "window_from": (today - timedelta(days=7)).isoformat(),
+                                         "window_to": (today + timedelta(days=7)).isoformat()}]
     assert pay(office, first, "2399.99").status_code == 201
     # a payment, then a sale of 2 600,00
     assert pay(office, second, "2400.00").status_code == 201

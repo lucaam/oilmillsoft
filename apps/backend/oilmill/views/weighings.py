@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..audit_retention import retention_cutoff
+from ..audit_retention import within_retention
 from ..device_auth import DeviceTokenAuthentication, device_scope, device_sources
 from ..idempotency import idempotent, weighing_projection
 from ..models import (
@@ -286,10 +286,7 @@ class AuditEventsView(APIView):
         qs = AuditEvent.objects.all()
         if event_type:
             qs = qs.filter(event_type=event_type)
-        cutoff = retention_cutoff()
-        if cutoff is not None:
-            qs = qs.filter(created_at__gte=cutoff)
-        events = qs.order_by("-created_at")[:limit]
+        events = within_retention(qs).order_by("-created_at")[:limit]
         return Response([
             {"id": event.id, "event_type": event.event_type, "payload": event.payload, "created_at": event.created_at,
              "actor_username": event.actor_username, "undoable": event.undoable and event.undone_at is None}

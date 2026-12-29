@@ -1,30 +1,7 @@
-"""ADM-4, the SIAN register: drafts, review, confirmation, export (docs/specs/amministrazione-sian-
-pacchetti.md §9.4; amministrazione-parere-ondata-f.md §2).
-
-Paths (under /api/v1/, before the router):
-- ``sian/operations/`` GET (STAFF): the lines, filtered and paginated;
-- ``sian/operations/{id}/`` GET (STAFF) with source, revisions and history; PATCH (STAFF) of a draft;
-- ``sian/operations/check/`` POST (STAFF);
-- ``sian/operations/confirm/``, ``sian/operations/{id}/unconfirm/``, ``.../discard/``,
-  ``.../rettifica/``, ``sian/operations/manual/`` POST (policy ``sian_confirm_roles``);
-- ``sian/operations/rebuild/`` POST (ADMINS), 202 with the counts;
-- ``sian/submissions/`` GET (STAFF), POST (policy); ``sian/submissions/{id}/`` GET (STAFF);
-  ``.../file/`` GET (policy, ``Cache-Control: no-store``); ``.../uploaded/``, ``.../outcome/``
-  POST (policy);
-- ``sian/codes/`` GET (STAFF); ``sian/codes/{id}/`` PATCH (superuser);
-- ``sian/classifications/`` GET, POST (STAFF); ``sian/classifications/{id}/`` GET (STAFF);
-  ``.../reverse/`` POST (ADMINS): the classification of the oil (T10/O0, T11/O1);
-- ``sian/certifications/`` GET, POST (STAFF); ``sian/certifications/{id}/`` GET (STAFF);
-  ``.../void/`` POST (ADMINS): the certification of the mill's DOP/IGP oil (C9, domain fix of wave H A-2);
-- ``sian/deadlines/`` GET (STAFF);
-- ``customers/{id}/sian-subject/`` PUT (STAFF);
-- ``admin-policy/sian/`` GET (STAFF), PATCH (ADMINS).
-
-Permissions are declarative (oilmill.permissions); the logic is in services/sian/**. Errors
-``{detail, code, ...}``: 400 validation, 403 role, 404, 409 rules and states. The writes the
-office may retry accept an ``Idempotency-Key`` (stored without names or free texts). The file of
-a submission is served from the database, never from MEDIA.
-"""
+"""The SIAN register's API: the lines and their review, confirmation and revisions, the submissions
+and their outcome, the codes, the classifications, the certifications of the mill's DOP/IGP oil, the
+deadlines and the ``sian`` policy. The logic is in services/sian; the writes the office may retry
+accept an ``Idempotency-Key``; a submission's file is served from the database, never from MEDIA."""
 
 from django.db.models import Exists, OuterRef
 from django.http import HttpResponse
@@ -49,16 +26,17 @@ STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
 
 
-def _context():
+def _context(lines=()):
     policy = AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-    return {"today": timezone.localdate(), "warning_days": policy.sian_due_warning_days or 0}
+    return {"today": timezone.localdate(), "warning_days": policy.sian_due_warning_days or 0,
+            "tolerance": policy.sian_measured_tolerance_percent, "measured": bodies.measured_kg(lines)}
 
 
 def _line(pk, request, *, detail=True):
     line = SianOperation.objects.select_related(*LINE_RELATED).filter(pk=pk).first()
     if line is None:
         return None
-    return bodies.line_body(line, is_head=bool(bodies.heads_of([line])), detail=detail, **_context())
+    return bodies.line_body(line, is_head=bool(bodies.heads_of([line])), detail=detail, **_context([line]))
 
 
 def _ids_status(data):
@@ -79,24 +57,24 @@ def _flag(value, field):
         return True
     if value in ("false", "0"):
         return False
-    raise SianError(400, "invalid_filters", f"{field}: true o false.", field=field)
+    raise SianError(400, "invalid_filters", "Valori ammessi: true, false.", field=field)
 
 
 def _int_param(value, field):
     if not (value or "").isdigit():
-        raise SianError(400, "invalid_filters", f"{field}: un id.", field=field)
+        raise SianError(400, "invalid_filters", "Indica un id valido.", field=field)
     return int(value)
 
 
 def filtered_lines(params):
-    """The lines of the list with the filters of ``params`` (400 ``invalid_filters``)."""
+    """The lines of the list with the filters of ``params``."""
     queryset = SianOperation.objects.select_related(*LINE_RELATED)
     raw = (params.get("status") or "").strip()
     if raw:
         wanted = [item.strip() for item in raw.split(",") if item.strip()]
         wrong = [item for item in wanted if item not in STATUSES]
         if wrong:
-            raise SianError(400, "invalid_filters", f"status: valori ammessi {', '.join(STATUSES)}.", field="status")
+            raise SianError(400, "invalid_filters", f"Stati ammessi: {', '.join(STATUSES)}.", field="status")
         queryset = queryset.filter(status__in=wanted)
     code = (params.get("code") or "").strip()
     if code:
@@ -122,7 +100,7 @@ def filtered_lines(params):
     ordering = (params.get("ordering") or "").strip()
     fields = [item.strip() for item in ordering.split(",") if item.strip()] if ordering else list(DEFAULT_ORDERING)
     if any(field.lstrip("-") not in ORDERING_FIELDS for field in fields):
-        raise SianError(400, "invalid_filters", f"ordering: campi ammessi {', '.join(ORDERING_FIELDS)}.", field="ordering")
+        raise SianError(400, "invalid_filters", f"Ordinamenti ammessi: {', '.join(ORDERING_FIELDS)}.", field="ordering")
     if "id" not in {field.lstrip("-") for field in fields}:
         fields.append("id")
     return queryset.order_by(*fields)
@@ -139,7 +117,7 @@ class SianOperationListView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
-        context = _context()
+        context = _context(page)
         return paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
 
 
@@ -202,7 +180,7 @@ class _LineActionView(APIView):
 
 
 class SianUnconfirmView(_LineActionView):
-    """POST ``{reason}``: a confirmation withdrawn (409 ``not_confirmed``, ``line_immutable``)."""
+    """POST ``{reason}``: a confirmation withdrawn."""
 
     action = "unconfirm"
 
@@ -211,7 +189,7 @@ class SianUnconfirmView(_LineActionView):
 
 
 class SianDiscardView(_LineActionView):
-    """POST ``{reason}``: a draft discarded (409 ``not_draft``, ``line_immutable``)."""
+    """POST ``{reason}``: a draft discarded."""
 
     action = "discard"
 
@@ -220,9 +198,7 @@ class SianDiscardView(_LineActionView):
 
 
 class SianRettificaView(_LineActionView):
-    """POST ``{reason, action?: "update"|"cancel"}``: 201 with the new revision (409
-    ``rettifica_requires_sent``, ``rettifica_exists``, ``source_missing``, ``already_cancelled``,
-    ``source_present``: a cancellation of a fact still there, reversed at its source instead)."""
+    """POST ``{reason, action?: "update"|"cancel"}``: 201 with the new revision."""
 
     action = "rettifica"
 
@@ -234,7 +210,7 @@ class SianManualView(APIView):
     """POST ``{source_key, sian_operation_number, operation_date, reason}`` (policy): 201; without
     ``source_key``, ``{code: T10|O0|T11|O1|Z, operation_date, sian_operation_number, reason,
     tank_id, customer_id, oil_kg, category, category_end, notes?, origin_code?, origin_specific?,
-    is_organic?}`` records a line with no fact behind it (409 ``concurrent_change``)."""
+    is_organic?}`` records a line with no fact behind it."""
 
     permission_classes = [policy_roles(CONFIRM_ROLES)]
 
@@ -254,7 +230,7 @@ class SianRebuildView(APIView):
         since = parse_day(body.get("since"), "since", required=False, not_future=False)
         ticket_id = body.get("ticket_id")
         if ticket_id is not None and (isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0):
-            raise SianError(400, "invalid_value", "ticket_id: un id.", field="ticket_id")
+            raise SianError(400, "invalid_value", "Indica un id valido.", field="ticket_id")
         counts = register.rebuild(actor=request.user, since=since, ticket_id=ticket_id)
         review._reconcile(counts.pop("ticket_ids"), actor=request.user)
         return Response(counts, status=status.HTTP_202_ACCEPTED)
@@ -273,7 +249,7 @@ def _submission(pk, *, detail=True):
 
 class SianSubmissionListView(APIView):
     """GET (STAFF): the files, newest first, paginated; POST ``{ids}`` (policy): 201, the file of
-    the confirmed lines (409 ``not_confirmed``, ``export_check_failed``, ``adapter_unavailable``)."""
+    the confirmed lines."""
 
     def get_permissions(self):
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
@@ -322,7 +298,7 @@ class SianSubmissionFileView(APIView):
 
 
 class SianSubmissionUploadedView(APIView):
-    """POST (policy): the file loaded on the portal (409 ``already_uploaded``)."""
+    """POST (policy): the file loaded on the portal."""
 
     permission_classes = [policy_roles(CONFIRM_ROLES)]
 
@@ -335,8 +311,7 @@ class SianSubmissionUploadedView(APIView):
 class SianSubmissionOutcomeView(APIView):
     """POST (policy): the outcome file (multipart ``file``) or JSON ``{lines: [{operation_id,
     outcome, sian_operation_number?, message?}], file_status?}``; 200 ``{submission, counts,
-    revision_ids}``. 400 ``invalid_outcome_file``, ``invalid_outcome``, ``outcome_line_unknown``,
-    ``outcome_number_required``; 409 ``not_uploaded``, ``outcome_conflict``."""
+    revision_ids}``."""
 
     permission_classes = [policy_roles(CONFIRM_ROLES)]
 
@@ -422,8 +397,7 @@ class SianClassificationListView(APIView):
     """GET ``?tank_id=&customer_id=&owner=mill&active=true|false&page=`` (STAFF): the
     classifications, newest first; POST ``{tank_id, customer_id?, classified_on?, category_to,
     category_from?, analysis_ref?, reason}`` (STAFF): 201, the classification with its SIAN line
-    (T10/O0, T11/O1). 400 ``invalid_value``, ``invalid_category``, ``category_unchanged``,
-    ``invalid_date``, ``before_registry_start``, ``reason_required``; 404; 409 ``no_stock``."""
+    (T10/O0, T11/O1)."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -453,7 +427,7 @@ class SianClassificationDetailView(APIView):
 
 class SianClassificationReverseView(APIView):
     """POST ``{reason}`` (ADMINS): the classification reversed; its draft is cancelled, a line
-    already sent gets a cancellation. 409 ``already_reversed``."""
+    already sent gets a cancellation."""
 
     permission_classes = [roles_required(*ADMINS)]
 
@@ -470,9 +444,7 @@ def _certification_projection(data):
 class SianCertificationListView(APIView):
     """GET ``?tank_id=&active=true|false&page=`` (STAFF): the certifications of the mill's DOP/IGP oil,
     newest first; POST ``{tank_id, kg, certificate_number, certificate_date, certifying_body,
-    certified_at?}`` (STAFF): 201, the certification with its C9 line. 400 ``invalid_value``,
-    ``invalid_quantity``, ``invalid_date``, ``before_registry_start``; 404; 409 ``certification_not_dop``,
-    ``tank_mixed_origin``, ``certification_exceeds_stock``."""
+    certified_at?}`` (STAFF): 201, the certification with its C9 line."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -502,7 +474,7 @@ class SianCertificationDetailView(APIView):
 
 class SianCertificationVoidView(APIView):
     """POST ``{reason}`` (ADMINS): the certification voided; its draft is cancelled, a line already
-    sent gets a cancellation. 409 ``already_voided``, ``certification_in_use``."""
+    sent gets a cancellation."""
 
     permission_classes = [roles_required(*ADMINS)]
 

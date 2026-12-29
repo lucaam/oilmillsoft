@@ -70,7 +70,9 @@ def test_if_match_that_is_not_a_version_is_refused(value):
 def test_an_invalid_if_match_is_a_400(office):
     customer = CustomerFactory()
     response = _send(office, "patch", f"/api/v1/customers/{customer.id}/", {"city": "Gravina"}, if_match="abc")
-    assert response.status_code == 400 and response.json()["code"] == "invalid_precondition"
+    assert response.status_code == 400
+    assert response.json() == {"detail": 'If-Match non valido: atteso il numero di versione, ad esempio "7".',
+                               "code": "invalid_precondition"}
     customer.refresh_from_db()
     assert customer.city == "Bari"
 
