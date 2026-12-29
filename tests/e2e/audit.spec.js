@@ -25,10 +25,12 @@ test.describe('Movimenti', () => {
       await expect(page.getByRole('heading', { level: 1 })).toContainText(/Registro attività|Activity log/i)
 
       let optionCount
-      await test.step('Choose the type: the options stay all there', async () => {
+      await test.step('Choose the type: the options are the types the role reads, and stay all there', async () => {
+        const types = await okJson(await request.get('/api/v1/audit-events/types/'), 'the event types of the role')
+        expect(types).toContain('queue.enqueued')
         const listbox = await openTypeFilter(page)
         optionCount = await listbox.getByRole('option').first().getAttribute('aria-setsize')
-        expect(Number(optionCount)).toBeGreaterThan(30)
+        expect(Number(optionCount)).toBe(types.length)
         const fetched = page.waitForResponse((response) => response.url().includes('/api/v1/audit-events/') && response.url().includes('event_type=queue.enqueued'))
         // the list is virtualized: narrow it to the option first
         await page.locator('[data-test-subj="data-table-filter-search-event_type"]').fill('Queued')
