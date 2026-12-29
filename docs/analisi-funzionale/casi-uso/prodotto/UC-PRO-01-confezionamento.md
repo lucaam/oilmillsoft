@@ -5,7 +5,7 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -146,6 +146,7 @@ Il cliente n. 123 chiede 30 latte da 5 L: litri attesi 30 × 5 = 150,00 L. Dalla
 | D9 | Dopo lo storno di un confezionamento sbagliato, volete poter correggere i formati della richiesta invece di annullarla e rifarla? | Ufficio | Oggi uno storno blocca le modifiche (R4), ma permette di annullare (R5). |
 | D10 | Il programma ora fa così (R38): la pagina non offre più il cartello di un lotto già restituito per intero. Va bene? | Ufficio | Prima si stampava lo stesso, con zero confezioni in giacenza. |
 | D11 | Il programma ora fa così (R26): nel confezionamento si sceglie l'«Origine dell'olio», proposta dalle regole (all'inizio «1 - Italia»). Va bene? Confezionate per i clienti olio che non è tutto italiano? | Ufficio, Titolare | Prima ogni lotto prendeva l'origine delle regole, senza scelta. |
+| D12 | Con la correzione in arrivo, se l'origine di un lotto manca varrà l'origine predefinita delle Regole solo se la botte la giustifica: un'origine DOP/IGP su una botte non certificata sarà rifiutata. Confermi? | Titolare | Scelta provvisoria della correzione in arrivo (correzioni del programma ancora in corso). Vale anche per i lotti del frantoio (UC-PRO-04). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

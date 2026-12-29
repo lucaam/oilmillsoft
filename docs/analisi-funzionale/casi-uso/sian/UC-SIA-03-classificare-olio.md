@@ -5,7 +5,7 @@ area: Registro SIAN
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -116,6 +116,7 @@ Il T6 si conferma solo dopo il T10. Alla fine il registro mostra 600,00 kg extra
 | D5 | Avete olio DOP/IGP certificato da un organismo di controllo? | Titolare | Decide se servono certificazioni e C9 (R23-R27). |
 | D6 | Se stornate una classificazione sbagliata, i lotti già confezionati che ne avevano preso la categoria devono tornare «in attesa»? | Titolare, Amministrazione | Oggi tengono la categoria (R30) e si possono vendere. |
 | D7 | Capita di confezionare olio «in attesa» e poi caricare altro olio nella stessa botte prima dell'analisi? | Ufficio, Titolare | Quei lotti restano «in attesa» e non si vendono (R29, esempio): oggi non c'è modo di classificarli. |
+| D8 | I lotti confezionati prima dell'ultimo carico della botte non prendono da soli la categoria della classificazione (X6); con la correzione in arrivo la classificazione li segnalerà con un avviso. Come vanno classificati: con un'analisi propria, con la categoria della botte di allora, o in un altro modo? | Titolare, Amministrazione | Scelta provvisoria della correzione in arrivo (correzioni del programma ancora in corso). Oggi restano «in attesa» per sempre. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

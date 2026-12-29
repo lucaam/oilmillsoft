@@ -65,13 +65,13 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-FIS-01 | [Emettere una fattura elettronica](casi-uso/fatture/UC-FIS-01-fattura-elettronica.md) | Amministrazione | 52 | 12 | da revisionare |
-| UC-FIS-02 | [Registrare i documenti commerciali del registratore telematico](casi-uso/fatture/UC-FIS-02-documento-commerciale-rt.md) | Amministrazione, Banco | 33 | 6 | da revisionare |
+| UC-FIS-02 | [Registrare i documenti commerciali del registratore telematico](casi-uso/fatture/UC-FIS-02-documento-commerciale-rt.md) | Amministrazione, Banco | 33 | 7 | da revisionare |
 | UC-FIS-03 | [Seguire la fattura allo SdI - ricevute, scarti e note di credito](casi-uso/fatture/UC-FIS-03-ricevute-note-credito.md) | Amministrazione | 36 | 6 | da revisionare |
 
 ## Confezionamento, etichette e vendita
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
-| UC-PRO-01 | [Confezionare l'olio su richiesta del cliente](casi-uso/prodotto/UC-PRO-01-confezionamento.md) | Ufficio, Amministrazione, Titolare | 50 | 11 | da revisionare |
+| UC-PRO-01 | [Confezionare l'olio su richiesta del cliente](casi-uso/prodotto/UC-PRO-01-confezionamento.md) | Ufficio, Amministrazione, Titolare | 50 | 12 | da revisionare |
 | UC-PRO-02 | [Emettere un DDT](casi-uso/prodotto/UC-PRO-02-ddt.md) | Amministrazione, Ufficio, Titolare | 43 | 10 | da revisionare |
 | UC-PRO-03 | [Preparare e stampare le etichette](casi-uso/prodotto/UC-PRO-03-etichette.md) | Titolare, Amministrazione | 52 | 13 | da revisionare |
 | UC-PRO-04 | [Gestire il magazzino del confezionato](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md) | Ufficio, Banco | 39 | 11 | da revisionare |
@@ -98,7 +98,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 |---|---|---|---|---|---|
 | UC-SIA-01 | [Preparare le registrazioni SIAN dagli eventi](casi-uso/sian/UC-SIA-01-bozze-dagli-eventi.md) | Amministrazione | 40 | 7 | da revisionare |
 | UC-SIA-02 | [Rivedere, correggere e confermare le registrazioni](casi-uso/sian/UC-SIA-02-rivedere-confermare.md) | Amministrazione, Titolare | 42 | 7 | da revisionare |
-| UC-SIA-03 | [Classificare l'olio per il SIAN](casi-uso/sian/UC-SIA-03-classificare-olio.md) | Amministrazione, Titolare | 30 | 7 | da revisionare |
+| UC-SIA-03 | [Classificare l'olio per il SIAN](casi-uso/sian/UC-SIA-03-classificare-olio.md) | Amministrazione, Titolare | 30 | 8 | da revisionare |
 | UC-SIA-04 | [Inviare, registrare l'esito, rettificare e annullare](casi-uso/sian/UC-SIA-04-invio-esiti-rettifiche.md) | Amministrazione | 38 | 4 | da revisionare |
 | UC-SIA-05 | [Tenere sotto controllo le scadenze SIAN](casi-uso/sian/UC-SIA-05-scadenze.md) | Amministrazione, Titolare | 27 | 5 | da revisionare |
 | UC-SIA-06 | [Controlli delle registrazioni SIAN prima della conferma e dell'invio](casi-uso/sian/UC-SIA-06-controlli.md) | Amministrazione, Titolare | 34 | 4 | da revisionare |
@@ -136,7 +136,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 27 | 5 | da revisionare |
 | UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 17 | 4 | da revisionare |
 
-Totale: 72 casi d'uso, 2384 regole, 510 domande.
+Totale: 72 casi d'uso, 2384 regole, 513 domande.
 
 ## Documenti di supporto
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.
