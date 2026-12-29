@@ -1276,21 +1276,17 @@ class AppConfiguration(models.Model):
 
 
 class AdminPolicy(models.Model):
-    """The administrative policies of the installation (wave E, docs/specs/
-    amministrazione-sian-pacchetti.md §1.3): one row, ``get_current()``.
+    """The administrative policies of the installation: one row, ``get_current()``.
 
-    The fields are split in sections, one per package (``SECTIONS``): each package owns the
-    ``GET``/``PATCH /api/v1/admin-policy/<section>/`` of its section. A ``*_roles`` field
-    (``ROLE_FIELDS``) names one of two closed groups, ``admins`` or ``staff``: the server
-    applies it with ``permissions.policy_roles(<field>)``, ``/api/v1/me/`` exposes it as
-    ``policy_roles``. Every value has a ``db_default``. A policy may be stricter than the law,
-    never looser: the legal values are ``RegulatoryThreshold`` rows, not fields here."""
+    The fields are split in ``SECTIONS``, each with its ``/api/v1/admin-policy/<section>/``. A
+    ``*_roles`` field names ``admins`` or ``staff`` (``permissions.policy_roles``). A policy may be
+    stricter than the law, never looser: the legal values are ``RegulatoryThreshold`` rows."""
 
     ROLES_ADMINS = "admins"
     ROLES_STAFF = "staff"
     ROLE_GROUP_CHOICES = [(ROLES_ADMINS, "Administrators"), (ROLES_STAFF, "Office staff")]
 
-    # --- section "compliance" (ADM-1, §3.2) ---
+    # --- section "compliance" ---
     SELF_USE_WARN = "warn"
     SELF_USE_CONFIRM = "confirm"
     SELF_USE_BLOCK = "block"
@@ -1324,16 +1320,15 @@ class AdminPolicy(models.Model):
     oil_correction_four_eyes_percent = models.DecimalField(
         max_digits=5, decimal_places=2, null=True, blank=True, default=Decimal("2.00"), db_default=Decimal("2.00")
     )
-    # completion (domain review A4, amministrazione-revisione-ondata-e.md): after the completion the
-    # oil changes only through a formal correction; ``delivery`` stays configurable
+    # ``completion``: after the completion the oil changes only through a formal correction
     oil_edit_lock = models.CharField(
         max_length=10, choices=OIL_LOCK_CHOICES, default=OIL_LOCK_COMPLETION, db_default=OIL_LOCK_COMPLETION
     )
     # the validated weighings of the previous campaign not yet in a partita, from this many days
-    # before its close, count in the forecast of the current one (A9)
+    # before its close, count in the forecast of the current one
     self_use_previous_weighings_days = models.PositiveSmallIntegerField(default=30, db_default=30)
 
-    # --- section "stock" (F6+ADM-2, §4.2) ---
+    # --- section "stock" ---
     DESTINATION_CHOICES = [("t0a", "T0A, given back at once"), ("t0b", "T0B, stored in a tank")]
     MULTI_OWNER_WARN = "warn"
     MULTI_OWNER_BLOCK = "block"
@@ -1351,18 +1346,17 @@ class AdminPolicy(models.Model):
     stock_adjustment_roles = models.CharField(
         max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
     )
-    # True (domain review B1): without a tank the molenda has no movement and no C4
+    # without a tank the molenda has no movement and no C4
     molenda_tank_required = models.BooleanField(default=True, db_default=True)
-    # loading oil of another provenance (F2: BIO, DOP/IGP) into a tank: a confirmation
-    # (``confirm``, coordinator decision of 19/11/2026) or a warning only (services.stock)
+    # loading oil of another provenance (BIO, DOP/IGP) into a tank: a confirmation or a warning only
     mixed_origin_tank_policy = models.CharField(
         max_length=8, choices=MIXED_ORIGIN_CHOICES, default=MIXED_ORIGIN_CONFIRM, db_default=MIXED_ORIGIN_CONFIRM
     )
     # the mill is in an area without broadband: the SIAN registration term is the threshold
-    # SIAN_REG_DAYS_NO_BROADBAND (7 days, guida v6 §7.3) instead of SIAN_REG_DAYS (B3)
+    # SIAN_REG_DAYS_NO_BROADBAND (7 days, guida v6 §7.3) instead of SIAN_REG_DAYS
     sian_no_broadband = models.BooleanField(default=False, db_default=False)
 
-    # --- section "credits" (WP-PAG+ADM-5, §5.2; the AppConfiguration fields of payments §2.3) ---
+    # --- section "credits" ---
     MEMBER_DUE_SAME = "same"
     MEMBER_DUE_DAYS = "days"
     MEMBER_DUE_CAMPAIGN_END = "campaign_end"
@@ -1402,22 +1396,21 @@ class AdminPolicy(models.Model):
     reconciliation_item_policies = models.JSONField(default=dict, db_default={}, blank=True)
     reconciliation_reminder_days = models.PositiveSmallIntegerField(default=3, db_default=3)
     document_unmatched_grace_days = models.PositiveSmallIntegerField(default=7, db_default=7)
-    # review C2: whether the price list's prices include VAT (``included``: today's numbers) and
-    # C1: the days after the delivery before MILLING_NOT_CERTIFIED opens (1: from the next day,
-    # 0: at once)
+    # whether the price list's prices include VAT, and the days after the delivery before
+    # MILLING_NOT_CERTIFIED opens (1: from the next day, 0: at once)
     price_list_vat_mode = models.CharField(
         max_length=8, choices=VAT_MODE_CHOICES, default=VAT_INCLUDED, db_default=VAT_INCLUDED
     )
     milling_certification_grace_days = models.PositiveSmallIntegerField(default=1, db_default=1)
 
-    # --- section "notifications" (WP-NOT, §7.2) ---
+    # --- section "notifications" ---
     reminder_min_interval_days = models.PositiveSmallIntegerField(default=7, db_default=7)
-    # off: the reminders rest on the contract (to be confirmed with the privacy consultant, P-6)
+    # off: the reminders rest on the contract (to be confirmed with the privacy consultant)
     reminder_requires_consent = models.BooleanField(default=False, db_default=False)
     push_staff_events = models.BooleanField(default=False, db_default=False)
     staff_digest_enabled = models.BooleanField(default=True, db_default=True)
 
-    # --- section "bottling" (ADM-3, §8.2; wave F) ---
+    # --- section "bottling" ---
     # the lot code of a bottling run (services.bottling): starts with "L" and holds ``{nnnn}`` or
     # ``{n}`` (the number in the year) and may hold ``{yy}``/``{yyyy}``; the PATCH validates it
     lot_format = models.CharField(max_length=40, default="L{yy}-{nnnn}", db_default="L{yy}-{nnnn}")
@@ -1441,7 +1434,7 @@ class AdminPolicy(models.Model):
     # a new bottling run is packaged and labelled (TL) unless the office says otherwise (TL1)
     bottling_default_labelled = models.BooleanField(default=True, db_default=True)
 
-    # --- section "sian" (ADM-4, §9.2; wave F) ---
+    # --- section "sian" ---
     SIAN_DEFAULT_ADAPTER = "provisional_csv_v0"
 
     # who confirms the drafts, withdraws a confirmation, corrects and sends (policy_roles)
@@ -1452,7 +1445,7 @@ class AdminPolicy(models.Model):
     sian_four_eyes = models.BooleanField(default=False, db_default=False)
     # the registrations due within this many days count as "due soon" (services.sian_hooks.due_counts)
     sian_due_warning_days = models.PositiveSmallIntegerField(default=2, db_default=2)
-    # {check code: "block" | "warn"}: the exceptions to the default of each check (§9.3)
+    # {check code: "block" | "warn"}: the exceptions to the default of each check
     sian_check_policies = models.JSONField(default=dict, db_default={}, blank=True)
     # the export adapter (services/sian/adapters): the provisional, unofficial one until the
     # official record layout is available
@@ -1474,7 +1467,7 @@ class AdminPolicy(models.Model):
         validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
     )
 
-    # --- section "byproducts" (ADM-6, §10.3; wave F) ---
+    # --- section "byproducts" ---
     BYPRODUCT_SALE_WARN = "warn"
     BYPRODUCT_SALE_CONFIRM = "confirm"
     BYPRODUCT_SALE_BLOCK = "block"
@@ -1485,9 +1478,8 @@ class AdminPolicy(models.Model):
     byproduct_unverified_sale = models.CharField(
         max_length=8, choices=BYPRODUCT_SALE_CHOICES, default=BYPRODUCT_SALE_CONFIRM, db_default=BYPRODUCT_SALE_CONFIRM
     )
-    # wave G (WG-S, docs/specs/parere-ondata-g.md §2.2, §2.4): the pomace. The % of pomace of the
-    # milling declared to the SIAN registry of the establishment (guida v6 §6.2.6 p. 44): no default,
-    # copied from the SIAN registry (without it no pomace draft is coherent: ``pomace_percent_missing``)
+    # the % of pomace of the milling declared to the SIAN registry of the establishment (guida v6
+    # §6.2.6 p. 44): no default, without it no pomace draft is coherent
     POMACE_OWNER_MILL = "mill"
     POMACE_OWNER_CUSTOMER = "customer"
     POMACE_OWNER_CHOICES = [(POMACE_OWNER_MILL, "The mill"), (POMACE_OWNER_CUSTOMER, "The customer")]
@@ -1506,7 +1498,7 @@ class AdminPolicy(models.Model):
         max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.00"))]
     )
 
-    # --- section "spreading" (WG-S, §2.3; wave G) ---
+    # --- section "spreading" ---
     # the region whose SpreadingRuleSet applies (its ``region``): no default, without it the
     # spreading is off (``region_not_configured``)
     spreading_region = models.CharField(max_length=32, blank=True, default="", db_default="")
@@ -1516,7 +1508,7 @@ class AdminPolicy(models.Model):
         default=25, db_default=25, validators=[MinValueValidator(1), MaxValueValidator(365)]
     )
 
-    # --- section "quality" (WG-Q, docs/specs/parere-ondata-g.md §1.2-§1.3; wave G) ---
+    # --- section "quality" ---
     QUALITY_BLOCK = "block"
     QUALITY_CONFIRM = "confirm"
     QUALITY_WARN = "warn"
@@ -1538,20 +1530,18 @@ class AdminPolicy(models.Model):
     analysis_sample_after_last_load = models.CharField(
         max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_BLOCK, db_default=QUALITY_BLOCK
     )
-    # fix round of wave G (Q-2): a chemical parameter of the category not given by the analysis
-    # (``parameter_missing``: the category neither proved nor disproved) asks a confirmation with a
-    # reason, or is refused; a value out of the limits and the panel missing are always refused
+    # a chemical parameter of the category not given by the analysis: a confirmation with a reason,
+    # or refused (a value out of the limits and the panel missing are always refused)
     analysis_parameters_required = models.CharField(
         max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
     )
-    # fix round of wave G (Q-3, Reg. UE 2022/2105 art. 5 par. 2, representative samples): a sample of
-    # a partita classifying the owner's stock in a tank that holds other loads too
-    # (``analysis_not_representative``): a confirmation with a reason, or refused
+    # Reg. UE 2022/2105 art. 5 par. 2 (representative samples): a sample of a partita classifying the
+    # owner's stock in a tank that holds other loads too: a confirmation with a reason, or refused
     analysis_representativeness = models.CharField(
         max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
     )
     # an analysis older than this many days at the classification: a warning (``analysis_stale``);
-    # null: never (good practice, ICQRF question Q-ICQRF-5)
+    # null: never (good practice, a question for the ICQRF)
     analysis_max_age_days = models.PositiveSmallIntegerField(
         null=True, blank=True, default=60, db_default=60, validators=[MinValueValidator(1), MaxValueValidator(730)]
     )
@@ -1566,9 +1556,8 @@ class AdminPolicy(models.Model):
     cold_flag_mode = models.CharField(
         max_length=8, choices=COLD_FLAG_CHOICES, default=COLD_FLAG_SUGGEST, db_default=COLD_FLAG_SUGGEST
     )
-    # fix round of wave G (Q-7): the points (MillingTemperatureReading.POINT_CHOICES) whose readings
-    # must stay below the "a freddo" limit; empty: every reading of the milling (which points count
-    # is question Q-ICQRF-3)
+    # the points (MillingTemperatureReading.POINT_CHOICES) whose readings must stay below the "a
+    # freddo" limit; empty: every reading of the milling
     cold_temperature_points = models.JSONField(default=list, db_default=[], blank=True)
     # after the end of the campaign (to be verified)
     quality_document_retention_years = models.PositiveSmallIntegerField(
@@ -1580,7 +1569,7 @@ class AdminPolicy(models.Model):
     cold_declaration_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
     cold_declaration_withdrawn_on = models.DateField(null=True, blank=True)
 
-    # --- section "einvoicing" (WG-F, §3.5-§3.7; wave G) ---
+    # --- section "einvoicing" ---
     EINVOICE_DEFAULT_ADAPTER = "manual_xml_v1"
     RT_DEFAULT_ADAPTER = "manual"
     # the e-invoice adapter (services/einvoicing): the XML downloaded and uploaded by hand to the
@@ -1598,7 +1587,7 @@ class AdminPolicy(models.Model):
     # imposta di bollo" (N1, art. 15): off by default (a question for the commercialista)
     bollo_charged_to_customer = models.BooleanField(default=False, db_default=False)
 
-    # --- section "haccp" (WG-H, §4.3; wave G) ---
+    # --- section "haccp" ---
     # how long the HACCP records are kept (Reg. CE 852/2004 art. 5 par. 4 "un periodo adeguato": to
     # be verified with the HACCP consultant or the ASL)
     haccp_retention_years = models.PositiveSmallIntegerField(
@@ -1608,9 +1597,8 @@ class AdminPolicy(models.Model):
     haccp_expiry_warning_days = models.PositiveSmallIntegerField(
         default=30, db_default=30, validators=[MinValueValidator(1), MaxValueValidator(365)]
     )
-    # the storage room's thresholds of the ``temperature`` register (WG-H, §4.2: "letture con soglie
-    # configurabili, senza valori di legge"): the mill's own values, °C with one decimal; null: no
-    # check. A reading outside them is an outcome KO (services.haccp)
+    # the storage room's thresholds of the ``temperature`` register: the mill's own values (no legal
+    # ones), °C; null: no check. A reading outside them is an outcome KO
     haccp_storage_min_celsius = models.DecimalField(
         max_digits=4, decimal_places=1, null=True, blank=True,
         validators=[MinValueValidator(Decimal("-30.0")), MaxValueValidator(Decimal("60.0"))],
@@ -1620,12 +1608,11 @@ class AdminPolicy(models.Model):
         validators=[MinValueValidator(Decimal("-30.0")), MaxValueValidator(Decimal("60.0"))],
     )
 
-    # --- wave H (H0-7, docs/specs/parere-ondata-h.md §1-§6): one section per package --------------
     OFF = "off"
     ON = "on"
     OFF_ON_CHOICES = [(OFF, "Off"), (ON, "On")]
 
-    # --- section "own_account" (WH-P, §1.3) ---
+    # --- section "own_account" ---
     POOLING_PER_SUPPLIER = "per_supplier"
     POOLING_POOLED = "pooled"
     POOLING_CHOICES = [(POOLING_PER_SUPPLIER, "One supplier per partita"), (POOLING_POOLED, "Pooled suppliers")]
@@ -1640,8 +1627,7 @@ class AdminPolicy(models.Model):
     CONTRACT_BLOCK = "block"
     CONTRACT_REQUIRED_CHOICES = [(CONTRACT_WARN, "Warn"), (CONTRACT_CONFIRM, "Confirm with a reason"), (CONTRACT_BLOCK, "Block")]
     UNCLASSIFIED_BLOCK = "block"
-    # domain fix of wave H (M-5): the oil "in attesa di classificazione" is not put on sale (guida v6 §7.7
-    # p. 56): no confirmation any more (migration 0132 maps a "confirm" to "block")
+    # the oil "in attesa di classificazione" is not put on sale (guida v6 §7.7 p. 56): block only
     UNCLASSIFIED_SALE_CHOICES = [(UNCLASSIFIED_BLOCK, "Block")]
     INVOICE_ASK = "ask"
     INVOICE_TD01 = "td01"
@@ -1685,7 +1671,7 @@ class AdminPolicy(models.Model):
         max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
     )
 
-    # --- section "cooperative" (WH-C, §2.2) ---
+    # --- section "cooperative" ---
     MEMBER_DELIVERY_CONTRIBUTION = "contribution"
     MEMBER_DELIVERY_SERVICE = "service"
     MEMBER_DELIVERY_CHOICES = [
@@ -1707,7 +1693,7 @@ class AdminPolicy(models.Model):
         db_default=MEMBER_DELIVERY_CONTRIBUTION,
     )
     # the statute's share: its nominal value and the least and the most a member holds (€). No legal
-    # value is seeded (art. 2525 c.c. not read): outside them only ``share_value_out_of_statute``
+    # value is seeded (art. 2525 c.c. not read): outside them only a warning
     share_nominal_value = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.01"))]
     )
@@ -1733,9 +1719,8 @@ class AdminPolicy(models.Model):
         max_digits=3, decimal_places=2, default=Decimal("0.50"), db_default=Decimal("0.50"),
         validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("1.00"))],
     )
-    # WH-C fix round (migration 0123; domain review B-1 and code review M3, to be verified with the
-    # commercialista): what the price the board deliberates is. ``net``: a taxable, the member who gets an
-    # invoice gets value × (1 + rate); ``gross``: the payment includes the VAT, the invoice takes it out
+    # what the price the board deliberates is (to be verified with the commercialista): ``net`` a
+    # taxable, the invoiced member gets value × (1 + rate); ``gross`` VAT included
     MEMBER_PRICE_NET = "net"
     MEMBER_PRICE_GROSS = "gross"
     MEMBER_PRICE_VAT_CHOICES = [
@@ -1745,9 +1730,8 @@ class AdminPolicy(models.Model):
     member_price_vat_mode = models.CharField(
         max_length=5, choices=MEMBER_PRICE_VAT_CHOICES, default=MEMBER_PRICE_NET, db_default=MEMBER_PRICE_NET
     )
-    # (domain review A-1) the cooperative's own VAT regime: the compensation rate of a member in the
-    # special regime holds only towards a cooperative in the special regime (DPR 633/72 art. 34 c. 1);
-    # ``unknown`` (the default) keeps it, with the warning ``cooperative_vat_regime_unknown``
+    # DPR 633/72 art. 34 c. 1: the compensation rate of a member in the special regime holds only
+    # towards a cooperative in the special regime; ``unknown`` keeps it, with a warning
     COOP_VAT_SPECIAL = "special"
     COOP_VAT_ORDINARY = "ordinary"
     COOP_VAT_UNKNOWN = "unknown"
@@ -1758,13 +1742,13 @@ class AdminPolicy(models.Model):
     cooperative_vat_regime = models.CharField(
         max_length=8, choices=COOP_VAT_REGIME_CHOICES, default=COOP_VAT_UNKNOWN, db_default=COOP_VAT_UNKNOWN
     )
-    # (domain review M-4) the month the cooperative's financial year (esercizio sociale) starts on, day 1:
+    # the month the cooperative's financial year (esercizio sociale) starts on, day 1:
     # the period of the mutual prevalence and of a ristorno's deduction note; July, as the campaign
     social_year_start_month = models.PositiveSmallIntegerField(
         default=7, db_default=7, validators=[MinValueValidator(1), MaxValueValidator(12)]
     )
 
-    # --- section "booking" (WH-B, §3.2) ---
+    # --- section "booking" ---
     BOOKING_VERIFY_CONTACT = "verify_contact"
     BOOKING_MANUAL = "manual"
     BOOKING_AUTO = "auto"
@@ -1779,7 +1763,7 @@ class AdminPolicy(models.Model):
     # the online booking: off by default (404 ``booking_disabled`` on its public endpoints)
     booking_enabled = models.BooleanField(default=False, db_default=False)
     # how a booking is confirmed; ``verify_contact`` works as ``manual`` while no SMS or e-mail channel is
-    # active (WH-B, B-10)
+    # active
     booking_confirmation = models.CharField(
         max_length=16, choices=BOOKING_CONFIRMATION_CHOICES, default=BOOKING_VERIFY_CONTACT, db_default=BOOKING_VERIFY_CONTACT
     )
@@ -1815,7 +1799,7 @@ class AdminPolicy(models.Model):
         default=90, db_default=90, validators=[MinValueValidator(1), MaxValueValidator(3650)]
     )
 
-    # --- section "labels" (WH-E, §4.2) ---
+    # --- section "labels" ---
     LABEL_LOT_ONLY = "lot_only"
     LABEL_FULL = "full"
     THIRD_PARTY_LABEL_CHOICES = [(LABEL_LOT_ONLY, "Lot, TMC and campaign only"), (LABEL_FULL, "Full label")]
@@ -1831,15 +1815,14 @@ class AdminPolicy(models.Model):
     third_party_label_mode = models.CharField(
         max_length=8, choices=THIRD_PARTY_LABEL_CHOICES, default=LABEL_LOT_ONLY, db_default=LABEL_LOT_ONLY
     )
-    # domain fix of wave H (M-7): the least height (mm) of the figures of the nominal quantity, a warning
-    # only (``quantity_digits_below_minimum``): L. 690/1978 art. 6 c. 2 and Dir. 76/211/CEE annex I 3.1 set
-    # it by the nominal quantity, not verified here, so the owner enters it; empty: no check
+    # the least height (mm) of the figures of the nominal quantity, a warning only (L. 690/1978 art. 6
+    # c. 2, Dir. 76/211/CEE annex I 3.1, entered by the owner); empty: no check
     label_quantity_min_digit_mm = models.DecimalField(
         max_digits=4, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(Decimal("0.50")), MaxValueValidator(Decimal("20.00"))],
     )
 
-    # --- section "retail" (WH-R, §5.2) ---
+    # --- section "retail" ---
     S0_WEEKLY = "weekly"
     S0_DAILY = "daily"
     S0_PER_SALE = "per_sale"
@@ -1855,18 +1838,16 @@ class AdminPolicy(models.Model):
     )
     # the S0 of the counter sales: weekly per lot (default, guida v6 p. 53), daily per lot, per sale
     retail_s0_period = models.CharField(max_length=8, choices=S0_PERIOD_CHOICES, default=S0_WEEKLY, db_default=S0_WEEKLY)
-    # a consumer's return goes back on sale at once (false: in quarantine; to be verified, Q-H-ICQRF-7)
+    # a consumer's return goes back on sale at once (false: in quarantine; to be verified)
     retail_return_restock = models.BooleanField(default=False, db_default=False)
-    # bulk oil sold to a consumer: unused since the domain review of wave H (Reg. UE 2022/2104 art. 4 par. 1
-    # forbids it: services.retail refuses ``bulk_to_consumer_forbidden``), not in the section any more; the
-    # column stays
+    # retired (``RETIRED_FIELDS``): bulk oil to a consumer is forbidden (Reg. UE 2022/2104 art. 4 par. 1)
     retail_bulk_sale = models.CharField(
         max_length=8, choices=RETAIL_BULK_CHOICES, default=RETAIL_BULK_CONFIRM, db_default=RETAIL_BULK_CONFIRM
     )
     # who voids or refunds a counter sale (policy_roles)
     retail_void_roles = models.CharField(max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS)
 
-    # --- section "plant" (WH-I, §6.4; optional, read only) ---
+    # --- section "plant" (optional, read only) ---
     plant_ingest_enabled = models.BooleanField(default=False, db_default=False)
     # a temperature tag writes at most one reading of the milling every these seconds
     plant_temperature_interval_seconds = models.PositiveSmallIntegerField(
@@ -1883,9 +1864,7 @@ class AdminPolicy(models.Model):
     )
 
     # The fields of each section (the PATCH of a section accepts only its own) and the
-    # configurable role fields (``admins`` | ``staff``). Wave F adds the sections bottling and sian;
-    # wave G (G0-3) quality, spreading, einvoicing and haccp, and extends byproducts with the pomace;
-    # wave H (H0-7) own_account, cooperative, booking, labels, retail and plant.
+    # configurable role fields (``admins`` | ``staff``).
     SECTIONS = {
         "compliance": (
             "self_use_cap_kg", "self_use_prewarning_ratio", "self_use_policy", "forecast_yield_mode",
@@ -1914,7 +1893,6 @@ class AdminPolicy(models.Model):
             "sian_export_adapter", "sian_establishment_code", "sian_operator_cuaa", "sian_registry_start_date",
             "sian_default_origin_code", "sian_rettifica_four_eyes", "sian_measured_tolerance_percent",
         ),
-        # wave G (G0-3): byproducts with the pomace, then the new sections
         "byproducts": (
             "byproduct_unverified_sale", "sian_pomace_percent", "pomace_ownership_default", "pomace_value_per_tonne",
         ),
@@ -1924,13 +1902,11 @@ class AdminPolicy(models.Model):
             "analysis_sample_after_last_load", "analysis_max_age_days", "lab_accreditation_check",
             "panel_recognition_check", "cold_flag_mode", "quality_document_retention_years",
             "cold_declaration_submitted_on", "cold_declaration_ref", "cold_declaration_withdrawn_on",
-            # fix round of wave G (Q-2, Q-3, Q-7)
             "analysis_parameters_required", "analysis_representativeness", "cold_temperature_points",
         ),
         "einvoicing": ("einvoice_adapter", "rt_adapter", "einvoice_retention_years", "bollo_charged_to_customer"),
         "haccp": ("haccp_retention_years", "haccp_expiry_warning_days", "haccp_storage_min_celsius",
                   "haccp_storage_max_celsius"),
-        # wave H (H0-7)
         "own_account": (
             "own_milling_pooling", "own_milling_codes", "a1_aggregation", "purchase_contract_required", "perishable_olives",
             "bulk_sale_unclassified", "bulk_sale_invoice_mode", "self_invoice_deferred", "einvoice_ali_comp",
@@ -1955,12 +1931,10 @@ class AdminPolicy(models.Model):
             "plant_oil_mismatch_percent",
         ),
     }
-    # columns kept but no rule of any section any more (never removed: the migrations stay as they are):
-    # the bulk oil to a consumer, forbidden by Reg. UE 2022/2104 art. 4 (the domain review of wave H)
+    # columns no section uses any more, kept to avoid a migration
     RETIRED_FIELDS = ("retail_bulk_sale",)
     ROLE_FIELDS = (
         "oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles", "sian_confirm_roles",
-        # wave H (H0-7)
         "retail_void_roles", "supplier_payment_void_roles",
     )
 
@@ -1986,8 +1960,6 @@ class AdminPolicy(models.Model):
                 condition=models.Q(reconciliation_close_roles__in=["admins", "staff"]),
                 name="admin_policy_reconciliation_close_roles",
             ),
-            # wave F (ADM-3): a positive packaged limit that the catering one never lowers, and a
-            # density range that is one
             models.CheckConstraint(
                 condition=models.Q(
                     packaged_max_liters__gt=0, packaged_max_liters_catering__gte=models.F("packaged_max_liters")
@@ -1998,11 +1970,9 @@ class AdminPolicy(models.Model):
                 condition=models.Q(bottling_density_min__gt=0, bottling_density_max__gt=models.F("bottling_density_min")),
                 name="admin_policy_bottling_density_range",
             ),
-            # wave F (ADM-4)
             models.CheckConstraint(
                 condition=models.Q(sian_confirm_roles__in=["admins", "staff"]), name="admin_policy_sian_confirm_roles"
             ),
-            # wave G (G0-3): a withdrawal never precedes the declaration it withdraws
             models.CheckConstraint(
                 condition=models.Q(cold_declaration_withdrawn_on__isnull=True)
                 | models.Q(cold_declaration_submitted_on__isnull=False,
@@ -2032,7 +2002,6 @@ class AdminPolicy(models.Model):
                 | models.Q(haccp_storage_min_celsius__lt=models.F("haccp_storage_max_celsius")),
                 name="admin_policy_haccp_storage_range",
             ),
-            # wave H (H0-7): the role fields hold a group, the ratios and days stay in their range
             models.CheckConstraint(
                 condition=models.Q(supplier_payment_void_roles__in=["admins", "staff"]),
                 name="admin_policy_supplier_payment_void_roles",
@@ -2076,11 +2045,9 @@ class AdminPolicy(models.Model):
 
 
 class RegulatoryThreshold(models.Model):
-    """A legal threshold with its source and validity (wave E, E0; payments §2.3): the value in
-    force on a day is the row with the latest ``valid_from`` not after it
-    (``services.thresholds.value``). Only the superuser changes them, with a new dated version;
-    seeded by migration 0061. The oil density is not here: its only source is
-    ``AppConfiguration.oil_density_kg_per_l`` (F1)."""
+    """A legal threshold with its source and validity: the value in force on a day is the row with
+    the latest ``valid_from`` not after it (``services.thresholds.value``). Only the superuser
+    changes them, with a new dated version. The oil density is ``AppConfiguration``'s."""
 
     UNIT_EUR = "EUR"
     UNIT_KG = "KG"
@@ -2088,10 +2055,10 @@ class RegulatoryThreshold(models.Model):
     UNIT_KG_L = "KG_L"
     UNIT_RATIO = "RATIO"
     UNIT_PERCENT = "PERCENT"
-    # wave G (G0-1): the "a freddo" limit (°C) and the spreading limits (m³ per hectare per year)
+    # the "a freddo" limit (°C) and the spreading limits (m³ per hectare per year)
     UNIT_CELSIUS = "CELSIUS"
     UNIT_M3_HA = "M3_HA"
-    # wave H (H0-6): the six hours of the olive traders, the minimum length of an agricultural
+    # the six hours of the olive traders, the minimum length of an agricultural
     # contract (months), the x-height of the origin on the label (mm)
     UNIT_HOURS = "HOURS"
     UNIT_MONTHS = "MONTHS"
