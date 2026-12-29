@@ -487,6 +487,17 @@ def test_the_pomace_value_warning_is_informative(office):
     assert pomace.value_warning(ticket, cash_amount=D("240.00")) is None  # exactly 5 %
 
 
+def test_a_production_reversed_by_an_owner_changed_twice_is_counted_once(office):
+    AdminPolicy.objects.filter(pk=1).update(pomace_value_per_tonne=D("30.00"))
+    ticket, _batch = h.complete(customer=h.sian_helpers.producer(), olives="1000.00")  # 400 kg of the mill: 12.00 €
+    for keeps in (True, False):  # mill -> customer -> mill: two productions of the mill, one reversed
+        assert h.patch(office, f"/api/v1/pomace/partite/{ticket.id}/", {"customer_keeps_pomace": keeps}).status_code == 200
+    assert PM.objects.filter(ticket=ticket, kind=PM.KIND_THEORETICAL_PRODUCTION, owner__isnull=True).count() == 2
+    assert pomace.value_warning(ticket, cash_amount=D("200.00"))["pomace_value"] == "12.00"
+    assert pomace.value_warning(ticket, cash_amount=D("400.00")) is None  # 3 %
+    assert office.get("/api/v1/pomace/summary/").json()["campaign_production_kg"] == "400.00"
+
+
 @pytest.mark.django_db(transaction=True)
 def test_two_exits_of_the_same_weighing_at_once_only_one_wins(monkeypatch):
     h.setup(monkeypatch)

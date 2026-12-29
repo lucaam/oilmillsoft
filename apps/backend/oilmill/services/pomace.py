@@ -804,8 +804,9 @@ def summary(policy=None) -> dict:
     customer_ids = [owner for owner, amount in stocks.items() if owner is not None and amount != 0]
     numbers = dict(Customer.objects.filter(pk__in=customer_ids).values_list("id", "customer_number"))
     last = PomaceInventory.objects.filter(voided_at__isnull=True).order_by("-counted_on", "-id").first()
+    # an owner changed reverses the production and records it again: only the live rows count
     produced = (
-        PM.objects.filter(kind=PM.KIND_THEORETICAL_PRODUCTION, campaign=Campaign.current()).order_by()
+        PM.objects.filter(kind=PM.KIND_THEORETICAL_PRODUCTION, campaign=Campaign.current(), reversed_by__isnull=True).order_by()
         .aggregate(total=Coalesce(Sum("kg"), Value(ZERO)))["total"]
     )
     return {
@@ -833,8 +834,8 @@ def value_warning(ticket, *, cash_amount=None, policy=None):
     policy = policy or AdminPolicy.get_current()
     if policy.pomace_value_per_tonne is None or cash_amount in (None, "") or customer_keeps(ticket, policy):
         return None
-    produced = (PM.objects.filter(ticket_id=ticket.pk, kind=PM.KIND_THEORETICAL_PRODUCTION, owner__isnull=True)
-                .order_by().aggregate(total=Sum("kg"))["total"])
+    produced = (PM.objects.filter(ticket_id=ticket.pk, kind=PM.KIND_THEORETICAL_PRODUCTION, owner__isnull=True,
+                                  reversed_by__isnull=True).order_by().aggregate(total=Sum("kg"))["total"])
     if not produced:
         return None
     value = quantize(Decimal(produced) / Decimal(1000) * policy.pomace_value_per_tonne)
