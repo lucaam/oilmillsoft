@@ -1,384 +1,558 @@
-# Piano di ripresa (25 novembre 2026, aggiornato il 27/11 a fine ondata H)
+# Piano di ripresa (aggiornato al 29/12/2026)
 
-Questo documento serve a riprendere il lavoro su un altro PC, con o senza Claude Code. Raccoglie:
+Questo documento serve a riprendere il lavoro su un altro PC, con o senza Claude Code. È scritto per il titolare e per le sessioni di Claude che riprendono il lavoro. Raccoglie:
 - lo stato del progetto;
 - l'installazione da zero;
-- le regole e le decisioni del titolare, che sul PC precedente stavano solo nella memoria locale di Claude;
-- il lavoro che resta.
+- le regole e le decisioni del titolare, e le scelte provvisorie da fargli confermare;
+- il lavoro che resta e le domande per il titolare.
 
-Gli altri documenti di riferimento restano:
+La storia delle versioni precedenti di questo piano sta in git.
+
+Parole usate spesso:
+- **pacchetto**: una parte del lavoro affidata a un agente di Claude, su un branch suo;
+- **integratore**: la sessione che fonde i branch in `release/produzione` e lancia le verifiche;
+- **checkpoint**: una consegna intermedia verificata della sessione che riscrive l'interfaccia;
+- **seguiti**: le correzioni del backend rimaste dopo i pacchetti;
+- **slop**: codice, commenti e test che costano lettura senza dare informazione;
+- **E2E**: test che usano l'app dal browser, come un utente;
+- **suite**: tutti i test di una parte (backend o interfaccia);
+- **parere di dominio**: l'analisi normativa e di dominio, con le fonti, scritta dall'agente `esperto-frantoio` prima del codice o prima di un rilascio;
+- **ADMINS**: superuser e amministratori; **STAFF**: superuser, amministratori e ufficio.
+
+Gli altri documenti di riferimento:
 - [CLAUDE.md](../CLAUDE.md): mappa del codice, comandi, invarianti;
 - [ROADMAP.md](ROADMAP.md): fasi e normativa;
 - [development-guidelines.md](development-guidelines.md): regole di sviluppo;
-- [specs/](specs/): specifiche.
+- [go-live.md](go-live.md): messa in produzione, backup, aggiornamenti;
+- [analisi-funzionale/README.md](analisi-funzionale/README.md): che cosa fa il gestionale, un lavoro del frantoio alla volta;
+- [manuale/](manuale/): il manuale utente;
+- [.claude/README.md](../.claude/README.md): agenti e skill di Claude Code;
+- [specs/](specs/): specifiche e pareri di dominio.
 
-## 1. Stato al 27/11/2026 (fine ondata H)
+## 1. Stato al 29/12/2026
 
 ### Branch
-L'ondata H è chiusa sul branch di integrazione `fase-3/wave-h-int` e, in locale, su `fase-2/integrazione`, `dev` e `main`, che avanzano allo stesso commit. Il push su GitHub richiede l'autorizzazione del titolare per ogni push.
+- `release/produzione`, `main` e `dev` sono allo stesso commit, `57dd78b2`, **solo su questo PC**.
+- **Il remoto GitHub è fermo a `013ca35`** (25/11). Mancano 936 commit: il lavoro dal 25/11 a oggi. Il push richiede l'OK del titolare. Finché non arriva, un `git clone` su un altro PC non porta questo lavoro (vedi §2).
 
-**Il remoto è fermo a `013ca35`**, il piano scritto prima del cambio di PC. In locale ci sono in più, ancora da pubblicare:
-- la chiusura dell'ondata F;
-- la correzione della pagina bianca all'avvio;
-- l'orologio delle factory dei test;
-- l'ondata G;
-- l'ondata H.
+| Branch | Contenuto | Stato |
+|---|---|---|
+| `main`, `dev` | tutto il lavoro verificato | uguali a `release/produzione` |
+| `release/produzione` | integrazione del lavoro di dicembre | `57dd78b2` |
+| `refactor/web-ui-int` | integrazione dell'interfaccia: rifiniture P18 e P19 già fuse, P20 e P21 in corso | diventa il checkpoint 5 |
+| `docs/menu-redesign` | manuale: 67 screenshot (`b6f58e5d`) e testi senza gergo interno (`71ae8beb`) | si fonde insieme al checkpoint 5 |
+| `refactor/slop-finale` | ultima pulizia del backend (da `538ff998`) | da fondere |
+| `docs/piano-ripresa-2026-12` | questo aggiornamento | da fondere |
+| `feat/pwa-e2e`, `tmp/pwa-e2e-base` | branch temporanei della PWA | superati da `feat/pwa-e2e-release`, già in `main` |
+| tutti gli altri (`fase-*`, `refactor/be-*`, `refactor/web-ui-ckpt*`, `feat/*`, `fix/*`, `docs/manuali`…) | storici dei pacchetti | già contenuti in `main` |
 
-**Stack di sviluppo da riavviare**: alla chiusura dell'ondata G il riavvio di backend, worker e lettore bilancia è stato rifiutato dal sistema di permessi. Finché non si riavvia, il backend di sviluppo gira con il codice dell'ondata F e senza le migrazioni `0088`-`0133`, mentre Vite serve già la UI nuova. Le migrazioni si applicano all'avvio:
-```
-sg docker -c "docker compose restart backend worker socket-reader"
-```
+La storia è stata riscritta e pubblicata con un force push il 25/11: l'autore di tutti i commit è `Luca <luca.amoriello@hotmail.it>` e l'indirizzo di lavoro precedente non c'è più. Un clone fatto prima del 25/11 va riallineato (`git fetch` e `git reset --hard origin/main`) o rifatto.
 
-| Branch | Ruolo |
-|---|---|
-| `main` | tutto il lavoro, verificato (uguale a `dev`) |
-| `dev` | uguale a `main` |
-| `fase-2/integrazione` | branch di integrazione della Fase 2 (uguale a `main`) |
-| `fase-3/wave-g-int` | integrazione dell'ondata G, già contenuta in `main`; i `fase-3/wg-*` e `fase-3/g-fix-*` sono i suoi pacchetti |
-| `fase-3/wave-h-int` | integrazione dell'ondata H (uguale a `main`); i `fase-3/h0-*`, `fase-3/wh-*` e `fase-3/h-fix-*` sono i suoi pacchetti, già contenuti |
-| `fase-1/stabilizzazione` | storico della Fase 1, già contenuto in `main` |
-| `redesign/eui-migration`, `fix/csrf-lan-origin` | storici, già contenuti in `main` |
-
-La storia è stata riscritta e pubblicata con un force push il 25/11:
-- l'autore di tutti i commit è `Luca <luca.amoriello@hotmail.it>`;
-- su nessun branch remoto resta l'indirizzo di lavoro precedente;
-- un clone fatto prima del 25/11 va riallineato (`git fetch` e `git reset --hard origin/main`), oppure rifatto.
+### Stack di sviluppo del titolare
+- Il 29/12, su richiesta del titolare, la sessione dell'interfaccia ha fuso la release (`22deafea`) in `main` e ha ricostruito lo stack di sviluppo.
+- Poi la stessa sessione l'ha riavviato su `1ac3c400` senza un nuovo OK: pensava che fosse compreso nella prima richiesta. D'ora in poi non lo tocca senza un OK.
+- Oggi il backend di sviluppo gira con il codice di `1ac3c400`. Mancano le migrazioni `0147`-`0151` e le correzioni dei seguiti. L'interfaccia è quella del checkpoint 4.
+- Le migrazioni si applicano al prossimo riavvio. Il riavvio aspetta l'OK del titolare (domanda 63). Il comando, dalla radice del checkout principale su `main`, è `docker compose up -d --build`.
 
 ### Lavoro concluso
 
-**Fase 1** (stabilizzazione, 24 passi): sicurezza, permessi per ruolo, privacy, partita con N pesate, campagna e contatori, servizio della coda, ricavi in Decimal, operazioni (compose di produzione, backup, runbook).
+**Novembre 2026**: le fasi 1-5 della [ROADMAP.md](ROADMAP.md). Il piano della fase 2 è in [specs/fase-2-piano.md](specs/fase-2-piano.md). I pareri di dominio, scritti prima del codice, sono in [specs/](specs/).
 
-**Fase 2**, ondate da A a F (specifiche in [specs/fase-2-piano.md](specs/fase-2-piano.md)):
-
-| Ondata | Contenuto |
+| Periodo | Contenuto |
 |---|---|
-| A, B | <ul><li>Fondamenta frontend e backend.</li><li>Offline senza HTTPS: coda di invio in IndexedDB e conflitti.</li><li>Tabelle uniformi.</li><li>Infrastruttura E2E.</li><li>Shell responsive.</li></ul> |
-| — | <ul><li>SSO di sviluppo (Dex).</li><li>Simulatori (muletto K54, bilancia, clienti, ufficio).</li><li>Pulizia del codice: gli strumenti di sviluppo stanno in `dev/`.</li></ul> |
-| C | <ul><li>Tabellone della coda.</li><li>Pesate.</li><li>Clienti.</li><li>Liste.</li><li>Dashboard.</li></ul> |
-| D | <ul><li>Provenienza.</li><li>Listino e addebiti.</li><li>Ricevuta con QR e PIN.</li><li>Statistiche per campagna.</li><li>Modelli degli avvisi.</li></ul> |
-| E | <ul><li>Autoconsumo e fascicolo per CUAA (ADM-1).</li><li>Consegna, molenda e giacenze (F6+ADM-2).</li><li>Crediti, incassi, documenti fiscali e riconciliazione (WP-PAG+ADM-5).</li><li>Portale cliente dal QR (F5).</li><li>Notifiche d'ufficio e solleciti (WP-NOT).</li><li>Revisione normativa e round di dominio: [specs/amministrazione-revisione-ondata-e.md](specs/amministrazione-revisione-ondata-e.md).</li></ul> |
-| F | <ul><li>Confezionamento su richiesta con lotto unico (TL/TL1/TL2), DDT di restituzione con dati congelati, quadratura TL/T9 (ADM-3).</li><li>Registro SIAN: bozze dagli eventi, controlli, revisione e conferma (quattro occhi per politica), classificazione dell'olio (T10/O0/T11/O1), export `provisional_csv_v0`, esiti, rettifiche e annullamenti, scadenze (ADM-4).</li><li>Nocciolino: articoli, sacchi, vendita con documento fiscale e IVA per riga (ADM-6).</li><li>Parere di dominio prima del codice e revisione dopo: [specs/amministrazione-parere-ondata-f.md](specs/amministrazione-parere-ondata-f.md).</li></ul> |
+| Fase 1 (11-12/11) | Stabilizzazione in 24 passi: sicurezza, permessi per ruolo, privacy, partita con N pesate, campagna e contatori, coda, ricavi in decimali esatti, stack di produzione, backup, runbook. |
+| Fase 2 (12-25/11) | Tabellone della coda, pesate, clienti, tabelle uniformi, lavoro senza rete con una coda di invio, accesso SSO di sviluppo, simulatori. Provenienza, listino e addebiti, ricevuta con QR e PIN, statistiche, modelli degli avvisi. Autoconsumo e fascicolo, consegna, molenda e giacenze, crediti e incassi, riconciliazione, portale del cliente, solleciti. Confezionamento con lotto e DDT, registro SIAN con bozze, revisione e conferma a quattro occhi, nocciolino. |
+| Fasi 3 e 4 (25-26/11) | Archivio protetto dei file, qualità (analisi, classificazione, «estratto a freddo»), sansa, acque di vegetazione e spandimento, fattura elettronica con invio manuale e ricevute SdI, documenti del registratore telematico (inseriti a mano), HACCP leggero. |
+| Fase 5 (26-27/11) | Conto proprio (acquisti di olive e di olio, vendita di sfuso, autofatture), prenotazione della molitura, prodotto finito ed etichette, vendita al banco, cooperativa. |
 
-**Fasi 3 e 4, ondata G** (parere in [specs/parere-ondata-g.md](specs/parere-ondata-g.md)):
+**Dicembre 2026** (28-29/12, rilascio di produzione):
+- **Interfaccia nuova** su Mantine 8, con il design system in `apps/web-ui/src/ui/`. Elastic UI è stata tolta. La palette del frantoio è configurabile dagli amministratori (migrazione `0134`). I checkpoint fino al 4 sono già nella release.
+- **App installabile (PWA)** con notifiche push e HTTPS sulla LAN tramite Caddy, in due modalità: un dominio con certificato Let's Encrypt, oppure una CA locale. Specifica: [specs/pwa-notifiche.md](specs/pwa-notifiche.md).
+- **Backend pronto per la produzione**:
+  - esercizio: healthcheck, nessun errore con Redis giù, CSP e header di nginx, backup e restore verificati, dispositivi, interruttori della privacy;
+  - un nucleo comune per errori e parametri;
+  - otto pacchetti per area, ognuno con pulizia e correzioni: pesate, coda, partita, olio e dashboard; clienti, utenti e impostazioni; listino, crediti, incassi, portale, molenda e avvisi; registro SIAN e giacenze; confezionamento, etichette, banco, DDT, acquisti e sfuso; cooperativa e prenotazione; sottoprodotti, qualità, HACCP, fatture elettroniche e numerazione; piattaforma (permessi, audit, accesso, import);
+  - 64 seguiti: difetti trovati dall'analisi funzionale e dai manuali, le correzioni della revisione di sicurezza, i campi chiesti dall'interfaccia;
+  - le note delle soglie e dei riferimenti normativi riscritte in linguaggio da utente (migrazione `0151`);
+  - pulizia misurata: commenti e docstring dal 17,2 % all'11,4 % delle righe, riferimenti alla storia da 1.155 a 22, gruppi di codice duplicato da 24 a 7.
+- **Revisioni prima del rilascio**:
+  - parere di dominio su 11 punti (agente `esperto-frantoio`, 28/12);
+  - revisione di sicurezza e privacy: 10 rilievi, nessuno bloccante, tutti corretti nei seguiti 57-64.
+- **Manuale utente** in `docs/manuale/` (Astro Starlight, solo italiano). nginx lo serve su `/manuale/` e l'interfaccia lo apre dal link «Guida». Gli screenshot usano dati di prova propri (`seed_e2e --manuale`).
+- **Analisi funzionale** in `docs/analisi-funzionale/`: 72 casi d'uso con regole, domande e scelte provvisorie, e fascicoli HTML per ruolo da far rivedere al personale. La [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md) ordina i 39 problemi principali per gravità.
+- **Agenti e skill di Claude Code** in `.claude/`: 14 agenti, 14 skill e una guardia dei comandi.
 
-| Pacchetto | Contenuto |
-|---|---|
-| G0 | <ul><li>Fondamenta: archivio protetto dei file (byte nel database, mai sotto `MEDIA_ROOT`), vocabolario delle categorie, sezioni delle Regole amministrative, pagine e capability.</li><li>Accetta solo PDF, PNG, JPEG, ZIP, P7M, XML, CSV e TXT, con i byte coerenti con l'estensione.</li></ul> |
-| WG-Q | <ul><li>Qualità: laboratori e panel, campioni, analisi con rapporto di prova.</li><li>Classificazione con i limiti del Reg. 2022/2104 e del Reg. 2026/2358 (dal 24/10/2026); conferme per i parametri mancanti e la rappresentatività.</li><li>Lotti FIFO per proprietario, "estratto a freddo" con i punti di temperatura configurabili, linee di lavorazione, cartello della botte.</li></ul> |
-| WG-S | <ul><li>Sansa: registro, proprietà nel conto terzi, uscite con DDT (anche verso la sede propria).</li><li>Acque di vegetazione: contenitori, giacenza controllata nel tempo, avviso di stoccaggio.</li><li>Spandimento: terreni, comunicazioni al sindaco per anno di spandimento, relazione tecnica, condizioni del giorno dichiarate, ordinanze del sindaco (sospensione o limiti ridotti).</li></ul> |
-| WG-F | <ul><li>FatturaPA 1.2.3: bozze dai documenti, controlli, generazione, XML, invio manuale tramite l'adattatore `manual_xml_v1`, ricevute SdI (anche `.p7m`), copia di cortesia, note di credito, ZIP.</li><li>Serie A (TD01), D (TD24) e AF (autofattura); data di default all'effettuazione, mai prima dell'ultima fattura della serie; effettuazione indicata in Causale quando la data è diversa.</li><li>Documenti commerciali RT (vendita, annullo, reso) con l'astrazione dell'adattatore: modello e protocollo del RT sono una domanda al titolare.</li></ul> |
-| WG-H | <ul><li>HACCP leggero: registri, voci con allegati, non conformità con storico delle versioni, documenti di conformità con sostituzione, conservazione.</li></ul> |
-| Giri di correzione | <ul><li>Revisioni: `esperto-frantoio` sul dominio, `revisore` sul backend, su privacy/sicurezza/UI e due volte sui giri di correzione.</li><li>Ordine dei lock (§1.4 di [specs/amministrazione-sian-pacchetti.md](specs/amministrazione-sian-pacchetti.md)): il cliente per primo `FOR NO KEY UPDATE`, poi il registro della sansa, poi le botti prima di ordini e righe che le citano (le FK di Django sono verificate al COMMIT). Ogni deadlock trovato ha un test con `interleave()` che fallisce sul codice vecchio.</li><li>Ricevute SdI lette con expat senza DTD né entità, solo UTF-8.</li></ul> |
+### Verifica
 
-**Fase 5, ondata H** (parere in [specs/parere-ondata-h.md](specs/parere-ondata-h.md), revisioni di dominio in [specs/revisione-dominio-ondata-h.md](specs/revisione-dominio-ondata-h.md)):
+| Controllo | Esito | Commit |
+|---|---|---|
+| Backend: ruff, `makemigrations --check`, pytest su Postgres | 3962 passati, 1 saltato (il test con l'XSD ufficiale di FatturaPA, che non è nel repository) | `538ff998` (seguiti); la `0151` arrivata dopo ha i test mirati verdi |
+| Ingestion | 41 passati | branch dei seguiti |
+| Interfaccia: lint, vitest, build | 0 errori, 2173 passati, OK | `7b074ecb`; da allora in `apps/web-ui` è cambiata solo la configurazione di nginx |
+| E2E chromium, tablet, phone | 327 su 328 | `538ff998` |
+| E2E della PWA (build di produzione dietro Caddy) | 31 su 31 | `2c0045bd` |
 
-| Pacchetto | Contenuto |
-|---|---|
-| H0 | <ul><li>Partite e pesate del frantoio (`account=own`, senza cliente): ogni funzione solo conto terzi (consegna, molenda, addebiti, crediti, portale, PIN, avvisi, fascicolo) le rifiuta con `own_partita_not_supported`.</li><li>Codici SIAN del conto proprio, soglie di legge (6 ore del commerciante, termini 30/60 giorni, contratti di 12 mesi, altezza dell'origine in etichetta), riferimenti fiscali 2026/2027, sei sezioni delle Regole amministrative, capability.</li></ul> |
-| WH-P | <ul><li>Conto proprio: contratti di acquisto, assunzioni di olive (A1/A2/A3, AP) con valorizzazione e approvazione, partite proprie di un solo fornitore con B3, acquisti di olio sfuso (C0/C1/C2, olio del cliente comprato), vendite di sfuso (S1-S5) con DDT e fattura TD01/TD24, documenti e pagamenti ai fornitori con scadenze, autofatture AF.</li><li>Pagina Acquisti; pesate con il conto; le partite proprie nella coda, sul TV e nei dialoghi.</li></ul> |
-| WH-B | <ul><li>Prenotazione della molitura: calendari e fasce per linea, prenotazioni dell'ufficio e pubbliche (spente di default) con verifica del contatto, informativa obbligatoria, accettazione dal tablet che crea la partita, assenze, conservazione e anonimizzazione.</li><li>Nessun dato personale negli endpoint pubblici; limiti per IP, per contatto e giornalieri sui codici.</li></ul> |
-| WH-E | <ul><li>Prodotto finito ed etichette: articoli, testi di categoria e origine verificati dall'admin (nessun testo di legge seminato), modelli, stampe dai lotti, lotti del frantoio, magazzino del confezionato (omaggi, trasferimenti, rotture, resi, svuotamento X con la provenienza), DDT di vendita.</li><li>Diciture solo se il lotto le giustifica ("a freddo", campagna, BIO con logo UE e luogo di coltivazione, DOP dopo la C9), conservazione obbligatoria, massimi alla TMC.</li></ul> |
-| WH-R | <ul><li>Vendita al banco: vendita dal magazzino del confezionato con il documento commerciale dell'RT (adattatore manuale), contanti ed elettronico con il limite, annulli e resi con quarantena e rimessa in vendita, chiusura giornaliera confrontata con l'RT, S0 per periodo, fattura su richiesta.</li><li>Lo sfuso al consumatore è vietato (Reg. UE 2022/2104 art. 4).</li></ul> |
-| WH-C | <ul><li>Cooperativa (spenta di default): libro soci, quote, impegni, conferimenti (A1 del socio), piani di liquidazione per kg, resa o punti con acconti e saldo, fatture per conto del socio (art. 34 c. 7, serie AS) uguali ai versamenti, ristorni con ritenuta del 12,50 %, prevalenza per esercizio sociale.</li><li>Le liquidazioni sono solo degli ADMINS.</li></ul> |
-| Giri di correzione | <ul><li>Revisioni: `esperto-frantoio` sull'implementazione (due volte), `revisore` sul backend, su privacy/sicurezza/UI e sulla cooperativa.</li><li>Sicurezza: i file dell'archivio si scaricano e non si aprono mai in una scheda (un "XML" con script avrebbe girato nell'origine dell'app).</li><li>Lock: il cliente per primo `FOR NO KEY UPDATE`, ogni deadlock trovato ha un test con `interleave()`.</li><li>La C9 DOP, l'unità "kg o litri" di S1-S3 e degli altri codici, il prezzo dei sottoprodotti e del confezionato aggiungibile anche a un listino in uso.</li></ul> |
+L'E2E rosso è `roles-and-shell` del mulettista. È instabile: nel rilancio è fallito 1 volta su 4. È una corsa tra il rinvio alla vista a schermo intero e il controllo dei link del menu, e i seguiti non toccano né l'interfaccia né lo spec. Lo spec è corretto in `7acb0412`, sul branch dell'interfaccia: si verifica nel giro E2E del checkpoint 5.
 
-**Verifica finale** dell'ondata H (`fase-3/wave-h-int`, commit di chiusura `3c18213` più questo piano):
-
-| Controllo | Esito |
-|---|---|
-| Backend: ruff, `makemigrations --check`, pytest su Postgres | 3275 passati, 1 saltato (il test con l'XSD ufficiale), su `5cdfffe`; il commit `3c18213` aggiunge solo la regola del listino in uso e il suo test (258 passati nei file toccati) |
-| Frontend: lint | 0 errori |
-| Frontend: vitest | 1432 passati |
-| Frontend: build | OK |
-| E2E, tutti i progetti (chromium, tablet, phone) | 316 passati su `3c18213` |
-
-**Verifica finale** dell'ondata G (`fase-3/wave-g-int`, ultimo commit di codice `92ff067`):
-
-| Controllo | Esito |
-|---|---|
-| Backend: ruff, `makemigrations --check`, pytest su Postgres | 2801 passati, 1 saltato (il test con l'XSD ufficiale, non incluso nel repository) |
-| Frontend: lint | 0 errori |
-| Frontend: vitest | 1221 passati |
-| Frontend: build | OK |
-| E2E, tutti i progetti (chromium, tablet, phone) | 280 passati nel giro completo su `de44933`; i 2 falliti (paginazione delle botti) corretti e rilanciati, 12/12 |
-| E2E dei flussi toccati dalle ultime correzioni (fatture, sottoprodotti, sansa, crediti, giacenze, botti), sul commit di chiusura | 44/44 |
-
-**Verifica finale** dell'ondata F (`fase-2/wave-f-int`):
-
-| Controllo | Esito |
-|---|---|
-| Backend: ruff, `makemigrations --check`, pytest su Postgres | 2308 passati |
-| Frontend: lint | 0 errori |
-| Frontend: vitest | 1069 passati |
-| Frontend: build | OK |
-| E2E, tutti i progetti (chromium, tablet, phone) | 250 passati nel giro completo |
-| Rilancio di `sian.spec` e `tanks.spec` dopo la correzione dei 2 test sulla paginazione | 21/21 |
-
-**Migrazioni**:
-- sono lineari da `0001` a `0133`:
-  - ondata G: `0088`-`0109`;
-  - ondata H: `0110`-`0112` fondamenta, `0114` conto proprio, `0118`-`0120` prenotazione, `0121`-`0124` cooperativa (con il suo giro di correzione), `0125`-`0126` etichette, `0129` banco, `0130`-`0133` giri di correzione (`0113`, `0115`-`0117`, `0127`-`0128` non usati);
-- la prossima è la `0134`.
+### Migrazioni
+- Sono lineari da `0001` a `0151`. La prossima è la `0152`.
+- Dicembre: `0134` colori del frantoio; `0135`-`0150` pacchetti e seguiti (con `0146`, le preferenze push degli account esistenti); `0151` note seminate.
+- Novembre: `0001`-`0133`. I numeri `0113`, `0115`-`0117` e `0127`-`0128` non sono stati usati.
 
 ## 2. Ripartire su un nuovo PC
 
+### Il codice
+Il remoto è fermo al 25/11. Per avere il lavoro di oggi su un altro PC ci sono due strade:
+- il push su GitHub, con l'OK del titolare (domanda 62);
+- una copia del repository, senza passare dal remoto:
+  ```bash
+  # sul PC attuale
+  git bundle create ~/oilmillsoft.bundle --all
+  # sul PC nuovo, dopo aver copiato il file
+  git clone ~/oilmillsoft.bundle oilmillsoft && cd oilmillsoft
+  git remote set-url origin git@github.com:lucaam/oilmillsoft.git
+  ```
+
 ### Prerequisiti
-- **Docker** con compose v2. L'utente deve stare nel gruppo `docker` (`sudo usermod -aG docker $USER`, poi un nuovo login; fino ad allora i comandi funzionano con `sg docker -c "..."`).
+- **Docker** con compose v2 (in produzione il 2.24 o successivo). L'utente deve stare nel gruppo `docker` (`sudo usermod -aG docker $USER`, poi un nuovo login). Fino ad allora i comandi funzionano con `sg docker -c "..."`.
 - **Git** e una chiave SSH abilitata su GitHub.
-- **Node**: Node 24 LTS, quello delle immagini (va bene anche una versione più recente) per i comandi locali (`npm ci`, lint, vitest).
+- **Node 24 LTS**, quello delle immagini (va bene anche una versione più recente), per `npm ci`, lint e vitest in locale.
 - **Python**: non serve in locale, perché i test girano nei container.
 
 ### Clone e identità git
 ```bash
-git clone git@github.com:lucaam/oilmillsoft.git && cd oilmillsoft
+git clone git@github.com:lucaam/oilmillsoft.git && cd oilmillsoft   # oppure dal bundle, sopra
 git config user.name "Luca"
 git config user.email "luca.amoriello@hotmail.it"   # identità del progetto, solo nel repo, mai quella di lavoro
-git checkout dev
+git checkout main
 npm ci
 ```
 
 ### Stack di sviluppo
 ```bash
-docker compose up -d --build                              # backend :8010, UI :5176
+docker compose up -d --build        # backend :8010, interfaccia :5176
 # su Linux con VPN: docker compose -f docker-compose.yml -f dev/compose.linux.yml up -d --build
 ```
-All'avvio il backend applica le migrazioni ed esegue `ensure_device_tokens`, `configure_sso` e `first_run_setup`.
-- **SSO di sviluppo**: `-f dev/sso/compose.yml` (vedi `dev/sso/README.md`).
-- **Simulatori**: `-f dev/simulators/compose.yml` (vedi `dev/simulators/README.md`).
+- All'avvio il backend applica le migrazioni ed esegue `ensure_device_tokens`, `configure_sso` e `first_run_setup`.
+- Primo accesso: la pagina di login propone di creare il primo superuser e chiede il codice che il backend stampa all'avvio (`docker compose logs backend`). In alternativa: `docker compose exec backend python manage.py createsuperuser`.
+- Aggiunte facoltative:
+  - SSO di sviluppo: `-f dev/sso/compose.yml` ([dev/sso/README.md](../dev/sso/README.md));
+  - simulatori di bilancia, muletto, clienti e ufficio: `-f dev/simulators/compose.yml` ([dev/simulators/README.md](../dev/simulators/README.md));
+  - HTTPS per provare la PWA su un telefono o un tablet della LAN: `-f dev/https/compose.yml` ([dev/https/README.md](../dev/https/README.md)).
 
 ### Dati di sviluppo (facoltativo)
-Sul vecchio PC è stato preparato un pacchetto **fuori dal repository**, in `~/oilmillsoft-migrazione-2026-11-25/`. Va copiato a mano e mai committato, perché può contenere dati personali dei clienti importati.
+- Sul PC attuale, in `~/oilmillsoft-migrazione-2026-11-25/`, c'è il pacchetto del 25/11, **fuori dal repository**: `dev-db.dump` (il database di sviluppo di allora), `media.tar.gz` (il logo) e `claude-memory/` (la memoria di Claude di allora, superata).
+- Il dump contiene i dati personali dei clienti importati: si copia a mano e non si committa mai.
+- Per i dati di oggi serve un dump nuovo dello stack del titolare. Lo fa il titolare, o una sessione con il suo OK: `docker compose exec -T postgres pg_dump -U oilmill -Fc oilmill > dev-db.dump`.
 
-| File | Contenuto |
-|---|---|
-| `dev-db.dump` | dump del database di sviluppo (`pg_dump -Fc`, 47 tabelle) |
-| `media.tar.gz` | i file caricati (`apps/backend/media/`, il logo) |
-| `claude-memory/` | la memoria di Claude Code del progetto: le regole e le decisioni del §3 e del §4 |
-
-Ripristino del database su uno stack appena avviato:
+Ripristino su uno stack appena avviato. Le migrazioni mancanti si applicano al riavvio:
 ```bash
-docker compose exec -T postgres pg_restore -U oilmill -d oilmill --clean --if-exists < ~/oilmillsoft-migrazione-2026-11-25/dev-db.dump
-tar xzf ~/oilmillsoft-migrazione-2026-11-25/media.tar.gz -C apps/backend
+docker compose exec -T postgres pg_restore -U oilmill -d oilmill --clean --if-exists < dev-db.dump
+tar xzf media.tar.gz -C apps/backend
 docker compose restart backend worker
 ```
 
-Per ripartire senza i vecchi dati non serve nulla: il primo avvio crea l'ambiente. Per i dati di prova degli E2E c'è `manage.py seed_e2e`, che però cancella i dati operativi e va usato solo sullo stack E2E.
+Senza i vecchi dati non serve nulla: il primo avvio crea l'ambiente. `manage.py seed_e2e` crea i dati di prova degli E2E. Cancella i dati operativi, quindi va usato solo sullo stack E2E.
 
-Per Claude Code:
-- agenti e skill sono già nel repository, in `.claude/agents/` e `.claude/skills/`;
-- la memoria si può copiare in `~/.claude/projects/<percorso-del-progetto>/memory/`; il nome della cartella dipende dal percorso del clone;
-- in alternativa basta questo documento.
+### Claude Code
+- Agenti, skill e la guardia dei comandi sono nel repository, in `.claude/`. L'indice è [.claude/README.md](../.claude/README.md).
+- La memoria di Claude del progetto sta in `~/.claude/projects/<percorso-del-progetto>/memory/`. Il nome della cartella dipende dal percorso del clone: si copia quella di oggi, non quella del 25/11.
+- Le note di lavoro delle sessioni sono **fuori dal repository**, in `~/oilmillsoft-notes/`. Lì ci sono il registro dell'integratore (`release/todo.md`), i report dei pacchetti e le domande del manuale. Si copiano a mano.
+- In alternativa basta questo documento.
 
 ### Comandi di verifica (da CLAUDE.md)
-- **Backend**: `docker compose -p oilmill-test --profile test run --rm backend-test` (ruff, `makemigrations --check`, pytest su Postgres).
-- **Frontend**: `npm run -w apps/web-ui lint`, `npm run -w apps/web-ui test -- --run`, `npm run -w apps/web-ui build`.
-- **E2E**: `dev/e2e/run.sh` su uno stack isolato con i propri volumi.
-  - `E2E_FRESH=1` lo esegue su un database vuoto.
-  - `E2E_PROJECT=oilmill-<nome>-e2e` sceglie un altro progetto compose.
-- **Ingestion**: `docker compose --profile test run --rm ingestion-test`.
+**Regole**:
+- `<nome>` è un nome proprio della sessione o del worktree. La skill `/verifica` lo ricava da sola: `oilmill-verifica-<cartella del worktree>`.
+- **Mai** il progetto `oilmillsoft`, cioè `docker compose` senza `-p`: è lo stack di sviluppo del titolare.
+- Due lock per la macchina: le suite complete (pytest, vitest completo) girano una alla volta sotto `/tmp/oilmill-suite.lock`, gli E2E uno alla volta sotto `/tmp/oilmill-e2e.lock`. Insieme girano al massimo una suite e un E2E. Mentre si lavora si lanciano solo test mirati, senza lock.
+
+**Comandi**:
+- **Backend, suite completa** (ruff, `makemigrations --check`, pytest su Postgres):
+  `flock /tmp/oilmill-suite.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test`
+- **Backend, test mirati**: `docker compose -p oilmill-<nome>-test --profile test run --rm backend-test pytest -q -p no:cacheprovider <file o -k>`. Alla fine: `docker compose -p oilmill-<nome>-test --profile test down -v`.
+- **Nuove migrazioni** (file dell'utente host): `docker compose -p oilmill-<nome>-test --profile test run --rm --user "$(id -u):$(id -g)" backend-test python manage.py makemigrations oilmill --name <descrizione>`.
+- **Ingestion**: `docker compose -p oilmill-<nome>-test --profile test run --rm ingestion-test`.
+- **Interfaccia**: `npm run -w apps/web-ui lint`, `flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`, `npm run -w apps/web-ui build`.
+- **E2E** su uno stack isolato, con volumi propri: `flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<nome>-e2e dev/e2e/run.sh`.
+  - Il nome del progetto deve finire in `-e2e`, altrimenti il runner si rifiuta.
+  - `E2E_FRESH=1`: database vuoto.
+  - `E2E_PROJECTS=chromium,tablet`: solo alcuni progetti.
+  - `E2E_PROJECTS=pwa`: la PWA sulla build di produzione dietro Caddy. Gira da sola.
+  - `E2E_SEED=manuale`: i dati degli screenshot del manuale.
+  - `KEEP_STACK=1`: lo stack resta acceso per il debug.
 
 ## 3. Regole di lavoro del titolare
 
 | Tema | Regola |
 |---|---|
 | Identità | Si committa come `Luca <luca.amoriello@hotmail.it>`, configurata solo nel repository. L'indirizzo di lavoro precedente non va mai usato. |
-| Remoto | Push, merge sul remoto e PR solo su autorizzazione esplicita, per quel push. I commit locali sono liberi. |
-| Un solo `main` | A fine lavoro tutto deve essere fuso e funzionante in un unico branch `main`, eventualmente passando da `dev`. A ogni chiusura di ondata `main` e `dev` avanzano (fast-forward) al commit di integrazione verificato. |
-| Avanzamento | "Ondata per ondata, implementa tutto": si procede senza attendere conferme tra un'ondata e l'altra, con un resoconto a ogni chiusura e senza fermarsi. |
-| Stack di sviluppo | Lo stack del titolare (progetto compose predefinito `oilmillsoft`) non si ferma e non si riavvia mai durante il lavoro. Si ricostruisce (`docker compose up -d --build`) a ogni chiusura di ondata e si controlla che migrazioni e dati siano a posto. |
-| Isolamento dei test | Test e E2E girano in progetti compose propri (`-p <nome>`). Le esecuzioni E2E sono serializzate con `flock /tmp/oilmill-e2e.lock` (memoria limitata). |
-| Agenti in parallelo | <ul><li>Un branch per pacchetto in un worktree.</li><li>L'harness può creare il worktree da un commit vecchio: ogni brief inizia con `git checkout -b <branch> <commit di integrazione>`.</li><li>L'orchestratore fonde con `--no-ff`, esegue la suite completa e le revisioni (`revisore`, ed `esperto-frantoio` per il dominio), poi un giro di correzioni.</li></ul> |
-| Permessi | Un rifiuto di permesso a un agente non si aggira: si riporta al titolare. |
-| Test condivisi | I test segnaposto condivisi e la lista dei tipi di audit li aggiorna l'orchestratore all'integrazione, non i singoli pacchetti. |
+| Remoto | Push, merge sul remoto e PR solo su OK esplicito del titolare, per quel push. I commit locali sono liberi. |
+| Un solo `main` | A fine lavoro tutto è fuso e funzionante in un unico `main`, eventualmente passando da `dev`. A ogni chiusura `main` e `dev` avanzano (fast-forward) al commit di integrazione verificato. A dicembre il branch di integrazione è `release/produzione`. |
+| Avanzamento (direttiva del 29/12) | <ul><li>Si lavora senza attendere il consenso del titolare finché il prodotto non è giusto.</li><li>I punti aperti si decidono con la migliore pratica, come **scelte provvisorie** (§4.2).</li><li>Le domande restano per la fine (§8). Il titolare risponde, poi si cambia quello che serve.</li><li>Mai lavori lasciati a metà.</li><li>Già dal 13/11 si procedeva senza attendere conferme tra un blocco di lavoro e l'altro, con un resoconto a ogni chiusura.</li><li>Restano le regole su remoto e stack di sviluppo di questa tabella.</li></ul> |
+| Stack di sviluppo | Lo stack del titolare (progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`) non si ferma, non si riavvia e non si ricostruisce senza il suo OK esplicito, dato per quella volta. Le sessioni mettono la richiesta tra le domande. |
+| Isolamento dei test | Test ed E2E girano in progetti compose propri: `-p oilmill-<nome>-test`, `E2E_PROJECT=oilmill-<nome>-e2e`. Valgono i due lock del §2. |
+| Agenti in parallelo | <ul><li>Un branch per pacchetto, in un worktree.</li><li>L'harness può creare il worktree da un commit vecchio: ogni brief inizia con `git checkout -b <branch> <commit di integrazione>`.</li><li>L'integratore fonde con `--no-ff`, lancia la suite completa e le revisioni (`revisore`; `esperto-frantoio` per il dominio), poi fa un giro di correzioni.</li><li>Ogni sessione ha i suoi file: l'interfaccia `apps/web-ui/`, il manuale `docs/manuale/`, l'analisi `docs/analisi-funzionale/`, agenti e skill `.claude/`. L'integratore ha il backend, `release/produzione` e la numerazione delle migrazioni.</li><li>Un cambio del contratto API che toglie o vieta qualcosa lo approva la sessione dell'interfaccia prima del merge.</li></ul> |
+| Permessi | Un rifiuto del sistema di permessi non si aggira: si riporta al titolare. |
+| Test condivisi | I test segnaposto condivisi e la lista dei tipi di audit li aggiorna l'integratore, non i singoli pacchetti. |
+| Scelte provvisorie | Non si attribuiscono mai al titolare. Si registrano nel §4.2, nei casi d'uso (dicitura «scelta provvisoria») e nelle domande del §8. |
 
-## 4. Decisioni già prese
+## 4. Decisioni e scelte provvisorie
 
-Non vanno richieste di nuovo.
+### 4.1 Decisioni del titolare
+Le ha prese il titolare. Non vanno richieste di nuovo.
 
-### Prodotto e dominio
+#### Prodotto e dominio (novembre)
 - **Produzione**: non esiste ancora un'installazione di produzione. Le migrazioni restano comunque reversibili e testate.
 - **Attività del frantoio**: tutte, cioè conto terzi, conto proprio, cooperativa con soci, imbottigliamento e vendita, sottoprodotti (sansa, nocciolino, acque di vegetazione), servizi accessori.
 - **Partita**: è un `QueueTicket` con N pesate di **un solo cliente**.
 - **Numerazione**: per campagna. Un ticket rimesso in coda tiene il suo numero.
 - **Muletto K54**: il campo che il parser chiama `netto` è il **lordo**.
-- **SSO**: è spento di default. In sviluppo c'è Dex, opzionale.
+- **SSO**: è spento di default. In sviluppo c'è Dex, facoltativo.
 - **Fase 2**:
   - il ritiro con saldo aperto è solo un avviso;
-  - l'offline funziona senza HTTPS;
-  - il listino è la fonte dei prezzi di molitura.
+  - il listino è la fonte dei prezzi di molitura;
+  - l'offline senza HTTPS (12/11) è superato dalla decisione del 28/12 sull'HTTPS (sotto). Un'installazione in HTTP semplice funziona ancora, ma senza installazione dell'app, senza push e senza ricaricare la pagina offline.
 
-### Amministrazione e SIAN
-Requisiti raccolti dal personale amministrativo il 12/11/2026, dettagli in [specs/amministrazione-sian.md](specs/amministrazione-sian.md).
-- **Comunicazione col SIAN**: il gestionale parla con il SIAN, ma ogni registrazione è una **bozza** che un amministratore seleziona, rivede e conferma prima dell'invio, con controlli di integrità.
+#### Amministrazione e SIAN (12/11)
+Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazione-sian.md](specs/amministrazione-sian.md).
+- **Comunicazione col SIAN**: il gestionale parla con il SIAN, ma ogni registrazione è una **bozza**. Un amministratore la seleziona, la rivede e la conferma prima dell'invio, con controlli di integrità.
 - **Correzioni dell'amministratore**: può correggere i valori da inviare, resa e olio compresi, con motivo, storico e doppia verifica (quattro occhi).
 - **Riconciliazione**: i documenti fiscali e il SIAN si riconciliano, ma **nessuna regola lega il SIAN agli scontrini**.
   - Uno scontrino dimenticato si sistema con lo scontrino e poi con una sincronizzazione manuale.
   - Gli incassi senza documento fiscale non sono una categoria normale: restano punti aperti finché non vengono risolti.
 - **Autoconsumo**: limite T0A/T0B per cliente e per CUAA nella campagna, con avviso, conferma o blocco configurabili.
 
-### Default da confermare con il titolare
-Scelti nell'ondata E e tutti configurabili dalle Regole amministrative:
+#### Dicembre
+- **28/12, rilascio**: togliere lo slop dal backend e dall'interfaccia, completare i pezzi mancanti e chiudere tutto su un unico branch pronto per la produzione.
+- **28/12, interfaccia**:
+  - Mantine al posto di Elastic UI, dopo una valutazione (scartati Ant Design e shadcn). Elastic UI è uscita del tutto con il checkpoint 3; il passo successivo è React 19 con Mantine 9 (§5).
+  - Palette di default del frantoio, configurabile dagli amministratori: beige `#f8edd8`, pesca `#e0b873`, terracotta `#a95a18` (primario), verde oliva `#9e9c5c` (secondario), marrone `#362518` (testo). Un motivo a foglie d'olivo, usato con misura.
+  - Nessun riferimento all'azienda del titolare: solo colori e stile.
+- **28/12, PWA e HTTPS** ([specs/pwa-notifiche.md](specs/pwa-notifiche.md) §1):
+  - app installabile con notifiche push;
+  - HTTPS sulla LAN con Caddy davanti a nginx, in due modalità scelte all'installazione: un dominio con Let's Encrypt via DNS, oppure una CA locale con il certificato radice installato su ogni dispositivo;
+  - i push vanno a superuser, admin e ufficio (eventi dell'ufficio) e a tablet e mulettista (eventi operativi), mai alla sola lettura;
+  - nessun push ai clienti (rifiutato).
+- **28/12, manuale**: sito Astro Starlight in `docs/manuale/`, solo in italiano, servito su `/manuale/` con il link «Guida». Screenshot solo quando l'interfaccia è stabile. Regole di scrittura in [manuale/STILE.md](manuale/STILE.md).
+- **28/12, analisi funzionale**: un documento per caso d'uso, che il personale del frantoio possa rivedere e confermare. È il punto di partenza delle modifiche.
+- **29/12**: la direttiva sull'avanzamento senza attendere il consenso (§3).
+
+### 4.2 Scelte provvisorie da confermare
+**Non sono decisioni del titolare.** Le hanno prese le sessioni di sviluppo con la migliore pratica, perché il lavoro non si fermasse. Ognuna ha una domanda per il titolare: le principali sono nel §8, tutte le altre nei casi d'uso ([analisi-funzionale/scelte-provvisorie.md](analisi-funzionale/scelte-provvisorie.md)). Quasi tutte si cambiano dalle Regole amministrative o dalle Impostazioni, senza toccare il programma.
+
+I numeri da 1 a 28 non cambiano: li citano l'analisi funzionale e [go-live.md](go-live.md).
+
+#### Scelte di novembre (1-28)
 1. Prezzi del listino **IVA inclusa**, così gli importi di oggi non cambiano. Aliquota di default 4 %, da confermare col commercialista.
 2. Olio bloccato al **completamento** della molitura: dopo si passa solo dalla correzione formale.
 3. Molenda sempre in una **botte** del frantoio.
 4. Un fascicolo `to_reconfirm`, riportato dalla campagna precedente, vale come presente.
-5. Gli ADMINS creano nuove versioni delle soglie di legge; il PATCH resta del superuser.
-
-Scelti nell'ondata F:
+5. Gli ADMINS creano nuove versioni delle soglie di legge; la modifica di una versione resta del superuser.
 6. Il formato del lotto contiene sempre l'anno e il progressivo (`L{yy}-{nnnn}`): altrimenti i lotti si ripeterebbero l'anno dopo.
-7. L'ufficio etichetta le confezioni: il default è il TL; il TL1 (senza etichetta, con il cartello) resta configurabile ed è vietato per i lotti DOP/IGP.
-8. Nessun DDT per le restituzioni T0A immediate in questa ondata.
+7. L'ufficio etichetta le confezioni: il default è il TL. Il TL1 (senza etichetta, con il cartello) resta configurabile ed è vietato per i lotti DOP/IGP.
+8. Nessun DDT per le restituzioni T0A immediate, per ora.
 9. Ogni voce di listino del nocciolino ha la propria aliquota IVA: nessuna aliquota di default, finché il commercialista non risponde.
-10. Un TL di olio "in attesa di classificazione" chiede una conferma.
-11. I campi DOP/IGP della guida (p. 105) sono un **avviso**, non un blocco, finché il titolare non dice se confeziona olio DOP.
-
-Scelti nell'ondata G:
-12. RT: solo l'astrazione e l'adattatore `manual` (si registra il documento commerciale emesso dal registratore); nessun protocollo finché il titolare non indica il modello.
+10. Un TL di olio «in attesa di classificazione» chiede una conferma.
+11. I campi DOP/IGP della guida SIAN (p. 105) sono un **avviso**, non un blocco, finché il titolare non dice se confeziona olio DOP.
+12. Registratore telematico: solo l'astrazione e l'adattatore `manual` (si registra il documento commerciale emesso dal registratore). Nessun protocollo finché il titolare non indica il modello.
 13. Sansa, acque di vegetazione e spandimento sono schede della pagina Sottoprodotti; qualità, fatture elettroniche e HACCP hanno pagine proprie.
 14. Un parametro chimico mancante chiede una **conferma** con motivo (politica `analysis_parameters_required`, default `confirm`); un valore fuori limite blocca sempre.
 15. Un'analisi su una botte che conteneva altro olio chiede una conferma (politica `analysis_representativeness`, default `confirm`).
-16. "Estratto a freddo" considera tutte le letture di temperatura (politica `cold_temperature_points`, default `[]` = tutte).
-17. G o TG per la sansa di T0A/T0B: resta il default attuale, è una domanda all'ICQRF (Q6, la prioritaria).
-18. Data di default della TD01 delle partite: la più tarda tra l'effettuazione e l'ultima fattura della serie A, con un avviso quando differisce; la Causale riporta i giorni dei pagamenti effettivi.
-19. TD24 in una serie D propria; una riga libera di una TD24 richiede un DDT.
+16. «Estratto a freddo» considera tutte le letture di temperatura (politica `cold_temperature_points`, default `[]` = tutte).
+17. G o TG per la sansa di T0A/T0B: resta il default attuale. È una domanda all'ICQRF, la prioritaria.
+18. Data di default della fattura immediata (TD01) delle partite: la più tarda tra l'effettuazione e l'ultima fattura della serie A, con un avviso quando differisce. La causale riporta i giorni dei pagamenti effettivi.
+19. Fatture differite (TD24) in una serie D propria; una riga libera di una TD24 richiede un DDT.
 20. Ogni comunicazione di spandimento senza relazione tecnica chiede una conferma prima di segnarla inviata.
-
-Scelti nell'ondata H:
 21. Partita del conto proprio di **un solo fornitore**; molitura con **B3**; un A1 per pesata; senza contratto scritto una conferma, mai un blocco.
-22. L'olio "in attesa di classificazione" non si vende mai, né sfuso né al banco.
+22. L'olio «in attesa di classificazione» non si vende mai, né sfuso né al banco.
 23. Lo sfuso non si vende al consumatore finale.
 24. Cooperativa **spenta**. Accesa: la cooperativa emette la fattura per conto del socio, prezzo di liquidazione **netto** con l'IVA aggiunta e pagata al socio (`member_price_vat_mode=net`), regime IVA della cooperativa **sconosciuto** finché il titolare non risponde (`cooperative_vat_regime=unknown`), esercizio sociale dal 1/7.
-25. Prenotazione **spenta**; accesa, si conferma con il codice al contatto (senza canale, la conferma l'ufficio). In modalità automatica un contatto con assenze riceve la stessa risposta degli altri e la prenotazione resta "trattenuta" per l'ufficio. Al massimo 300 codici al giorno e 6 per contatto.
+25. Prenotazione **spenta**. Accesa, si conferma con il codice al contatto (senza canale, conferma l'ufficio). In modalità automatica un contatto con assenze riceve la stessa risposta degli altri e la prenotazione resta «trattenuta» per l'ufficio. Al massimo 300 codici al giorno e 6 per contatto.
 26. Etichette: nessuna dicitura di legge seminata; TMC proposta a 18 mesi come prassi; biologico solo con il logo UE caricato; acidità solo con i massimi alla TMC.
-27. Banco con l'adattatore RT `manual` e S0 settimanale.
+27. Banco con l'adattatore del registratore `manual` e S0 settimanale.
 28. I prezzi di sottoprodotti e prodotto finito si aggiungono e si cambiano anche su un listino usato da addebiti chiusi (mai addebiti di una partita); le altre voci restano congelate.
+
+#### Scelte di dicembre (29-64)
+Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decisione del titolare), dai pacchetti del backend, dai seguiti, dalla PWA, dall'interfaccia e dal manuale.
+
+**Coda, pesate e molitura**
+29. Le pesate dello stesso cliente, dello stesso giorno e della stessa provenienza entrano nella sua partita ancora in coda (`partita_join_mode=same_day`); le altre fanno una partita nuova. Con `ask` la pagina chiede, con `never` ogni accodamento crea una partita. Una partita inserita a mano, senza pesate, non riceve pesate.
+30. Una resa fuori dall'intervallo 8-30 % dà solo un avviso. Le soglie stanno nelle impostazioni.
+31. Una partita si ritira anche senza olio, e la prima misura dell'olio si scrive anche dopo il ritiro.
+32. Le stime della coda usano la media delle ultime 20 moliture misurate, quando sono almeno 3; prima, i minuti delle impostazioni.
+33. Un prezzo scritto a mano su una pesata resta, con un avviso se il listino del nuovo cliente è diverso. Un prezzo svuotato torna subito al listino del giorno.
+34. Senza rete, l'accodamento propone «Secondo le Impostazioni» (l'alternativa è «Crea una partita nuova»).
+
+**Clienti e registro attività**
+35. Il tablet non vede il telefono del cliente. Tablet e mulettista vedono solo numero, nome, comune e provincia.
+36. Unione di due clienti doppi: la fanno solo gli ADMINS. Resta il cliente aperto nella pagina e il doppione si elimina. Tutti i crediti passano al cliente tenuto, i prezzi non si ricalcolano, valgono i consensi del cliente tenuto e il rifiuto dei messaggi se l'ha dato uno dei due. QR e PIN delle ricevute del doppione continuano a funzionare.
+37. Nei dati dei clienti, email e cellulare mancanti sono solo avvisi, non «Da correggere».
+38. Registro attività:
+    - gli eventi tecnici (coda, link pubblici, prenotazioni, invio degli avvisi) si cancellano dopo 400 giorni;
+    - tutti gli altri non si cancellano mai da soli, solo a mano oltre 10 anni solari interi;
+    - un utente con eventi normativi non si elimina: si disattiva;
+    - ogni ruolo vede solo le famiglie di eventi che gli spettano; gli eventi della cooperativa solo gli ADMINS, tranne quelli dei conferimenti, che vede chi legge i conferimenti (in arrivo con la pulizia finale).
+
+**Listino, crediti e incassi**
+39. Gli incassi senza documento non si chiudono a mano; quelli chiusi prima si riaprono.
+40. «Annulla consegna» riapre solo gli addebiti chiusi da quella consegna.
+41. Con la molenda a percentuale o a quintale le righe pagate in olio sono fisse e i servizi si pagano in denaro.
+42. Gli acconti si imputano da soli al credito della consegna, dal più vecchio, mai al credito provvisorio del ritiro. Il riepilogo al cliente è al netto degli acconti.
+43. Il QR della TV apre la pagina della partita senza PIN ed è diverso da quello della ricevuta. Cambiando il cliente di una pesata, il link della ricevuta si riemette.
+
+**Fatture e numerazione**
+44. Le fatture a clienti esteri sono bloccate: si emettono fuori dal gestionale e si registrano in Documenti fiscali, collegate alla vendita.
+45. Numero di partenza per serie e anno: lo dichiarano gli ADMINS, con un motivo, prima del primo documento. Vale anche per DDT, autofatture (AF) e fatture per conto dei soci (AS). Il progressivo dei file SdI va solo in aumento. Il parere di dominio consiglia una serie nuova se il programma precedente resta in uso.
+46. Le fatture per conto dei soci (serie AS) le vede solo chi gestisce le liquidazioni (ADMINS), con ZIP, ricevute ed eventi. La serie AS è riservata a queste fatture. Senza la serie AS attiva, il pagamento al socio si registra con un avviso e senza fattura. L'ufficio non vede nemmeno i pagamenti del conto proprio che pagano liquidazioni dei soci.
+47. Percentuali di compensazione di olio e olive: nessun valore seminato. Le inserisce un amministratore, con titolo e indirizzo della fonte.
+48. Una fattura annullata si sostituisce solo dopo uno scarto dello SdI, con lo stesso tipo di documento.
+49. Scontrini del banco: dai «Documenti fiscali» si stornano solo per un errore di registrazione, e la vendita torna «documento da registrare». L'annullo fiscale si fa solo dal banco. **È una scelta provvisoria dell'integratore, non del titolare.**
+
+**Olio, confezionamento e vendite**
+50. I lotti «in attesa» confezionati dopo l'ultimo carico della botte prendono la categoria della classificazione, e lo storno della classificazione li riporta «in attesa». Quelli confezionati prima dell'ultimo carico restano «in attesa», con un avviso.
+51. Un lotto classificato lampante non si vende, non si regala e non va al banco.
+52. Un'origine predefinita DOP/IGP su una botte non certificata è rifiutata.
+53. Sfuso: vietato a privati e a chi non ha partita IVA. Chi ha la partita IVA ma non risulta operatore dell'olio chiede una conferma con motivo. Nessun controllo verso un'altra sede del frantoio (S4) o un deposito presso terzi (S5).
+54. La TMC di un lotto si cambia fino alla prima stampa dell'etichetta.
+
+**Registro SIAN**
+55. La tolleranza del badge «misurato ≠ registrato» è 0,00: il badge compare a ogni correzione.
+56. «Extra vergine» in una bozza solo con un'analisi, anche per C4 e T0A. «In attesa» e lampante si scelgono senza analisi.
+57. Il committente nel file per il SIAN è il codice soggetto SIAN o, se manca, il CUAA.
+
+**Cooperativa e sottoprodotti**
+58. Ritenuta sui ristorni:
+    - si toglie dalla parte a capitale;
+    - il debito verso l'Erario si mostra ma non si registra, e non c'è uno stato «ritenuta versata»;
+    - la partecipazione qualificata è una quota oltre il 25 % del capitale (non i voti), e all'approvazione chiede una conferma con motivo;
+    - la data di attribuzione è quella della delibera.
+59. Sulla pesata di un socio, «Conto terzi» vale come servizio per quella pesata. Azzerando un conferimento, il conto torna terzi.
+60. La giacenza iniziale di sansa e acque la registra solo chi può rettificare (ADMINS). Il «Calo» delle acque lo registra anche l'ufficio. La sansa mancante si recupera solo nella campagna corrente.
+61. Le nuove versioni delle regole di spandimento le creano gli ADMINS, non solo il superuser. Uno spandimento annullato libera l'uscita di sansa collegata.
+
+**PWA, interfaccia e installazione**
+62. Nessun interruttore generale per i push operativi. «Installa app» sta nel tastierino delle viste a schermo intero, senza inviti automatici. Niente «Ripara l'app».
+63. Nei campi decimali si mostra la virgola e si accetta anche il punto (in arrivo con il checkpoint 5).
+64. Requisiti del server nel manuale (minimo 2 core, 4 GB, 64 GB SSD; consigliato 4 core, 8 GB, 128 GB SSD), coda pubblica dietro un proxy con certificato (certbot), log del K54 da una cartella condivisa SMB: sono valori e strade da provare.
 
 ## 5. Prossimo lavoro
 
-La Fase 2 è completa (ondate A-F); l'ondata G copre le Fasi 3 e 4 (documenti e incassi elettronici, registri della sansa e dello spandimento, qualità, HACCP); l'ondata H la Fase 5 (conto proprio, cooperativa, prenotazione, prodotto finito ed etichette, banco). Le specifiche già scritte sono coperte. Restano tre gruppi di lavoro:
-1. **Le risposte esterne** (§7): cambiano default e codici, non l'architettura.
-   - I codici SIAN sono tutti `verified=False` finché l'ICQRF non conferma.
-   - L'adattatore `provisional_csv_v0` va sostituito da quello ufficiale quando arrivano il tracciato S-AGE-ABAA-C3-11002 e le credenziali.
-2. **Ciò che resta della [ROADMAP.md](ROADMAP.md)**, ciascuno da un parere di `esperto-frantoio` prima del codice:
-   - WH-I, integrazione con gli impianti (OPC-UA/Modbus, sola lettura): rinviata per scelta, è facoltativa (parere H §6);
-   - il protocollo del RT in uso al posto dell'adattatore manuale, quando il titolare indica il modello;
-   - l'intermediario SdI al posto dell'adattatore `manual_xml_v1`, quando il titolare lo sceglie;
-   - multi-sede;
-   - il listino che nella UI resta tutto bloccato quando è in uso, anche per i prezzi di sottoprodotti e prodotto finito che il backend ora accetta.
+### Per chiudere il rilascio (in corso)
+1. **Checkpoint 5 dell'interfaccia**, da fondere in `release/produzione` **insieme** al manuale (`docs/menu-redesign`, `b6f58e5d` + `71ae8beb`). Contiene:
+   - P18 e P19, già pronti: niente codici grezzi, date leggibili, unità in parole, tabelle comuni, annulla uniforme;
+   - P20, in corso: l'interfaccia dei 64 seguiti del backend;
+   - P21, in corso: rifiniture di testi e tabelle e la virgola nei decimali.
+2. **Pulizia finale del backend** (`refactor/slop-finale`): errori di dominio gestiti in un solo modo, helper comuni nelle view, codice morto, docstring, test nominati per funzione. Corregge anche due difetti: le configurazioni duplicate da richieste concorrenti e gli eventi dei conferimenti nel registro attività.
+3. **Verifica finale** sul commit di rilascio:
+   - suite completa del backend;
+   - controlli dell'interfaccia;
+   - E2E di tutti i progetti, con quello del mulettista corretto;
+   - E2E della PWA, da solo.
+4. **Manuale e analisi**:
+   - secondo giro di screenshot del manuale, sul checkpoint 5;
+   - `verificatore-manuale` contro il commit di rilascio;
+   - l'analisi funzionale si riallinea al rilascio, con lo stato della [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md).
+5. **Chiusura**: fast-forward di `main` e `dev`, resoconto finale con le domande del §8.
 
-   Ogni fase parte, come le ondate E ed F, da un parere di `esperto-frantoio` scritto **prima** del codice.
-3. **I punti aperti non bloccanti** del §6.
+### Dopo il rilascio
+- **Risposte del titolare e dei consulenti** (§8). Le risposte ai fascicoli vanno in `docs/analisi-funzionale/revisioni/`. Ogni regola da cambiare si riscrive e si corregge nel codice nello stesso commit, citando il suo ID (per esempio `UC-CON-01/R11`).
+- **Revisione dei fascicoli** con il personale del frantoio: due giri, prima le domande poi le regole ([analisi-funzionale/README.md](analisi-funzionale/README.md)).
+- **SIAN**: i codici sono tutti `verified=False` finché l'ICQRF non conferma. L'adattatore `provisional_csv_v0` va sostituito da quello ufficiale quando arrivano il tracciato S-AGE-ABAA-C3-11002 e le credenziali.
+- **Ciò che resta della [ROADMAP.md](ROADMAP.md)**, ciascuno con un parere di `esperto-frantoio` prima del codice:
+  - integrazione con gli impianti (OPC-UA/Modbus, sola lettura), facoltativa;
+  - il protocollo del registratore telematico in uso, al posto dell'inserimento a mano, quando il titolare indica il modello;
+  - l'intermediario SdI al posto dell'invio manuale, quando il titolare lo sceglie;
+  - le fatture a clienti esteri (VIES, INTRASTAT, prova dell'uscita, bollo): un pacchetto a sé;
+  - multi-sede.
+- **Interfaccia**: React 19 e Mantine 9.
+- **PWA**: il «fuori ambito» del §10 di [specs/pwa-notifiche.md](specs/pwa-notifiche.md), cioè matrice evento × canale, sincronizzazione ad app chiusa, manifest con nome e colori del frantoio, elenco dei dispositivi.
 
-Il metodo è quello delle ondate E ed F:
-- **Fondamenta da sole**: schema, segnaposto, capability.
-- **Pacchetti in parallelo**: worktree e branch propri, numeri di migrazione assegnati per pacchetto.
-- **Integrazione** su un branch dedicato.
-- **Revisioni**:
-  - `revisore` sul backend;
-  - `revisore` su privacy, sicurezza e frontend;
-  - `esperto-frantoio` sul dominio.
-- **Giro di correzione**.
-- **Chiusura**:
-  - suite completa (backend, vitest, E2E di tutti i progetti);
-  - fast-forward di `fase-2/integrazione`, `dev` e `main`;
-  - ricostruzione dello stack di sviluppo.
+### Metodo
+- Una funzione normativa parte da un parere di `esperto-frantoio` scritto **prima** del codice.
+- Il lavoro grande si divide in pacchetti affidati ad agenti in parallelo, con worktree e branch propri e numeri di migrazione assegnati: skill `/ondata`.
+- L'integrazione si fa su un branch dedicato. Poi vengono le revisioni (skill `/revisione`, `revisore-sicurezza` prima di un rilascio) e un giro di correzioni.
+- Si chiude con `/verifica` completa, `/e2e` di tutti i progetti e il fast-forward di `main` e `dev`.
+- I flussi completi sono in [.claude/README.md](../.claude/README.md).
 
 ## 6. Punti aperti non bloccanti
 
-- **Errori di lettura nascosti**: alcuni sono mostrati come stati vuoti (regola violata):
-  - anteprima dei ticket in `NotificationTemplatesPage`;
-  - riepilogo cassa e campagne in `CreditsPage`;
-  - lettura del documento in `ReconciliationPage`.
-- **Link `portal.locked`**: evidenzia la pesata solo se è tra le righe già caricate in `WeighingsPage`.
-- **Annullamento della consegna**: se la partita era già ritirata, riapre anche gli addebiti chiusi prima della consegna; quel momento non è tracciato.
-- **Modalità IVA**: cambiarla non ricalcola i crediti provvisori già aperti; vale dal successivo cambio degli addebiti.
-- **Broker giù**: una push accodata in `on_commit` può attendere il timeout di connessione di kombu (circa 4 s). Valutare `broker_connection_timeout`.
-- **Seed E2E**: alcune moliture iniziano prima della loro pesata (coerenza dei dati di prova).
-- **Rinviati dalla Fase 1**: vedi [ROADMAP.md](ROADMAP.md) (undo come log di comandi, ETA sui kg/ora, PWA, parità i18n completa).
-- **Branch locali**: i branch locali `worktree-agent-*` e le cartelle `.claude/worktrees/` del vecchio PC erano residui degli agenti; non servono e non sono sul remoto.
-- **Ondata F, registro SIAN**:
-  - un'uscita registrata nello stesso giorno di una classificazione prende la nuova categoria: l'ordine nel giorno non è considerato, quindi conviene confermare T0B e T10 prima del TL o del T6;
-  - le righe esportate ma non ancora caricate possono mostrare il badge "in scadenza" mentre il filtro `due_state=soon` le esclude;
-  - le conferme prese prima della `0084` passano `source_unchanged` anche senza i campi nuovi.
-- **Ondata F, confezionamento**:
-  - un `return_bulk` nato da una consegna si annulla con l'annullamento della consegna e non è coperto dalla guardia `movement_in_ddt`;
-  - i DDT emessi prima del vocabolario unico conservano nello snapshot la categoria `extra_virgin`: sono un documento congelato;
-  - la creazione di un lotto DOP non ha un E2E proprio (serve un helper dalle pesate alla botte).
-- **Ondata F, TL2**: i litri dell'etichettatura sono quelli del lotto meno quelli già restituiti con DDT precedenti. Se il parere preferisce i litri interi, basta cambiare `labelling_liters`.
-- **Permessi degli agenti**: in questa ondata il sistema di permessi ha rifiutato due volte il merge del branch di integrazione nel branch di un agente, e una volta un `git diff`. L'orchestratore ha fatto i merge di integrazione sul proprio branch.
-- **Ondata G, fatturazione**:
-  - la data di default di una bozza si calcola alla creazione: se dopo si numera una fattura della serie con una data più tarda, i controlli mostrano `date_before_previous` e la data va corretta a mano;
-  - una ricevuta di un file firmato dall'ufficio (`.p7m`) è accettata anche con un hash diverso, con un avviso: lo SdI calcola l'hash della busta firmata, che il programma non ha (F-7);
-  - un E2E delle fatture si salta da solo il 1° gennaio, quando le serie ricominciano.
-- **Ondata G, lock**: non verificati i percorsi che scrivono righe che citano una partita tenendo crediti (`link_credit`, `create_document`, riconciliazione) contro coda o molenda che tengono la partita. Un rinforzo possibile: `stock.lock_tanks` con `FOR NO KEY UPDATE`.
-- **Ondata G, spandimento**: un'ordinanza vale per tutto il comune, non per singoli terreni; la destinazione di un'uscita G5 va nelle note del DDT; manca un test a thread tra ordinanza e spandimento.
-- **Ondata G, qualità**: il ricalcolo di "a freddo" riguarda solo la botte T0B della molitura; un cambio di linea o di dichiarazione richiede "Ricalcola"; il confezionamento non memorizza il flag.
-- **Ondata H, conto proprio e cooperativa**:
-  - un conferimento entrato in un piano approvato non si corregge più (né storno né rettifica che lo escluda);
+**Dal rilascio di dicembre**
+- **Coerenza del contratto API**, da decidere con l'interfaccia:
+  - la data futura ha tre `code` (`invalid_date`, `date_in_future`, `future_date`);
+  - alcuni `code` hanno due status (per esempio `code_taken` 400 e 409);
+  - i campi doppi `daily_weights` della dashboard ed `estimated_price` dei ricavi;
+  - il rapporto dello slop residuo, fuori dal repository (`~/oilmillsoft-notes/release/slop-residuo.md`), elenca anche le incoerenze interne: cosa ne resta dopo la pulizia finale è da verificare.
+- **Sicurezza, da completare**:
+  - Caddy non fissa `trusted_proxies none` (consigliato, a costo zero);
+  - in produzione va provato che i limiti per IP vedano l'IP vero (`OILMILL_NUM_PROXIES`), e che non ci sia un NAT davanti al server;
+  - non sono stati rivisti: `services/ingestion`, il SIAN oltre il download del file, i permessi tra ruoli dello STAFF su botti, confezionamento, HACCP, etichette e banco, l'interfaccia oltre storage, menu delle serie e CSP.
+- **TV**: il token della pagina della partita non scade nel tempo. Finisce con il ritiro e torna valido se il ritiro si annulla (sensibilità bassa).
+- **Prenotazioni**: la rinumerazione delle posizioni a pari merito non è fatta.
+- **Linee**: l'avanzamento della coda non accetta ancora la linea (`line_id`, facoltativo).
+- **Test**: `PriceListFactory` data ogni listino un giorno dopo il precedente; in una suite lunga può superare oggi (corretto solo nei test del prezzo).
+- **Salute del backend**: `/healthz` non controlla Postgres (scritto in [go-live.md](go-live.md) §5).
+- **Documentazione da allineare**:
+  - [go-live.md](go-live.md) §1.1 punto 7 dice che manca un comando per il numero iniziale delle fatture: ora c'è il numero di partenza (scelta 45);
+  - lo stesso §1.1 punto 5 cita solo le scelte 1-28;
+  - il README, nella sezione «Test», usa `docker compose` senza `-p`, contro la regola del §2.
+
+**Dai blocchi di lavoro di novembre** (limiti noti, non ricontrollati tutti il 29/12)
+- **Interfaccia**:
+  - la pagina Crediti nasconde l'errore di lettura del riepilogo di cassa e delle campagne, mostrandoli vuoti (verificato il 29/12);
+  - l'anteprima dei modelli degli avvisi e il documento in riconciliazione sono da ricontrollare;
+  - il link di una notifica evidenzia la pesata solo se è tra le righe già caricate della pagina Pesate.
+- **IVA**: cambiare la modalità IVA non ricalcola i crediti provvisori già aperti; vale dal successivo cambio degli addebiti.
+- **Registro SIAN**:
+  - un'uscita registrata nello stesso giorno di una classificazione prende la nuova categoria, perché l'ordine nel giorno non conta: conviene confermare T0B e T10 prima del TL o del T6;
+  - le righe esportate ma non ancora caricate possono mostrare «in scadenza» mentre il filtro `due_state=soon` le esclude.
+- **Confezionamento**:
+  - i litri dell'etichettatura TL2 sono quelli del lotto meno quelli già restituiti con DDT precedenti (`labelling_liters`);
+  - la creazione di un lotto DOP non ha un E2E proprio.
+- **Fatture**:
+  - la data di default di una bozza si calcola alla creazione: se dopo si numera una fattura più tarda della serie, compare `date_before_previous` e la data va corretta a mano;
+  - una ricevuta di un file firmato dall'ufficio (`.p7m`) è accettata anche con un hash diverso, con un avviso;
+  - **un E2E delle fatture si salta da solo il 1° gennaio**, quando le serie ricominciano.
+- **Lock**: non sono verificati i percorsi che scrivono righe che citano una partita tenendo i crediti (`link_credit`, `create_document`, riconciliazione) contro coda o molenda che tengono la partita.
+- **Spandimento**:
+  - un'ordinanza vale per tutto il comune, non per singoli terreni;
+  - la destinazione di un'uscita G5 va nelle note del DDT;
+  - manca un test a thread tra ordinanza e spandimento.
+- **Qualità**: il ricalcolo di «a freddo» riguarda solo la botte T0B della molitura; un cambio di linea o di dichiarazione richiede «Ricalcola»; il confezionamento non memorizza il flag.
+- **Cooperativa**:
+  - un conferimento entrato in un piano approvato non si corregge più;
   - un versamento al socio con la fattura per conto già generata non si storna (manca la nota di credito dell'autofattura);
-  - più versamenti parziali della stessa liquidazione scorporano l'IVA ciascuno: la somma degli imponibili può differire di un centesimo per parte;
+  - più versamenti parziali scorporano l'IVA ciascuno, con un possibile centesimo di differenza;
   - l'aliquota del socio si fissa al primo versamento;
-  - l'ufficio non vede i pagamenti del conto proprio che pagano liquidazioni dei soci (scelta di prodotto da confermare);
   - nessuna IVA sui saldi negativi e sui ristorni dei soci del servizio (TD04 a mano).
-- **Ondata H, etichette e SIAN**:
-  - si può ancora confezionare olio DOP "atto a divenire" (origine 13), mentre la guida (p. 107) ammette solo l'olio certificato: decisione del titolare;
-  - l'olio certificato travasato in un'altra botte perde la certificazione; l'olio DOP dei clienti (T24) non è gestito;
-  - C7 resta solo in kg; la soglia delle cifre della quantità è unica per tutti i formati; logo biologico alto 9 mm; origini 11 e 14 rifiutate sull'etichetta biologica.
-- **Ondata H, prenotazione**: una prenotazione "trattenuta" in modalità automatica è `pending_verification` con `confirmation_mode=auto` (senza un campo nuovo); `slot_order` è best effort.
-- **Ondata H, sicurezza**: nessuna Content-Security-Policy sulla SPA (non verificabile sullo stack E2E con il server di sviluppo di Vite): da valutare in produzione.
-- **Ondata H, permessi**: il riavvio dello stack di sviluppo, un utente temporaneo nel database di sviluppo e una lettura del runner E2E sono stati rifiutati dal sistema di permessi; non sono stati aggirati.
-- **Pagina bianca all'avvio** (25-26/11): causata da una modalità colore salvata non valida, corretta con la validazione e un error boundary di ultimo livello (con "Reimposta le preferenze"). Il 26/11 un browser pulito e sette casi di preferenze corrotte mostrano il login, e i log mostrano un'ora e mezza di uso dopo la correzione senza errori. Le pagine dopo il login sullo stack di sviluppo non sono state riprovate: il sistema di permessi ha rifiutato la creazione di un utente temporaneo nel database di sviluppo.
+- **Etichette e SIAN**:
+  - l'olio certificato travasato in un'altra botte perde la certificazione;
+  - l'olio DOP dei clienti (T24) non è gestito;
+  - C7 resta solo in kg;
+  - la soglia delle cifre della quantità è unica per tutti i formati;
+  - il logo biologico è alto 9 mm;
+  - le origini 11 e 14 sono rifiutate sull'etichetta biologica.
+- **Seed E2E**: alcune moliture iniziano prima della loro pesata.
+- **Rinviati dalla Fase 1**: l'annulla come registro di comandi; la parità completa delle traduzioni inglesi è da ricontrollare dopo la riscrittura dell'interfaccia.
 
 ## 7. Prima del rilascio
 
-- **Domande esterne**:
-  - ondata E: [specs/amministrazione-revisione-ondata-e.md](specs/amministrazione-revisione-ondata-e.md), "Domande da inviare";
-  - ondata F: [specs/amministrazione-parere-ondata-f.md](specs/amministrazione-parere-ondata-f.md) §4 e §5;
-  - ondata G: [specs/parere-ondata-g.md](specs/parere-ondata-g.md) §5, più quelle nate dai giri di correzione (sotto).
-  - ondata H: [specs/parere-ondata-h.md](specs/parere-ondata-h.md) §7 e [specs/revisione-dominio-ondata-h.md](specs/revisione-dominio-ondata-h.md), "Domande da aggiungere" e "Domande" della cooperativa.
+La procedura di installazione, HTTPS, backup e aggiornamenti è in [go-live.md](go-live.md). Qui c'è solo quello che manca davvero prima della prima installazione in produzione:
+1. **Chiudere il lavoro in corso** (§5): checkpoint 5 con il manuale, pulizia finale, verifica completa sul commit di rilascio.
+2. **OK del titolare al push** dei 936 commit (domanda 62), ed eventualmente un tag di rilascio.
+3. **Prova della PWA su dispositivi veri**: Android, iPhone o iPad (iOS 16.4 o successivo, app aggiunta alla schermata Home) ed Edge. Va provata nella modalità HTTPS scelta, dominio o CA locale. Finora è provata solo dagli E2E (domanda 64).
+4. **Prove sul server vero**: la prova di accettazione e la configurazione iniziale di [go-live.md](go-live.md) §1 e §1.1, con il numero di partenza delle fatture prima della prima fattura. Poi l'IP reale nei limiti per IP e un backup con una prova di restore.
+5. **Conferme normative ancora aperte** che toccano il primo uso:
+   - codici SIAN non verificati e file per il SIAN ancora nel formato provvisorio (§5);
+   - aliquote IVA della molitura, del nocciolino e dei sottoprodotti (domande 44 e 45);
+   - percentuali di compensazione, senza le quali autofatture e fatture dei soci esonerati restano bloccate (domanda 50);
+   - riferimenti normativi dal 1/1/2027 (TU IVA e TU imposte sui redditi), da controllare nella tabella dei riferimenti (domanda 54);
+   - informative privacy (domanda 42);
+   - regione dello spandimento, senza la quale lo spandimento resta spento (domanda 22).
+6. **Risposte del titolare** almeno alle scelte provvisorie che valgono dal primo giorno: listino IVA inclusa, numero di partenza, partite dello stesso giorno, cooperativa e prenotazione spente (§8).
 
-  Si rivolgono a:
-  - **ICQRF e AGEA**:
-    - soglia mensile da 500 o 700 kg;
-    - T0A ritirato giorni dopo;
-    - miscele BIO e DOP (T11 e T12);
-    - TL o TL1 per l'olio di terzi;
-    - campi DOP;
-    - nocciolino come movimento di sansa;
-    - tracciato ufficiale e codici di categoria e di origine.
-  - **Commercialista**:
-    - aliquota IVA della molitura e del nocciolino;
-    - molenda come permuta;
-    - storni;
-    - DDT: numerazione, copie, causale, indirizzo del destinatario;
-    - TU IVA dal 2027;
-    - ondata G: la serie D delle TD24 numerata a parte, e con date anteriori all'ultima TD01 della serie A;
-    - una TD01 datata all'effettuazione può avere una data anteriore all'ultima fattura già numerata della serie (Circ. 14/E/2019)? Se sì, il default torna all'effettuazione;
-    - partita pagata in parte in olio alla consegna e in parte in contanti dopo: una TD01 alla data dell'ultimo pagamento, o una fattura per effettuazione?
-    - bollo sulla natura N3.5;
-    - l'avviso "fattura tardiva" di un servizio non pagato conta dalla molitura: va bene come promemoria?
-    - aliquota e DDT della sansa venduta; soglia del 5 % dell'art. 11 sulla sansa lasciata al frantoio;
-    - ondata H, conto proprio: autofattura con il prezzo fissato dopo la consegna (data, 12 giorni, variazione ex art. 26); fattura chiesta dopo il documento commerciale (doppio conteggio nei corrispettivi);
-    - ondata H, cooperativa: regime IVA della cooperativa e aliquota dei soci in regime speciale; prezzo di liquidazione netto o lordo; serie AS unica o per socio; effettuazione per il socio ordinario; IVA e TD04 dei ristorni, ritenuta per gli olivicoltori persone fisiche; soci forfettari e senza partita IVA; prevalenza (produzione propria, servizi, esercizio).
-  - **Consulente privacy**:
-    - base giuridica dei solleciti a chi non ha dato il consenso alle notifiche;
-    - ondata H, prenotazione: la regola delle assenze va citata nell'informativa (artt. 13 e 22 GDPR)? Conservazione dell'HMAC del contatto per la campagna; come riemettere il link di gestione a chi lo ha perso.
-  - **Consulente ambientale**:
-    - condizioni del 184-bis;
-    - documenti del DM 264/2016;
-    - voce dell'allegato X per il nocciolino;
-    - ondata G: limite della sansa umida nello spandimento (la norma nazionale estende l'art. 2), documenti dello stoccaggio delle acque, regione dello spandimento.
-  - **Consulente HACCP o ASL**: registri obbligatori e conservazione ([specs/parere-ondata-g.md](specs/parere-ondata-g.md) §4.3).
-  - **ICQRF, ondata H**: Q-H-ICQRF-11…18 di [specs/revisione-dominio-ondata-h.md](specs/revisione-dominio-ondata-h.md) (S1-S3 del confezionato, C9 per botte o per kg, X in botte biologica o DOP, C8 col documento commerciale, S0 a cavallo del 30/6, origine specifica, area nella triangolazione, identificativo dell'impianto di condizionamento), più l'A1 del conferimento col prezzo da determinare e la correzione da A1 a T0A.
-  - **ICQRF, ondata G**: G o TG per la sansa di T0A/T0B (Q6, prioritaria); quali punti di temperatura sotto i 27 °C valgono per "a freddo" e se il flag va anche su T12/M1 e sul TL; O0 o T10 per l'olio di terzi.
-  - **Titolare**:
-    - si confeziona olio DOP? Come si gestiscono i collarini?
-    - chi classifica l'olio, e quando?
-    - di chi sono sansa e nocciolino del conto terzi?
-    - formato del lotto con l'anno;
-    - DDT per le restituzioni T0A;
-    - vendita del nocciolino ai privati;
-    - ondata G: laboratorio e panel; sistema di estrazione della linea L1 e dichiarazione "a freddo" con le sonde; percentuale di sansa per il SIAN; destinazioni di sansa e acque; regione dello spandimento; intermediario SdI; modello e protocollo del RT; piano HACCP attuale.
-    - ondata H: vende olio confezionato proprio con DDT a negozi o ristoranti? Ha lotti biologici o DOP (logo UE, organismo di controllo, certificati C9)? Usa la dicitura sull'acidità, con quali massimi? Si confeziona olio DOP non ancora certificato? Regime IVA della cooperativa, se c'è; prezzi di liquidazione netti o lordi; si accende la prenotazione online, con quale canale (SMS, email)?
-- **Go-live**: [go-live.md](go-live.md) (compose di produzione, `.env.example`, backup e restore, nginx in `infra/`).
-- **Tag**: non ce n'è ancora uno. Proposta: un tag di rilascio su `main` dopo le risposte alle domande esterne e l'adattatore SIAN ufficiale.
+## 8. Domande per il titolare
+
+Qui ci sono le domande che decidono una scelta provvisoria o il rilascio, senza doppioni. Per ognuna:
+- **Oggi**: che cosa fa il programma adesso, con il numero della scelta del §4.2;
+- **Cosa cambierebbe**: la parte del programma da modificare se la risposta è diversa.
+
+Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell'analisi funzionale: [domande-aperte.md](analisi-funzionale/domande-aperte.md). Alcune domande sono per un consulente: il titolare le inoltra.
+
+### 8.1 Dominio e normativa
+
+#### Coda e molitura
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 1 | Le pesate dello stesso cliente e dello stesso giorno vanno nella stessa partita? Volete scegliere «Aggiungi alla partita» anche per pesate di un altro giorno? Usate l'accodamento automatico? | Titolare | entrano da sole nella partita in coda dello stesso giorno (29) | impostazione `partita_join_mode`, pagine Pesate e Coda |
+| 2 | Una partita inserita a mano, senza pesate, deve poter ricevere pesate? | Titolare | no (29) | servizio della partita |
+| 3 | Quante linee avete e con quale sistema di estrazione? Volete indicare la linea di ogni partita e una capienza per linea? | Titolare, Molitura | una sola capienza; la linea arriva solo dalla prenotazione | coda e molitura, «estratto a freddo», stima delle acque di vegetazione |
+| 4 | Le soglie della resa (8-30 %) sono giuste? Basta un avviso o volete una conferma? | Titolare | solo avviso (30) | controllo della resa |
+| 5 | Il ritiro di una partita senza olio va impedito? | Titolare | permesso, l'olio si scrive anche dopo (31) | ritiro della partita |
+| 6 | Le stime della coda devono usare i kg all'ora? | Titolare | media dei minuti delle ultime moliture (32) | previsioni su TV, coda e dashboard |
+| 7 | Olio bloccato al completamento della molitura e molenda sempre in una botte del frantoio: vanno bene? | Titolare, Ufficio | sì (2, 3) | Regole amministrative |
+| 8 | Il tipo di movimento «Uscita» della pesata manuale non cambia nessun calcolo: lo togliamo o gli diamo un significato? (facoltativa) | Titolare | resta senza effetto | pesata manuale |
+
+#### Olio, qualità, confezionamento e vendite
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 9 | Chi classifica l'olio, e quando? Come si classificano i lotti confezionati prima dell'ultimo carico della botte, o che hanno preso tutto l'olio: con un'analisi propria, con la categoria della botte di allora, o in un altro modo? | Titolare, Amministrazione | restano «in attesa», con un avviso (50) | classificazione e lotti |
+| 10 | Con quale laboratorio e quale panel fate le analisi? Le temperature per «a freddo» arrivano da sonde? Un parametro chimico mancante, o un campione da una botte con altri carichi, devono chiedere una conferma o bloccare? | Titolare | laboratori e panel si inseriscono nella pagina Qualità; conferma con motivo (14, 15); contano tutte le letture (16) | qualità e classificazione |
+| 11 | L'olio «in attesa» e il lampante non si vendono e non si regalano, e confezionare l'«in attesa» chiede una conferma: va bene? | Titolare | così (10, 22, 51) | vendite, banco, DDT, omaggi |
+| 12 | Confezionate olio DOP o IGP? Come gestite i collarini? Avete lotti biologici o DOP (logo UE, organismo di controllo, certificati C9)? Confezionate olio DOP non ancora certificato? | Titolare | campi DOP solo avviso (11); senza etichetta vietato per DOP (7); origine DOP su botte non certificata rifiutata (52); a novembre l'olio DOP «atto a divenire» si confezionava ancora, mentre la guida SIAN (p. 107) ammette solo quello certificato (da verificare dopo i seguiti) | confezionamento, etichette, controlli SIAN |
+| 13 | Lotto con l'anno (L26-0001), confezioni etichettate di default, TMC a 18 mesi, nessuna dicitura di legge già scritta nel programma: vanno bene? Usate la dicitura sull'acidità, con quali massimi? | Titolare | così (6, 7, 26, 54) | Regole del confezionamento, etichette |
+| 14 | Alla restituzione immediata dell'olio serve un DDT? | Titolare, Ufficio | nessun DDT; la causale proposta parla di «conto deposito» (8) | consegna, DDT |
+| 15 | Vendete sfuso a ristoranti o mense? Ci sono altri acquirenti con partita IVA che non sono operatori dell'olio? | Titolare (ICQRF per ristoranti e mense) | vietato ai privati, conferma per chi non è operatore, nessun controllo su altra sede e deposito (23, 53) | vendita di sfuso |
+| 16 | Vendete olio confezionato vostro con DDT a negozi o ristoranti? Vendete all'estero? | Titolare | fatture estere fuori dal gestionale (44) | pacchetto delle fatture estere |
+| 17 | Conto proprio: un fornitore per partita, B3, un A1 per pesata, conferma senza contratto scritto. Va bene? | Titolare, Amministrazione | così (21) | Regole del conto proprio |
+| 18 | Vendete il nocciolino anche a privati di passaggio, senza nome? Basta il documento commerciale? | Titolare, Ufficio | si vende anche senza cliente, sempre con il documento commerciale | vendita del nocciolino |
+
+#### Sottoprodotti
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 19 | Di chi è di solito la sansa del conto terzi, e quali clienti la tengono? Dove va: sansificio, biogas, terreni? La ricevuta deve dire a chi resta? | Titolare | resta al frantoio, si cambia per partita; la ricevuta non lo dice | sansa, codici proposti, ricevuta |
+| 20 | Qual è la percentuale di sansa dichiarata al SIAN per lo stabilimento? | Amministrazione | senza, la sansa non si registra | Regole della sansa |
+| 21 | Chi registra la giacenza iniziale di sansa e acque e la sansa mancante? Serve recuperare anche le campagne passate? | Titolare, Amministrazione | solo chi può rettificare; solo la campagna corrente; il calo delle acque anche l'ufficio (60) | permessi dei movimenti |
+| 22 | Spandete acque o sanse? Su terreni vostri o di terzi, in quale regione? Allegate sempre la relazione tecnica? Le regole di spandimento le cambia l'amministrazione o solo il superuser? | Titolare, Amministrazione | senza regione lo spandimento è spento; senza relazione una conferma (20); versioni dagli ADMINS (61) | spandimento |
+
+#### Cooperativa, prenotazione, clienti, listino e crediti
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 23 | Siete una cooperativa? Se sì: regime IVA, prezzi di liquidazione netti o lordi, inizio dell'esercizio sociale | Titolare (con il commercialista) | spenta; netto con IVA aggiunta; regime «Non indicato»; esercizio dal 1/7 (24) | Regole della cooperativa |
+| 24 | Con la cooperativa accesa, va bene che la pesata di un socio senza una scelta segua la «Consegna del socio di default», e che «Conto terzi» valga come servizio per quella pesata? | Titolare | così (59) | pesate dei soci |
+| 25 | L'ufficio non vede le fatture per conto dei soci né i loro scarti, né i pagamenti del conto proprio che pagano liquidazioni dei soci. Vedrà gli eventi dei conferimenti se legge i conferimenti (in arrivo con la pulizia finale). Va bene? | Titolare | così (38, 46) | permessi, Registro attività |
+| 26 | Accendete la prenotazione online? Con quale canale, SMS o email? Vanno bene i limiti e la regola delle assenze? | Titolare | spenta; codice al contatto; 300 codici al giorno, 6 per contatto; assenze trattenute (25) | Regole della prenotazione |
+| 27 | Il tablet deve vedere il telefono del cliente? | Titolare | no (35) | elenco clienti del tablet |
+| 28 | Unendo due clienti doppi, passano tutti i crediti o solo quelli aperti? Va bene che il doppione si elimini? | Titolare, Ufficio | tutti; il doppione si elimina (36) | unione dei clienti |
+| 29 | Import dal vecchio gestionale: i nomi sono tutti «Cognome Nome»? Un codice fiscale con il controllo sbagliato va importato e corretto dopo, invece di scartare il cliente? | Titolare, Ufficio | nomi «Cognome Nome»; email importate se valide; il cliente con il CF sbagliato si scarta | import dei clienti |
+| 30 | Un cliente con il fascicolo valido nella campagna precedente vale come «Da riconfermare» per una campagna: va bene? | Titolare, Amministrazione | così (4) | autoconsumo e fascicolo |
+| 31 | Le nuove versioni delle soglie di legge le crea anche l'amministrazione, non solo il superuser: va bene? | Titolare | così (5) | permessi delle soglie |
+| 32 | Eliminando un listino, le partite aperte devono passare al precedente o volete un avviso prima? Va bene che i prezzi di sottoprodotti e prodotto finito si cambino anche su un listino già in uso? | Titolare, Amministrazione | passano senza avviso; prezzi di sottoprodotti e prodotto finito modificabili (28) | listino |
+| 33 | Crediti: gli incassi senza documento non si chiudono a mano; «Annulla consegna» riapre solo gli addebiti chiusi da quella consegna e chiede prima di togliere un acconto imputato; gli acconti vanno al credito della consegna. Va bene? Con la molenda a percentuale, i servizi si pagano sempre in denaro? | Titolare | così (39-42) | crediti, consegna, molenda |
+| 34 | La pagina della partita sulla TV deve invitare a usare il QR della ricevuta per l'area cliente? | Titolare | non lo fa (43) | pagina della TV |
+
+#### Domande ai consulenti
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 35 | Conferma dei codici SIAN, di categoria e di origine, e tracciato ufficiale. Soglia mensile da 500 o 700 kg; T0A ritirato giorni dopo; miscele BIO e DOP (T11 e T12); TL o TL1 per l'olio di terzi; campi DOP; nocciolino come movimento di sansa | ICQRF, AGEA | codici di default, tutti non verificati | codici SIAN, adattatore ufficiale |
+| 36 | G o TG per la sansa di T0A e T0B (la domanda prioritaria) | ICQRF | default attuale; la bozza della sansa del cliente nasce senza codice e lo sceglie l'amministratore (17) | codici della sansa |
+| 37 | «Estratto a freddo»: quali punti di misura sotto i 27 °C valgono? Il flag va anche su T12, M1 e sul TL? O0 o T10 per l'olio di terzi? | ICQRF | contano tutte le letture (16) | qualità, SIAN |
+| 38 | Come si corregge un conferimento di un socio convalidato per errore come A1 invece di T0A? Come si registra l'A1 di un conferimento con il prezzo da determinare? | ICQRF | nessuna procedura dedicata (da verificare) | registro SIAN della cooperativa |
+| 39 | Confezionato e banco: S1-S3 del confezionato, C9 per botte o per kg, X in una botte biologica o DOP, C8 con il documento commerciale, S0 a cavallo del 30/6, origine specifica, area nella triangolazione, identificativo dell'impianto di condizionamento | ICQRF | S0 settimanale per lotto (27) | SIAN del confezionato e del banco |
+| 40 | Il divieto di confezionare lampante per la vendita al dettaglio va citato come Reg. UE 1308/2013, all. VII parte VIII? | consulente normativo o ICQRF | il programma blocca; il manuale non cita la norma | testo del manuale |
+| 41 | Condizioni dell'art. 184-bis e documenti del DM 264/2016; voce dell'allegato X per il nocciolino; limite della sansa umida nello spandimento; documenti dello stoccaggio delle acque | consulente ambientale | default attuali; il nocciolino si vende con una conferma dell'ufficio | sottoprodotti, spandimento |
+| 42 | Privacy: base giuridica dei solleciti a chi non ha dato il consenso e dei messaggi di servizio della prenotazione; la regola delle assenze nell'informativa (artt. 13 e 22 GDPR); conservazione dell'impronta del contatto per la campagna; come riemettere il link di gestione; informativa ai dipendenti sul registro attività (art. 4 L. 300/1970); 400 giorni per gli eventi tecnici, tra cui la rimozione dalla coda e il blocco dei link pubblici | consulente privacy | 400 giorni (38); il resto da verificare con il consulente | informative, conservazione del registro |
+| 43 | Registri HACCP obbligatori e loro conservazione; qual è il piano HACCP attuale? | consulente HACCP o ASL, titolare | registri leggeri, senza obblighi fissati | HACCP |
+
+### 8.2 Fisco (commercialista)
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 44 | Prezzi del listino IVA inclusa e aliquota della molitura | commercialista, titolare | IVA inclusa, aliquota di default 4 % (1) | listino, crediti, portale |
+| 45 | Aliquote del nocciolino e dei sottoprodotti; aliquota e DDT della sansa venduta; soglia del 5 % sulla sansa lasciata al frantoio | commercialista | ogni voce ha la sua aliquota, senza default (9); avviso oltre il 5 % se c'è il valore della sansa | listino, sansa |
+| 46 | Molenda come permuta; trattamento degli storni | commercialista | la consegna dell'olio della molenda conta come incasso per la data della fattura | fatture delle partite con molenda |
+| 47 | Data della fattura immediata: può essere anteriore all'ultima fattura già numerata della serie (Circ. 14/E/2019)? Partita pagata in parte in olio alla consegna e in parte in contanti dopo: una TD01 alla data dell'ultimo pagamento, o una fattura per effettuazione? | commercialista | la più tarda tra effettuazione e ultima fattura della serie, con avviso (18) | data predefinita delle fatture |
+| 48 | Fatture differite in una serie D propria, anche con date anteriori all'ultima TD01 della serie A? | commercialista | così (19) | serie |
+| 49 | Al cambio di programma, serie nuova o numero di partenza, anche per i DDT? Avete già fatturato nell'anno con un altro programma (per esempio Fatture in Cloud)? | commercialista, titolare | numero di partenza dichiarato prima del primo documento (45) | numerazione |
+| 50 | Percentuali di compensazione di olio e olive con il DM in vigore | commercialista | nessun valore: le inserisce un amministratore con la fonte (47) | soglie di legge |
+| 51 | Autofattura con il prezzo fissato dopo la consegna (data, 12 giorni, variazione ex art. 26); fattura chiesta dopo il documento commerciale (doppio conteggio nei corrispettivi) | commercialista | da verificare | conto proprio, banco |
+| 52 | Cooperativa: regime IVA e aliquota dei soci in regime speciale; serie AS unica o per socio; effettuazione per il socio ordinario; IVA e TD04 dei ristorni; ritenuta per gli olivicoltori persone fisiche (esclusi dall'art. 65 TUIR?); soci forfettari e senza partita IVA; prevalenza; partecipazione qualificata; storno di un versamento dopo l'F24 della ritenuta; norma dal 2027 (art. 266 D.Lgs. 117/2026, da riscontrare) | commercialista | (24, 46, 58) | cooperativa |
+| 53 | Bollo sulla natura N3.5; quali operazioni vanno con il sottotipo «Operazione esonerata», oltre al nocciolino; l'avviso «fattura tardiva» di un servizio non pagato contato dalla molitura; DDT: numerazione, copie, causale, indirizzo del destinatario; condizioni delle fatture estere | commercialista | nota «bollo dovuto, da riscontrare»; avviso dalla molitura; DDT numerati per anno; fatture estere bloccate (44) | fatture, DDT |
+| 54 | Dal 1/1/2027 valgono il TU IVA (D.Lgs. 10/2026) e il TU imposte sui redditi (D.Lgs. 117/2026): i riferimenti della tabella sono giusti? | commercialista | i testi d'aiuto leggono la norma dalla tabella dei riferimenti, con la data di validità | tabella dei riferimenti normativi |
+
+### 8.3 Interfaccia
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 55 | «Storna» sugli scontrini del banco dai Documenti fiscali solo per un errore di registrazione, e annullo fiscale solo dal banco: va bene, o anche l'errore di registrazione si corregge dal banco? | Titolare, Amministrazione | così (49, scelta provvisoria dell'integratore) | Documenti fiscali, banco |
+| 56 | Virgola nei campi decimali | Titolare | mostra la virgola, accetta anche il punto (63) | campi di kg, litri ed euro |
+| 57 | Accodamento senza rete: va bene la proposta «Secondo le Impostazioni»? | Titolare | così (34) | coda senza rete |
+| 58 | Una fattura annullata si sostituisce solo con lo stesso tipo di documento, mai con una nota di credito: va bene? | Titolare, Amministrazione | così (48) | fatture elettroniche |
+| 59 | Bozze SIAN: badge a ogni correzione (tolleranza 0,00); «in attesa» e lampante senza analisi, extra vergine solo con analisi, anche per C4 e T0A; committente dal codice soggetto SIAN o dal CUAA | Amministrazione | così (55-57) | bozze e file SIAN |
+| 60 | PWA: niente interruttore generale dei push operativi, «Installa app» nel tastierino delle viste a schermo intero, niente «Ripara l'app» | Titolare | così (62) | PWA |
+
+### 8.4 Infrastruttura
+| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+|---|---|---|---|---|
+| 61 | Quale registratore telematico usate (modello e protocollo)? Quale intermediario SdI volete usare? | Titolare | i documenti del registratore si inseriscono a mano (12, 27); l'XML si invia allo SdI a mano | adattatori del registratore e dello SdI |
+| 62 | Push su GitHub dei 936 commit, e un tag di rilascio: quando? | Titolare | nessun push, nessun tag | remoto |
+| 63 | Riavviare lo stack di sviluppo (progetto compose `oilmillsoft`) per applicare le migrazioni `0147`-`0151` e vedere l'interfaccia del checkpoint 5? | Titolare | nessuno lo tocca senza OK; finché non si riavvia gira il codice di `1ac3c400` | stack di sviluppo |
+| 64 | Quando proviamo la PWA su dispositivi veri (Android, iPhone, Edge)? Con quale HTTPS: un dominio del frantoio con Let's Encrypt, o la CA locale da installare su ogni dispositivo? | Titolare | provata solo dagli E2E; `.env.example` parte dal dominio (`acme_dns`) | installazione e notifiche |
+| 65 | Requisiti del server, proxy pubblico con certificato per la coda pubblica, log del K54 su cartella condivisa: si possono provare in campagna? | Titolare | valori e strade provvisori del manuale (64) | manuale di installazione |
