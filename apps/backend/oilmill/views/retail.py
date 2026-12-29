@@ -32,7 +32,7 @@ from ..services.common import iso, text
 from ..services.einvoicing import rt
 from ..services.retail import RetailError
 from .bottling import format_ref, without_personal
-from .common import date_param, request_body
+from .common import date_param, error_response, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -297,7 +297,7 @@ class SaleDetailView(APIView):
     def get(self, request, pk):
         sale = _sales().filter(pk=pk).first()
         if sale is None:
-            return Response({"detail": "Vendita non trovata.", "code": "not_found"}, status=404)
+            return error_response("Vendita non trovata.", "not_found", 404)
         return Response(sale_payload(sale))
 
 

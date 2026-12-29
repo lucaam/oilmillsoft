@@ -33,6 +33,7 @@ from ..preconditions import expected_version, with_etag
 from ..services import compliance as service
 from ..services import thresholds
 from ..spreadsheet import number_cell, text_cell
+from .common import error_response
 
 CORRECTION_PROJECTION = ("applied", "correction_id", "status")
 DOCUMENT_PROJECTION = ("weighing_id", "version", "changed")
@@ -44,7 +45,7 @@ STATUS_LABELS = {"green": "verde", "yellow": "giallo", "red": "rosso"}
 
 
 def _missing_threshold(exc):
-    return Response({"detail": str(exc), "code": "threshold_missing", "threshold": exc.code}, status=status.HTTP_409_CONFLICT)
+    return error_response(str(exc), "threshold_missing", status.HTTP_409_CONFLICT, threshold=exc.code)
 
 
 def _campaign_param(request):
@@ -246,8 +247,7 @@ class OilCorrectionListView(APIView):
                     continue
                 queryset = queryset.filter(Q(**{lookup: int(raw)}))
         if errors:
-            return Response({"detail": "Filtri non validi.", "code": "invalid_filters", "errors": errors},
-                            status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Filtri non validi.", "invalid_filters", status.HTTP_400_BAD_REQUEST, errors=errors)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset.order_by("-requested_at", "-id"), request, view=self)
         context = _correction_context(request)

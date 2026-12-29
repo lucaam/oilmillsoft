@@ -24,7 +24,7 @@ from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import byproducts, pricing
 from ..services.byproducts import ByProductError, weight_text
 from ..services.common import iso, quantize, text, username
-from .common import date_param, flag, int_param, paginate_rows, request_body
+from .common import date_param, error_response, flag, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -301,7 +301,7 @@ class SaleDetailView(APIView):
     def get(self, request, pk):
         sale = _sales_queryset().filter(pk=pk).first()
         if sale is None:
-            return Response({"detail": "Vendita non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Vendita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
         return Response(sale_payload(sale))
 
 

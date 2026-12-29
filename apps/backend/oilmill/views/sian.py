@@ -129,7 +129,7 @@ class SianOperationDetailView(APIView):
     def get(self, request, pk):
         body = _line(pk, request)
         if body is None:
-            return Response({"detail": "Riga SIAN non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Riga SIAN non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
         return Response(body)
 
     def patch(self, request, pk):
@@ -161,8 +161,7 @@ class SianConfirmView(APIView):
                   for outcome in ("confirmed", "awaiting_second", "check_failed", "confirmation_required", "four_eyes_same_user",
                                   "not_confirmable", "not_found")}
         if code == 409:
-            return Response({"detail": "La seconda conferma la dà un altro utente.", "code": "four_eyes_same_user",
-                             "results": rows, "counts": counts}, status=status.HTTP_409_CONFLICT)
+            return error_response("La seconda conferma la dà un altro utente.", "four_eyes_same_user", status.HTTP_409_CONFLICT, results=rows, counts=counts)
         return Response({"results": rows, "counts": counts})
 
 
@@ -279,7 +278,7 @@ class SianSubmissionDetailView(APIView):
     def get(self, request, pk):
         body = _submission(pk)
         if body is None:
-            return Response({"detail": "Invio non trovato.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Invio non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         return Response(body)
 
 
@@ -421,7 +420,7 @@ class SianClassificationDetailView(APIView):
     def get(self, request, pk):
         item = classifications.queryset({}).filter(pk=pk).first()
         if item is None:
-            return Response({"detail": "Classificazione non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Classificazione non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
         return Response(classifications.body(item))
 
 
@@ -468,7 +467,7 @@ class SianCertificationDetailView(APIView):
     def get(self, request, pk):
         item = certifications.queryset({}).filter(pk=pk).first()
         if item is None:
-            return Response({"detail": "Certificazione non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Certificazione non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
         return Response(certifications.body(item))
 
 

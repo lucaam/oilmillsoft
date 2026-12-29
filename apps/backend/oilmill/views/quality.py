@@ -19,7 +19,7 @@ from ..permissions import QUEUE_OPERATORS, STAFF, capability, device_required, h
 from ..services import quality, quality_cold, quality_tanks, vegetation_water
 from ..services.quality_common import parse_day
 from .archive import ProtectedFileView, no_store
-from .common import flag, paginate, request_body
+from .common import error_response, flag, paginate, request_body
 from .policy_sections import section_view
 
 READ = capability("quality.read")
@@ -33,7 +33,7 @@ def _error(exc):
 
 
 def _not_found(detail="Non trovato."):
-    return Response({"detail": detail, "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+    return error_response(detail, "not_found", status.HTTP_404_NOT_FOUND)
 
 
 def _projection(*keys):

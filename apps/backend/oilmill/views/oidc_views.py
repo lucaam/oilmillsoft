@@ -19,7 +19,7 @@ from ..permissions import SUPERUSER, roles_required
 from ..serializers import UserProfileSerializer
 from ..services import sso
 from ..throttling import LoginRateThrottle, SSORateThrottle
-from .common import _get_or_create_profile
+from .common import _get_or_create_profile, error_response
 
 LINK_PAGE = "/confirm-oidc-link"
 
@@ -120,7 +120,7 @@ def oidc_confirm_link(request):
         user = sso.confirm_link(request, password if isinstance(password, str) else "", config)
     except sso.SSOError as error:
         sso.record_refusal(request, error, config)
-        return Response({"detail": error.message, "code": error.code}, status=error.status)
+        return error_response(error.message, error.code, error.status)
     return Response({"user": UserProfileSerializer(_get_or_create_profile(user)).data})
 
 
@@ -144,5 +144,5 @@ def oidc_discover(request):
     try:
         result = sso.discover(request.data.get("provider_url"), request, config)
     except sso.SSOError as error:
-        return Response({"detail": error.message, "code": error.code}, status=400)
+        return error_response(error.message, error.code, 400)
     return Response(result)

@@ -142,10 +142,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
                     }
                 customer = customers_service.create(create_customer_payload, actor=request.user, context={"request": request})
             else:
-                return Response(
-                    {"detail": "Fornire customer_id oppure create_customer.", "code": "customer_required"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                return error_response("Fornire customer_id oppure create_customer.", "customer_required", status.HTTP_400_BAD_REQUEST)
             result, error = self._lifecycle(lifecycle.assign_customer, weighing.pk, customer, actor=request.user,
                                             expected_version=version)
             if error:

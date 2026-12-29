@@ -41,7 +41,7 @@ from ..services.einvoicing.common import (
     sees_member_invoices,
 )
 from .archive import ProtectedFileView, no_store
-from .common import date_param, int_param, paginate_rows, request_body
+from .common import date_param, error_response, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -465,8 +465,7 @@ class CourtesyCopyPdfView(APIView):
     def get(self, request, pk):
         einvoice = _queryset(request.user).filter(pk=pk).first()
         if einvoice is None or einvoice.status == EInvoice.STATUS_DRAFT:
-            return no_store(Response({"detail": "Copia non disponibile: la fattura non è generata.", "code": "not_found"},
-                                     status=404))
+            return no_store(error_response("Copia non disponibile: la fattura non è generata.", "not_found", 404))
         filename, content = courtesy.courtesy_copy(einvoice)
         audit("einvoice.copy_printed", {"einvoice_id": einvoice.id, "number": einvoice.number, "series": einvoice.series.code,
                                         "year": einvoice.year, "size_bytes": len(content)}, actor=request.user,
@@ -505,14 +504,14 @@ class ReceiptsUploadView(APIView):
     def post(self, request):
         files = request.FILES.getlist("file") if hasattr(request, "FILES") else []
         if not files:
-            return Response({"detail": "Allega almeno un file di ricevuta.", "code": "file_required"}, status=400)
+            return error_response("Allega almeno un file di ricevuta.", "file_required", 400)
         if len(files) > 50:
-            return Response({"detail": "Al massimo 50 ricevute per volta.", "code": "too_many_files"}, status=400)
+            return error_response("Al massimo 50 ricevute per volta.", "too_many_files", 400)
         einvoice_id = request.data.get("einvoice_id")
         try:
             einvoice_id = int(einvoice_id) if einvoice_id not in (None, "") else None
         except (TypeError, ValueError):
-            return Response({"detail": "Identificativo della fattura non valido.", "code": "invalid_id", "field": "einvoice_id"}, status=400)
+            return error_response("Identificativo della fattura non valido.", "invalid_id", 400, field="einvoice_id")
         results = []
         limit = archive.max_bytes()
         for upload in files:
@@ -651,7 +650,7 @@ class CustomerCheckView(APIView):
     def get(self, request, customer_id):
         customer = Customer.objects.filter(pk=customer_id).first()
         if customer is None:
-            return Response({"detail": "Cliente non trovato.", "code": "not_found"}, status=404)
+            return error_response("Cliente non trovato.", "not_found", 404)
         return Response(customer_check_payload(issue.customer_check(customer)))
 
     def post(self, request, customer_id):

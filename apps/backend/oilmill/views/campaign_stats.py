@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from ..models import Campaign
 from ..permissions import STAFF, roles_required
 from ..services import campaign_stats as stats
+from .common import error_response
 
 StaffOnly = roles_required(*STAFF)
 
@@ -19,7 +20,7 @@ def _error(error):
 
 
 def _not_found():
-    return Response({"detail": "Campagna non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+    return error_response("Campagna non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
 
 
 def _as_of(request):

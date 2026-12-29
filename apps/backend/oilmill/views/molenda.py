@@ -16,6 +16,7 @@ from ..permissions import STAFF, roles_required
 from ..services import molenda, partita
 from ..services.common import text
 from ..services.molenda import DeliveryError
+from .common import error_response
 from .stock import parse_moment
 from .tanks import MOVEMENT_RELATED, movement_data, tank_ref, without_free_texts
 
@@ -123,8 +124,7 @@ class DeliveryView(APIView):
         ticket = partita.require_third_party(get_object_or_404(QueueTicket, pk=pk))
         settlement = OilSettlement.objects.select_related("ticket", "delivered_by").filter(ticket=ticket).first()
         if settlement is None:
-            return Response({"detail": "La partita non ha una consegna registrata.", "code": "no_delivery"},
-                            status=status.HTTP_404_NOT_FOUND)
+            return error_response("La partita non ha una consegna registrata.", "no_delivery", status.HTTP_404_NOT_FOUND)
         return Response(settlement_data(settlement))
 
     @idempotent(projection=without_free_texts)
