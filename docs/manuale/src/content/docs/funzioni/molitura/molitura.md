@@ -58,7 +58,7 @@ avviso.
 ## Completare la molitura
 
 1. Nella corsia **In molitura**, sulla card della partita, scegli **Completa…**. Si apre
-   **Completa la partita #N**, con il cliente e i kg di olive.
+   **Completa la partita n. N**, con il cliente e i kg di olive.
 2. Scegli l'unità in cui hai misurato l'olio: **L** o **kg**. Il dispositivo ricorda la scelta per
    le volte successive (di default i litri).
 3. Scrivi la quantità in **Litri di olio** (o **Kg di olio**). Sotto il campo compaiono l'altra unità e
@@ -91,7 +91,7 @@ Se l'olio non è ancora misurato, scegli **Completa senza olio**. La card mostra
 registrato** e il registro SIAN non riceve nessuna riga finché l'olio manca. Appena hai la misura:
 
 1. Sulla card della partita apri il menu della card e scegli **Modifica litri**. Si apre **Olio
-   della partita #N**.
+   della partita n. N**.
 2. Scrivi la quantità e scegli **Salva l'olio**.
 
 La prima misura di una molitura completata senza olio è ammessa anche con il blocco al completamento,
@@ -135,7 +135,7 @@ l'avviso **La botte … è riservata all'olio dei clienti**, ma non blocca. Vedi
 
 Sulle card di **Pronte** il badge **T0A** o **T0B · S1** indica la destinazione.
 
-1. Tocca il badge. Si apre **Destinazione dell'olio della partita #N**, con la destinazione attuale.
+1. Tocca il badge. Si apre **Destinazione dell'olio della partita n. N**, con la destinazione attuale.
 2. Scegli la nuova destinazione e, per **In deposito**, la botte.
 3. Scegli **Cambia destinazione**. Se il programma chiede di confermare un avviso, controllalo e scegli
    **Conferma e cambia**.
@@ -150,10 +150,10 @@ salvataggio puoi tornare alla destinazione di prima con **Annulla ultima azione*
 Finché l'olio non è bloccato puoi modificarlo dalla coda:
 
 1. Sulla card della partita apri il menu della card e scegli **Modifica litri**.
-2. Correggi la quantità in **Olio della partita #N** e scegli **Salva l'olio**.
+2. Correggi la quantità in **Olio della partita n. N** e scegli **Salva l'olio**.
 
 Con **In deposito** la botte segue la nuova quantità: il programma registra la differenza come
-**Correzione dell'olio**. Se la resa è fuori dalle rese previste compare **Olio della partita #N
+**Correzione dell'olio**. Se la resa è fuori dalle rese previste compare **Olio della partita n. N
 salvato, con avvisi**, con lo stesso testo del completamento. Dopo il salvataggio puoi tornare al
 valore di prima con **Annulla ultima azione**, se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
 **Al completamento della molitura** (il default) la prima misura su una partita in **Pronte**
@@ -239,7 +239,7 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
   all'inizio 8,00 % e 30,00 %. Fuori da queste rese l'olio si salva lo stesso, con un avviso:
   **Resa …, sotto la minima prevista (…): controlla l'olio registrato.** oppure **Resa …, sopra la
   massima prevista (…): controlla l'olio registrato.** Il titolo è **Partita #N completata, con
-  avvisi** dopo **Completa…** e **Olio della partita #N salvato, con avvisi** dopo **Modifica litri**;
+  avvisi** dopo **Completa…** e **Olio della partita n. N salvato, con avvisi** dopo **Modifica litri**;
   con **Avanza…** il testo è nel messaggio finale, preceduto dal numero della partita. Se con
   **Avanza…** alcune partite non partono, il riepilogo resta aperto con **Partite non avviate** e
   il testo della resa è nel riquadro **Avvisi**, con il numero e il proprietario della partita.

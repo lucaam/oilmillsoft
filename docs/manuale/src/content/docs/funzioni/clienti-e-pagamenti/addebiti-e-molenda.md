@@ -113,7 +113,7 @@ partita **Completato**, che diventa **Ritirato**, oppure su una partita già **R
 consegna (il tablet l'ha segnata ritirata): in quel caso si registra soltanto.
 
 1. Dal menu, in **Lavorazione**, apri **Coda** e premi **Consegna** sulla scheda della partita.
-2. Nella finestra **Consegna della partita #N** controlla **Olio prodotto (kg)**, **Olio prodotto
+2. Nella finestra **Consegna della partita n. N** controlla **Olio prodotto (kg)**, **Olio prodotto
    (L)**, **Resa** e **Molenda del listino**. Se l'olio è in deposito nelle botti del frantoio
    compare **Olio in deposito nella botte** con la botte.
 3. In **Pagamento della molitura** scegli **In denaro** oppure **In olio (molenda)**. Il pagamento
@@ -162,7 +162,7 @@ denaro** è 8,00 €.
 ## Annullare una consegna
 
 1. Sulla scheda della partita ritirata premi **Annulla consegna**.
-2. Leggi la conferma **Annullare la consegna della partita #N?**. Dice che cosa succede agli
+2. Leggi la conferma **Annullare la consegna della partita n. N?**. Dice che cosa succede agli
    addebiti:
    - se li ha chiusi la consegna: «I movimenti di botte della consegna vengono stornati, gli
      addebiti riaperti e la partita torna "pronta".»;

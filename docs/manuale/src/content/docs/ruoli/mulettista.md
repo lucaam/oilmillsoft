@@ -35,9 +35,9 @@ se il dispositivo può installarla e l'app non è già installata. Vedi
 4. Se serve, stampa la ricevuta con il QR per il cliente e registra la provenienza delle olive.
    Vedi [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
 5. Metti in coda la pesata validata con **Inserisci in coda**. Se il cliente ha già una partita in
-   coda che può riceverla, scegli nella finestra **Aggiungi alla partita #N** oppure **Crea una
+   coda che può riceverla, scegli nella finestra **Aggiungi alla partita n. N** oppure **Crea una
    partita nuova**: la partita con pesate dello stesso giorno è già scelta. Compare **Pesata
-   aggiunta alla partita #N** oppure **Pesata inserita in coda**. Funziona solo con la rete. Vedi
+   aggiunta alla partita n. N** oppure **Pesata inserita in coda**. Funziona solo con la rete. Vedi
    [Mettere una pesata in coda](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda).
 6. Se hai sbagliato una pesata o una validazione, chiama l'ufficio: per il Mulettista
    **Annulla** vale solo per la provenienza, non per pesate, validazioni e messa in coda.

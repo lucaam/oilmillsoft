@@ -292,7 +292,7 @@ amministratore non lo indica, nessuna molitura è idonea alle menzioni «a fredd
 
 :::caution
 Con una sola linea attiva il programma attribuisce ogni molitura a quella linea. Con più linee
-attive il personale d'ufficio sceglie la linea all'avvio (**Su quale linea va la partita #…?**, vedi
+attive il personale d'ufficio sceglie la linea all'avvio (**Su quale linea va la partita n. …?**, vedi
 [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)); una partita
 prenotata prende la linea dello slot. Una molitura avviata con **Non indicata**, dal **Tablet** o con
 **Avanza…** senza prenotazione non ha una linea: risulta **Non idonea** con **Linea non indicata** e

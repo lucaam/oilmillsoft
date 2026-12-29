@@ -121,8 +121,8 @@ giorno.**
 
 - Con l'impostazione **Nella partita dello stesso giorno, da sole**, se il cliente ha già una
   partita in coda con una pesata dello stesso giorno di ognuna di queste pesate, entrano in quella
-  partita, che tiene numero e posto. Compare **Pesata aggiunta alla partita #N**, oppure **N pesate
-  aggiunte alla partita #N**.
+  partita, che tiene numero e posto. Compare **Pesata aggiunta alla partita n. N**, oppure **N pesate
+  aggiunte alla partita n. N**.
 - Altrimenti, e sempre con le altre due impostazioni, nasce una partita nuova in fondo alla corsia
   **In coda**.
 
@@ -132,7 +132,7 @@ Le condizioni per entrare in una partita già in coda sono in
 Pesate.
 
 I suggerimenti mostrati sono al massimo 20. Se le pesate sono già finite in una partita, per
-esempio da un altro tablet, compare **Le pesate sono già nella partita #N.**
+esempio da un altro tablet, compare **Le pesate sono già nella partita n. N.**
 
 ### A mano, per olive pesate altrove
 
@@ -163,12 +163,12 @@ finché la partita è in coda. Lo aggiungi dalla pagina
 
 1. Valida la nuova pesata.
 2. Sulla sua riga premi **Inserisci in coda**.
-3. In **In quale partita va la pesata N?** scegli **Aggiungi alla partita #N** sulla partita del
+3. In **In quale partita va la pesata N?** scegli **Aggiungi alla partita n. N** sulla partita del
    cliente. Sotto la partita la finestra dice **In coda · pesate dello stesso giorno** oppure **In
    coda · pesate di un altro giorno**.
-4. Conferma con **Aggiungi alla partita #N**.
+4. Conferma con **Aggiungi alla partita n. N**.
 
-Compare **Pesata aggiunta alla partita #N**. La partita tiene il suo numero e il suo posto, e i kg
+Compare **Pesata aggiunta alla partita n. N**. La partita tiene il suo numero e il suo posto, e i kg
 di olive crescono. Per tenere il carico separato scegli invece **Crea una partita nuova**.
 
 Con l'impostazione **Sempre in una partita nuova** la scelta non c'è: ogni carico fa una partita
@@ -226,7 +226,7 @@ piena N/M**: completa prima una molitura in corso.
 
 ## Completare la molitura
 
-1. Sulla card in **In molitura** premi **Completa…**. Si apre **Completa la partita #N**.
+1. Sulla card in **In molitura** premi **Completa…**. Si apre **Completa la partita n. N**.
 2. Scrivi l'olio prodotto in **Litri di olio** oppure, scegliendo **kg**, in **Kg di olio**.
 3. In **Destinazione dell'olio** scegli **Restituzione immediata** oppure **In deposito** con la
    **Botte**. Se non scegli, vale la destinazione predefinita che il campo indica.
@@ -307,7 +307,7 @@ La rimozione è rifiutata quando:
 ## Le pesate della partita
 
 Il personale d'ufficio apre nel menu della card la voce **Pesate della partita (N)**. La finestra
-**Pesate della partita #N** elenca **Data e ora**, **Netto** e **Stato** (**Validata** o **Da
+**Pesate della partita n. N** elenca **Data e ora**, **Netto** e **Stato** (**Validata** o **Da
 validare**) di ogni pesata. Serve la rete. Le pesate si correggono dalla pagina
 [Pesate](/manuale/funzioni/conferimento/pesate/).
 
@@ -347,11 +347,11 @@ Il pulsante **Annulla** annulla l'ultima operazione accettata dal server
 
 | Operazione | Cosa fa **Annulla** |
 |---|---|
-| Partita accodata (suggerimento o inserimento manuale) | **Annulla l'inserimento della partita #N**: la toglie, finché è in coda |
-| Pesate di un suggerimento entrate in una partita già in coda | **Togli dalla partita #N**: toglie dalla partita solo quelle pesate, finché la partita è in coda e ha altre pesate; la partita resta |
-| Passaggio di stato | **Riporta la partita #N a «stato»**, finché la partita è ancora nello stato in cui l'hai lasciata |
-| Partita rimossa | **Rimetti in coda la partita #N**: torna con il suo numero, se è ancora libero, e le pesate ancora libere |
-| **Modifica litri** | **Ripristina l'olio della partita #N**, se nessuno l'ha cambiato nel frattempo e l'olio non si è bloccato |
+| Partita accodata (suggerimento o inserimento manuale) | **Annulla l'inserimento della partita n. N**: la toglie, finché è in coda |
+| Pesate di un suggerimento entrate in una partita già in coda | **Togli dalla partita n. N**: toglie dalla partita solo quelle pesate, finché la partita è in coda e ha altre pesate; la partita resta |
+| Passaggio di stato | **Riporta la partita n. N a «stato»**, finché la partita è ancora nello stato in cui l'hai lasciata |
+| Partita rimossa | **Rimetti in coda la partita n. N**: torna con il suo numero, se è ancora libero, e le pesate ancora libere |
+| **Modifica litri** | **Ripristina l'olio della partita n. N**, se nessuno l'ha cambiato nel frattempo e l'olio non si è bloccato |
 
 Gli inserimenti, le pesate aggiunte, i passaggi di stato e le rimozioni si annullano anche dopo,
 dal [Registro attività](/manuale/funzioni/controllo/registro-attivita/#annullare-un-evento-della-coda).
@@ -430,7 +430,7 @@ nel frattempo.** e la card mostra lo stato vero.
 già quante le **Moliture contemporanee** impostate. Completa una molitura in corso, oppure chiedi a
 un amministratore di controllare **Moliture contemporanee**.
 
-**«Le pesate sono già nella partita #N.»** Un altro dispositivo ha accodato le stesse pesate
+**«Le pesate sono già nella partita n. N.»** Un altro dispositivo ha accodato le stesse pesate
 prima di te. La partita c'è già: cercala con il numero.
 
 **Il cliente ha due partite invece di una.** Con **Inserisci in coda** è stata scelta **Crea una
@@ -439,13 +439,13 @@ dall'accodamento automatico, oppure l'impostazione non è **Nella partita dello 
 sole**. Può anche darsi che la prima partita fosse già in molitura, avesse gli addebiti chiusi,
 fosse inserita a mano o avesse olive di provenienza diversa. Se le partite sono ancora in coda e le
 olive sono della stessa provenienza, togli dalla coda la seconda partita e aggiungi le sue pesate
-alla prima con **Inserisci in coda** e **Aggiungi alla partita #N**. Con **Sempre in una partita
+alla prima con **Inserisci in coda** e **Aggiungi alla partita n. N**. Con **Sempre in una partita
 nuova** segui invece [Aggiungere un carico arrivato dopo](#aggiungere-un-carico-arrivato-dopo).
 
 **Le pesate sono entrate in una partita che c'era già.** Con l'impostazione **Nella partita dello
 stesso giorno, da sole** il cliente aveva una partita in coda con una pesata dello stesso giorno
 (vedi [Regole e controlli](#regole-e-controlli)). Se le volevi separate, premi subito **Annulla**
-(**Togli dalla partita #N**) e rimetti in coda le pesate dalla pagina Pesate, con **Crea una
+(**Togli dalla partita n. N**) e rimetti in coda le pesate dalla pagina Pesate, con **Crea una
 partita nuova**.
 
 **«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla** dopo

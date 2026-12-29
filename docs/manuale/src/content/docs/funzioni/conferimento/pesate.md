@@ -252,11 +252,11 @@ Alla validazione:
 
 1. Sulla riga di una pesata validata, oppure nella sua scheda, premi **Inserisci in coda**.
 2. Se si apre la finestra **In quale partita va la pesata N?**, in **Partita** scegli dove va:
-   - **Aggiungi alla partita #N**: la pesata entra in una partita del cliente già in coda. Sotto
+   - **Aggiungi alla partita n. N**: la pesata entra in una partita del cliente già in coda. Sotto
      ogni partita la finestra ne dice lo stato e se ha pesate dello stesso giorno, per esempio
      **In coda · pesate dello stesso giorno** oppure **In coda · pesate di un altro giorno**;
    - **Crea una partita nuova**: **Una partita a sé, molita separatamente.**
-3. Conferma con il pulsante della finestra, che ripete la scelta: **Aggiungi alla partita #N**
+3. Conferma con il pulsante della finestra, che ripete la scelta: **Aggiungi alla partita n. N**
    oppure **Crea una partita nuova**.
 
 <!-- screenshot: weighings-scelta-partita | /weighings | office | La finestra In quale partita va la pesata, con la partita dello stesso giorno già scelta -->
@@ -264,7 +264,7 @@ Alla validazione:
 ![La finestra In quale partita va la pesata, con la partita dello stesso giorno già scelta](../../../../assets/screenshot/weighings-scelta-partita.png)
 
 Compare **Pesata inserita in coda** se è nata una partita nuova, in fondo alla coda, oppure
-**Pesata aggiunta alla partita #N** se la pesata è entrata in una partita che c'era già. Con lo
+**Pesata aggiunta alla partita n. N** se la pesata è entrata in una partita che c'era già. Con lo
 stato della pesata appare la partita: **Partita #** con il numero.
 
 Una partita che riceve la pesata tiene il suo numero e il suo posto in coda. I suoi kg di olive
@@ -300,7 +300,7 @@ riporta il motivo.
 parte la pesata, non la sola pesata.
 
 1. Nel menu della riga scegli **Togli dalla coda**.
-2. Conferma in **Togliere la partita #N dalla coda?**: la partita esce dalla coda e le sue pesate
+2. Conferma in **Togliere la partita n. N dalla coda?**: la partita esce dalla coda e le sue pesate
    tornano tra i suggerimenti della coda.
 
 Si può solo finché la partita è in coda e non è ancora in molitura. Le altre condizioni sono in
@@ -372,9 +372,9 @@ accettato. Come funziona in generale è spiegato in
 | Pesata manuale registrata | **Elimina la pesata N** | personale d'ufficio |
 | Pesata validata | **Annulla validazione pesata N** (entro i 15 minuti per l'**Ufficio**) | personale d'ufficio |
 | Validazione annullata | **Valida di nuovo la pesata N** | personale d'ufficio |
-| Pesata messa in coda in una partita nuova | **Togli dalla coda la partita #N**: toglie la partita, finché è in coda | personale d'ufficio |
-| Pesata aggiunta a una partita già in coda | **Togli dalla partita #N**: toglie dalla partita solo questa pesata, che torna libera; la partita resta in coda con le altre | personale d'ufficio |
-| Partita tolta dalla coda | **Rimetti in coda la partita #N** | personale d'ufficio |
+| Pesata messa in coda in una partita nuova | **Togli dalla coda la partita n. N**: toglie la partita, finché è in coda | personale d'ufficio |
+| Pesata aggiunta a una partita già in coda | **Togli dalla partita n. N**: toglie dalla partita solo questa pesata, che torna libera; la partita resta in coda con le altre | personale d'ufficio |
+| Partita tolta dalla coda | **Rimetti in coda la partita n. N** | personale d'ufficio |
 
 Dopo l'annullamento compare **Azione annullata**. Una pesata aggiunta a una partita già in coda
 non si toglie più così quando la partita è già in molitura o ha gli addebiti chiusi, né quando
@@ -551,7 +551,7 @@ Una correzione dei dati dopo la molitura passa dall'amministratore.
 **La pesata è entrata in una partita che c'era già.** Nella finestra era scelta **Aggiungi alla
 partita #N**, oppure la pesata è entrata in coda con l'accodamento automatico e l'impostazione
 **Nella partita dello stesso giorno, da sole** (vedi [Regole e controlli](#regole-e-controlli)). Se
-la volevi in una partita a sé, premi **Annulla** (**Togli dalla partita #N**), poi rimettila in coda
+la volevi in una partita a sé, premi **Annulla** (**Togli dalla partita n. N**), poi rimettila in coda
 con **Inserisci in coda** e **Crea una partita nuova**. Il **Mulettista** non ha l'annullamento:
 chiede all'ufficio.
 
@@ -562,7 +562,7 @@ l'impostazione è **Sempre in una partita nuova**. La pesata entra in una partit
 
 **La partita scelta non riceve più la pesata.** Tra l'apertura della finestra e la conferma la
 partita è entrata in molitura, o non può più ricevere pesate. Il **Mulettista** legge, per esempio,
-**La partita #N è già in molitura: accoda le pesate in una partita nuova.** Anche il personale
+**La partita n. N è già in molitura: accoda le pesate in una partita nuova.** Anche il personale
 d'ufficio legge il rifiuto; se la partita nel frattempo ha cambiato stato per mano di un collega si
 apre invece la finestra del conflitto (vedi
 [Risolvere un conflitto](/manuale/per-iniziare/senza-rete/#risolvere-un-conflitto)). La pesata resta
