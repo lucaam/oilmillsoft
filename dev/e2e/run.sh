@@ -9,6 +9,8 @@
 #   KEEP_STACK=1 dev/e2e/run.sh ...                  # leave the stack running for debugging
 #   E2E_PROJECTS=chromium,tablet dev/e2e/run.sh ...  # specific projects only
 #   E2E_FRESH=1 dev/e2e/run.sh                       # empty DB, first-run-real.spec.js only
+#   E2E_SEED=manuale dev/e2e/run.sh tests/e2e/zz-cattura.spec.js  # the data of the manual's screenshots
+#                                                    # (seed_e2e --manuale: global rules change, not for the suite)
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -19,6 +21,14 @@ PROJECT="${E2E_PROJECT:-oilmill-e2e}"
 case "$PROJECT" in
   *-e2e) ;;
   *) echo "Refusing to run: E2E_PROJECT must end with '-e2e' (got '$PROJECT')" >&2; exit 2 ;;
+esac
+
+# E2E_SEED: the profile of the seed, the standard one by default; "manuale" adds the manual's screenshots data
+SEED_ARGS=()
+case "${E2E_SEED:-}" in
+  "") ;;
+  manuale) SEED_ARGS=(--manuale) ;;
+  *) echo "Unknown E2E_SEED '${E2E_SEED}' (expected: manuale)" >&2; exit 2 ;;
 esac
 
 # PWA mode: activated when E2E_PROJECTS contains "pwa".  Adds the pwa overlay (Caddy,
@@ -86,9 +96,9 @@ if [ "${E2E_FRESH:-0}" = "1" ]; then
   echo "==> Setup code extracted (first_run_setup)"
   EXTRA_ENV=(-e "OILMILL_E2E_SETUP_CODE=${SETUP_CODE}" -e "E2E_FRESH=1")
 else
-  echo "==> Superuser, deterministic seed"
+  echo "==> Superuser, deterministic seed${E2E_SEED:+ (${E2E_SEED})}"
   "${COMPOSE[@]}" exec -T backend python manage.py ensure_superuser
-  "${COMPOSE[@]}" exec -T backend python manage.py seed_e2e
+  "${COMPOSE[@]}" exec -T backend python manage.py seed_e2e ${SEED_ARGS[@]+"${SEED_ARGS[@]}"}
   EXTRA_ENV=()
 fi
 

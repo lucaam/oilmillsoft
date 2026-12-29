@@ -1,29 +1,59 @@
-from datetime import datetime, time, timedelta
+import importlib
+import json
+from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 from decimal import Decimal
 
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
 
 from oilmill.models import (
+    AdminPolicy,
     AppConfiguration,
+    Booking,
+    BookingCalendar,
+    BottlingRun,
+    BulkOilSale,
+    ByProductSale,
     Campaign,
     Customer,
+    EInvoice,
+    LabelPrint,
+    Member,
+    MemberSettlement,
     MillingBatch,
+    OliveIntake,
+    PomaceMovement,
     PriceList,
+    ProcessingLine,
+    PurchaseContractPrice,
+    PurchaseDocument,
     QueueTicket,
+    RetailSale,
+    Ristorno,
+    SettlementPlan,
+    SianOperation,
+    SianSubmission,
+    SpreadingNotice,
+    SpreadingParcel,
     SSOIdentity,
     StorageTank,
+    SupplierPayment,
     TankMovement,
     UserProfile,
+    VegetationWaterContainer,
     Weighing,
 )
 from oilmill.serializers import STAFF_READER, CustomerSerializer
+from oilmill.services import bulk_oil, compliance, purchases
+from oilmill.services.sian import checks
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill_dev.seeding import E2E_FILLER_CUSTOMERS, E2E_SSO_EMAIL_USERS, E2E_USERS, seed_e2e
+from oilmill_dev.seeding_manuale import seed_e2e_manuale
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -321,3 +351,227 @@ def test_the_wipe_deletes_whatever_protects_a_row_before_that_row():
             if not any(at < target_at for at in gone):
                 problems.append(f"{name}.{field.name} -> {target}")
     assert problems == []
+
+
+# --- the profile of the manual's screenshots (seed_e2e --manuale) ---------------------------------------
+
+# the reference rows of the migrations the profile reads: a transactional test of the suite flushes them
+REFERENCE_SEEDS = (
+    ("0061_e0_seed_thresholds", "seed_thresholds"), ("0072_seed_sian_reg_days_no_broadband", "seed"),
+    ("0077_fiscal_review_seed_vat_rate", "seed"), ("0080_adm3_seed_formats", "seed_formats"),
+    ("0082_adm4_seed_operation_codes", "seed_codes"), ("0085_sian_fix_seed_code_o0", "seed"),
+    ("0089_g0_seed_line_cold_quality_limits", "seed"), ("0091_g0_seed_pomace_codes_spreading", "seed"),
+    ("0093_g0_seed_einvoicing", "seed"), ("0101_wgf_seed_einvoicing_codes", "seed"),
+    ("0108_wgf_fix_seed_deferred_series", "seed"), ("0109_wgf_fix_nature_references", "seed"),
+    ("0111_h0_seed_own_account_codes", "seed_codes"), ("0112_h0_seed_thresholds_references", "seed"),
+    ("0119_whb_seed_booking_templates", "seed_templates"), ("0122_whc_seed_member_series_withholding", "seed"),
+    ("0124_whc_fix_seed_withholding", "seed"), ("0133_hfd_reseed_codes_references", "reseed"),
+)
+
+
+def _reference_rows():
+    for module, function in REFERENCE_SEEDS:
+        getattr(importlib.import_module(f"oilmill.migrations.{module}"), function)(django_apps, None)
+
+
+@pytest.fixture
+def manuale(monkeypatch):
+    """Tomorrow at 10:00 Europe/Rome, so every row the database or a model default stamps with the real time is
+    in the past, with the reference rows of the migrations; the label of the previous campaign."""
+    _reference_rows()
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    moment = timezone.make_aware(datetime.combine(tomorrow, time(10)))
+    monkeypatch.setattr(timezone, "now", lambda: moment)
+    # a campaign starts on 1 July: the previous one started a year before the current one
+    start = tomorrow.year - (1 if tomorrow.month >= 7 else 2)
+    return f"{start}/{(start + 1) % 100:02d}"
+
+
+def _manuale_counts(previous_label):
+    policy = AdminPolicy.get_current()
+    previous = Campaign.objects.get(label=previous_label)
+    history = Weighing.objects.filter(source_ref__startswith="manuale-prev-")
+    plan = SettlementPlan.objects.get(status="approved")
+    ristorno = Ristorno.objects.get(status="approved")
+    return {
+        "policy": (policy.cooperative_mode, policy.booking_enabled, str(policy.sian_pomace_percent), policy.spreading_region),
+        "members": sorted(Member.objects.values_list("number", "status")),
+        "contributions": OliveIntake.objects.filter(kind="contribution").count(),
+        "plan_pools": plan.pools.count(),
+        "balances_paid": sorted(MemberSettlement.objects.filter(kind="balance", allocations__isnull=False)
+                                .values_list("member__number", flat=True)),
+        "balances": MemberSettlement.objects.filter(kind="balance").count(),
+        "ristorno": (ristorno.allocations.count(), ristorno.allocations.filter(capital_amount__gt=0).count(),
+                     ristorno.allocations.filter(withholding_amount__gt=0).count()),
+        "contract_prices": PurchaseContractPrice.objects.count(),
+        "purchases": sorted(OliveIntake.objects.filter(kind="purchase").values_list("price_status", flat=True)),
+        "own_partite": QueueTicket.objects.filter(account="own").count(),
+        "supplier_documents": PurchaseDocument.objects.count(),
+        "supplier_payments": SupplierPayment.objects.filter(allocations__intake__isnull=False).distinct().count(),
+        "bulk_sales": BulkOilSale.objects.count(),
+        "mill_lots": sorted(BottlingRun.objects.filter(order__isnull=True).values_list("labelled", flat=True)),
+        "label_prints_with_warnings": LabelPrint.objects.exclude(warnings=[]).count(),
+        "pomace_movements": sorted(PomaceMovement.objects.values_list("kind", flat=True)),
+        "water_containers": VegetationWaterContainer.objects.count(),
+        "pit_sales": ByProductSale.objects.count(),
+        "spreading": (SpreadingParcel.objects.count(), SpreadingNotice.objects.filter(status="sent").count()),
+        "lines": sorted(ProcessingLine.objects.filter(is_active=True).values_list("code", flat=True)),
+        "calendars": BookingCalendar.objects.filter(is_active=True).count(),
+        "bookings_today": sorted(Booking.objects.filter(slot__starts_at__date=timezone.localdate()).values_list("status", flat=True)),
+        "previous_campaign": (history.filter(is_validated=True, occurred_at__date__gte=previous.start_date,
+                                             occurred_at__date__lte=previous.end_date).count(),
+                              MillingBatch.objects.filter(ticket__weighings__in=history, completed_at__date__gte=previous.start_date,
+                                                          completed_at__date__lte=previous.end_date).count()),
+        "einvoices": sorted(EInvoice.objects.values_list("status", flat=True)),
+        "retail": sorted(RetailSale.objects.values_list("status", flat=True)),
+        "sian_submissions": SianSubmission.objects.count(),
+    }
+
+
+def test_the_manual_profile_adds_the_data_of_the_screenshots_with_its_fixed_values(manuale, client):
+
+    summary = seed_e2e_manuale(password="Secret123!")
+
+    fixed = summary["manuale"]
+    assert {key: fixed[key] for key in ("line_choice_ticket", "selfuse_ticket", "portal_weighing_token", "portal_pin",
+                                        "previous_campaign")} == {
+        "line_choice_ticket": 10, "selfuse_ticket": 12, "portal_weighing_token": "ManualeAreaCliente2026",
+        "portal_pin": "246810", "previous_campaign": manuale,
+    }
+    assert _manuale_counts(manuale) == {
+        "policy": ("on", True, "40.00", "national"),
+        "members": [(1, "active"), (2, "active"), (3, "active"), (4, "withdrawn")],
+        "contributions": 6,
+        "plan_pools": 2,
+        "balances_paid": [1],
+        "balances": 3,
+        "ristorno": (3, 3, 1),
+        "contract_prices": 2,
+        "purchases": ["approved", "approved", "open", "open"],
+        "own_partite": 1,
+        "supplier_documents": 1,
+        "supplier_payments": 1,
+        "bulk_sales": 1,
+        "mill_lots": [False, True],
+        "label_prints_with_warnings": 1,
+        "pomace_movements": ["exit", "theoretical_production", "theoretical_production", "theoretical_production"],
+        "water_containers": 2,
+        "pit_sales": 1,
+        "spreading": (2, 1),
+        "lines": ["L1", "L2"],
+        "calendars": 2,
+        "bookings_today": ["confirmed", "pending_verification"],
+        "previous_campaign": (14, 14),
+        "einvoices": ["delivered", "delivered", "discarded"],
+        "retail": ["confirmed", "draft"],
+        "sian_submissions": 1,
+    }
+    # the E2E accounts stay, with their password (the captures sign in with their storage states)
+    login = client.post("/api/v1/auth/login/", {"username": "e2e.office", "password": "Secret123!"},
+                        content_type="application/json")
+    assert login.status_code == 200
+    client.logout()
+
+    # the ids of the routes point at the rows the captions describe
+    member_weighing = Weighing.objects.get(pk=fixed["member_unvalidated_weighing_id"])
+    assert (member_weighing.is_validated, member_weighing.queue_ticket_id, member_weighing.customer.member.status) == (
+        False, None, "active")
+    to_value = OliveIntake.objects.get(pk=fixed["intake_to_value_id"])
+    to_partita = OliveIntake.objects.get(pk=fixed["intake_to_partita_id"])
+    assert (to_value.price_status, to_value.supplier.full_name) == ("open", "Fornitore Esempio s.r.l.")
+    assert (to_partita.weighing.queue_ticket_id, to_partita.supplier.full_name) == (None, "Fornitore Esempio s.r.l.")
+    # the supplier's delivery without its document is listed, the bulk sale suggests its invoice
+    missing = [item["intake_id"] for item in purchases.missing_documents() if "intake_id" in item]
+    assert [OliveIntake.objects.get(pk=pk).weighing.source_ref for pk in missing] == ["manuale-own-late"]
+    sale = BulkOilSale.objects.get()
+    assert (sale.buyer.full_name, bulk_oil.invoice_suggestion(sale, AdminPolicy.get_current())["code"]) == (
+        "Oleificio Esempio s.r.l.", "invoice_suggestion")
+    discarded = EInvoice.objects.get(pk=fixed["discarded_invoice_id"])
+    assert discarded.status == "discarded" and not EInvoice.objects.filter(replaces=discarded).exists()
+    drafts = list(SianOperation.objects.filter(ticket_id=fixed["sian_draft_ticket_id"], status="draft"))
+    results = checks.run(drafts, policy=AdminPolicy.get_current())
+    failed = {(result["severity"], result["code"]) for line in drafts for result in results[line.id] if not result["passed"]}
+    assert {severity for severity, _code in failed} == {"block", "warn"}, failed
+
+    # the previous campaign reaches the same date of a year ago and goes beyond it (the comparison at the same date)
+    same_day = timezone.localdate() - timedelta(days=365)
+    history = Weighing.objects.filter(source_ref__startswith="manuale-prev-")
+    assert history.filter(occurred_at__date__lte=same_day).exists()
+    # (on 30 June nothing of the previous campaign comes after the same date)
+    assert history.filter(occurred_at__date__gt=same_day).exists() or same_day >= Campaign.objects.get(label=manuale).end_date
+
+    # the self-use partita is the first of the queue and its start asks the reason
+    queued = QueueTicket.objects.filter(status="queued").order_by("position")
+    assert queued[0].queue_number == fixed["selfuse_ticket"]
+    assert compliance.evaluate(queued[0].customer_id).required_reason == "threshold"
+    line_choice = QueueTicket.objects.get(queue_number=fixed["line_choice_ticket"], campaign__label="2026/27")
+    assert (line_choice.status, line_choice.booking_id) == ("queued", None)
+
+    # the public pages: the TV's QR and the customer's area unlocked with the PIN
+    partita = client.get(f"/api/v1/public/partite/{fixed['public_partita_token']}/")
+    assert partita.status_code == 200, partita.content
+    assert partita.json()["partita"]["queue_number"] == 11
+    unlocked = client.post(f"/api/v1/public/links/{fixed['portal_weighing_token']}/pin/", {"pin": "246810"},
+                           content_type="application/json")
+    assert unlocked.status_code == 200, unlocked.content
+    assert json.loads(json.dumps(summary)) == summary  # the command prints it as JSON
+
+
+def test_the_manual_profile_runs_twice_with_the_same_values(manuale):
+
+    first = seed_e2e_manuale(password="Secret123!")
+    counts = _manuale_counts(manuale)
+    second = seed_e2e_manuale(password="Secret123!")
+
+    assert second["manuale"] == first["manuale"]
+    assert _manuale_counts(manuale) == counts
+
+
+def test_the_command_takes_the_manual_profile_and_prints_its_fixed_values(manuale, capsys):
+    call_command("seed_e2e", "--yes-wipe-data", "--manuale")
+
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["manuale"]["portal_pin"] == "246810"
+    assert Campaign.objects.filter(label=manuale).exists()
+
+
+def test_the_standard_seed_has_no_data_of_the_manual(manuale):
+
+    summary = seed_e2e(password="Secret123!")
+
+    assert "manuale" not in summary
+    assert not Member.objects.exists() and not Campaign.objects.filter(label=manuale).exists()
+
+
+def _next(month, day):
+    """The next ``day``/``month`` after today: a clock never behind the real one (the model defaults stamp it)."""
+    today = timezone.localdate()
+    candidate = date(today.year, month, day)
+    return candidate if candidate > today else date(today.year + 1, month, day)
+
+
+@pytest.mark.parametrize(("day", "hour"), [
+    (None, "00:15"), (None, "23:30"),
+    # the first day of a campaign and the last one of the previous
+    ((7, 1), "09:00"), ((6, 30), "18:00"),
+])
+def test_the_manual_profile_runs_at_any_hour_and_keeps_today_before_the_seed(monkeypatch, day, hour):
+
+    _reference_rows()
+    when = _next(*day) if day else timezone.localdate() + timedelta(days=1)
+    moment = timezone.make_aware(datetime.combine(when, time.fromisoformat(hour)))
+    monkeypatch.setattr(timezone, "now", lambda: moment)
+
+    seed_e2e_manuale(password="Secret123!")
+
+    mine = Weighing.objects.filter(source_ref__startswith="manuale-")
+    assert all(row.occurred_at <= moment for row in mine)
+    for batch in MillingBatch.objects.filter(ticket__weighings__source_ref__startswith="manuale-").distinct():
+        delivered = max(row.occurred_at for row in batch.ticket.weighings.all())
+        assert delivered <= batch.started_at <= batch.completed_at <= moment, batch.ticket.queue_number
+    # the contributions and the purchases in the campaign of the plan, the bookings not over
+    campaign = Campaign.for_date(when)
+    assert set(OliveIntake.objects.filter(kind="contribution").values_list("campaign", flat=True)) == {campaign.id}
+    assert SettlementPlan.objects.get(status="approved").campaign_id == campaign.id
+    assert sorted(Booking.objects.values_list("status", flat=True)) == ["confirmed", "pending_verification"]
+    assert all(row.slot.ends_at > moment for row in Booking.objects.select_related("slot"))
