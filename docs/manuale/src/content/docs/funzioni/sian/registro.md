@@ -71,7 +71,10 @@ ai ruoli delle regole SIAN."
 ## Come nascono le bozze
 
 Ogni fatto del programma che va nel registro crea una bozza con il suo codice. Il fatto è la
-**Sorgente** della riga: dalla riga puoi aprirlo con **Apri**.
+**Sorgente** della riga: dalla riga puoi aprirlo con **Apri**. Per un confezionamento o un DDT,
+**Apri** porta all'elenco di **Confezionamento**, non alla singola richiesta; per un lotto del
+frantoio (righe L, L1, L2) e le vendite con DDT del suo olio cercalo invece in **Prodotto finito**,
+scheda **Magazzino**.
 
 | Fatto | Codice della bozza |
 |---|---|

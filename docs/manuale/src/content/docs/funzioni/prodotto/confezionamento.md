@@ -14,11 +14,11 @@ restituisci le confezioni. La usa il personale d'ufficio. Dal menu, in **Cantina
 
 Il percorso di una richiesta:
 
-1. La **richiesta**: formati e quantità che il cliente vuole. Non muove olio.
-2. Il **confezionamento** (TL): scarichi i kg di sfuso dalla botte del cliente e registri le
+1. La richiesta: formati e quantità che il cliente vuole. Non muove olio.
+2. Il confezionamento (TL): scarichi i kg di sfuso dalla botte del cliente e registri le
    confezioni ottenute. Il programma assegna un lotto unico.
-3. Il **DDT**: restituisci al cliente le confezioni del lotto, tutte o in più volte.
-4. La **chiusura**: quando ogni lotto è stato restituito per intero, la richiesta si chiude.
+3. Il DDT: restituisci al cliente le confezioni del lotto, tutte o in più volte.
+4. La chiusura: quando ogni lotto è stato restituito per intero, la richiesta si chiude.
 
 La pagina ha tre schede: **Richieste**, **DDT** e **Formati**. Le operazioni che scrivono dati
 richiedono la connessione al server (vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
@@ -106,7 +106,9 @@ confezioni davvero ottenute.
    registro SIAN ha per l'olio del cliente in quella botte e la scrive sotto il campo, per esempio
    "Nel registro SIAN: Olio di oliva vergine". Se il cliente ha più categorie nella botte propone
    quella con più kg. Se il registro non risponde, o se l'olio è lampante, propone **Olio extra
-   vergine di oliva**. Cambiala se l'olio confezionato è un altro.
+   vergine di oliva**: **Olio di oliva lampante (non confezionabile)** compare nell'elenco ma non si
+   sceglie. Cambiala se l'olio confezionato è un altro: la categoria che scegli tu resta anche se
+   poi cambi botte, e il lotto nasce con quella.
 8. Controlla **Origine dell'olio**: il programma propone l'origine predefinita delle regole del
    registro SIAN, di solito 1 - Italia. Scegline un'altra se l'olio ha un'origine diversa. Per una
    botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma (vedi
@@ -124,7 +126,7 @@ anche "Stampa il cartello del lotto dalla richiesta.". Il programma:
 - scarica i kg dalla giacenza del cliente in quella botte (nel conto deposito il movimento è
   **Scarico per confezionamento**, con il lotto come riferimento);
 - prepara la bozza del TL (o del TL1) nel [Registro SIAN](/manuale/funzioni/sian/registro/);
-- mostra il lotto nella richiesta, con le confezioni **da restituire** per formato.
+- mostra il lotto nella richiesta, con le confezioni da restituire per formato.
 
 Esempio: 137,40 kg scaricati, 30 latte da 5 L. Litri ottenuti 150,00 L, densità 0,9160.
 
@@ -138,7 +140,8 @@ giorno.
 Un lotto registrato senza etichetta (TL1) ha il pulsante **Etichettato il…** finché ci sono
 confezioni del lotto ancora in frantoio.
 
-1. Apri la richiesta e, sul lotto, premi **Etichettato il…**.
+1. Apri la richiesta e, sul lotto, premi **Etichettato il…**. Si apre **Etichettatura del lotto
+   … (TL2)**.
 2. In **Data dell'etichettatura** lascia oggi o indica il giorno. Non può essere futura né
    precedere il confezionamento. Oltre il termine di registrazione SIAN scrivi anche il **Motivo del
    ritardo**.

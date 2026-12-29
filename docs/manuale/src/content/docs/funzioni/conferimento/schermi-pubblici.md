@@ -46,8 +46,8 @@ Il cliente, senza account:
   avvio**, cioè fra quanti minuti si stima che parta la prossima molitura.
 - **Molitura e ritiro**: una scheda per ogni partita in molitura e per ogni partita pronta, con il
   numero (**#12**), lo stato (**In molitura** o **Pronte**), il **Cliente** con il nome mascherato,
-  il **Codice cliente**, i kg di **Olive**, la **Fine prevista** per quelle in molitura, l'ora
-  **Pronta alle** per quelle pronte, e il QR della partita. Se le schede non stanno in una
+  il **Codice cliente**, i kg di **Olive**, l'ora **Pronta alle** per quelle pronte, e il QR della
+  partita. Se le schede non stanno in una
   schermata, le pagine ruotano da sole (**Pagina N/M**, **cambio tra N s**); si va avanti e
   indietro anche con **Pagina precedente** e **Pagina successiva** o con le frecce della tastiera.
 - **Stato della molitura**: le partite **In molitura** con i kg e **Avviata alle**, e le partite
@@ -67,6 +67,10 @@ I tempi vengono dalla **Durata di una molitura** e dalle **Moliture contemporane
 partita in coda prende la prima linea che si libera e la tiene per una durata. Una molitura che
 dura più o meno del previsto sposta le stime di tutte quelle dopo: sono indicazioni, non
 appuntamenti.
+
+Il programma stima i tempi solo delle partite in coda. Una partita già in molitura non ha una
+fine prevista, né sulla TV né nelle pagine aperte dai QR: la TV mostra **Avviata alle** in
+**Stato della molitura**.
 
 ### Accendere la TV
 
@@ -110,9 +114,11 @@ così riparte anche se il server non risponde. Non mostra mai come attuali dati 
 
 ## La pagina della partita dal QR della TV
 
-<!-- DA VERIFICARE: la pagina è in 071f48d (PublicPartitaPage.jsx), ma il backend che la serve
-(GET /api/v1/public/partite/<token>/ e il QR della TV che vi punta) è in integ/batch2 (refactor/be-money
-908b05c), non in 071f48d: il testo vale con i due rami uniti. -->
+<!-- DA VERIFICARE: la pagina è in be9137d (PublicPartitaPage.jsx, route /public/partita in main.jsx),
+ma il backend che la serve (GET /api/v1/public/partite/<token>/, views/portal.py PortalDisplayView, e il
+QR della TV che vi punta) è in integ/batch2 (refactor/be-money 908b05c), non in be9137d: lì il QR della
+TV apre ancora la pagina della prima pesata (views/profile_public.py:135 e 246). Il testo vale con i due
+rami uniti. -->
 
 Il cliente inquadra con il telefono il QR di una scheda della TV e apre la pagina della sua partita.
 La pagina non chiede né PIN né data di nascita. Mostra:
@@ -122,11 +128,15 @@ La pagina non chiede né PIN né data di nascita. Mostra:
 - lo stato: **In molitura** o **Pronta**, oppure **In coda** se la partita torna in coda;
 - i kg di **Olive**;
 - il **Cliente**: codice cliente e nome mascherato, come sulla TV;
-- solo mentre la partita è in coda, **Attesa stimata**, **Inizio molitura previsto** e **Fine
+- mentre la partita è in coda, **Attesa stimata**, **Inizio molitura previsto** e **Fine
   molitura prevista**.
 
-La pagina si aggiorna da sola ogni 30 secondi. Per una partita in molitura non mostra la fine
-prevista: quella resta sulla scheda della TV.
+Per una partita in molitura la pagina non mostra attesa né inizio: mostra solo **Fine molitura
+prevista**, quando il programma ne ha una stima. Oggi il programma stima solo le partite in coda
+(vedi [I tempi stimati](#i-tempi-stimati)), quindi per una partita in molitura la pagina non mostra
+orari.
+
+La pagina si aggiorna da sola ogni 30 secondi.
 
 Dal QR della TV non si aprono lo sblocco del nome né l'**Area cliente**: per quelli serve il QR
 della ricevuta.
@@ -136,7 +146,10 @@ della ricevuta.
 - **Link non valido**: l'indirizzo non è quello di un QR della TV. Il cliente inquadri di nuovo il
   QR sullo schermo.
 - **Impossibile leggere la partita.** con **Riprova**: il server non ha risposto alla prima
-  lettura. Se non risponde a una lettura successiva, la pagina resta con gli ultimi dati letti.
+  lettura. Il cliente prema **Riprova**.
+- **Dati non aggiornati: ultima lettura alle …**: una lettura successiva non è riuscita. La pagina
+  resta con i dati dell'ultima lettura riuscita, fatta all'ora indicata. L'avviso sparisce alla
+  prima lettura che riesce: la pagina riprova da sola ogni 30 secondi.
 
 <!-- screenshot: public-partita-qr-tv | /public/partita | anonimo | La pagina della partita aperta dal QR della TV: numero, stato, kg e cliente mascherato -->
 
@@ -188,8 +201,8 @@ L'**Area cliente** mostra al cliente tutta la sua partita.
 L'area mostra:
 
 - **Partita n. N – campagna AAAA/AA** e i passaggi **Conferito**, **In coda**, **In molitura**,
-  **Pronto**, **Ritirato**, con **Inizio previsto** e **Fine prevista** mentre la partita aspetta
-  o è in molitura;
+  **Pronto**, **Ritirato**, con **Inizio previsto** e **Fine prevista** mentre la partita è in
+  coda;
 - l'**Olio**: **Olio in kg**, **Olio in litri**, **Resa** e la data di fine molitura;
 - le **Pesate** della partita: data e ora, lordo, cassette, tara, netto, provenienza (cultivar,
   BIO, DOP/IGP, data di raccolta) e stato;
