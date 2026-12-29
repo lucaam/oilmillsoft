@@ -15,9 +15,9 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from ... import oil_categories
-from ...models import AdminPolicy, Campaign, Customer, SianOperation, SianOperationCode, StorageTank
+from ...models import AdminPolicy, Campaign, Customer, OilAnalysis, SianOperation, SianOperationCode, StorageTank
 from ..audit import record as audit
-from ..common import user_or_none
+from ..common import start_of, user_or_none
 from . import (
     AWAITING_SECOND,
     CANCEL,
@@ -712,12 +712,34 @@ def _dop_value(field, value):
     return value.strip()
 
 
-def _refuse_unanalysed_category(category, policy):
-    # guida v6 p. 77: the oil of a milling stays "in attesa di classificazione" until its analysis;
-    # the draft follows the same policy as the classification (services.quality.classification_check)
+def _has_analysis(line) -> bool:
+    """A live analysis of a live sample of the line's partita or milling, or of its tank and owner from its day on."""
+    subject = Q(sample__ticket_id=line.ticket_id) if line.ticket_id else Q()
+    if line.milling_batch_id:
+        subject |= Q(sample__milling_batch_id=line.milling_batch_id)
+    if line.tank_id and line.operation_date:
+        subject |= Q(sample__tank_id=line.tank_id, sample__owner_id=line.customer_id, sample__sampled_at__gte=start_of(line.operation_date))
+    return bool(subject) and OilAnalysis.objects.filter(subject, voided_at__isnull=True, sample__voided_at__isnull=True).exists()
+
+
+def requires_analysis(category, policy) -> bool:
+    """Whether the policy blocks ``category`` on the oil of a milling without its analysis."""
     lampante = category == oil_categories.LAMPANTE
     setting = policy.classification_analysis_required_lampante if lampante else policy.classification_analysis_required
-    if setting == AdminPolicy.QUALITY_BLOCK:
+    return setting == AdminPolicy.QUALITY_BLOCK
+
+
+def milled_category_choices(line, policy) -> list:
+    """The categories the draft of a milling's oil takes: those the policy blocks only with an analysis."""
+    analysed = _has_analysis(line)
+    return [category for category in oil_categories.CODES
+            if category in (oil_categories.PENDING, line.category) or analysed or not requires_analysis(category, policy)]
+
+
+def _refuse_unanalysed_category(category, policy, line):
+    # guida v6 p. 77: the oil of a milling stays "in attesa di classificazione" until its analysis;
+    # the draft follows the same policy as the classification (services.quality.classification_check)
+    if requires_analysis(category, policy) and not _has_analysis(line):
         raise SianError(409, "category_requires_classification",
                         "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
                         field="category", category=category)
@@ -778,7 +800,7 @@ def _edits(line, data, policy):
             if code not in CATEGORY_EDITABLE_CODES and not unknown_stock:
                 raise SianError(400, "field_derived", DERIVED_HINTS["category"], field=field, hint="category")
             if code in MILLED_OIL_CODES and category not in (oil_categories.PENDING, line.category):
-                _refuse_unanalysed_category(category, policy)
+                _refuse_unanalysed_category(category, policy, line)
             changes[field] = category
         elif field == "category_end":
             # the category at the end: a transfer (T12, M1/M2) or a change chosen by hand may change
