@@ -504,11 +504,12 @@ def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category(
     BottlingRun.objects.filter(pk=run.pk).update(category="lampante")
     _refused(lambda: h.draft([line(run, article, 1)]), 409, "sale_category_not_retail")
     BottlingRun.objects.filter(pk=run.pk).update(category="pending")
-    # domain fix of wave H (M-5, guida v6 §7.7 p. 56): the oil "in attesa di classificazione" is not put on
-    # sale, never with a confirmation, and the counter does not offer it
-    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "sale_category_not_retail")
-    assert (refused.extra["problem"], refused.extra["category"]) == ("sale_category_pending", "pending")
-    _refused(lambda: h.draft([line(run, article, 1)], acknowledge=["sale_category_pending"]), 409, "sale_category_not_retail")
+    # guida v6 §7.7 p. 56: the oil "in attesa di classificazione" is not put on sale, never with a
+    # confirmation, with the code of the warehouse and the DDT; the counter does not offer it
+    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "category_unclassified_sale")
+    assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "pending"}
+    _refused(lambda: h.draft([line(run, article, 1)], acknowledge=["category_unclassified_sale"]), 409,
+             "category_unclassified_sale")
     office_client = login(Client(), R.ROLE_OFFICE)
     assert not [row for row in office_client.get(h.CATALOGUE).json()["products"] if row["run"]["id"] == run.id]
     BottlingRun.objects.filter(pk=run.pk).update(category="evo", labelled=False)
