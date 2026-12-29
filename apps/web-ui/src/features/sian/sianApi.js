@@ -270,6 +270,7 @@ export function parseDecimalInput(value, places = 2) {
 }
 
 export const codeLabel = (line) => line?.code?.code || (line?.needs_code ? '?' : '—')
+export const lineName = (t, line) => `${codeLabel(line)} · ${subjectLabel(line, t)} · ${line.operation_date ?? ''}`
 export const kgText = (value) => (value === null || value === undefined || value === '' ? '—' : formatKg(value))
 export const litersText = (value) => (value === null || value === undefined || value === '' ? '—' : formatLiters(value))
 

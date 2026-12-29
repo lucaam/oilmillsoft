@@ -58,7 +58,7 @@
       "tl_t9_balance": "TL/T9 balance",
       "subject_code": "Subject's CUAA",
       "tank_code": "SIAN code of the tank",
-      "pending_correction": "No oil correction pending",
+      "pending_correction": "Oil corrections of the partita",
       "document_required": "Supporting document",
       "older_drafts_pending": "Older drafts not sent",
       "chronological_order": "Chronological order",
@@ -142,7 +142,8 @@
       "original_missing": "The accepted original line is missing: import its outcome first.",
       "invoice_reference_missing": "The notes lack the reference of the purchase invoice of the oil sold (molenda).",
       "olive_stock": "Olives available {{available}}, required {{required}} (on {{day}}).",
-      "operation_in_future": "Operation of {{date}}, after today."
+      "operation_in_future": "Operation of {{date}}, after today.",
+      "pending_correction": "It is approved or cancelled from the partita in the queue."
     },
     "derived_hints": {
       "quantity": "Correct the measured oil (oil correction).",
@@ -311,7 +312,8 @@
       "outcome": "Import outcome",
       "set_subject_code": "Set the subject code",
       "use_suggested_code": "Use code {{code}}",
-      "open_tanks": "Open the tanks"
+      "open_tanks": "Open the tanks",
+      "open_queue": "Open the queue"
     },
     "confirm": {
       "title": "Confirmation of the SIAN registrations",
@@ -337,7 +339,8 @@
       "confirm_title": "Generate the file for the SIAN",
       "confirm_text": "Generate the file of the selected lines ({{count}})? Once exported they are corrected only with a revision.",
       "done": "Submission #{{id}} generated with {{count}} lines: download it, upload it to the portal and mark it as uploaded.",
-      "failed": "Generating the file failed."
+      "failed": "Generating the file failed.",
+      "partita": "partita {{number}}"
     },
     "submissions": {
       "caption": "Submissions to the SIAN",

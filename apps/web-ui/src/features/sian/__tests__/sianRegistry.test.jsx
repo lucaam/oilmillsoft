@@ -409,9 +409,35 @@ describe('SianRegistryPage: the export', () => {
     selectRow(11)
     fireEvent.click(screen.getByTestId('sian-export'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    const failures = await screen.findByTestId('sian-export-failures')
-    expect(failures).toHaveTextContent('#11: Sorgente invariata')
+    const failure = within(await screen.findByTestId('sian-export-failures')).getByTestId('sian-export-failure-11')
+    expect(failure).toHaveTextContent('T0A · F2ADM401 · Fase Collaudo A · 2026-11-24 · partita 12')
+    expect(within(failure).getByTestId('sian-export-check-source_unchanged')).toHaveTextContent('Sorgente invariata')
     expect(screen.getByTestId('where')).toHaveTextContent('tab=confirmed')
+    fireEvent.click(within(failure).getByTestId('sian-export-open-line'))
+    expect(await screen.findByTestId('sian-op-flyout')).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('operation=11')
+  })
+
+  it('names the oil correction waiting for its second approval that keeps a line from the export, and points at the queue', async () => {
+    const confirmed = line({ id: 11, status: 'confirmed', actions: ['export', 'unconfirm', 'manual'], editable_fields: [] })
+    server([
+      [/^GET \/sian\/operations\/\?status=confirmed/, page([confirmed])],
+      [/^POST \/sian\/submissions\//, [{ detail: 'Alcune righe non superano i controlli dell\'esportazione.', code: 'export_check_failed',
+        failures: [{ id: 11, checks: [{ code: 'pending_correction', severity: 'block', passed: false,
+          message: 'Una correzione dell\'olio della partita è in attesa di approvazione.', ticket_id: 40 }] }] }, 409]],
+      ...COMMON,
+    ])
+    renderPage(admin, '/sian_registry?tab=confirmed')
+    await screen.findByTestId('sian-op-row-11')
+    selectRow(11)
+    fireEvent.click(screen.getByTestId('sian-export'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    const check = within(await screen.findByTestId('sian-export-failure-11')).getByTestId('sian-export-check-pending_correction')
+    expect(check).toHaveTextContent('Correzioni dell\'olio della partita')
+    expect(check).toHaveTextContent('Una correzione dell\'olio della partita è in attesa di approvazione.')
+    expect(check).toHaveTextContent('Si conferma o si annulla dalla partita nella coda.')
+    fireEvent.click(within(check).getByTestId('sian-open-queue'))
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/queue$/)
   })
 })
 
@@ -465,6 +491,23 @@ describe('SianRegistryPage: the category of a milling\'s oil', () => {
     fireEvent.click(within(flyout).getByTestId('sian-op-save'))
     expect(await within(flyout).findByText('Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.')).toBeInTheDocument()
     expect(within(flyout).queryByTestId('sian-op-saved')).toBeNull()
+  })
+})
+
+describe('SianRegistryPage: an oil correction waiting for its second approval', () => {
+  it('points a line whose oil correction waits for the second approval at the queue', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ checks_summary: { state: 'block', blocks: 1, warnings: 0 }, check_results: [
+        { code: 'pending_correction', severity: 'block', passed: false, message: 'Una correzione dell\'olio della partita è in attesa di approvazione.', ticket_id: 40 },
+      ] })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const check = await screen.findByTestId('sian-op-check-pending_correction')
+    expect(within(check).getByTestId('sian-op-check-pending_correction-detail')).toHaveTextContent('Si conferma o si annulla dalla partita nella coda.')
+    fireEvent.click(within(check).getByTestId('sian-open-queue'))
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/queue$/)
   })
 })
 

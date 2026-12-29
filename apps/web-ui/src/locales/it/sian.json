@@ -58,7 +58,7 @@
       "tl_t9_balance": "Quadratura TL/T9",
       "subject_code": "CUAA del soggetto",
       "tank_code": "Codice SIAN della botte",
-      "pending_correction": "Nessuna correzione dell'olio in attesa",
+      "pending_correction": "Correzioni dell'olio della partita",
       "document_required": "Documento giustificativo",
       "older_drafts_pending": "Bozze più vecchie non inviate",
       "chronological_order": "Ordine cronologico",
@@ -142,7 +142,8 @@
       "original_missing": "Manca la riga originale acquisita: importa prima il suo esito.",
       "invoice_reference_missing": "Nelle note manca il riferimento alla fattura d'acquisto dell'olio ceduto (molenda).",
       "olive_stock": "Olive disponibili {{available}}, richieste {{required}} (il {{day}}).",
-      "operation_in_future": "Operazione del {{date}}, dopo oggi."
+      "operation_in_future": "Operazione del {{date}}, dopo oggi.",
+      "pending_correction": "Si conferma o si annulla dalla partita nella coda."
     },
     "derived_hints": {
       "quantity": "Correggi l'olio misurato (correzione dell'olio).",
@@ -311,7 +312,8 @@
       "outcome": "Importa esito",
       "set_subject_code": "Imposta il codice soggetto",
       "use_suggested_code": "Usa il codice {{code}}",
-      "open_tanks": "Apri le botti"
+      "open_tanks": "Apri le botti",
+      "open_queue": "Apri la coda"
     },
     "confirm": {
       "title": "Conferma delle registrazioni SIAN",
@@ -337,7 +339,8 @@
       "confirm_title": "Genera il file per il SIAN",
       "confirm_text": "Generare il file con le righe selezionate ({{count}})? Dopo l'esportazione si correggono solo con una rettifica.",
       "done": "Invio #{{id}} generato con {{count}} righe: scaricalo, caricalo sul portale e segnalo come caricato.",
-      "failed": "Generazione del file non riuscita."
+      "failed": "Generazione del file non riuscita.",
+      "partita": "partita {{number}}"
     },
     "submissions": {
       "caption": "Invii al SIAN",

@@ -7,10 +7,8 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert } from '../../ui'
 import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
-  DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, codeLabel, failedChecks, paths, reasonState, sianErrorText, subjectLabel, useIdempotentSend,
+  DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, failedChecks, lineName, paths, reasonState, sianErrorText, useIdempotentSend,
 } from './sianApi'
-
-const lineName = (t, line) => `${codeLabel(line)} · ${subjectLabel(line, t)} · ${line.operation_date ?? ''}`
 
 // What the review of the selected lines says (from the checks, then from a partial answer of the
 // confirmation): the lines a block excludes, those waiting for a second user other than this one,

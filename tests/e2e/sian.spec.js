@@ -5,6 +5,7 @@ const { REASON, kgPattern, millDay, sianApi } = require('./helpers/sian')
 const { qualityApi } = require('./helpers/quality')
 const { stockApi } = require('./helpers/stock')
 const { api } = require('./helpers/fase2')
+const { ticketCard } = require('./helpers/queue')
 
 // ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5; domain opinion of
 // wave F §2): every fact that goes in the SIAN register is a draft that an administrator
@@ -215,6 +216,37 @@ test.describe.serial('Registro SIAN', () => {
     const refused = await adm4.client.patch(`/sian/operations/${line.id}/`, { notes: 'Nota dopo invio', reason: REASON })
     expect(refused.status()).toBe(409)
     expect((await refused.json()).code).toBe('line_immutable')
+  })
+
+  test('ADM4-3b: an oil correction waiting for its second approval keeps a confirmed line from the export, and the registry points at the queue', async ({ page }) => {
+    await loginAs(page, 'admin')
+    const adm4 = sianApi(page)
+    const { ticket, line } = await adm4.milledT0A({ oilKg: '48.00' })
+    await adm4.confirm([line.id])
+    // 25 % above the measure: beyond the four eyes of the correction
+    const requested = await adm4.correctOil(ticket, '60.00')
+    expect(requested.applied).toBe(false)
+    try {
+      await page.goto(registry({ tab: 'confirmed', ticket_id: ticket.id }))
+      await page.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`).check()
+      await page.locator('[data-test-subj="sian-export"]').click()
+      const refused = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/submissions/') && response.request().method() === 'POST')
+      await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+      const answer = await refused
+      expect(answer.status()).toBe(409)
+      const body = await answer.json()
+      expect(body.code).toBe('export_check_failed')
+      expect(body.failures.find((item) => item.id === line.id).checks.map((check) => check.code)).toContain('pending_correction')
+      const failure = page.locator(`[data-test-subj="sian-export-failures"] [data-test-subj="sian-export-failure-${line.id}"]`)
+      await expect(failure.locator('[data-test-subj="sian-export-check-pending_correction"]')).toContainText(/Correzioni dell'olio della partita|Oil corrections of the partita/)
+      expect((await adm4.line(line.id)).status).toBe('confirmed')
+      // where the correction is approved: the partita's card on the queue
+      await failure.locator('[data-test-subj="sian-open-queue"]').click()
+      await expect(page).toHaveURL(/\/queue$/)
+      await expect(ticketCard(page, ticket).locator('[data-test-subj="oilcorr-badge-pending"]')).toBeVisible()
+    } finally {
+      await adm4.client.post(`/oil-corrections/${requested.correction.id}/cancel/`, {})
+    }
   })
 
   test('ADM4-4: the oil correction of a partita already sent creates the linked revision in draft, with its reason', async ({ page }) => {

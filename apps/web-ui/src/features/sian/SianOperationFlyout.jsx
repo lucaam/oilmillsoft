@@ -10,7 +10,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer, ReasonModal } from '../../ui'
 import { paths as qualityPaths } from '../quality/qualityApi'
 import FieldList from './FieldList'
-import { ChecksList } from './SianChecks'
+import { ChecksList, QUEUE_PATH } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianDopSection, { dopFormOf, dopValue, invalidDopField } from './SianDopSection'
 import SianManualModal from './SianManualModal'
@@ -238,6 +238,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     if (name === 'subject_code') setModal('subject')
     if (name === 'suggested_code' && result?.suggested_code) set('code')(result.suggested_code)
     if (name === 'tank') navigate('/tanks')
+    if (name === 'queue') navigate(QUEUE_PATH)
   }
 
   const codeOptions = useMemo(() => {
