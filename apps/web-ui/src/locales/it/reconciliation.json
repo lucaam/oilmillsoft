@@ -17,7 +17,7 @@
       "SIAN_OIL_MISMATCH": "SIAN diverso dall'olio misurato",
       "SALE_WITHOUT_DOCUMENT": "Vendita senza documento",
       "MILLING_NOT_CERTIFIED": "Molitura non certificata",
-      "AV_STORAGE_OVER_30_DAYS": "Acque stoccate oltre 30 giorni",
+      "AV_STORAGE_OVER_30_DAYS": "Acque stoccate oltre il limite",
       "RT_POS_MISMATCH": "Pagamento elettronico RT diverso dal POS",
       "RETAIL_WITHOUT_RT_DOCUMENT": "Vendita al banco senza documento commerciale",
       "RT_DAILY_TOTAL_MISMATCH": "Chiusura del registratore diversa dai documenti"

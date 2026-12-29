@@ -97,3 +97,17 @@ describe('ReconciliationPage, the document of a by-product sale', { timeout: 20_
     expect(sales).toHaveTextContent(/2026-11-24 · Contanti · 40,00\s€ \(stornato\)/)
   })
 })
+
+describe('ReconciliationPage, the vegetation water stored too long', { timeout: 20_000 }, () => {
+  it('names the item by the limit of the rules, never a fixed number of days', async () => {
+    server([{
+      ...item, id: 33, code: 'AV_STORAGE_OVER_30_DAYS', severity: 'high', subject_key: 'container:2', sale: null, vegetation_water_container: { id: 2, code: 'V1' },
+      details: { container_id: 2, age_days: 46, storage_max_days: 45 }, actions: ['open_vegetation_water'],
+    }])
+    renderUi(<ReconciliationPage user={{ role: 'office' }} />, { route: '/reconciliation?tab=items' })
+    const row = await screen.findByTestId('recon-item-row-33')
+    expect(row).toHaveTextContent('Acque stoccate oltre il limite')
+    expect(row).toHaveTextContent('Contenitore V1 · 46 giorni')
+    expect(row).not.toHaveTextContent('30 giorni')
+  })
+})

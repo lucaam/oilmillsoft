@@ -17,7 +17,7 @@
       "SIAN_OIL_MISMATCH": "SIAN differs from the measured oil",
       "SALE_WITHOUT_DOCUMENT": "Sale without document",
       "MILLING_NOT_CERTIFIED": "Milling not certified",
-      "AV_STORAGE_OVER_30_DAYS": "Water stored over 30 days",
+      "AV_STORAGE_OVER_30_DAYS": "Water stored beyond the limit",
       "RT_POS_MISMATCH": "RT electronic payment differs from the POS",
       "RETAIL_WITHOUT_RT_DOCUMENT": "Counter sale without a commercial document",
       "RT_DAILY_TOTAL_MISMATCH": "Register close differing from the documents"
