@@ -159,7 +159,7 @@ def _has_any_role(user, *roles):
 
 
 def _role_forbidden(detail):
-    return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
+    return Response({"detail": detail, "code": "permission_denied"}, status=status.HTTP_403_FORBIDDEN)
 
 
 def _customer_quality_issues(customer):

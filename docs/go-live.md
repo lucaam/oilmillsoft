@@ -96,7 +96,7 @@ L'override imposta per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`, `OILMI
 - `OILMILL_ALLOWED_HOSTS`;
 - `OILMILL_CSRF_TRUSTED_ORIGINS=https://<dominio>`;
 - `OILMILL_PUBLIC_BASE_URL=https://<dominio>`;
-- `OILMILL_HSTS_SECONDS`, solo quando HTTPS funziona stabilmente.
+- `OILMILL_HSTS_SECONDS`: `.env.example` parte da un giorno (`86400`), che protegge già dal declassamento a HTTP sulla LAN; portalo a un anno (`31536000`) dopo qualche settimana in cui il certificato si è rinnovato senza problemi. Con HSTS attivo un certificato scaduto, o la CA locale non installata su un dispositivo che ha già visitato il sito, blocca il browser senza la possibilità di ignorare l'avviso. In modalità `internal` un dispositivo nuovo scarica la radice in HTTP prima della sua prima visita in HTTPS, quando non ha ancora lo stato HSTS.
 
 Caddy rimanda l'HTTP su HTTPS da sé. HSTS preload e HSTS sui sottodomini restano gli avvisi attesi di `manage.py check --deploy`.
 
@@ -233,7 +233,7 @@ Per tornare indietro:
 - **Duplicati.** `docker compose exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
 - **Account bloccato da tentativi errati.** `docker compose exec backend python manage.py unlock_login <utente>`.
 - **Log.** Si leggono con `docker compose logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`. Docker ruota i log di ogni container (`OILMILL_LOG_MAX_SIZE`, default 10 MB, per `OILMILL_LOG_MAX_FILES` file, default 5).
-- **Redis o broker giù.** Le richieste non danno errori: gli eventi in tempo reale e le notifiche push si perdono (con una riga di log), un avviso al cliente risulta fallito con `broker_unavailable`. Con Redis fermo l'errore è immediato, con l'host irraggiungibile costa pochi secondi per richiesta (circa uno per un avviso, due per ogni gruppo di eventi). Un Redis che accetta la connessione ma non risponde trattiene invece la pubblicazione degli eventi fino a qualche minuto, perché il channel layer tiene un timeout lungo per i websocket: si risolve riavviando Redis.
+- **Redis o broker giù.** Le richieste non danno errori: gli eventi in tempo reale e le notifiche push si perdono (con una riga di log), un avviso al cliente risulta fallito con `broker_unavailable`. Con Redis fermo l'errore è immediato, con l'host irraggiungibile costa pochi secondi per richiesta (circa uno per un avviso, due per ogni gruppo di eventi). Anche un Redis che accetta la connessione ma non risponde costa al più un paio di secondi per gruppo di eventi: la pubblicazione usa un channel layer con un timeout breve, separato da quello dei websocket. I websocket aperti restano appesi finché Redis non torna: si risolve riavviando Redis.
 - **Attività periodiche** (servizio `beat`, ora di Roma):
   - ogni 30 minuti: le assenze delle prenotazioni (due ore dopo la fascia);
   - 03:15: pulizia dello storico azioni (audit), secondo la conservazione impostata;
