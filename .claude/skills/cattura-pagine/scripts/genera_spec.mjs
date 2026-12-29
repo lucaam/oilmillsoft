@@ -57,6 +57,9 @@ for (const [index, entry] of (list.voci || []).entries()) {
   if (entry.nascondi != null && !(Array.isArray(entry.nascondi) && entry.nascondi.every((item) => typeof item === 'string'))) {
     errors.push(`${at}: nascondi è un elenco di data-test-subj`)
   }
+  if (entry.colore_maschera != null && !(typeof entry.colore_maschera === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(entry.colore_maschera))) {
+    errors.push(`${at}: colore_maschera è un colore #rrggbb o #rrggbbaa`)
+  }
   for (const [step, action] of (entry.azioni || []).entries()) {
     const keys = Object.keys(action || {})
     if (keys.length !== 1 || !ACTIONS.includes(keys[0])) errors.push(`${at}.azioni[${step}]: una sola chiave tra ${ACTIONS.join(', ')}`)
@@ -77,6 +80,7 @@ const voci = list.voci.map((entry) => ({
   nascondi: entry.nascondi || [],
   azioni: entry.azioni || [],
   pagina_intera: Boolean(entry.pagina_intera),
+  colore_maschera: entry.colore_maschera || '#d9d9d9', // neutro, al posto del fucsia di Playwright
 }))
 
 process.stdout.write(`// GENERATO da .claude/skills/cattura-pagine/scripts/genera_spec.mjs: file temporaneo, non committarlo.
@@ -112,6 +116,12 @@ async function stableShot(page, options) {
 
 fs.mkdirSync(USCITA, { recursive: true })
 
+// I campi data nativi (<input type="date">) seguono la lingua dell'interfaccia del browser, non il
+// locale del contesto: con solo locale it-IT escono come mm/dd/yyyy. Funziona l'ambiente del
+// processo del browser con LANG e LANGUAGE insieme (verificato il 2026-12-29 con Playwright 1.60:
+// --lang=it-IT tra gli argomenti di lancio non basta, LANG da solo nemmeno).
+test.use({ launchOptions: { env: { ...process.env, LANG: 'it_IT.UTF-8', LANGUAGE: 'it_IT:it' } } })
+
 for (const voce of VOCI) {
   test.describe(\`cattura \${voce.id}\`, () => {
     test.use({
@@ -144,6 +154,7 @@ for (const voce of VOCI) {
         animations: 'disabled',
         caret: 'hide',
         mask: voce.nascondi.map((value) => subj(page, value)),
+        maskColor: voce.colore_maschera,
       })
       fs.writeFileSync(path.join(USCITA, \`\${voce.id}.png\`), shot)
     })

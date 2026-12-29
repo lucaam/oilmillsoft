@@ -40,6 +40,7 @@ Un file JSON con una cartella di uscita e le voci:
 | `attendi` | no | `data-test-subj` che deve essere visibile prima dello scatto (15 s). Senza, si aspetta il landmark `main`, ma solo come tentativo: indica sempre un `attendi` |
 | `azioni` | no | in ordine: `{"click": subj}`, `{"fill": [subj, testo]}`, `{"press": "Escape"}`, `{"hover": subj}`, `{"attendi": subj}` |
 | `nascondi` | no | `data-test-subj` da mascherare (orologi, dati che cambiano) |
+| `colore_maschera` | no | colore delle maschere, `#rrggbb` o `#rrggbbaa` (default `#d9d9d9`, un grigio neutro al posto del fucsia di Playwright) |
 | `pagina_intera` | no, `false` | `true` per l'intera altezza (liste sul telefono) |
 
 Lo spec forza la lingua italiana (localStorage `oilmill-language` e `locale` `it-IT`), `Europe/Rome` e il tema chiaro. Gli E2E normali girano in inglese; le catture no.
@@ -90,3 +91,6 @@ Riporta:
 - le voci catturate e quelle fallite, con id, motivo (di solito `attendi` non trovato) e percorso del trace in `test-results/`;
 - la cartella delle uscite;
 - se hai spostato i file, dove.
+
+## Lingua dei campi data
+I campi data nativi (`<input type="date">`) seguono la lingua dell'interfaccia del browser, non il `locale` del contesto: con solo `locale: 'it-IT'` escono come `mm/dd/yyyy`. Lo spec generato avvia il browser con `LANG=it_IT.UTF-8` e `LANGUAGE=it_IT:it` (`launchOptions.env`). Verificato il 2026-12-29 con Playwright 1.60: `--lang=it-IT` tra gli argomenti di lancio non basta, e `LANG` da solo nemmeno.
