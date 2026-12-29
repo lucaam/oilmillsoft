@@ -209,6 +209,32 @@ describe('the commitment of a member', () => {
   })
 })
 
+describe('the change of a commitment', () => {
+  it('sends only the fields changed of a member\'s commitment', async () => {
+    const COMMITMENT = { id: 2, member: REF, campaign: CAMPAIGN, hectares: '2.50', expected_kg: '8000.000', obligation: 'all_production',
+      delivery_mode: null, effective_delivery_mode: 'contribution', notes: '', delivered_kg: '0.000', shortfall_kg: '8000.000', warnings: [] }
+    const { writes } = server([
+      [/^PATCH \/cooperative\/commitments\/2\/$/, { ...COMMITMENT, expected_kg: '9000.000', delivery_mode: 'service' }],
+      ['/cooperative/contributions/', page([])],
+      ['/cooperative/prevalence/', { warnings: [] }],
+      ['/cooperative/commitments/', { results: [COMMITMENT] }],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    fireEvent.click(await screen.findByTestId('cooperative-commitment-edit-1'))
+    const modal = await screen.findByTestId('cooperative-commitment-modal')
+    expect(within(modal).getByTestId('cooperative-commitment-member')).toHaveTextContent('1 - Socio Uno')
+    expect(within(modal).getByTestId('cooperative-commitment-hectares')).toHaveValue('2.50')
+    expect(within(modal).getByTestId('cooperative-commitment-save')).toBeDisabled()
+    fireEvent.change(within(modal).getByTestId('cooperative-commitment-expected'), { target: { value: '9000' } })
+    fireEvent.change(within(modal).getByTestId('cooperative-commitment-mode'), { target: { value: 'service' } })
+    fireEvent.click(within(modal).getByTestId('cooperative-commitment-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'PATCH', path: '/cooperative/commitments/2/', body: { expected_kg: '9000', delivery_mode: 'service' } })
+    await waitFor(() => expect(screen.queryByTestId('cooperative-commitment-modal')).toBeNull())
+  })
+})
+
 describe('MembersTab', () => {
   it('records the exit of a member with its cause and resolution', async () => {
     const { writes } = server([

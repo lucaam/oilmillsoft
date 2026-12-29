@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconPlus } from '@tabler/icons-react'
+import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
 import { formatDateTime, formatPercent } from '../../lib/format'
-import OnlineOnly from '../../offline/OnlineOnly'
+import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
-import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment } from './cooperativeApi'
+import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment, updateCommitment } from './cooperativeApi'
 import { cooperativeErrorText, cooperativeWarningText, dayText, decimalValue, euro, fieldRefusal, kg } from './cooperativeModel'
 
 // The contributions of the campaign: the members' deliveries that became the cooperative's (an olive
@@ -171,9 +171,11 @@ function Prevalence({ campaignId }) {
 
 function Commitments({ campaignId }) {
   const { t } = useTranslation()
+  const offline = useOnlineOnly()
   const [rows, setRows] = useState([])
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(null)
   const load = useCallback(async () => {
     try {
       setRows((await loadCommitments(campaignId))?.results ?? [])
@@ -198,6 +200,10 @@ function Commitments({ campaignId }) {
           caption={t('cooperative.commitments.title')}
           noItemsMessage={t('cooperative.commitments.empty')}
           rowProps={(row) => ({ 'data-test-subj': `cooperative-commitment-row-${row.member.number}` })}
+          actions={[{
+            name: t('cooperative.commitments.edit'), icon: IconPencil, isPrimary: true, enabled: () => !offline.disabled,
+            onClick: (row) => setEditing(row), 'data-test-subj': (row) => `cooperative-commitment-edit-${row.member.number}`,
+          }]}
           columns={[
             { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
             { field: 'hectares', name: t('cooperative.commitments.hectares'), align: 'right', render: (value) => value ?? '—' },
@@ -209,40 +215,57 @@ function Commitments({ campaignId }) {
         />
       </Stack>
       {adding && <CommitmentModal campaignId={campaignId} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} />}
+      {editing && <CommitmentModal campaignId={campaignId} commitment={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
     </Paper>
   )
 }
 
-function CommitmentModal({ campaignId, onClose, onSaved }) {
+// the commitment's fields as the form shows them: decimals as text, '' for none
+const commitmentForm = (commitment) => ({
+  member_id: commitment ? String(commitment.member.id) : '', hectares: commitment?.hectares ?? '', expected_kg: commitment?.expected_kg ?? '',
+  obligation: commitment?.obligation ?? 'all_production', delivery_mode: commitment?.delivery_mode ?? '',
+})
+const EDITABLE = Object.freeze(['hectares', 'expected_kg', 'obligation', 'delivery_mode'])
+
+// A member's commitment of the campaign: new (POST), or `commitment` changed (PATCH of the fields changed).
+function CommitmentModal({ campaignId, commitment = null, onClose, onSaved }) {
   const { t } = useTranslation()
   const [members, setMembers] = useState([])
-  const [form, setForm] = useState({ member_id: '', hectares: '', expected_kg: '', obligation: 'all_production', delivery_mode: '' })
+  const [form, setForm] = useState(() => commitmentForm(commitment))
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
   useEffect(() => {
+    if (commitment) return
     loadMembers({ status: 'active' }).then((list) => {
       setMembers(list)
       setForm((previous) => ({ ...previous, member_id: previous.member_id || String(list[0]?.id ?? '') }))
     }).catch(() => setMembers([]))
-  }, [])
+  }, [commitment])
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     setFieldErrors((previous) => ({ ...previous, [key]: null }))
   }
+  const original = commitmentForm(commitment)
+  const changed = commitment ? EDITABLE.filter((key) => String(form[key]) !== String(original[key])) : EDITABLE
   const hectares = form.hectares.trim() === '' ? '' : decimalValue(form.hectares, 2)
   const expected = form.expected_kg.trim() === '' ? '' : decimalValue(form.expected_kg, 3)
-  const valid = form.member_id && hectares !== null && expected !== null
+  const valid = form.member_id && hectares !== null && expected !== null && changed.length > 0
   const save = async () => {
     if (!valid || saving) return
     setSaving(true)
     setError('')
     setFieldErrors({})
     try {
-      const body = { member_id: Number(form.member_id), campaign_id: campaignId, obligation: form.obligation, delivery_mode: form.delivery_mode }
-      if (hectares) body.hectares = hectares
-      if (expected) body.expected_kg = expected
-      await saveCommitment(body)
+      if (commitment) {
+        const values = { hectares: hectares || null, expected_kg: expected || null, obligation: form.obligation, delivery_mode: form.delivery_mode }
+        await updateCommitment(commitment.id, Object.fromEntries(changed.map((key) => [key, values[key]])))
+      } else {
+        const body = { member_id: Number(form.member_id), campaign_id: campaignId, obligation: form.obligation, delivery_mode: form.delivery_mode }
+        if (hectares) body.hectares = hectares
+        if (expected) body.expected_kg = expected
+        await saveCommitment(body)
+      }
       onSaved()
     } catch (failure) {
       const refusal = fieldRefusal(t, failure, 'cooperative.commitments.save_failed')
@@ -253,10 +276,16 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
     }
   }
   return (
-    <Modal opened onClose={saving ? () => {} : onClose} title={t('cooperative.commitments.new')} attributes={{ content: { 'data-test-subj': 'cooperative-commitment-modal' } }}>
+    <Modal opened onClose={saving ? () => {} : onClose}
+      title={commitment ? t('cooperative.commitments.edit_title', { number: commitment.member.number }) : t('cooperative.commitments.new')}
+      attributes={{ content: { 'data-test-subj': 'cooperative-commitment-modal' } }}>
       <Stack gap="md">
-        <NativeSelect label={t('cooperative.contributions.member')} data={members.map((member) => ({ value: String(member.id), label: `${member.number} - ${member.customer.full_name}` }))}
-          value={form.member_id} onChange={(event) => set('member_id')(event.currentTarget.value)} data-test-subj="cooperative-commitment-member" />
+        {commitment ? (
+          <Text size="sm" data-test-subj="cooperative-commitment-member">{`${commitment.member.number} - ${commitment.member.full_name}`}</Text>
+        ) : (
+          <NativeSelect label={t('cooperative.contributions.member')} data={members.map((member) => ({ value: String(member.id), label: `${member.number} - ${member.customer.full_name}` }))}
+            value={form.member_id} onChange={(event) => set('member_id')(event.currentTarget.value)} data-test-subj="cooperative-commitment-member" />
+        )}
         <DecimalInput label={t('cooperative.commitments.hectares')} error={fieldErrors.hectares ?? (hectares === null)} value={form.hectares} onChange={set('hectares')}
           data-test-subj="cooperative-commitment-hectares" />
         <DecimalInput label={t('cooperative.commitments.expected_kg')} unit="kg" error={fieldErrors.expected_kg ?? (expected === null)} value={form.expected_kg} onChange={set('expected_kg')}
