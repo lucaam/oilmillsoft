@@ -41,6 +41,7 @@ La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzat
 | Fatturare una partita o una vendita già certificata da un altro documento, con un motivo | sì | sì | no |
 | Creare la nota di credito (TD04) di una fattura emessa | sì | sì | no |
 | Annullare una fattura scartata dallo SdI | sì | sì | no |
+| Emettere la fattura che sostituisce una fattura annullata dopo lo scarto | sì | sì | sì |
 | Registrare un documento commerciale di vendita del registratore telematico | sì | sì | sì |
 | Registrare un annullo o un reso del registratore telematico | sì | sì | no |
 | Compilare i dati del cliente per la fattura elettronica | sì | sì | sì |
@@ -53,9 +54,9 @@ La nota di credito creata da un amministratore è una bozza: la genera, la invia
 ricevute anche l'**Ufficio**.
 
 Le fatture per conto dei soci riportano i dati economici dei soci, quindi l'**Ufficio** non le
-vede: non compaiono nell'elenco, nemmeno con il filtro **Origine** su **Per conto del socio** o
-con la serie AS, e una loro ricevuta dello SdI importata dall'ufficio è rifiutata come se la
-fattura non esistesse («Nessuna fattura generata con il file …»).
+vede: non compaiono nell'elenco, il filtro **Origine** non offre **Per conto del socio** e il
+filtro **Serie** non offre la serie AS. Una loro ricevuta dello SdI importata dall'ufficio è
+rifiutata come se la fattura non esistesse («Nessuna fattura generata con il file …»).
 
 ## Prima di iniziare: i dati per la fattura
 
@@ -171,7 +172,8 @@ Ogni modifica compare nel [Registro attività](/manuale/funzioni/controllo/regis
 In ogni scheda filtri per **Cerca** (il numero come stampato, per esempio A/12, oppure il numero o il
 nome del cliente), **Tipo**, **Origine**, **Serie**, **Cliente**, **Dal** e **Al**. **Origine**
 comprende anche le fatture che non nascono da **Nuova fattura**: **Vendita al banco**, **Per conto
-del socio** e **Nota di credito**. Nelle schede **Emesse e inviate** e **Tutte** il filtro **Copie di
+del socio** e **Nota di credito**. **Per conto del socio** in **Origine** e la serie AS in **Serie**
+compaiono solo agli amministratori. Nelle schede **Emesse e inviate** e **Tutte** il filtro **Copie di
 cortesia da consegnare** mostra solo le fatture la cui copia è ancora da dare al cliente.
 
 L'elenco mostra 25 fatture per pagina. Insieme allo stato, una fattura annullata da una nota di
@@ -188,7 +190,8 @@ consegnare**, un'autofattura **Autofattura**.
    - **Non consegnata (emessa)** (mancata consegna, MC): la fattura è emessa, il cliente la trova nella sua area riservata;
    - **Scartata dallo SdI** (notifica di scarto, NS): la fattura non è emessa.
 5. Una fattura scartata si corregge e si reinvia con lo stesso numero, oppure un amministratore la
-   porta in **Annullata dopo lo scarto**.
+   porta in **Annullata dopo lo scarto**. Le sue operazioni si fatturano poi con una nuova fattura,
+   che la sostituisce.
 
 Solo una fattura **Consegnata** o **Non consegnata (emessa)** certifica le partite, gli incassi e le
 vendite che fattura. Una fattura generata e non ancora consegnata non chiude il punto di
@@ -201,12 +204,14 @@ riconciliazione **Molitura non certificata** ([Riconciliazione](/manuale/funzion
 3. In **Che cosa fatturi** scegli l'origine (tabella sotto).
 4. Scegli il **Cliente**. Il programma elenca cosa puoi fatturargli.
 5. Seleziona le partite, la vendita o gli acquisti da fatturare, oppure scrivi le righe se la fattura è libera.
-6. Scegli il **Tipo di documento**: **Fattura** (TD01, immediata) o **Fattura differita** (TD24).
+6. Se compare **Sostituisce la fattura annullata**, lascia **Nessuna** oppure scegli la fattura
+   annullata che questa sostituisce: vedi [Emettere la fattura sostitutiva](#emettere-la-fattura-sostitutiva).
+7. Scegli il **Tipo di documento**: **Fattura** (TD01, immediata) o **Fattura differita** (TD24).
    Le autofatture sono sempre TD01.
-7. Lascia vuote **Data della fattura** e **Serie** per usare quelle predefinite, oppure scegline una.
-8. Se vuoi, indica **Modalità di pagamento**, **Scadenza del pagamento** (richiede la modalità) e
+8. Lascia vuote **Data della fattura** e **Serie** per usare quelle predefinite, oppure scegline una.
+9. Se vuoi, indica **Modalità di pagamento**, **Scadenza del pagamento** (richiede la modalità) e
    **Causale**. La causale si stampa nella fattura: non scriverci dati personali di altri.
-9. Premi **Crea la bozza**. La bozza si apre con i suoi avvisi.
+10. Premi **Crea la bozza**. La bozza si apre con i suoi avvisi.
 
 | Origine | Che cosa fattura | Note |
 |---|---|---|
@@ -404,14 +409,49 @@ Se la fattura non va reinviata, un amministratore la annulla:
 2. Scrivi il motivo, almeno 10 caratteri, e conferma.
 
 La fattura passa ad **Annullata dopo lo scarto**, il suo documento fiscale è stornato, le partite e
-la vendita tornano fatturabili. Le fatturi con una nuova bozza, che riceverà un nuovo numero.
+la vendita tornano fatturabili. Le fatturi con una nuova fattura, che riceverà un nuovo numero: vedi
+[Emettere la fattura sostitutiva](#emettere-la-fattura-sostitutiva).
 
-La nuova bozza dello stesso cliente che fattura le stesse partite, le stesse vendite o gli stessi
-acquisti sostituisce la fattura annullata. In **Documenti collegati** la nuova fattura riporta
-**Sostituisce:** e quella annullata **Sostituita da:**, ognuna con il link all'altra. Nel file la
-causale aggiunge «Emessa in sostituzione della fattura n. … del … scartata dallo SdI». Il
-collegamento non si fa per una fattura libera, né quando più fatture annullate dello stesso cliente,
-non ancora sostituite, fatturavano le stesse operazioni.
+## Emettere la fattura sostitutiva
+
+La fattura che sostituisce una fattura **Annullata dopo lo scarto** la emette anche l'**Ufficio**.
+
+1. Apri la fattura annullata dalla scheda **Esiti e scarti**.
+2. Premi **Emetti la fattura sostitutiva**. Si apre **Nuova fattura elettronica** con l'origine e il
+   cliente della fattura annullata, e la fattura annullata già scelta in **Sostituisce la fattura annullata**.
+3. Seleziona le partite, la vendita o gli acquisti da fatturare, oppure scrivi le righe se la fattura è libera.
+4. Completa gli altri campi come in [Creare una bozza](#creare-una-bozza).
+5. Premi **Crea la bozza**. La bozza si apre e in **Documenti collegati** riporta **Sostituisce:**
+   con il link alla fattura annullata.
+
+La fattura annullata riporta **Sostituita da:** con il link alla nuova. Alla generazione la causale
+del file aggiunge «Emessa in sostituzione della fattura n. … del … scartata dallo SdI».
+
+<!-- screenshot: einvoices-sostitutiva | /einvoices?tab=rejected | office | La nuova fattura aperta da una fattura annullata, con il campo Sostituisce la fattura annullata già compilato -->
+
+Il pulsante **Emetti la fattura sostitutiva** c'è finché nessuna fattura sostituisce quella annullata:
+lo toglie anche una bozza che la sostituisce. Non c'è sulle note di credito né sulle fatture
+**Vendita al banco** e **Per conto del socio**, che nascono da altre pagine.
+
+### Scegliere la fattura da sostituire
+
+Puoi indicare la fattura annullata anche partendo da **Nuova fattura**. Dopo che hai scelto il
+cliente compare il campo **Sostituisce la fattura annullata**, se il cliente ha fatture annullate
+dopo lo scarto che nessuna fattura sostituisce ancora. Il campo elenca solo quelle dello stesso
+tipo: per una fattura le fatture, per un'autofattura (**Autofattura molenda**, **Autofattura
+acquisti**) le autofatture. Le note di credito non compaiono. Ogni voce riporta il tipo di
+documento, il numero con la data e l'importo.
+
+- Con **Nessuna** il programma collega da solo la fattura annullata dello stesso cliente che
+  fatturava le stesse partite, le stesse vendite o gli stessi acquisti, se è una sola. Una fattura
+  libera non si collega da sola: scegli tu la fattura in **Sostituisce la fattura annullata**.
+- Con una fattura scelta il programma controlla che sia dello stesso cliente, annullata dopo lo
+  scarto e non già sostituita. Non controlla che fatturi le stesse operazioni: verificalo tu prima
+  di creare la bozza.
+
+Il collegamento si decide quando crei la bozza e dopo non cambia. Per cambiarlo elimina la bozza e
+creane una nuova. Se anche la fattura sostitutiva viene annullata dopo lo scarto, la fattura
+originale torna tra quelle da sostituire.
 
 ## Annullare una fattura emessa con la nota di credito
 
@@ -608,10 +648,23 @@ caricato sullo SdI un file diverso da quello generato, oppure la ricevuta è di 
 Scarica di nuovo la ricevuta dal portale. Per un file firmato `.p7m` la ricevuta si accetta senza
 confronto, con un avviso.
 
-**La nuova fattura non dice che sostituisce quella annullata.** Il collegamento nasce solo quando la
-nuova bozza fattura le stesse partite, vendite o acquisti dello stesso cliente, e una sola fattura
-annullata e non ancora sostituita li fatturava. Una fattura libera non si collega. Vedi
-[Correggere una fattura scartata](#correggere-una-fattura-scartata).
+**La nuova fattura non dice che sostituisce quella annullata.** La bozza è stata creata con
+**Nessuna** in **Sostituisce la fattura annullata**, e il collegamento automatico non si è fatto: la
+bozza è libera, oppure fattura operazioni diverse, oppure più fatture annullate e non ancora
+sostituite fatturavano le stesse operazioni. Il collegamento non si aggiunge dopo: elimina la bozza
+e creala di nuovo con **Emetti la fattura sostitutiva** dalla fattura annullata. Da **Nuova fattura**
+scegli la fattura nel campo **Sostituisce la fattura annullata**. Vedi
+[Emettere la fattura sostitutiva](#emettere-la-fattura-sostitutiva).
+
+**Il campo Sostituisce la fattura annullata non compare.** Il cliente non ha fatture annullate dopo
+lo scarto dello stesso tipo, oppure ognuna è già sostituita da un'altra fattura, anche in bozza.
+Controlla il cliente scelto e, nella fattura annullata, **Sostituita da:** in **Documenti collegati**.
+Se al posto del campo compare **Impossibile caricare le fatture annullate del cliente.**, premi
+**Riprova**.
+
+**«La fattura scartata è già sostituita da un'altra.»** Un'altra fattura, anche una bozza, ha già
+sostituito quella che hai scelto, per esempio un collega nel frattempo. Sotto il campo premi **Apri
+la fattura** per vederla. Se è una bozza creata per sbaglio, eliminala e riprova.
 
 **Il pulsante Nota di credito non c'è.** La nota di credito si crea solo da una fattura consegnata o
 emessa senza consegna, non da un'autofattura, e non se ne esiste già una. Serve un amministratore.

@@ -169,7 +169,7 @@ Due riquadri, **Sottoprodotti** e **Sansa**. Funzione: [Sottoprodotti](/manuale/
 
 ## Qualità
 
-Le analisi su cui si basa una classificazione, i controlli su laboratorio e panel, il suggerimento «a freddo» sulle bozze T0A/T0B e la dichiarazione del frantoio. Funzione: [Qualità](/manuale/funzioni/molitura/qualita/).
+Le analisi su cui si basa una classificazione, i controlli su laboratorio e panel, il suggerimento «a freddo» sulle bozze T0A/T0B, la dichiarazione del frantoio e la conservazione dei rapporti di prova. Funzione: [Qualità](/manuale/funzioni/molitura/qualita/).
 
 | Campo | Default | Cosa decide |
 |---|---|---|
@@ -183,8 +183,25 @@ Le analisi su cui si basa una classificazione, i controlli su laboratorio e pane
 | **Panel non riconosciuto** | **Chiedi una conferma** | Comitati di assaggio riconosciuti. Oppure **Solo avviso**. |
 | **Menzione «a freddo» sulle bozze** | **Suggerita** | La bozza delle moliture idonee la riceve; l'ufficio può sempre toglierla. Oppure **Mai dal sistema**. |
 | **Punti di misura che contano** | nessuno | Le letture che devono restare sotto i 27 °C; nessuno spuntato: tutte le letture della molitura. |
-| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). Non cancella nulla e non dà avvisi. Il server sa contare i rapporti oltre il termine, ma nessuna pagina mostra ancora quel conteggio (vedi [Qualità](/manuale/funzioni/molitura/qualita/)). |
+| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). Non cancella nulla e non dà avvisi: quanto è oltre il termine lo conta il riquadro **Documenti oltre la conservazione**. |
 | **Dichiarazione a freddo presentata il**, **Riferimento della dichiarazione**, **Dichiarazione ritirata il** | vuoti | La «Dichiarazione a freddo» del frantoio sul Portale dell'olio (DM 8077/2009 art. 8). Dal giorno del ritiro nessuna molitura è idonea. |
+
+### Documenti oltre la conservazione
+
+Sotto le regole della scheda c'è il riquadro **Documenti oltre la conservazione**.
+
+- La prima riga dà la data limite, oggi meno gli **Anni di conservazione**: per esempio "Campagne
+  finite da oltre 5 anni (prima del …):".
+- Sotto ci sono tre conteggi: i campioni delle campagne finite prima di quella data, le loro analisi
+  e i rapporti di prova allegati a quelle analisi.
+- Se non c'è nulla compare **Nessun campione né analisi oltre il periodo di conservazione.**
+
+Sono solo numeri: il riquadro non elenca i documenti e non li cancella, e lo dice con **Il gestionale
+non cancella nulla in automatico.** Dopo ogni salvataggio della scheda i conteggi si rileggono con
+gli anni nuovi. Se la lettura non riesce compare **Impossibile leggere il riepilogo della
+conservazione.**: premi **Riprova**.
+
+<!-- screenshot: admin-policies-qualita-conservazione | /admin_policies?tab=quality | admin | Il riquadro Documenti oltre la conservazione sotto le regole della qualità -->
 
 ## Spandimento
 
