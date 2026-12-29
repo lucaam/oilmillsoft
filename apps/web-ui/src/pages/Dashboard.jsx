@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Button, ColorSwatch, Grid, Group, NativeSelect, Paper, Progress, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { BarChart } from '@mantine/charts'
@@ -41,8 +42,16 @@ export default function Dashboard({ user }) {
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
   const [period, setPeriod] = useState('week')
-  // null: the current campaign, as the server counts by default
-  const [campaignId, setCampaignId] = useState(null)
+  // in the address (?campaign=), so a reload or a link keeps it; none: the current campaign, as the
+  // server counts by default
+  const [searchParams, setSearchParams] = useSearchParams()
+  const campaignId = Number(searchParams.get('campaign')) || null
+  const setCampaignId = (id) => setSearchParams((previous) => {
+    const next = new URLSearchParams(previous)
+    if (id) next.set('campaign', String(id))
+    else next.delete('campaign')
+    return next
+  }, { replace: true })
   const [campaigns, setCampaigns] = useState(null)
   const { t } = useTranslation()
   const controllerRef = useRef(null)

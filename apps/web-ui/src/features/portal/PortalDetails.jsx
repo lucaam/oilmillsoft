@@ -223,7 +223,9 @@ export default function PortalDetails({ data, loading = false, error = null, dow
     ...(eta?.estimated_start_at ? [partita.status === 'milling'
       ? { title: t('portal.steps.milling'), description: t('portal.milling_since', { time: formatTime(eta.estimated_start_at) }) }
       : { title: t('portal.eta_start'), description: formatDateTime(eta.estimated_start_at) }] : []),
-    ...(eta?.estimated_end_at ? [{ title: t('portal.eta_end'), description: formatDateTime(eta.estimated_end_at) }] : []),
+    // an end already past (the page stays open): "a momenti", never a time gone by
+    ...(eta?.estimated_end_at ? [{ title: t('portal.eta_end'), description: new Date(eta.estimated_end_at) <= new Date()
+      ? t('public_queue.ending_soon') : formatDateTime(eta.estimated_end_at) }] : []),
   ]
 
   return (

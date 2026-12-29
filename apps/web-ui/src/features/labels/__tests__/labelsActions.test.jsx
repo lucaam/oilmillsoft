@@ -277,6 +277,28 @@ describe('StockTab: the lots of the mill', () => {
     expect(within(plain).queryByTestId('mill-lot-error')).toBeNull()
   })
 
+  it('records no lot of a tank without certification until the rules are read, and reads them again', async () => {
+    let reads = 0
+    serve({
+      'GET /finished-goods/lots/': page([]), 'GET /storage-tanks/': page([MILL_TANK]), 'GET /packaging-formats/': page([FORMAT]),
+      'GET /admin-policy/bottling/': () => { reads += 1; return reads === 1 ? [500, { detail: 'boom' }] : [200, ORIGINS] },
+      'GET /labels/tmc-proposal/': [200, { best_before: '2028-05-20', months: 18 }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(await screen.findByTestId('fg-lot-new'))
+    const flyout = await screen.findByTestId('mill-lot-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-tank').querySelectorAll('option').length).toBeGreaterThan(0))
+    fireEvent.change(within(flyout).getByTestId('mill-lot-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '82,44' } })
+    fireEvent.change(await within(flyout).findByTestId('mill-lot-units-BOT075'), { target: { value: '120' } })
+    // without the rules the origin is unknown: the server would give the lot its default
+    expect(await within(flyout).findByTestId('mill-lot-origins-error')).toBeInTheDocument()
+    expect(within(flyout).getByTestId('mill-lot-save')).toBeDisabled()
+    fireEvent.click(within(flyout).getByTestId('mill-lot-origins-error-retry'))
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    expect(within(flyout).getByTestId('mill-lot-save')).toBeEnabled()
+  })
+
   it('sells a lot with a DDT to the customer chosen', async () => {
     serve({
       'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),

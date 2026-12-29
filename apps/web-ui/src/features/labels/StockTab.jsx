@@ -39,6 +39,7 @@ function MillLotFlyout({ onClose, onSaved }) {
   const [formatsError, setFormatsError] = useState(null)
   const [policy, setPolicy] = useState(null)
   const [policyError, setPolicyError] = useState(null)
+  const [policyAttempt, setPolicyAttempt] = useState(0)
   const [form, setForm] = useState({ tank_id: '', bulk_kg: '', category: 'evo', labelled: true, best_before: '', harvest_campaign: '', origin: null, units: {} })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -52,6 +53,7 @@ function MillLotFlyout({ onClose, onSaved }) {
     loadFormats({ signal: request.signal }).then(setFormats).catch((failure) => {
       if (failure?.name !== 'AbortError') setFormatsError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
     })
+    setPolicyError(null)
     apiFetch('/admin-policy/bottling/', { signal: request.signal }).then(setPolicy).catch((failure) => {
       if (failure?.name !== 'AbortError') setPolicyError(labelsErrorText(t, failure, 'labels.stock.origins_failed'))
     })
@@ -60,7 +62,7 @@ function MillLotFlyout({ onClose, onSaved }) {
       // only a proposal: without it the TMC is typed
       .catch(() => {})
     return () => request.abort()
-  }, [t])
+  }, [t, policyAttempt])
 
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
@@ -75,7 +77,11 @@ function MillLotFlyout({ onClose, onSaved }) {
   const origin = form.origin ?? (origins.includes(rulesDefault) ? rulesDefault : (origins[0] ?? null))
   const lines = formats.map((format) => ({ format, units: parseUnits(form.units[format.id]) })).filter((line) => line.units)
   const liters = sumLiters(lines.map((line) => lineLiters(line.format.capacity_liters, line.units)))
+  // the lot's origin is chosen from the rules: without them (still read, or failed) a tank without a
+  // certification would get the rules' default from the server, possibly a DOP/IGP one
+  const originKnown = certified || origins.length > 0
   const valid = form.tank_id !== '' && KG.test(form.bulk_kg.trim()) && lines.length > 0 && (!form.harvest_campaign || /^\d{4}\/\d{4}$/.test(form.harvest_campaign))
+    && originKnown
 
   const submit = async (event, acknowledge = []) => {
     event?.preventDefault?.()
@@ -176,7 +182,7 @@ function MillLotFlyout({ onClose, onSaved }) {
               data-test-subj="mill-lot-category"
             />
           </SimpleGrid>
-          <ErrorAlert error={policyError} data-test-subj="mill-lot-origins-error" />
+          <ErrorAlert error={policyError} onRetry={() => setPolicyAttempt((value) => value + 1)} data-test-subj="mill-lot-origins-error" />
           {!certified && origins.length > 0 && (
             <NativeSelect
               label={t('labels.stock.origin')}

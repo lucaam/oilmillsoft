@@ -69,6 +69,8 @@ const REFUSAL_CODES = new Set([
   'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin',
   'open_balance', // WP-PAG+ADM-5 (pickup refused to the tablet)
   'member_book_managed', // with the cooperative on, the membership changes in the member book
+  // an enqueue into a chosen partita that has moved on (OPS-A): the operator enqueues it again
+  'charges_closed', 'sian_line_sent', 'partita_without_weighings', 'partita_other_campaign',
 ])
 
 // Retry-After in seconds or as an HTTP date, in ms (null without the header)

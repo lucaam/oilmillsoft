@@ -5,6 +5,7 @@ import { Notifications } from '@mantine/notifications'
 import '@mantine/core/styles.css'
 import '@mantine/notifications/styles.css'
 import '@mantine/charts/styles.css'
+import './notifications.css'
 import useLayoutMode from '../hooks/useLayoutMode'
 import { BRAND_COLOR_KEYS, buildTheme, surfaceVariables } from './theme'
 
@@ -26,9 +27,9 @@ export default function UiProvider({ brandColors, colorScheme = 'light', env, ch
       withCssVariables={env !== 'test'}
       withGlobalClasses={env !== 'test'}
     >
-      {/* our own portal: in tests too the toasts stay out of the rendered container. Below the
-          shell's header (56 px): a toast never covers the undo, the bell or the user menu */}
-      {createPortal(<Notifications position="top-right" limit={4} zIndex={4000} styles={{ root: { top: 'calc(56px + var(--mantine-spacing-xs))' } }} />, document.body)}
+      {/* our own portal: in tests too the toasts stay out of the rendered container. The top
+          containers open below the shell's header (notifications.css) */}
+      {createPortal(<Notifications position="top-right" limit={4} zIndex={4000} classNames={{ root: 'app-notifications' }} />, document.body)}
       {children}
     </MantineProvider>
   )

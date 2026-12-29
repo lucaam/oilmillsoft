@@ -68,7 +68,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const renderPage = () => renderUi(<Dashboard user={{ role: 'office', username: 'e2e.office' }} />)
+const renderPage = (route = '/dashboard') => renderUi(<Dashboard user={{ role: 'office', username: 'e2e.office' }} />, { route })
 const emit = (event) => act(() => {
   window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event, id: 1 } }))
 })
@@ -204,6 +204,13 @@ describe('Dashboard by campaign', () => {
     expect(screen.getByTestId('dashboard-metric-olive-today')).toHaveTextContent('Olive pesate oggi')
     expect(screen.getByTestId('dashboard-metric-queued')).toHaveTextContent('In coda ora')
     expect(screen.getByText('Le partite in corso adesso; pronte e ritirate nella campagna 2026/27.')).toBeInTheDocument()
+  })
+
+  it('opens on the campaign of the address (?campaign=), so a reload or a link keeps it', async () => {
+    responses = [{ ...summary(140, '0.000'), campaign: { id: 2, label: '2024/25', start_date: '2024-07-01', end_date: '2025-06-30', is_current: false }, previous_campaign: null }]
+    renderPage('/dashboard?campaign=2')
+    await waitFor(() => expect(String(summaryCalls()[0][0])).toBe('/api/v1/dashboard/summary/?period=week&campaign=2'))
+    expect(await screen.findByText('Campagna 2024/25')).toBeInTheDocument()
   })
 
   it('reads the campaign chosen in the selector', async () => {

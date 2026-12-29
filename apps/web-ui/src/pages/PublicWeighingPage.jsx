@@ -75,7 +75,9 @@ export default function PublicWeighingPage() {
     ...(prediction?.estimated_start_at ? [milling
       ? { title: t('public_queue.status_milling'), description: t('public_queue.milling_since', { time: formatTime(prediction.estimated_start_at) }) }
       : { title: t('public_queue.estimated_start'), description: formatDateTime(prediction.estimated_start_at) }] : []),
-    ...(prediction?.estimated_end_at ? [{ title: t('public_queue.expected_end'), description: formatDateTime(prediction.estimated_end_at) }] : []),
+    // an end already past (the page stays open): "a momenti", never a time gone by
+    ...(prediction?.estimated_end_at ? [{ title: t('public_queue.expected_end'), description: new Date(prediction.estimated_end_at) <= new Date()
+      ? t('public_queue.ending_soon') : formatDateTime(prediction.estimated_end_at) }] : []),
   ]
 
   return (
