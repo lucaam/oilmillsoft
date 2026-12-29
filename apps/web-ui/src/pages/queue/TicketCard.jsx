@@ -86,7 +86,7 @@ export default function TicketCard({
   const due = dueState(ticket, now)
   const elapsed = ticket.status === 'milling' ? millingMinutes(ticket, now) : null
   const avg = toNumber(avgMillingMinutes)
-  const endAt = elapsed !== null && avg ? new Date(new Date(ticket.batch.started_at).getTime() + avg * 60000) : null
+  const endAt = ticket.status === 'milling' && prediction?.estimated_end_at ? new Date(prediction.estimated_end_at) : null
   const problem = syncProblem(t, sync)
   const act = (kind, extra) => onAction?.(kind, ticket, extra)
 

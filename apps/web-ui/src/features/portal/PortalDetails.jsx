@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
 import { IconCheck, IconDownload, IconLogout } from '@tabler/icons-react'
-import { formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent } from '../../lib/format'
+import { formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent, formatTime } from '../../lib/format'
 import { ErrorAlert, StatusBadge } from '../../ui'
 
 // The steps of a partita as the customer sees them: delivered, in the queue, milling, ready,
@@ -218,8 +218,11 @@ export default function PortalDetails({ data, loading = false, error = null, dow
   const { t } = useTranslation()
   const partita = data?.partita ?? null
   const eta = partita?.eta
+  // in milling the start is the real one, already past
   const etaItems = [
-    ...(eta?.estimated_start_at ? [{ title: t('portal.eta_start'), description: formatDateTime(eta.estimated_start_at) }] : []),
+    ...(eta?.estimated_start_at ? [partita.status === 'milling'
+      ? { title: t('portal.steps.milling'), description: t('portal.milling_since', { time: formatTime(eta.estimated_start_at) }) }
+      : { title: t('portal.eta_start'), description: formatDateTime(eta.estimated_start_at) }] : []),
     ...(eta?.estimated_end_at ? [{ title: t('portal.eta_end'), description: formatDateTime(eta.estimated_end_at) }] : []),
   ]
 

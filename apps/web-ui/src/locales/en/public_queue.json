@@ -33,6 +33,8 @@
     "started_at": "Started at {{time}}",
     "starting": "Starting",
     "none_ready": "Nothing ready yet",
-    "ready_since": "ready since {{time}}"
+    "ready_since": "ready since {{time}}",
+    "milling_since": "since {{time}}",
+    "expected_end_at": "Expected end at {{time}}"
   }
 }

@@ -178,7 +178,11 @@ beforeEach(() => {
     if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['registered', 'accepted', 'queued'] })
     if (url.includes('/operations/insights/') && failInsights) return reply({ detail: 'down' }, 500)
     if (url.includes('/operations/insights/')) {
-      return reply({ kpis: { avg_milling_minutes: 50 }, queue_snapshot: { milling_capacity: capacity, free_milling_slots: 1 }, predictions: [{ ticket_id: 12, estimated_start_at: '2026-11-13T10:40:00+01:00' }] })
+      return reply({ kpis: { avg_milling_minutes: 50 }, queue_snapshot: { milling_capacity: capacity, free_milling_slots: 1 }, predictions: [
+        // a partita in milling has its real start
+        { ticket_id: 13, queue_number: 9, status: 'milling', estimated_wait_minutes: 0, estimated_start_at: '2026-11-13T09:00:00+01:00', estimated_end_at: '2026-11-13T09:55:00+01:00' },
+        { ticket_id: 12, queue_number: 8, status: 'queued', estimated_wait_minutes: 40, estimated_start_at: '2026-11-13T10:40:00+01:00', estimated_end_at: '2026-11-13T11:30:00+01:00' },
+      ] })
     }
     if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160', expected_yield_percent: null })
     if (url.includes('/auth/state/')) return reply({ authenticated: true, user: USER })
@@ -234,6 +238,12 @@ describe('QueuePage board', () => {
     expect(await screen.findByTestId('queue-menu-milling')).toHaveTextContent('Riapri molitura')
     expect(screen.getByTestId('queue-menu-edit-oil')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-menu-remove')).toBeNull() // milled: it cannot leave the queue
+  })
+
+  it('takes the next start from the queued partite, never the real start of one in milling', async () => {
+    const { card } = await renderQueue()
+    expect(await screen.findByTestId('queue-next-start')).toHaveTextContent('Prossimo avvio ~10:40')
+    expect(within(card('C0023')).getByTestId('queue-card-details')).toHaveTextContent('fine stimata 09:55')
   })
 
   it('keeps "Avvia" disabled at full capacity, with the reason written under it', async () => {

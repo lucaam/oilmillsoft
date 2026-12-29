@@ -460,6 +460,7 @@ export default function PublicQueueViewPage() {
                     {millingNow.length === 0 && <Text fz="lg">{t('public_queue.none_milling')}</Text>}
                     {millingNow.map((m) => {
                       const start = m.started_at ? new Date(m.started_at) : null
+                      const end = predMap.get(m.id)?.estimated_end_at
                       const elapsed = start ? Math.max(0, (now - start) / 60000) : 0
                       const pct = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
                       const code = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
@@ -470,6 +471,7 @@ export default function PublicQueueViewPage() {
                             <Text size="md">{t('public_queue.olives_kg', { kg: formatKg(m.olives_kg) })}</Text>
                             <Text size="md">{start ? t('public_queue.started_at', { time: formatTime(start) }) : t('public_queue.starting')}</Text>
                           </Group>
+                          {end && <Text size="md" fw={700} data-test-subj="public-milling-end">{t('public_queue.expected_end_at', { time: formatTime(end) })}</Text>}
                           <Progress value={pct} size="lg" color="yellow" aria-label={t('public_queue.status_milling')} />
                         </Stack>
                       )

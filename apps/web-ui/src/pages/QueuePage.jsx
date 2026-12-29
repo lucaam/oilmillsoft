@@ -582,9 +582,10 @@ export default function QueuePage({ user }) {
   })
 
   // --- the header: capacity, next start (only when known and there is a queue), freshness ---
+  // the predictions of the partite in milling carry their real start: the next start is a queued one's
   const queuedCount = data.tickets.filter((ticket) => ticket.status === 'queued').length
   const nextStart = queuedCount > 0
-    ? (data.insights?.predictions || []).map((item) => item.estimated_start_at).filter(Boolean).sort()[0] ?? null
+    ? (data.insights?.predictions || []).filter((item) => item.status === 'queued').map((item) => item.estimated_start_at).filter(Boolean).sort()[0] ?? null
     : null
   const description = (
     <Group component="span" gap="xs" align="center" wrap="wrap" data-test-subj="queue-summary">

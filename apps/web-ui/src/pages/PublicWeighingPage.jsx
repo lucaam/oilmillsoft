@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Container, Group, Image, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { IconExternalLink } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
-import { formatDateTime, formatKg } from '../lib/format'
+import { formatDateTime, formatKg, formatTime } from '../lib/format'
 import CustomerPortal from '../features/portal/CustomerPortal'
 import { ErrorAlert } from '../ui'
 import { sourceKey } from './weighings/weighingModel'
@@ -60,6 +60,8 @@ export default function PublicWeighingPage() {
   const branding = data?.branding || {}
   const weighing = data?.weighing || {}
   const prediction = data?.prediction || null
+  // in milling the prediction's start is the real one, already past
+  const milling = weighing.queue_status === 'milling'
   let status = weighing.is_validated ? t('public_weighing.validated') : t('public_weighing.to_validate')
   if (weighing.queue_status) {
     status = QUEUE_STATUSES.includes(weighing.queue_status) ? t(`public_weighing.status_${weighing.queue_status}`) : weighing.queue_status
@@ -70,7 +72,9 @@ export default function PublicWeighingPage() {
     { title: t('public_weighing.occurred_at'), description: formatDateTime(weighing.occurred_at) },
     { title: t('public_weighing.source'), description: source },
     { title: t('public_queue.customer_code'), description: weighing.customer_number || '—' },
-    ...(prediction?.estimated_start_at ? [{ title: t('public_queue.estimated_start'), description: formatDateTime(prediction.estimated_start_at) }] : []),
+    ...(prediction?.estimated_start_at ? [milling
+      ? { title: t('public_queue.status_milling'), description: t('public_queue.milling_since', { time: formatTime(prediction.estimated_start_at) }) }
+      : { title: t('public_queue.estimated_start'), description: formatDateTime(prediction.estimated_start_at) }] : []),
     ...(prediction?.estimated_end_at ? [{ title: t('public_queue.expected_end'), description: formatDateTime(prediction.estimated_end_at) }] : []),
   ]
 
