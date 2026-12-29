@@ -282,9 +282,12 @@ Percorsi della build: il service worker è `/sw.js`, il manifest `/manifest.webm
 - Background Sync dell'outbox ad app chiusa: solo Chromium, la coda riparte già all'apertura.
 - Manifest dinamico con il nome e i colori del frantoio.
 - Elenco dei dispositivi registrati nel profilo (richiede una migrazione per etichetta e ultimo uso).
-- Invito all'installazione, una volta per dispositivo, nella vista tablet per i ruoli tablet e muletto.
-- "Ripara l'app" nel `RootErrorBoundary`: cancella le cache `workbox-precache-*`, annulla la registrazione e ricarica, quando la precache contiene HTML al posto di un JS (caso visto in TREK). Solo con il server raggiungibile.
 - CSRF nel `pushsubscriptionchange` del service worker: il token si legge con la Cookie Store API. Dove manca (Firefox, Safari) il rinnovo dal worker fallisce, e rimedia `resyncPush` al prossimo avvio dell'app.
+
+### Decisioni prese il 2026-12-29 (best practice, da confermare a fine lavoro)
+- **Nessun interruttore generale per i push operativi.** I push sono già opt-in per dispositivo ("Attiva") e per preferenza, e si spengono tutti insieme togliendo le chiavi VAPID o con `OILMILL_OUTBOUND_MESSAGES_ENABLED=false`. Un interruttore in più vorrebbe una migrazione senza un caso d'uso. Quello degli eventi d'ufficio esiste perché quei push sono nati spenti.
+- **Invece dell'invito automatico nella vista tablet, "Installa app" nel tastierino delle viste a schermo intero.** Il muletto atterra su `/tablet_customers`, che non ha il menu utente: l'azione ora è raggiungibile lì, con la stessa logica del menu utente (istruzioni su iOS). Resta valida la regola "nessun banner automatico".
+- **Niente "Ripara l'app".** Il guasto visto in TREK (la precache che salva l'HTML della SPA al posto di un file di build) qui non può nascere: nginx risponde 404 su `/assets/`, `/icons/` e `/sw.js` mancanti, senza fallback alla SPA, e con un 404 Workbox annulla l'installazione del nuovo worker invece di salvarlo. Se un proxy davanti a nginx cambiasse questo comportamento, va rivista.
 
 ## 11. Fonti
 - TREK: <https://github.com/mauriceboe/TREK>: `client/vite.config.js`, `client/public/sw-push.js`, `client/src/push/webPush.ts`, `client/src/mobile/components/MPushPrompt.tsx`.
