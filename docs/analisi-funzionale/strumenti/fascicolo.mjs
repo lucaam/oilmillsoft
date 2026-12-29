@@ -8,7 +8,7 @@
 //   node docs/analisi-funzionale/strumenti/fascicolo.mjs --ruolo Ufficio
 //   node docs/analisi-funzionale/strumenti/fascicolo.mjs --breve      solo i fascicoli brevi (le domande di ogni ruolo)
 //   node docs/analisi-funzionale/strumenti/fascicolo.mjs --controlla  controlla i casi d'uso, non genera nulla
-//   node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi scrive indice.md, domande-aperte.md e differenze-trovate.md
+//   node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi scrive indice.md, domande-aperte.md, differenze-trovate.md e scelte-provvisorie.md
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join, relative, resolve, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -377,6 +377,7 @@ function writeIndex(docs) {
     '- [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d\'uso che cambia.\n' +
     '- [Domande aperte](domande-aperte.md): tutte le domande dei casi d\'uso, per persona.\n' +
     '- [Sintesi delle differenze](sintesi-differenze.md): i probabili errori più importanti, in ordine di gravità.\n' +
+    '- [Scelte provvisorie](scelte-provvisorie.md): tutto ciò che il titolare deve ancora confermare, con la domanda collegata.\n' +
     '- [Differenze trovate](differenze-trovate.md): per chi sviluppa, i probabili errori trovati durante l\'analisi.\n' +
     '- [Glossario](glossario.md) e [Attori](attori.md).\n'
   if (planned.size) out += `\n## Casi d'uso previsti e non ancora scritti\n${[...planned].map((id) => `- ${id}`).join('\n')}\n`
@@ -384,8 +385,42 @@ function writeIndex(docs) {
   console.log(`indice.md: ${total.uc} casi d'uso, ${total.r} regole, ${total.d} domande` + (planned.size ? `; mancano ${[...planned].join(', ')}` : ''))
 }
 
+// ── elenco delle scelte provvisorie ─────────────────────────────────────────────────────────────────────
+function writeProvisional(docs) {
+  const rows = []
+  const settings = existsSync(join(ROOT, 'regole-configurabili.md')) ? load(join(ROOT, 'regole-configurabili.md')) : null
+  for (const doc of docs) {
+    const rules = tablesAfter(doc.user, 'Regole')
+    const questions = tablesAfter(doc.user, 'Domande per il frantoio')
+    for (const [id, text, type] of rules) {
+      if (!/provvisoria/.test(type || '')) continue
+      const linked = questions.filter((q) => new RegExp(`\\b${id}\\b`).test(`${q[1]} ${q[3] || ''}`)).map((q) => `${q[0]} (${q[2]})`)
+      rows.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${text} | ${linked.join(', ') || '—'} |`)
+    }
+  }
+  const settingRows = []
+  if (settings) {
+    for (const line of settings.user.split('\n')) {
+      if (!/^\|\s*[A-Z]{3}\d+\s*\|/.test(line) || !/provvisoria/.test(line)) continue
+      const c = splitRow(line)
+      settingRows.push(`| ${c[0]} | ${c[1]} | ${c[2]} | ${c[5] || ''} |`)
+    }
+  }
+  const out = '<!-- Generato da strumenti/fascicolo.mjs --riepiloghi: non modificare a mano, si riscrive. -->\n\n' +
+    '# Scelte provvisorie da confermare\n\n' +
+    'Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto decidere prima di poterle chiedere al titolare: ' +
+    'gli sviluppatori (le scelte 1-28 di `piano-ripresa.md` §4), il parere di rilascio, o un pacchetto di correzioni. ' +
+    'Ciascuna ha una domanda nel fascicolo del titolare. Se la risposta è «va bene», la regola perde la dicitura «scelta provvisoria»; ' +
+    'altrimenti diventa una modifica (vedi [README](README.md#dalla-revisione-alla-modifica)).\n\n' +
+    `## Nei casi d'uso (${rows.length})\n\n| Regola | Che cosa fa oggi il programma | Domanda (per chi) |\n|---|---|---|\n${rows.join('\n')}\n\n` +
+    `## Nelle impostazioni (${settingRows.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${settingRows.join('\n')}\n`
+  writeFileSync(join(ROOT, 'scelte-provvisorie.md'), out)
+  console.log(`scelte-provvisorie.md: ${rows.length} regole, ${settingRows.length} impostazioni`)
+}
+
 function summaries(docs) {
   writeIndex(docs)
+  writeProvisional(docs)
   const link = (doc) => `[${doc.meta.id}](${relative(ROOT, doc.path)})`
   const byRole = new Map(ROLES.map((r) => [r, []]))
   const findings = []

@@ -14,6 +14,7 @@ Il manuale d'uso (`docs/manuale/`) spiega *come si usa* il gestionale. Questa an
 | `casi-uso/<area>/UC-….md` | Un caso d'uso per file |
 | [regole-configurabili.md](regole-configurabili.md) | Ogni impostazione delle «Regole amministrative», con il valore iniziale |
 | [domande-aperte.md](domande-aperte.md) | Tutte le domande dei casi d'uso, raccolte per persona (generato) |
+| [scelte-provvisorie.md](scelte-provvisorie.md) | Tutte le scelte fatte in attesa del titolare, con la domanda che le conferma (generato) |
 | [sintesi-differenze.md](sintesi-differenze.md) | I probabili errori più importanti, in ordine di gravità: da qui partono le decisioni e le correzioni |
 | [differenze-trovate.md](differenze-trovate.md) | Per chi sviluppa: i probabili errori e le differenze dalle specifiche trovati durante l'analisi (generato) |
 | [attori.md](attori.md) | Chi fa che cosa nel gestionale |
@@ -61,7 +62,7 @@ Preferite la carta? Premete **Stampa**: sul foglio escono le caselle da barrare 
 node docs/analisi-funzionale/strumenti/fascicolo.mjs              # tutti i fascicoli (domande e regole) in docs/analisi-funzionale/fascicoli/
 node docs/analisi-funzionale/strumenti/fascicolo.mjs --ruolo Ufficio
 node docs/analisi-funzionale/strumenti/fascicolo.mjs --controlla  # controlla modello, ID, collegamenti, termini tecnici
-node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi # riscrive indice.md, domande-aperte.md e differenze-trovate.md
+node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi # riscrive indice.md, domande-aperte.md, differenze-trovate.md e scelte-provvisorie.md
 ```
 Basta Node, senza installare nulla. I fascicoli sono generati e non si committano (`fascicoli/` è ignorata da git). Si distribuiscono copiando il file HTML, per esempio su una chiavetta o per email.
 

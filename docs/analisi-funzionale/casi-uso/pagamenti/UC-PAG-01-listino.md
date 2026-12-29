@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -133,6 +133,7 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 | D7 | Il prezzo da socio vale anche se la cooperativa non è attiva nel gestionale? Chi è «socio» per voi? | Titolare | Oggi basta il segno «socio» in anagrafica (R9). |
 | D8 | Applicate un minimo di molitura? In quintali, in euro o entrambi? | Titolare | Il sistema li gestisce entrambi, con la regola dell'integrazione più alta ([UC-PAG-02](UC-PAG-02-addebiti-partita.md)). |
 | D9 | Se eliminate un listino, le partite ancora aperte devono passare al listino precedente, o volete un avviso prima? | Titolare, Amministrazione | Oggi passano al listino precedente senza avviso (R36). |
+| D10 | Confermate che ogni voce di sottoprodotto (per esempio il nocciolino) deve avere la sua aliquota IVA, senza un valore di default (R18)? | Titolare, Amministrazione | È la scelta provvisoria 9, in attesa del commercialista. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

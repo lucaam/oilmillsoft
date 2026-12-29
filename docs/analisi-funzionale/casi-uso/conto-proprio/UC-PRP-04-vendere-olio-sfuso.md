@@ -5,7 +5,7 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -119,6 +119,7 @@ Vendita di 5.000,00 kg di extra vergine dalla botte P1 a una società italiana, 
 | D6 | Vendete sfuso all'estero? Chi emette la fattura, visto che il gestionale suggerisce di emetterla fuori (R30)? | Amministrazione | Le fatture a clienti esteri il gestionale non le emette ancora. |
 | D7 | Avete acquirenti che lavorano l'olio ma non hanno il codice SIAN? Volete poterli segnare come operatori dell'olio nella loro scheda? | Ufficio, Amministrazione | Oggi la conferma di R29 si chiede a ogni loro vendita. |
 | D8 | Le uscite verso un'altra vostra sede o in deposito presso terzi non controllano chi riceve l'olio (R31), perché restano vostre. Va bene? | Titolare | È una scelta del pacchetto TRADE, da confermare. |
+| D9 | Confermate che l'olio «in attesa di classificazione» non si vende mai, nemmeno con una conferma (R4), e che lo sfuso non va mai al consumatore finale (R13)? | Titolare | Sono le scelte provvisorie 22 e 23; la seconda segue il Reg. UE 2022/2104 art. 4. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

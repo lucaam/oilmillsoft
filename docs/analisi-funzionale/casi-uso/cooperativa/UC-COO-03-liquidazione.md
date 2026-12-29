@@ -5,7 +5,7 @@ area: Cooperativa
 attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
 codice: b5c45255
 ---
@@ -125,6 +125,7 @@ Comparto extra vergine «Per qualità» a 8,0000 €/kg di olio; griglia: acidit
 | D6 | Il programma ora mostra le fatture per conto dei soci solo ad amministratori e titolare, come libro soci e liquidazioni (R34): va bene? | Titolare | Prima le vedeva e le creava anche l'ufficio in «Fatture elettroniche». |
 | D7 | Che cosa fate quando gli acconti superano il valore (saldo a debito)? | Titolare, Amministrazione | R13: oggi il sistema lo segnala soltanto. |
 | D8 | Con «La emette il socio», una fattura del socio può valere per più pagamenti, o ne serve una per ogni pagamento? | Amministrazione | Oggi il sistema non lo controlla, né confronta il totale della fattura con il pagamento (R37). |
+| D9 | Finché il «Regime IVA della cooperativa» resta «Non indicato», va bene applicare la compensazione al socio in regime speciale con un avviso (R23)? | Titolare, Amministrazione | È la scelta provvisoria 24; il regime della cooperativa va chiesto al commercialista. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

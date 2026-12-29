@@ -52,7 +52,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 ## Prezzi, addebiti e pagamenti
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
-| UC-PAG-01 | [Gestire il listino](casi-uso/pagamenti/UC-PAG-01-listino.md) | Titolare, Amministrazione | 39 | 9 | da revisionare |
+| UC-PAG-01 | [Gestire il listino](casi-uso/pagamenti/UC-PAG-01-listino.md) | Titolare, Amministrazione | 39 | 10 | da revisionare |
 | UC-PAG-02 | [Calcolare gli addebiti della partita](casi-uso/pagamenti/UC-PAG-02-addebiti-partita.md) | Ufficio, Amministrazione, Titolare | 29 | 7 | da revisionare |
 | UC-PAG-03 | [Registrare incassi e crediti](casi-uso/pagamenti/UC-PAG-03-incassi-crediti.md) | Ufficio, Amministrazione, Titolare | 37 | 7 | da revisionare |
 | UC-PAG-04 | [Sollecitare i pagamenti](casi-uso/pagamenti/UC-PAG-04-solleciti.md) | Amministrazione, Titolare, Ufficio | 23 | 5 | da revisionare |
@@ -75,7 +75,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-PRO-02 | [Emettere un DDT](casi-uso/prodotto/UC-PRO-02-ddt.md) | Amministrazione, Ufficio, Titolare | 43 | 10 | da revisionare |
 | UC-PRO-03 | [Preparare e stampare le etichette](casi-uso/prodotto/UC-PRO-03-etichette.md) | Titolare, Amministrazione | 52 | 13 | da revisionare |
 | UC-PRO-04 | [Gestire il magazzino del confezionato](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md) | Ufficio, Banco | 39 | 11 | da revisionare |
-| UC-PRO-05 | [Vendere al banco](casi-uso/prodotto/UC-PRO-05-vendita-banco.md) | Banco, Amministrazione, Titolare | 46 | 9 | da revisionare |
+| UC-PRO-05 | [Vendere al banco](casi-uso/prodotto/UC-PRO-05-vendita-banco.md) | Banco, Amministrazione, Titolare | 46 | 10 | da revisionare |
 
 ## Sottoprodotti
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
@@ -109,7 +109,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-PRP-01 | [Comprare olive (contratti e assunzioni)](casi-uso/conto-proprio/UC-PRP-01-acquistare-olive.md) | Titolare, Amministrazione | 41 | 8 | da revisionare |
 | UC-PRP-02 | [Molire le olive del frantoio](casi-uso/conto-proprio/UC-PRP-02-molitura-conto-proprio.md) | Titolare, Molitura | 28 | 5 | da revisionare |
 | UC-PRP-03 | [Comprare olio sfuso](casi-uso/conto-proprio/UC-PRP-03-acquistare-olio-sfuso.md) | Titolare, Amministrazione | 26 | 5 | da revisionare |
-| UC-PRP-04 | [Vendere olio sfuso](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md) | Titolare, Amministrazione | 31 | 8 | da revisionare |
+| UC-PRP-04 | [Vendere olio sfuso](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md) | Titolare, Amministrazione | 31 | 9 | da revisionare |
 | UC-PRP-05 | [Pagare i fornitori e le autofatture](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md) | Amministrazione | 28 | 7 | da revisionare |
 
 ## Cooperativa
@@ -117,7 +117,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 |---|---|---|---|---|---|
 | UC-COO-01 | [Libro soci e quote](casi-uso/cooperativa/UC-COO-01-libro-soci.md) | Titolare, Amministrazione | 29 | 7 | da revisionare |
 | UC-COO-02 | [Conferimenti dei soci](casi-uso/cooperativa/UC-COO-02-conferimenti-soci.md) | Titolare, Ufficio | 26 | 6 | da revisionare |
-| UC-COO-03 | [Liquidare i soci](casi-uso/cooperativa/UC-COO-03-liquidazione.md) | Titolare, Amministrazione | 37 | 8 | da revisionare |
+| UC-COO-03 | [Liquidare i soci](casi-uso/cooperativa/UC-COO-03-liquidazione.md) | Titolare, Amministrazione | 37 | 9 | da revisionare |
 | UC-COO-04 | [Ristorni e prevalenza](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md) | Titolare, Amministrazione | 33 | 7 | da revisionare |
 
 ## Comunicazione con clienti e ufficio
@@ -136,11 +136,12 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 27 | 5 | da revisionare |
 | UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 17 | 4 | da revisionare |
 
-Totale: 72 casi d'uso, 2384 regole, 506 domande.
+Totale: 72 casi d'uso, 2384 regole, 510 domande.
 
 ## Documenti di supporto
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.
 - [Domande aperte](domande-aperte.md): tutte le domande dei casi d'uso, per persona.
 - [Sintesi delle differenze](sintesi-differenze.md): i probabili errori più importanti, in ordine di gravità.
+- [Scelte provvisorie](scelte-provvisorie.md): tutto ciò che il titolare deve ancora confermare, con la domanda collegata.
 - [Differenze trovate](differenze-trovate.md): per chi sviluppa, i probabili errori trovati durante l'analisi.
 - [Glossario](glossario.md) e [Attori](attori.md).
