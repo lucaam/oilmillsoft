@@ -32,8 +32,9 @@ test.describe('Movimenti', () => {
         optionCount = await listbox.getByRole('option').first().getAttribute('aria-setsize')
         expect(Number(optionCount)).toBe(types.length)
         const fetched = page.waitForResponse((response) => response.url().includes('/api/v1/audit-events/') && response.url().includes('event_type=queue.enqueued'))
-        // the list is virtualized: narrow it to the option first
-        await page.locator('[data-test-subj="data-table-filter-search-event_type"]').fill('Queued')
+        // a long list is virtualized, with its search: narrow it to the option first (the types are the database's)
+        const search = page.locator('[data-test-subj="data-table-filter-search-event_type"]')
+        if (await search.count()) await search.fill('Queued')
         const option = listbox.getByRole('option').filter({ hasText: /Queued|Inserimento in coda/ })
         await expect(option).toHaveCount(1)
         await option.click()

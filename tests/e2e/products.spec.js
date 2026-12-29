@@ -132,21 +132,20 @@ test('WH-E-2: the label of a classified lot shows its statements, and the unveri
     await (await popup)?.close()
     await expect(page.locator(`[data-test-subj="label-print-row-${print.id}"]`)).toContainText(lot)
 
-    // printed: the lot's TMC no longer changes, and the refusal is told under it
+    // printed: the lot's TMC no longer changes (best_before_editable false): read only, saying why
     await page.locator('[data-test-subj="label-print-new"]').click()
     const again = page.locator('[data-test-subj="label-print-flyout"]')
     await expect(again.locator(`[data-test-subj="label-print-lot"] option[value="${run.id}"]`)).toBeAttached()
     await again.locator('[data-test-subj="label-print-lot"]').selectOption(String(run.id))
     const tmcField = again.locator('[data-test-subj="label-lot-tmc"] [data-test-subj="label-lot-best_before"]')
     await expect(tmcField).toHaveValue(proposal.best_before)
-    await tmcField.fill(millDayAfter(700))
-    const refused = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/labels/lots/${run.id}/label-data/`))
-    await again.locator('[data-test-subj="label-lot-tmc-save"]').click()
-    const refusal = await refused
+    await expect(tmcField).toHaveAttribute('readonly', '')
+    await expect(again.locator('[data-test-subj="label-lot-tmc"]')).toContainText(/non cambia più|no longer changes/)
+    await expect(again.locator('[data-test-subj="label-lot-tmc-save"]')).toBeDisabled()
+    // the server refuses it all the same
+    const refusal = await b.client.patch(`/labels/lots/${run.id}/label-data/`, { best_before: millDayAfter(700) })
     expect(refusal.status(), await refusal.text()).toBe(409)
     expect((await refusal.json()).code).toBe('lot_has_prints')
-    await expect(again.locator('[data-test-subj="label-lot-tmc"]')).toContainText(/ha già etichette stampate|already has printed labels/)
-    await expect(tmcField).toHaveAttribute('aria-invalid', 'true')
   }))
 })
 
