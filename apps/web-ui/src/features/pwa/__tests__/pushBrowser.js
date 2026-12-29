@@ -9,8 +9,13 @@ export const json = (data, status = 200) => ({ ok: status < 400, status, headers
 
 // A browser with push: secure context, PushManager, Notification and the registration's push
 // manager (one subscription at most). `apis: false`: none of them, as in Safari outside the Home Screen.
-export function pushBrowser({ userAgent = CHROME, secure = true, apis = true, permission = 'default', subscribed = false, grant = 'granted' } = {}) {
-  const registration = { current: null }
+// `worker`: 'active' (the default), 'installing' (a first visit: the worker is still fetching the
+// app, `registration.activate()` makes it active) or 'none' (no registration at all).
+export function pushBrowser({ userAgent = CHROME, secure = true, apis = true, permission = 'default', subscribed = false, grant = 'granted', worker = 'active' } = {}) {
+  const registration = { current: null, active: worker === 'active' ? {} : null }
+  let activate = () => {}
+  const ready = worker === 'active' ? Promise.resolve(registration) : new Promise((resolve) => { activate = resolve })
+  registration.activate = () => { registration.active = {}; activate(registration) }
   const subscription = () => ({
     endpoint: ENDPOINT,
     options: { applicationServerKey: null },
@@ -32,7 +37,7 @@ export function pushBrowser({ userAgent = CHROME, secure = true, apis = true, pe
     platform: userAgent === IPHONE ? 'iPhone' : 'Linux x86_64',
     maxTouchPoints: userAgent === IPHONE ? 5 : 0,
     onLine: true,
-    ...(apis ? { serviceWorker: { ready: Promise.resolve(registration), getRegistration: async () => registration } } : {}),
+    ...(apis ? { serviceWorker: { ready, getRegistration: async () => (worker === 'none' ? undefined : registration) } } : {}),
   })
   if (apis) {
     vi.stubGlobal('PushManager', function PushManager() {})

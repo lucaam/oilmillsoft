@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   currentSubscription, disablePush, enablePush, getPushConfig, pushErrorReason, pushRegistration, pushSupport, sendTestPush,
+  serviceWorkerInstalling,
 } from '../../pwa/push'
 
 const LOADING = Object.freeze({ status: 'loading' })
@@ -26,6 +27,11 @@ export default function usePushDevice({ active = true } = {}) {
       const config = await getPushConfig()
       const support = pushSupport({ enabled: config.enabled })
       const registration = support.supported ? await pushRegistration() : null
+      if (support.supported && !registration && (await serviceWorkerInstalling())) {
+        // still loading, never "unsupported": the state comes once the worker is active
+        navigator.serviceWorker.ready.then(() => load())
+        return
+      }
       const subscription = registration ? await currentSubscription(registration) : null
       setDevice({
         status: 'ready',
