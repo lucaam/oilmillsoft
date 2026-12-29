@@ -407,6 +407,23 @@ def test_p18_a_lot_from_a_tank_of_mixed_provenance_is_never_organic(office):
     assert lot.status_code == 201 and lot.json()["run"]["is_organic"] is True and lot.json()["warnings"] == []
 
 
+def test_the_default_origin_of_the_rules_takes_the_checks_of_an_origin_sent(office):
+    customer = CustomerFactory()
+    storage = certified_deposit(customer)
+    plain = deposit(customer)
+    five = can()
+    order = request(customer, [(five, 8)])
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(sian_default_origin_code="13")
+    refused = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(plain, [(five, 2)]), "bulk_kg": "9.16"})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (400, "invalid_origin_code", "origin_code")
+    assert not BottlingRun.objects.exists()
+    dop = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 2)]), "bulk_kg": "9.16"})
+    assert (dop.status_code, dop.json()["run"]["origin_code"]) == (201, "13")
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(sian_default_origin_code="3")
+    italian = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(plain, [(five, 2)]), "bulk_kg": "9.16"})
+    assert (italian.status_code, italian.json()["run"]["origin_code"]) == (201, "3")
+
+
 def test_tl_or_tl1_follows_the_body_or_the_policy_and_the_optional_label_data(office):
     AdminPolicyFactory(bottling_default_labelled=False)
     customer = CustomerFactory()
