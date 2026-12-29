@@ -233,6 +233,18 @@ describe('SianRegistryPage: the lines to review', () => {
 })
 
 describe('SianRegistryPage: the flyout of a line', () => {
+  it('names the one day an operation may take once, as people read it', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ date_bounds: ['2026-12-29', '2026-12-29'] })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByText('Solo il 29/12/26 (dalla prima pesata alla fine della molitura).')).toBeInTheDocument()
+    expect(within(flyout).queryByText(/2026-12-29/)).toBeNull()
+  })
+
   it('shows the derived fields read-only and saves the document with a reason (only what changed)', async () => {
     let current = detail()
     const { writes } = server([
@@ -252,6 +264,7 @@ describe('SianRegistryPage: the flyout of a line', () => {
     // quantities are not inputs: only the editable fields of the draft
     expect(within(flyout).queryByTestId('sian-op-code')).toBeNull()
     expect(within(flyout).getByTestId('sian-op-date')).toHaveAttribute('min', '2026-11-23')
+    expect(within(flyout).getByText('Dal 23/11/26 al 24/11/26 (dalla prima pesata alla fine della molitura).')).toBeInTheDocument()
     // the office edits, never confirms
     expect(within(flyout).queryByTestId('sian-op-confirm')).toBeNull()
     expect(within(flyout).queryByTestId('sian-op-discard')).toBeNull()

@@ -453,7 +453,8 @@
       "rettifica_source_present": "Il fatto c'è ancora: la riga si rettifica con i valori attuali. Per annullarla, storna il fatto alla sorgente.",
       "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla.",
       "category_milled_help": "Senza analisi l'olio molito resta in attesa di classificazione.",
-      "category_classify": "Classifica l'olio della botte"
+      "category_classify": "Classifica l'olio della botte",
+      "date_bounds_day": "Solo il {{day}} (dalla prima pesata alla fine della molitura)."
     },
     "manual": {
       "title": "Registrata a mano sul portale",
