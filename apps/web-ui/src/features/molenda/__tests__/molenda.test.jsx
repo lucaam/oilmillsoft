@@ -362,6 +362,20 @@ describe('DeliveryButton', () => {
     expect(await within(modal).findByTestId('delivery-error-threshold_missing')).toHaveTextContent('Manca la soglia di legge')
   })
 
+  it('names the SIAN term of a late registration refused without its reason, when the refusal says it', async () => {
+    postAnswers = [
+      json({ code: 'late_reason_required', detail: 'Indica il motivo.', field: 'late_reason', term_days: 7 }, 400),
+      json({ code: 'late_reason_required', detail: 'Indica il motivo.', field: 'late_reason' }, 400),
+    ]
+    const { modal } = await openModal()
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    expect(await within(modal).findByTestId('delivery-error-late_reason_required'))
+      .toHaveTextContent('Registrazione oltre il termine di 7 giorni: indica il motivo (da 10 a 200 caratteri).')
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-error-late_reason_required'))
+      .toHaveTextContent('Registrazione tardiva: indica il motivo (da 10 a 200 caratteri).'))
+  })
+
   it('shows a refusal with its code and keeps the modal open', async () => {
     postAnswers = [json({ code: 'reconciliation_open', detail: 'Riconciliazione aperta.', item_ids: [4] }, 409)]
     const { modal, onChanged } = await openModal()
@@ -394,6 +408,21 @@ describe('DeliveryButton', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(requests.filter((request) => request.url.includes('/delivery/undo/')).map((request) => request.method)).toEqual(['POST'])
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('promises the charges reopened only when the delivery closed them', async () => {
+    const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' }
+    const confirmText = async (extra) => {
+      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { settlement: { ...settlement, ...extra } })} user={as('office')} />)
+      fireEvent.click(screen.getByTestId('delivery-undo'))
+      const text = (await screen.findByRole('dialog')).textContent
+      unmount()
+      return text
+    }
+    expect(await confirmText({ charges_closed_by_delivery: true })).toContain('gli addebiti riaperti e la partita torna "pronta"')
+    expect(await confirmText({ charges_closed_by_delivery: false })).toContain('gli addebiti, chiusi prima della consegna, restano chiusi')
+    // without the field: what the server does, never a promise
+    expect(await confirmText({})).toContain('gli addebiti chiusi da questa consegna tornano aperti')
   })
 
   it('says when the partita stays collected after the undo (it was picked up before the delivery)', async () => {

@@ -24,6 +24,10 @@ const CONFIRM_REASON = Object.freeze({ min: 10, max: 200 })
 // The text of a refused delivery or preview: its code (molenda, stock, compliance), else
 // describeError.
 export function deliveryErrorText(t, error, fallbackKey) {
+  // a late registration names the SIAN term it passed, when the refusal says it
+  if (error?.code === 'late_reason_required' && Number.isInteger(error.data?.term_days)) {
+    return t('molenda.errors.late_reason_required_term', { term: error.data.term_days })
+  }
   return codeText(t, error?.code, ERROR_NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
 }
 

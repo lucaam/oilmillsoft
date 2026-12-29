@@ -13,6 +13,10 @@ import { codeText, invoicedCharges } from '../einvoicing/einvoicingApi'
 import { kgText } from '../stock/stockFormat'
 import DeliveryModal, { deliveryErrorText } from './DeliveryModal'
 
+// The undo reopens the charges only when the delivery closed them (charges_closed_by_delivery);
+// without the field the text promises nothing.
+const UNDO_CONFIRM = Object.freeze({ true: 'molenda.undo_confirm_reopen', false: 'molenda.undo_confirm_keep' })
+
 // What refuses an undo, named: the payments allocated to the delivery's credit (an advance is
 // allocated at the delivery), the DDT that carries the withdrawal (its number read from the DDT),
 // else the refusal's own text.
@@ -111,7 +115,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
             }}
             onClose={() => setConfirming(false)}
           >
-            {t('molenda.undo_confirm', { number })}
+            {t(UNDO_CONFIRM[String(settlement.charges_closed_by_delivery)] ?? 'molenda.undo_confirm', { number })}
           </ConfirmModal>
         )}
       </Group>
