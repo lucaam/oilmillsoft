@@ -531,6 +531,23 @@ def test_the_check_warns_about_one_key_only_or_an_example_subject(monkeypatch):
     assert _warnings(monkeypatch, **both, OILMILL_VAPID_SUBJECT="https://frantoio.example.com") == ["oilmill.W002"]
 
 
+@pytest.mark.parametrize(("subject", "warned"), [
+    ("mailto:admin@example.it", True),
+    ("mailto:admin@EXAMPLE.COM", True),
+    ("mailto:admin@mail.example.org?subject=push", True),
+    ("https://example.net", True),
+    ("https://push.example.com/contact", True),
+    ("mailto:info@myexample.com", False),  # a real domain that merely contains the word
+    ("mailto:example.com@frantoio.test", False),  # the domain is what follows the "@"
+    ("mailto:info@example.net.frantoio.test", False),
+    ("https://frantoio.test/example.com", False),
+    ("https://notexample.it", False),
+])
+def test_the_example_subject_is_judged_by_its_domain(monkeypatch, subject, warned):
+    both = {"OILMILL_VAPID_PUBLIC_KEY": "pub", "OILMILL_VAPID_PRIVATE_KEY": "priv"}
+    assert _warnings(monkeypatch, **both, OILMILL_VAPID_SUBJECT=subject) == (["oilmill.W002"] if warned else [])
+
+
 def test_the_check_is_silent_while_the_outbound_switch_is_off(monkeypatch, settings):
     settings.OUTBOUND_MESSAGES_ENABLED = False  # the switch dropped the private key: push off on purpose
     assert _warnings(monkeypatch, OILMILL_VAPID_PUBLIC_KEY="pub") == []
