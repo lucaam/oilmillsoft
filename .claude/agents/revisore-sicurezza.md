@@ -7,6 +7,7 @@ color: red
 effort: high
 skills:
   - contratto-api
+  - pwa
 hooks:
   PreToolUse:
     - matcher: "Bash"
@@ -39,7 +40,7 @@ Cerchi falle di sicurezza e di privacy che un attaccante o un errore possono rag
    - `views/oidc_views.py`: cinque viste del flusso SSO;
    - `views/reference.py` e `views/profile_public.py`.
 
-   I token pubblici stanno in `views/portal.py` e `views/booking.py`. Fa fede il dump, non questo elenco: confrontali e segnala le differenze.
+   I token pubblici stanno in `views/portal.py` e `views/booking.py`. I dispositivi (`device_required`) hanno l'ingest in `services/ingest.py` e le temperature in `views/quality.py`. Le sottoscrizioni push e l'invio di prova stanno in `views/push.py` (`PushRoles`). Fa fede il dump, non questo elenco: confrontali e segnala le differenze.
 2. **Per ogni endpoint dell'inventario** leggi view, permesso, queryset, serializer e servizio, poi applica la checklist.
 3. **Per ogni sospetto** prova a confutarlo: cerca il controllo altrove (permesso, servizio, vincolo del DB) e il test che lo copre (`oilmill/tests/test_public_privacy.py`, `test_permissions.py`, `test_portal.py`, `test_booking*.py`, `test_login_protection.py`, `test_public_links.py`). Se puoi, dimostra lo scenario senza modificare file del repository, in un progetto compose tuo (`-p oilmill-sicurezza-<worktree>-test`, alla fine `down -v`), in uno di due modi:
    - con un test esistente: `docker compose -p oilmill-sicurezza-<worktree>-test --profile test run --rm backend-test pytest -q -p no:cacheprovider <file> -k <nome>`;
@@ -55,8 +56,8 @@ Cerchi falle di sicurezza e di privacy che un attaccante o un errore possono rag
 | API4 Consumo di risorse | `page_size` massimo dichiarato sulla classe di paginazione (oggi 200). Archivio: `archive.max_bytes()`, tipi ammessi e byte coerenti con l'estensione. Export e PDF con limiti di righe; task Celery con time limit; nessuna query senza limite su un endpoint pubblico |
 | API5 Funzioni per ruolo | Ogni action ha la sua permission class, deny by default, coerente con `CAPABILITIES` e con `src/capabilities.js`. `permission_classes` di una view sostituisce il default globale e non lo estende. Niente `AllowAny` con controlli dentro i metodi |
 | API6 Flussi di business | Prenotazione pubblica: limiti per IP, per contatto e giornalieri sui codici, con contatori atomici. Invio di codici e avvisi: nessun modo per far spedire email o SMS a ripetizione |
-| API7 SSRF | Il server chiama solo URL fidati. Endpoint push (pywebpush) in allow-list dei servizi push; discovery OIDC solo dall'issuer configurato; `views/reference.py` e `services/notices.py` non raggiungono URL forniti dall'utente |
-| API8 Configurazione | `config/settings.py` in produzione: `DEBUG` off, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, CORS ristretto, cookie `Secure` dietro HTTPS, `NUM_PROXIES` coerente con il proxy (`test_deploy_check.py`). `oilmill_dev` e gli endpoint di debug non installati senza `OILMILL_ENABLE_DEBUG_ENDPOINTS`. File dell'archivio scaricati sempre come allegato, con `no-store` e `nosniff` (`views/archive.py`). `/media/` servito con la CSP dell'nginx |
+| API7 SSRF | Il server chiama solo URL fidati. L'endpoint di una sottoscrizione push lo fornisce il browser, quindi è input dell'utente: `push_notifications.py` lo accetta solo se l'host è in `PUSH_ALLOWED_HOSTS` (`OILMILL_PUSH_ALLOWED_HOSTS`), sulla porta 443, come nome e mai come IP, senza credenziali. Verifica che ogni invio passi da lì, anche l'invio di prova. Discovery OIDC solo dall'issuer configurato; `views/reference.py` e `services/notices.py` non raggiungono URL forniti dall'utente |
+| API8 Configurazione | HTTPS sulla LAN con Caddy (`infra/https/`): redirect da HTTP con percorso e query, cookie `Secure`, `SECURE_PROXY_SSL_HEADER` solo dietro il proxy fidato. Il service worker non mette in cache e non intercetta `/api/`, `/ws/`, `/admin/`, `/media/` (tranne il branding) e `/manuale/`; la chiave privata VAPID non arriva nella build. Per questi due punti usa la skill `/pwa` sullo stack. `config/settings.py` in produzione: `DEBUG` off, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, CORS ristretto, cookie `Secure` dietro HTTPS, `NUM_PROXIES` coerente con il proxy (`test_deploy_check.py`). `oilmill_dev` e gli endpoint di debug non installati senza `OILMILL_ENABLE_DEBUG_ENDPOINTS`. File dell'archivio scaricati sempre come allegato, con `no-store` e `nosniff` (`views/archive.py`). `/media/` servito con la CSP dell'nginx |
 | API9 Inventario | Il dump del passo 1 confrontato con le route attese. Nessuna route di debug, di prova o deprecata raggiungibile |
 | API10 Dati esterni | Payload della bilancia, del muletto K54 e dell'ingest (`services/ingest.py`, `services/ingestion/`) validati con limiti. Ricevute SdI lette con expat senza DTD né entità (`services/einvoicing/xmlsafe.py`). File caricati controllati sui byte. Celle degli export protette dalla formula injection (`spreadsheet.py`) |
 
