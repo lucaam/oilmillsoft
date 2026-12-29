@@ -1,6 +1,6 @@
 """The retention class of the audit events (``AuditEvent.retention_class``: ``db_default`` makes every
 existing event regulatory, never purged) and its index for the nightly purge; the technical events'
-retention defaults to 400 days. Schema only (the data in 0152); reversible."""
+retention defaults to 400 days. Schema only (the data in 0138); reversible."""
 
 from django.db import migrations, models
 
@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0134_app_brand_colors'),
+        ('oilmill', '0136_coop_withholding_qualified_notes'),
     ]
 
     operations = [

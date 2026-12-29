@@ -1,7 +1,7 @@
 """The retention of the existing installation: the old default of 30 days becomes 400 (it now applies to
 the technical events only; another value is the owner's and stays), and the existing events of the
 technical types are classified as such (a frozen copy of ``audit_retention.TECHNICAL_EVENT_TYPES``).
-The reverse changes nothing: 400 is valid before 0151 too, and the classes go with its column."""
+The reverse changes nothing: 400 is valid before 0137 too, and the classes go with its column."""
 
 from django.db import migrations
 
@@ -25,7 +25,7 @@ def forwards(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0151_audit_retention_class'),
+        ('oilmill', '0137_audit_retention_class'),
     ]
 
     operations = [

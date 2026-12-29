@@ -175,8 +175,8 @@ def test_an_account_with_technical_events_only_is_still_deleted(client):
 
 # --- migrations -------------------------------------------------------------------------------------
 
-SCHEMA = [("oilmill", "0151_audit_retention_class")]
-DATA = [("oilmill", "0152_audit_retention_data")]
+SCHEMA = [("oilmill", "0137_audit_retention_class")]
+DATA = [("oilmill", "0138_audit_retention_data")]
 ORIGIN = [("oilmill", "0134_app_brand_colors")]
 
 
