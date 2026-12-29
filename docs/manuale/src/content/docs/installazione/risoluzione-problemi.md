@@ -194,7 +194,7 @@ Li invia il `worker`: controlla `docker compose ps worker` e `docker compose log
 Poi controlla server di posta e servizio SMS: dal menu, in **Sistema**, apri **Configurazione**, scheda
 **Notifiche cliente** ([Configurazione](/manuale/amministrazione/configurazione/)).
 
-**Gli avvisi risultano non inviati con Canale non abilitato in Amministrazione, anche con il canale acceso.**
+**Gli avvisi risultano non inviati con Canale non abilitato in Configurazione, anche con il canale acceso.**
 `OILMILL_OUTBOUND_MESSAGES_ENABLED` è `false` nel file d'ambiente dello stack: va così solo su una
 copia di prova. In produzione toglila, o mettila a `true`, e applica con `docker compose up -d`.
 

@@ -110,9 +110,10 @@ confezioni davvero ottenute.
    sceglie. Cambiala se l'olio confezionato è un altro: la categoria che scegli tu resta anche se
    poi cambi botte, e il lotto nasce con quella.
 8. Controlla **Origine dell'olio**: il programma propone l'origine predefinita delle regole del
-   registro SIAN, di solito 1 - Italia. Scegline un'altra se l'olio ha un'origine diversa. Per una
-   botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma (vedi
-   [Biologico e DOP/IGP](#biologico-e-dopigp)).
+   registro SIAN, di solito 1 - Italia, e la mostra così com'è anche quando è un'origine DOP/IGP,
+   per esempio "13 - atto a divenire DOP/IGP (Italia)". Scegline un'altra se l'olio ha un'origine
+   diversa. Per una botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma
+   (vedi [Biologico e DOP/IGP](#biologico-e-dopigp)).
 9. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
    confezione. Spegnilo se le confezioni restano senza etichetta (TL1).
 10. Compila **Da consumarsi preferibilmente entro**: il modulo lo lascia vuoto, ma senza il lotto non
@@ -393,8 +394,9 @@ partita IVA nessun DDT si emette.
 - L'origine di un lotto DOP/IGP è 13, "atto a divenire DOP/IGP", con la denominazione; diventa
   12, "DOP/IGP", se l'olio della botte è già certificato. Gli altri lotti hanno l'origine scelta in
   **Origine dell'olio**, che parte dall'origine di default delle regole del registro SIAN (1,
-  Italia). Le origini 12, 13 e 14 sono solo dei lotti DOP/IGP: il modulo non le offre per gli altri
-  lotti.
+  Italia). Le origini 12, 13 e 14 sono dei lotti DOP/IGP: per gli altri lotti il modulo non le offre,
+  tranne quella che è il default delle regole. Se lasci il default, il lotto nasce con
+  quell'origine.
 - Si può confezionare olio DOP "atto a divenire", mentre la guida SIAN (p. 107) ammette solo
   l'olio certificato: è una decisione del titolare, ancora aperta. L'olio certificato travasato
   in un'altra botte perde la certificazione.

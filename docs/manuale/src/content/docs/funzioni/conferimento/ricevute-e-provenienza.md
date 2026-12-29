@@ -91,13 +91,16 @@ cambio di cliente non serve rigenerare: il programma riemette il link da solo (v
 Il QR della TV è un altro link: apre solo la pagina della partita, senza PIN né data di nascita, e
 non blocca mai la ricevuta. La rigenerazione non lo cambia.
 
-1. Nel menu della pesata scegli **Rigenera link pubblico**.
-2. Compare **Link pubblico rigenerato**.
+1. Nel menu della pesata scegli **Rigenera link pubblico**. Si apre la conferma **Rigenera link
+   pubblico**: "Nuovo QR: il vecchio smette di funzionare e il PIN viene cancellato. Ristampa la
+   copia per il cliente per darne uno nuovo."
+2. Premi **Rigenera link pubblico** per confermare, oppure **Annulla** per lasciare il link com'è.
+   Dopo la conferma compare **Link pubblico rigenerato**.
 3. Stampa una nuova **Copia cliente (con PIN)** e dalla al cliente.
 
-Dopo la rigenerazione il vecchio QR non funziona più, lo sblocco del nome riparte da zero e il PIN
-precedente è annullato: la nuova copia cliente porta il nuovo QR e un nuovo PIN. Cosa vede il
-cliente dal QR è spiegato in
+Dopo la rigenerazione il vecchio QR non funziona più, lo sblocco del nome riparte da zero e la
+pesata resta senza PIN: il cliente non entra nella sua area finché non stampi la nuova copia
+cliente, che porta il nuovo QR e un nuovo PIN. Cosa vede il cliente dal QR è spiegato in
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 
 ## Registrare la provenienza
@@ -141,18 +144,25 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
 
 1. Nella finestra **Provenienza della pesata** premi **Gestisci le cultivar**. Si apre
    **Cultivar** con tutte le cultivar del frantoio.
-2. Per rinominare una cultivar correggi il **Nome** e premi **Salva il nome**. Compare **Cultivar
-   rinominata: …**. Il nuovo nome vale anche sulle pesate che l'hanno già, comprese quelle delle
-   campagne passate: rinomina solo per correggere un errore di scrittura. Per una cultivar diversa
-   aggiungine una nuova.
-3. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
+2. Per cambiare il nome di una cultivar correggi il **Nome** e premi **Salva il nome**. Sotto la
+   riga compare la domanda: "Il nome cambia anche sulle pesate che hanno già «nome», comprese
+   quelle delle campagne passate. Per una cultivar diversa creane una nuova e disattiva questa."
+3. Scegli una delle tre risposte:
+   - **Rinomina anche sulle pesate**, per correggere un errore di scrittura. Compare **Cultivar
+     rinominata: …** e il nuovo nome vale su tutte le pesate che hanno la cultivar;
+   - **Crea nuova e disattiva questa**, per una cultivar diversa. Il programma aggiunge una
+     cultivar con il nuovo nome e toglie la spunta da quella di prima. Compare **Cultivar creata:
+     …. La precedente è disattivata.** Le pesate già registrate tengono la cultivar di prima;
+   - **Annulla**, per lasciare tutto com'è. Il programma non salva niente.
+4. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
    cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…
    (disattivata)**.
-4. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
+5. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
    solo le cultivar che nessuna pesata usa.
-5. Premi **Chiudi**.
+6. Premi **Chiudi**.
 
-Ogni modifica aggiorna subito il campo **Cultivar** della provenienza che hai aperto.
+Finché la domanda è aperta il **Nome** non si modifica. Ogni modifica aggiorna subito il campo
+**Cultivar** della provenienza che hai aperto.
 
 Due cultivar non possono avere lo stesso nome, nemmeno con maiuscole diverse. Le modifiche
 richiedono la rete e restano nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
@@ -255,7 +265,7 @@ link. **Rigenera link pubblico** e stampa una nuova copia cliente.
 **La provenienza si apre in sola lettura.** La pesata è validata o la sua partita è in molitura:
 la modifica passa all'ufficio o a un amministratore.
 
-**«Cultivar già usata in alcune pesate: disattivala invece di eliminarla.»** La cultivar è sulla
+**"«…» è già usata in alcune pesate: disattivala invece di eliminarla."** La cultivar è sulla
 provenienza di almeno una pesata. Togli la spunta da **Attiva: si può scegliere sulle pesate**
 invece di eliminarla.
 

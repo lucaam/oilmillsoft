@@ -190,10 +190,10 @@ Per collegare la fattura del socio al suo pagamento:
 
 1. Registra la fattura ricevuta dal socio in **Acquisti**, scheda **Documenti**, con il socio come **Fornitore** (vedi [Registrare un documento ricevuto](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-documento-ricevuto)).
 2. In **Da pagare ai soci**, colonna **Fatture**, premi **Collega la fattura del socio (…)** sul pagamento.
-3. In **Documento del socio** scegli la fattura. Se il socio non ha documenti compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti.".
+3. In **Documento del socio** scegli la fattura. L'elenco propone solo i documenti non annullati del socio, e il primo è già scelto. Se il socio non ha documenti, o li ha tutti annullati, compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti." e **Collega la fattura** resta disattivato.
 4. Premi **Collega la fattura**. Compare **Fattura del socio collegata al pagamento.**
 
-La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce. L'elenco offre solo i documenti non annullati del socio.
+La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce.
 
 ## IVA della fattura per conto del socio
 

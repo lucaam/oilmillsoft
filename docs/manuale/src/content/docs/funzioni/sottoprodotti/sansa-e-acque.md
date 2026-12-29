@@ -119,9 +119,11 @@ mancava la percentuale: la loro sansa la registra un amministratore."
 
 ### Scegliere chi tiene la sansa di una partita
 
-La sezione **Chi tiene la sansa delle partite** elenca le partite della campagna in corso che hanno
-già la produzione teorica, le 100 più recenti, con **Partita**, **Cliente**, **Prodotta**, **Ritirata** e **Sansa a**:
-**Cliente** o **Frantoio**, con "come da regola" quando la partita segue la regola.
+La sezione **Chi tiene la sansa delle partite** elenca tutte le partite della campagna in corso che
+hanno già la produzione teorica, dalla più recente, con **Partita**, **Cliente**, **Prodotta**, **Ritirata** e **Sansa a**:
+**Cliente** o **Frantoio**, con "come da regola" quando la partita segue la regola. L'elenco
+mostra 25 partite per pagina: con più partite, sotto l'elenco scegli la pagina o cambia **Righe per
+pagina**.
 
 1. Sulla partita premi **Cambia**. Si apre **Sansa della partita ...**.
 2. In **Sansa a** scegli **Al cliente**, **Al frantoio** oppure **Come la regola (...)**.
@@ -193,8 +195,8 @@ nello spandimento (vedi
 Se la sansa della partita resta al cliente e il cliente la porta via:
 
 1. Premi **Ritiro del cliente**. Si apre **Sansa ritirata dal cliente**.
-2. Scegli la **Partita**: l'elenco mostra le partite della campagna con la sansa del cliente, le
-   100 più recenti, con "Prodotta ..., già ritirata ...".
+2. Scegli la **Partita**: l'elenco mostra tutte le partite della campagna con la sansa del
+   cliente, dalla più recente, con "Prodotta ..., già ritirata ...".
 3. Indica la **Quantità** e premi **Registra**. Compare "Ritiro registrato".
 
 Se la partita non è nell'elenco, la sua sansa resta al frantoio: cambia prima chi la tiene (vedi

@@ -132,7 +132,7 @@ Queste variabili limitano gli abusi quando è accesa:
 | Variabile | Default | Effetto |
 |---|---|---|
 | `OILMILL_ADDRESS_LOOKUP_ENABLED` | `true` | Il suggerimento degli indirizzi della scheda cliente manda quello che l'ufficio digita a `nominatim.openstreetmap.org`. Con `false` non esce niente: al primo indirizzo cercato il campo **Cerca indirizzo** sparisce dalla scheda cliente e l'indirizzo si scrive nei suoi campi. |
-| `OILMILL_OUTBOUND_MESSAGES_ENABLED` | `true` | Email e SMS degli avvisi ai clienti e delle prenotazioni, e notifiche push. Con `false` non parte niente: ogni avviso risulta non inviato con il motivo **Canale non abilitato in Amministrazione**. Va a `false` su una copia ripristinata o su uno stack di prova, il cui database contiene i contatti veri dei clienti. |
+| `OILMILL_OUTBOUND_MESSAGES_ENABLED` | `true` | Email e SMS degli avvisi ai clienti e delle prenotazioni, e notifiche push. Con `false` non parte niente: ogni avviso risulta non inviato con il motivo **Canale non abilitato in Configurazione**. Va a `false` su una copia ripristinata o su uno stack di prova, il cui database contiene i contatti veri dei clienti. |
 
 Decidi `OILMILL_ADDRESS_LOOKUP_ENABLED` con il titolare: è un dato che lascia il frantoio
 ([Installazione ed esercizio](/manuale/installazione/#dati-che-escono-dal-server)).

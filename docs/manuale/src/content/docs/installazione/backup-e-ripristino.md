@@ -145,7 +145,7 @@ sul progetto sbagliato cancella il database della produzione.
 :::
 
 Nella copia gli avvisi ai clienti non partono: risultano non inviati con il motivo
-**Canale non abilitato in Amministrazione**. Il file `/srv/oilmill-restore-test/.env` contiene i
+**Canale non abilitato in Configurazione**. Il file `/srv/oilmill-restore-test/.env` contiene i
 segreti della produzione: cancellalo a prova finita, se non lo riusi il mese dopo.
 
 ## Ripristinare

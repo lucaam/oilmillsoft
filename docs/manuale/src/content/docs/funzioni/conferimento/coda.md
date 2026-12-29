@@ -75,8 +75,8 @@ Nella pagina compaiono anche:
   attivo; **Aggiornato alle** con l'ora.
 
 Con la capienza piena la corsia **In coda** mostra una volta sola **Capienza piena N/M** con **Le
-partite partono quando si libera una linea.**, e **Avvia molitura** è disattivato su tutte le
-card.
+partite in coda possono partire quando finisce una molitura.**, e **Avvia molitura** è disattivato
+su tutte le card.
 
 Per la bacheca ci sono il filtro **Scadute**, il filtro **In attesa di invio**, la ricerca **Cerca n.,
 codice o nome…** (numero della partita, numero o nome del cliente) e **Azzera filtri**.
@@ -269,7 +269,8 @@ pulsante, mai da soli. Testi, consensi ed esiti sono in
   [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 - Avvio stimato e fine stimata si calcolano dalla **Durata di una molitura** e dalle
   **Moliture contemporanee** delle [Impostazioni](/manuale/amministrazione/impostazioni/): ogni
-  partita in coda prende la prima linea che si libera e la tiene per una durata media. Sono
+  partita in coda prende il primo posto che si libera tra le moliture contemporanee e lo tiene per
+  una durata media. Sono
   stime: una molitura più lunga o più corta sposta tutte le successive.
 
 Gli stessi tempi compaiono sulla TV e sulla pagina del QR: vedi
@@ -336,9 +337,9 @@ nel frattempo.** e la card mostra lo stato vero.
 
 ## Problemi frequenti
 
-**Avvia molitura è disattivato e in coda compare «Capienza piena».** Tutte le linee sono occupate.
-Completa una molitura in corso, oppure chiedi a un amministratore di controllare **Moliture
-contemporanee**.
+**Avvia molitura è disattivato e in coda compare «Capienza piena».** Le partite in molitura sono
+già quante le **Moliture contemporanee** impostate. Completa una molitura in corso, oppure chiedi a
+un amministratore di controllare **Moliture contemporanee**.
 
 **«Le pesate sono già nella partita #N.»** Un altro dispositivo ha accodato le stesse pesate
 prima di te. La partita c'è già: cercala con il numero.
