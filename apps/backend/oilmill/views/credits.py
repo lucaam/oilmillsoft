@@ -35,8 +35,8 @@ from ..permissions import ADMINS, STAFF, has_capability, roles_required
 from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
 from ..services.common import iso, quantize, text
-from ..services.cooperative_settlement import MEMBER_SERIES
 from ..services.credits import CreditError
+from ..services.einvoicing.common import MEMBER_SERIES
 from ..spreadsheet import number_cell, text_cell
 from .common import flag, int_param, paginate, paginate_rows
 

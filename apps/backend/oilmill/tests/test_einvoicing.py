@@ -699,6 +699,18 @@ def test_a_rejected_invoice_is_discarded_by_an_administrator_and_issued_again(cl
     assert post(client, f"{URL}{second.id}/discard/", {"reason": "Non è stata scartata"}).json()["code"] == "not_rejected"
 
 
+def test_the_series_of_the_members_is_only_for_the_invoices_on_a_members_behalf(office, mill):
+    customer = h.producer()
+    ticket = _molenda_partita(customer)
+    h.compensation("6.40")
+    refused = _draft_api(office, {"source": "self_invoice", "ticket_id": ticket.id, "series": "AS"})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (
+        400, "member_series_reserved", "series")
+    assert not EInvoice.objects.filter(series__code="AS").exists()
+    series = {row["code"]: row for row in office.get(f"{URL}series/").json()}
+    assert (series["AS"].get("member_settlement"), series["AF"].get("member_settlement")) == (True, False)
+
+
 def _discarded(customer, **draft):
     """An invoice of ``customer`` rejected by the SdI and discarded."""
     if draft:

@@ -32,7 +32,7 @@ from ..services import archive
 from ..services.audit import record as audit
 from ..services.common import text, username
 from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, starts, tables
-from ..services.einvoicing.common import EInvoiceError, iso, price_text, quantity_text
+from ..services.einvoicing.common import MEMBER_SERIES, EInvoiceError, iso, price_text, quantity_text
 from .archive import ProtectedFileView, no_store
 from .common import int_param, paginate_rows, request_body
 from .credits import document_brief
@@ -546,7 +546,7 @@ class SeriesView(APIView):
         defaults = drafts.default_types(rows)
         return Response([{"code": row.code, "description": row.description, "self_invoice": row.self_invoice,
                           "document_types": row.document_types, "is_active": row.is_active,
-                          "default_for": defaults.get(row.code, [])}
+                          "default_for": defaults.get(row.code, []), "member_settlement": row.code == MEMBER_SERIES}
                          for row in rows])
 
 

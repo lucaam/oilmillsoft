@@ -51,6 +51,7 @@ from .cooperative import (
     subscribed_capital,
     withholding_proposal,
 )
+from .einvoicing.common import MEMBER_SERIES
 from .purchases import (
     GRAM,
     MAX_PRICE,
@@ -77,7 +78,6 @@ CERTIFICATIONS = ("", "dop", "igp")
 MAX_POOLS = 30
 MAX_GRID = 20
 COEFFICIENT_STEP = Decimal("0.0001")
-MEMBER_SERIES = "AS"
 WITHHOLDING_CODE = thresholds.COOP_RISTORNO_WITHHOLDING_PERCENT
 YIELD_METHODS = (POOL.METHOD_PER_YIELD, POOL.METHOD_PER_QUALITY)
 COMPENSATION_REGIMES = (Customer.VAT_REGIME_AGRI_EXEMPT, Customer.VAT_REGIME_AGRI_SPECIAL)

@@ -41,6 +41,7 @@ from .common import (
     GRAM,
     MAX_QUANTITY,
     MAX_UNIT_PRICE,
+    MEMBER_SERIES,
     PRICE_STEP,
     ZERO,
     EInvoiceError,
@@ -150,9 +151,16 @@ def default_types(rows):
     return found
 
 
-def series_for(code, document_type, *, self_invoice):
+def series_for(code, document_type, *, self_invoice, member=False):
+    """The series ``code`` (else the default) of ``document_type``; the members' series only for ``member`` (an invoice
+    on a member's behalf): its documents are hidden from those without cooperative.settlement."""
     queryset = EInvoiceSeries.objects.filter(is_active=True, self_invoice=self_invoice,
                                              document_types__contains=[document_type])
+    if not member:
+        if code == MEMBER_SERIES:
+            raise EInvoiceError(400, "member_series_reserved", "La serie dei soci numera solo le fatture per conto dei soci.",
+                                field="series")
+        queryset = queryset.exclude(code=MEMBER_SERIES)
     if code not in (None, ""):
         series = queryset.filter(code=code).first() if isinstance(code, str) else None
         if series is None:
@@ -166,9 +174,15 @@ def series_for(code, document_type, *, self_invoice):
     return series
 
 
-def _default_series_id(document_type, *, self_invoice):
+def _for_member(einvoice) -> bool:
+    return einvoice.source == EInvoice.SOURCE_MEMBER_SETTLEMENT
+
+
+def _default_series_id(document_type, *, self_invoice, member=False):
     """The id of the series ``series_for(None, ...)`` would give ``document_type``, or None."""
     rows = EInvoiceSeries.objects.filter(is_active=True, self_invoice=self_invoice, document_types__contains=[document_type])
+    if not member:
+        rows = rows.exclude(code=MEMBER_SERIES)
     series = default_series(list(rows.order_by("code")), document_type, self_invoice=self_invoice)
     return series.pk if series is not None else None
 
@@ -186,7 +200,8 @@ def _header(data, einvoice, *, allow_type=True):
                                 allowed=list(allowed))
         type_changed = einvoice.series_id is not None and kind != einvoice.document_type
         if type_changed and "series" not in data:
-            previous_default = _default_series_id(einvoice.document_type, self_invoice=einvoice.self_invoice)
+            previous_default = _default_series_id(einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                                  member=_for_member(einvoice))
         einvoice.document_type = kind
     if "issued_on" in data:
         einvoice.issued_on = parse_day(data.get("issued_on"), "issued_on") if data.get("issued_on") not in (None, "") else None
@@ -201,11 +216,13 @@ def _header(data, einvoice, *, allow_type=True):
         value = data.get("payment_due_date")
         einvoice.payment_due_date = parse_day(value, "payment_due_date", allow_future=True) if value not in (None, "") else None
     if "series" in data or einvoice.series_id is None:
-        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
+        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                     member=_for_member(einvoice))
     elif (type_changed and einvoice.series_id == previous_default) or (
             einvoice.document_type not in (einvoice.series.document_types or [])):
         # the new type's default series (a TD24 goes to D, back to A as a TD01)
-        einvoice.series = series_for(None, einvoice.document_type, self_invoice=einvoice.self_invoice)
+        einvoice.series = series_for(None, einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                     member=_for_member(einvoice))
     if einvoice.payment_due_date is not None and not einvoice.payment_method:
         raise EInvoiceError(400, "invalid_payment_method", "La scadenza richiede la modalità di pagamento.",
                             field="payment_method")
@@ -994,7 +1011,8 @@ def create(data, *, actor):
             lines = _build_source(einvoice, data, policy=policy, actor=actor)
         if not lines:
             raise EInvoiceError(400, "lines_required", "Niente da fatturare: nessuna riga con un importo.")
-        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
+        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice,
+                                     member=_for_member(einvoice))
         einvoice.replaces = _replaced(data, einvoice, lines)
         if einvoice.issued_on is None:
             einvoice.issued_on = default_date(einvoice, lines)
