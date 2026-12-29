@@ -565,6 +565,8 @@ class SeriesView(APIView):
     def get(self, request):
         rows = list(EInvoiceSeries.objects.order_by("code"))
         defaults = drafts.default_types(rows)
+        if not has_capability(request.user, MEMBER_CAPABILITY):  # its documents are the settlements' holders' only
+            rows = [row for row in rows if row.code != MEMBER_SERIES]
         return Response([{"code": row.code, "description": row.description, "self_invoice": row.self_invoice,
                           "document_types": row.document_types, "is_active": row.is_active,
                           "default_for": defaults.get(row.code, []), "member_settlement": row.code == MEMBER_SERIES}

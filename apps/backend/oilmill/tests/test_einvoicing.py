@@ -708,7 +708,13 @@ def test_the_series_of_the_members_is_only_for_the_invoices_on_a_members_behalf(
         400, "member_series_reserved", "series")
     assert not EInvoice.objects.filter(series__code="AS").exists()
     series = {row["code"]: row for row in office.get(f"{URL}series/").json()}
-    assert (series["AS"].get("member_settlement"), series["AF"].get("member_settlement")) == (True, False)
+    assert ("AS" in series, series["AF"].get("member_settlement")) == (False, False)  # the office never sees it
+
+
+def test_the_series_of_the_members_is_listed_only_for_the_holders_of_the_settlements(client, mill):
+    login(client, R.ROLE_ADMIN)
+    series = {row["code"]: row for row in client.get(f"{URL}series/").json()}
+    assert (series["AS"]["member_settlement"], series["A"]["member_settlement"]) == (True, False)
 
 
 def _discarded(customer, **draft):
