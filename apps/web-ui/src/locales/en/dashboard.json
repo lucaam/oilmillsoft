@@ -59,7 +59,13 @@
       "title": "Devices",
       "last_seen": "seen {{minutes}} min ago",
       "never_seen": "never seen",
-      "revoked": "Revoked"
+      "revoked": "Revoked",
+      "kinds": {
+        "scale": "Scale",
+        "forklift": "Forklift",
+        "temperature": "Temperature probes",
+        "plant": "Plant"
+      }
     },
     "load_failed": "The dashboard could not be loaded.",
     "period": "Period",

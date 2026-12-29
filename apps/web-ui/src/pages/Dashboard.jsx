@@ -238,7 +238,7 @@ export default function Dashboard({ user }) {
               <Group key={device.name} gap={6} wrap="nowrap">
                 <ColorSwatch color={`var(--mantine-color-${deviceColor(device)}-6)`} size={10} withShadow={false} aria-hidden />
                 <Text size="sm">
-                  <Text span fw={600}>{device.name}</Text>{' '}
+                  <Text span fw={600}>{t(`dashboard.devices.kinds.${device.name}`, { defaultValue: device.name })}</Text>{' '}
                   {/* a revoked token stays in the list: it no longer sends anything */}
                   {!device.is_active
                     ? <StatusBadge tone="neutral" size="sm" data-test-subj="dashboard-device-revoked">{t('dashboard.devices.revoked')}</StatusBadge>
