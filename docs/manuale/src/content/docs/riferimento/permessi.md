@@ -217,7 +217,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `einvoice.issue` | Bozze, generazione e invio delle fatture elettroniche, ricevute SdI | personale d'ufficio |
 | `einvoice.void` | Nota di credito o scarto di una fattura rifiutata | amministratori |
 | `einvoice.override` | Fatturare partite già certificate da un altro documento, con motivo; annullo o reso di un documento del registratore | amministratori |
-| `einvoicing.policy` | Regole della fatturazione elettronica | amministratori |
+| `einvoicing.policy` | Regole della fatturazione elettronica; numerazione da un altro programma (ultimo documento di una serie o dei DDT, progressivo dei file per lo SdI) | amministratori |
 | `retail.sell` | Vendita al banco | personale d'ufficio |
 | `retail.void` | Annullare una vendita, registrare un reso, rimettere in vendita, annullare una chiusura | Regola **Chi annulla e registra i resi** |
 | `retail.policy` | Regole del banco | amministratori |

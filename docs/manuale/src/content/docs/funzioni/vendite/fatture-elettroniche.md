@@ -45,6 +45,7 @@ La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzat
 | Registrare un annullo o un reso del registratore telematico | sì | sì | no |
 | Compilare i dati del cliente per la fattura elettronica | sì | sì | sì |
 | Modificare i dati del frantoio per la fattura elettronica (**Impostazioni**) | sì | sì | no |
+| Riprendere la numerazione da un altro programma (**Impostazioni**) | sì | sì | no |
 | Modificare la regola **Fatturazione elettronica** (l'ufficio la legge soltanto) | sì | sì | no |
 
 La nota di credito creata da un amministratore è una bozza: la genera, la invia e ne importa le
@@ -90,6 +91,68 @@ Ragione sociale e partita IVA vengono dai dati legali del frantoio, nella stessa
 
 Se un collega ha modificato il cliente nel frattempo, il programma non sovrascrive i suoi dati:
 premi **Ricarica** e ripeti la modifica.
+
+## Riprendere la numerazione da un altro programma
+
+Se quest'anno hai già emesso fatture o DDT con un altro programma, indica da dove continuano i numeri
+prima di generare il primo documento. Senza questa indicazione la prima fattura di una serie
+nell'anno ha il numero 1. Lo fa un amministratore, dalle
+[Impostazioni](/manuale/amministrazione/impostazioni/#numerazione-da-un-altro-programma).
+
+1. Dal menu, in **Sistema**, apri **Impostazioni**.
+2. In fondo al riquadro **Dati del frantoio per la fattura elettronica**, in **Numerazione da un altro
+   programma**, premi **Riprendi la numerazione**. Si apre un pannello con due parti:
+   **Progressivo dei file per lo SdI** e **Ultimo documento di una serie**.
+
+<!-- screenshot: settings-numerazione | /settings | admin | Il pannello Numerazione da un altro programma, con il progressivo dei file e l'ultimo documento della serie -->
+
+Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, senza dati personali. Senza rete **Salva**
+resta disattivato.
+
+### Il progressivo dei file per lo SdI
+
+Il nome di ogni file per lo SdI termina, prima dell'estensione, con un progressivo di 5 caratteri,
+cifre o lettere maiuscole.
+Il pannello mostra **Ultimo progressivo usato: …**, oppure **Nessun file inviato finora.**, e il nome
+del prossimo file in **Il prossimo file si chiamerà ….**
+
+1. Premi **Imposta l'ultimo progressivo**.
+2. In **Ultimo progressivo usato** scrivi il progressivo dell'ultimo file inviato con l'altro
+   programma, 5 caratteri. Le lettere diventano maiuscole da sole.
+3. Scrivi il **Motivo**.
+4. Premi **Salva**. Compare **Progressivo dei file aggiornato.** e il pannello mostra il nome del
+   prossimo file.
+
+Il progressivo va solo avanti: il programma rifiuta un valore uguale o precedente all'ultimo usato,
+compresi i file generati da questo programma. Nell'ordine le cifre vengono prima delle lettere:
+dopo 00009 viene 0000A, dopo 0000Z viene 00010.
+
+### L'ultimo documento di una serie
+
+1. In **Serie** scegli la serie delle fatture, tra quelle attive, oppure **DDT · Documenti di trasporto**.
+2. In **Anno** scegli l'anno: quello scorso, quello in corso o il prossimo. Il pannello mostra
+   **Ultimo documento dell'altro programma: n. … del …**, oppure **Nessun documento dichiarato: la
+   serie parte da 1.**
+3. Premi **Indica l'ultimo documento**.
+4. In **Ultimo numero emesso** scrivi il numero dell'ultimo documento dell'altro programma in quella
+   serie e in quell'anno, fino a 7 cifre. Con 0 togli l'indicazione e la serie riparte da 1.
+5. In **Data dell'ultimo documento** scrivi la data di quel documento: deve cadere nell'anno scelto.
+   Con il numero 0 il campo non compare.
+6. Scrivi il **Motivo**.
+7. Premi **Salva**. Compare **Numerazione della serie … nel … salvata.**
+
+Il primo documento della serie in quell'anno riceve il numero successivo: dopo il 40 dell'altro
+programma viene il 41. Per una serie delle fatture la data indicata vale come quella dell'ultima
+fattura della serie: una fattura dello stesso anno con una data precedente non si genera. Per i DDT
+continua solo il numero: il programma confronta la data di un DDT solo con i DDT emessi da lui.
+
+Puoi correggere l'indicazione finché la serie non ha un documento in quell'anno. Dopo, al posto del
+pulsante, il pannello dice **La serie … ha già documenti nel …: il punto di partenza non si cambia
+più.**
+
+Ogni modifica compare nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) come
+**Progressivo d'invio allo SdI impostato** o **Punto di partenza della numerazione delle fatture
+impostato**, anche per i DDT.
 
 ## Le schede della pagina
 
@@ -241,14 +304,8 @@ Il programma assegna il prossimo numero della serie nell'anno della fattura, cre
 documento fiscale. Da quel momento la fattura non si modifica più: si annulla solo con una nota di
 credito. Se la generazione fallisce, il numero non è consumato.
 
-:::note
-Non ancora disponibile: indicare da quale numero riprende una serie già usata nell'anno con un altro
-programma, e da quale progressivo riprendono i nomi dei file inviati allo SdI. Nessuna pagina li
-chiede, quindi la prima fattura di una serie nell'anno ha il numero 1. Se hai già emesso fatture
-quest'anno, chiedi all'assistenza prima di generare la prima. Quando sono impostati, il
-[Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di partenza della
-numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**.
-:::
+Il numero continua dall'ultimo documento della serie nell'anno, anche quello indicato per un altro
+programma: vedi [Riprendere la numerazione da un altro programma](#riprendere-la-numerazione-da-un-altro-programma).
 
 Il file segue lo schema FatturaPA in vigore alla data della fattura: 1.2.3 fino al 10/1/2027, 1.2.4
 dall'11/1/2027.
@@ -270,8 +327,10 @@ Con l'adattatore manuale l'invio è un'operazione che fai fuori dal programma.
    dopo il caricamento.
 4. Premi **Segna come inviata**. La fattura passa a **Inviata**.
 
-Il file scaricato si chiama come lo vuole lo SdI (`IT` seguito dalla partita IVA o dal codice
-fiscale e da un progressivo).
+Il file scaricato si chiama come lo vuole lo SdI: `IT`, il codice fiscale del frantoio (o la partita
+IVA, se il codice fiscale manca), `_` e un progressivo di 5 caratteri. Ogni file generato, anche
+con una rigenerazione, e ogni ZIP hanno un progressivo nuovo (vedi
+[Il progressivo dei file per lo SdI](#il-progressivo-dei-file-per-lo-sdi)).
 
 Si selezionano solo le fatture con il file, una pagina dell'elenco per volta: cambiando pagina la
 selezione si azzera. Nella scheda **Bozze** lo ZIP non c'è.
@@ -387,7 +446,7 @@ invece da [Banco](/manuale/funzioni/vendite/banco/).
 3. Per un annullo o un reso scegli il **Documento originale**, il documento di vendita che annulli o
    rendi.
 4. Compila **Matricola dell'RT** (lettere e cifre, fino a 20), **Numero** nella forma zzzz-nnnn
-   (chiusura e documento) e la data, mai futura.
+   (chiusura e documento) e **Data del documento**, mai futura.
 5. Riporta gli importi lordi: **Contanti**, **Pagamento elettronico**, **Non riscosso**. Il totale è
    la loro somma.
 6. Se vuoi, compila la **Ripartizione IVA (facoltativa)**: deve sommare al totale.
@@ -428,7 +487,7 @@ elettronico RT diverso dal POS**).
 | Una voce non ha un'aliquota IVA propria | Solo la molitura usa l'aliquota di default: dai un'aliquota alla voce del listino o della vendita |
 | Una voce ad aliquota zero richiede la natura IVA | Indica la natura (N1, N2.x, ...) |
 | La data non può essere futura | Correggi la data |
-| La data precede quella dell'ultima fattura della serie | Scegli una data da quel giorno in poi, o un'altra serie |
+| La data precede quella dell'ultima fattura della serie | Scegli una data da quel giorno in poi, o un'altra serie. Conta anche l'ultimo documento indicato per un altro programma |
 | Una fattura differita riguarda le operazioni del mese della sua data | Togli l'operazione dell'altro mese o cambia la data |
 | Una fattura differita di beni indica il DDT di ogni riga | Collega il DDT o emetti una fattura immediata |
 | L'autofattura vale solo per un produttore agricolo esonerato | Controlla il regime IVA del cliente |
@@ -543,6 +602,16 @@ emessa senza consegna, non da un'autofattura, e non se ne esiste già una. Serve
 
 **Gli addebiti della partita non si riaprono, o la consegna non si annulla.** Gli addebiti sono in una
 fattura elettronica: elimina la bozza, oppure annulla la fattura con una nota di credito, poi riprova.
+
+**«Il progressivo di invio non torna indietro: indicane uno dopo ….»** Il progressivo che hai scritto
+non viene dopo l'ultimo usato, contando anche i file generati da questo programma. Se l'ultimo file
+dell'altro programma viene prima di quello indicato, non serve cambiare nulla. Vedi
+[Il progressivo dei file per lo SdI](#il-progressivo-dei-file-per-lo-sdi).
+
+**Il pulsante Indica l'ultimo documento non c'è.** La serie ha già un documento nell'anno scelto, e il
+pannello lo dice con **La serie … ha già documenti nel …: il punto di partenza non si cambia più.**
+Se i numeri si sovrappongono a quelli dell'altro programma, segnalalo all'assistenza prima di
+generare altri documenti della serie.
 
 ## Vedi anche
 

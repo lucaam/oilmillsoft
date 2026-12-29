@@ -76,7 +76,8 @@ spenta **Non attiva**. Una voce senza aliquota propria mostra l'aliquota di defa
 5. Scrivi **Prezzo socio** e **Prezzo non socio**, fino a 4 decimali. Il programma usa l'uno o
    l'altro secondo il campo **Socio** del cliente.
 6. In **Aliquota IVA** lascia vuoto per usare l'aliquota di default, oppure scrivi quella della voce.
-   Per un sottoprodotto e per un prodotto finito l'aliquota è obbligatoria.
+   Per un sottoprodotto e per un prodotto finito l'aliquota è obbligatoria: senza, **Salva** resta
+   disattivato.
 7. Imposta gli altri campi del tipo scelto (sotto) e lascia accesa **Attiva**. **Posizione** decide
    l'ordine delle voci.
 8. Premi **Salva**.
@@ -130,7 +131,8 @@ banco non mette in vendita l'articolo.
 - Un listino ha al massimo una voce attiva per articolo.
 
 Il banco vende al **Prezzo non socio**, oppure al **Prezzo socio** se la vendita ha un cliente
-socio (vedi [Banco](/manuale/funzioni/vendite/banco/#problemi-frequenti)).
+socio: scelto il cliente, il banco rilegge i prezzi (vedi
+[Banco](/manuale/funzioni/vendite/banco/#vendere-al-banco)).
 
 ## Impostare la molenda
 

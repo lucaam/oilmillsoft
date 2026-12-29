@@ -228,7 +228,7 @@ salvato: per una copia rifai la stampa.
 La ristampa è identica all'originale: mittente, destinatario e righe sono quelli del giorno di
 emissione, anche se nel frattempo è cambiato l'indirizzo del cliente.
 
-La scheda **DDT** elenca tutti i DDT del frantoio, con una sola numerazione per anno: le
+La scheda **DDT** elenca tutti i DDT del frantoio, con una sola numerazione per anno (se arrivi da un altro programma, la numerazione riprende dall'ultimo DDT che indichi: vedi [L'ultimo documento di una serie](/manuale/funzioni/vendite/fatture-elettroniche/#lultimo-documento-di-una-serie)): le
 restituzioni di olio di questa pagina, le uscite di sansa della pagina
 [Sansa e acque di vegetazione](/manuale/funzioni/sottoprodotti/sansa-e-acque/) e le vendite di
 olio confezionato del frantoio della pagina

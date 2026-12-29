@@ -39,7 +39,7 @@ Il registro copre tutte le aree. Tra gli eventi più utili:
 - olio e giacenze: olio registrato, correzioni dell'olio, movimenti di botte, storni;
 - denaro: addebiti, incassi, imputazioni, storni, documenti fiscali, riepiloghi di pagamento richiesti, riprezzature;
 - registri: SIAN (bozze, conferme, rettifiche, esportazioni, esiti), sansa, acque, spandimento con le versioni delle regole regionali (**Nuova versione delle regole di spandimento**), HACCP, qualità;
-- fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**. Oggi nessuna pagina del programma imposta questi due valori;
+- fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione delle fatture impostato** (anche per i DDT) e **Progressivo d'invio allo SdI impostato**. Le imposta un amministratore dalle **Impostazioni**: vedi [Riprendere la numerazione da un altro programma](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma);
 - amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, modelli di notifica, dispositivi attivati o disattivati;
 - file: archiviazione e scaricamento di documenti protetti.
 

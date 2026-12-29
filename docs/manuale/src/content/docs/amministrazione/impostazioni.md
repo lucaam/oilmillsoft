@@ -1,6 +1,6 @@
 ---
 title: Impostazioni del frantoio
-description: Nome, logo e colori, tara delle cassette, capienza e tempi della molitura, prezzi di riserva, coda e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio.
+description: Nome, logo e colori, tara delle cassette, capienza e tempi della molitura, prezzi di riserva, coda e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio, numerazione da un altro programma.
 sidebar:
   order: 3
 ---
@@ -131,9 +131,20 @@ Il frantoio come cedente della FatturaPA. Oltre a ragione sociale e partita IVA 
 
 Salva con **Salva i dati per la fattura elettronica**. Le regole della fatturazione sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
 
+### Numerazione da un altro programma
+
+In fondo al riquadro, **Numerazione da un altro programma** decide da dove continuano i numeri delle fatture e dei DDT e il progressivo dei file per lo SdI. Serve quando nell'anno hai già emesso documenti con un altro programma: senza, la prima fattura di una serie nell'anno ha il numero 1.
+
+1. Premi **Riprendi la numerazione**. Si apre il pannello **Numerazione da un altro programma**.
+2. In **Progressivo dei file per lo SdI** premi **Imposta l'ultimo progressivo** e scrivi quello dell'ultimo file inviato con l'altro programma. Il progressivo va solo avanti.
+3. In **Ultimo documento di una serie** scegli **Serie** e **Anno**, premi **Indica l'ultimo documento** e scrivi numero e data dell'ultimo documento dell'altro programma. Si indica solo prima del primo documento della serie in quell'anno.
+
+Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, e si conferma con **Salva**. I passi completi e le regole sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma).
+
 ## Regole e controlli
 
 - Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
+- La numerazione da un altro programma scrive eventi propri: **Progressivo d'invio allo SdI impostato** e **Punto di partenza della numerazione delle fatture impostato**, anche per i DDT.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
