@@ -6,7 +6,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
+from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
 from ..login_policy import SSO_ONLY_MESSAGE, is_break_glass_account, spend_password_check_time, sso_only_active
@@ -72,6 +73,8 @@ def auth_state(request):
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
 @throttle_classes([LoginRateThrottle])
+# JSON only: a form of another site posts urlencoded or multipart, never JSON without a CORS preflight (login CSRF)
+@parser_classes([JSONParser])
 def auth_login(request):
     username = (request.data.get("username") or "").strip()
     password = request.data.get("password") or ""
@@ -109,6 +112,7 @@ def auth_login(request):
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
 @throttle_classes([LoginRateThrottle])
+@parser_classes([JSONParser])
 def bootstrap_first_user(request):
     """The first superuser: only while no person has an account, with the setup code of the startup log."""
     if people().exists():

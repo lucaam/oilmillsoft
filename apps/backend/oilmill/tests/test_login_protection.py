@@ -242,3 +242,29 @@ def test_every_refused_login_has_its_code(client):
 def test_the_sso_only_refusal_has_its_code(client, sso_only):
     response = _login(client, UserFactory(role=UserProfile.ROLE_OFFICE).username, PASSWORD)
     assert (response.status_code, response.json()["code"]) == (403, "sso_only")
+
+
+def test_the_login_and_the_first_user_take_json_only(client):
+    from urllib.parse import urlencode
+
+    from django.contrib.auth import get_user_model
+
+    # a form of another site logs the browser in only if the login reads urlencoded or multipart bodies
+    user = UserFactory(role=UserProfile.ROLE_OFFICE)
+    user.set_password(PASSWORD)
+    user.save()
+    credentials = {"username": user.username, "password": PASSWORD}
+    for body, content_type in ((urlencode(credentials), "application/x-www-form-urlencoded"),
+                               (credentials, None)):  # the test client's default: multipart
+        kwargs = {"content_type": content_type} if content_type else {}
+        refused = client.post(LOGIN_URL, body, **kwargs)
+        assert (refused.status_code, refused.json()["code"]) == (415, "unsupported_media_type")
+        assert client.get("/api/v1/auth/state/").json()["authenticated"] is False
+    assert _login(client, user.username, PASSWORD).status_code == 200
+
+    get_user_model().objects.all().delete()
+    first = {"setup_code": "0000-0000-0000", "username": "titolare", "password": "Frantoio-2026!"}
+    refused = client.post("/api/v1/auth/bootstrap-first-user/", urlencode(first),
+                          content_type="application/x-www-form-urlencoded")
+    assert (refused.status_code, refused.json()["code"]) == (415, "unsupported_media_type")
+    assert not get_user_model().objects.exists()
