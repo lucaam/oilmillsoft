@@ -1514,10 +1514,11 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
                           "dal banco.", document_id=document_id, retail_sale_id=sale["id"],
                           sold_on=sale["sold_on"].isoformat() if sale["sold_on"] else None, action="void_retail_sale")
     with transaction.atomic():
+        locked_sale = None
         if sale is not None:
             # a document entered wrong (the till's slip is right): the sale stays and waits for its document again;
             # the sale first, as the counter takes it before its document
-            RetailSale.objects.select_for_update(of=("self",)).filter(pk=sale["id"]).first()
+            locked_sale = RetailSale.objects.select_for_update(of=("self",)).filter(pk=sale["id"]).first()
         # lock order §1.4: payments, then credits by id, then the document
         payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
         credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
@@ -1551,7 +1552,8 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
              **_void_audit(fields), **({"retail_sale_id": sale["id"]} if sale is not None else {})},
             actor=actor, target=document,
         )
-        _refresh(document=document)
+        # the sale is no longer the document's: named, or its item would wait for the nightly scan
+        _refresh(document=document, retail_sale=locked_sale)
         for payment in payments:
             _refresh(payment=payment)
     return document
