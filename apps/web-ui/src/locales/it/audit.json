@@ -380,6 +380,7 @@
     "load_failed": "Impossibile caricare i movimenti.",
     "undone": "Evento annullato",
     "undo_failed": "Annullamento non riuscito.",
-    "search": "Cerca eventi"
+    "search": "Cerca eventi",
+    "reason": "Motivo: {{reason}}"
   }
 }
