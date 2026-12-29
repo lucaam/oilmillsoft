@@ -12,7 +12,6 @@
       "completed": "Pronte",
       "collected": "Ritirate"
     },
-    "title": "Dashboard Operativa",
     "welcome": "Benvenuto, {{name}}",
     "period_day": "Giorno",
     "period_week": "Settimana",
@@ -26,10 +25,9 @@
     "stats_count": "Conteggio",
     "queue_by_status": "Coda per stato",
     "tanks_fill": "Riempimento botti",
-    "tanks_desc": "Panoramica dello stoccaggio olio e livello di riempimento.",
     "storage_tanks": "{{count}} botti",
     "prediction_title": "Previsioni operative",
-    "prediction_desc": "Tempi medi e previsioni di avanzamento della coda sulla base delle operazioni recenti.",
+    "prediction_desc": "Stime calcolate dai tempi attesi delle Impostazioni.",
     "next_start": "Prossimo avvio molitura previsto tra {{minutes}} minuti",
     "metrics": {
       "customers": "Clienti",
@@ -62,6 +60,7 @@
       "never_seen": "mai visto",
       "disabled": "disattivato"
     },
-    "load_failed": "Impossibile caricare la dashboard."
+    "load_failed": "Impossibile caricare la dashboard.",
+    "period": "Periodo"
   }
 }

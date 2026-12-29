@@ -40,14 +40,14 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
 
       // the office types survive the save (PATCH /me/ used to drop them)
       const wanted = !before.includes('credit.overdue')
-      if ((await overdue.getAttribute('aria-checked')) !== String(wanted)) await overdue.click()
-      await expect(overdue).toHaveAttribute('aria-checked', String(wanted))
+      if ((await overdue.isChecked()) !== wanted) await overdue.click()
+      await expect(overdue).toBeChecked({ checked: wanted })
       const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/api/v1/me/'))
       await page.locator('[data-test-subj="settings-prefs-save"]').click()
       const body = await (await saved).json()
       expect(body.notification_preferences.includes('credit.overdue')).toBe(wanted)
       await page.reload()
-      await expect(page.locator('[data-test-subj="settings-notify-credit.overdue"]')).toHaveAttribute('aria-checked', String(wanted))
+      await expect(page.locator('[data-test-subj="settings-notify-credit.overdue"]')).toBeChecked({ checked: wanted })
     } finally {
       expect((await f2.patch('/me/', { notification_preferences: before })).ok(), 'restore the preferences').toBeTruthy()
     }
@@ -70,7 +70,7 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
       const panel = page.locator('[data-test-subj="admin-policies-panel-notifications"]')
       const interval = panel.locator('[data-test-subj="policy-notify-interval"]')
       await expect(interval).toHaveValue(String(stored.reminder_min_interval_days))
-      await expect(panel.locator('[data-test-subj="policy-notify-consent"]')).toHaveAttribute('aria-checked', String(stored.reminder_requires_consent))
+      await expect(panel.locator('[data-test-subj="policy-notify-consent"]')).toBeChecked({ checked: stored.reminder_requires_consent })
       await expect(panel.locator('[data-test-subj="policy-notify-save"]')).toBeDisabled()
 
       await interval.fill('0')
@@ -79,7 +79,8 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
       const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/admin-policy/notifications/'))
       await panel.locator('[data-test-subj="policy-notify-save"]').click()
       expect((await saved).status()).toBe(200)
-      await expect(panel.locator('[data-test-subj="policy-notify-saved"]')).toContainText(/Regole delle notifiche salvate|Notification rules saved/)
+      // the confirmation is a toast
+      await expect(page.locator('[data-test-subj="policy-notify-saved"]')).toContainText(/Regole delle notifiche salvate|Notification rules saved/)
 
       await page.reload()
       await page.locator('[data-test-subj="admin-policies-tab-notifications"]').click()

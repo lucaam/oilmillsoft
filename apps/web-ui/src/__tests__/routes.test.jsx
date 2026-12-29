@@ -383,7 +383,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     })
     vi.stubGlobal('fetch', fetchMock)
     const Component = await pageOf('admin_policies')
-    render(<EuiProvider colorMode="light"><Component user={as(role)} refreshUser={vi.fn()} /></EuiProvider>)
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/admin_policies']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     return () => fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${pathOf(url)}`)
   }
   const open = (id) => {

@@ -1,7 +1,7 @@
 {
   "sso_link": {
     "title": "Link your SSO account",
-    "body": "An OilMill account with the same email as your SSO account already exists. To link them, enter that account's password: from then on, SSO sign-in uses the existing account.",
+    "body": "An OilMill account has the same email as your SSO account: enter its password to link them.",
     "password": "Password of the existing account",
     "confirm": "Link and sign in",
     "cancel": "Cancel",

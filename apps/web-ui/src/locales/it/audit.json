@@ -331,8 +331,7 @@
       "booking_verification_capped": "Codici della prenotazione oltre il limite del giorno",
       "purchase_intake_resynced": "Assunzione allineata alla pesata modificata"
     },
-    "title": "Movimenti",
-    "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",
+    "subtitle": "Chi ha fatto cosa e quando; alcune azioni della coda si annullano da qui.",
     "refresh": "Aggiorna",
     "none_found": "Nessun movimento trovato.",
     "operator": "Operatore",

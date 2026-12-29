@@ -1,7 +1,6 @@
 {
   "campaign_stats": {
-    "page_title": "Statistiche",
-    "description": "La campagna a confronto con un'altra, anche alla stessa data: conferimenti, olio, resa, clienti e ricavi.",
+    "description": "Una campagna a confronto con un'altra, anche alla stessa data.",
     "tab": {
       "operations": "Operatività",
       "campaigns": "Campagne"
@@ -48,7 +47,7 @@
     "customers_title": "Clienti",
     "zones_title": "Zone",
     "cultivars_title": "Cultivar",
-    "cultivars_help": "La resa per cultivar conta solo le partite di una sola cultivar; le altre sono nella riga Miscela.",
+    "cultivars_help": "La resa conta le sole partite monocultivar; le altre sono in Miscela.",
     "zone_by": "Tipo di zona",
     "zone": {
       "customer_comune": "Comune del cliente",

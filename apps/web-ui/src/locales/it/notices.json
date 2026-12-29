@@ -5,7 +5,7 @@
     "reminder_title": "Riepilogo di pagamento al cliente",
     "reminder_bulk_title": "Riepilogo di pagamento: {{count}} crediti",
     "reminder_intro": "Il cliente riceve il riepilogo della partita con un oggetto neutro, solo al proprio recapito.",
-    "reminder_bulk_intro": "Un messaggio per cliente, sul credito più scaduto e con il totale da saldare; l'anteprima è quella del primo credito.",
+    "reminder_bulk_intro": "Un messaggio per cliente, sul credito più scaduto; l'anteprima è del primo credito.",
     "reminder_channels": "Canali",
     "reminder_no_channel": "Scegli almeno un canale",
     "reminder_preview": "Anteprima",
@@ -24,7 +24,7 @@
     "reminder_results_none": "Nessun riepilogo inviato",
     "uncertain": "Esito non noto: controlla lo stato dell'avviso prima di ripremere",
     "sending_now": "Avviso in invio",
-    "public_base_url_missing": "Indirizzo pubblico del frantoio non configurato (OILMILL_PUBLIC_BASE_URL): il link del messaggio potrebbe non aprirsi dal telefono del cliente.",
+    "public_base_url_missing": "Indirizzo pubblico non configurato: il link potrebbe non aprirsi dal telefono del cliente.",
     "notify_email": "Avvisa il cliente via email",
     "notify_sms": "Avvisa il cliente via SMS",
     "confirm_title": "Avviso «olio pronto»",
@@ -69,7 +69,7 @@
     "bulk_title": "Avvisa tutti i clienti con olio pronto",
     "bulk_count_one": "{{count}} partita completata senza avviso inviato o in invio.",
     "bulk_count_other": "{{count}} partite completate senza avviso inviato o in invio.",
-    "bulk_help": "Per ogni partita e canale si controllano template, consenso, recapito e canale: chi non è in regola viene saltato con il motivo.",
+    "bulk_help": "Chi non ha template, consenso, recapito o canale viene saltato, con il motivo.",
     "bulk_confirm": "Avvisa",
     "bulk_failed": "Avviso in blocco non riuscito",
     "bulk_summary": "{{tickets}} partite: {{queued}} avvisi in invio, {{skipped}} saltati",
@@ -77,7 +77,7 @@
     "cancel": "Annulla",
     "save": "Salva",
     "consent_title": "Avvisi al cliente",
-    "consent_help": "Consenso del cliente agli avvisi «olio pronto» e lingua dei messaggi. Parte spento finché l'ufficio non lo registra.",
+    "consent_help": "Il consenso parte spento finché l'ufficio non lo registra.",
     "consent_email": "Avvisi via email",
     "consent_sms": "Avvisi via SMS",
     "language": "Lingua dei messaggi",
@@ -108,7 +108,6 @@
     "active": "Attivo",
     "inactive": "Spento",
     "edit": "Modifica",
-    "loading": "Caricamento…",
     "no_templates": "Nessun template",
     "subject": "Oggetto",
     "body": "Testo",
@@ -127,7 +126,7 @@
     "template_saved": "Template salvato",
     "template_save_failed": "Template non salvato",
     "opt_out_title": "Riepiloghi di pagamento",
-    "opt_out_help": "Se il cliente si oppone, l'ufficio non può inviargli riepiloghi degli importi dovuti, per nessun canale.",
+    "opt_out_help": "Con l'opposizione non parte nessun riepilogo degli importi, su nessun canale.",
     "opt_out_label": "Il cliente si oppone ai riepiloghi di pagamento",
     "opt_out_on": "Opposizione ai riepiloghi registrata",
     "opt_out_off": "Opposizione ai riepiloghi revocata",
@@ -135,9 +134,7 @@
     "opt_out_failed": "Impossibile salvare l'opposizione",
     "opt_out_updated": "Ultima modifica {{when}}",
     "opt_out_never": "Mai modificata",
-    "reminder_codes": {
-      "reminders_opt_out": "il cliente si è opposto ai riepiloghi",
-      "cash_not_allowed": "il testo propone il contante oltre la soglia"
-    }
+    "template_new": "Nuovo modello",
+    "template_kind": "Evento, canale e lingua"
   }
 }

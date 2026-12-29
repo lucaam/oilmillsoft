@@ -51,7 +51,7 @@ test.describe('Statistiche di campagna', () => {
     const customer = await client.createCustomer(PREFIX)
     const tile = await openCampaigns(page)
     const before = await weighedKg(page)
-    const shownBefore = kgNumber(await tile.locator('.euiStat__title').innerText())
+    const shownBefore = kgNumber(await subj(page, 'cstats-kpi-weighed_kg-value').innerText())
     expect(shownBefore).toBeCloseTo(before, 3)
 
     await weighingOf(client, customer, '100', new Date(Date.now() - 60_000).toISOString())
@@ -61,7 +61,7 @@ test.describe('Statistiche di campagna', () => {
 
     const after = await weighedKg(page)
     expect(Math.round((after - before) * 1000)).toBe(100_000)
-    expect(kgNumber(await tile.locator('.euiStat__title').innerText())).toBeCloseTo(before + 100, 3)
+    expect(kgNumber(await subj(page, 'cstats-kpi-weighed_kg-value').innerText())).toBeCloseTo(before + 100, 3)
   })
 
   test('STAT-2: two validated weighings of a year ago: the comparison shows the previous campaign and the deltas', async ({ page }) => {
@@ -80,7 +80,7 @@ test.describe('Statistiche di campagna', () => {
     expect(Number(body.campaigns[1].kpis.weighed_kg)).toBeGreaterThanOrEqual(200)
 
     await openCampaigns(page)
-    await expect(subj(page, 'cstats-compare')).toContainText(previous.label)
+    await expect(subj(page, 'cstats-compare')).toHaveValue(String(previous.id))
     await expect(subj(page, 'cstats-as-of')).toBeChecked()
     await expect(subj(page, 'cstats-period')).toContainText(previous.label)
     const delta = subj(page, 'cstats-kpi-weighed_kg-delta')

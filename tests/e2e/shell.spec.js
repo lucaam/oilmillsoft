@@ -132,7 +132,7 @@ test.describe('Shell and Admin Flows', () => {
       const refused = page.waitForResponse((response) => response.url().includes('/api/v1/weighing-settings/') && response.request().method() === 'PATCH')
       await save.click()
       expect((await refused).status()).toBe(500)
-      await expect(page.locator('.euiCallOut--danger')).toContainText('HTTP 500')
+      await expect(page.locator('[data-test-subj="settings-weighing-error"]')).toContainText('HTTP 500')
       await expect(undoButton).toBeDisabled()
       await page.unroute('**/api/v1/weighing-settings/')
     })
@@ -185,10 +185,10 @@ test.describe('Shell and Admin Flows', () => {
 
     const routeChecks = [
       { route: '/#/stats', text: /Statistiche|Statistics|Operational Statistics/i },
-      { route: '/#/audit', text: /Movimenti|Audit/i },
+      { route: '/#/audit', text: /Registro attività|Activity log/i },
       { route: '/#/tablet_customers', text: /Vista tablet|Tablet view/i },
       { route: '/#/revenue_today', text: /Ricavi stimati|Estimated revenue/i },
-      { route: '/#/debug', text: /Debug panel|Pannello debug/i },
+      { route: '/#/debug', text: /Pulisci il database di produzione|Clean the production database/i },
     ]
 
     for (const check of routeChecks) {

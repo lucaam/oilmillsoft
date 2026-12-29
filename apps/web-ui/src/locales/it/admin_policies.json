@@ -1,6 +1,6 @@
 {
   "admin_policies": {
-    "description": "Le regole che l'ufficio applica: tetti, politiche, ruoli e termini. Ogni modifica è registrata nei Movimenti.",
+    "description": "Tetti, politiche, ruoli e termini che l'ufficio applica; ogni modifica va nel Registro attività.",
     "tabs": {
       "compliance": "Conformità",
       "stock": "Giacenze",

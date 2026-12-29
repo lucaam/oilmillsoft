@@ -1,12 +1,12 @@
-import { act, configure, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, configure, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
+import { renderUi } from '../../test/renderUi'
 
 configure({ asyncUtilTimeout: 10_000 })
 
-// The SIAN deadlines of ADM-4 (amministrazione-sian-pacchetti.md §2 F0, §9.5), replaced by a
-// marker that records its props: the dashboard's own requests stay the ones counted below.
+// The SIAN deadlines, replaced by a marker that records its props: the dashboard's own requests
+// stay the ones counted below.
 const { deadlines } = vi.hoisted(() => ({ deadlines: [] }))
 vi.mock('../../features/sian/SianDeadlinesPanel', () => ({
   default: ({ user }) => {
@@ -52,7 +52,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const renderPage = () => render(<EuiProvider colorMode="light"><Dashboard user={{ role: 'office', username: 'e2e.office' }} /></EuiProvider>)
+const renderPage = () => renderUi(<Dashboard user={{ role: 'office', username: 'e2e.office' }} />)
 const emit = (event) => act(() => {
   window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event, id: 1 } }))
 })
@@ -141,10 +141,43 @@ describe('Dashboard', { timeout: 20_000 }, () => {
   })
 })
 
-describe('SIAN deadlines on the dashboard (F0 mount)', { timeout: 20_000 }, () => {
+describe('Dashboard period and devices', () => {
+  it('reads the summary of the chosen period', async () => {
+    renderPage()
+    await screen.findByTestId('dashboard-metric-weighings-value')
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/dashboard/summary/?period=week')
+    expect(screen.getByText('Pesate della settimana')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Giorno'))
+    await waitFor(() => expect(String(fetchMock.mock.calls.at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=day'))
+  })
+
+  it('tells a silent, a disabled and a never seen device apart', async () => {
+    responses = [{
+      ...summary(8, '499.750'),
+      devices: [
+        { name: 'Bilancia', is_active: true, stale: false, minutes_since_last_seen: 3 },
+        { name: 'Muletto', is_active: true, stale: true, minutes_since_last_seen: null },
+        { name: 'Vecchia bilancia', is_active: false, stale: true, minutes_since_last_seen: 900 },
+      ],
+    }]
+    renderPage()
+    const devices = await screen.findByTestId('dashboard-devices')
+    expect(devices).toHaveTextContent('Bilancia visto 3 min fa')
+    expect(devices).toHaveTextContent('Muletto mai visto')
+    expect(devices).toHaveTextContent('Vecchia bilancia disattivato')
+  })
+
+  it('shows no devices block without devices', async () => {
+    renderPage()
+    await screen.findByTestId('dashboard-metric-weighings-value')
+    expect(screen.queryByTestId('dashboard-devices')).toBeNull()
+  })
+})
+
+describe('SIAN deadlines on the dashboard', { timeout: 20_000 }, () => {
   it.each(['superuser', 'admin', 'office'])('mounts the panel for the %s, after the metrics and before the charts', async (role) => {
     const user = { role, username: `e2e.${role}` }
-    render(<EuiProvider colorMode="light"><Dashboard user={user} /></EuiProvider>)
+    renderUi(<Dashboard user={user} />)
     const slot = await screen.findByTestId('sian-deadlines-slot')
     expect(deadlines.at(-1)).toBe(user)
     const metric = await screen.findByTestId('dashboard-metric-oil-in-tanks')
@@ -156,7 +189,7 @@ describe('SIAN deadlines on the dashboard (F0 mount)', { timeout: 20_000 }, () =
   })
 
   it.each(['tablet', 'forklift', 'viewer'])('does not mount it for the %s', async (role) => {
-    render(<EuiProvider colorMode="light"><Dashboard user={{ role, username: `e2e.${role}` }} /></EuiProvider>)
+    renderUi(<Dashboard user={{ role, username: `e2e.${role}` }} />)
     await screen.findByTestId('dashboard-metric-weighings-value')
     expect(screen.queryByTestId('sian-deadlines-slot')).toBeNull()
     expect(deadlines).toEqual([])

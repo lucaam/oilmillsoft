@@ -1,88 +1,84 @@
 import { useState } from 'react'
-import { apiFetch, describeError } from '../lib/api'
-import useDialog from '../hooks/useDialog'
-import { EuiPanel, EuiTitle, EuiText, EuiButton, EuiCallOut, EuiSpacer, EuiCodeBlock, EuiPageTemplate } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
+import { Button, Code, Paper, ScrollArea, Stack, Text, Title } from '@mantine/core'
+import { apiFetch } from '../lib/api'
+import { ConfirmModal, ErrorAlert, Notice, Page } from '../ui'
 
+const ACTIONS = Object.freeze({
+  'reset-production': '/debug/reset-production-clean/',
+  'seed-extended': '/debug/seed-test-data/',
+})
+
+// The destructive tools of the development and E2E stacks: each one asks twice before it runs.
 export default function DebugPage() {
   const { t } = useTranslation()
-  const { confirm, dialog } = useDialog()
   const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [activeAction, setActiveAction] = useState('')
+  const [running, setRunning] = useState('')
+  // { action, step: 1 | 2 } while asking
+  const [asking, setAsking] = useState(null)
 
-  const runAction = async (endpoint, actionName) => {
-    if (!(await confirm(t('debug.confirm_destructive'), { title: t('debug.confirm_destructive_title'), confirmText: t('debug.continue'), danger: true }))) return
-    if (!(await confirm(t('debug.final_confirm'), { title: t('debug.final_confirm_title'), confirmText: t('debug.run'), danger: true }))) return
-
-    setLoading(true)
-    setActiveAction(actionName)
+  const run = async (action) => {
+    setAsking(null)
+    setRunning(action)
     setError(null)
     setResult(null)
     try {
-      setResult(await apiFetch(endpoint, { method: 'POST' }))
+      setResult(await apiFetch(ACTIONS[action], { method: 'POST' }))
     } catch (err) {
-      setError(describeError(err, t('debug.failed')))
+      setError(err)
     } finally {
-      setLoading(false)
-      setActiveAction('')
+      setRunning('')
     }
   }
 
-  const handleResetProduction = async () => runAction('/debug/reset-production-clean/', 'reset-production')
-  const handleSeedExtended = async () => runAction('/debug/seed-test-data/', 'seed-extended')
+  const ask = (action) => setAsking({ action, step: 1 })
+  const confirmStep = () => (asking.step === 1 ? setAsking({ ...asking, step: 2 }) : run(asking.action))
 
   return (
-    <>
-      {dialog}
-      <EuiPageTemplate.Header pageTitle={t('debug.title')} description={t('debug.description')} />
-      <EuiPageTemplate.Section>
-        <EuiPanel color="danger" paddingSize="m" hasBorder>
-          <EuiTitle size="s"><h2>{t('debug.reset_title')}</h2></EuiTitle>
-          <EuiSpacer size="s" />
-          <EuiText size="s">
-            <p>{t('debug.reset_body')}</p>
-          </EuiText>
-          <EuiSpacer size="m" />
-          <EuiButton color="danger" fill isLoading={loading && activeAction === 'reset-production'} data-test-subj="debug-reset-production" onClick={handleResetProduction}>
+    <Page title={t('nav.debug')} description={t('debug.description')}>
+      <Paper withBorder p="md">
+        <Stack gap="sm" align="flex-start">
+          <Title order={2} size="h4">{t('debug.reset_title')}</Title>
+          <Text size="sm">{t('debug.reset_body')}</Text>
+          <Button color="red" loading={running === 'reset-production'} onClick={() => ask('reset-production')} data-test-subj="debug-reset-production">
             {t('debug.reset_button')}
-          </EuiButton>
-        </EuiPanel>
+          </Button>
+        </Stack>
+      </Paper>
 
-        <EuiSpacer size="m" />
-
-        <EuiPanel color="primary" paddingSize="m" hasBorder>
-          <EuiTitle size="s"><h2>{t('debug.seed_title')}</h2></EuiTitle>
-          <EuiSpacer size="s" />
-          <EuiText size="s">
-            <p>{t('debug.seed_body')}</p>
-            <p>{t('debug.seed_includes')}</p>
-          </EuiText>
-          <EuiSpacer size="m" />
-          <EuiButton fill isLoading={loading && activeAction === 'seed-extended'} data-test-subj="debug-seed-extended" onClick={handleSeedExtended}>
+      <Paper withBorder p="md">
+        <Stack gap="sm" align="flex-start">
+          <Title order={2} size="h4">{t('debug.seed_title')}</Title>
+          <Text size="sm">{t('debug.seed_body')}</Text>
+          <Button loading={running === 'seed-extended'} onClick={() => ask('seed-extended')} data-test-subj="debug-seed-extended">
             {t('debug.seed_button')}
-          </EuiButton>
-        </EuiPanel>
+          </Button>
+        </Stack>
+      </Paper>
 
-        {error && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" title={t('debug.error')} iconType="error">{error}</EuiCallOut>
-          </>
-        )}
+      <ErrorAlert error={error} title={t('debug.error')} fallback={t('debug.failed')} data-test-subj="debug-error" />
 
-        {result && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="success" title={t('debug.reset_complete')} iconType="check">
-              <EuiCodeBlock language="json" isCopyable overflowHeight={300}>
-                {JSON.stringify(result, null, 2)}
-              </EuiCodeBlock>
-            </EuiCallOut>
-          </>
-        )}
-      </EuiPageTemplate.Section>
-    </>
+      {result && (
+        <Notice tone="success" title={t('debug.reset_complete')} data-test-subj="debug-result">
+          <ScrollArea.Autosize mah={300}>
+            <Code block>{JSON.stringify(result, null, 2)}</Code>
+          </ScrollArea.Autosize>
+        </Notice>
+      )}
+
+      {asking && (
+        <ConfirmModal
+          key={asking.step}
+          danger
+          title={asking.step === 1 ? t('debug.confirm_destructive_title') : t('debug.final_confirm_title')}
+          confirmLabel={asking.step === 1 ? t('debug.continue') : t('debug.run')}
+          onConfirm={confirmStep}
+          onClose={() => setAsking(null)}
+        >
+          {asking.step === 1 ? t('debug.confirm_destructive') : t('debug.final_confirm')}
+        </ConfirmModal>
+      )}
+    </Page>
   )
 }

@@ -23,9 +23,7 @@
     "offline_reason": "Gestione utenti non disponibile offline",
     "chip_active": "Attivi",
     "chip_disabled": "Disattivati",
-    "title": "Gestione Utenti",
     "new_user": "Nuovo utente",
-    "create_new": "Crea nuovo utente",
     "username": "Username",
     "password": "Password",
     "role": "Ruolo",
@@ -64,6 +62,13 @@
     "none": "Nessun utente trovato.",
     "delete_selected": "Elimina selezionati",
     "username_placeholder": "Es. mario.rossi",
-    "password_hint": "Almeno 8 caratteri"
+    "password_hint": "Almeno 8 caratteri",
+    "codes": {
+      "user_has_regulatory_history": "L'utente ha operazioni da conservare: si disattiva, non si elimina."
+    },
+    "keep_title": "Utente da disattivare",
+    "keep_confirm": "{{username}} ha operazioni da conservare e non si può eliminare: disattivarlo? Le sue sessioni vengono chiuse.",
+    "bulk_keep_one": "Da disattivare, con operazioni da conservare: {{usernames}}",
+    "bulk_keep_other": "Da disattivare, con operazioni da conservare ({{count}}): {{usernames}}"
   }
 }

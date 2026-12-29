@@ -12,7 +12,6 @@
       "completed": "Ready",
       "collected": "Collected"
     },
-    "title": "Operations Dashboard",
     "welcome": "Welcome, {{name}}",
     "period_day": "Day",
     "period_week": "Week",
@@ -26,10 +25,9 @@
     "stats_count": "Count",
     "queue_by_status": "Queue by status",
     "tanks_fill": "Tank fill levels",
-    "tanks_desc": "Overview of oil storage and fill level.",
     "storage_tanks": "{{count}} tanks",
     "prediction_title": "Operational predictions",
-    "prediction_desc": "Average times and queue advancement predictions based on recent operations.",
+    "prediction_desc": "Estimates computed from the expected times of the Settings.",
     "next_start": "Next milling start expected in {{minutes}} minutes",
     "metrics": {
       "customers": "Customers",
@@ -62,6 +60,7 @@
       "never_seen": "never seen",
       "disabled": "disabled"
     },
-    "load_failed": "The dashboard could not be loaded."
+    "load_failed": "The dashboard could not be loaded.",
+    "period": "Period"
   }
 }

@@ -1,7 +1,6 @@
 {
   "campaign_stats": {
-    "page_title": "Statistics",
-    "description": "The campaign against another one, also at the same date: deliveries, oil, yield, customers and revenue.",
+    "description": "A campaign against another one, also at the same date.",
     "tab": {
       "operations": "Operational statistics",
       "campaigns": "Campaigns"
@@ -48,7 +47,7 @@
     "customers_title": "Customers",
     "zones_title": "Zones",
     "cultivars_title": "Cultivars",
-    "cultivars_help": "The yield per cultivar counts only the batches of a single cultivar; the others are in the Blend row.",
+    "cultivars_help": "The yield counts single-cultivar batches only; the others are in Blend.",
     "zone_by": "Zone type",
     "zone": {
       "customer_comune": "Customer's municipality",

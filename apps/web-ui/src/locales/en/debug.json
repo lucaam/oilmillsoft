@@ -1,8 +1,6 @@
 {
   "debug": {
-    "ticket_processing": "Queue with a ticket being processed",
-    "reset_complete": "Reset completed!",
-    "title": "Debug panel",
+    "reset_complete": "Operation completed",
     "description": "Only superusers can open this section.",
     "confirm_destructive": "Are you sure? This operation changes the database massively.",
     "confirm_destructive_title": "Destructive operation",
@@ -11,12 +9,11 @@
     "final_confirm_title": "Final confirmation",
     "run": "Run",
     "failed": "The operation failed.",
-    "reset_title": "Option 1: clean the production database",
-    "reset_body": "Deletes every operational record (customers, weighings, queue, millings, tanks, movements, audit). The system stays empty, ready for production use.",
+    "reset_title": "Clean the production database",
+    "reset_body": "Deletes every operational record: the system stays empty, ready for production.",
     "reset_button": "Clean the production DB",
-    "seed_title": "Option 2: extended test data",
-    "seed_body": "Recreates a rich data set for functional tests and historical statistics, with back-dated validated weighings.",
-    "seed_includes": "It includes many customers, weighings validated over past months, recent queue tickets, millings, tanks and movements.",
+    "seed_title": "Extended test data",
+    "seed_body": "Recreates many customers, weighings validated over past months, the queue, millings and tanks.",
     "seed_button": "Load the extended test data",
     "error": "Error"
   }

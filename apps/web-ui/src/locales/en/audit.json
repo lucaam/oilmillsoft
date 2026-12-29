@@ -331,8 +331,7 @@
       "booking_verification_capped": "Booking codes over the daily limit",
       "purchase_intake_resynced": "Olive intake aligned with its edited weighing"
     },
-    "title": "Audit",
-    "subtitle": "Global history of actions recorded by the application.",
+    "subtitle": "Who did what and when; some queue actions can be undone from here.",
     "refresh": "Refresh",
     "none_found": "No events found.",
     "operator": "Operator",

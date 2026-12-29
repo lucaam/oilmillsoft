@@ -1,11 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+import { renderUi } from '../../../test/renderUi'
 
 import NotifyActions from '../NotifyActions'
 import QueueNoticeToolbar from '../QueueNoticeToolbar'
@@ -20,7 +15,7 @@ const ready = (customer = {}) => ({
   status: 'completed',
   customer: { id: 4, customer_number: 'C0004', full_name: 'Anna Maria De Luca', email: 'anna@example.org', mobile: '', ...customer },
 })
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node)
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
 const available = { email: { ok: true, reason: '' }, sms: { ok: false, reason: 'no_consent' } }
 
@@ -40,7 +35,6 @@ function routes(table) {
 }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
   undoStore.clearLastAction()
 })
@@ -72,7 +66,7 @@ describe('NotifyActions', () => {
     const calls = routes({})
     const { rerender, container } = wrap(<NotifyActions ticket={ready()} user={{ role: 'tablet' }} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><NotifyActions ticket={{ ...ready(), status: 'milling' }} user={office} /></EuiProvider>)
+    rerender(<NotifyActions ticket={{ ...ready(), status: 'milling' }} user={office} />)
     expect(container).toBeEmptyDOMElement()
     expect(calls).toEqual([])
   })
@@ -92,7 +86,7 @@ describe('NotifyActions', () => {
     expect(badge).toHaveTextContent('Email: non inviato')
   })
 
-  it('shows the latest "oil ready" notice, never a payment reminder of the partita (WP-NOT)', async () => {
+  it('shows the latest "oil ready" notice, never a payment reminder of the partita', async () => {
     routes({
       'GET /customer-notifications/?ticket_id=12': {
         results: [
@@ -127,12 +121,13 @@ describe('NotifyActions', () => {
     expect(calls.filter((call) => call.method === 'POST')).toEqual([])
 
     fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
-    await waitFor(() => expect(toasts).toHaveLength(1))
+    const toast = await screen.findByTestId('toast')
     const post = calls.find((call) => call.method === 'POST')
     expect(post.path).toBe('/notifications/customer/')
     expect(post.body).toEqual({ ticket_id: 12, channels: ['email'] })
     expect(post.headers['Idempotency-Key']).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
-    expect(toasts[0]).toMatchObject({ title: 'Email in invio a Anna Maria De Luca', color: 'primary' })
+    expect(toast).toHaveTextContent('Email in invio a Anna Maria De Luca')
+    expect(toast).toHaveAttribute('data-toast-color', 'blue')
     expect(await screen.findByTestId('notice-status')).toHaveAttribute('data-status', 'queued')
   })
 
@@ -154,12 +149,12 @@ describe('NotifyActions', () => {
     await waitFor(() => expect(email).toBeEnabled())
     fireEvent.click(email)
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    await waitFor(() => expect(toasts).toHaveLength(1))
-    expect(toasts[0].color).toBe('warning') // not "not sent": it may have been accepted
+    // not "not sent": it may have been accepted
+    expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'yellow')
     await waitFor(() => expect(email).toBeEnabled())
     fireEvent.click(email)
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    await waitFor(() => expect(toasts).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByTestId('toast')).toHaveLength(2))
     const keys = calls.filter((call) => call.method === 'POST').map((call) => call.headers['Idempotency-Key'])
     expect(keys).toHaveLength(2)
     expect(keys[1]).toBe(keys[0])
@@ -175,8 +170,10 @@ describe('NotifyActions', () => {
     await waitFor(() => expect(screen.getByTestId('queue-notify-sms')).toBeEnabled())
     fireEvent.click(screen.getByTestId('queue-notify-sms'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    await waitFor(() => expect(toasts).toHaveLength(1))
-    expect(toasts[0]).toMatchObject({ title: 'Avviso non inviato', text: 'Canale non abilitato in Amministrazione', color: 'warning' })
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveTextContent('Avviso non inviato')
+    expect(toast).toHaveTextContent('Canale non abilitato in Amministrazione')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('sends nothing when the confirmation is cancelled', async () => {
@@ -205,7 +202,7 @@ describe('QueueNoticeToolbar', () => {
     wrap(<QueueNoticeToolbar user={office} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('notice-bulk'))
     expect(await screen.findByTestId('notice-bulk-count')).toHaveTextContent('3 partite completate')
-    fireEvent.click(screen.getByTestId('notice-bulk-channel-email')) // SMS only
+    fireEvent.click(within(screen.getByTestId('notice-bulk-modal')).getByLabelText('Email')) // SMS only
     fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
     const summary = await screen.findByTestId('notice-bulk-summary')
     expect(summary).toHaveTextContent('3 partite: 2 avvisi in invio, 1 saltati')
@@ -221,7 +218,7 @@ describe('ConsentPanel', () => {
   it('is the office\'s, on an existing customer only', () => {
     const { container, rerender } = wrap(<ConsentPanel customer={customer} user={{ role: 'tablet' }} onChanged={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><ConsentPanel customer={{}} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<ConsentPanel customer={{}} user={office} onChanged={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -233,7 +230,7 @@ describe('ConsentPanel', () => {
     wrap(<ConsentPanel customer={customer} user={office} onChanged={onChanged} />)
     expect(screen.getByTestId('notice-consent-updated')).toHaveTextContent('Mai registrato')
     expect(screen.getByTestId('notice-consent-save')).toBeDisabled()
-    fireEvent.click(screen.getByTestId('notice-consent-sms'))
+    fireEvent.click(screen.getByLabelText('Avvisi via SMS'))
     fireEvent.change(screen.getByTestId('notice-consent-language'), { target: { value: 'en' } })
     expect(undoStore.getLastAction()).toBeNull()
     fireEvent.click(screen.getByTestId('notice-consent-save'))
@@ -250,10 +247,9 @@ describe('ConsentPanel', () => {
   it('registers no undo when the save is refused', async () => {
     routes({ 'PUT /customers/3/notification-consent/': () => json({ detail: 'Consenso non valido.', code: 'invalid' }, 400) })
     wrap(<ConsentPanel customer={customer} user={office} onChanged={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('notice-consent-email'))
+    fireEvent.click(screen.getByLabelText('Avvisi via email'))
     fireEvent.click(screen.getByTestId('notice-consent-save'))
-    await waitFor(() => expect(toasts).toHaveLength(1))
-    expect(toasts[0].color).toBe('danger')
+    expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'red')
     expect(undoStore.getLastAction()).toBeNull()
   })
 })
@@ -289,7 +285,7 @@ describe('NotificationTemplatesPage', () => {
     expect(screen.getByTestId('notice-preview')).toHaveTextContent('{invented}')
   })
 
-  it('offers the badges of each event: the payment reminder has the amounts, not the oil (WP-NOT)', async () => {
+  it('offers the badges of each event: the payment reminder has the amounts, not the oil', async () => {
     const reminder = { ...template, id: 3, event: 'payment_reminder', channel: 'email', subject: 'Riepilogo', body: 'Da saldare: ' }
     routes({
       'GET /notification-templates/': [template, reminder],
