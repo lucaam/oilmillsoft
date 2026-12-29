@@ -1,11 +1,9 @@
-import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import undoStore from '../../lib/undoStore'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
-
-configure({ asyncUtilTimeout: 10_000 })
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: () => {} }),
@@ -89,7 +87,7 @@ async function openDetail(code = 'T001') {
   return screen.findByTestId(`tanks-detail-${code}`)
 }
 
-describe('TanksPage', { timeout: 30_000 }, () => {
+describe('TanksPage', () => {
   it('lists the tanks with their fill, kilos, free litres, owners and warnings', async () => {
     renderPage()
     const nord = await screen.findByTestId('tanks-row-T001')

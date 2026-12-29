@@ -96,7 +96,7 @@ describe('confirmationBody with the structured reasons', () => {
   })
 })
 
-describe('DeliveryModal and the domain review of wave E', { timeout: 30_000 }, () => {
+describe('DeliveryModal and the domain review of wave E', () => {
   it('confirms the molenda without a fascicolo with a structured reason', async () => {
     postAnswers = [json({ code: 'confirmation_required', detail: 'Conferma.', warnings: [NO_SALE] }, 409)]
     const modal = await openModal()

@@ -55,7 +55,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('BottlingPage', { timeout: 30_000 }, () => {
+describe('BottlingPage', () => {
   it('lists the requests and opens one', async () => {
     stub({ 'GET /bottling/orders/': page([ORDER]), 'GET /bottling/orders/41/': [200, ORDER] })
     show('office')

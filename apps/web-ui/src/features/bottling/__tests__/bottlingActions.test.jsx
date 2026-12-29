@@ -76,7 +76,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('BottlingPage: the lists', { timeout: 30_000 }, () => {
+describe('BottlingPage: the lists', () => {
   it('an empty list of requests says so, never an error', async () => {
     serve({ 'GET /bottling/orders/': page([]) })
     show('office')
@@ -169,7 +169,7 @@ describe('BottlingPage: the lists', { timeout: 30_000 }, () => {
   })
 })
 
-describe('OrderFlyout: the actions on a request', { timeout: 30_000 }, () => {
+describe('OrderFlyout: the actions on a request', () => {
   it('cancels a request without lots with its reason, never with a short one', async () => {
     serve({
       'GET /bottling/orders/41/': [200, ORDER],
@@ -249,7 +249,7 @@ describe('OrderFlyout: the actions on a request', { timeout: 30_000 }, () => {
   })
 })
 
-describe('RunFlyout: a double click', { timeout: 30_000 }, () => {
+describe('RunFlyout: a double click', () => {
   it('sends the TL once', async () => {
     let release
     serve({

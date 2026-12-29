@@ -32,7 +32,7 @@ describe('TankQualificationBadge', () => {
   })
 })
 
-describe('the SIAN term and the real date of the deposit operations', { timeout: 20_000 }, () => {
+describe('the SIAN term and the real date of the deposit operations', () => {
   const STAFF_S1 = { id: 3, code: 'T001', name: 'Botte Nord', sian_code: 'S1', free_liters: '1158.75', origins: [], capacity_liters: '1200.00',
     current_liters: '41.25', current_kg: '37.79', retired_at: null, owners: [{ customer_id: 7, customer_number: 'C0007', kg: '500.00', liters: '545.85' }], warnings: [] }
   const STAFF_S2 = { id: 4, code: 'T002', name: 'Botte Sud', sian_code: '', free_liters: '900.00', origins: [], capacity_liters: '900.00',

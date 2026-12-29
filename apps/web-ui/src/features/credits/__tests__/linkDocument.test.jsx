@@ -35,7 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('LinkDocumentFlyout', { timeout: 30_000 }, () => {
+describe('LinkDocumentFlyout', () => {
   it('says which payment it is for, and sends nothing while the document is incomplete', async () => {
     server()
     open()

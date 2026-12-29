@@ -53,7 +53,7 @@ const TANKS = page([
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('the completion of an own partita', { timeout: 20_000 }, () => {
+describe('the completion of an own partita', () => {
   it('names the partita "Conto proprio" and sends the oil with destination own and the tank of the mill', async () => {
     server([['/storage-tanks/', TANKS]])
     const onSubmit = vi.fn()
@@ -127,7 +127,7 @@ describe('the completion of an own partita', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the new e-invoice sources of the own account', { timeout: 20_000 }, () => {
+describe('the new e-invoice sources of the own account', () => {
   const SERIES = [
     { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01', 'TD24'], is_active: true, default_for: ['TD01'] },
     { code: 'AF', description: 'Autofatture', self_invoice: true, document_types: ['TD01'], is_active: true, default_for: ['TD01'] },

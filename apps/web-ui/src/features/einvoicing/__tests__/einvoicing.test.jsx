@@ -216,7 +216,7 @@ describe('e-invoicing helpers', () => {
   })
 })
 
-describe('EInvoicesPage', { timeout: 30_000 }, () => {
+describe('EInvoicesPage', () => {
   it('is the route of the staff, with its tabs, the manual notice and the drafts first', async () => {
     const route = ROUTES.find((item) => item.id === 'einvoices')
     expect((await route.Component.load()).default).toBe(EInvoicesPage)
@@ -312,7 +312,7 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the draft flyout', { timeout: 30_000 }, () => {
+describe('the draft flyout', () => {
   it('shows the checks that block the generation, saves the header and generates after a confirmation', async () => {
     let current = detail({ checks: { errors: [{ status: 400, code: 'customer_data_incomplete', detail: 'Dati del cliente incompleti.', fields: ['postal_code'], customer_id: 7 }],
       warnings: [{ code: 'courtesy_copy_required', severity: 'warning' }], schema_version: '1.2.3' } })
@@ -570,7 +570,7 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
   })
 })
 
-describe('a generated e-invoice', { timeout: 30_000 }, () => {
+describe('a generated e-invoice', () => {
   it('downloads its XML, is marked sent with the SdI id and takes its receipt', async () => {
     const createObjectURL = vi.fn(() => 'blob:xml')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
@@ -688,7 +688,7 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
   })
 })
 
-describe('a new draft', { timeout: 30_000 }, () => {
+describe('a new draft', () => {
   // GET /einvoices/candidates/: what the server says the customer can be billed for
   // each with its olives' kg and the gross of its charges (computed so far while open)
   const candidate = (fields) => ({
@@ -953,7 +953,7 @@ describe('a new draft', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the lists that only fill a select', { timeout: 30_000 }, () => {
+describe('the lists that only fill a select', () => {
   // the answers without a detail: the text is the page's, with the HTTP status for support
   it('say when they cannot be read: the DDT, the VAT natures, the RT originals', async () => {
     server([
@@ -981,7 +981,7 @@ describe('the lists that only fill a select', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
+describe('the SdI receipts from the page', () => {
   it('shows the refusal of each file when none is imported', async () => {
     const { writes } = server([
       [/^GET \/einvoices\/series\//, SERIES],
@@ -1042,7 +1042,7 @@ describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the commercial document of the RT', { timeout: 30_000 }, () => {
+describe('the commercial document of the RT', () => {
   it('records a sale with its payments split, and the void only for the administrators', async () => {
     const { writes } = server([
       [/^POST \/rt-documents\//, [{ id: 90, kind: 'commercial', number: '0012-0034', rt_document_kind: 'sale', warnings: [] }, 201]],
@@ -1151,7 +1151,7 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the customer\'s FatturaPA data', { timeout: 30_000 }, () => {
+describe('the customer\'s FatturaPA data', () => {
   const CUSTOMER = { id: 7, version: 3, customer_number: 'C0007', sdi_recipient_code: '', pec: '', fiscal_regime_code: '' }
   const CHECK = {
     customer_id: 7, customer_number: 'C0007', buyer: { missing: ['postal_code'], warnings: [{ code: 'tax_code_checksum', severity: 'warning', field: 'tax_code' }] },
@@ -1215,7 +1215,7 @@ describe('the customer\'s FatturaPA data', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the mill\'s FatturaPA data and the e-invoicing policy', { timeout: 30_000 }, () => {
+describe('the mill\'s FatturaPA data and the e-invoicing policy', () => {
   it('saves only the mill fields that changed, checked as the server does', async () => {
     const SETTINGS = {
       legal_name: 'Frantoio', vat_number: '01234567897', fiscal_regime_code: '', seat_address: '', seat_street_number: '', seat_postal_code: '', seat_city: '',

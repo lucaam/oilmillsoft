@@ -35,7 +35,7 @@ afterEach(() => {
 // the first argument is React's format string ("Warning: Failed %s type: %s%s"), the rest its values
 const logged = () => errors.mock.calls.map((args) => args.map(String).join(' '))
 
-describe('lists without prop-type warnings', { timeout: 30_000 }, () => {
+describe('lists without prop-type warnings', () => {
   it('DataTable: a computed column that says sortable: false, and no initial sort', async () => {
     const rows = [{ id: 1, name: 'Rossi' }, { id: 2, name: 'Bianchi' }]
     render(

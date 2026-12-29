@@ -1,9 +1,6 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-// the whole queue page renders in the second block: slow in jsdom when the suite runs in parallel
-configure({ asyncUtilTimeout: 10_000 })
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
   const { addToast } = await import('./testToasts')
@@ -49,7 +46,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-describe('AdvanceDialog', { timeout: 20_000 }, () => {
+describe('AdvanceDialog', () => {
   it('asks the destination of the partita it completes and hands it to onConfirm with the oil', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({}) })))
     const onConfirm = vi.fn()
@@ -157,7 +154,7 @@ async function openAdvance() {
   return screen.findByTestId('queue-advance-dialog')
 }
 
-describe('QueuePage "Avanza…" with the destination', { timeout: 30_000 }, () => {
+describe('QueuePage "Avanza…" with the destination', () => {
   it('sends the destination of the partita it completes in the advance body', async () => {
     advanceAnswers = []
     stubQueue()

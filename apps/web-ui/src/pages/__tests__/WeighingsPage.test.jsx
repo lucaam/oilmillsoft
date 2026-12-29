@@ -1,13 +1,10 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UiProvider from '../../ui/UiProvider'
 import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
-
-// the whole page renders (table, flyouts): slow in jsdom when the suite runs in parallel
-configure({ asyncUtilTimeout: 10_000 })
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
@@ -88,7 +85,7 @@ const toastTitles = () => {
 // the customer the picker of the manual weighing shows
 const pickedCustomer = (flyout) => within(flyout).getByDisplayValue('C0041 - Cliente E2E 41')
 
-describe('WeighingsPage', { timeout: 30_000 }, () => {
+describe('WeighingsPage', () => {
   it('reads today on the server and counts the chips on what it shows (no header badges)', async () => {
     renderPage()
     await row('e2e-W9')

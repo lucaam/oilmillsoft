@@ -105,7 +105,7 @@ const statText = (modal, subject) => within(modal).getByTestId(subject).textCont
 const radio = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('radio')
 const checkbox = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('checkbox')
 
-describe('DeliveryButton', { timeout: 30_000 }, () => {
+describe('DeliveryButton', () => {
   it('is for the staff on completed partite and collected ones without a delivery', () => {
     const { container, rerender } = wrap(<DeliveryButton ticket={ticket('completed')} user={as('tablet')} />)
     expect(container).toBeEmptyDOMElement()

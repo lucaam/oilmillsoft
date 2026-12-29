@@ -131,7 +131,7 @@ const fieldFetch = ({ policy = { default_milling_destination: 't0b' }, policySta
   return json({})
 })
 
-describe('MillingDestinationField', { timeout: 20_000 }, () => {
+describe('MillingDestinationField', () => {
   it('shows the default of the policy without sending it, asks for a tank for T0B and lists the tanks with their free litres', async () => {
     fieldFetch()
     const onChange = vi.fn()
@@ -197,7 +197,7 @@ describe('MillingDestinationField', { timeout: 20_000 }, () => {
 // --- DestinationBadge ---
 const completedTicket = (batch, extra = {}) => ({ id: 11, queue_number: 7, status: 'completed', provenance: { is_organic: false, certification: '' }, settlement: null, batch, ...extra })
 
-describe('DestinationBadge', { timeout: 20_000 }, () => {
+describe('DestinationBadge', () => {
   it('reads "T0A" for an older batch without a mode and "T0B · S1" for a deposit', () => {
     stubFetch(() => json({}))
     wrap(
@@ -317,7 +317,7 @@ const STATEMENT = {
 }
 const CAMPAIGNS = { results: [{ id: 5, label: '2026/2027', is_current: true }, { id: 4, label: '2025/2026', is_current: false }] }
 
-describe('CustomerStockPanel', { timeout: 20_000 }, () => {
+describe('CustomerStockPanel', () => {
   it('adds the "Conto deposito" tab for the staff on a saved customer only', () => {
     expect(customerStockTab({ user: as('office'), customer })).toEqual({ id: 'stock', labelKey: 'stock.tab', 'data-test-subj': 'stock-tab' })
     expect(customerStockTab({ user: as('admin'), customer: { customer_number: 'C0008' } })).toBeNull()
@@ -394,7 +394,7 @@ describe('CustomerStockPanel', { timeout: 20_000 }, () => {
 })
 
 // --- StockOperationFlyout ---
-describe('StockOperationFlyout', { timeout: 20_000 }, () => {
+describe('StockOperationFlyout', () => {
   const daysAgo = (days) => millToday(new Date(Date.now() - days * 86_400_000))
 
   it('asks a reason for a withdrawal dated more than 6 days back, and shows the stock left on a refusal', async () => {
@@ -509,7 +509,7 @@ describe('StockOperationFlyout', { timeout: 20_000 }, () => {
 // --- StockPolicyPanel ---
 const POLICY = { default_milling_destination: 't0a', multi_owner_tank_policy: 'warn', mixed_origin_tank_policy: 'confirm', stock_adjustment_roles: 'admins', molenda_tank_required: false, updated_at: '2026-11-18T10:00:00+01:00', updated_by: 'e2e.admin' }
 
-describe('StockPolicyPanel', { timeout: 20_000 }, () => {
+describe('StockPolicyPanel', () => {
   it('saves only what the admin changed and tells the page', async () => {
     stubFetch((url, method, body) => (method === 'PATCH' ? json({ ...POLICY, ...body, updated_by: 'e2e.admin' }) : json(POLICY)))
     const onSaved = vi.fn()

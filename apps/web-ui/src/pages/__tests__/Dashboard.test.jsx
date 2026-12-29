@@ -1,9 +1,7 @@
-import { act, configure, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { renderUi } from '../../test/renderUi'
-
-configure({ asyncUtilTimeout: 10_000 })
 
 // The SIAN deadlines, replaced by a marker that records its props: the dashboard's own requests
 // stay the ones counted below.
@@ -57,7 +55,7 @@ const emit = (event) => act(() => {
   window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event, id: 1 } }))
 })
 
-describe('Dashboard', { timeout: 20_000 }, () => {
+describe('Dashboard', () => {
   it('shows the decimal strings of the API through format.js', async () => {
     renderPage()
     expect(await screen.findByTestId('dashboard-metric-olive-today-value')).toHaveTextContent('499,75 kg')
@@ -174,7 +172,7 @@ describe('Dashboard period and devices', () => {
   })
 })
 
-describe('SIAN deadlines on the dashboard', { timeout: 20_000 }, () => {
+describe('SIAN deadlines on the dashboard', () => {
   it.each(['superuser', 'admin', 'office'])('mounts the panel for the %s, after the metrics and before the charts', async (role) => {
     const user = { role, username: `e2e.${role}` }
     renderUi(<Dashboard user={user} />)

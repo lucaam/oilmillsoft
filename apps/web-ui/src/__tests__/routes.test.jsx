@@ -278,7 +278,7 @@ describe('the SIAN registry route', () => {
 // section, the registers and the retention report. The wave H sections: cooperative holds the H0
 // placeholder (no request until WH-C); own_account (WH-P), booking (WH-B), labels (WH-E) and retail
 // (WH-R) read their sections.
-describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
+describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
     '/admin-policy/compliance/': {

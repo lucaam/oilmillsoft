@@ -1,4 +1,4 @@
-import { act, configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
@@ -6,9 +6,6 @@ import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { objectStore } from '../../offline/db'
 import { resetNetworkForTests } from '../../offline/network'
 import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
-
-// the whole page renders (table, flyout, form): slow in jsdom when the suite runs in parallel
-configure({ asyncUtilTimeout: 10_000 })
 
 const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
 vi.mock('../../notifications/NotificationProvider', () => ({
@@ -121,7 +118,7 @@ afterEach(() => {
   undoStore.setLastAction(null)
 })
 
-describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () => {
+describe('customer edit flyout and the Phase 2 tabs', () => {
   it('is the form alone while no feature has a tab', async () => {
     renderPage()
     const panel = await openEdit()
@@ -177,7 +174,7 @@ describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () =>
   })
 })
 
-describe('the list', { timeout: 60_000 }, () => {
+describe('the list', () => {
   it('filters with quality chips that count the customers, without the old button group', async () => {
     renderPage()
     await screen.findByTestId('customer-row-C0007')
@@ -221,7 +218,7 @@ describe('the list', { timeout: 60_000 }, () => {
   })
 })
 
-describe('saving', { timeout: 60_000 }, () => {
+describe('saving', () => {
   it('an edit sends only the changed fields with If-Match and a key; the undo comes after the answer', async () => {
     let release
     routes['PATCH /customers/7/'] = () => new Promise((resolve) => { release = () => resolve(json({ ...CUSTOMER, mobile: '+393339990000', version: 4 }, 200, { ETag: '"4"' })) })
@@ -390,7 +387,7 @@ describe('saving', { timeout: 60_000 }, () => {
   })
 })
 
-describe('offline', { timeout: 60_000 }, () => {
+describe('offline', () => {
   it('an edit waits on the device with the changed field only, shown in the row; deleting is disabled', async () => {
     renderUi(<ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider>)
     await screen.findByTestId('customer-row-C0007')
@@ -418,7 +415,7 @@ describe('offline', { timeout: 60_000 }, () => {
   })
 })
 
-describe('a delete the server refuses', { timeout: 60_000 }, () => {
+describe('a delete the server refuses', () => {
   it('says which records keep the customer', async () => {
     routes['DELETE /customers/7/'] = () => json({ detail: 'Il cliente ha pesate', code: 'customer_in_use', related: ['credits', 'weighings'] }, 400)
     renderPage()
@@ -430,7 +427,7 @@ describe('a delete the server refuses', { timeout: 60_000 }, () => {
   })
 })
 
-describe('the address search', { timeout: 60_000 }, () => {
+describe('the address search', () => {
   const openNew = async () => {
     renderPage()
     await screen.findByTestId('customer-row-C0007')
@@ -468,7 +465,7 @@ describe('the address search', { timeout: 60_000 }, () => {
   })
 })
 
-describe('a new customer offline', { timeout: 60_000 }, () => {
+describe('a new customer offline', () => {
   it('waits on the device as a provisional row at the top of the list, before the numbered ones', async () => {
     const many = Array.from({ length: 40 }, (_, index) => ({ ...CUSTOMER, id: 100 + index, customer_number: `C${String(100 + index).padStart(4, '0')}` }))
     installApi({ 'GET /customers/': () => json({ results: many, next: null }) })
@@ -497,7 +494,7 @@ describe('a new customer offline', { timeout: 60_000 }, () => {
   })
 })
 
-describe('deleting', { timeout: 60_000 }, () => {
+describe('deleting', () => {
   it('asks with the focus on "Annulla", deletes online, and registers no undo (UX-4)', async () => {
     routes['DELETE /customers/7/'] = () => ({ ok: true, status: 204, headers: headers(), json: async () => null })
     undoStore.setLastAction({ type: 'customer_create', customerId: 7, undo: { endpoint: '/customers/7/', method: 'DELETE' } })

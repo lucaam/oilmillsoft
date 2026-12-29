@@ -23,7 +23,7 @@ function server(routes) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('the subjects of the migrated forms', { timeout: 20_000 }, () => {
+describe('the subjects of the migrated forms', () => {
   it('the sale: the customer picker on its wrapper, the document modes on their root', async () => {
     server({ '/admin-policy/credits/': { payment_document_policy: 'require' }, '/byproducts/price/': {}, '/fiscal-documents/': { results: [], count: 0 } })
     renderUi(<SaleFlyout products={[pit]} onClose={vi.fn()} onSaved={vi.fn()} />)

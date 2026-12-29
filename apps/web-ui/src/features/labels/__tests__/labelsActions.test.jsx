@@ -76,7 +76,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the failed reads and the empty lists', { timeout: 30_000 }, () => {
+describe('the failed reads and the empty lists', () => {
   it('the articles: a failed read is an error, never an empty list', async () => {
     serve({ 'GET /labels/articles/': [500, { detail: 'Errore del server' }], 'GET /packaging-formats/': page([FORMAT]), 'GET /labels/templates/': [200, [TEMPLATE]] })
     wrap(<ArticlesTab user={office} />)
@@ -116,7 +116,7 @@ describe('the failed reads and the empty lists', { timeout: 30_000 }, () => {
   })
 })
 
-describe('ArticlesTab: an article edited', { timeout: 30_000 }, () => {
+describe('ArticlesTab: an article edited', () => {
   it('sends every field of the article with the change', async () => {
     serve({
       'GET /labels/articles/': page([ARTICLE]), 'GET /packaging-formats/': page([FORMAT]), 'GET /labels/templates/': [200, [TEMPLATE]],
@@ -139,7 +139,7 @@ describe('ArticlesTab: an article edited', { timeout: 30_000 }, () => {
   })
 })
 
-describe('TextsTab: a text and a template saved', { timeout: 30_000 }, () => {
+describe('TextsTab: a text and a template saved', () => {
   const routes = (extra = {}) => ({
     'GET /labels/category-texts/': [200, []], 'GET /labels/origin-texts/': [200, []], 'GET /labels/templates/': [200, []],
     'GET /labels/legibility/': [200, { min_body_pt: '6.22', threshold_mm: '1.20', x_height_em: '0.5469' }],
@@ -186,7 +186,7 @@ describe('TextsTab: a text and a template saved', { timeout: 30_000 }, () => {
   })
 })
 
-describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
+describe('StockTab: the lots of the mill', () => {
   it('records a lot from the oil of the mill with the TMC proposed', async () => {
     let lots = []
     serve({
@@ -371,7 +371,7 @@ describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
   })
 })
 
-describe('PrintsTab: a print and its reprint', { timeout: 30_000 }, () => {
+describe('PrintsTab: a print and its reprint', () => {
   const PREVIEW = { content: { mode: 'full', lot_code: 'L26-0012', panels: { front: [{ field: 'lot', lines: ['L26-0012'], size_pt: '7.0', bold: false }], back: [] } },
     warnings: [], counts: { units: 20, spare: 2, labels: 22, grid: [2, 5] } }
 
