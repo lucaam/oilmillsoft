@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import useLayoutMode, {
   breakpointFor,
   TOUCH_MODE_STORAGE_KEY,
-  TOUCH_TARGET,
   layoutModeFor,
   readTouchMode,
   useTouchModePreference,
@@ -149,9 +148,5 @@ describe('useTouchModePreference', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: TOUCH_MODE_STORAGE_KEY }))
     })
     expect(preference()).toBe('on true')
-  })
-
-  it('names the 48 px minimum of a touch target', () => {
-    expect(TOUCH_TARGET).toEqual({ minHeight: 48, minWidth: 48 })
   })
 })

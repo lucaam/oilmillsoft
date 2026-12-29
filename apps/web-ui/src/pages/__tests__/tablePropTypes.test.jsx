@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import DataTable from '../../components/DataTable'
+import DataTable from '../../ui/DataTable/DataTable'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 
 // The dev console showed React's prop-type warnings for two lists (not crashes, but noise that
