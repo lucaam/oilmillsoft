@@ -124,7 +124,7 @@ Il cliente può pagare la molitura lasciando al frantoio una parte dell'olio: la
 - IVA: con `price_list_vat_mode = excluded` gli `amount` delle righe sono netti (`pricing.apply_vat`), quindi `covered_amount / oil_value_per_kg` converte il netto, mentre `gross_of_plan` considera pagato in olio il lordo delle righe coperte.
 - Incasso in olio: `services/credits` 409 `payment_method_disabled` (revisione B2).
 - SIAN: `services/sian/sources.py` (`molenda_unload` → T6, `molenda_load` → C4, `settlement_spec` per la molenda senza botte; controllo `tank_code`).
-- Test: `apps/backend/oilmill/tests/test_molenda.py`, `test_compliance.py`, `test_review_compliance.py`; E2E `tests/e2e/molenda.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_molenda.py`, `test_compliance.py`, `test_compliance_guards.py`; E2E `tests/e2e/molenda.spec.js`.
 - Specifiche: `docs/specs/fase-2-funzioni-competitor.md` F6; `docs/specs/amministrazione-sian-pacchetti.md` §4.2-§4.3; revisione di dominio B1 e B7 in `docs/specs/amministrazione-revisione-ondata-e.md`. Molenda come permuta e IVA: domande al commercialista in `docs/piano-ripresa.md` §7.
 
 ## Differenze trovate
