@@ -2445,7 +2445,7 @@ class IdempotencyKey(models.Model):
 
 
 class CustomerCampaignProfile(models.Model):
-    """What the office collects about a customer for a campaign (ADM-1, §3.2): where the oil
+    """What the office collects about a customer for a campaign: where the oil
     goes, the fascicolo aziendale, the oil milled elsewhere and a prudent yield. Written only
     by services.compliance (the PATCH creates it when missing). ``exempt_declared`` (the
     customer declares self-use only) counts as no fascicolo in the computation."""
@@ -2467,8 +2467,8 @@ class CustomerCampaignProfile(models.Model):
     FASCICOLO_PRESENT = "present"
     FASCICOLO_VERIFIED = "verified"
     FASCICOLO_EXEMPT_DECLARED = "exempt_declared"
-    # present or verified in the previous campaign, not confirmed yet in this one (domain review A8):
-    # written by services.compliance when the profile of the new campaign is created, never by a user
+    # present or verified in the previous campaign, not confirmed yet in this one: written by
+    # services.compliance when the profile of the new campaign is created, never by a user
     FASCICOLO_TO_RECONFIRM = "to_reconfirm"
     FASCICOLO_CHOICES = [
         (FASCICOLO_UNKNOWN, "Unknown"),
@@ -2513,7 +2513,7 @@ class CustomerCampaignProfile(models.Model):
 
 
 class OilCorrection(models.Model):
-    """A traced correction of the oil measured by a milling (ADM-1, §3.3): requested with a
+    """A traced correction of the oil measured by a milling: requested with a
     reason, applied at once or after a second approval (four eyes), never deleted. ``before_*``
     and ``after_*`` keep both values (2 decimals) with the batch's density. At most one
     ``pending`` correction per batch."""
@@ -2540,9 +2540,9 @@ class OilCorrection(models.Model):
     after_kg = models.DecimalField(max_digits=10, decimal_places=2)
     after_liters = models.DecimalField(max_digits=10, decimal_places=2)
     deviation_percent = models.DecimalField(max_digits=7, decimal_places=2)
-    # domain review A2: the oil measured at the completion (the first correction's before) and the
-    # deviation from it after this correction; A3: whether it crosses the fascicolo threshold of a
-    # producer without one. Null for the corrections recorded before them.
+    # the oil measured at the completion (the first correction's before) and the deviation from it
+    # after this correction; whether it crosses the fascicolo threshold of a producer without one.
+    # Null for the older corrections.
     baseline_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     cumulative_deviation_percent = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
     crosses_fascicolo_threshold = models.BooleanField(default=False, db_default=False)
@@ -2578,7 +2578,7 @@ MONEY = {"max_digits": 10, "decimal_places": 2}
 
 
 class PartitaCreditQuerySet(models.QuerySet):
-    """The queries the credits, the staff alerts and the reconciliation share (§1.5)."""
+    """The queries the credits, the staff alerts and the reconciliation share."""
 
     def with_residual(self):
         """Annotates ``allocated`` (Σ the allocations of payments not voided, 0.00 without any)
@@ -2608,7 +2608,7 @@ class PartitaCreditQuerySet(models.QuerySet):
 
 
 class PartitaCredit(models.Model):
-    """What a partita owes the mill (WP-PAG+ADM-5, payments §2.2-§2.3): born at the delivery,
+    """What a partita owes the mill: born at the delivery,
     or provisional at a pickup without delivery. Never deleted: cancelled. The fiscal documents
     are linked through ``FiscalDocumentCredit``; the residual is ``amount_due`` minus the
     allocations of payments not voided (``PartitaCredit.objects.with_residual()``)."""
@@ -2663,20 +2663,16 @@ class PartitaCredit(models.Model):
 
 VOID_ENTRY_ERROR = "entry_error"
 VOID_FISCAL_CANCELLATION = "fiscal_cancellation"
-# why a payment or a fiscal document is voided (review C4): a data entry error, or a fiscal
+# why a payment or a fiscal document is voided: a data entry error, or a fiscal
 # cancellation, which names its corrective document (RT void or return, credit note art. 26)
 VOID_KIND_CHOICES = [(VOID_ENTRY_ERROR, "Data entry error"), (VOID_FISCAL_CANCELLATION, "Fiscal cancellation")]
 
 
 class FiscalDocument(models.Model):
-    """A fiscal document issued by the mill (ADM-5, §5.2): the commercial document of the
-    electronic cash register, an invoice, or another one. Immutable (number, date and amount
-    never change): a mistake is voided with a reason and a new document is created.
-
-    Review of wave E: an ``other`` document has a subtype (``other_kind``: self-invoice, exempt
-    operation, other) and a note (C3); one of subtype ``other`` certifies nothing until an
-    administrator confirms it (``confirmed_at``). A void says why (``void_kind``, C4), with the
-    number and date of the corrective document for a fiscal cancellation."""
+    """A fiscal document issued by the mill: the commercial document of the cash register (RT),
+    an invoice, or another one. Immutable: a mistake is voided with a reason (``void_kind``) and a
+    new document is created. An ``other`` of subtype ``other`` certifies nothing until an
+    administrator confirms it (``confirmed_at``)."""
 
     KIND_COMMERCIAL = "commercial"
     KIND_INVOICE = "invoice"
@@ -2690,14 +2686,13 @@ class FiscalDocument(models.Model):
     OTHER_KINDS_CERTIFYING = (OTHER_SELF_INVOICE, OTHER_EXEMPT)
     SOURCE_MANUAL = "manual"
     SOURCE_FIC_IMPORT = "fic_import"
-    # wave G (WG-F, §3.4): an e-invoice issued by the mill through the SdI (its ``einvoice``); it
-    # certifies only once delivered or issued without delivery (``EInvoice.CERTIFYING_STATUSES``)
+    # an e-invoice issued by the mill through the SdI (its ``einvoice``); it certifies only in the
+    # ``EInvoice.CERTIFYING_STATUSES``
     SOURCE_SDI = "sdi"
     SOURCE_CHOICES = [(SOURCE_MANUAL, "Manual"), (SOURCE_FIC_IMPORT, "Fatture in Cloud import"), (SOURCE_SDI, "E-invoice (SdI)")]
-    # wave G (WG-F, §3.6): what a commercial document of the cash register (RT) is, the original of
-    # a void or a return, the payment split (gross: cash, electronic, not collected; their sum is
-    # the amount) and the VAT breakdown ``[{"vat_rate", "nature", "taxable", "vat"}]`` (decimals as
-    # text)
+    # a commercial document of the cash register (RT): its kind, the original of a void or a
+    # return, the gross payment split (its sum is the amount) and the VAT breakdown
+    # ``[{"vat_rate", "nature", "taxable", "vat"}]`` (decimals as text)
     RT_SALE = "sale"
     RT_VOID = "void"
     RT_RETURN = "return"
@@ -2743,8 +2738,6 @@ class FiscalDocument(models.Model):
                 condition=models.Q(voided_at__isnull=True),
                 name="uq_fiscal_document_active",
             ),
-            # wave G (WG-F, §3.6): only a commercial document is an RT document; a void or a return
-            # names its original; the split is never negative and adds up to the amount
             models.CheckConstraint(
                 condition=models.Q(rt_document_kind="") | models.Q(kind="commercial"), name="fiscal_document_rt_kind",
             ),
@@ -2773,14 +2766,13 @@ class FiscalDocument(models.Model):
 
     @property
     def needs_confirmation(self) -> bool:
-        """An ``other`` document that is not a self-invoice nor an exempt operation (C3)."""
+        """An ``other`` document that is not a self-invoice nor an exempt operation."""
         return self.kind == self.KIND_OTHER and self.other_kind not in self.OTHER_KINDS_CERTIFYING
 
     @property
     def certifies(self) -> bool:
         """Not voided, and confirmed when it needs it: it certifies its payments and partite. An
-        e-invoice of the SdI (wave G) certifies only once delivered (RC) or issued without delivery
-        (MC): one generated and not sent yet, or rejected (NS), certifies nothing (§3.4)."""
+        e-invoice of the SdI certifies only once delivered (RC) or issued without delivery (MC)."""
         if self.voided_at is not None:
             return False
         if self.source == self.SOURCE_SDI:
@@ -2805,11 +2797,9 @@ class FiscalDocument(models.Model):
 
 
 class Payment(models.Model):
-    """A payment received from a customer (WP-PAG+ADM-5, payments §2.3): never deleted, voided
-    (ADMINS, with ``void_kind``: review C4). Its fiscal document is ``fiscal_document``; without
-    one the payment carries the reason the document is still to be issued and a reconciliation
-    item is open. ``oil`` is a method of the past only: a payment in oil goes through the molenda
-    at the delivery (review B2), ``POST /payments/`` refuses it."""
+    """A payment received from a customer: never deleted, voided with ``void_kind``. Without a
+    ``fiscal_document`` it carries the reason the document is still to be issued. ``oil`` is a
+    method of the past only: a payment in oil goes through the molenda at the delivery."""
 
     METHOD_CASH = "cash"
     METHOD_POS = "pos"
@@ -2868,9 +2858,8 @@ class Payment(models.Model):
 
 
 class PaymentAllocation(models.Model):
-    """The part of a payment allocated to a credit (payments §2.4) or, wave H (WH-P,
-    docs/specs/parere-ondata-h.md §1.2 point 9; migration 0130), to a bulk oil sale of the mill
-    (``bulk_sale``: the buyer pays its total): never above its residual. Exactly one of the two."""
+    """The part of a payment allocated to a credit or to a bulk oil sale of the mill (exactly one
+    of the two): never above its residual."""
 
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="allocations")
     credit = models.ForeignKey(PartitaCredit, on_delete=models.PROTECT, null=True, blank=True, related_name="allocations")
@@ -2893,7 +2882,7 @@ class PaymentAllocation(models.Model):
         ]
 
 
-# --- wave H, H0-3 and H0-12: the olives of the mill and the payments to the suppliers (schema only) ---
+# --- The olives of the mill and the payments to the suppliers -------------------------------------
 
 
 class OliveIntake(models.Model):
