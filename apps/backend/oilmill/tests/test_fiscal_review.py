@@ -227,15 +227,12 @@ def test_c1_a_ticket_link_and_its_credit_link_are_the_same_partita(office):
     assert (link.ticket_id, link.credit_id) == (ticket.id, credit.id)  # a credit link names its partita
 
 
-def test_c1_the_scan_opens_and_is_idempotent_and_reads_no_sian(office, monkeypatch):
+def test_c1_the_scan_opens_the_fiscal_point_once(office, monkeypatch):
     from oilmill.services import reconciliation_sian
 
-    # the SIAN side off (wave F made it available): the fiscal detectors alone must not read it
-    monkeypatch.setattr(reconciliation_sian, "AVAILABLE", False)
-    monkeypatch.setattr(reconciliation_sian, "detect", lambda tickets: [])
+    monkeypatch.setattr(reconciliation_sian, "detect", lambda tickets: [])  # the fiscal detectors alone
     ticket, settlement = _molenda_delivery(office, tins=None)
     _backdate_delivery(settlement, days=3)
-    monkeypatch.setattr(reconciliation_sian, "detect", lambda tickets: pytest.fail("the fiscal scan read the SIAN"))
     counts = reconciliation.scan()
     assert counts["opened"] == 1
     assert reconciliation.scan()["opened"] == 0

@@ -79,8 +79,6 @@ PARAMETERS = {
 EXTRA_MAX = 30
 SAMPLE_COUNTER = "sample:{label}"
 ALIQUOTS_MAX = 20
-LAB_STATES = ("accredited", "expired", "not_accredited")
-PANEL_STATES = ("recognized", "review_overdue", "not_recognized")
 ANALYSIS_REF_MAX = 60
 OVERRIDE_EVENT = "quality.override"
 

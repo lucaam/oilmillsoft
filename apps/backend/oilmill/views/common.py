@@ -15,7 +15,7 @@ from ..errors import DomainError
 from ..models import (
     UserProfile,
 )
-from ..notification_prefs import NOTIFICATION_TYPES, default_preferences_for  # noqa: F401 (re-exported)
+from ..notification_prefs import default_preferences_for
 from ..pagination import StandardPagination
 from ..services.common import as_id
 
@@ -115,16 +115,6 @@ def _record_audit_event(event_type, payload, *, actor, **kwargs):
     return record(event_type, payload, actor=actor, **kwargs)
 
 
-def _get_request_username(request):
-    if request.user.is_authenticated:
-        return getattr(request.user, 'username', None)
-    return None
-
-
-def _get_default_preferences_for_role(role):
-    return default_preferences_for(role)
-
-
 def _get_default_auto_close_fullscreen_views_for_role(role):
     return role not in {
         UserProfile.ROLE_SUPERUSER,
@@ -153,7 +143,7 @@ def _get_or_create_profile(user):
         user=user,
         defaults={
             "role": initial_role,
-            "notification_preferences": _get_default_preferences_for_role(initial_role),
+            "notification_preferences": default_preferences_for(initial_role),
             "auto_close_fullscreen_views": _get_default_auto_close_fullscreen_views_for_role(initial_role),
             "is_active": True,
         },

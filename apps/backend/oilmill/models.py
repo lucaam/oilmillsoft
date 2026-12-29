@@ -28,16 +28,6 @@ def validate_http_url(value):
         raise ValidationError("Inserisci un URL http(s) valido.")
 
 
-tax_code_validator = RegexValidator(
-    regex=r"^[A-Z0-9]{16}$",
-    message="Tax code must be 16 alphanumeric characters.",
-)
-
-vat_number_validator = RegexValidator(
-    regex=r"^[0-9]{11}$",
-    message="VAT number must be 11 digits.",
-)
-
 province_validator = RegexValidator(
     regex=r"^[A-Z]{2,3}$",
     message="Province must contain 2-3 uppercase letters.",
@@ -3095,8 +3085,6 @@ class PurchaseContract(models.Model):
         (PRICE_PER_QUALITY, "EUR per kg of oil by category"),
         (PRICE_TO_BE_FIXED, "Determinable price, fixed later"),
     ]
-    # the modes that need the individual yield of the supplier's olives
-    YIELD_MODES = (PRICE_PER_YIELD, PRICE_PER_KG_OIL, PRICE_PER_QUALITY)
     YIELD_INDUSTRIAL = "industrial"
     YIELD_LAB = "lab"
     YIELD_BASIS_CHOICES = [(YIELD_INDUSTRIAL, "Industrial yield of the partita"), (YIELD_LAB, "Laboratory yield")]

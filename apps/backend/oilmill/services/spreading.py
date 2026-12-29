@@ -41,7 +41,6 @@ from .audit import record as audit
 from .common import as_id, user_or_none
 from .pomace import PomaceError, clean_reason, m3, m3_text, parse_day, parse_decimal, store_file, text_field
 
-SpreadingError = PomaceError
 VWM = VegetationWaterMovement
 EVENT = "spreading.updated"
 MATERIALS = (SPREADING_MATERIAL_VEGETATION_WATER, SPREADING_MATERIAL_WET_POMACE)

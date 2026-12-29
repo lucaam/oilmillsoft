@@ -694,9 +694,8 @@ def test_the_wave_f_seams_are_neutral_without_data():
     from oilmill.services import reconciliation_sian
 
     ticket = QueueTicketFactory()
-    assert (reconciliation_sian.AVAILABLE, reconciliation_sian.detect([ticket]), reconciliation_sian.oil_registered([ticket.id])) == (
-        True, [], {})
-    assert (sian_hooks.AVAILABLE, sian_hooks.due_counts(date(2026, 11, 18))) == (True, {"due_soon": 0, "overdue": 0})
+    assert (reconciliation_sian.detect([ticket]), reconciliation_sian.oil_registered([ticket.id])) == ([], {})
+    assert sian_hooks.due_counts(date(2026, 11, 18)) == {"due_soon": 0, "overdue": 0}
     assert sian_hooks.on_milling_completed(MillingBatchFactory(ticket=ticket), actor=None) is None
     assert not SianOperation.objects.exists()  # no oil, no draft
 

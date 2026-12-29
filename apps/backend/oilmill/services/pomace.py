@@ -186,7 +186,7 @@ def store_file(upload, *, kind, actor):
     return archive.store(upload, kind=kind, filename=getattr(upload, "name", "") or "file", actor=actor)
 
 
-def waste_form(data, files, *, field_prefix=""):
+def waste_form(data, files):
     """``(eer_code, fir_number, upload)`` of a waste exit: all three are required (D.Lgs. 152/2006, to be verified)."""
     eer = data.get("eer_code")
     eer = eer.strip() if isinstance(eer, str) else ""
