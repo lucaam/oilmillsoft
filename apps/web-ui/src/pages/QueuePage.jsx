@@ -369,43 +369,45 @@ export default function QueuePage({ user }) {
     setOilDialogError(null)
     setDestinationError(null)
     try {
-      if (oilDialog.mode === 'complete') {
-        // the oil and the destination in ONE set-status (one operation, one undo)
-        const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
-        const warnings = result?.ok ? result.data?.warnings || [] : []
-        if (warnings.length > 0) {
-          toast({
-            title: t('queue.board.completed_warnings', { number: ticket.queue_number }),
-            text: warningsText(warnings),
-            color: warningsColor(warnings),
-          })
-        }
-        if (result) setOilDialog(null)
-      } else {
-        const before = previousOil(ticket.batch)
-        const result = await submit('batch.record_oil', {
-          ticketId: ticket.id,
-          batchId: ticket.batch.id,
-          version: ticket.batch.version ?? null,
-          queueNumber: ticket.queue_number,
-          ...oilParams(oil),
-        }, { user })
-        if (result?.ok) {
-          const warnings = result.data?.warnings || []
+      await withUndo(async () => {
+        if (oilDialog.mode === 'complete') {
+          // the oil and the destination in ONE set-status (one operation, one undo)
+          const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
+          const warnings = result?.ok ? result.data?.warnings || [] : []
           if (warnings.length > 0) {
-            toast({ title: t('queue.board.oil_warnings', { number: ticket.queue_number }), text: warningsText(warnings), color: warningsColor(warnings) })
+            toast({
+              title: t('queue.board.completed_warnings', { number: ticket.queue_number }),
+              text: warningsText(warnings),
+              color: warningsColor(warnings),
+            })
           }
-          undoStore.setLastAction({
-            type: 'batch_patch',
-            page: 'queue',
-            description: t('queue.board.undo_oil', { number: ticket.queue_number }),
-            // only if nobody corrected the oil since (If-Match: the version this save left)
-            undo: { endpoint: `/milling-batches/${ticket.batch.id}/`, method: 'PATCH', body: before, ifMatch: result.data?.version ?? null },
-          })
+          if (result) setOilDialog(null)
+        } else {
+          const before = previousOil(ticket.batch)
+          const result = await submit('batch.record_oil', {
+            ticketId: ticket.id,
+            batchId: ticket.batch.id,
+            version: ticket.batch.version ?? null,
+            queueNumber: ticket.queue_number,
+            ...oilParams(oil),
+          }, { user })
+          if (result?.ok) {
+            const warnings = result.data?.warnings || []
+            if (warnings.length > 0) {
+              toast({ title: t('queue.board.oil_warnings', { number: ticket.queue_number }), text: warningsText(warnings), color: warningsColor(warnings) })
+            }
+            undoStore.setLastAction({
+              type: 'batch_patch',
+              page: 'queue',
+              description: t('queue.board.undo_oil', { number: ticket.queue_number }),
+              // only if nobody corrected the oil since (If-Match: the version this save left)
+              undo: { endpoint: `/milling-batches/${ticket.batch.id}/`, method: 'PATCH', body: before, ifMatch: result.data?.version ?? null },
+            })
+          }
+          data.reload()
+          if (result) setOilDialog(null)
         }
-        data.reload()
-        if (result) setOilDialog(null)
-      }
+      })
     } catch (err) {
       // the oil locked after the completion changes only through the formal correction, which
       // opens with the value typed here (for who may correct it)

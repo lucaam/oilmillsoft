@@ -160,6 +160,7 @@ beforeEach(() => {
     }
     if (/\/milling-batches\/\d+\/$/.test(url) && options.method === 'PATCH' && batchAnswers.length > 0) {
       const answer = batchAnswers.shift()
+      if (answer.until) await answer.until
       return reply(answer.body, answer.status)
     }
     if (/\/queue-tickets\/(\d+)\/remove\/$/.test(url) || /\/enqueue-(weighings|customer)\/$/.test(url)) {
@@ -1056,6 +1057,23 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', undo: { body: { event_id: 701 } } }))
     // the form is ready for the next one
     await waitFor(() => expect(within(flyout).getByTestId('queue-quick-enqueue-kg')).toHaveValue(''))
+  })
+
+  it('hides the earlier undo while the oil is on its way, and gives it back when it is refused', async () => {
+    let release
+    const until = new Promise((resolve) => { release = resolve })
+    batchAnswers = [{ status: 400, until, body: { detail: 'Litri non validi.', code: 'invalid' } }]
+    undoStore.setLastAction({ type: 'enqueue', page: 'queue', description: 'Annulla l\'accodamento', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    await waitFor(() => expect(fetch.mock.calls.some(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')).toBe(true))
+    expect(undoStore.getLastAction()).toBeNull()
+    release()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } }))
   })
 
   it('corrects the oil of a completed partita with If-Match, and its undo restores what was measured', async () => {

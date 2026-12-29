@@ -188,6 +188,25 @@ describe('WeighingsPage', () => {
     expect(screen.getByTestId('address')).not.toHaveTextContent('new=1')
   })
 
+  it('hides the earlier undo while a manual weighing is on its way, and gives it back when it is refused', async () => {
+    let release
+    routes['POST /weighings/manual/'] = () => new Promise((resolve) => {
+      release = () => resolve(answer({ gross_kg: ['Il lordo deve essere maggiore della tara.'] }, 400))
+    })
+    undoStore.setLastAction({ type: 'weighing_enqueue', page: 'weighings', description: 'Annulla', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(undoStore.getLastAction()).toBeNull()
+    release()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } }))
+    expect(screen.getByTestId('manual-weighing-flyout')).toBeInTheDocument()
+  })
+
   it('creates a manual weighing with decimal strings and an Idempotency-Key; the undo deletes it', async () => {
     routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
     renderPage({ url: '/weighings?new=1&customer_id=41' })
