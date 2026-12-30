@@ -428,7 +428,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
     <Group justify="space-between">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="einvoice-new-cancel">{t('einvoicing.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} onClick={save} data-test-subj="einvoice-new-save">{t('einvoicing.new.save')}</Button>
+        <Button variant="filled" loading={busy} onClick={save} data-test-subj="einvoice-new-save">{t('einvoicing.new.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -439,7 +439,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
         <Text id={sourceLabelId} size="sm" fw={500}>{t('einvoicing.new.source')}</Text>
         <Group gap="xs" role="group" aria-labelledby={sourceLabelId} data-test-subj="einvoice-new-source">
           {SOURCES.map((id) => (
-            <Button key={id} variant={source === id ? 'filled' : 'default'} aria-pressed={source === id} onClick={() => setSource(id)}
+            <Button key={id} variant={source === id ? 'light' : 'default'} aria-pressed={source === id} onClick={() => setSource(id)}
               data-test-subj={`einvoice-new-source-${id}`}>
               {t(`einvoicing.sources.${id}`)}
             </Button>

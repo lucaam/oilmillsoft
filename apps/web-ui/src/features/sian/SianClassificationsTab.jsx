@@ -186,7 +186,7 @@ export default function SianClassificationsTab({ user, policy, params, setParams
           data-test-subj="sian-classifications-active" />
         {canClassify && (
           <OnlineOnly showReason={false}>
-            <Button leftSection={<IconTag size={16} />} onClick={() => setClassifying(true)} data-test-subj="sian-classify-open">
+            <Button variant="filled" leftSection={<IconTag size={16} />} onClick={() => setClassifying(true)} data-test-subj="sian-classify-open">
               {t('sian.classifications.open')}
             </Button>
           </OnlineOnly>

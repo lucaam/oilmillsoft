@@ -120,7 +120,7 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
       <Divider />
       <Group gap="sm" align="center">
         <Title order={3} size="h5">{t('purchases.weighing.title')}</Title>
-        <StatusBadge tone={current === 'own' ? 'brand' : 'neutral'} data-test-subj="weighing-account-badge" data-account={current}>
+        <StatusBadge tone="neutral" data-test-subj="weighing-account-badge" data-account={current}>
           {t(`purchases.account.${current}`)}
         </StatusBadge>
       </Group>
@@ -130,7 +130,7 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
             description={delivery ? t('purchases.weighing.member_account_help') : t('purchases.weighing.account_help')}>
             <Group role="group" gap="xs" aria-label={t('purchases.weighing.account')} mt={4} data-test-subj="weighing-account">
               {ACCOUNTS.map((id) => (
-                <Button key={id} variant={account === id ? 'filled' : 'default'} aria-pressed={account === id}
+                <Button key={id} variant={account === id ? 'light' : 'default'} aria-pressed={account === id}
                   onClick={() => { setAccount(id); setError(null) }} data-test-subj={`weighing-account-${id}`}>
                   {t(`purchases.account.${id}`)}
                 </Button>
@@ -143,7 +143,7 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
           )}
           <Group>
             <OnlineOnly>
-              <Button loading={write.busy} disabled={!changed} onClick={save} data-test-subj="weighing-account-save">{t('purchases.weighing.save')}</Button>
+              <Button variant="light" loading={write.busy} disabled={!changed} onClick={save} data-test-subj="weighing-account-save">{t('purchases.weighing.save')}</Button>
             </OnlineOnly>
           </Group>
         </>
@@ -161,7 +161,7 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
           <Group role="group" gap="xs" aria-label={t('purchases.weighing.member_delivery')} mt={4} data-test-subj="weighing-member-delivery-choice">
             {DELIVERIES.map(([mode, subject]) => (
               <OnlineOnly key={mode} showReason={false}>
-                <Button variant={delivery.mode === mode ? 'filled' : 'default'} aria-pressed={delivery.mode === mode}
+                <Button variant={delivery.mode === mode ? 'light' : 'default'} aria-pressed={delivery.mode === mode}
                   disabled={write.busy || (delivery.mode === mode && delivery.source === 'chosen')} onClick={() => chooseDelivery(mode)} data-test-subj={subject}>
                   {t(`purchases.weighing.member_delivery_mode_${mode}`)}
                 </Button>

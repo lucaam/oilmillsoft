@@ -106,7 +106,7 @@ export function LinesTable({ einvoice, descriptions, onDescription, editable, wi
     ) : (
       <Group gap={6} wrap="wrap">
         <span>{line.description}</span>
-        {line.settled_in_oil && <Badge tone="secondary" size="sm">{t('einvoicing.lines.settled_in_oil')}</Badge>}
+        {line.settled_in_oil && <Badge tone="neutral" size="sm">{t('einvoicing.lines.settled_in_oil')}</Badge>}
         {ddtMissing}
       </Group>
     )

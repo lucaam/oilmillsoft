@@ -3,7 +3,7 @@ import { columnKey } from './columns'
 import { RowCheckbox, cellContent, isEmptyContent, rowAttributes } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
-const SELECTED_BG = 'var(--mantine-primary-color-light)'
+const SELECTED_BG = 'var(--app-selection)'
 const renderList = (props) => <dl {...props} />
 
 // The parts of a card: the title (the row header, else the enlarged or the first column), a

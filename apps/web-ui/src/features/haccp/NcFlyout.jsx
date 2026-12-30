@@ -146,17 +146,17 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
       <Group gap="sm" wrap="wrap">
         {nc && editable && (
           <OnlineOnly>
-            <Button variant="light" color="green" onClick={close} loading={busy} data-test-subj="haccp-nc-close">{t('haccp.ncs.close')}</Button>
+            <Button variant="light" onClick={close} loading={busy} data-test-subj="haccp-nc-close">{t('haccp.ncs.close')}</Button>
           </OnlineOnly>
         )}
         {nc && nc.status === 'closed' && !nc.verified_at && canWrite && (
           <OnlineOnly>
-            <Button onClick={verify} loading={busy} disabled={!verification.trim()} data-test-subj="haccp-nc-verify">{t('haccp.ncs.verify')}</Button>
+            <Button variant="filled" onClick={verify} loading={busy} disabled={!verification.trim()} data-test-subj="haccp-nc-verify">{t('haccp.ncs.verify')}</Button>
           </OnlineOnly>
         )}
         {editable && (
           <OnlineOnly>
-            <Button onClick={save} loading={busy} data-test-subj="haccp-nc-save">{nc ? t('haccp.ncs.save') : t('haccp.ncs.open')}</Button>
+            <Button variant="filled" onClick={save} loading={busy} data-test-subj="haccp-nc-save">{nc ? t('haccp.ncs.save') : t('haccp.ncs.open')}</Button>
           </OnlineOnly>
         )}
       </Group>

@@ -63,7 +63,7 @@ function ShipmentModal({ sample, laboratories, value, onChange, onConfirm, onCan
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onCancel} disabled={busy} data-test-subj="quality-sample-shipment-cancel">{t('quality.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={!value.laboratory_id} onClick={confirm} data-test-subj="quality-sample-shipment-confirm">
+            <Button variant="filled" loading={busy} disabled={!value.laboratory_id} onClick={confirm} data-test-subj="quality-sample-shipment-confirm">
               {t('quality.samples.ship_save')}
             </Button>
           </OnlineOnly>
@@ -214,7 +214,7 @@ export default function SamplesTab({ user, laboratories = [] }) {
         <Box flex={1} />
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="quality-sample-new">
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="quality-sample-new">
               {t('quality.samples.new')}
             </Button>
           </OnlineOnly>

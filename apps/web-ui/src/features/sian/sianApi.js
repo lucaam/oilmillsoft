@@ -16,8 +16,8 @@ export const SENT_STATUSES = Object.freeze(['exported', 'accepted', 'accepted_wi
 export const STATUS_TONES = Object.freeze({
   draft: 'neutral',
   awaiting_second: 'warning',
-  confirmed: 'brand',
-  exported: 'secondary',
+  confirmed: 'info',
+  exported: 'info',
   accepted: 'success',
   accepted_with_errors: 'warning',
   rejected: 'danger',

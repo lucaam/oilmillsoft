@@ -108,7 +108,7 @@ export default function PartitaDocumentFlyout({ ticket, customer, details = {}, 
         <Group justify="space-between">
           <Button variant="default" onClick={onClose} data-test-subj="recon-partita-cancel">{t('credits.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} onClick={save} data-test-subj="recon-partita-save">{t('credits.partita_document.save')}</Button>
+            <Button variant="filled" loading={busy} onClick={save} data-test-subj="recon-partita-save">{t('credits.partita_document.save')}</Button>
           </OnlineOnly>
         </Group>
       )}

@@ -246,7 +246,7 @@ export default function PublicBookingPage() {
               </Paper>
               <ErrorAlert error={error} data-test-subj="public-booking-submit-error" />
               <Group>
-                <Button type="submit" disabled={!ready} loading={busy} data-test-subj="public-booking-submit">
+                <Button variant="filled" type="submit" disabled={!ready} loading={busy} data-test-subj="public-booking-submit">
                   {t('booking.public.submit')}
                 </Button>
               </Group>

@@ -38,7 +38,7 @@ export default function PortalPinForm({ onUnlock, unlocking = false, error = nul
               error={Boolean(error)}
               data-test-subj="portal-pin"
             />
-            <Button type="submit" leftSection={<IconLockOpen size={16} />} loading={unlocking} disabled={!complete} data-test-subj="portal-unlock">
+            <Button variant="filled" type="submit" leftSection={<IconLockOpen size={16} />} loading={unlocking} disabled={!complete} data-test-subj="portal-unlock">
               {t('portal.unlock')}
             </Button>
           </Stack>

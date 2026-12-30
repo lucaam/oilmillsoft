@@ -106,7 +106,7 @@ export default function LinkCreditDocumentModal({ credit, customerId, submission
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="credits-link-existing-cancel">{t('credits.cancel')}</Button>
           {documents?.length > 0 && (
             <OnlineOnly>
-              <Button loading={busy} onClick={save} data-test-subj="credits-link-existing-confirm">{t('credits.link_existing.save')}</Button>
+              <Button variant="filled" loading={busy} onClick={save} data-test-subj="credits-link-existing-confirm">{t('credits.link_existing.save')}</Button>
             </OnlineOnly>
           )}
         </Group>

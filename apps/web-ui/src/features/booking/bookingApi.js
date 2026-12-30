@@ -35,7 +35,7 @@ export const STATUSES = Object.freeze([
 export const STATUS_TONES = Object.freeze({
   pending_verification: 'warning',
   confirmed: 'info',
-  checked_in: 'secondary',
+  checked_in: 'info',
   converted: 'success',
   no_show: 'danger',
   cancelled_by_customer: 'neutral',

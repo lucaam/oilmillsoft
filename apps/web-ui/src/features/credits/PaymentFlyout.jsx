@@ -216,7 +216,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="payment-cancel">{t('credits.cancel')}</Button>
           {/* money is never recorded offline */}
           <OnlineOnly>
-            <Button loading={busy} disabled={!account || Boolean(confirmation)} onClick={() => submit()} data-test-subj="payment-save">
+            <Button variant="filled" loading={busy} disabled={!account || Boolean(confirmation)} onClick={() => submit()} data-test-subj="payment-save">
               {t('credits.payment.save')}
             </Button>
           </OnlineOnly>

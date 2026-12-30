@@ -122,7 +122,7 @@ export default function MillLegalDataPanel({ user }) {
               {field('tax_code', { help: t('bottling.legal.tax_code_help') })}
               <ErrorAlert error={error} data-test-subj="settings-legal-save-error" />
               <Group justify="flex-end">
-                <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="settings-legal-save">
+                <Button variant="filled" type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="settings-legal-save">
                   {t('bottling.legal.save')}
                 </Button>
               </Group>

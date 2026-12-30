@@ -72,7 +72,7 @@ export default function ReasonModal({
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} disabled={busy} data-test-subj={`${testSubj}-cancel`}>{t('common.cancel')}</Button>
             <OnlineOnly>
-              <Button type="submit" color={danger ? 'red' : undefined} loading={busy} data-test-subj={`${testSubj}-confirm`}>
+              <Button variant="filled" type="submit" color={danger ? 'red' : undefined} loading={busy} data-test-subj={`${testSubj}-confirm`}>
                 {confirmLabel ?? t('common.confirm')}
               </Button>
             </OnlineOnly>

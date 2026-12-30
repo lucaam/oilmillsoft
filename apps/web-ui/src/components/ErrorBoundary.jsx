@@ -60,7 +60,7 @@ export default class ErrorBoundary extends React.Component {
           <Title order={2} size="h3">{i18n.t('error_boundary.title')}</Title>
           <Text size="sm">{i18n.t('error_boundary.body')}</Text>
           {secondsLeft !== null && <Text size="sm" c="dimmed">{i18n.t('error_boundary.auto_reload', { count: secondsLeft })}</Text>}
-          <Button leftSection={<IconRefresh size={16} />} data-test-subj="error-boundary-reload" onClick={() => window.location.reload()}>
+          <Button variant="filled" leftSection={<IconRefresh size={16} />} data-test-subj="error-boundary-reload" onClick={() => window.location.reload()}>
             {i18n.t('error_boundary.reload')}
           </Button>
         </Stack>

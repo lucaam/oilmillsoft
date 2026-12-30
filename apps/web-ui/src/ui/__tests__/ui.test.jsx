@@ -19,9 +19,9 @@ import ReasonModal from '../ReasonModal'
 import StatusBadge from '../StatusBadge'
 
 describe('theme', () => {
-  it('puts the brand colour at shade 6 and keeps it as primary', () => {
+  it('puts the brand colour, darkened to read, at shade 6 and keeps it as primary', () => {
     const theme = buildTheme()
-    expect(theme.colors.brand[6]).toBe(DEFAULT_BRAND_COLORS.primary)
+    expect(theme.colors.brand[6]).toBe('#8e4c14') // the terracotta at 6.5:1 on white
     expect(theme.colors.secondary[6]).toBe(DEFAULT_BRAND_COLORS.secondary)
     expect(theme.primaryColor).toBe('brand')
     expect(theme.black).toBe(DEFAULT_BRAND_COLORS.text)

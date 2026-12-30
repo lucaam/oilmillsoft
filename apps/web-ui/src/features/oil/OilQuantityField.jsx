@@ -55,7 +55,7 @@ export default function OilQuantityField({
       {UNITS.map((option) => (
         <Button
           key={option}
-          variant={option === unit ? 'filled' : 'default'}
+          variant={option === unit ? 'light' : 'default'}
           aria-pressed={option === unit}
           onClick={() => setUnit(option)}
           data-test-subj={`oil-unit-${option}`}

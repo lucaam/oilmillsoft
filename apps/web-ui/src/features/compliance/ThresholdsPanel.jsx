@@ -54,7 +54,7 @@ function NewVersionFlyout({ codes, code = codes[0] ?? '', sourced = [], onClose 
       footer={(
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={() => onClose(false)} disabled={saving} data-test-subj="thresholds-new-cancel">{t('compliance.thresholds.cancel')}</Button>
-          <Button loading={saving} onClick={save} data-test-subj="thresholds-save">{t('compliance.thresholds.save')}</Button>
+          <Button variant="filled" loading={saving} onClick={save} data-test-subj="thresholds-save">{t('compliance.thresholds.save')}</Button>
         </Group>
       )}
       data-test-subj="thresholds-new-flyout"
@@ -126,7 +126,7 @@ function EditVersionFlyout({ row, onClose }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={() => onClose(false)} disabled={saving} data-test-subj="thresholds-edit-cancel">{t('compliance.thresholds.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="thresholds-edit-save">{t('compliance.thresholds.save')}</Button>
+            <Button variant="filled" loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="thresholds-edit-save">{t('compliance.thresholds.save')}</Button>
           </OnlineOnly>
         </Group>
       )}

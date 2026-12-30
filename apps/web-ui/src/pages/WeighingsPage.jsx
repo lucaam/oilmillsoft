@@ -65,7 +65,7 @@ const kg = (value) => (value === null || value === undefined || value === '' ? '
 const SOURCES = ['manual', 'scale', 'forklift', 'import']
 const AUDIT_ROUTE = ROUTES.find((route) => route.id === 'audit')
 // the row a notification points at
-const HIGHLIGHT = { background: 'var(--mantine-primary-color-light)' }
+const HIGHLIGHT = { background: 'var(--app-selection)' }
 
 // The customer of a row: number and name (masked when the data come from the device's cache),
 // the weighing's number, and the customer's credit and compliance badges.
@@ -107,7 +107,7 @@ function CustomerCell({ weighing, user, onOpen }) {
           {weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
         </Text>
         {/* the mill's own olives (bought), never the customer's */}
-        {weighing.account === 'own' && <StatusBadge tone="secondary" size="xs" data-test-subj="weighing-own-badge">{t('purchases.account.own')}</StatusBadge>}
+        {weighing.account === 'own' && <StatusBadge tone="neutral" size="xs" data-test-subj="weighing-own-badge">{t('purchases.account.own')}</StatusBadge>}
       </Group>
     </Stack>
   )
@@ -526,7 +526,7 @@ export default function WeighingsPage({ user }) {
       return { id: 'assign', name: t('weighings.assign_customer'), icon: IconUser, onClick: () => setAssignFor(weighing), 'data-test-subj': 'weighing-assign' }
     }
     if (canValidate(perms, weighing)) {
-      return { id: 'validate', name: t('weighings.validate'), icon: IconCheck, color: 'green', onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
+      return { id: 'validate', name: t('weighings.validate'), icon: IconCheck, onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
     }
     // never while an assign_customer of this weighing waits (pending_customer): see canEnqueue
     if (canEnqueue(perms, weighing) || (perms.queue && weighing.pending_validation && !weighing.provisional && !weighing.queue_ticket_id && weighing.customer && !weighing.pending_customer)) {
@@ -714,7 +714,7 @@ export default function WeighingsPage({ user }) {
   }
 
   const bulkActions = perms.manage ? [
-    { name: t('weighings.bulk_validate'), icon: IconCheck, color: 'green', 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
+    { name: t('weighings.bulk_validate'), icon: IconCheck, 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
     ...(perms.price ? [{ name: t('weighings.bulk_delete'), icon: IconTrash, color: 'red', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete, disabled: offline, disabledReason: offlineReason }] : []),
   ] : []
 
@@ -804,7 +804,7 @@ export default function WeighingsPage({ user }) {
         {PERIODS.map((id) => (
           <Button
             key={id}
-            variant={period === id ? 'filled' : 'default'}
+            variant={period === id ? 'light' : 'default'}
             aria-pressed={period === id}
             onClick={() => setPeriod(id)}
             data-test-subj={`weighings-period-${id}`}
@@ -831,7 +831,7 @@ export default function WeighingsPage({ user }) {
         {t('weighings.refresh')}
       </Button>
       {perms.manage && (
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setManual({ customerId: '' })} data-test-subj="manual-weighing-open">
+        <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setManual({ customerId: '' })} data-test-subj="manual-weighing-open">
           {t('weighings.manual_open')}
         </Button>
       )}

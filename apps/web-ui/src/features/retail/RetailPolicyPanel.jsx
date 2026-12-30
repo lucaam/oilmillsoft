@@ -117,7 +117,7 @@ function Policy({ canWrite, onSaved }) {
             </Text>
             {canWrite && (
               <OnlineOnly>
-                <Button type="submit" loading={saving} disabled={!dirty} data-test-subj="policy-retail-save">{t('retail.policy.save')}</Button>
+                <Button variant="filled" type="submit" loading={saving} disabled={!dirty} data-test-subj="policy-retail-save">{t('retail.policy.save')}</Button>
               </OnlineOnly>
             )}
           </Group>

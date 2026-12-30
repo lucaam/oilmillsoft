@@ -88,7 +88,7 @@ function ArticleFlyout({ article, formats, templates, onClose, onSaved }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="article-cancel">{t('labels.close')}</Button>
       <OnlineOnly>
-        <Button onClick={submit} loading={busy} disabled={!valid} data-test-subj="article-save">{t('labels.save')}</Button>
+        <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="article-save">{t('labels.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -360,7 +360,7 @@ export default function ArticlesTab({ user }) {
       <Group justify="flex-end">
         {editable && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} disabled={formats.length === 0} data-test-subj="article-new">{t('labels.articles.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} disabled={formats.length === 0} data-test-subj="article-new">{t('labels.articles.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

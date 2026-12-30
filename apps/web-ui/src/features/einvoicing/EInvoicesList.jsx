@@ -135,7 +135,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
       render: (number, row) => (
         <Group gap={6} wrap="nowrap">
           <Text size="sm" fw={700} data-test-subj="einvoice-row-number">{number || t('einvoicing.label_draft', { id: row.id })}</Text>
-          {row.self_invoice && <StatusBadge tone="secondary" size="sm">{t('einvoicing.self_invoice_badge')}</StatusBadge>}
+          {row.self_invoice && <StatusBadge tone="neutral" size="sm">{t('einvoicing.self_invoice_badge')}</StatusBadge>}
         </Group>
       ),
     },

@@ -388,7 +388,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
       )}
       {canConfirm && actions.includes('confirm') && (
         <OnlineOnly showReason={false}>
-          <Button onClick={() => { setConfirmLines([line]); setModal('confirm') }} data-test-subj="sian-op-confirm">{t('sian.actions.confirm')}</Button>
+          <Button variant="filled" onClick={() => { setConfirmLines([line]); setModal('confirm') }} data-test-subj="sian-op-confirm">{t('sian.actions.confirm')}</Button>
         </OnlineOnly>
       )}
     </Group>
@@ -525,7 +525,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                   {saved && notice('success', <IconCheck size={18} />, t('sian.flyout.saved'), 'sian-op-saved')}
                   <Group>
                     <OnlineOnly>
-                      <Button type="submit" loading={saving} disabled={saving || !body} data-test-subj="sian-op-save">{t('sian.flyout.save')}</Button>
+                      <Button variant="light" type="submit" loading={saving} disabled={saving || !body} data-test-subj="sian-op-save">{t('sian.flyout.save')}</Button>
                     </OnlineOnly>
                   </Group>
                 </Stack>

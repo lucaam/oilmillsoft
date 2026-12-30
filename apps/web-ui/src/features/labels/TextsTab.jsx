@@ -44,7 +44,7 @@ function TextFlyout({ kind, row, onClose, onSaved }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="label-text-cancel">{t('labels.close')}</Button>
       <OnlineOnly>
-        <Button onClick={submit} loading={busy} disabled={!valid} data-test-subj="label-text-save">{t('labels.save')}</Button>
+        <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="label-text-save">{t('labels.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -136,7 +136,7 @@ function TemplateFlyout({ template, legibility, onClose, onSaved }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="label-template-cancel">{t('labels.close')}</Button>
       <OnlineOnly>
-        <Button onClick={submit} loading={busy} disabled={!valid} data-test-subj="label-template-save">{t('labels.save')}</Button>
+        <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="label-template-save">{t('labels.save')}</Button>
       </OnlineOnly>
     </Group>
   )

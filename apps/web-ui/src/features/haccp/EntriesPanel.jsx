@@ -143,7 +143,7 @@ export default function EntriesPanel({ user, register, onChanged }) {
           data-test-subj="haccp-entries-include-voided" />
         {canWrite && register.is_active && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="haccp-entry-new">{t('haccp.entries.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="haccp-entry-new">{t('haccp.entries.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

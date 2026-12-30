@@ -30,7 +30,7 @@ const UNREACHABLE = new Set([502, 503, 504])
 const isUnreachable = (error) => error instanceof NetworkError || error instanceof OfflineError || UNREACHABLE.has(error?.status)
 const SESSION_LIMIT = 20_000
 const RELOAD_DEBOUNCE_MS = 300
-const HIGHLIGHT = 'var(--mantine-primary-color-light)'
+const HIGHLIGHT = 'var(--app-selection)'
 // when this page last read the whole registry (memory only): the date of a list shown while
 // the server cannot be reached
 let lastLoadedAt = null
@@ -477,7 +477,7 @@ export default function CustomersPage({ user }) {
             {t('customers.refresh')}
           </Button>
           {canManage && (
-            <Button leftSection={<IconPlus size={16} />} onClick={openCreate} data-test-subj="customers-new">{t('customers.form.new_customer')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={openCreate} data-test-subj="customers-new">{t('customers.form.new_customer')}</Button>
           )}
         </>
       )}

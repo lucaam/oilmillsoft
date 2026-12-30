@@ -109,7 +109,7 @@ function NewDocumentFlyout({ onClose, onSaved }) {
         <Group justify="space-between">
           <Button variant="default" onClick={onClose} data-test-subj="fiscal-cancel">{t('credits.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} onClick={save} data-test-subj="fiscal-save">{t('credits.fiscal.save')}</Button>
+            <Button variant="filled" loading={busy} onClick={save} data-test-subj="fiscal-save">{t('credits.fiscal.save')}</Button>
           </OnlineOnly>
         </Group>
       )}
@@ -365,7 +365,7 @@ export default function FiscalDocumentsTab({ user }) {
               <Box flex={1} />
               {can(user, 'fiscal_documents.write') && (
                 <OnlineOnly>
-                  <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="fiscal-new-open">{t('credits.fiscal.new')}</Button>
+                  <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="fiscal-new-open">{t('credits.fiscal.new')}</Button>
                 </OnlineOnly>
               )}
             </Group>

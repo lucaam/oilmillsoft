@@ -166,7 +166,7 @@ function Policy({ canWrite, onSaved }) {
             </Text>
             {canWrite && (
               <OnlineOnly>
-                <Button type="submit" loading={saving} disabled={!dirty || !intervalOk} data-test-subj="policy-notify-save">
+                <Button variant="filled" type="submit" loading={saving} disabled={!dirty || !intervalOk} data-test-subj="policy-notify-save">
                   {t('staff_alerts.save')}
                 </Button>
               </OnlineOnly>

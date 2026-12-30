@@ -99,7 +99,7 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
         })
         return (
           <Group gap={6} wrap="nowrap">
-            <StatusBadge tone={row.customer_keeps ? 'secondary' : 'neutral'} data-test-subj={`pomace-partita-owner-${row.ticket_id}`}>
+            <StatusBadge tone="neutral" variant={row.customer_keeps ? 'light' : 'outline'} data-test-subj={`pomace-partita-owner-${row.ticket_id}`}>
               {owner(row.customer_keeps)}{row.customer_keeps_pomace === null ? ` · ${t('pomace.partite.by_policy')}` : ''}
             </StatusBadge>
             {overValue && (

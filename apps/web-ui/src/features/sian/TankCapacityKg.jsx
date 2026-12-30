@@ -52,7 +52,7 @@ function CapacityModal({ tank, onClose, onSaved }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} data-test-subj="sian-tank-capacity-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={busy || parsed === undefined || unchanged} onClick={save} data-test-subj="sian-tank-capacity-save">
+            <Button variant="filled" loading={busy} disabled={busy || parsed === undefined || unchanged} onClick={save} data-test-subj="sian-tank-capacity-save">
               {t('sian.tanks.save')}
             </Button>
           </OnlineOnly>

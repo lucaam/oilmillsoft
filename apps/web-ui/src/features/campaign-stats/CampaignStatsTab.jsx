@@ -12,7 +12,7 @@ const NO_COMPARE = 'none'
 const ZONE_KINDS = ['customer_comune', 'customer_province', 'origin_comune']
 const CUSTOMER_PAGE = 500 // the API's maximum per request
 // one colour of the theme per campaign laid over the others, never the chart's default palette
-const LINE_COLORS = ['brand.6', 'secondary.7', 'highlight.7']
+const LINE_COLORS = ['brand.5', 'secondary.7', 'gray.5']
 
 // Every customer row of the campaign, page after page (the table sorts and pages in the
 // browser, the CSV has them all): one that stopped delivering sorts last by kg and must not

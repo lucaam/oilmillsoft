@@ -128,7 +128,7 @@ function Policy({ canWrite, onSaved }) {
             </Text>
             {canWrite && (
               <OnlineOnly>
-                <Button type="submit" loading={saving} disabled={!dirty || daysValue === null} data-test-subj="policy-spreading-save">{t('pomace.policy.save')}</Button>
+                <Button variant="filled" type="submit" loading={saving} disabled={!dirty || daysValue === null} data-test-subj="policy-spreading-save">{t('pomace.policy.save')}</Button>
               </OnlineOnly>
             )}
           </Group>

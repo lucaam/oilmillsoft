@@ -255,7 +255,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
       </Button>
       {!readOnly && (
         <OnlineOnly>
-          <Button onClick={save} loading={saving} disabled={!form || conflict} data-test-subj="prov-save">
+          <Button variant="filled" onClick={save} loading={saving} disabled={!form || conflict} data-test-subj="prov-save">
             {t('provenance.save')}
           </Button>
         </OnlineOnly>
