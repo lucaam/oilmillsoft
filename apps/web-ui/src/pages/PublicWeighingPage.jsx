@@ -92,7 +92,6 @@ export default function PublicWeighingPage() {
         </Group>
 
         <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md">
-          <Stat label={t('public_weighing.weighing')} value={`#${weighing.id ?? ''}`} loading={loading} />
           <Stat label={t('public_weighing.status')} value={status} loading={loading} />
           <Stat label={t('public_weighing.queue_number')} value={weighing.queue_number ? `#${weighing.queue_number}` : '—'} loading={loading} />
           <Stat label={t('public_weighing.net')} value={formatKg(weighing.net_kg, 3)} loading={loading} />
