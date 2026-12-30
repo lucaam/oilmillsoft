@@ -189,61 +189,46 @@ describe('the payment of a settlement', () => {
     expect(writes[0].body).toEqual({ document_id: 5, supplier_payment_id: 31 })
   })
 
-  it('never offers a document already linked to another payment of the member', async () => {
+  it('never offers a document that is the invoice of another live payment, of any campaign (member_payment_ids)', async () => {
     const LINKED = { ...PAID, id: 17, payments: [{ ...PAID.payments[0], supplier_payment_id: 32, member_document_id: 4 }] }
-    server([
-      ['/purchases/documents/', page([{ ...VOIDED_DOCUMENT, voided_at: null },
-        { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null }])],
-      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
-      ['/cooperative/settlements/', page([PAID, LINKED])], ['/cooperative/members/', page([])],
-    ])
-    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
-    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
-    const select = await within(await screen.findByTestId('cooperative-link-invoice-modal')).findByTestId('cooperative-link-invoice-document')
-    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['5']))
-  })
-
-  it('never offers a document linked to a payment of the member in another campaign', async () => {
-    const PAST = { id: 3, label: '2025/26', start_date: '2025-07-01', end_date: '2026-06-30' }
-    const OLDER = { id: 2, label: '2024/25', start_date: '2024-07-01', end_date: '2025-06-30' }
-    const LAST_YEAR = { ...PAID, id: 9, campaign: '2025/26', payments: [{ ...PAID.payments[0], supplier_payment_id: 20, member_document_id: 4 },
-      { ...PAID.payments[0], supplier_payment_id: 21, member_document_id: 6, voided: true }] }
     const reads = []
     server([
-      [/^GET \/cooperative\/settlements\/\?campaign_id=3&member_id=9&page_size=\d+$/, () => { reads.push(3); return page([LAST_YEAR]) }],
-      [/^GET \/cooperative\/settlements\/\?campaign_id=2&member_id=9&page_size=\d+$/, () => { reads.push(2); return page([]) }],
-      ['/purchases/documents/', page([{ ...VOIDED_DOCUMENT, voided_at: null },
-        { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null },
-        { id: 6, supplier: { id: 30 }, document_type: 'TD01', number: 'F-5', issued_on: '2025-11-22', total_amount: '500.00', voided_at: null }])],
-      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
-      ['/cooperative/settlements/', page([PAID])], ['/cooperative/members/', page([])],
+      [/^GET \/cooperative\/settlements\/\?/, () => { reads.push('settlements'); return page([PAID, LINKED]) }],
+      ['/purchases/documents/', page([
+        // this campaign's payment 32, and last campaign's 20
+        { ...VOIDED_DOCUMENT, voided_at: null, member_payment_ids: [32] },
+        { id: 6, supplier: { id: 30 }, document_type: 'TD01', number: 'F-5', issued_on: '2025-11-22', total_amount: '500.00', voided_at: null,
+          member_payment_ids: [20] },
+        { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null,
+          member_payment_ids: [] },
+        // already this payment's: a retry may link it again
+        { id: 7, supplier: { id: 30 }, document_type: 'TD01', number: 'F-8', issued_on: '2026-11-23', total_amount: '500.00', voided_at: null,
+          member_payment_ids: [31] },
+      ])],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }], ['/cooperative/members/', page([])],
     ])
-    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN}
-      overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues', campaigns: [CAMPAIGN, PAST, OLDER] }} />)
-    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
-    const select = await within(await screen.findByTestId('cooperative-link-invoice-modal')).findByTestId('cooperative-link-invoice-document')
-    // F-6 is linked to last campaign's payment; F-5's payment is voided, so it is free again
-    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['5', '6']))
-    expect(reads.sort()).toEqual([2, 3])
-  })
-
-  it('still offers the documents when another campaign\'s links cannot be read', async () => {
     const PAST = { id: 3, label: '2025/26', start_date: '2025-07-01', end_date: '2026-06-30' }
-    server([
-      [/^GET \/cooperative\/settlements\/\?campaign_id=3&member_id=9&page_size=\d+$/, [{ detail: 'Errore interno.' }, 500]],
-      ['/purchases/documents/', page([{ ...VOIDED_DOCUMENT, voided_at: null },
-        { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null }])],
-      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
-      ['/cooperative/settlements/', page([PAID])], ['/cooperative/members/', page([])],
-    ])
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN}
       overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues', campaigns: [CAMPAIGN, PAST] }} />)
     fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
+    const select = await within(await screen.findByTestId('cooperative-link-invoice-modal')).findByTestId('cooperative-link-invoice-document')
+    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['5', '7']))
+    // the documents say it: no other campaign's settlements are read
+    expect(reads).toEqual(['settlements'])
+  })
+
+  it('says a failed read of the member\'s documents, never "no document to link"', async () => {
+    server([
+      ['/purchases/documents/', [{ detail: 'Errore interno.' }, 500]],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([PAID])], ['/cooperative/members/', page([])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
     const modal = await screen.findByTestId('cooperative-link-invoice-modal')
-    const select = await within(modal).findByTestId('cooperative-link-invoice-document')
-    // the server refuses one linked in 2025/26 (409 member_invoice_in_use): both are offered
-    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['4', '5']))
-    expect(within(modal).queryByText(t('cooperative.settlements.documents_failed'))).toBeNull()
+    expect(await within(modal).findByTestId('cooperative-link-invoice-error')).toBeInTheDocument()
+    expect(within(modal).queryByTestId('cooperative-link-invoice-none')).toBeNull()
+    expect(within(modal).getByTestId('cooperative-link-invoice-save')).toBeDisabled()
   })
 
   it('says the member has no document to link when every one is voided, and keeps the link disabled', async () => {

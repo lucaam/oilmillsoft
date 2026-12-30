@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconCash, IconFileText, IconLink, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
@@ -61,9 +61,6 @@ export function gridBands(text) {
 const poolRows = (pools, separator) => pools.map((pool) => ({ category: pool.category || '', is_organic: pool.is_organic, certification: pool.certification || '',
   method: pool.method, unit_price: pool.unit_price, grid: gridText(pool.quality_grid, separator) }))
 const bodyOf = (rows) => poolsBody(rows.map((row) => ({ ...row, quality_grid: gridBands(row.grid) })))
-// the members' documents linked to a live payment of these settlements (409 member_invoice_in_use)
-const linkedDocumentsOf = (settlements) => settlements.flatMap((row) => (row.payments ?? [])
-  .filter((payment) => !payment.voided && payment.member_document_id != null).map((payment) => payment.member_document_id))
 
 // The settlement of the campaign (cooperative.settlement: ADMINS): the plan with its pools and prices,
 // its computation and approval (the balances), the adjustments; the advances (above advance_max_ratio
@@ -119,8 +116,6 @@ export default function SettlementsTab({ campaign, overview }) {
     }
   }, [load])
 
-  // the members' documents already linked in this campaign; the modal reads the other campaigns' of its member
-  const linkedDocuments = useMemo(() => new Set(linkedDocumentsOf(settlements)), [settlements])
   const regular = plans.find((plan) => plan.kind === 'regular')
   const adjustments = plans.filter((plan) => plan.kind === 'adjustment')
 
@@ -238,8 +233,7 @@ export default function SettlementsTab({ campaign, overview }) {
         onSaved={() => { setPaying(null); load() }} />}
       {invoicing && <PaymentInvoiceModal {...invoicing} onClose={() => setInvoicing(null)} onSaved={() => { setInvoicing(null); load() }} />}
       {linking && (
-        <LinkInvoiceModal {...linking} linkedIds={linkedDocuments} campaignId={campaignId} campaigns={overview?.campaigns ?? []}
-          onClose={() => setLinking(null)} onSaved={() => { setLinking(null); load() }} />
+        <LinkInvoiceModal {...linking} onClose={() => setLinking(null)} onSaved={() => { setLinking(null); load() }} />
       )}
       {voiding && (
         <ReasonModal title={t('cooperative.settlements.void_title')} testSubj="cooperative-settlement-void-modal" modalTestSubj="cooperative-settlement-void-modal"
@@ -688,30 +682,24 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
 
 // The member's own invoice of a payment (member_invoice_mode member_issues): a document of the member as
 // a supplier, recorded in Acquisti > Documenti, linked to the payment; MEMBER_INVOICE_MISSING then closes.
-// A document linked to a payment of any campaign is left out: the documents do not say it, so the
-// member's settlements of the other campaigns of the page are read with them.
-function LinkInvoiceModal({ settlement, payment, linkedIds, campaignId, campaigns, onClose, onSaved }) {
+// A document already the invoice of another live payment, of any campaign (member_payment_ids), is left
+// out (409 member_invoice_in_use).
+function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
   const { t } = useTranslation()
   const write = useWrite()
   const [documents, setDocuments] = useState(null)
   const [documentId, setDocumentId] = useState('')
   const [error, setError] = useState('')
   const customerId = settlement.member.customer_id
-  const memberId = settlement.member.id
+  const paymentId = payment.supplier_payment_id
 
   useEffect(() => {
     const request = new AbortController()
-    const others = campaigns.filter((item) => item.id !== campaignId)
-    // the links of another campaign that cannot be read leave its documents offered: the server
-    // refuses one already in use (409 member_invoice_in_use)
-    const linksElsewhere = others.map((item) => loadSettlements(item.id, { member_id: memberId }, { signal: request.signal })
-      .catch((failure) => (failure?.name === 'AbortError' ? Promise.reject(failure) : [])))
-    Promise.all([loadDocuments({ supplier_id: customerId }, { signal: request.signal }), ...linksElsewhere])
-      .then(([rows, ...elsewhere]) => {
-        const linked = new Set([...linkedIds, ...linkedDocumentsOf(elsewhere.flat())])
-        const live = rows.filter((item) => !item.voided_at && !linked.has(item.id))
-        setDocuments(live)
-        setDocumentId((previous) => previous || String(live[0]?.id ?? ''))
+    loadDocuments({ supplier_id: customerId }, { signal: request.signal })
+      .then((rows) => {
+        const free = rows.filter((item) => !item.voided_at && !(item.member_payment_ids ?? []).some((id) => id !== paymentId))
+        setDocuments(free)
+        setDocumentId((previous) => previous || String(free[0]?.id ?? ''))
       })
       .catch((failure) => {
         if (failure?.name === 'AbortError') return
@@ -719,9 +707,7 @@ function LinkInvoiceModal({ settlement, payment, linkedIds, campaignId, campaign
         setError(cooperativeErrorText(t, failure, 'cooperative.settlements.documents_failed'))
       })
     return () => request.abort()
-    // the documents linked meanwhile are read with the settlements, not here
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customerId, memberId, t])
+  }, [customerId, paymentId, t])
 
   const save = async () => {
     if (!documentId) return
