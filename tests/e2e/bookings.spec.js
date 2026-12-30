@@ -170,69 +170,74 @@ test.describe('Prenotazioni', () => {
     await ok(await client.post('/booking/privacy-notices/', { title: 'Informativa prenotazioni E2E', body_it: 'Testo di prova dell\'informativa.' }), 'privacy notice')
     // a maximum only: the page says it alone, never «Da — a …»
     const calendar = (await client.getJson('/booking/calendars/')).find((item) => item.line_id === line.id)
+    const limitsBefore = { min_kg: calendar.min_kg ?? null, max_kg: calendar.max_kg ?? null }
     await ok(await client.patch(`/booking/calendars/${calendar.id}/`, { min_kg: null, max_kg: '5000' }), 'a maximum of kilos on the calendar')
-    await page.goto('/admin_policies')
-    await page.locator('[data-test-subj="admin-policies-tab-booking"]').click()
-    const panel = page.locator('[data-test-subj="policy-booking-panel"]')
-    await expect(panel).toBeVisible()
-    const enabled = panel.locator('[data-test-subj="policy-booking-booking_enabled"] input')
-    if (!(await enabled.isChecked())) await enabled.click()
-    await panel.locator('[data-test-subj="policy-booking-save"]').click()
-    // the confirmation is a toast
-    await expect(page.locator('[data-test-subj="policy-booking-saved"]')).toBeVisible()
-
-    // the seeded superuser changes the SMS channel (the mill's settings) and reads the code (the
-    // development tools), from a context of its own
-    const superuser = await playwrightRequest.newContext({ storageState: EMPTY_STORAGE })
-    await apiLogin(superuser, ADMIN.username, ADMIN.password)
     try {
-      await withSetting(superuser, UNREACHABLE_SMS, async () => {
-        const visitor = await anonymousContext(browser)
-        try {
-          const pub = await visitor.newPage()
-          await pub.goto('/public/booking')
-          await expect(pub.locator('[data-test-subj="public-booking-notice"]')).toContainText('Testo di prova')
-          await pub.locator('[data-test-subj="public-booking-line"]').selectOption(String(line.id))
-          await expect(pub.getByText(/^(Fino a|Up to) 5[.,]?000 kg\.$/)).toBeVisible()
-          await pub.locator('[data-test-subj="public-booking-day"]').fill(millDay(2))
-          await pub.locator('[data-test-subj="public-booking-slot-10:00"]').click()
-          await pub.locator('[data-test-subj="public-booking-kg"]').fill('250')
-          await pub.locator('[data-test-subj="public-booking-name"]').fill('Visitatore Prova')
-          await pub.locator('[data-test-subj="public-booking-phone"]').fill('+39 333 999 8877')
-          await expect(pub.locator('[data-test-subj="public-booking-submit"]')).toBeDisabled()
-          await pub.locator('[data-test-subj="public-booking-privacy"] input').check()
-          const requested = pub.waitForResponse((response) => response.url().endsWith('/api/v1/public/booking/') && response.request().method() === 'POST')
-          await pub.locator('[data-test-subj="public-booking-submit"]').click()
-          const answer = await requested
-          expect(answer.status()).toBe(201)
-          const created = await answer.json()
-          expect([created.status, created.awaiting, created.verification]).toEqual(['pending_verification', 'code', { channel: 'sms' }])
-          const { code } = created
-          expect(code).toMatch(/^PR-[0-9A-Z]{4}$/)
-          await expect(pub).toHaveURL(/\/public\/booking\/manage\?t=/)
-          await expect(pub.locator('[data-test-subj="public-manage-verify"]')).toContainText('+39 *** *** 77')
-          await expect(pub.locator('[data-test-subj="public-manage-status"]')).toHaveAttribute('data-status', 'pending_verification')
-          await expect(pub.locator('[data-test-subj="public-manage-code"]')).toContainText(code)
-          // the page shows no name and no contact in clear
-          await expect(pub.locator('body')).not.toContainText('Visitatore')
-          await expect(pub.locator('body')).not.toContainText('9998877')
+      await page.goto('/admin_policies')
+      await page.locator('[data-test-subj="admin-policies-tab-booking"]').click()
+      const panel = page.locator('[data-test-subj="policy-booking-panel"]')
+      await expect(panel).toBeVisible()
+      const enabled = panel.locator('[data-test-subj="policy-booking-booking_enabled"] input')
+      if (!(await enabled.isChecked())) await enabled.click()
+      await panel.locator('[data-test-subj="policy-booking-save"]').click()
+      // the confirmation is a toast
+      await expect(page.locator('[data-test-subj="policy-booking-saved"]')).toBeVisible()
 
-          const issued = await ok(await api(superuser).post('/debug/booking-code/', { code }), 'the code of the booking')
-          await pub.locator('[data-test-subj="public-booking-code"]').fill(issued.verification_code)
-          await pub.locator('[data-test-subj="public-booking-verify"]').click()
-          await expect(pub.locator('[data-test-subj="public-manage-status"]')).toHaveAttribute('data-status', 'confirmed')
-          await expect(pub.locator('[data-test-subj="public-manage-verify"]')).toHaveCount(0)
-          await expect(pub.locator('[data-test-subj="public-booking-cancel"]')).toBeVisible() // still in time to cancel
+      // the seeded superuser changes the SMS channel (the mill's settings) and reads the code (the
+      // development tools), from a context of its own
+      const superuser = await playwrightRequest.newContext({ storageState: EMPTY_STORAGE })
+      await apiLogin(superuser, ADMIN.username, ADMIN.password)
+      try {
+        await withSetting(superuser, UNREACHABLE_SMS, async () => {
+          const visitor = await anonymousContext(browser)
+          try {
+            const pub = await visitor.newPage()
+            await pub.goto('/public/booking')
+            await expect(pub.locator('[data-test-subj="public-booking-notice"]')).toContainText('Testo di prova')
+            await pub.locator('[data-test-subj="public-booking-line"]').selectOption(String(line.id))
+            await expect(pub.getByText(/^(Fino a|Up to) 5[.,]?000 kg\.$/)).toBeVisible()
+            await pub.locator('[data-test-subj="public-booking-day"]').fill(millDay(2))
+            await pub.locator('[data-test-subj="public-booking-slot-10:00"]').click()
+            await pub.locator('[data-test-subj="public-booking-kg"]').fill('250')
+            await pub.locator('[data-test-subj="public-booking-name"]').fill('Visitatore Prova')
+            await pub.locator('[data-test-subj="public-booking-phone"]').fill('+39 333 999 8877')
+            await expect(pub.locator('[data-test-subj="public-booking-submit"]')).toBeDisabled()
+            await pub.locator('[data-test-subj="public-booking-privacy"] input').check()
+            const requested = pub.waitForResponse((response) => response.url().endsWith('/api/v1/public/booking/') && response.request().method() === 'POST')
+            await pub.locator('[data-test-subj="public-booking-submit"]').click()
+            const answer = await requested
+            expect(answer.status()).toBe(201)
+            const created = await answer.json()
+            expect([created.status, created.awaiting, created.verification]).toEqual(['pending_verification', 'code', { channel: 'sms' }])
+            const { code } = created
+            expect(code).toMatch(/^PR-[0-9A-Z]{4}$/)
+            await expect(pub).toHaveURL(/\/public\/booking\/manage\?t=/)
+            await expect(pub.locator('[data-test-subj="public-manage-verify"]')).toContainText('+39 *** *** 77')
+            await expect(pub.locator('[data-test-subj="public-manage-status"]')).toHaveAttribute('data-status', 'pending_verification')
+            await expect(pub.locator('[data-test-subj="public-manage-code"]')).toContainText(code)
+            // the page shows no name and no contact in clear
+            await expect(pub.locator('body')).not.toContainText('Visitatore')
+            await expect(pub.locator('body')).not.toContainText('9998877')
 
-          const rows = await client.getJson(`/booking/bookings/?search=${code}`)
-          expect(rows.results.map((item) => [item.code, item.status, item.source])).toEqual([[code, 'confirmed', 'public']])
-        } finally {
-          await visitor.close()
-        }
-      })
+            const issued = await ok(await api(superuser).post('/debug/booking-code/', { code }), 'the code of the booking')
+            await pub.locator('[data-test-subj="public-booking-code"]').fill(issued.verification_code)
+            await pub.locator('[data-test-subj="public-booking-verify"]').click()
+            await expect(pub.locator('[data-test-subj="public-manage-status"]')).toHaveAttribute('data-status', 'confirmed')
+            await expect(pub.locator('[data-test-subj="public-manage-verify"]')).toHaveCount(0)
+            await expect(pub.locator('[data-test-subj="public-booking-cancel"]')).toBeVisible() // still in time to cancel
+
+            const rows = await client.getJson(`/booking/bookings/?search=${code}`)
+            expect(rows.results.map((item) => [item.code, item.status, item.source])).toEqual([[code, 'confirmed', 'public']])
+          } finally {
+            await visitor.close()
+          }
+        })
+      } finally {
+        await superuser.dispose()
+      }
     } finally {
-      await superuser.dispose()
-      await ok(await client.patch(`/booking/calendars/${calendar.id}/`, { max_kg: null }), 'the calendar without limits again')
+      // the calendar's limits as they were, whatever failed above
+      await ok(await client.patch(`/booking/calendars/${calendar.id}/`, limitsBefore), 'the calendar with its limits again')
     }
   })
 
@@ -308,10 +313,20 @@ test.describe('Prenotazioni', () => {
         expect((await queueApi(office).ticket(ticketId)).batch.line).toMatchObject({ id: first.id })
       })
     } finally {
-      if (ticketId) await queueApi(office).dispose(ticketId)
-      await office.dispose()
-      await setLineActive(SPARE_LINE_CODE, false)
-      await setLineActive(LINE_CODE, true)
+      // each restore on its own: one that fails never leaves a line switched off for the next tests
+      const restores = [
+        () => (ticketId ? queueApi(office).dispose(ticketId) : null),
+        () => office.dispose(),
+        () => setLineActive(SPARE_LINE_CODE, false),
+        () => setLineActive(LINE_CODE, true),
+      ]
+      for (const restore of restores) {
+        try {
+          await restore()
+        } catch (error) {
+          console.warn('PR-5: a restore failed', error)
+        }
+      }
     }
   })
 })

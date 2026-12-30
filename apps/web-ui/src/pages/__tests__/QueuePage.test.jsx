@@ -396,6 +396,17 @@ describe('QueuePage and the milling lines', () => {
     expect(millingStart.beforeStart).toHaveBeenCalled()
   })
 
+  it('reads the lines again before a start: one switched off since the page loaded is not offered', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue()
+    await linesRead()
+    lines = [TWO_LINES[0], { id: 3, code: 'L3', name: 'Linea nuova', is_active: true }]
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(within(dialog).getByTestId('queue-line-option-3')).toBeInTheDocument()
+    expect(within(dialog).queryByTestId('queue-line-option-2')).toBeNull()
+  })
+
   it('starts without a line when the operator leaves it unstated', async () => {
     lines = TWO_LINES
     const { card } = await renderQueue()
@@ -514,6 +525,14 @@ describe('QueuePage transitions and the Phase 2 guards', () => {
     expect(pickup.beforePickup).toHaveBeenCalledWith(expect.objectContaining({ id: 11 }))
     expect(statusRequests.map((request) => [request.id, request.body.status])).toEqual([[11, 'collected']])
     expect(pickup.afterPickup).toHaveBeenCalledWith(expect.objectContaining({ id: 11 }), expect.objectContaining({ warnings: [{ code: 'open_balance' }] }))
+  })
+
+  it('spins the pickup while its guard reads the balance from the server', async () => {
+    pickup.beforePickup.mockReturnValue(new Promise(() => {}))
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-action-collected'))
+    await waitFor(() => expect(pickup.beforePickup).toHaveBeenCalledTimes(1))
+    expect(within(card('C0021')).getByTestId('queue-action-collected')).toHaveAttribute('data-loading')
   })
 
   it('keeps the partita when the operator cancels the warning', async () => {

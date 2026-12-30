@@ -67,6 +67,22 @@ describe('the cultivars of the mill', () => {
     expect(screen.queryByTestId('prov-cultivars-manage')).not.toBeInTheDocument()
   })
 
+  it('keeps the list in the drawer when reading it again fails after a change', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    renderUi(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'admin' }} onClose={vi.fn()} />, { router: false })
+    fireEvent.click(await screen.findByTestId('prov-cultivars-manage'))
+    const plain = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => (String(url).includes('/cultivars/?active=1')
+      ? Promise.resolve({ ok: false, status: 500, headers: new Headers(), json: async () => ({ detail: 'Errore interno.' }) })
+      : plain(url, init))))
+    fireEvent.click(await screen.findByTestId('cultivar-active-2'))
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('cultivars not read again', expect.anything()))
+    // the drawer keeps its form, no load error
+    expect(screen.getByTestId('prov-cultivar')).toBeInTheDocument()
+    expect(screen.queryByTestId('prov-load-error')).toBeNull()
+    warn.mockRestore()
+  })
+
   it('renames and turns off a cultivar, and tells the drawer', async () => {
     const onChanged = vi.fn()
     renderUi(<CultivarsModal onClose={vi.fn()} onChanged={onChanged} />, { router: false })

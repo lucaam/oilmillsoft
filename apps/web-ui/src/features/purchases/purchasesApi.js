@@ -264,6 +264,11 @@ export function errorText(error, fallbackKey, { user = null } = {}) {
 // list is open-ended, never dropped).
 export function warningText(warning) {
   const code = String(warning?.code ?? '')
+  // an overdue payment without the extra points of the late interest (no threshold set): the text
+  // without them, never a raw placeholder
+  if (code === 'supplier_payment_overdue' && warning?.late_interest_extra_points == null) {
+    return i18n.t('purchases.warnings.supplier_payment_overdue_no_points', codeValues(warning))
+  }
   const reasoned = typeof warning?.reason === 'string' ? `purchases.warnings.${code}_${warning.reason}` : null
   if (code && reasoned && i18n.exists(reasoned)) return i18n.t(reasoned, codeValues(warning))
   for (const namespace of ['purchases.warnings', 'stock.warnings']) {

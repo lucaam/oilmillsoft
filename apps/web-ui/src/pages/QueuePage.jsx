@@ -147,7 +147,7 @@ export default function QueuePage({ user }) {
   // does not show the outbox's failed operation behind the guard's question (TicketCard
   // handledRefusal), until the outbox list no longer has it (submit removed it already)
   const [startRefusal, setStartRefusal] = useState(null)
-  const millingLines = useMillingLines(user)
+  const [millingLines, reloadMillingLines] = useMillingLines(user)
   // the lines the server refused since they were read (deactivated meanwhile): the advance offers
   // them disabled
   const [refusedLines, setRefusedLines] = useState(() => new Set())
@@ -294,7 +294,10 @@ export default function QueuePage({ user }) {
   const move = (ticket, status) => runOnCard(ticket, async (ask) => {
     try {
       if (status === 'milling') {
-        const line = ticket.status === 'queued' && millingLines.length > 1 ? await ask(() => askLine(ticket)) : {}
+        // the lines read again: one switched off since the page loaded is offered no more, and a
+        // booking on it no longer passes for kept
+        const lines = ticket.status === 'queued' ? await reloadMillingLines() : millingLines
+        const line = ticket.status === 'queued' && lines.length > 1 ? await ask(() => askLine(ticket)) : {}
         if (!line) return null
         // a customer without a fascicolo may need a reason: the guard asks before, and again when
         // the server refuses; the partita stays queued when the operator gives up
@@ -331,7 +334,9 @@ export default function QueuePage({ user }) {
       }
       if (status === 'collected') {
         // the pickup with an open balance warns, and never blocks
-        const { proceed } = await ask(() => askGuard(pickupGuard.beforePickup, ticket))
+        // not through `ask`: the guard first reads the balance from the server, and the card spins
+        // meanwhile (its modal, when there is a balance, opens over the card)
+        const { proceed } = await askGuard(pickupGuard.beforePickup, ticket)
         if (!proceed) return null
         const result = await transition(ticket, status)
         if (result?.ok) {
@@ -452,6 +457,7 @@ export default function QueuePage({ user }) {
   const operationsWaiting = data.tickets.some(hasOperation)
   const openAdvance = () => {
     setAdvanceError(null)
+    reloadMillingLines() // the dialog follows the lines read again
     const serverCapacity = capacityOf(data.serverTickets, data.insights?.queue_snapshot?.milling_capacity)
     setAdvance({ preview: advancePreview(data.serverTickets, serverCapacity.total) })
   }

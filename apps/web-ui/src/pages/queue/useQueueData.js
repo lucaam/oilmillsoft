@@ -185,19 +185,29 @@ export default function useQueueData({ user }) {
 
 // The active processing lines a milling start may name, for the queue's operators (the tablet reads
 // their id, code and name); [] when they cannot be read: the start then names no line, as with a
-// single one.
+// single one. `reload()` reads them again (a line switched off since the page loaded) and resolves
+// to the list it keeps: the previous one when the read fails.
+//   const [lines, reload] = useMillingLines(user)
 export function useMillingLines(user) {
   const allowed = can(user, 'queue.manage')
   const [lines, setLines] = useState(NO_ITEMS)
-  useEffect(() => {
-    if (!allowed) return undefined
-    const controller = new AbortController()
-    apiFetch('/processing-lines/?active=true', { signal: controller.signal })
-      .then((data) => setLines(listOf(data)))
-      .catch((error) => {
-        if (error?.name !== 'AbortError') console.warn('processing lines not read', error)
-      })
-    return () => controller.abort()
+  const latest = useRef(NO_ITEMS)
+  const read = useCallback(async (signal) => {
+    if (!allowed) return latest.current
+    try {
+      const list = listOf(await apiFetch('/processing-lines/?active=true', { signal }))
+      latest.current = list
+      setLines(list)
+    } catch (error) {
+      if (error?.name !== 'AbortError') console.warn('processing lines not read', error)
+    }
+    return latest.current
   }, [allowed])
-  return lines
+  useEffect(() => {
+    const controller = new AbortController()
+    read(controller.signal)
+    return () => controller.abort()
+  }, [read])
+  const reload = useCallback(() => read(), [read])
+  return [lines, reload]
 }
