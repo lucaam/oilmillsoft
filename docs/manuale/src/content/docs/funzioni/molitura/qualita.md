@@ -294,12 +294,13 @@ amministratore non lo indica, nessuna molitura è idonea alle menzioni «a fredd
 Con una sola linea attiva il programma attribuisce ogni molitura a quella linea. Con più linee
 attive il personale d'ufficio e il **Tablet** scelgono la linea all'avvio (**Su quale linea va la
 partita n. …?**, vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura));
-una partita prenotata prende la linea dello slot. Anche **Avanza…** chiede la **Linea**, salvo
-quando la molitura completata ha una linea e si avvia al massimo una partita: la prima partita
-avviata va sulla linea della molitura completata, le altre su quella scelta (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
-Una molitura avviata con **Non indicata**, o con **Avanza…** e **Non indicata: quella della
-prenotazione, se c'è** quando né la molitura completata né la prenotazione le danno una linea, non
-ha una linea: risulta **Non idonea** con **Linea non indicata** e la lettura a mano viene rifiutata
+una partita prenotata prende la linea dello slot. Con **Avanza…** una partita prenotata resta sulla
+linea dello slot, la prima delle altre va sulla linea della molitura completata se è ancora libera,
+le successive sulla **Linea** scelta (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
+Una molitura avviata con **Non indicata** non ha una linea. Con **Avanza…** e **Non indicata:
+nessuna linea registrata** restano senza linea la molitura completata che non ne aveva una e le
+partite avviate che non prendono né la linea della prenotazione né quella liberata. Una molitura
+senza linea risulta **Non idonea** con **Linea non indicata** e la lettura a mano viene rifiutata
 con **Indica la linea.**
 :::
 
@@ -462,8 +463,8 @@ La linea non ha il sistema di estrazione. Un amministratore lo indica nella sche
 
 **Le moliture sono «Non idonea» con «Linea non indicata».**
 Ci sono più linee attive e la molitura è partita senza linea: con **Non indicata**, o con
-**Avanza…** e **Non indicata: quella della prenotazione, se c'è** quando né la molitura completata
-né la prenotazione le hanno dato una linea. Vedi l'avviso in
+**Avanza…** e **Non indicata: nessuna linea registrata** quando né la prenotazione né la linea
+liberata dalla molitura completata le hanno dato una linea. Vedi l'avviso in
 [Linee di lavorazione](#linee-di-lavorazione).
 Non ancora disponibile: indicare la linea dopo l'avvio.
 

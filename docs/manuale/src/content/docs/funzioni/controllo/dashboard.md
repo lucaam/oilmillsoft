@@ -204,13 +204,13 @@ sopra zero, una volta al giorno. Un amministratore lo spegne con **Riepilogo del
 eventi dell'ufficio**: arrivano solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo
 generico. Ognuno sceglie i propri eventi in **Preferenze notifiche**, nel centro notifiche.
 
-Gli eventi operativi seguono un'altra strada. Ogni dispositivo su cui qualcuno ha attivato
-le notifiche e le ha permesse nel browser riceve una notifica push generica (per
-esempio «Nuova pesata», con al più il numero del cliente) a ogni salvataggio di clienti, pesate e
-partite fatto da altri. Non contano la regola, le **Preferenze notifiche**, il
-ruolo (arrivano anche a tablet, mulettista e visualizzatore) né la disattivazione dell'account. Su
-un dispositivo che non deve riceverle non abilitare le notifiche, oppure toglile dalle impostazioni
-del browser.
+Gli eventi operativi (salvataggi di clienti, pesate e partite fatti da altri) arrivano come
+notifica push generica, per esempio «Nuova pesata», con al più il numero del cliente. La ricevono i
+dispositivi su cui qualcuno ha attivato le notifiche, se il suo account è attivo, il suo ruolo
+riceve notifiche push (personale d'ufficio, **Tablet** e **Mulettista**, mai il
+**Visualizzatore**) e l'evento è scelto nelle sue **Preferenze notifiche**. Con l'interruttore
+**Notifiche push** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/#spegnere-le-notifiche-push)
+spento non ne arriva nessuna.
 
 **Riservatezza.** Gli avvisi non contengono mai nomi, importi o recapiti: solo il tipo e i conteggi
 ("Crediti scaduti: 3"). I dettagli si leggono aprendo la pagina. Tablet, mulettista e visualizzatore

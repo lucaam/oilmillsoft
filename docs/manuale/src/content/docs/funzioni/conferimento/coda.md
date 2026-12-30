@@ -272,10 +272,9 @@ in coda, nell'ordine, fino alla capienza. Serve solo con la rete.
 1. Premi **Avanza…**. Si apre **Avanza la molitura** con l'anteprima, per esempio **Completa #11
    (C0004) e avvia #12 (C0003).**
 2. Se una partita si completa, puoi scrivere l'olio e la destinazione, come in **Completa…**.
-3. Se il frantoio ha più linee attive, in **Linea** scegli la linea, oppure **Non indicata: quella
-   della prenotazione, se c'è**. Se la molitura che si completa ha una linea, sopra le scelte leggi
-   "La prima partita avviata va sulla linea liberata, …; le altre su quella scelta.". Finché non
-   scegli, **Avanza la coda** resta disattivato.
+3. Se compare **Linea**, scegli una linea oppure **Non indicata: nessuna linea registrata**. Finché
+   non scegli, **Avanza la coda** resta disattivato. Quando compare e su quale linea vanno le
+   partite è spiegato in [La linea delle partite avviate](#la-linea-delle-partite-avviate).
 4. Premi **Avanza la coda**. Il riepilogo dice quali partite sono state completate e avviate.
 
 Se intanto un altro dispositivo ha già fatto avanzare la coda, il programma non completa una
@@ -289,24 +288,39 @@ del server.
 
 ### La linea delle partite avviate
 
-Con una sola linea attiva **Avanza…** non chiede la linea e vale quella. Con più linee attive
-compare **Linea**, salvo quando la molitura che si completa ha già una linea e si avvia al massimo
-una partita: quella partita va sulla linea liberata. Quando compare, la scelta vale così:
+Con una sola linea attiva **Avanza…** non chiede la linea e vale quella. Con più linee attive il
+programma assegna le linee così:
 
 - la molitura che si completa senza una linea prende la linea scelta, e la libera;
-- la prima partita avviata va sulla linea liberata dalla molitura completata, anche se è prenotata
-  su un'altra linea;
-- le altre partite, e la prima quando nessuna molitura libera una linea, vanno sulla linea
-  scelta, anche se sono prenotate su un'altra linea.
+- una partita prenotata va sulla linea dello slot della sua prenotazione, anche se la molitura
+  completata libera un'altra linea;
+- la linea liberata dalla molitura completata va alla prima partita avviata senza prenotazione, se
+  nessuna partita prenotata avviata prima di lei è andata su quella linea;
+- le altre partite senza prenotazione vanno sulla linea scelta.
 
-Con **Non indicata: quella della prenotazione, se c'è** la molitura che si completa senza una linea
-resta senza, e le partite che non vanno sulla linea liberata prendono la linea dello slot della
-loro prenotazione; senza prenotazione restano senza linea indicata.
+Con **Non indicata: nessuna linea registrata** la molitura che si completa senza una linea resta
+senza, e le partite senza prenotazione che non prendono la linea liberata restano senza linea
+indicata. Le partite prenotate vanno comunque sulla linea della prenotazione.
 
-<!-- DA VERIFICARE: comportamento del codice di riferimento (services/queue.py:442-444 e :490-492 in 5bdbdeef). Con fix/seguiti-acque-seed (b6798dd8, scelta provvisoria dell'integratore) una partita prenotata tiene la linea della sua prenotazione e la linea liberata va alla prima avviata senza prenotazione: aggiornare quando arriva nel riferimento. -->
+**Linea** non compare quando la molitura che si completa ha già una linea, o non si completa
+nessuna molitura, e le partite da avviare sono tutte prenotate, oppure l'unica senza prenotazione
+è la prima avviata e prende la linea liberata. Compare sempre quando la molitura che si completa
+non ha una linea, e quando la capienza non è disponibile e l'anteprima non sa quali partite
+partiranno.
+
+Sopra le scelte leggi:
+
+- se la molitura che si completa ha una linea, "Le partite prenotate restano sulla linea della
+  prenotazione; la linea liberata, …, va alla prima delle altre se è ancora libera, le successive
+  su quella scelta.";
+- se la molitura che si completa non ha una linea e nessuna partita da avviare è senza
+  prenotazione, "La linea va alla molitura completata.".
+
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (b6798dd8; services/queue.py:442-450, pages/queue/AdvanceDialog.jsx:56-63): la partita prenotata resta sulla linea della prenotazione, la linea liberata va alla prima avviata senza prenotazione. -->
 
 Se nel frattempo la linea scelta è stata disattivata, sotto **Linea** compare "La linea scelta non
-esiste o non è più attiva: scegline un'altra.".
+esiste o non è più attiva: scegline un'altra." e quella linea resta nell'elenco, ma non si può più
+scegliere.
 
 ## Rimettere in coda, riaprire, annullare il ritiro
 

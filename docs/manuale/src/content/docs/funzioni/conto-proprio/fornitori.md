@@ -159,6 +159,8 @@ Se il pagamento supera le scadenze aperte, il resto non imputato rimane come ant
 
 Per un socio in regime ordinario compare **Aliquota IVA del prodotto del socio**: la fattura per suo conto usa questa aliquota (da verificare con il commercialista). Vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
+Se il pagamento salda la liquidazione di un socio ma la fattura per suo conto non si crea, il pagamento si registra comunque e sopra le scadenze compare l'avviso "Pagamento registrato senza la fattura per conto del socio: creala dalla pagina Soci." (vedi [Creare la fattura dopo il pagamento](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#creare-la-fattura-dopo-il-pagamento)). Con la serie dei soci disattivata l'avviso è "Pagamento registrato senza la fattura per conto del socio: la serie dei soci (AS) non è attiva. Un amministratore la attiva in Impostazioni, «Serie dei soci (AS)»; poi la fattura si crea dalla pagina Soci.", seguito dal link **Apri la serie dei soci** (vedi [Attivare o disattivare la serie dei soci](/manuale/funzioni/vendite/fatture-elettroniche/#attivare-o-disattivare-la-serie-dei-soci)).
+
 <!-- screenshot: purchases-pagamenti | /purchases?tab=payments | admin | Le scadenze dei fornitori e i pagamenti -->
 
 ### Stornare un pagamento
@@ -193,7 +195,7 @@ L'assunzione è solo valorizzata. Fai approvare il prezzo a un amministratore (v
 **"L'acquisto non ha un importo."**
 L'acquisto di olio è stato registrato senza prezzo e non ha una scadenza. Senza importo non si paga.
 
-**"Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."**
+**"Le liquidazioni dei soci si pagano dalla pagina Soci (amministratori)."**
 Hai provato a imputare un pagamento a una liquidazione di un socio senza essere amministratore.
 
 ## Vedi anche

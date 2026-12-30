@@ -170,4 +170,5 @@ ripete, avvisa l'amministratore dicendo su quale pagina e dopo quale azione.
 
 **L'interfaccia non è riuscita ad avviarsi.** Premi **Ripristina le impostazioni locali e
 ricarica**: azzera tema, lingua e preferenze degli elenchi di questo browser. Le operazioni
-in attesa di invio non vengono toccate.
+in attesa di invio non vengono toccate. Se succede dopo un aggiornamento del server, vedi
+[Se l'app non si avvia dopo un aggiornamento](/manuale/per-iniziare/senza-rete/#se-lapp-non-si-avvia-dopo-un-aggiornamento).

@@ -182,7 +182,7 @@ Sotto la numerazione, la sezione **Serie dei soci (AS)** attiva o disattiva la s
 2. Nella conferma leggi l'avviso: per l'attivazione "Una serie unica per tutti i soci va verificata con il commercialista.", per la disattivazione "Con la serie disattivata le fatture per conto dei soci non si creano.".
 3. Scrivi il **Motivo**, da 10 a 200 caratteri, e premi **Attiva la serie** oppure **Disattiva la serie**.
 
-Il link **Apri la serie dei soci**, nei rifiuti della serie disattivata della pagina **Soci**, porta qui (`/settings#einvoice-member-series`). I passi completi sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#attivare-o-disattivare-la-serie-dei-soci).
+Il link **Apri la serie dei soci** porta qui (`/settings#einvoice-member-series`). Compare nei rifiuti della serie disattivata della pagina **Soci** e nell'avviso del pagamento a un socio in **Acquisti**, solo a chi vede la serie: gli amministratori. I passi completi sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#attivare-o-disattivare-la-serie-dei-soci).
 
 ## Regole e controlli
 

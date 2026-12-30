@@ -111,10 +111,21 @@ cambia il fatto (vedi [Quando il fatto cambia](/manuale/funzioni/sian/registro/#
    **Proprietario** (**Qualsiasi proprietario** oppure **Frantoio (conto proprio)**), **Cliente** e
    **Stato** (**Tutte**, **Attive**, **Stornate**). I filtri restano nell'indirizzo della pagina.
 2. Premi **Storna**.
-3. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Storna**.
+3. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Storna**. Compare "Classificazione #…
+   stornata.".
 
 La classificazione resta nello storico come **Stornata**. La sua bozza si annulla; se la riga era
 già inviata, nasce un annullamento da confermare. Se serve, registra la classificazione giusta.
+
+Nella botte possono esserci lotti dello stesso proprietario passati da «in attesa» alla categoria
+della classificazione dopo che è stata registrata, ma senza il collegamento alla classificazione.
+Lo storno li lascia nella loro categoria e il messaggio lo dice: "Un lotto della botte non torna in
+attesa di classificazione: controllane la categoria." oppure "… lotti della botte non tornano in
+attesa di classificazione: controllane la categoria.". Il programma non cambia nulla da solo:
+controlla la categoria di quei lotti e, se va cambiata, vedi
+[Categoria dell'olio](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio).
+
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (27cd2bce; services/bottling.py:1238-1248, services/sian/classifications.py:159-161, SianClassificationsTab.jsx:103-107): l'avviso lots_not_restored conta i lotti senza collegamento, che restano nella categoria. -->
 
 ## Registrare la certificazione DOP/IGP
 

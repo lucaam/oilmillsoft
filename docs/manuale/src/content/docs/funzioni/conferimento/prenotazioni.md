@@ -195,7 +195,8 @@ Il programma collega la prenotazione alla partita del cliente:
   un'altra, e in quel caso il programma apre una partita nuova, che prende la prenotazione. In tutti
   e due i casi compare **PR-XXXX: arrivata, in coda come partita n. N.**;
 - altrimenti compare **PR-XXXX: arrivata. La partita nascerà con la prima pesata del cliente.**:
-  la prima partita del cliente creata in giornata prende la prenotazione.
+  la prenotazione la prende la prima partita del cliente creata in giornata, oppure la partita del
+  cliente già in coda, senza prenotazione, in cui entrano le sue pesate successive.
 
 La prenotazione passa da **Arrivata** a **Diventata partita**. Senza cliente resta **Arrivata** con
 l'avviso **Arrivo senza un cliente associato: collegalo appena possibile.**: premi di nuovo
@@ -206,11 +207,14 @@ Un cliente segnato **Assente** che arriva in ritardo si registra allo stesso mod
 
 All'avvio della molitura una partita prenotata va sulla linea dello slot: con più linee attive la
 finestra della linea propone **Quella della prenotazione** (vedi
-[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Con **Avanza…**
-la prima partita avviata va invece sulla linea che la molitura completata lascia libera, se quella
-molitura ne ha una. Con più linee attive le altre vanno sulla **Linea** scelta nella finestra, e
-sulla linea dello slot solo con **Non indicata: quella della prenotazione, se c'è** (vedi
+[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Anche con
+**Avanza…** una partita prenotata va sulla linea dello slot, qualunque linea lasci libera la
+molitura completata e qualunque **Linea** sia scelta nella finestra. Se tutte le partite da avviare
+sono prenotate e la molitura che si completa, se c'è, ha già una linea, la finestra non chiede la
+linea (vedi
 [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
+
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (b6798dd8, services/queue.py:442-446): con Avanza… la partita prenotata resta sulla linea della prenotazione. -->
 
 ## Gli stati della prenotazione
 

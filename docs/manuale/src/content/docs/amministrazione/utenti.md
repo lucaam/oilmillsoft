@@ -82,7 +82,7 @@ Disattiva l'account di chi non lavora più al frantoio o non deve entrare per un
 1. Nel menu della riga seleziona **Disattiva**.
 2. Si apre **Disattiva utente**: "Disattivare l'utente ...? Le sue sessioni vengono chiuse.". Conferma con **Disattiva**.
 
-L'utente passa a **Disabilitato**. Non entra più, né con la password né con l'SSO, e le sessioni aperte su altri dispositivi si chiudono. I dispositivi su cui aveva abilitato le notifiche continuano però a ricevere le notifiche push degli eventi operativi (nuovi clienti, pesate, partite): toglile dalle impostazioni del browser di quei dispositivi (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#avvisi-per-lufficio)).
+L'utente passa a **Disabilitato**. Non entra più, né con la password né con l'SSO, e le sessioni aperte su altri dispositivi si chiudono. I dispositivi su cui aveva abilitato le notifiche non ricevono più notifiche push: valgono solo per gli account attivi (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#avvisi-per-lufficio)).
 
 Per riattivarlo seleziona **Attiva** nel menu della stessa riga. Le regole sono quelle del cambio di ruolo: non puoi disattivare te stesso e deve restare almeno un superuser attivo.
 
