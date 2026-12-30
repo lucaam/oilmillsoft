@@ -139,6 +139,29 @@ In HTTP questo vale solo se la pagina del programma si apre e non risponde il se
 non risponde nemmeno la pagina, il browser mostra la sua pagina d'errore: riprova quando il server
 è di nuovo acceso.
 
+## Se l'app non si avvia dopo un aggiornamento
+
+Dopo un aggiornamento del server, una pagina aperta da prima può chiedere un pezzo dell'app che sul
+server non c'è più. Lo stesso succede se la copia dell'app salvata sul dispositivo è rovinata. Il
+programma ricarica la pagina da solo, una volta. Se il pezzo manca ancora nei 10 secondi dopo il
+ricaricamento, non ricarica di nuovo: compare il riquadro **L'interfaccia non è riuscita ad avviarsi**.
+
+1. Premi **Ricarica la pagina**.
+2. Se il riquadro torna, premi **Ripara l'app**, con la scritta "Scarica di nuovo l'app sul
+   dispositivo. Le operazioni in attesa restano.". Il programma cancella la copia dell'app salvata
+   sul dispositivo, la scarica di nuovo dal server e si riapre.
+3. Riattiva le notifiche push: nella scheda **Notifiche su questo dispositivo** premi **Attiva**
+   (vedi [Notifiche](/manuale/per-iniziare/notifiche/#attivare-le-notifiche-push-su-questo-dispositivo)).
+   La riparazione toglie l'iscrizione del dispositivo, e le notifiche non tornano da sole.
+
+La riparazione non tocca le operazioni in attesa né i dati già letti: dopo la riapertura li ritrovi.
+Il riquadro offre anche **Ripristina le impostazioni locali e ricarica**, che azzera tema, lingua e
+preferenze degli elenchi di questo browser.
+
+**Ripara l'app** compare solo se il dispositivo ha una copia dell'app, cioè con il collegamento
+sicuro (`https://`), e se il server risponde entro 3 secondi. Senza rete o con il server spento il
+pulsante non c'è: la copia sul dispositivo è l'unico modo di aprire il programma, e va tenuta.
+
 ## Quali dati restano sul dispositivo
 
 Per lavorare senza rete il dispositivo conserva una copia ridotta dei dati: coda con le stime dei

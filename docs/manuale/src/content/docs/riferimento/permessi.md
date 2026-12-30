@@ -244,7 +244,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 |---|---|---|
 | `staff_alerts.read` | Notifiche dell'ufficio | personale d'ufficio |
 | `notifications.push` | Ricevere le notifiche push su un dispositivo ([Notifiche](/manuale/per-iniziare/notifiche/)) | personale d'ufficio, Tablet e Mulettista; mai il Visualizzatore |
-| `notifications.policy` | Regole di notifiche e riepiloghi | amministratori |
+| `notifications.policy` | Regole di notifiche e riepiloghi, compreso l'interruttore generale **Notifiche push** ([Regole amministrative](/manuale/amministrazione/regole-amministrative/#spegnere-le-notifiche-push)) | amministratori |
 | `notice_templates.write` | Modelli di notifica: aggiungere quelli mancanti, modificare, accendere e spegnere | amministratori |
 | `settings.operational` | Sezioni del frantoio in **Impostazioni**, compresi nome, logo e colori | amministratori |
 | `users.manage_superusers` | Creare, modificare ed eliminare i superuser, assegnare il ruolo **Superuser** | Superuser |

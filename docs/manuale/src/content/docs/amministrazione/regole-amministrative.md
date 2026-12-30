@@ -49,7 +49,7 @@ Per impostazione predefinita sei operazioni sono degli amministratori. Il titola
 | Scheda | Campo | Operazioni | Predefinito | Alternativa |
 |---|---|---|---|---|
 | **Conformità** | **Chi corregge** | Chiedere, approvare e rifiutare una correzione dell'olio misurato | **Amministratori** | **Ufficio** |
-| **Giacenze** | **Possono rettificare** | Perdite, giacenze iniziali e storni dei movimenti: botti, lotti di confezionamento, sottoprodotti, sansa, acque di vegetazione, ordinanze ed eventi di spandimento, magazzino del prodotto finito | **Solo gli amministratori** | **Anche l'ufficio** |
+| **Giacenze** | **Possono rettificare** | Perdite, giacenze iniziali e storni dei movimenti: botti, lotti di confezionamento, sottoprodotti, sansa, acque di vegetazione, ordinanze ed eventi di spandimento, magazzino del prodotto finito. Fa eccezione la misura delle acque di una molitura: il personale d'ufficio la storna finché la molitura non è in un'operazione SIAN confermata, e solo dopo serve questa regola (vedi [Stornare un movimento delle acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/#stornare-un-movimento-delle-acque)) | **Solo gli amministratori** | **Anche l'ufficio** |
 | **Crediti e incassi** | **Chi chiude i punti** | Chiudere i punti aperti della riconciliazione | **Amministratori** | **Ufficio** |
 | **Registro SIAN** | **Chi conferma** | Confermare, ritirare la conferma, scartare, rettificare le registrazioni, registrarne una a mano, generare e scaricare il file, registrare caricamento ed esito | **Amministratori** | **Amministratori e ufficio** |
 | **Conto proprio** | **Chi storna un pagamento a un fornitore** | Stornare un pagamento a un fornitore | **Amministratori** | **Ufficio e amministratori** |
@@ -114,14 +114,29 @@ La scheda mostra anche l'aliquota IVA predefinita in vigore, una soglia di legge
 
 ## Notifiche
 
-Riepiloghi di pagamento ai clienti, notifiche push dell'ufficio e riepilogo del mattino. Funzione: [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/).
+Riepiloghi di pagamento ai clienti, notifiche push e riepilogo del mattino. Funzione: [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/) e [Notifiche](/manuale/per-iniziare/notifiche/).
 
 | Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Intervallo minimo tra due riepiloghi allo stesso cliente** | 7 giorni | Un secondo riepilogo prima di questo intervallo viene rifiutato. |
 | **Richiedi il consenso del cliente per i riepiloghi di pagamento** | spento | Spento: i riepiloghi si basano sul contratto (da confermare con il consulente privacy). Acceso: si inviano solo sui canali con il consenso. |
-| **Notifiche push degli eventi dell'ufficio** | spento | Solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo generico: mai nomi né importi. |
+| **Notifiche push** | acceso | L'interruttore generale delle notifiche push. Spento, nessun dispositivo riceve notifiche push: né quelle di pesate e partite né quelle dell'ufficio. Vedi [Spegnere le notifiche push](#spegnere-le-notifiche-push). |
+| **Notifiche push degli eventi dell'ufficio** | spento | Solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo generico: mai nomi né importi. Vale solo con **Notifiche push** acceso: con l'interruttore generale spento la casella è disattivata. |
 | **Riepilogo del mattino (7:30)** | acceso | Crediti scaduti, correzioni in attesa da più di un giorno, punti aperti e scadenze SIAN: solo i conteggi. |
+
+### Spegnere le notifiche push
+
+1. Apri la scheda **Notifiche**.
+2. Togli la spunta a **Notifiche push**. Sotto la casella leggi "Spente: nessun dispositivo riceve notifiche push.". La casella **Notifiche push degli eventi dell'ufficio** si disattiva, ma tiene la sua spunta.
+3. Premi **Salva le regole**. Compare **Regole delle notifiche salvate**.
+
+Da quel momento il server non manda notifiche push a nessun dispositivo. Le notifiche degli eventi avvenuti con l'interruttore spento non partono nemmeno dopo. Le notifiche dentro il programma, nel **Centro notifiche**, continuano ad arrivare.
+
+Sui dispositivi la scheda **Notifiche su questo dispositivo** dice **Le notifiche push non sono attive sul server.** e non ha pulsanti: né **Attiva**, né **Invia prova**, né **Disattiva**.
+
+I dispositivi restano iscritti. Per riaccendere le notifiche rimetti la spunta a **Notifiche push** e premi **Salva le regole**: i dispositivi che le avevano attive le ricevono di nuovo, senza che gli utenti facciano niente. **Notifiche push degli eventi dell'ufficio** torna a valere con la spunta che aveva.
+
+Ogni cambio va nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) come **Regole amministrative modificate**, con il valore prima e dopo.
 
 ## Confezionamento
 

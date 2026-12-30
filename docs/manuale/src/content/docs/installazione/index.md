@@ -118,7 +118,7 @@ L'installazione è on-prem, ma alcune funzioni mandano dati fuori dal server. Di
 |---|---|---|
 | Suggerimento degli indirizzi nella scheda cliente | quello che l'ufficio digita va a `nominatim.openstreetmap.org` (OpenStreetMap Foundation) | `OILMILL_ADDRESS_LOOKUP_ENABLED=false` |
 | Email e SMS ai clienti | il server SMTP e il servizio SMS configurati nell'interfaccia, solo con il consenso del cliente | `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` (spegne anche le notifiche push) |
-| Notifiche push | i servizi push di Google, Mozilla, Apple e Microsoft, con titolo e testo generici | chiavi VAPID vuote, oppure `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` |
+| Notifiche push | i servizi push di Google, Mozilla, Apple e Microsoft, con titolo e testo generici | l'interruttore **Notifiche push** delle Regole amministrative, chiavi VAPID vuote, oppure `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` |
 | Certificato HTTPS in modalità `acme_dns` | il nome del dominio verso Let's Encrypt e il provider DNS | modalità `internal` |
 | Accesso SSO | il provider SSO | `OILMILL_OIDC_ENABLED=false` (valore predefinito) |
 

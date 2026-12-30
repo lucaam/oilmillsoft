@@ -39,7 +39,8 @@ Gli eventi che arrivano anche come push:
 Gli avvisi dell'ufficio partono come push solo se un amministratore ha acceso
 **Notifiche push degli eventi dell'ufficio** nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Notifiche**.
-All'inizio è spento.
+All'inizio è spento. Vale solo finché è acceso anche l'interruttore generale **Notifiche push**
+(vedi [Quando il server non manda notifiche push](#quando-il-server-non-manda-notifiche-push)).
 
 Le tue azioni non ti mandano notifiche: chi registra una pesata non riceve «Nuova pesata».
 
@@ -99,6 +100,22 @@ Le notifiche seguono il dispositivo, non la persona:
 
 Per non riceverle su quel dispositivo usa **Disattiva**.
 
+## Quando il server non manda notifiche push
+
+Un amministratore può spegnere le notifiche push per tutti con **Notifiche push**, l'interruttore
+generale nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/#spegnere-le-notifiche-push),
+scheda **Notifiche**. Per impostazione predefinita è acceso. Spento:
+
+- nessun dispositivo riceve notifiche push, né quelle di pesate e partite né gli avvisi
+  dell'ufficio;
+- la scheda **Notifiche su questo dispositivo** dice **Le notifiche push non sono attive sul server.**
+  e non ha pulsanti: **Invia prova** non c'è;
+- il programma non propone più di attivarle;
+- le notifiche dentro il programma, nel **Centro notifiche**, continuano ad arrivare.
+
+Il tuo dispositivo resta iscritto. Quando un amministratore riaccende l'interruttore, le notifiche
+push tornano senza che tu faccia niente. Quelle degli eventi avvenuti mentre era spento non arrivano.
+
 ## iPhone e iPad
 
 Su iPhone e iPad le notifiche push arrivano solo all'app aggiunta alla schermata Home, con iOS 16.4 o
@@ -116,7 +133,7 @@ successivo. Aperto in Safari, il programma dice
 | **Servono il collegamento sicuro (HTTPS).** | Il programma è aperto in HTTP: il tecnico deve attivare HTTPS (vedi [HTTPS](/manuale/installazione/https/)). |
 | **Aggiungi OilMill alla schermata Home e riaprila da lì.** | Sei su iPhone o iPad in Safari: installa l'app. |
 | **Questo browser non riceve notifiche push.** | Il browser non le supporta: usa Chrome, Edge, Firefox o Safari aggiornati. |
-| **Le notifiche push non sono attive sul server.** | Mancano le chiavi sul server: avvisa il tecnico. |
+| **Le notifiche push non sono attive sul server.** | Un amministratore ha spento **Notifiche push** nelle Regole amministrative, oppure mancano le chiavi sul server. Chiedi a un amministratore; se l'interruttore è acceso, avvisa il tecnico. |
 | **Bloccate nel browser: consentile nelle impostazioni del sito.** | Hai negato il permesso: riaccendilo dalle impostazioni del sito nel browser, poi premi **Attiva**. |
 
 ## Limiti
@@ -140,7 +157,12 @@ stato dimenticato (per esempio dopo un'uscita) o le chiavi del server sono cambi
 **«Il tuo ruolo non riceve notifiche push.»** Il **Visualizzatore** non le riceve.
 
 **Le notifiche dell'ufficio non arrivano come push.** Controlla che un amministratore abbia acceso
-**Notifiche push degli eventi dell'ufficio** e che l'evento sia acceso nelle tue preferenze.
+**Notifiche push** e **Notifiche push degli eventi dell'ufficio**, e che l'evento sia acceso nelle
+tue preferenze.
+
+**Dopo «Ripara l'app» le notifiche push non arrivano più.** La riparazione toglie l'iscrizione del
+dispositivo. Nella scheda **Notifiche su questo dispositivo** premi **Attiva** (vedi
+[Se l'app non si avvia dopo un aggiornamento](/manuale/per-iniziare/senza-rete/#se-lapp-non-si-avvia-dopo-un-aggiornamento)).
 
 ## Vedi anche
 
