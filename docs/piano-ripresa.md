@@ -1,4 +1,4 @@
-# Piano di ripresa (aggiornato al 29/12/2026)
+# Piano di ripresa (aggiornato al 30/12/2026)
 
 Questo documento serve a riprendere il lavoro su un altro PC, con o senza Claude Code. È scritto per il titolare e per le sessioni di Claude che riprendono il lavoro. Raccoglie:
 - lo stato del progetto;
@@ -29,29 +29,28 @@ Gli altri documenti di riferimento:
 - [.claude/README.md](../.claude/README.md): agenti e skill di Claude Code;
 - [specs/](specs/): specifiche e pareri di dominio.
 
-## 1. Stato al 29/12/2026
+## 1. Stato al 30/12/2026
 
 ### Branch
-- `release/produzione`, `main` e `dev` sono allo stesso commit, `57dd78b2`, **solo su questo PC**.
-- **Il remoto GitHub è fermo a `013ca35`** (25/11). Mancano 936 commit: il lavoro dal 25/11 a oggi. Il push richiede l'OK del titolare. Finché non arriva, un `git clone` su un altro PC non porta questo lavoro (vedi §2).
+- `release/produzione`, `main` e `dev` sono allo stesso commit, **solo su questo PC**. L'ultimo commit verificato è `e6775296`. Al momento della scrittura i tre branch sono a `97dcaca4`, cioè `e6775296` più la linea della prenotazione letta dall'interfaccia (`booking.line_id`, una riga del serializer e il suo test).
+- **Il remoto GitHub è fermo a `013ca35`** (25/11). Mancano 1.211 commit: il lavoro dal 25/11 a oggi. Il push richiede l'OK del titolare. Finché non arriva, un `git clone` su un altro PC non porta questo lavoro (vedi §2).
 
 | Branch | Contenuto | Stato |
 |---|---|---|
 | `main`, `dev` | tutto il lavoro verificato | uguali a `release/produzione` |
-| `release/produzione` | integrazione del lavoro di dicembre | `57dd78b2` |
-| `refactor/web-ui-int` | integrazione dell'interfaccia: rifiniture P18 e P19 già fuse, P20 e P21 in corso | diventa il checkpoint 5 |
-| `docs/menu-redesign` | manuale: 67 screenshot (`b6f58e5d`) e testi senza gergo interno (`71ae8beb`) | si fonde insieme al checkpoint 5 |
-| `refactor/slop-finale` | ultima pulizia del backend (da `538ff998`) | da fondere |
-| `docs/piano-ripresa-2026-12` | questo aggiornamento | da fondere |
+| `release/produzione` | integrazione del lavoro di dicembre | `97dcaca4` (verificato fino a `e6775296`) |
+| `docs/manuale-screenshot` | manuale: il giro unico dei 99 screenshot, della sessione del manuale | in corso |
+| `refactor/web-ui-int` | interfaccia, verso il checkpoint 9: la partita prenotata tiene la linea della prenotazione solo se la linea è attiva (`fa5e57db`); poi l'E2E del collegamento della fattura del socio | in corso |
+| `docs/piano-ripresa-2026-12-30` | questo aggiornamento | da fondere |
 | `feat/pwa-e2e`, `tmp/pwa-e2e-base` | branch temporanei della PWA | superati da `feat/pwa-e2e-release`, già in `main` |
-| tutti gli altri (`fase-*`, `refactor/be-*`, `refactor/web-ui-ckpt*`, `feat/*`, `fix/*`, `docs/manuali`…) | storici dei pacchetti | già contenuti in `main` |
+| tutti gli altri (`fase-*`, `refactor/be-*`, `refactor/web-ui-ckpt*`, `refactor/slop-finale`, `feat/*`, `fix/*`, `docs/*`…) | storici dei pacchetti | già contenuti in `main` |
 
 La storia è stata riscritta e pubblicata con un force push il 25/11: l'autore di tutti i commit è `Luca <luca.amoriello@hotmail.it>` e l'indirizzo di lavoro precedente non c'è più. Un clone fatto prima del 25/11 va riallineato (`git fetch` e `git reset --hard origin/main`) o rifatto.
 
 ### Stack di sviluppo del titolare
 - Il 29/12, su richiesta del titolare, la sessione dell'interfaccia ha fuso la release (`22deafea`) in `main` e ha ricostruito lo stack di sviluppo.
-- Poi la stessa sessione l'ha riavviato su `1ac3c400` senza un nuovo OK: pensava che fosse compreso nella prima richiesta. D'ora in poi non lo tocca senza un OK.
-- Oggi il backend di sviluppo gira con il codice di `1ac3c400`. Mancano le migrazioni `0147`-`0151` e le correzioni dei seguiti. L'interfaccia è quella del checkpoint 4.
+- Poi la stessa sessione l'ha riavviato su `1ac3c400` senza un nuovo OK: pensava che fosse compreso nella prima richiesta. D'ora in poi nessuno lo tocca senza un OK.
+- Oggi il backend di sviluppo gira ancora con il codice di `1ac3c400`: mancano le migrazioni `0147`-`0158` e tutte le correzioni arrivate dopo. I sorgenti dell'interfaccia sono montati dal checkout principale, che è su `main`: quale interfaccia serva oggi Vite, sopra il backend vecchio, è da verificare.
 - Le migrazioni si applicano al prossimo riavvio. Il riavvio aspetta l'OK del titolare (domanda 63). Il comando, dalla radice del checkout principale su `main`, è `docker compose up -d --build`.
 
 ### Lavoro concluso
@@ -65,38 +64,55 @@ La storia è stata riscritta e pubblicata con un force push il 25/11: l'autore d
 | Fasi 3 e 4 (25-26/11) | Archivio protetto dei file, qualità (analisi, classificazione, «estratto a freddo»), sansa, acque di vegetazione e spandimento, fattura elettronica con invio manuale e ricevute SdI, documenti del registratore telematico (inseriti a mano), HACCP leggero. |
 | Fase 5 (26-27/11) | Conto proprio (acquisti di olive e di olio, vendita di sfuso, autofatture), prenotazione della molitura, prodotto finito ed etichette, vendita al banco, cooperativa. |
 
-**Dicembre 2026** (28-29/12, rilascio di produzione):
-- **Interfaccia nuova** su Mantine 8, con il design system in `apps/web-ui/src/ui/`. Elastic UI è stata tolta. La palette del frantoio è configurabile dagli amministratori (migrazione `0134`). I checkpoint fino al 4 sono già nella release.
-- **App installabile (PWA)** con notifiche push e HTTPS sulla LAN tramite Caddy, in due modalità: un dominio con certificato Let's Encrypt, oppure una CA locale. Specifica: [specs/pwa-notifiche.md](specs/pwa-notifiche.md).
+**Dicembre 2026** (28-30/12, rilascio di produzione):
+- **Interfaccia nuova** su Mantine 8, con il design system in `apps/web-ui/src/ui/`. Elastic UI è stata tolta. Otto checkpoint sono nella release:
+  - fino al 4: la riscrittura di tutte le pagine;
+  - 5: rifiniture (niente codici grezzi, date leggibili, tabelle comuni, annulla uniforme, virgola nei decimali) e l'interfaccia dei 64 seguiti (P18-P21);
+  - 6: i difetti trovati scrivendo il manuale (P23);
+  - 7: la palette nuova;
+  - 8: l'interfaccia delle correzioni dell'analisi e dei seguiti delle acque (P22, P24).
+- **Palette rivista** il 29-30/12 su richiesta del titolare: superfici neutre e colori del frantoio come accenti, con il contrasto controllato da test per ogni palette configurabile. Le catture prima e dopo sono in `~/oilmillsoft-notes/ux/2026-12-29-palette/`, fuori dal repository.
+- **App installabile (PWA)** con notifiche push e HTTPS sulla LAN tramite Caddy, in due modalità: un dominio con certificato Let's Encrypt, oppure una CA locale. Dal 29/12 ha anche un interruttore generale delle notifiche push e «Ripara l'app». Specifica: [specs/pwa-notifiche.md](specs/pwa-notifiche.md).
 - **Backend pronto per la produzione**:
   - esercizio: healthcheck, nessun errore con Redis giù, CSP e header di nginx, backup e restore verificati, dispositivi, interruttori della privacy;
   - un nucleo comune per errori e parametri;
   - otto pacchetti per area, ognuno con pulizia e correzioni: pesate, coda, partita, olio e dashboard; clienti, utenti e impostazioni; listino, crediti, incassi, portale, molenda e avvisi; registro SIAN e giacenze; confezionamento, etichette, banco, DDT, acquisti e sfuso; cooperativa e prenotazione; sottoprodotti, qualità, HACCP, fatture elettroniche e numerazione; piattaforma (permessi, audit, accesso, import);
   - 64 seguiti: difetti trovati dall'analisi funzionale e dai manuali, le correzioni della revisione di sicurezza, i campi chiesti dall'interfaccia;
   - le note delle soglie e dei riferimenti normativi riscritte in linguaggio da utente (migrazione `0151`);
-  - pulizia misurata: commenti e docstring dal 17,2 % all'11,4 % delle righe, riferimenti alla storia da 1.155 a 22, gruppi di codice duplicato da 24 a 7.
+  - 17 difetti dell'analisi, dei manuali e dell'interfaccia (migrazioni `0152`-`0156`), con i seguiti della loro revisione;
+  - 11 seguiti su acque di vegetazione, dati di prova del manuale e linee di molitura (migrazione `0158`);
+  - l'ultima pulizia: errori di dominio gestiti in un solo modo, helper comuni nelle view, codice morto, test nominati per area (27 file e helper rinominati), contratto API invariato;
+  - pulizia misurata: commenti e docstring dal 17,2 % all'11,5 % delle righe; riferimenti alla storia da 1.155 a nessuno (restano la parola di dominio «slot» e quattro nomi di file); gruppi di codice duplicato da 24 a 6; file di test nominati per storia da 30 a 0.
 - **Revisioni prima del rilascio**:
   - parere di dominio su 11 punti (agente `esperto-frantoio`, 28/12);
-  - revisione di sicurezza e privacy: 10 rilievi, nessuno bloccante, tutti corretti nei seguiti 57-64.
-- **Manuale utente** in `docs/manuale/` (Astro Starlight, solo italiano). nginx lo serve su `/manuale/` e l'interfaccia lo apre dal link «Guida». Gli screenshot usano dati di prova propri (`seed_e2e --manuale`).
-- **Analisi funzionale** in `docs/analisi-funzionale/`: 72 casi d'uso con regole, domande e scelte provvisorie, e fascicoli HTML per ruolo da far rivedere al personale. La [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md) ordina i 39 problemi principali per gravità.
+  - revisione di sicurezza e privacy: 10 rilievi, nessuno bloccante, tutti corretti nei seguiti 57-64;
+  - revisione delle correzioni dell'analisi: nessun rilievo critico o alto, i medi e i bassi corretti;
+  - revisione UX della palette: 7 rilievi maggiori e 11 minori, corretti.
+- **Manuale utente** in `docs/manuale/` (Astro Starlight, solo italiano), allineato fino al checkpoint 8. nginx lo serve su `/manuale/` e l'interfaccia lo apre dal link «Guida». Gli screenshot usano dati di prova propri, con nomi neutri (`seed_e2e --manuale`).
+- **Analisi funzionale** in `docs/analisi-funzionale/`: 72 casi d'uso con regole, domande e scelte provvisorie, e fascicoli HTML per ruolo da far rivedere al personale. La [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md) ordina i 39 problemi principali per gravità: su `8b5bf8ac` ne risultano risolti 37, uno in parte e uno invariato.
 - **Agenti e skill di Claude Code** in `.claude/`: 14 agenti, 14 skill e una guardia dei comandi.
 
 ### Verifica
 
 | Controllo | Esito | Commit |
 |---|---|---|
-| Backend: ruff, `makemigrations --check`, pytest su Postgres | 3962 passati, 1 saltato (il test con l'XSD ufficiale di FatturaPA, che non è nel repository) | `538ff998` (seguiti); la `0151` arrivata dopo ha i test mirati verdi |
-| Ingestion | 41 passati | branch dei seguiti |
-| Interfaccia: lint, vitest, build | 0 errori, 2173 passati, OK | `7b074ecb`; da allora in `apps/web-ui` è cambiata solo la configurazione di nginx |
-| E2E chromium, tablet, phone | 327 su 328 | `538ff998` |
-| E2E della PWA (build di produzione dietro Caddy) | 31 su 31 | `2c0045bd` |
+| Backend: ruff, `makemigrations --check`, pytest su Postgres | 4048 passati, 2 saltati (i test con gli XSD ufficiali di FatturaPA 1.2.3 e 1.2.4, che non sono nel repository) | `b2c6aedc`; dopo sono arrivati solo il testo della serie dei soci, gli avvisi nel ripristino di uno storno, la partita prenotata su una linea disattivata e `booking.line_id`, con test mirati |
+| Ingestion | 41 passati | branch dei seguiti; da allora `services/ingestion` non è cambiato |
+| Interfaccia: lint, vitest, build | 0 errori, 2421 passati, OK | checkpoint 8 (`1dc16017`) con la correzione della PWA `bf887410` |
+| E2E chromium, tablet, phone | 332 su 332 | `44b00ca9` |
+| E2E della PWA (build di produzione dietro Caddy) | 33 su 33 | integrazione finale, prima della promozione a `e6775296` |
 
-L'E2E rosso è `roles-and-shell` del mulettista. È instabile: nel rilancio è fallito 1 volta su 4. È una corsa tra il rinvio alla vista a schermo intero e il controllo dei link del menu, e i seguiti non toccano né l'interfaccia né lo spec. Lo spec è corretto in `7acb0412`, sul branch dell'interfaccia: si verifica nel giro E2E del checkpoint 5.
+Il test instabile del mulettista (`roles-and-shell`) è corretto (`7acb0412`) e passa.
 
 ### Migrazioni
-- Sono lineari da `0001` a `0151`. La prossima è la `0152`.
-- Dicembre: `0134` colori del frantoio; `0135`-`0150` pacchetti e seguiti (con `0146`, le preferenze push degli account esistenti); `0151` note seminate.
+- Sono lineari da `0001` a `0158`. La prossima è la `0159`.
+- Dicembre:
+  - `0134` colori del frantoio;
+  - `0135`-`0150` pacchetti e seguiti, con `0146`, le preferenze push degli account esistenti;
+  - `0151` note seminate;
+  - `0152`-`0156` correzioni dell'analisi;
+  - `0157` interruttore generale delle notifiche push;
+  - `0158` seguiti delle acque e dei dati di prova.
 - Novembre: `0001`-`0133`. I numeri `0113`, `0115`-`0117` e `0127`-`0128` non sono stati usati.
 
 ## 2. Ripartire su un nuovo PC
@@ -189,7 +205,7 @@ Senza i vecchi dati non serve nulla: il primo avvio crea l'ambiente. `manage.py 
 | Remoto | Push, merge sul remoto e PR solo su OK esplicito del titolare, per quel push. I commit locali sono liberi. |
 | Un solo `main` | A fine lavoro tutto è fuso e funzionante in un unico `main`, eventualmente passando da `dev`. A ogni chiusura `main` e `dev` avanzano (fast-forward) al commit di integrazione verificato. A dicembre il branch di integrazione è `release/produzione`. |
 | Avanzamento (direttiva del 29/12) | <ul><li>Si lavora senza attendere il consenso del titolare finché il prodotto non è giusto.</li><li>I punti aperti si decidono con la migliore pratica, come **scelte provvisorie** (§4.2).</li><li>Le domande restano per la fine (§8). Il titolare risponde, poi si cambia quello che serve.</li><li>Mai lavori lasciati a metà.</li><li>Già dal 13/11 si procedeva senza attendere conferme tra un blocco di lavoro e l'altro, con un resoconto a ogni chiusura.</li><li>Restano le regole su remoto e stack di sviluppo di questa tabella.</li></ul> |
-| Stack di sviluppo | Lo stack del titolare (progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`) non si ferma, non si riavvia e non si ricostruisce senza il suo OK esplicito, dato per quella volta. Le sessioni mettono la richiesta tra le domande. |
+| Stack di sviluppo | Lo stack del titolare (progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`) non si ferma, non si riavvia e non si ricostruisce senza il suo OK esplicito, dato per quella volta. Finora l'OK c'è stato una volta sola, il 29/12, per `22deafea`. Le sessioni mettono la richiesta tra le domande. |
 | Isolamento dei test | Test ed E2E girano in progetti compose propri: `-p oilmill-<nome>-test`, `E2E_PROJECT=oilmill-<nome>-e2e`. Valgono i due lock del §2. |
 | Agenti in parallelo | <ul><li>Un branch per pacchetto, in un worktree.</li><li>L'harness può creare il worktree da un commit vecchio: ogni brief inizia con `git checkout -b <branch> <commit di integrazione>`.</li><li>L'integratore fonde con `--no-ff`, lancia la suite completa e le revisioni (`revisore`; `esperto-frantoio` per il dominio), poi fa un giro di correzioni.</li><li>Ogni sessione ha i suoi file: l'interfaccia `apps/web-ui/`, il manuale `docs/manuale/`, l'analisi `docs/analisi-funzionale/`, agenti e skill `.claude/`. L'integratore ha il backend, `release/produzione` e la numerazione delle migrazioni.</li><li>Un cambio del contratto API che toglie o vieta qualcosa lo approva la sessione dell'interfaccia prima del merge.</li></ul> |
 | Permessi | Un rifiuto del sistema di permessi non si aggira: si riporta al titolare. |
@@ -226,7 +242,7 @@ Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazi
 - **28/12, rilascio**: togliere lo slop dal backend e dall'interfaccia, completare i pezzi mancanti e chiudere tutto su un unico branch pronto per la produzione.
 - **28/12, interfaccia**:
   - Mantine al posto di Elastic UI, dopo una valutazione (scartati Ant Design e shadcn). Elastic UI è uscita del tutto con il checkpoint 3; il passo successivo è React 19 con Mantine 9 (§5).
-  - Palette di default del frantoio, configurabile dagli amministratori: beige `#f8edd8`, pesca `#e0b873`, terracotta `#a95a18` (primario), verde oliva `#9e9c5c` (secondario), marrone `#362518` (testo). Un motivo a foglie d'olivo, usato con misura.
+  - Palette di default del frantoio, configurabile dagli amministratori: beige `#f8edd8`, pesca `#e0b873`, terracotta `#a95a18` (primario), verde oliva `#9e9c5c` (secondario), marrone `#362518` (testo). Un motivo a foglie d'olivo, usato con misura. Dal 29/12 questi colori sono solo accenti (sotto).
   - Nessun riferimento all'azienda del titolare: solo colori e stile.
 - **28/12, PWA e HTTPS** ([specs/pwa-notifiche.md](specs/pwa-notifiche.md) §1):
   - app installabile con notifiche push;
@@ -235,6 +251,11 @@ Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazi
   - nessun push ai clienti (rifiutato).
 - **28/12, manuale**: sito Astro Starlight in `docs/manuale/`, solo in italiano, servito su `/manuale/` con il link «Guida». Screenshot solo quando l'interfaccia è stabile. Regole di scrittura in [manuale/STILE.md](manuale/STILE.md).
 - **28/12, analisi funzionale**: un documento per caso d'uso, che il personale del frantoio possa rivedere e confermare. È il punto di partenza delle modifiche.
+- **29/12, palette**: i colori erano troppo intensi e non rispettavano le buone norme. Il titolare ha chiesto usabilità e le regole di una buona palette, con i colori del frantoio al più come accenti. Il principio è suo; i valori esatti del tema sono scelte provvisorie (n. 66).
+- **29/12, PWA**: il titolare ha chiesto alla sessione PWA di decidere da sola le tre scelte rimaste, seguendo le migliori PWA open source. Decise per sua delega, non vanno richieste:
+  1. un interruttore generale «Notifiche push» nelle Regole amministrative › Notifiche (`AdminPolicy.push_enabled`, acceso per default, migrazione `0157`);
+  2. installazione invariata: dal menu utente e dal tastierino delle viste a schermo intero, senza banner automatico;
+  3. ripristino dopo un aggiornamento fallito: un ricaricamento automatico quando un pezzo dell'app non si carica, e «Ripara l'app» nella pagina d'errore, che interroga il front web (`/sw.js`) e non il backend.
 - **29/12**: la direttiva sull'avanzamento senza attendere il consenso (§3).
 
 ### 4.2 Scelte provvisorie da confermare
@@ -272,12 +293,12 @@ I numeri da 1 a 28 non cambiano: li citano l'analisi funzionale e [go-live.md](g
 27. Banco con l'adattatore del registratore `manual` e S0 settimanale.
 28. I prezzi di sottoprodotti e prodotto finito si aggiungono e si cambiano anche su un listino usato da addebiti chiusi (mai addebiti di una partita); le altre voci restano congelate.
 
-#### Scelte di dicembre (29-64)
+#### Scelte del 28-29/12 (29-64)
 Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decisione del titolare), dai pacchetti del backend, dai seguiti, dalla PWA, dall'interfaccia e dal manuale.
 
 **Coda, pesate e molitura**
-29. Le pesate dello stesso cliente, dello stesso giorno e della stessa provenienza entrano nella sua partita ancora in coda (`partita_join_mode=same_day`); le altre fanno una partita nuova. Con `ask` la pagina chiede, con `never` ogni accodamento crea una partita. Una partita inserita a mano, senza pesate, non riceve pesate.
-30. Una resa fuori dall'intervallo 8-30 % dà solo un avviso. Le soglie stanno nelle impostazioni.
+29. Le pesate dello stesso cliente, dello stesso giorno e della stessa provenienza entrano nella sua partita ancora in coda (`partita_join_mode=same_day`); le altre fanno una partita nuova. Con `ask` la pagina chiede, con `never` ogni accodamento crea una partita. Nelle impostazioni è «Pesate successive dello stesso cliente», «Nella partita dello stesso giorno, da sole». Una partita inserita a mano, senza pesate, non riceve pesate.
+30. Una resa fuori dall'intervallo 8-30 % dà solo un avviso. Le soglie sono «Resa minima prevista» e «Resa massima prevista» nelle impostazioni.
 31. Una partita si ritira anche senza olio, e la prima misura dell'olio si scrive anche dopo il ritiro.
 32. Le stime della coda usano la media delle ultime 20 moliture misurate, quando sono almeno 3; prima, i minuti delle impostazioni.
 33. Un prezzo scritto a mano su una pesata resta, con un avviso se il listino del nuovo cliente è diverso. Un prezzo svuotato torna subito al listino del giorno.
@@ -291,7 +312,8 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
     - gli eventi tecnici (coda, link pubblici, prenotazioni, invio degli avvisi) si cancellano dopo 400 giorni;
     - tutti gli altri non si cancellano mai da soli, solo a mano oltre 10 anni solari interi;
     - un utente con eventi normativi non si elimina: si disattiva;
-    - ogni ruolo vede solo le famiglie di eventi che gli spettano; gli eventi della cooperativa solo gli ADMINS, tranne quelli dei conferimenti, che vede chi legge i conferimenti (in arrivo con la pulizia finale).
+    - l'olio scritto con «Completa…» o «Avanza…» è un evento normativo, anche per le moliture di prima del 29/12;
+    - ogni ruolo vede solo le famiglie di eventi che gli spettano; gli eventi della cooperativa solo gli ADMINS, tranne quelli dei conferimenti, che vede chi legge i conferimenti (65).
 
 **Listino, crediti e incassi**
 39. Gli incassi senza documento non si chiudono a mano; quelli chiusi prima si riaprono.
@@ -309,7 +331,7 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
 49. Scontrini del banco: dai «Documenti fiscali» si stornano solo per un errore di registrazione, e la vendita torna «documento da registrare». L'annullo fiscale si fa solo dal banco. **È una scelta provvisoria dell'integratore, non del titolare.**
 
 **Olio, confezionamento e vendite**
-50. I lotti «in attesa» confezionati dopo l'ultimo carico della botte prendono la categoria della classificazione, e lo storno della classificazione li riporta «in attesa». Quelli confezionati prima dell'ultimo carico restano «in attesa», con un avviso.
+50. I lotti «in attesa» confezionati dopo l'ultimo carico della botte prendono la categoria della classificazione, e lo storno della classificazione li riporta «in attesa». Quelli confezionati prima dell'ultimo carico restano «in attesa», con un avviso (vedi anche la 69).
 51. Un lotto classificato lampante non si vende, non si regala e non va al banco.
 52. Un'origine predefinita DOP/IGP su una botte non certificata è rifiutata.
 53. Sfuso: vietato a privati e a chi non ha partita IVA. Chi ha la partita IVA ma non risulta operatore dell'olio chiede una conferma con motivo. Nessun controllo verso un'altra sede del frantoio (S4) o un deposito presso terzi (S5).
@@ -317,7 +339,7 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
 
 **Registro SIAN**
 55. La tolleranza del badge «misurato ≠ registrato» è 0,00: il badge compare a ogni correzione.
-56. «Extra vergine» in una bozza solo con un'analisi, anche per C4 e T0A. «In attesa» e lampante si scelgono senza analisi.
+56. Bozze SIAN su T0A, T0B e C4: con «Extra vergine e vergine senza analisi» a «Blocca», come all'inizio, extra vergine e vergine solo se un'analisi valida li dimostra. Il lampante si sceglie con il solo motivo, perché «Lampante senza analisi» parte da «Chiedi una conferma». Gli altri casi sono la scelta 70.
 57. Il committente nel file per il SIAN è il codice soggetto SIAN o, se manca, il CUAA.
 
 **Cooperativa e sottoprodotti**
@@ -326,33 +348,58 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
     - il debito verso l'Erario si mostra ma non si registra, e non c'è uno stato «ritenuta versata»;
     - la partecipazione qualificata è una quota oltre il 25 % del capitale (non i voti), e all'approvazione chiede una conferma con motivo;
     - la data di attribuzione è quella della delibera.
-59. Sulla pesata di un socio, «Conto terzi» vale come servizio per quella pesata. Azzerando un conferimento, il conto torna terzi.
+59. Sulla pesata di un socio, «Conto terzi» vale come servizio per quella pesata. Azzerando un conferimento, il conto torna terzi. Cambiando il cliente di una pesata, la consegna del socio scelta per il cliente di prima si cancella: alla validazione vale quella del nuovo cliente.
 60. La giacenza iniziale di sansa e acque la registra solo chi può rettificare (ADMINS). Il «Calo» delle acque lo registra anche l'ufficio. La sansa mancante si recupera solo nella campagna corrente.
 61. Le nuove versioni delle regole di spandimento le creano gli ADMINS, non solo il superuser. Uno spandimento annullato libera l'uscita di sansa collegata.
 
 **PWA, interfaccia e installazione**
-62. Nessun interruttore generale per i push operativi. «Installa app» sta nel tastierino delle viste a schermo intero, senza inviti automatici. Niente «Ripara l'app».
-63. Nei campi decimali si mostra la virgola e si accetta anche il punto (in arrivo con il checkpoint 5).
+62. Superata il 29/12: le tre scelte della PWA le ha decise la sessione PWA su delega del titolare (§4.1).
+63. Nei campi decimali si scrive con la virgola in italiano e con il punto in inglese; si accettano tutti e due.
 64. Requisiti del server nel manuale (minimo 2 core, 4 GB, 64 GB SSD; consigliato 4 core, 8 GB, 128 GB SSD), coda pubblica dietro un proxy con certificato (certbot), log del K54 da una cartella condivisa SMB: sono valori e strade da provare.
+
+#### Scelte del 29-30/12 (65-74)
+Vengono dall'ultima pulizia del backend, dalle correzioni dell'analisi, dai seguiti delle acque, dall'interfaccia e dall'integratore. Tra parentesi chi le ha prese.
+
+65. L'ufficio vede id e numero del socio negli eventi dei conferimenti, come già nella pagina dei conferimenti. Liquidazioni, saldi, ristorni, ritenute e fatture del socio restano agli ADMINS. (agente della pulizia finale)
+66. Valori della palette (il principio è del titolare, §4.1):
+    - superfici neutre fisse, mai i colori del frantoio;
+    - primario: il colore del frantoio scurito finché si legge a 6,5:1 sul bianco, qualunque colore scelga un amministratore (il terracotta diventa `#8e4c14`);
+    - bordo dei controlli `#8c847b` (3,68:1), più chiaro sui bottoni normali (`#cdc7bf`);
+    - avviso in ambra `#8a6400`, distinto dal terracotta;
+    - un solo bottone pieno per vista, e il verde mai come colore d'azione;
+    - la barra di avanzamento in modo scuro a 2,65:1, accettata perché il valore è scritto anche nel testo.
+
+    (sessione dell'interfaccia e revisione UX)
+67. Acque di vegetazione: l'ufficio storna la propria misura, con motivo e registro, finché la molitura non ha un'operazione SIAN confermata o inviata. Contano come confermate anche quelle in attesa della seconda conferma e quelle rifiutate. Dopo, lo storno resta agli ADMINS. (integratore e agente dei seguiti delle acque)
+68. «Avanza…» e le linee:
+    - una partita prenotata tiene la linea della sua prenotazione finché quella linea è attiva; se la linea è stata disattivata, vale come una partita senza prenotazione;
+    - la linea liberata va alla prima partita avviata senza prenotazione, poi vale quella del tablet;
+    - una linea già indicata non si sovrascrive;
+    - quando una linea liberata incontra una partita prenotata, la pagina chiede la linea.
+
+    (integratore, agente delle correzioni dell'analisi, interfaccia)
+69. Storno di una classificazione: i lotti che la migrazione del 29/12 non ha potuto ricollegare alla classificazione non cambiano, e il programma lo dice con un avviso. (integratore)
+70. Bozze SIAN e analisi, oltre alla scelta 56:
+    - con «Lampante senza analisi» a «Blocca» basta un'analisi qualsiasi, senza leggerne i valori;
+    - con «Extra vergine e vergine senza analisi» a «Chiedi una conferma» la bozza non guarda le analisi, anche se una le smentisce;
+    - un'analisi senza un parametro chimico non dimostra extra vergine o vergine nella bozza, mentre la classificazione lo lascia confermare con un motivo.
+
+    (agente delle correzioni dell'analisi e integratore)
+71. Serie dei soci (AS): è l'unica serie che un amministratore attiva o disattiva, con un motivo. Il modale avverte che una serie unica per tutti i soci va verificata con il commercialista. (agente delle correzioni dell'analisi e interfaccia)
+72. Prenotazione trattenuta per le assenze: l'ufficio ha «Conferma», «Registra arrivo» e «Annulla prenotazione», il tablet «Registra arrivo». L'arrivo si registra anche prima della conferma dell'ufficio. Annullando l'unione di due partite, la prenotazione resta agganciata. (seguiti e agente dei seguiti delle acque)
+73. Import dal vecchio gestionale con la cooperativa accesa: un cliente segnato socio (SOCIO=1) entra come non socio, con un avviso; socio lo diventa con l'ammissione nel libro soci. (seguiti)
+74. Fattura del socio collegata a un pagamento: il totale si confronta con quanto il pagamento ha versato per quella liquidazione, e un documento già collegato a un altro pagamento è rifiutato. Gli id dei pagamenti ai soci li vede solo chi gestisce le liquidazioni. (seguiti e agente dei seguiti delle acque)
 
 ## 5. Prossimo lavoro
 
 ### Per chiudere il rilascio (in corso)
-1. **Checkpoint 5 dell'interfaccia**, da fondere in `release/produzione` **insieme** al manuale (`docs/menu-redesign`, `b6f58e5d` + `71ae8beb`). Contiene:
-   - P18 e P19, già pronti: niente codici grezzi, date leggibili, unità in parole, tabelle comuni, annulla uniforme;
-   - P20, in corso: l'interfaccia dei 64 seguiti del backend;
-   - P21, in corso: rifiniture di testi e tabelle e la virgola nei decimali.
-2. **Pulizia finale del backend** (`refactor/slop-finale`): errori di dominio gestiti in un solo modo, helper comuni nelle view, codice morto, docstring, test nominati per funzione. Corregge anche due difetti: le configurazioni duplicate da richieste concorrenti e gli eventi dei conferimenti nel registro attività.
-3. **Verifica finale** sul commit di rilascio:
-   - suite completa del backend;
-   - controlli dell'interfaccia;
-   - E2E di tutti i progetti, con quello del mulettista corretto;
-   - E2E della PWA, da solo.
-4. **Manuale e analisi**:
-   - secondo giro di screenshot del manuale, sul checkpoint 5;
-   - `verificatore-manuale` contro il commit di rilascio;
-   - l'analisi funzionale si riallinea al rilascio, con lo stato della [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md).
-5. **Chiusura**: fast-forward di `main` e `dev`, resoconto finale con le domande del §8.
+1. **Screenshot del manuale**: il giro unico dei 99 screenshot, sulla release con la palette nuova (`docs/manuale-screenshot`, sessione del manuale).
+2. **Checkpoint 9 dell'interfaccia** (`refactor/web-ui-int`): la partita prenotata tiene la linea della prenotazione solo se la linea è attiva, con `booking.line_id` già nella release; l'E2E del collegamento della fattura del socio.
+3. **Analisi e manuale allineati al commit finale**: l'analisi funzionale descrive ancora `8b5bf8ac`, e due delle sue scelte «in arrivo» (la linea della partita prenotata, l'avviso dei lotti non ricollegati) sono già nel codice. Poi `verificatore-manuale` contro il commit finale.
+4. **Verifica finale**, se dopo `e6775296` arriva altro codice: suite del backend, controlli dell'interfaccia, E2E di tutti i progetti, E2E della PWA da solo.
+5. **Push con l'OK del titolare** (domanda 62).
+6. **Prova della PWA su dispositivi veri**: Android, iPhone o iPad dalla schermata Home, Edge (domanda 64).
+7. **Resoconto finale** al titolare con le domande del §8.
 
 ### Dopo il rilascio
 - **Risposte del titolare e dei consulenti** (§8). Le risposte ai fascicoli vanno in `docs/analisi-funzionale/revisioni/`. Ogni regola da cambiare si riscrive e si corregge nel codice nello stesso commit, citando il suo ID (per esempio `UC-CON-01/R11`).
@@ -364,7 +411,10 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
   - l'intermediario SdI al posto dell'invio manuale, quando il titolare lo sceglie;
   - le fatture a clienti esteri (VIES, INTRASTAT, prova dell'uscita, bollo): un pacchetto a sé;
   - multi-sede.
-- **Interfaccia**: React 19 e Mantine 9.
+- **Interfaccia**:
+  - React 19 e Mantine 9;
+  - la barra di avanzamento in modo scuro, a 2,65:1 (accettata nella revisione UX perché il valore è scritto anche nel testo): da portare a 3:1;
+  - le etichette tagliate sulle card della coda sul tablet: la sessione dell'interfaccia le dà corrette in `ac8bde54` (checkpoint 8), da ricontrollare nelle catture del manuale.
 - **PWA**: il «fuori ambito» del §10 di [specs/pwa-notifiche.md](specs/pwa-notifiche.md), cioè matrice evento × canale, sincronizzazione ad app chiusa, manifest con nome e colori del frantoio, elenco dei dispositivi.
 
 ### Metodo
@@ -380,22 +430,26 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
 - **Coerenza del contratto API**, da decidere con l'interfaccia:
   - la data futura ha tre `code` (`invalid_date`, `date_in_future`, `future_date`);
   - alcuni `code` hanno due status (per esempio `code_taken` 400 e 409);
-  - i campi doppi `daily_weights` della dashboard ed `estimated_price` dei ricavi;
-  - il rapporto dello slop residuo, fuori dal repository (`~/oilmillsoft-notes/release/slop-residuo.md`), elenca anche le incoerenze interne: cosa ne resta dopo la pulizia finale è da verificare.
+  - i campi doppi `daily_weights` della dashboard ed `estimated_price` dei ricavi.
+- **Residuo dopo la pulizia finale** (report fuori dal repository, `~/oilmillsoft-notes/refactor/refactor-slop-finale-2026-12-29.md`):
+  - i rifiuti senza `code` di `views/profile_public.py`: aggiungerli è un cambio di contratto;
+  - `PushError` e `views/push.py` non usano ancora il nucleo comune degli errori;
+  - le tre copie di `get_current` (il passo successivo è un mixin, senza migrazione);
+  - tre funzioni usate solo dai test (`quality_cold.run_cold`, `countries.AREAS`, una parte di `einvoicing.tables`): togliere o tenere come API;
+  - i file di test rinominati per area ma non fusi, perché mescolano aree;
+  - gli stessi tre contratti di import-linter rotti della base.
 - **Sicurezza, da completare**:
   - Caddy non fissa `trusted_proxies none` (consigliato, a costo zero);
   - in produzione va provato che i limiti per IP vedano l'IP vero (`OILMILL_NUM_PROXIES`), e che non ci sia un NAT davanti al server;
   - non sono stati rivisti: `services/ingestion`, il SIAN oltre il download del file, i permessi tra ruoli dello STAFF su botti, confezionamento, HACCP, etichette e banco, l'interfaccia oltre storage, menu delle serie e CSP.
 - **TV**: il token della pagina della partita non scade nel tempo. Finisce con il ritiro e torna valido se il ritiro si annulla (sensibilità bassa).
 - **Prenotazioni**: la rinumerazione delle posizioni a pari merito non è fatta.
-- **Linee**: l'avanzamento della coda non accetta ancora la linea (`line_id`, facoltativo).
 - **Test**: `PriceListFactory` data ogni listino un giorno dopo il precedente; in una suite lunga può superare oggi (corretto solo nei test del prezzo).
-- **Salute del backend**: `/healthz` non controlla Postgres (scritto in [go-live.md](go-live.md) §5).
 
-**Dai blocchi di lavoro di novembre** (limiti noti, non ricontrollati tutti il 29/12)
+**Dai blocchi di lavoro di novembre** (limiti noti, non ricontrollati tutti il 30/12)
 - **Interfaccia**:
-  - la pagina Crediti nasconde l'errore di lettura del riepilogo di cassa e delle campagne, mostrandoli vuoti (verificato il 29/12);
-  - l'anteprima dei modelli degli avvisi e il documento in riconciliazione sono da ricontrollare;
+  - la pagina Crediti nasconde l'errore di lettura del riepilogo di cassa e delle campagne, mostrandoli vuoti (verificato il 30/12);
+  - l'anteprima dei modelli degli avvisi, se non legge le partite, usa i valori d'esempio senza dirlo: è voluto, dice il codice;
   - il link di una notifica evidenzia la pesata solo se è tra le righe già caricate della pagina Pesate.
 - **IVA**: cambiare la modalità IVA non ricalcola i crediti provvisori già aperti; vale dal successivo cambio degli addebiti.
 - **Registro SIAN**:
@@ -433,8 +487,8 @@ Vengono dal parere di dominio prima del rilascio (punti che chiedevano una decis
 ## 7. Prima del rilascio
 
 La procedura di installazione, HTTPS, backup e aggiornamenti è in [go-live.md](go-live.md). Qui c'è solo quello che manca davvero prima della prima installazione in produzione:
-1. **Chiudere il lavoro in corso** (§5): checkpoint 5 con il manuale, pulizia finale, verifica completa sul commit di rilascio.
-2. **OK del titolare al push** dei 936 commit (domanda 62), ed eventualmente un tag di rilascio.
+1. **Chiudere il lavoro in corso** (§5): screenshot del manuale, checkpoint 9, analisi allineata, verifica completa se arriva altro codice.
+2. **OK del titolare al push** degli oltre 1.200 commit (domanda 62), ed eventualmente un tag di rilascio.
 3. **Prova della PWA su dispositivi veri**: Android, iPhone o iPad (iOS 16.4 o successivo, app aggiunta alla schermata Home) ed Edge. Va provata nella modalità HTTPS scelta, dominio o CA locale. Finora è provata solo dagli E2E (domanda 64).
 4. **Prove sul server vero**: la prova di accettazione e la configurazione iniziale di [go-live.md](go-live.md) §1 e §1.1, con il numero di partenza delle fatture prima della prima fattura. Poi l'IP reale nei limiti per IP e un backup con una prova di restore.
 5. **Conferme normative ancora aperte** che toccano il primo uso:
@@ -444,13 +498,15 @@ La procedura di installazione, HTTPS, backup e aggiornamenti è in [go-live.md](
    - riferimenti normativi dal 1/1/2027 (TU IVA e TU imposte sui redditi), da controllare nella tabella dei riferimenti (domanda 54);
    - informative privacy (domanda 42);
    - regione dello spandimento, senza la quale lo spandimento resta spento (domanda 22).
-6. **Risposte del titolare** almeno alle scelte provvisorie che valgono dal primo giorno: listino IVA inclusa, numero di partenza, partite dello stesso giorno, cooperativa e prenotazione spente (§8).
+6. **Risposte del titolare** almeno alle scelte provvisorie che valgono dal primo giorno: listino IVA inclusa, numero di partenza, partite dello stesso giorno, cooperativa e prenotazione spente, palette (§8).
 
 ## 8. Domande per il titolare
 
 Qui ci sono le domande che decidono una scelta provvisoria o il rilascio, senza doppioni. Per ognuna:
 - **Oggi**: che cosa fa il programma adesso, con il numero della scelta del §4.2;
 - **Cosa cambierebbe**: la parte del programma da modificare se la risposta è diversa.
+
+Le domande 66-70 sono del 30/12; le altre tengono il numero del 29/12, anche quando una non serve più.
 
 Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell'analisi funzionale: [domande-aperte.md](analisi-funzionale/domande-aperte.md). Alcune domande sono per un consulente: il titolare le inoltra.
 
@@ -467,14 +523,16 @@ Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell
 | 6 | Le stime della coda devono usare i kg all'ora? | Titolare | media dei minuti delle ultime moliture (32) | previsioni su TV, coda e dashboard |
 | 7 | Olio bloccato al completamento della molitura e molenda sempre in una botte del frantoio: vanno bene? | Titolare, Ufficio | sì (2, 3) | Regole amministrative |
 | 8 | Il tipo di movimento «Uscita» della pesata manuale non cambia nessun calcolo: lo togliamo o gli diamo un significato? (facoltativa) | Titolare | resta senza effetto | pesata manuale |
+| 66 | «Avanza…»: va bene che una partita prenotata tenga la linea della sua prenotazione finché la linea è attiva, che la linea liberata vada alla prima partita senza prenotazione, e che la pagina chieda la linea quando le due regole si incontrano? | Molitura, Titolare | così (68) | avanzamento della coda |
 
 #### Olio, qualità, confezionamento e vendite
 | N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
 | 9 | Chi classifica l'olio, e quando? Come si classificano i lotti confezionati prima dell'ultimo carico della botte, o che hanno preso tutto l'olio: con un'analisi propria, con la categoria della botte di allora, o in un altro modo? | Titolare, Amministrazione | restano «in attesa», con un avviso (50) | classificazione e lotti |
+| 69 | Stornando una classificazione, i lotti che la migrazione del 29/12 non ha potuto ricollegare restano con la loro categoria, con un avviso: vanno riportati «in attesa» anche loro? | Titolare, Amministrazione | restano come sono (69) | storno delle classificazioni |
 | 10 | Con quale laboratorio e quale panel fate le analisi? Le temperature per «a freddo» arrivano da sonde? Un parametro chimico mancante, o un campione da una botte con altri carichi, devono chiedere una conferma o bloccare? | Titolare | laboratori e panel si inseriscono nella pagina Qualità; conferma con motivo (14, 15); contano tutte le letture (16) | qualità e classificazione |
 | 11 | L'olio «in attesa» e il lampante non si vendono e non si regalano, e confezionare l'«in attesa» chiede una conferma: va bene? | Titolare | così (10, 22, 51) | vendite, banco, DDT, omaggi |
-| 12 | Confezionate olio DOP o IGP? Come gestite i collarini? Avete lotti biologici o DOP (logo UE, organismo di controllo, certificati C9)? Confezionate olio DOP non ancora certificato? | Titolare | campi DOP solo avviso (11); senza etichetta vietato per DOP (7); origine DOP su botte non certificata rifiutata (52); a novembre l'olio DOP «atto a divenire» si confezionava ancora, mentre la guida SIAN (p. 107) ammette solo quello certificato (da verificare dopo i seguiti) | confezionamento, etichette, controlli SIAN |
+| 12 | Confezionate olio DOP o IGP? Come gestite i collarini? Avete lotti biologici o DOP (logo UE, organismo di controllo, certificati C9)? Confezionate olio DOP non ancora certificato? | Titolare | campi DOP solo avviso (11); senza etichetta vietato per DOP (7); origine DOP su botte non certificata rifiutata (52); l'olio DOP «atto a divenire» si confeziona con l'origine 13, ma la denominazione DOP in etichetta si stampa solo per l'olio certificato | confezionamento, etichette, controlli SIAN |
 | 13 | Lotto con l'anno (L26-0001), confezioni etichettate di default, TMC a 18 mesi, nessuna dicitura di legge già scritta nel programma: vanno bene? Usate la dicitura sull'acidità, con quali massimi? | Titolare | così (6, 7, 26, 54) | Regole del confezionamento, etichette |
 | 14 | Alla restituzione immediata dell'olio serve un DDT? | Titolare, Ufficio | nessun DDT; la causale proposta parla di «conto deposito» (8) | consegna, DDT |
 | 15 | Vendete sfuso a ristoranti o mense? Ci sono altri acquirenti con partita IVA che non sono operatori dell'olio? | Titolare (ICQRF per ristoranti e mense) | vietato ai privati, conferma per chi non è operatore, nessun controllo su altra sede e deposito (23, 53) | vendita di sfuso |
@@ -489,22 +547,24 @@ Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell
 | 20 | Qual è la percentuale di sansa dichiarata al SIAN per lo stabilimento? | Amministrazione | senza, la sansa non si registra | Regole della sansa |
 | 21 | Chi registra la giacenza iniziale di sansa e acque e la sansa mancante? Serve recuperare anche le campagne passate? | Titolare, Amministrazione | solo chi può rettificare; solo la campagna corrente; il calo delle acque anche l'ufficio (60) | permessi dei movimenti |
 | 22 | Spandete acque o sanse? Su terreni vostri o di terzi, in quale regione? Allegate sempre la relazione tecnica? Le regole di spandimento le cambia l'amministrazione o solo il superuser? | Titolare, Amministrazione | senza regione lo spandimento è spento; senza relazione una conferma (20); versioni dagli ADMINS (61) | spandimento |
+| 67 | Acque di vegetazione: l'ufficio può stornare la propria misura finché la molitura non ha un'operazione SIAN confermata o inviata; dopo, solo gli amministratori. Va bene? | Titolare, Ufficio | così (67) | permessi dei movimenti delle acque |
 
 #### Cooperativa, prenotazione, clienti, listino e crediti
 | N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
 | 23 | Siete una cooperativa? Se sì: regime IVA, prezzi di liquidazione netti o lordi, inizio dell'esercizio sociale | Titolare (con il commercialista) | spenta; netto con IVA aggiunta; regime «Non indicato»; esercizio dal 1/7 (24) | Regole della cooperativa |
-| 24 | Con la cooperativa accesa, va bene che la pesata di un socio senza una scelta segua la «Consegna del socio di default», e che «Conto terzi» valga come servizio per quella pesata? | Titolare | così (59) | pesate dei soci |
-| 25 | L'ufficio non vede le fatture per conto dei soci né i loro scarti, né i pagamenti del conto proprio che pagano liquidazioni dei soci. Vedrà gli eventi dei conferimenti se legge i conferimenti (in arrivo con la pulizia finale). Va bene? | Titolare | così (38, 46) | permessi, Registro attività |
-| 26 | Accendete la prenotazione online? Con quale canale, SMS o email? Vanno bene i limiti e la regola delle assenze? | Titolare | spenta; codice al contatto; 300 codici al giorno, 6 per contatto; assenze trattenute (25) | Regole della prenotazione |
+| 24 | Con la cooperativa accesa, va bene che la pesata di un socio senza una scelta segua la «Consegna del socio di default», che «Conto terzi» valga come servizio per quella pesata, e che cambiando il cliente la scelta fatta per il cliente di prima si cancelli? | Titolare, Ufficio | così (59) | pesate dei soci |
+| 25 | L'ufficio non vede le fatture per conto dei soci né i loro scarti, né i pagamenti del conto proprio che pagano liquidazioni dei soci. Vede gli eventi dei conferimenti, con id e numero del socio, se legge i conferimenti. Va bene? | Titolare | così (38, 46, 65) | permessi, Registro attività |
+| 26 | Accendete la prenotazione online? Con quale canale, SMS o email? Vanno bene i limiti e la regola delle assenze? Una prenotazione trattenuta per le assenze può registrare l'arrivo anche dal tablet, senza la conferma dell'ufficio? | Titolare, Ufficio | spenta; codice al contatto; 300 codici al giorno, 6 per contatto; assenze trattenute (25); arrivo registrabile anche dal tablet (72) | Regole della prenotazione |
 | 27 | Il tablet deve vedere il telefono del cliente? | Titolare | no (35) | elenco clienti del tablet |
 | 28 | Unendo due clienti doppi, passano tutti i crediti o solo quelli aperti? Va bene che il doppione si elimini? | Titolare, Ufficio | tutti; il doppione si elimina (36) | unione dei clienti |
-| 29 | Import dal vecchio gestionale: i nomi sono tutti «Cognome Nome»? Un codice fiscale con il controllo sbagliato va importato e corretto dopo, invece di scartare il cliente? | Titolare, Ufficio | nomi «Cognome Nome»; email importate se valide; il cliente con il CF sbagliato si scarta | import dei clienti |
+| 29 | Import dal vecchio gestionale: i nomi sono tutti «Cognome Nome»? Un codice fiscale con il controllo sbagliato va importato e corretto dopo, invece di scartare il cliente? Con la cooperativa accesa, va bene che un socio del vecchio gestionale entri come non socio e si ammetta poi dal libro soci? | Titolare, Ufficio | nomi «Cognome Nome»; email importate se valide; il cliente con il CF sbagliato si scarta; il socio entra come non socio, con un avviso (73) | import dei clienti |
 | 30 | Un cliente con il fascicolo valido nella campagna precedente vale come «Da riconfermare» per una campagna: va bene? | Titolare, Amministrazione | così (4) | autoconsumo e fascicolo |
 | 31 | Le nuove versioni delle soglie di legge le crea anche l'amministrazione, non solo il superuser: va bene? | Titolare | così (5) | permessi delle soglie |
 | 32 | Eliminando un listino, le partite aperte devono passare al precedente o volete un avviso prima? Va bene che i prezzi di sottoprodotti e prodotto finito si cambino anche su un listino già in uso? | Titolare, Amministrazione | passano senza avviso; prezzi di sottoprodotti e prodotto finito modificabili (28) | listino |
 | 33 | Crediti: gli incassi senza documento non si chiudono a mano; «Annulla consegna» riapre solo gli addebiti chiusi da quella consegna e chiede prima di togliere un acconto imputato; gli acconti vanno al credito della consegna. Va bene? Con la molenda a percentuale, i servizi si pagano sempre in denaro? | Titolare | così (39-42) | crediti, consegna, molenda |
 | 34 | La pagina della partita sulla TV deve invitare a usare il QR della ricevuta per l'area cliente? | Titolare | non lo fa (43) | pagina della TV |
+| 68 | Serie dei soci (AS): chi la attiva, e dopo quale verifica con il commercialista? Va bene che il totale di una fattura del socio collegata a un pagamento si confronti con quanto il pagamento ha versato per quella liquidazione? | Titolare, Amministrazione | attiva all'inizio; la attiva o disattiva un amministratore, con un motivo (71); confronto con il versato (74) | serie dei soci, liquidazioni |
 
 #### Domande ai consulenti
 | N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
@@ -512,11 +572,11 @@ Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell
 | 35 | Conferma dei codici SIAN, di categoria e di origine, e tracciato ufficiale. Soglia mensile da 500 o 700 kg; T0A ritirato giorni dopo; miscele BIO e DOP (T11 e T12); TL o TL1 per l'olio di terzi; campi DOP; nocciolino come movimento di sansa | ICQRF, AGEA | codici di default, tutti non verificati | codici SIAN, adattatore ufficiale |
 | 36 | G o TG per la sansa di T0A e T0B (la domanda prioritaria) | ICQRF | default attuale; la bozza della sansa del cliente nasce senza codice e lo sceglie l'amministratore (17) | codici della sansa |
 | 37 | «Estratto a freddo»: quali punti di misura sotto i 27 °C valgono? Il flag va anche su T12, M1 e sul TL? O0 o T10 per l'olio di terzi? | ICQRF | contano tutte le letture (16) | qualità, SIAN |
-| 38 | Come si corregge un conferimento di un socio convalidato per errore come A1 invece di T0A? Come si registra l'A1 di un conferimento con il prezzo da determinare? | ICQRF | nessuna procedura dedicata (da verificare) | registro SIAN della cooperativa |
+| 38 | Come si corregge un conferimento di un socio convalidato per errore come A1 invece di T0A? Come si registra l'A1 di un conferimento con il prezzo da determinare? | ICQRF | nessuna funzione dedicata | registro SIAN della cooperativa |
 | 39 | Confezionato e banco: S1-S3 del confezionato, C9 per botte o per kg, X in una botte biologica o DOP, C8 con il documento commerciale, S0 a cavallo del 30/6, origine specifica, area nella triangolazione, identificativo dell'impianto di condizionamento | ICQRF | S0 settimanale per lotto (27) | SIAN del confezionato e del banco |
 | 40 | Il divieto di confezionare lampante per la vendita al dettaglio va citato come Reg. UE 1308/2013, all. VII parte VIII? | consulente normativo o ICQRF | il programma blocca; il manuale non cita la norma | testo del manuale |
 | 41 | Condizioni dell'art. 184-bis e documenti del DM 264/2016; voce dell'allegato X per il nocciolino; limite della sansa umida nello spandimento; documenti dello stoccaggio delle acque | consulente ambientale | default attuali; il nocciolino si vende con una conferma dell'ufficio | sottoprodotti, spandimento |
-| 42 | Privacy: base giuridica dei solleciti a chi non ha dato il consenso e dei messaggi di servizio della prenotazione; la regola delle assenze nell'informativa (artt. 13 e 22 GDPR); conservazione dell'impronta del contatto per la campagna; come riemettere il link di gestione; informativa ai dipendenti sul registro attività (art. 4 L. 300/1970); 400 giorni per gli eventi tecnici, tra cui la rimozione dalla coda e il blocco dei link pubblici | consulente privacy | 400 giorni (38); il resto da verificare con il consulente | informative, conservazione del registro |
+| 42 | Privacy: base giuridica dei solleciti a chi non ha dato il consenso e dei messaggi di servizio della prenotazione; la regola delle assenze nell'informativa (artt. 13 e 22 GDPR); conservazione dell'impronta del contatto per la campagna; come riemettere il link di gestione; informativa ai dipendenti sul registro attività (art. 4 L. 300/1970); 400 giorni per gli eventi tecnici, tra cui la rimozione dalla coda e il blocco dei link pubblici | consulente privacy | eventi tecnici per 400 giorni (38); i riepiloghi di pagamento partono anche senza consenso finché «Richiedi il consenso del cliente per i riepiloghi di pagamento» resta spento; la prenotazione si accende solo con un'informativa pubblicata, che il titolare scrive con il consulente | informative, consensi, conservazione del registro |
 | 43 | Registri HACCP obbligatori e loro conservazione; qual è il piano HACCP attuale? | consulente HACCP o ASL, titolare | registri leggeri, senza obblighi fissati | HACCP |
 
 ### 8.2 Fisco (commercialista)
@@ -529,26 +589,27 @@ Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell
 | 48 | Fatture differite in una serie D propria, anche con date anteriori all'ultima TD01 della serie A? | commercialista | così (19) | serie |
 | 49 | Al cambio di programma, serie nuova o numero di partenza, anche per i DDT? Avete già fatturato nell'anno con un altro programma (per esempio Fatture in Cloud)? | commercialista, titolare | numero di partenza dichiarato prima del primo documento (45) | numerazione |
 | 50 | Percentuali di compensazione di olio e olive con il DM in vigore | commercialista | nessun valore: le inserisce un amministratore con la fonte (47) | soglie di legge |
-| 51 | Autofattura con il prezzo fissato dopo la consegna (data, 12 giorni, variazione ex art. 26); fattura chiesta dopo il documento commerciale (doppio conteggio nei corrispettivi) | commercialista | da verificare | conto proprio, banco |
-| 52 | Cooperativa: regime IVA e aliquota dei soci in regime speciale; serie AS unica o per socio; effettuazione per il socio ordinario; IVA e TD04 dei ristorni; ritenuta per gli olivicoltori persone fisiche (esclusi dall'art. 65 TUIR?); soci forfettari e senza partita IVA; prevalenza; partecipazione qualificata; storno di un versamento dopo l'F24 della ritenuta; norma dal 2027 (art. 266 D.Lgs. 117/2026, da riscontrare) | commercialista | (24, 46, 58) | cooperativa |
+| 51 | Autofattura con il prezzo fissato dopo la consegna (data, 12 giorni, variazione ex art. 26); fattura chiesta dopo il documento commerciale (doppio conteggio nei corrispettivi) | commercialista | l'autofattura è una TD01 per consegna, con l'avviso «Autofattura in ritardo» oltre 12 giorni dalla consegna o dal pagamento; la fattura chiesta al banco rimanda al documento commerciale | conto proprio, banco |
+| 52 | Cooperativa: regime IVA e aliquota dei soci in regime speciale; serie AS unica o per socio; effettuazione per il socio ordinario; IVA e TD04 dei ristorni; ritenuta per gli olivicoltori persone fisiche (esclusi dall'art. 65 TUIR?); soci forfettari e senza partita IVA; prevalenza; partecipazione qualificata; storno di un versamento dopo l'F24 della ritenuta; norma dal 2027 (art. 266 D.Lgs. 117/2026, da riscontrare) | commercialista | (24, 46, 58); una sola serie AS per tutti i soci, con l'avviso di verificarla (71) | cooperativa |
 | 53 | Bollo sulla natura N3.5; quali operazioni vanno con il sottotipo «Operazione esonerata», oltre al nocciolino; l'avviso «fattura tardiva» di un servizio non pagato contato dalla molitura; DDT: numerazione, copie, causale, indirizzo del destinatario; condizioni delle fatture estere | commercialista | nota «bollo dovuto, da riscontrare»; avviso dalla molitura; DDT numerati per anno; fatture estere bloccate (44) | fatture, DDT |
 | 54 | Dal 1/1/2027 valgono il TU IVA (D.Lgs. 10/2026) e il TU imposte sui redditi (D.Lgs. 117/2026): i riferimenti della tabella sono giusti? | commercialista | i testi d'aiuto leggono la norma dalla tabella dei riferimenti, con la data di validità | tabella dei riferimenti normativi |
 
 ### 8.3 Interfaccia
 | N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
-| 55 | «Storna» sugli scontrini del banco dai Documenti fiscali solo per un errore di registrazione, e annullo fiscale solo dal banco: va bene, o anche l'errore di registrazione si corregge dal banco? | Titolare, Amministrazione | così (49, scelta provvisoria dell'integratore) | Documenti fiscali, banco |
-| 56 | Virgola nei campi decimali | Titolare | mostra la virgola, accetta anche il punto (63) | campi di kg, litri ed euro |
+| 55 | «Storna» sugli scontrini del banco dai Documenti fiscali solo per un errore di registrazione, e annullo fiscale solo dal banco: va bene, o anche l'errore di registrazione si corregge dal banco? | Titolare, Amministrazione | così (49, scelta provvisoria dell'integratore); la riga offre «Annulla dal banco» | Documenti fiscali, banco |
+| 56 | Virgola nei campi decimali | Titolare | virgola in italiano, punto in inglese, accettati tutti e due (63) | campi di kg, litri ed euro |
 | 57 | Accodamento senza rete: va bene la proposta «Secondo le Impostazioni»? | Titolare | così (34) | coda senza rete |
 | 58 | Una fattura annullata si sostituisce solo con lo stesso tipo di documento, mai con una nota di credito: va bene? | Titolare, Amministrazione | così (48) | fatture elettroniche |
-| 59 | Bozze SIAN: badge a ogni correzione (tolleranza 0,00); «in attesa» e lampante senza analisi, extra vergine solo con analisi, anche per C4 e T0A; committente dal codice soggetto SIAN o dal CUAA | Amministrazione | così (55-57) | bozze e file SIAN |
-| 60 | PWA: niente interruttore generale dei push operativi, «Installa app» nel tastierino delle viste a schermo intero, niente «Ripara l'app» | Titolare | così (62) | PWA |
+| 59 | Bozze SIAN: badge a ogni correzione (tolleranza 0,00); extra vergine e vergine solo con un'analisi, anche per C4 e T0A; lampante con il solo motivo; committente dal codice soggetto SIAN o dal CUAA. Con «Lampante senza analisi» a «Blocca», basta un'analisi qualsiasi? Con «Chiedi una conferma», la bozza deve rifiutare almeno la categoria che un'analisi smentisce? Un'analisi senza un parametro chimico deve lasciare l'olio «in attesa» nella bozza? | Amministrazione, Titolare | così (55-57, 70) | bozze e file SIAN |
+| 60 | Superata il 29/12: le tre scelte della PWA le ha decise la sessione PWA su delega del titolare (§4.1) | — | interruttore generale acceso, installazione senza banner, «Ripara l'app» | — |
+| 70 | La palette nuova va bene? Le catture prima e dopo (22 schermate ciascuna) sono in `~/oilmillsoft-notes/ux/2026-12-29-palette/`, fuori dal repository. | Titolare | superfici neutre e colori del frantoio come accenti, con i valori della scelta 66 | tema dell'interfaccia (`apps/web-ui/src/ui/theme.js`) e palette nelle Impostazioni |
 
 ### 8.4 Infrastruttura
 | N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
 | 61 | Quale registratore telematico usate (modello e protocollo)? Quale intermediario SdI volete usare? | Titolare | i documenti del registratore si inseriscono a mano (12, 27); l'XML si invia allo SdI a mano | adattatori del registratore e dello SdI |
-| 62 | Push su GitHub dei 936 commit, e un tag di rilascio: quando? | Titolare | nessun push, nessun tag | remoto |
-| 63 | Riavviare lo stack di sviluppo (progetto compose `oilmillsoft`) per applicare le migrazioni `0147`-`0151` e vedere l'interfaccia del checkpoint 5? | Titolare | nessuno lo tocca senza OK; finché non si riavvia gira il codice di `1ac3c400` | stack di sviluppo |
+| 62 | Push su GitHub degli oltre 1.200 commit, e un tag di rilascio: quando? | Titolare | nessun push, nessun tag | remoto |
+| 63 | Riavviare lo stack di sviluppo (progetto compose `oilmillsoft`) per applicare le migrazioni `0147`-`0158` e vedere l'interfaccia dei checkpoint 5-8? | Titolare | nessuno lo tocca senza OK; finché non si riavvia, il backend gira con il codice di `1ac3c400` | stack di sviluppo |
 | 64 | Quando proviamo la PWA su dispositivi veri (Android, iPhone, Edge)? Con quale HTTPS: un dominio del frantoio con Let's Encrypt, o la CA locale da installare su ogni dispositivo? | Titolare | provata solo dagli E2E; `.env.example` parte dal dominio (`acme_dns`) | installazione e notifiche |
 | 65 | Requisiti del server, proxy pubblico con certificato per la coda pubblica, log del K54 su cartella condivisa: si possono provare in campagna? | Titolare | valori e strade provvisori del manuale (64) | manuale di installazione |
