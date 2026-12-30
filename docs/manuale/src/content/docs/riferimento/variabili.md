@@ -46,7 +46,7 @@ leggono anche `scripts/backup.sh` e `scripts/restore.sh`.
 |---|---|---|---|
 | `OILMILL_ALLOWED_HOSTS` | sì | `localhost,127.0.0.1,[::1],backend` | Nomi accettati nell'header Host, separati da virgole: quelli usati dai browser. `localhost`, `127.0.0.1`, `[::1]` e `backend` (controllo di salute del container, lettore della bilancia, daemon del muletto) vengono sempre aggiunti, tranne con `*`. Anche questi nomi possono aprire i websocket. |
 | `OILMILL_CSRF_TRUSTED_ORIGINS` | sì | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176` (origini di sviluppo) | Origini (schema, nome, porta) ammesse per scritture e websocket. Serve con una porta diversa da 80 o con un proxy HTTPS. È anche la base dei link nei messaggi se manca `OILMILL_PUBLIC_BASE_URL`. |
-| `OILMILL_PUBLIC_BASE_URL` | consigliata | vuota | Base assoluta dei QR della TV e delle ricevute e dei link nei messaggi. Vuota: l'indirizzo della richiesta (per il worker, la prima origine CSRF). |
+| `OILMILL_PUBLIC_BASE_URL` | consigliata | vuota | Base assoluta dei QR della TV e delle ricevute e dei link nei messaggi; in https, senza `OILMILL_VAPID_SUBJECT`, anche il contatto dichiarato ai servizi push. Vuota: l'indirizzo della richiesta (per il worker, la prima origine CSRF). |
 | `OILMILL_HTTP_PORT` | no | `80` | Porta pubblicata sull'host: da nginx in HTTP semplice, da Caddy per il rimando su HTTPS con l'override. |
 | `OILMILL_NUM_PROXIES` | no | `0` nel codice; `1` nel compose | Proxy davanti al backend che aggiungono l'IP del client a `X-Forwarded-For`, nginx compreso. Il compose la passa al backend e a nginx con valore predefinito `1`; l'override HTTPS la fissa a `2` per tutti e due. Con `1` nginx manda il proprio schema in `X-Forwarded-Proto`; con `2` o più inoltra quello del proxy davanti. Sopra `1` solo se i browser non raggiungono nginx direttamente. |
 | `OILMILL_CORS_ALLOWED_ORIGINS` | no | vuota | Solo se l'interfaccia è servita da un'altra origine. |
@@ -128,7 +128,7 @@ gateway dell'impianto e revoca quello emesso da una versione precedente.
 | `OILMILL_PUSH_ALLOWED_HOSTS` | no | `fcm.googleapis.com,updates.push.services.mozilla.com,*.push.services.mozilla.com,web.push.apple.com,*.push.apple.com,*.notify.windows.com` | Servizi push a cui il server consegna; `*.dominio` per i sottodomini. Difesa contro le richieste verso indirizzi arbitrari: di norma non si cambia. |
 | `OILMILL_THROTTLE_PUSH_TEST` | no | `6/min` | Prove di notifica (**Invia prova**) per utente. |
 | `OILMILL_THROTTLE_PUSH_SUBSCRIBE` | no | `30/hour` | Attivazioni delle notifiche per utente. |
-| `OILMILL_VAPID_SUBJECT` | no | `mailto:admin@example.com` (`.env.example`: `mailto:admin@example.it`) | Contatto dichiarato ai servizi push: metti un indirizzo vero, Apple rifiuta `example.com`. Funzionano solo in HTTPS. |
+| `OILMILL_VAPID_SUBJECT` | no | vuota (anche in `.env.example`): l'indirizzo https del sito, da `OILMILL_PUBLIC_BASE_URL` o dalla prima origine https di `OILMILL_CSRF_TRUSTED_ORIGINS`; senza nessuno dei due `mailto:admin@example.com` | Contatto dichiarato ai servizi push, `mailto:<indirizzo>` o `https://<sito>`: scritta, vale al posto dell'indirizzo del sito. Apple rifiuta un dominio di esempio (avviso `oilmill.W002`); un valore che non comincia con `mailto:` o `https://` lo rifiutano tutti (`oilmill.W003`). Le notifiche push funzionano solo in HTTPS. |
 
 ## SSO
 
