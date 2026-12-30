@@ -1,0 +1,5 @@
+/* A card's buttons keep the touch height but a narrower side padding: in a lane of a tablet
+   their label fits instead of ending in an ellipsis. */
+.card :global(.mantine-Button-root) {
+  padding-inline: var(--mantine-spacing-sm);
+}

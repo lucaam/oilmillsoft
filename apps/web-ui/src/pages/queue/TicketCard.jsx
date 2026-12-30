@@ -20,6 +20,7 @@ import OilCorrectionAction from '../../features/compliance/OilCorrectionAction'
 import DestinationBadge from '../../features/stock/DestinationBadge'
 import { isOwnPartita } from '../../features/purchases/purchasesModel'
 import { dueState, isRemovable, menuMoves, millingMinutes, needsConfirmation, primaryMove } from './queueModel'
+import classes from './TicketCard.module.css'
 
 const PRIMARY_LABEL = { queued: 'queue.board.put_in_queue', milling: 'queue.board.start', completed: 'queue.board.complete', collected: 'queue.board.collect' }
 const DUE_TONE = { overdue: 'danger', today: 'warning', soon: 'warning', later: 'neutral' }
@@ -285,6 +286,7 @@ export default function TicketCard({
   )
 
   const common = {
+    className: classes.card,
     'data-test-subj': 'queue-ticket-card',
     'data-ticket-id': provisional ? undefined : ticket.id,
     'data-status': ticket.status,
@@ -293,12 +295,13 @@ export default function TicketCard({
     withBorder: true,
     bg: highlighted ? 'var(--app-selection)' : (sync?.state === 'pending' ? 'var(--mantine-color-default-hover)' : undefined),
   }
+  // the actions and the menu wrap together across the card's width: none is squeezed to an ellipsis
   const footer = (slots || menu) && (
     <>
       <Divider />
-      <Group gap="xs" align="center" justify="space-between" wrap="nowrap">
-        <Box miw={0}>{slots}</Box>
-        {menu}
+      <Group gap="xs" align="center" wrap="wrap">
+        {slots}
+        {menu && <Box ml="auto">{menu}</Box>}
       </Group>
     </>
   )
