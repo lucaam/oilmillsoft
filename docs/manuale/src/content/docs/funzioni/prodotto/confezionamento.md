@@ -399,7 +399,7 @@ partita IVA nessun DDT si emette.
   [Stornare una classificazione](/manuale/funzioni/sian/classificazione/#stornare-una-classificazione)).
   Negli altri casi, per cambiare la categoria storna il confezionamento, finché il lotto non è in un
   DDT emesso, e registralo di nuovo.
-  <!-- DA VERIFICARE: scelta provvisoria (services/bottling.py:1216-1235, restore_pending_lots; services/sian/classifications.py:157-158): i lotti tornano «in attesa» prima delle righe SIAN, e le loro righe TL aperte si risincronizzano. Come classificare i lotti che la classificazione non raggiunge (confezionati prima dell'ultimo carico) è una domanda per il titolare. -->
+  <!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 9): i lotti tornano «in attesa» prima delle righe SIAN e le loro righe TL aperte si risincronizzano; quelli che la classificazione non raggiunge (confezionati prima dell'ultimo carico) restano «in attesa», con un avviso (services/bottling.py:1216-1235, restore_pending_lots; services/sian/classifications.py:157-158). -->
 - La categoria scelta deve essere quella dell'olio nella botte. Il modulo propone quella del
   registro SIAN, ma non blocca una scelta diversa: lotto ed etichette nascono con la categoria
   scelta, e la differenza emerge solo nel registro SIAN, dove la bozza del TL non supera il

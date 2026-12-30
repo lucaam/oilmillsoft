@@ -306,7 +306,7 @@ subito tra i punti **Vendita al banco senza documento commerciale**, finché non
 documento giusto. Anche il server accetta per quel documento solo l'errore di inserimento: l'annullamento fiscale di
 una vendita al banco si fa dal Banco.
 
-<!-- DA VERIFICARE: scelta provvisoria, del coordinatore e non del titolare: sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento (UI, FiscalDocumentsTab.jsx:395) e il server rifiuta l'annullamento fiscale con 409 use_source_action, mentre l'errore di inserimento rimette la vendita con il documento «Da emettere» (services/credits.py:1507-1544). Da confermare con il titolare. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 55): sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento, che rimette la vendita con il documento «Da emettere»; l'annullamento fiscale si fa dal banco e il server lo rifiuta qui con 409 use_source_action (FiscalDocumentsTab.jsx:395, services/credits.py:1507-1544). -->
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 

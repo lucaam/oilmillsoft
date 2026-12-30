@@ -363,7 +363,7 @@ Una misura già registrata non compare più tra le moliture da misurare. Per cor
 Il personale d'ufficio storna la misura finché la molitura non è in un'operazione SIAN confermata.
 Dopo, la storna chi può rettificare.
 
-<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (e88818c8; views/pomace.py:52-59, services/vegetation_water.py:548-554). -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 67): l'Ufficio storna la misura delle acque che ha registrato fino alla conferma SIAN della molitura (e88818c8; views/pomace.py:52-59, services/vegetation_water.py:548-554). -->
 
 ### Uscite, cali, giacenze iniziali e travasi
 

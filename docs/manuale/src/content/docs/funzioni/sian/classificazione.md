@@ -129,7 +129,7 @@ storno, nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#
 Il programma non cambia nulla da solo: controlla la categoria di quei lotti e, se va cambiata, vedi
 [Categoria dell'olio](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio).
 
-<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (27cd2bce; services/bottling.py:1238-1248, services/sian/classifications.py:150-163, SianClassificationsTab.jsx:103-107): l'avviso lots_not_restored nomina i lotti senza collegamento, che restano nella categoria. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 69): l'avviso lots_not_restored nomina i lotti senza collegamento, che restano nella categoria (27cd2bce; services/bottling.py:1238-1248, services/sian/classifications.py:150-163, SianClassificationsTab.jsx:103-107). -->
 
 ## Registrare la certificazione DOP/IGP
 

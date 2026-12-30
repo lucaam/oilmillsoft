@@ -343,7 +343,7 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - Il lampante non si vende al banco. Un lotto in attesa che la classificazione della botte rende
   lampante non compare tra i prodotti in vendita; se era già in una bozza, la conferma è rifiutata
   con «Il lotto … è olio lampante: non si vende al banco.».
-  <!-- DA VERIFICARE: scelta provvisoria (services/finished_goods.py:193-196, require_classified): il lampante bloccato su vendita con DDT, omaggio e banco; il codice non cita una norma, da confermare con il titolare e con l'esperto di dominio. -->
+  <!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 11): il lampante non si vende e non si regala: bloccato su vendita con DDT, omaggio e banco (services/finished_goods.py:193-196, require_classified). -->
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
   senza aliquota la vendita è rifiutata. Vale il **Prezzo socio** se la vendita ha un cliente socio,
   il **Prezzo non socio** per gli altri clienti e per la vendita anonima. La scheda **Vendita** mostra

@@ -246,7 +246,7 @@ ricalcola subito. La molitura prende la linea una volta sola: le letture
 successive non la cambiano e stornare la lettura non la toglie. Le letture delle sonde non danno
 la linea a una molitura che non ce l'ha.
 
-<!-- DA VERIFICARE: scelta provvisoria (#9, 94e7744e; services/quality_cold.py:518-523), da confermare con il titolare: la molitura senza linea prende la linea della prima lettura a mano, una volta sola; le letture delle sonde (ingest, quality_cold.py:570) non la impostano. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 72): la molitura senza linea prende la linea della prima lettura a mano, una volta sola; le letture delle sonde non la impostano (#9, 94e7744e; services/quality_cold.py:518-523, ingest a quality_cold.py:570). -->
 
 La stima delle acque di vegetazione si fa solo al completamento. Una molitura completata senza
 linea non ha la stima, anche se prende la linea dopo: registra la misura delle sue acque (vedi
@@ -325,7 +325,7 @@ senza linea risulta **Non idonea** con **Linea non indicata** finché non riceve
 prima lettura a mano (vedi [Registrare una lettura a mano](#registrare-una-lettura-a-mano)).
 :::
 
-<!-- DA VERIFICARE: scelta provvisoria (#31, 27dbc780; services/queue.py:_line, migrazione 0159), da confermare con il titolare: con una sola linea attiva la molitura la registra all'avvio e al completamento, e la migrazione la dà alle moliture senza linea se il frantoio ha avuto una sola linea. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 73): con una sola linea attiva la molitura la registra all'avvio e al completamento, e la migrazione 0159 la dà alle moliture vecchie senza linea (#31, 27dbc780; services/queue.py:_line). -->
 
 Cambiare il sistema di estrazione o la potenzialità di una linea dopo la data della dichiarazione a
 freddo dà l'avviso **Impianto della linea cambiato dopo la dichiarazione a freddo**: la dichiarazione

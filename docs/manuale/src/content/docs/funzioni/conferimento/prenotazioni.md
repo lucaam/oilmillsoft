@@ -221,7 +221,7 @@ finestra. Su una linea disattivata va come una partita senza prenotazione. Quand
 la linea è spiegato in
 [La linea delle partite avviate](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate).
 
-<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (b6798dd8, services/queue.py:442-446): con Avanza… la partita prenotata resta sulla linea della prenotazione. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 66): con Avanza… la partita prenotata resta sulla linea della prenotazione (b6798dd8, services/queue.py:442-446). -->
 
 ## Gli stati della prenotazione
 
