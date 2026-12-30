@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: e6775296
+codice: dfd3a4e5
 ---
 
 # UC-PAG-01 · Gestire il listino
@@ -157,3 +157,5 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 | X6 | R13 | Il testo della pagina dice che la modalità IVA «si cambia in Regole amministrative > Crediti», ma la scheda si chiama «Crediti e incassi» (`price_list.page.vat_default_text`). **Risolta in ef9ee42 il 29/12/2026** (`price_list.page.vat_mode_help`: «… le Regole amministrative, scheda Crediti e incassi.»). | Correggere il testo. |
 
 Nota della verifica del 28/12/2026: R36 viene da `views/pricing.py:258-274` (`price_list_referenced` guarda solo le righe salvate) e dal calcolo delle righe automatiche con `applicable_price_list(day)`.
+
+Nota del 30/12/2026: dal commit 474db228 anche i messaggi del server per `vat_rate_required` (`services/pricing.py:235`, `:243`) dicono «predefinita».
