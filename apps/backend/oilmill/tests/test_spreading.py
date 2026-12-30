@@ -583,8 +583,13 @@ def test_s7_the_note_of_the_national_wet_pomace_limit():
     from django.apps import apps as django_apps
 
     migration = importlib.import_module("oilmill.migrations.0107_wgs_fix_national_wet_pomace_note")
+    user_language = importlib.import_module("oilmill.migrations.0151_seeded_notes_user_language")
     assert migration.SEEDED == h.SEED_0091.RULE_SETS[0]["notes"]
     national = SpreadingRuleSet.objects.get(region="national")
+    # 0151 took the internal reference out of the note 0107 wrote
+    assert national.notes == migration.REWRITTEN.replace("scelte prudenti del parere,", "scelte prudenti,")
+    user_language.backwards(django_apps, None)
+    national.refresh_from_db()
     assert national.notes == migration.REWRITTEN and "art. 1 c. 2" in national.notes
     assert (national.wet_pomace_traditional_m3_ha, national.wet_pomace_continuous_m3_ha) == (None, None)  # the default stays
     migration.backward(django_apps, None)

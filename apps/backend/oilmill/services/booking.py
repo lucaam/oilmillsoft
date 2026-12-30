@@ -1381,7 +1381,8 @@ def _attach_partita(booking, *, actor):
         late = _open_partita(customer)  # a new statement: it sees the partita the deliveries are in now
         return (_convert(booking, late, actor=actor), None) if late is not None else (None, None)
     try:
-        ticket, _event = queue.enqueue_request(customer, actor=actor)
+        # a partita takes one booking: the deliveries never join one that has another
+        ticket, _event = queue.enqueue_request(customer, actor=actor, unbooked_only=True)
     except queue.QueueError as exc:
         if exc.code == "already_enqueued":
             held = QueueTicket.objects.select_for_update(of=("self",)).filter(

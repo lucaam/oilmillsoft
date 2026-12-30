@@ -53,7 +53,8 @@ def _estimate(values, configured, default):
     recent = _recent(values)
     if len(recent) >= MEASURED_MIN:
         return round(sum(recent) / len(recent), 1), "measured"
-    return float(configured if configured is not None else default), "configured"
+    # a duration of 0 (saved before the one-minute minimum) is no duration: the default
+    return float(configured if configured is not None and configured > 0 else default), "configured"
 
 
 def _rate(quantity, hours):

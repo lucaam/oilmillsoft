@@ -187,7 +187,7 @@ def test_a_partita_shows_its_provenance_charges_closing_and_delivery(client):
     item = client.get(f"/api/v1/queue-tickets/{collected.id}/").json()
     assert item["settlement"] == {
         "payment_mode": "oil", "molenda_kg": "3.78", "oil_returned_kg": "34.01", "amount_due_cash": "12.00",
-        "delivered_at": "2026-11-12T10:30:00+01:00", "charges_closed_by_delivery": False,
+        "delivered_at": "2026-11-12T10:30:00+01:00", "charges_closed_by_delivery": False, "status_after_undo": "completed",
     }
     assert item["charges_closed_at"] is not None
     # read-only: a PATCH does not close the charges nor change the provenance

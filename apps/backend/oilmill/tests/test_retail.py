@@ -255,6 +255,18 @@ def test_the_fiscal_cancellation_of_a_counter_document_is_the_counters_an_entry_
     assert (recorded.json()["sale"]["rt_document_pending"], recorded.json()["sale"]["fiscal_document"]["id"] != original.id) == (False, True)
 
 
+def test_a_counter_document_voided_as_an_entry_error_opens_the_sales_item_at_once(admin):
+    run, _fmt, article, _item = h.counter(units=20)
+    sale = h.sold(run, article, 2)
+    assert not _items("RETAIL_WITHOUT_RT_DOCUMENT").exists()
+    voided = h.post(admin, f"/api/v1/fiscal-documents/{sale.fiscal_document_id}/void/",
+                    {"void_kind": "entry_error", "reason": "Documento registrato con il numero sbagliato"})
+    assert voided.status_code == 200, voided.content
+    # the item opens in the void's transaction, not at the nightly scan
+    item = _items("RETAIL_WITHOUT_RT_DOCUMENT").get()
+    assert (item.retail_sale_id, item.details["cause"], item.details["amount"]) == (sale.id, "no_document", "24.00")
+
+
 def test_the_document_of_a_counter_sale_is_voided_or_returned_only_from_the_counter(office):
     from oilmill.services.einvoicing.common import EInvoiceError
 

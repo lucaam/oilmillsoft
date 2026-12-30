@@ -1167,13 +1167,15 @@ def _pending_lots(tank_id, owner, classified_at):
     return lots, last_load, day
 
 
-def lots_left_pending(tank, *, classified_at, owner=ANY_OWNER) -> list:
+def lots_left_pending(tank, *, classified_at, owner=ANY_OWNER, oil_left=True) -> list:
     """The ids of the live lots of ``tank`` "in attesa" a classification of its oil does not reach (bottled before its
-    last load: other oil than the one the analysis sampled)."""
+    last load: other oil than the one the analysis sampled; without ``oil_left``, nothing to classify: all of them)."""
     lots, last_load, _day = _pending_lots(_pk(tank), owner, classified_at)
-    if last_load is None:
-        return []
-    return list(lots.filter(performed_at__lte=last_load).order_by("id").values_list("id", flat=True))
+    if oil_left:
+        if last_load is None:
+            return []
+        lots = lots.filter(performed_at__lte=last_load)
+    return list(lots.order_by("id").values_list("id", flat=True))
 
 
 def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_OWNER, classification=None):

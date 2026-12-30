@@ -2,7 +2,7 @@
 
 The cache holds only throttling state (rate limits, login failure counters), so when Redis
 is unreachable reads return the default and writes are dropped, with a warning: requests
-keep working (fail-open) instead of failing.
+keep working (fail-open) instead of failing. Only a slot (``add``) is not granted then.
 """
 
 import logging
@@ -46,7 +46,7 @@ class FailOpenRedisCache(RedisCache):
             return super().add(key, value, timeout, version)
         except _ERRORS:
             self._warn("add")
-            return True  # fail-open: the slot or the lock it takes is granted (the only add: the address lookup's slot)
+            return None  # unknown, falsy: a slot is not granted without the cache that counts it (the address lookup's)
 
     def incr(self, key, delta=1, version=None):
         try:

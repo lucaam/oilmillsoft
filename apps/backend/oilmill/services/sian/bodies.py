@@ -11,6 +11,7 @@ from django.utils import timezone
 from ... import oil_categories
 from ...models import AdminPolicy, AuditEvent, OilCorrection, SianOperation
 from ..common import day_iso, iso, quantize, text, username
+from ..partita import partita_ref
 from . import (
     ACCEPTED,
     ACCEPTED_WITH_ERRORS,
@@ -152,6 +153,10 @@ def _tank(tank):
     return {"id": tank.id, "code": tank.code, "name": tank.name, "sian_code": tank.sian_code} if tank is not None else None
 
 
+def ticket_ref(ticket) -> dict | None:
+    return {"id": ticket.id, **partita_ref(ticket)} if ticket else None
+
+
 def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, detail=False) -> dict:
     customer = line.customer if line.customer_id else None
     principal = line.principal_customer if line.principal_customer_id else None
@@ -186,7 +191,7 @@ def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, d
         "lot": {"bottling_run_id": run.id, "lot_code": run.lot_code} if run is not None else None,
         "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "issued_on": day_iso(note.issued_on),
                           "status": note.status} if note is not None else None,
-        "ticket": {"id": ticket.id, "queue_number": ticket.queue_number, "campaign": ticket.campaign.label} if ticket else None,
+        "ticket": ticket_ref(ticket),
         "milling_batch_id": line.milling_batch_id,
         "tank_movement_id": line.tank_movement_id,
         "settlement_id": line.settlement_id,
@@ -198,6 +203,7 @@ def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, d
         "is_pomace": is_pomace(line),
         "category": line.category,
         "category_end": line.category_end,
+        "category_analysis_id": line.category_analysis_id,
         "certification": line.certification,
         "is_organic": line.is_organic,
         "origin_code": line.origin_code,

@@ -116,6 +116,28 @@ def test_the_list_filters_and_orders(client):
     assert office.get(f"{BASE}operations/", {"ticket_id": "x"}).status_code == 400
 
 
+def test_the_list_scoped_to_a_partita_names_it_by_number_and_campaign(client, django_assert_max_num_queries):
+    from oilmill.tests.factories import QueueTicketFactory
+
+    office = login(client, "office")
+    ticket, batch = complete()
+    batch_line(batch)
+    body = office.get(f"{BASE}operations/", {"ticket_id": ticket.id}).json()
+    assert body["ticket"] == {"id": ticket.id, "queue_number": ticket.queue_number, "campaign": ticket.campaign.label}
+    assert "ticket" not in office.get(f"{BASE}operations/").json()
+    assert office.get(f"{BASE}operations/", {"ticket_id": 999999}).json()["ticket"] is None
+    empty = QueueTicketFactory()
+    assert office.get(f"{BASE}operations/", {"ticket_id": empty.id}).json()["ticket"]["queue_number"] == empty.queue_number
+    # the same queries for 1 and for 20 lines of the partita
+    SianOperationFactory(ticket=empty, tank=StorageTankFactory())
+    with CaptureQueriesContext(connection) as single:
+        assert office.get(f"{BASE}operations/", {"ticket_id": empty.id}).json()["count"] == 1
+    for _index in range(19):
+        SianOperationFactory(ticket=empty, tank=StorageTankFactory())
+    with django_assert_max_num_queries(len(single)):
+        assert office.get(f"{BASE}operations/", {"ticket_id": empty.id}).json()["count"] == 20
+
+
 def test_the_list_costs_the_same_queries_for_1_and_20_lines(client):
     office = login(client, "office")
     SianOperationFactory(tank=StorageTankFactory())

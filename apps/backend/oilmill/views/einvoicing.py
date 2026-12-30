@@ -552,6 +552,12 @@ class ExportZipView(APIView):
         return no_store(response)
 
 
+def _series_body(row, defaults) -> dict:
+    return {"code": row.code, "description": row.description, "self_invoice": row.self_invoice,
+            "document_types": row.document_types, "is_active": row.is_active, "default_for": defaults.get(row.code, []),
+            "member_settlement": row.code == MEMBER_SERIES}
+
+
 class SeriesView(APIView):
     """GET (STAFF): the series, each with ``default_for`` (the types a new draft takes it for)."""
 
@@ -562,10 +568,17 @@ class SeriesView(APIView):
         defaults = drafts.default_types(rows)
         if not has_capability(request.user, MEMBER_CAPABILITY):  # its documents are the settlements' holders' only
             rows = [row for row in rows if row.code != MEMBER_SERIES]
-        return Response([{"code": row.code, "description": row.description, "self_invoice": row.self_invoice,
-                          "document_types": row.document_types, "is_active": row.is_active,
-                          "default_for": defaults.get(row.code, []), "member_settlement": row.code == MEMBER_SERIES}
-                         for row in rows])
+        return Response([_series_body(row, defaults) for row in rows])
+
+
+class SeriesDetailView(APIView):
+    """PATCH (cooperative.settlement, the ADMINS) ``{is_active, reason}``: the members' series (AS) on or off."""
+
+    permission_classes = [capability(MEMBER_CAPABILITY)]
+
+    def patch(self, request, code):
+        series = drafts.set_series_active(code, request_body(request), actor=request.user)
+        return Response(_series_body(series, drafts.default_types(list(EInvoiceSeries.objects.order_by("code")))))
 
 
 class CodeTablesView(APIView):
@@ -722,6 +735,7 @@ urlpatterns = [
     path("einvoices/", EInvoicesView.as_view(), name="einvoices"),
     path("einvoices/candidates/", CandidatesView.as_view(), name="einvoice-candidates"),
     path("einvoices/series/", SeriesView.as_view(), name="einvoice-series"),
+    path("einvoices/series/<str:code>/", SeriesDetailView.as_view(), name="einvoice-series-detail"),
     path("einvoices/code-tables/", CodeTablesView.as_view(), name="einvoice-code-tables"),
     path("einvoices/receipts/", ReceiptsUploadView.as_view(), name="einvoice-receipts"),
     path("einvoices/export-zip/", ExportZipView.as_view(), name="einvoice-export-zip"),
