@@ -52,6 +52,21 @@ spec:
             - name: scale
               containerPort: {{ $reader.listenPort }}
               protocol: TCP
+          {{- with $reader.livenessProbe }}
+          {{- if .enabled }}
+          # The sender thread's mark in /tmp, every 30 seconds, also with the backend down.
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - from oilmill.socket_reader_service import health_check; health_check()
+            initialDelaySeconds: {{ .initialDelaySeconds }}
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
           resources:
             {{- toYaml $reader.resources | nindent 12 }}
           securityContext:

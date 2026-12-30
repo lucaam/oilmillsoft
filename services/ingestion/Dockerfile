@@ -39,3 +39,9 @@ ENV FORKLIFT_LOG_PATH=/data/forklift/extrim.log \
     BACKEND_URL=http://backend:8010
 
 CMD ["python", "-m", "ingestion.main", "daemon"]
+# The daemon's loop touches /tmp/ingestion-daemon.alive at every round (ingestion.health), the
+# failed ones too: older than 5 minutes means stuck. A one-off import (`once`) writes no such file,
+# so its container turns unhealthy after the start period: nothing waits for it. The Helm chart
+# runs the same check as an exec probe (Kubernetes ignores HEALTHCHECK).
+HEALTHCHECK --interval=60s --timeout=10s --start-period=60s --retries=3 \
+    CMD ["python", "-m", "ingestion.health"]

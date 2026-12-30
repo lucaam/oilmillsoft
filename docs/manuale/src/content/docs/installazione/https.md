@@ -124,6 +124,22 @@ negli aggiornamenti. Non lanciare comandi con `-f docker-compose.prod.yml` da so
 l'override il compose non conosce più Caddy, che resta acceso come container "orfano", e ricrea
 `web` con la porta 80 pubblicata; la porta è già occupata da Caddy e `web` non riparte.
 
+### Volume di Caddy di una versione precedente
+
+Fino a dicembre 2026 Caddy girava come root. Ora gira come utente con uid 1000, e un volume
+`caddy_data` creato allora contiene file di root che il nuovo utente non legge: Caddy si
+riavvia di continuo e nel suo log (`docker compose logs caddy`) compare `permission denied`.
+Docker non cambia i permessi di un volume che esiste già. Dopo il primo aggiornamento, una volta:
+
+```sh
+docker compose stop caddy
+docker compose run --rm --no-deps --user 0:0 --cap-add CHOWN caddy chown -R 1000:1000 /data /config
+docker compose up -d
+```
+
+`docker compose ps caddy` torna `healthy`. Certificati e CA locale restano gli stessi: sui
+dispositivi non si reinstalla nulla.
+
 ## Verificare
 
 1. Dal server o da un PC della LAN:

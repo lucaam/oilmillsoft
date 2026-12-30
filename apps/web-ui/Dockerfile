@@ -32,18 +32,34 @@ RUN npm run build
 
 # Production front end: the built bundle behind nginx, which also proxies the backend
 # (/api, /ws, /admin), serves the collected static files, the uploads and the manuals (/manuale/).
+# nginx runs as its own user (101) on 8080, master process included, in docker-compose.prod.yml
+# as in the Helm chart: no port below 1024, no capability.
 FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 AS prod
 # The image renders /etc/nginx/templates at start (envsubst): only the OILMILL_* variables, nginx's
 # own $variables stay. OILMILL_NUM_PROXIES: 1 = nginx faces the browsers (docker-compose.prod.yml).
 # OILMILL_BACKEND_UPSTREAM: the backend's host:port (the compose service; the Helm chart sets its own).
-# OILMILL_LISTEN_PORT: nginx's port (the Helm chart runs it as a non-root user, on 8080).
+# OILMILL_LISTEN_PORT: nginx's port, above 1024 for a non-root user.
 ENV NGINX_ENVSUBST_FILTER=^OILMILL_ \
     OILMILL_NUM_PROXIES=1 \
     OILMILL_BACKEND_UPSTREAM=backend:8010 \
-    OILMILL_LISTEN_PORT=80
+    OILMILL_LISTEN_PORT=8080
 COPY apps/web-ui/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY apps/web-ui/nginx/security-headers.conf apps/web-ui/nginx/proxy-headers.conf /etc/nginx/oilmill/
 COPY apps/web-ui/nginx/templates/ /etc/nginx/templates/
 COPY --from=build /app/apps/web-ui/dist /usr/share/nginx/html
 COPY --from=docs /docs/dist /usr/share/nginx/html/manuale
-EXPOSE 80
+# Non-root: no "user" directive (only a root master switches user), the pid file in /tmp, and
+# nginx's user owns what it writes, the rendered templates (conf.d) and the temporary files of
+# the requests (/var/cache/nginx). The Helm chart mounts emptyDirs on conf.d, /var/cache/nginx and
+# /tmp (read-only root filesystem). The checks fail the build if a new nginx.conf drifts.
+RUN sed -i -e '/^user[[:space:]]/d' -e 's|^pid[[:space:]].*|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf \
+    && grep -qx 'pid /tmp/nginx.pid;' /etc/nginx/nginx.conf \
+    && ! grep -q '^user[[:space:]]' /etc/nginx/nginx.conf \
+    && chown -R 101:101 /etc/nginx/conf.d /var/cache/nginx
+# by its uid ("nginx"), which Kubernetes' runAsNonRoot can check
+USER 101
+EXPOSE 8080
+# A static file, never /healthz (nginx passes it to the backend). The Helm chart has its own
+# probes on the same kind of path (Kubernetes ignores HEALTHCHECK).
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+    CMD ["sh", "-c", "wget -q --spider \"http://127.0.0.1:${OILMILL_LISTEN_PORT}/\""]

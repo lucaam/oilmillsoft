@@ -53,6 +53,18 @@ spec:
             - name: INGEST_BATCH_SIZE
               value: {{ include "oilmillsoft.envString" $ingestion.batchSize | quote }}
             {{- end }}
+          {{- with $ingestion.livenessProbe }}
+          {{- if .enabled }}
+          # The daemon's mark in /tmp at every round of its loop, also with the backend down.
+          livenessProbe:
+            exec:
+              command: ["python", "-m", "ingestion.health"]
+            initialDelaySeconds: {{ .initialDelaySeconds }}
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
           resources:
             {{- toYaml $ingestion.resources | nindent 12 }}
           securityContext:

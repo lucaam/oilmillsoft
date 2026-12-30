@@ -12,8 +12,8 @@ import mode-{$OILMILL_TLS_MODE}.caddy
 {$OILMILL_DOMAIN} {
 	import oilmill_tls
 	# X-Forwarded-For/-Proto/-Host are set by Caddy and passed on by nginx: the backend
-	# counts two proxies (OILMILL_NUM_PROXIES=2)
-	reverse_proxy web:80
+	# counts two proxies (OILMILL_NUM_PROXIES=2). nginx listens on 8080 (a non-root user).
+	reverse_proxy web:8080
 }
 
 http://{$OILMILL_DOMAIN} {

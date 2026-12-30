@@ -41,6 +41,7 @@ def paths(tmp_path):
 
 def _daemon(paths, client, **kwargs):
     log, state = paths
+    kwargs.setdefault("health_path", str(state.parent / "alive"))
     return ForkliftTailDaemon(str(log), str(state), "http://backend.invalid", client=client, sleep=lambda _s: None, **kwargs)
 
 
@@ -92,7 +93,10 @@ def test_run_forever_survives_errors_with_backoff(paths):
             raise Stop()
 
     log_path, state_path = paths
-    daemon = ForkliftTailDaemon(str(log_path), str(state_path), "http://x", client=client, sleep=fake_sleep, poll_seconds=2)
+    daemon = ForkliftTailDaemon(
+        str(log_path), str(state_path), "http://x", client=client, sleep=fake_sleep, poll_seconds=2,
+        health_path=str(log_path.parent / "alive"),
+    )
     with pytest.raises(Stop):
         daemon.run_forever()
     assert sleeps[:2] == [2, 4]  # exponential backoff while the backend is down

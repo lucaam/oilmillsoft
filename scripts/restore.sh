@@ -108,8 +108,9 @@ if [ -f "$TMP/caddy_data.tar" ]; then
     [ -n "$(volume_name caddy_data)" ] || compose up --no-start > /dev/null
     CADDY_VOLUME=$(volume_name caddy_data)
     [ -n "$CADDY_VOLUME" ] || die "the database and the uploads are restored, but the caddy_data volume cannot be created"
+    # owned by Caddy's user (uid 1000), also from a backup of the root Caddy before
     compose run --rm --no-deps -T --user 0:0 -v "$CADDY_VOLUME:/caddy_data" backend \
-      sh -c 'find /caddy_data -mindepth 1 -delete && tar -C /caddy_data -xf -' < "$TMP/caddy_data.tar"
+      sh -c 'find /caddy_data -mindepth 1 -delete && tar -C /caddy_data -xf - && chown -R 1000:1000 /caddy_data' < "$TMP/caddy_data.tar"
   else
     echo "caddy_data not restored: this stack has no HTTPS override (COMPOSE_FILE)"
   fi

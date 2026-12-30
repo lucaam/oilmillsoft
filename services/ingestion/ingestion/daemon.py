@@ -8,6 +8,7 @@ from typing import Callable
 
 import requests
 
+from ingestion import health
 from ingestion.api_client import BackendClient
 from ingestion.models import WeighingRecord
 from ingestion.sources.forklift import parse_extrim_log_line
@@ -47,6 +48,7 @@ class ForkliftTailDaemon:
         max_backoff_seconds: float = 60.0,
         client: BackendClient | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        health_path: str | None = None,
     ) -> None:
         self.log_path = Path(log_path)
         self.state_path = Path(state_path)
@@ -56,6 +58,7 @@ class ForkliftTailDaemon:
         self.max_backoff_seconds = max_backoff_seconds
         self.client = client or BackendClient(backend_url)
         self._sleep = sleep
+        self.health_path = health_path or health.health_path()
         state = self._load_state()
         self.offset = int(state.get("offset", 0))
         self.inode = state.get("inode")
@@ -145,6 +148,7 @@ class ForkliftTailDaemon:
             if len(batch) >= self.batch_size:
                 self._push(batch)
                 self._commit(batch_end)
+                health.touch(self.health_path)  # a long backlog is progress too
                 batch = []
         if batch:
             self._push(batch)
@@ -164,6 +168,8 @@ class ForkliftTailDaemon:
         backoff = self.poll_seconds
         self._last_heartbeat = 0.0
         while True:
+            # every round, a failed one too: the backend being down is no reason for a restart
+            health.touch(self.health_path)
             try:
                 self.poll_once()
                 self._maybe_heartbeat()

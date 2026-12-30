@@ -37,6 +37,71 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: SCALE_ALLOWED_IPS, value: 192.0.2.50}
 
+  - it: probes the scale reader's liveness mark, and the probe can be switched off
+    template: templates/socket-reader.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      socketReader.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command
+          value: ["python", "-c", "from oilmill.socket_reader_service import health_check; health_check()"]
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 60
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: leaves the scale reader without a probe when switched off
+    template: templates/socket-reader.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      socketReader.enabled: true
+      socketReader.livenessProbe.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+
+  - it: probes the forklift daemon's liveness mark, and the probe can be switched off
+    template: templates/ingestion.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      ingestion.enabled: true
+      ingestion.logVolume:
+        persistentVolumeClaim: {claimName: forklift-log}
+      ingestion.livenessProbe.failureThreshold: 5
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command
+          value: ["python", "-m", "ingestion.health"]
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.failureThreshold
+          value: 5
+      # the mark is in /tmp, an emptyDir (read-only root filesystem)
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: tmp, mountPath: /tmp}
+
+  - it: leaves the forklift daemon without a probe when switched off
+    template: templates/ingestion.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      ingestion.enabled: true
+      ingestion.logVolume:
+        persistentVolumeClaim: {claimName: forklift-log}
+      ingestion.livenessProbe.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+
   - it: wants the forklift's log volume
     template: templates/ingestion.yaml
     set:
