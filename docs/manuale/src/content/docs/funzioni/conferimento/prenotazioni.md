@@ -190,7 +190,9 @@ Il programma collega la prenotazione alla partita del cliente:
 - altrimenti, se il cliente ha pesate validate non in coda, le mette in coda subito. Le pesate
   vanno in una partita nuova oppure, secondo l'impostazione **Pesate successive dello stesso
   cliente** (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli)), in una
-  partita del cliente già in coda: la prenotazione prende la partita in cui sono entrate. In tutti
+  partita del cliente già in coda: la prenotazione prende la partita in cui sono entrate. Una
+  partita ha una sola prenotazione: le pesate non entrano mai in una partita che ne ha già
+  un'altra, e in quel caso il programma apre una partita nuova, che prende la prenotazione. In tutti
   e due i casi compare **PR-XXXX: arrivata, in coda come partita n. N.**;
 - altrimenti compare **PR-XXXX: arrivata. La partita nascerà con la prima pesata del cliente.**:
   la prima partita del cliente creata in giornata prende la prenotazione.
@@ -204,7 +206,9 @@ Un cliente segnato **Assente** che arriva in ritardo si registra allo stesso mod
 
 All'avvio della molitura una partita prenotata va sulla linea dello slot: con più linee attive la
 finestra della linea propone **Quella della prenotazione** (vedi
-[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)).
+[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Con **Avanza…**
+la prima partita avviata va invece sulla linea che la molitura completata lascia libera, se quella
+molitura ne ha una (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#far-avanzare-la-coda)).
 
 ## Gli stati della prenotazione
 
