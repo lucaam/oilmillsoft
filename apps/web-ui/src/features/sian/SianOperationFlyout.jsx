@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTag, IconTrash, IconUsers } from '@tabler/icons-react'
+import { Badge, Button, CopyButton, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { IconArrowBackUp, IconCheck, IconCopy, IconEye, IconExternalLink, IconFileImport, IconLock, IconTag, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDate, formatDateTime, formatPercent, millToday } from '../../lib/format'
@@ -480,6 +480,20 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
               </Button>
             )}
           </Group>
+          {/* the key the register's manual entry asks for a fact (Registra a mano › Su un fatto) */}
+          {line.source_key && (
+            <Group gap="xs" wrap="wrap">
+              <Text size="xs" c="dimmed">{t('sian.flyout.source_key')}</Text>
+              <Text size="xs" ff="monospace" data-test-subj="sian-op-source-key">{line.source_key}</Text>
+              <CopyButton value={line.source_key}>
+                {({ copied, copy }) => (
+                  <Button variant="subtle" size="xs" leftSection={<IconCopy size={14} />} onClick={copy} data-test-subj="sian-op-source-key-copy">
+                    {t(copied ? 'sian.flyout.source_key_copied' : 'sian.flyout.source_key_copy')}
+                  </Button>
+                )}
+              </CopyButton>
+            </Group>
+          )}
 
           {/* the DOP/IGP fields of a line that is not edited here: read-only */}
           {!(editable.size > 0 && form) && <SianDopSection line={line} form={null} editable={NO_FIELDS} set={set} errorOn={null} error="" />}

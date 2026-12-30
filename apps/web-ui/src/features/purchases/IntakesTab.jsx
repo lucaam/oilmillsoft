@@ -42,6 +42,15 @@ export function PayableBadge({ payable }) {
 // it (with a reason), the contract and the trader's time before the approval; the valuation
 // (purchases.write), its lines and amount; the approval and its revocation (purchases.prices); the
 // void with a reason; the payable.
+// what a revocation leaves, by kind: a purchase's valuation editable again; a member's contribution
+// (for the settlement) and the own olives (never valued here) back to be valued, without it
+const REVOKE_HELP = Object.freeze({
+  contribution: 'purchases.intakes.revoke_help_contribution',
+  own_harvest: 'purchases.intakes.revoke_help_own_harvest',
+})
+// the partita column sorts as it reads: by campaign, then by the number in it
+const partitaSortKey = (item) => (item.queue_number == null ? '' : `${item.campaign ?? ''}#${String(item.queue_number).padStart(6, '0')}`)
+
 // «n. 8»; «—» for a partita whose number the payload lacks; free when there is none
 const partitaText = (t, intake) => {
   if (intake.queue_number != null) return t('purchases.intakes.partita_number', { number: intake.queue_number })
@@ -307,7 +316,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
       )}
       {modal === 'revoke' && (
         <ReasonModal testSubj="intake-revoke" title={t('purchases.intakes.revoke_title', { id: intake.id })}
-          description={t(intake.kind === 'contribution' ? 'purchases.intakes.revoke_help_contribution' : 'purchases.intakes.revoke_help')}
+          description={t(REVOKE_HELP[intake.kind] ?? 'purchases.intakes.revoke_help')}
           label={t('purchases.common.reason')} confirmLabel={t('purchases.intakes.revoke')} minLength={REASON_MIN} maxLength={REASON_MAX}
           onClose={() => setModal(null)} onConfirm={actWithReason('revoke-approval', 'purchases.intakes.revoked', 'purchases.intakes.revoke_approval_failed')} />
       )}
@@ -366,7 +375,7 @@ export default function IntakesTab({ user, focusId = null }) {
     { field: 'supplier', name: t('purchases.common.supplier'), render: (supplier, item) => (supplier ? partyText(supplier) : t(`purchases.intake_kinds.${item.kind}`)), sortable: (item) => item.supplier?.customer_number ?? '' },
     { field: 'kg', name: t('purchases.intakes.kg'), align: 'right', render: intakeKgText, sortable: (item) => Number(item.kg) },
     { field: 'contract_number', name: t('purchases.intakes.contract'), render: (value) => value ?? '—', defaultHidden: true },
-    { field: 'queue_ticket_id', name: t('purchases.intakes.partita'), render: (_value, item) => partitaText(t, item), defaultHidden: true },
+    { field: 'queue_ticket_id', name: t('purchases.intakes.partita'), render: (_value, item) => partitaText(t, item), sortable: partitaSortKey, defaultHidden: true },
     {
       field: 'price_status', name: t('purchases.intakes.status'), sortable: false,
       render: (value, item) => (

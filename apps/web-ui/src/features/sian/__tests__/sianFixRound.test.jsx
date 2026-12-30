@@ -213,6 +213,9 @@ describe('the classifications of the oil', () => {
     fireEvent.click(within(row).getByTestId('sian-classification-line-31'))
     const flyout = await screen.findByTestId('sian-op-flyout')
     expect(within(flyout).getByTestId('sian-op-source')).toHaveTextContent('Classificazione #31')
+    // the key the register's manual entry asks for, small and copyable
+    expect(within(flyout).getByTestId('sian-op-source-key')).toHaveTextContent('classification:31')
+    expect(within(flyout).getByTestId('sian-op-source-key-copy')).toBeInTheDocument()
     fireEvent.click(within(flyout).getByTestId('sian-op-source-open'))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('tab=classifications&tank_id=4'))
   })
