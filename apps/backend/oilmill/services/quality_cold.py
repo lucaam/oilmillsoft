@@ -743,10 +743,3 @@ def cold_after_values(tank_id) -> dict:
         return _incoming(kind, batch=batch_of(ticket_id), pair_id=pair_id, pair_moment=pair_moment or moved_at, live=False)
 
     return _walk(_rows(tank_id), incoming_of)[1]
-
-
-def run_cold(run) -> dict:
-    """The "a freddo" of a bottling run: the tank's before its unload (all the oil it took)."""
-    movement = run.tank_movement
-    state = tank_cold_state(run.tank_id, before=(movement.moved_at, movement.id))
-    return state or dict(NOT_COLD)
