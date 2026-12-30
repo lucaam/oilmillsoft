@@ -1,0 +1,6 @@
+# Project documentation site (mkdocs.yml), built by scripts/build-docs-site.sh.
+mkdocs==1.6.1
+mkdocs-material==9.8.3
+# They read the blocks that scripts/mkdocs_hooks.py converts (scripts/test_mkdocs_hooks.py).
+markdown==3.11.5
+pymdown-extensions==14.1

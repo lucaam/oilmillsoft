@@ -1,0 +1,116 @@
+# Project documentation site, published on GitHub Pages together with the user manual
+# (docs/manuale, served under /manuale/): see scripts/build-docs-site.sh.
+site_name: OilMillSoft
+site_description: Gestionale on-prem per frantoio oleario, documentazione del progetto
+site_url: https://lucaam.github.io/oilmillsoft/
+repo_url: https://github.com/lucaam/oilmillsoft
+repo_name: lucaam/oilmillsoft
+edit_uri: edit/main/docs/
+
+# Not published:
+# - manuale/: the Astro Starlight sources of the user manual, built on their own;
+# - audit/: the November 2026 code audit, an internal snapshot of findings (security ones too)
+#   on an old branch;
+# - db-review-frantoio.md: a working note on the tables of the previous software of the mill;
+# - analisi-funzionale/strumenti/, revisioni/ and fascicoli/: the review tool, the answers of
+#   the reviewers (with their initials) and the booklets it generates.
+# Links to these files point to GitHub (scripts/mkdocs_hooks.py).
+exclude_docs: |
+  /manuale/
+  /audit/
+  /db-review-frantoio.md
+  /analisi-funzionale/strumenti/
+  /analisi-funzionale/revisioni/
+  /analisi-funzionale/fascicoli/
+
+# `mkdocs build --strict` fails on every warning: a page outside the nav, a broken link
+# or a link to a missing anchor. The absolute links are the ones to the manual.
+validation:
+  omitted_files: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  # The user manual (docs/manuale), published under manuale/ by scripts/build-docs-site.sh.
+  - Manuale utente: manuale/
+  - Installazione:
+      - Messa in produzione: go-live.md
+      # Left out of the nav while the file does not exist (OPTIONAL_PAGES of the hooks).
+      - Deploy su Kubernetes: deploy/kubernetes.md
+      # ENV_CONFIG.md and ADVANCED_FEATURES.md are at the repository root (ROOT_PAGES of the hooks).
+      - Variabili d'ambiente: ENV_CONFIG.md
+  - Sviluppo:
+      - Linee guida: development-guidelines.md
+      - Architettura: architecture.md
+      - Anagrafica clienti e dispositivi: ADVANCED_FEATURES.md
+      - Contratto di ingest delle pesate: ingest-contract.md
+      - Coda pubblica e privacy: public-queue-and-privacy.md
+      # RELEASE.md of the repository root, left out of the nav while it does not exist.
+      - Immagini, chart e rilasci: RELEASE.md
+  - Progetto:
+      - Roadmap: ROADMAP.md
+      - Piano di ripresa: piano-ripresa.md
+      - Note di rilascio:
+          - Fase 1 (12/11/2026): release-notes/2026-11-12-fase-1.md
+          - Prezzo e totale delle pesate (12/06/2026): release-notes/2026-06-12-price-total.md
+  - Specifiche:
+      - Piano della Fase 2: specs/fase-2-piano.md
+      - Coda, liste, tablet e offline: specs/fase-2-ux-offline.md
+      - Funzioni dai concorrenti: specs/fase-2-funzioni-competitor.md
+      - Pagamenti e limiti normativi: specs/fase-2-pagamenti-e-limiti.md
+      - Amministrazione e SIAN: specs/amministrazione-sian.md
+      - Amministrazione e SIAN, i pacchetti: specs/amministrazione-sian-pacchetti.md
+      - PWA e notifiche push: specs/pwa-notifiche.md
+      - Pareri e revisioni di dominio:
+          - Revisione dell'ondata E: specs/amministrazione-revisione-ondata-e.md
+          - Parere per l'ondata F: specs/amministrazione-parere-ondata-f.md
+          - Parere per l'ondata G: specs/parere-ondata-g.md
+          - Parere per l'ondata H: specs/parere-ondata-h.md
+          - Revisione dell'ondata H: specs/revisione-dominio-ondata-h.md
+  - Analisi funzionale:
+      - analisi-funzionale/README.md
+      - Indice dei casi d'uso: analisi-funzionale/indice.md
+      # Expanded by scripts/mkdocs_hooks.py from analisi-funzionale/indice.md.
+      - Casi d'uso: analisi-funzionale/casi-uso/
+      - Attori: analisi-funzionale/attori.md
+      - Glossario: analisi-funzionale/glossario.md
+      - Regole configurabili: analisi-funzionale/regole-configurabili.md
+      - Domande aperte: analisi-funzionale/domande-aperte.md
+      - Scelte provvisorie: analisi-funzionale/scelte-provvisorie.md
+      - Sintesi delle differenze: analisi-funzionale/sintesi-differenze.md
+      - Differenze trovate: analisi-funzionale/differenze-trovate.md
+      - Modello del caso d'uso: analisi-funzionale/modello-caso-uso.md
+
+theme:
+  name: material
+  language: it
+  palette:
+    primary: green
+    accent: light green
+  features:
+    - content.code.copy
+    - content.action.edit
+    - navigation.indexes
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+
+plugins:
+  - search:
+      lang: it
+
+hooks:
+  - scripts/mkdocs_hooks.py
+
+# The documents are written for GitHub: scripts/mkdocs_hooks.py adapts their lists, and
+# sane_lists keeps the numbers of an ordered list and separates lists of different kinds.
+markdown_extensions:
+  - admonition
+  - attr_list
+  - sane_lists
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.details

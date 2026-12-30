@@ -1,12 +1,16 @@
 // Manuali di OilMillSoft: sito statico servito su /manuale/ dal nginx dell'immagine web
 // (apps/web-ui/Dockerfile, stage "docs"). Funziona in LAN senza internet: nessuna risorsa
 // esterna, ricerca offline (Pagefind). Sorgenti in src/content/docs/, regole in STILE.md.
+//
+// MANUALE_BASE cambia il percorso, per esempio /oilmillsoft/manuale per GitHub Pages. Le pagine
+// si collegano con /manuale/...: scripts/build-docs-site.sh le porta sul percorso nuovo prima
+// del build, e il validatore dei link fa fallire un build con un link rimasto fuori.
 import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import starlightLinksValidator from 'starlight-links-validator'
 
 export default defineConfig({
-  base: '/manuale',
+  base: process.env.MANUALE_BASE || '/manuale',
   trailingSlash: 'always',
   // Niente telemetria né richieste esterne in fase di build.
   telemetry: false,

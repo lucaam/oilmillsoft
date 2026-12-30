@@ -1,0 +1,104 @@
+name: Deploy Docs to GitHub Pages
+
+# https://lucaam.github.io/oilmillsoft/: the project documentation (mkdocs.yml, docs/) and,
+# under manuale/, the user manual (docs/manuale), both built by scripts/build-docs-site.sh.
+# Deploys only from main; on a pull request it only builds the site.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'ENV_CONFIG.md'
+      - 'ADVANCED_FEATURES.md'
+      - 'RELEASE.md'
+      - 'requirements-docs.txt'
+      - 'scripts/build-docs-site.sh'
+      - 'scripts/mkdocs_hooks.py'
+      - 'scripts/test_mkdocs_hooks.py'
+      - '.github/workflows/docs-deploy.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'ENV_CONFIG.md'
+      - 'ADVANCED_FEATURES.md'
+      - 'RELEASE.md'
+      - 'requirements-docs.txt'
+      - 'scripts/build-docs-site.sh'
+      - 'scripts/mkdocs_hooks.py'
+      - 'scripts/test_mkdocs_hooks.py'
+      - '.github/workflows/docs-deploy.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # On main the latest push wins, but a deployment that started is never cut short.
+  # A pull request or a run from another branch has its own group, where a new run
+  # cancels the old build.
+  group: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'pages' || format('docs-{0}', github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' || github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    # bash -eo pipefail
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.15"
+  # The Node of the manual's stage in apps/web-ui/Dockerfile.
+  NODE_VERSION: "24"
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-docs.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: docs/manuale/package-lock.json
+
+      - name: Build the documentation and the manual
+        run: scripts/build-docs-site.sh site
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ./site/
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publish the site
+      id-token: write # deploy-pages authenticates with an OIDC token
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
