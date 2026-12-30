@@ -46,6 +46,7 @@
     "parcel_particella": "Particella",
     "parcel_add": "Aggiungi particella",
     "parcel_remove": "Togli la particella",
+    "suggestions_failed": "Le particelle già usate dal cliente non si leggono ora: inseriscile a mano.",
     "suggestions_title": "Particelle già usate dal cliente",
     "warnings_title": "Da controllare",
     "warning_ground_certified": "Molti disciplinari DOP/IGP escludono le olive raccolte da terra.",

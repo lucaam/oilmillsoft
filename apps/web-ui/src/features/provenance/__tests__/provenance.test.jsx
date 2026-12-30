@@ -152,6 +152,16 @@ describe('ProvenanceFlyout', () => {
   })
   afterEach(() => undoStore.clearLastAction())
 
+  it('says the customer\'s parcels could not be read, and the form still works', async () => {
+    const plain = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => (String(url).includes('/provenance/customer-parcels/')
+      ? respond({ detail: 'Errore interno.' }, 500)
+      : plain(url, init))))
+    show(<ProvenanceFlyout weighing={{ id: 7, occurred_at: '2026-11-10T09:00:00Z' }} user={{ role: 'forklift' }} onClose={vi.fn()} />)
+    expect(await screen.findByTestId('prov-parcel-suggestions-failed')).toHaveTextContent('inseriscile a mano')
+    expect(screen.getByTestId('prov-organic')).toBeInTheDocument()
+  })
+
   it('says the cultivars could not be read, with its retry, instead of offering none', async () => {
     let cultivarsDown = true
     const plain = globalThis.fetch

@@ -46,6 +46,7 @@
     "parcel_particella": "Parcel",
     "parcel_add": "Add parcel",
     "parcel_remove": "Remove the parcel",
+    "suggestions_failed": "The customer's parcels used before cannot be read now: enter them by hand.",
     "suggestions_title": "Parcels the customer used before",
     "warnings_title": "To check",
     "warning_ground_certified": "Many PDO/PGI specifications exclude olives picked up from the ground.",

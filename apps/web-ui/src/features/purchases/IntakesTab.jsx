@@ -306,7 +306,8 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
           onClose={() => setModal(null)} onConfirm={actWithReason('void', 'purchases.intakes.voided', 'purchases.intakes.void_failed')} />
       )}
       {modal === 'revoke' && (
-        <ReasonModal testSubj="intake-revoke" title={t('purchases.intakes.revoke_title', { id: intake.id })} description={t('purchases.intakes.revoke_help')}
+        <ReasonModal testSubj="intake-revoke" title={t('purchases.intakes.revoke_title', { id: intake.id })}
+          description={t(intake.kind === 'contribution' ? 'purchases.intakes.revoke_help_contribution' : 'purchases.intakes.revoke_help')}
           label={t('purchases.common.reason')} confirmLabel={t('purchases.intakes.revoke')} minLength={REASON_MIN} maxLength={REASON_MAX}
           onClose={() => setModal(null)} onConfirm={actWithReason('revoke-approval', 'purchases.intakes.revoked', 'purchases.intakes.revoke_approval_failed')} />
       )}
@@ -365,7 +366,7 @@ export default function IntakesTab({ user, focusId = null }) {
     { field: 'supplier', name: t('purchases.common.supplier'), render: (supplier, item) => (supplier ? partyText(supplier) : t(`purchases.intake_kinds.${item.kind}`)), sortable: (item) => item.supplier?.customer_number ?? '' },
     { field: 'kg', name: t('purchases.intakes.kg'), align: 'right', render: intakeKgText, sortable: (item) => Number(item.kg) },
     { field: 'contract_number', name: t('purchases.intakes.contract'), render: (value) => value ?? '—', defaultHidden: true },
-    { field: 'queue_ticket_id', name: t('purchases.intakes.partita'), render: (value) => (value ? `#${value}` : t('purchases.intakes.free')), defaultHidden: true },
+    { field: 'queue_ticket_id', name: t('purchases.intakes.partita'), render: (_value, item) => partitaText(t, item), defaultHidden: true },
     {
       field: 'price_status', name: t('purchases.intakes.status'), sortable: false,
       render: (value, item) => (

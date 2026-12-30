@@ -465,7 +465,7 @@
       "title": "Recorded by hand on the portal",
       "description": "A line already entered by hand on the SIAN portal: it becomes accepted with its number.",
       "source_key": "Source",
-      "source_key_help": "The key of the fact (for example batch:12:T0A).",
+      "source_key_help": "Usually recorded from the register's line, which names it already. Here the fact's key, e.g. batch:12:T0A.",
       "number": "SIAN operation number",
       "number_help": "At most 40 characters.",
       "date": "Operation date",
@@ -824,6 +824,25 @@
     "adapters": {
       "provisional_csv_v0": "CSV for the review and the manual entry",
       "other": "Unknown format"
+    },
+    "source_kinds": {
+      "batch": "Milling",
+      "movement": "Tank movement",
+      "mix": "Blend",
+      "run": "Bottling run",
+      "ddt": "DDT",
+      "settlement": "Delivery",
+      "classification": "Classification",
+      "declass": "Declassification",
+      "intake": "Intake",
+      "intake_day": "Supplier's intakes of the day",
+      "dop_cert": "PDO/PGI certification",
+      "fg_movement": "Finished-goods movement",
+      "pomace": "Pomace movement",
+      "pomace_inventory": "Pomace inventory",
+      "retail": "Counter",
+      "sale": "Sale",
+      "manual": "Manual entry"
     }
   }
 }

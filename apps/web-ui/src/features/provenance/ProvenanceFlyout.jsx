@@ -112,6 +112,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   const [cultivarSearch, setCultivarSearch] = useState('')
   const [suggestions, setSuggestions] = useState([])
   const [loadError, setLoadError] = useState('')
+  const [suggestionsFailed, setSuggestionsFailed] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [serverErrors, setServerErrors] = useState({})
   const [conflict, setConflict] = useState(false)
@@ -135,10 +136,12 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
       const body = await apiFetch(`/weighings/${weighing.id}/provenance/`)
       const [list, parcels] = await Promise.all([
         readCultivars({ id: body.cultivar_id, name: body.cultivar }),
-        body.customer_id ? apiFetch(`/provenance/customer-parcels/?customer_id=${body.customer_id}`).catch(() => []) : Promise.resolve([]),
+        // the parcels of past deliveries are suggestions: a failed read says so, the form still works
+        body.customer_id ? apiFetch(`/provenance/customer-parcels/?customer_id=${body.customer_id}`).catch(() => null) : Promise.resolve([]),
       ])
       setCultivars(list)
       setSuggestions(Array.isArray(parcels) ? parcels : [])
+      setSuggestionsFailed(parcels === null)
       setLoaded(body)
       setForm(formFromApi(body))
       setConflict(false)
@@ -438,6 +441,9 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
             </Group>
           </Stack>
 
+          {!readOnly && suggestionsFailed && (
+            <Text size="sm" c="dimmed" data-test-subj="prov-parcel-suggestions-failed">{t('provenance.suggestions_failed')}</Text>
+          )}
           {!readOnly && available.length > 0 && (
             <Stack gap="xs">
               <Title order={5}>{t('provenance.suggestions_title')}</Title>

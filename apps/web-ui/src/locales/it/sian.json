@@ -465,7 +465,7 @@
       "title": "Registrata a mano sul portale",
       "description": "Una riga già inserita a mano sul portale SIAN: diventa acquisita con il suo numero.",
       "source_key": "Sorgente",
-      "source_key_help": "La chiave del fatto (per esempio batch:12:T0A).",
+      "source_key_help": "Di solito si registra dalla riga del registro, che la indica già. Qui la chiave del fatto, per esempio batch:12:T0A.",
       "number": "Numero dell'operazione SIAN",
       "number_help": "Al massimo 40 caratteri.",
       "date": "Data dell'operazione",
@@ -824,6 +824,25 @@
     "adapters": {
       "provisional_csv_v0": "CSV per la revisione e l'inserimento a mano",
       "other": "Formato non riconosciuto"
+    },
+    "source_kinds": {
+      "batch": "Molitura",
+      "movement": "Movimento di botte",
+      "mix": "Miscela",
+      "run": "Confezionamento",
+      "ddt": "DDT",
+      "settlement": "Consegna",
+      "classification": "Classificazione",
+      "declass": "Declassamento",
+      "intake": "Assunzione",
+      "intake_day": "Assunzioni del fornitore nel giorno",
+      "dop_cert": "Certificazione DOP/IGP",
+      "fg_movement": "Movimento del prodotto finito",
+      "pomace": "Movimento della sansa",
+      "pomace_inventory": "Inventario della sansa",
+      "retail": "Banco",
+      "sale": "Vendita",
+      "manual": "Inserimento manuale"
     }
   }
 }
