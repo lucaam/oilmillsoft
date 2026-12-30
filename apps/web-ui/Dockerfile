@@ -1,6 +1,6 @@
 # Build context: repository root (npm workspace with a single root package-lock.json).
 #   docker build -f apps/web-ui/Dockerfile --target dev .
-FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS deps
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/web-ui/package.json apps/web-ui/package.json
@@ -23,7 +23,7 @@ RUN npm run --workspace apps/web-ui build
 # The manuals (docs/manuale, a static Astro Starlight site): a standalone npm project with its
 # own lockfile, outside the workspace, so it never changes the build of the UI. Its build
 # fails on a broken internal link.
-FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS docs
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS docs
 WORKDIR /docs
 COPY docs/manuale/package.json docs/manuale/package-lock.json ./
 RUN npm ci --no-audit --no-fund
