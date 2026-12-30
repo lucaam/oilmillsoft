@@ -212,6 +212,15 @@ describe('BookingsPage', () => {
     expect(await screen.findByTestId('bookings-privacy-none')).toBeInTheDocument()
   })
 
+  it('keeps «Linea» and its number together in the day\'s slots and bookings', async () => {
+    const two = [...LINES, { ...LINES[0], id: 5, code: 'L2', name: 'Linea 2', calendar_id: 10 }]
+    server(routes([['/booking/overview/', overview({ lines: two })]]))
+    wrap(<BookingsPage user={office} />)
+    const row = await screen.findByTestId('bookings-day-row-PR-7K3Q')
+    expect(row.textContent).toContain('Linea\u00a01')
+    expect(screen.getByTestId('bookings-slot-09:00').textContent).toContain('09:00-10:00 · Linea\u00a01')
+  })
+
   it('says next to the title that the online booking is on, and how many requests wait', async () => {
     server(routes().map(([path, answer]) => (path === '/booking/overview/' ? [path, overview({ enabled: true, pending_count: 3 })] : [path, answer])))
     wrap(<BookingsPage user={office} />)

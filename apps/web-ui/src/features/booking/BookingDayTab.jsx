@@ -16,6 +16,9 @@ import { AVAILABILITY_TONES, STATUS_TONES, addDays, errorText, loadBookings, loa
 const REFRESH_MS = 60_000
 const PROGRESS_COLORS = { available: 'green', limited: 'yellow', full: 'red' }
 
+// a line's name with its last two words on one line: «Linea» and «2» never wrap apart
+const keepPair = (name) => String(name ?? '').replace(/ (\S+)$/, '\u00a0$1')
+
 // The day of the bookings: for the chosen day and line, the slots with their capacity, the kilos
 // confirmed and those waiting, and the bookings of the day in slot order, each with its state,
 // warnings and the check-in (the office and the tablet). The office opens a booking and types a
@@ -72,7 +75,7 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
     load()
   }
 
-  const lineName = (id) => lines.find((line) => line.id === id)?.name || ''
+  const lineName = (id) => keepPair(lines.find((line) => line.id === id)?.name)
 
   return (
     <Stack gap="md" data-test-subj="bookings-day">
@@ -161,7 +164,7 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
               <Box flex={1} miw={0}>
                 <Text size="sm">
                   {booking.customer ? `${booking.customer.customer_number} - ${booking.customer.full_name}` : (booking.contact_name || '—')}
-                  {' · '}{formatKg(booking.estimated_kg, 0)}{' · '}{booking.slot.line_name}
+                  {' · '}{formatKg(booking.estimated_kg, 0)}{' · '}{keepPair(booking.slot.line_name)}
                   {booking.queue_ticket ? ` · ${t('booking.day.partita', { number: booking.queue_ticket.queue_number })}` : ''}
                 </Text>
               </Box>
