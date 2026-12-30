@@ -203,8 +203,8 @@ class PriceListFactory(factory.django.DjangoModelFactory):
         model = PriceList
 
     name = factory.Sequence(lambda n: f"Listino {n}")
-    # unique dates: the campaign start, then one day later for each further list
-    valid_from = factory.Sequence(lambda n: Campaign.bounds_for(timezone.localdate())[1] + timedelta(days=n))
+    # unique dates in the past, each list a day after the previous one: in force today however long the session
+    valid_from = factory.Sequence(lambda n: date(2000, 7, 1) + timedelta(days=n))
 
 
 class PriceListItemFactory(factory.django.DjangoModelFactory):
