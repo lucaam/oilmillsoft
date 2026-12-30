@@ -379,17 +379,18 @@ def complete_login(request, config) -> LoginOutcome:
         )
     except MismatchingStateError as exc:
         raise SSOError("state_invalid") from exc
+    # the warnings name the error code or class, never a token or a claim
     except OAuthError as exc:
-        logger.warning("SSO token request refused (%s)", exc.error)
+        logger.warning("SSO token request refused (%s)", exc.error)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
         raise SSOError("provider_error") from exc
     except requests.RequestException as exc:
-        logger.warning("SSO token or JWKS request failed (%s)", exc.__class__.__name__)
+        logger.warning("SSO token or JWKS request failed (%s)", exc.__class__.__name__)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
         raise SSOError("provider_unreachable") from exc
     except JoseError as exc:
-        logger.warning("SSO ID token refused (%s)", exc.__class__.__name__)
+        logger.warning("SSO ID token refused (%s)", exc.__class__.__name__)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
         raise SSOError("token_invalid") from exc
     except (ValueError, KeyError, TypeError) as exc:
-        logger.warning("SSO token response unusable (%s)", exc.__class__.__name__)
+        logger.warning("SSO token response unusable (%s)", exc.__class__.__name__)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
         raise SSOError("provider_error") from exc
     userinfo = token.get("userinfo")
     if not userinfo:

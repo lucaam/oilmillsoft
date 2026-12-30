@@ -48,11 +48,15 @@ const MOVEMENTS = [
 let requests
 let answers
 let failLoad
+let tanks
+let movementCount
 beforeEach(() => {
   undoStore.setLastAction(null)
   requests = []
   answers = {}
   failLoad = false
+  tanks = [NORD, SUD]
+  movementCount = MOVEMENTS.length
   vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
     const url = String(input)
     const method = options.method || 'GET'
@@ -64,8 +68,8 @@ beforeEach(() => {
       if (answer) return answer[1]
       return reply({}, 201)
     }
-    if (url.includes('/storage-tanks/')) return reply({ results: [NORD, SUD], next: null })
-    if (url.includes('/tank-movements/')) return reply({ results: MOVEMENTS, count: MOVEMENTS.length, next: null })
+    if (url.includes('/storage-tanks/')) return reply({ results: tanks, next: null })
+    if (url.includes('/tank-movements/')) return reply({ results: MOVEMENTS, count: movementCount, next: null })
     return reply({})
   }))
 })
@@ -158,7 +162,7 @@ describe('TanksPage', () => {
     expect(within(detail).getByTestId('tanks-owner-row-mill')).toHaveTextContent('3,78 kg')
     const movements = within(detail).getByTestId('tanks-movements')
     await within(movements).findByTestId('tanks-movement-row-32')
-    expect(reads('/tank-movements/?tank=1&page_size=50')).toHaveLength(1)
+    expect(reads('/tank-movements/?tank=1&page=1&page_size=10')).toHaveLength(1)
     expect(within(within(movements).getByTestId('tanks-movement-row-32')).getByTestId('tanks-movement-reversed')).toHaveTextContent('Stornato')
     // a milling load is corrected by changing the destination, never reversed here
     const load = within(movements).getByTestId('tanks-movement-row-31')
@@ -167,6 +171,40 @@ describe('TanksPage', () => {
     expect(within(within(movements).getByTestId('tanks-movement-row-32')).queryByTestId('tanks-reverse-movement')).toBeNull()
     expect(within(within(movements).getByTestId('tanks-movement-row-34')).getByTestId('tanks-reverse-movement')).toBeInTheDocument()
     expect(within(detail).getByTestId('tanks-detail-warnings')).toHaveTextContent('più proprietari')
+  })
+
+  // one way through the movements, the server's pages: no client pages inside a "load more"
+  it('pages the movements of a tank on the server, ten at a time', async () => {
+    movementCount = 25
+    renderPage()
+    const detail = await openDetail()
+    await within(detail).findByTestId('tanks-movement-row-31')
+    expect(within(detail).queryByTestId('tanks-movements-more')).toBeNull()
+    expect(within(detail).getByTestId('tanks-movements-pager-3')).toBeInTheDocument()
+    expect(within(detail).queryByTestId('tanks-movements-pager-4')).toBeNull()
+    fireEvent.click(within(detail).getByTestId('tanks-movements-pager-2'))
+    await waitFor(() => expect(reads('/tank-movements/?tank=1&page=2&page_size=10')).toHaveLength(1))
+  })
+
+  it('names up to three owners of a tank in the list, and sums up the others', async () => {
+    const owner = (n) => ({ customer_id: n, customer_number: `C000${n}`, kg: '10.00', liters: '10.92' })
+    tanks = [
+      { ...NORD, owners: [1, 2, 3, 4, 5].map(owner) },
+      { ...SUD, owners: [1, 2, 3, 4].map(owner) },
+      { ...SUD, id: 3, code: 'T003', owners: [1, 2, 3].map(owner) },
+    ]
+    renderPage()
+    const nord = await screen.findByTestId('tanks-row-T001')
+    const more = within(nord).getByTestId('tanks-owners-more')
+    expect(more).toHaveTextContent(/^C0001, C0002, C0003 e altri 2$/)
+    expect(nord).not.toHaveTextContent('C0004')
+    // all of them on hover or focus
+    fireEvent.mouseEnter(more)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^C0001, C0002, C0003, C0004, C0005$/)
+    expect(within(screen.getByTestId('tanks-row-T002')).getByTestId('tanks-owners-more')).toHaveTextContent(/^C0001, C0002, C0003 e un altro$/)
+    const three = screen.getByTestId('tanks-row-T003')
+    expect(three).toHaveTextContent('C0001, C0002, C0003')
+    expect(within(three).queryByTestId('tanks-owners-more')).toBeNull()
   })
 
   it('reverses a movement only with a reason of at least 10 characters', async () => {

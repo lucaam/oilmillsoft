@@ -351,7 +351,8 @@ class CreditsExportView(APIView):
         writer.writerow(EXPORT_COLUMNS)
         for row in rows:
             customer = row["customer"]
-            writer.writerow([
+            # every text cell passes text_cell (oilmill.spreadsheet), the rest are numbers, dates and choices
+            writer.writerow([  # nosemgrep: python.django.security.injection.csv-writer-injection.csv-writer-injection
                 _csv_text(customer["customer_number"]), _csv_text(customer["full_name"]), "sì" if customer["is_member"] else "no",
                 customer["kind"], row["open_partite"], _csv_number(row["charged"]), _csv_number(row["paid"]),
                 _csv_number(row["residual"]), _csv_number(row["overdue_residual"]), _csv_number(row["advances"]),

@@ -1,0 +1,16 @@
+# CodeQL (the "CodeQL" jobs of .github/workflows/code-scanning.yml): the security-extended suite,
+# the default queries plus those of lower precision or severity, on Python, JavaScript/TypeScript
+# and the workflows. A false positive is dismissed in the alert (Security tab, "Dismiss alert",
+# with the reason); a path that is not ours or not code is listed here.
+name: OilMillSoft CodeQL configuration
+
+queries:
+  - uses: security-extended
+
+paths-ignore:
+  # third-party and generated
+  - "**/node_modules"
+  - "**/dist"
+  - docs/manuale/.astro
+  # the agents' helper scripts (.claude/skills), not part of the product
+  - .claude

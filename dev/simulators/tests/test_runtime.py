@@ -189,7 +189,7 @@ def test_an_unreachable_backend_is_transient():
 
 def test_sigterm_stops_a_simulator_cleanly_while_it_waits(tmp_path):
     log_path = tmp_path / "extrim.log"
-    process = subprocess.Popen(
+    process = subprocess.Popen(  # noqa: S603 (the tests' interpreter on the simulator)
         [sys.executable, "-m", "oilmill_sim", "forklift", "--codes", "7,12", "--log", str(log_path),
          "--min-interval", "600", "--max-interval", "600", "--seed", "1"],
         cwd=SIMULATORS, env={**os.environ, "PYTHONPATH": str(SIMULATORS)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
