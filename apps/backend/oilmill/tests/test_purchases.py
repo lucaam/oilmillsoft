@@ -704,6 +704,18 @@ def test_a_contribution_approved_as_a_purchase_is_revoked_and_never_self_invoice
     assert (event.payload["price_status"], event.before["amount"], event.after["amount"]) == ("open", "240.00", None)
 
 
+def test_the_intake_names_its_partita_by_its_number(client):
+    seller = supplier()
+    weighing = own_weighing(seller, "300.000")
+    ticket = own_partita([weighing])
+    intake = intake_of(weighing)
+    client.force_login(office())
+    body = client.get(f"/api/v1/purchases/intakes/{intake.id}/").json()
+    assert (body["queue_ticket_id"], body["queue_number"]) == (ticket.id, ticket.queue_number)
+    listed = {row["id"]: row for row in client.get("/api/v1/purchases/intakes/").json()["results"]}
+    assert listed[intake.id]["queue_number"] == ticket.queue_number
+
+
 def test_an_own_partita_takes_one_dop_whatever_the_case_of_its_name():
     seller = supplier()
     first = own_weighing(seller, "300.000", certification="dop", certification_name="Terra di Bari")
