@@ -635,7 +635,7 @@ def test_without_the_series_AS_the_payment_is_recorded_and_its_invoice_refused()
     assert SupplierPayment.objects.filter(pk=payment.id).exists() and not EInvoice.objects.exists()
     refused = _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin())
     assert (refused.status, refused.code, refused.extra["series"]) == (409, "member_series_missing", "AS")
-    assert str(refused) == "La serie dei soci (AS) non è attiva: un amministratore la attiva tra le serie delle fatture elettroniche."
+    assert str(refused) == "La serie dei soci (AS) non è attiva: un amministratore la attiva in Impostazioni, «Serie dei soci (AS)»."
     assert not EInvoice.objects.exists()
     EInvoiceSeries.objects.filter(code="AS").update(is_active=True)
     einvoice, _warnings = cooperative_settlement.create_payment_invoice(payment.id, {}, actor=admin())
