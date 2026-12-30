@@ -259,9 +259,9 @@ describe('QueuePage "Avanza…" with the destination', () => {
     expect(within(dialog).queryByTestId('queue-advance-error')).toBeNull()
   })
 
-  it('sends the line chosen with the advance, and shows a refusal of the line (400 invalid_line) on its field', async () => {
+  it('sends the line chosen with the advance, and shows a refusal of the line (400 invalid_processing_line) on its field', async () => {
     activeLines = [{ id: 1, code: 'L1', name: 'Linea 1' }, { id: 2, code: 'L2', name: 'Linea sinistra' }]
-    advanceAnswers = [reply({ detail: 'La linea indicata non esiste o non è attiva.', code: 'invalid_line', field: 'line_id' }, 400)]
+    advanceAnswers = [reply({ detail: 'La linea indicata non esiste o non è attiva.', code: 'invalid_processing_line', field: 'line_id' }, 400)]
     try {
       stubQueue()
       const dialog = await openAdvance()
@@ -287,25 +287,20 @@ describe('QueuePage "Avanza…" with the destination', () => {
     }
   })
 
-  it('sends the line chosen with the advance, and shows a refusal of the line (400 invalid_processing_line) on its field', async () => {
+  it('leaves a refusal of an item line (400 invalid_line) to the dialog\'s error, never on the milling line', async () => {
     activeLines = [{ id: 1, code: 'L1', name: 'Linea 1' }, { id: 2, code: 'L2', name: 'Linea sinistra' }]
-    advanceAnswers = [reply({ detail: 'La linea indicata non esiste o non è attiva.', code: 'invalid_processing_line', field: 'line_id' }, 400)]
+    advanceAnswers = [reply({ detail: 'La riga 1 non è valida.', code: 'invalid_line', line: 1 }, 400)]
     try {
       stubQueue()
       const dialog = await openAdvance()
       const option = await within(dialog).findByTestId('queue-advance-line-option-2')
       fireEvent.click(within(option).getByRole('radio'))
       fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
-      await waitFor(() => expect(advanceRequests).toHaveLength(1))
-      expect(advanceRequests[0]).toEqual({ expected_completed_id: 13, line_id: 2 })
-      expect(await within(dialog).findByText("La linea scelta non esiste o non è più attiva: scegline un'altra.")).toBeInTheDocument()
-      expect(within(dialog).queryByTestId('queue-advance-error')).toBeNull()
-      // the operator picks another line: the next request carries it
-      fireEvent.click(within(within(dialog).getByTestId('queue-advance-line-option-1')).getByRole('radio'))
-      fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
-      await waitFor(() => expect(advanceRequests).toHaveLength(2))
-      expect(advanceRequests[1]).toEqual({ expected_completed_id: 13, line_id: 1 })
-      await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
+      expect(await within(dialog).findByTestId('queue-advance-error')).toHaveTextContent('Riga non valida.')
+      expect(within(dialog).queryByText("La linea scelta non esiste o non è più attiva: scegline un'altra.")).toBeNull()
+      // the line chosen stays a choice
+      expect(within(within(dialog).getByTestId('queue-advance-line-option-2')).getByRole('radio')).not.toBeDisabled()
+      expect(within(dialog).getByTestId('queue-advance-confirm')).not.toBeDisabled()
     } finally {
       activeLines = []
     }

@@ -83,9 +83,8 @@ const destinationBody = (destination) => Object.fromEntries(
   ['destination', 'tank_id'].filter((key) => destination?.[key] != null && destination[key] !== '').map((key) => [key, destination[key]]),
 )
 // refusals about the destination (also an own partita's tank of the mill), shown on its field
-// a refusal of the chosen milling line (invalid_line until the backend's rename to
-// invalid_processing_line is in release)
-const LINE_REFUSALS = new Set(['invalid_processing_line', 'invalid_line'])
+// a refusal of the chosen milling line
+const LINE_REFUSALS = new Set(['invalid_processing_line'])
 const DESTINATION_ERRORS = new Set([
   'tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin', 'invalid_tank',
   'invalid_destination',
