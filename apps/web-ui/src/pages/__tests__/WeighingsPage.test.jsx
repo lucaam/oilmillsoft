@@ -244,11 +244,11 @@ describe('WeighingsPage', () => {
       routes['POST /weighings/14/invalidate/'] = () => answer({ detail: 'Testo del server', intake_id: 3, ...data }, 409)
     }
 
-    it('says to revoke the approved price first, as the purchases page does', async () => {
+    it('says who revokes the approved price first, as the purchases page does', async () => {
       refuse({ code: 'intake_approved' })
       renderPage()
       await invalidate()
-      expect(await screen.findByTestId('weighings-error')).toHaveTextContent("Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.")
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent("Il prezzo dell'assunzione è approvato: un amministratore ne revoca l'approvazione, poi si storna.")
       expect(screen.getByTestId('weighings-error')).not.toHaveTextContent('Testo del server')
     })
 
@@ -257,12 +257,12 @@ describe('WeighingsPage', () => {
       routes['GET /auth/state/'] = { authenticated: true, user: ADMIN }
       const { unmount } = renderPage({ user: ADMIN })
       await invalidate()
-      expect(await screen.findByTestId('weighings-error')).toHaveTextContent(/^Il socio ha acconti nella campagna: storna prima quelli non pagati \(Soci › Liquidazioni\)\.$/)
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent(/^Il socio ha acconti nella campagna: storna prima gli acconti \(Soci › Liquidazioni\), e di un acconto pagato prima i suoi pagamenti\.$/)
       unmount()
       routes['GET /auth/state/'] = { authenticated: true, user: OFFICE }
       renderPage()
       await invalidate()
-      expect(await screen.findByTestId('weighings-error')).toHaveTextContent('chiedi a un amministratore di stornare quelli non pagati')
+      expect(await screen.findByTestId('weighings-error')).toHaveTextContent('chiedi a un amministratore di stornarli')
     })
 
     it('keeps the server\'s text for the other refusals', async () => {

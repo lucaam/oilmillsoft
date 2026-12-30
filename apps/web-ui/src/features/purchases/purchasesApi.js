@@ -240,6 +240,8 @@ const VARIANTS = Object.freeze({
     if (Array.isArray(data?.plan_ids) && data.plan_ids.length) return 'plan'
     return can(user, 'cooperative.settlement') ? 'advances_admin' : 'advances'
   },
+  // the approval of a price is revoked by who approves it
+  intake_approved: (data, user) => (can(user, 'purchases.prices') ? 'admin' : null),
 })
 
 // The text of a refusal: purchases.errors.<code> (then the stock's), else describeError. `user`: the
