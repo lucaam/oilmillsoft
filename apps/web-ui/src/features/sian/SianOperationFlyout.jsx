@@ -432,7 +432,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     <FormDrawer
       size="lg"
       title={line ? `${codeLabel(line)} · ${subjectLabel(line, t)}` : t('sian.flyout.title')}
-      subtitle={line ? `${line.code?.description ?? t('sian.needs_code_hint')} · #${line.id} · ${line.source_key}` : undefined}
+      subtitle={line ? `${line.code?.description ?? t('sian.needs_code_hint')} · #${line.id}` : undefined}
       onClose={onClose}
       footer={footer}
       data-test-subj="sian-op-flyout"

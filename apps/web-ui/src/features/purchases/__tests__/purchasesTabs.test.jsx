@@ -241,6 +241,9 @@ describe('the intakes that are not purchases', () => {
     fireEvent.click(await screen.findByTestId('intake-open-11'))
     const flyout = await screen.findByTestId('intake-flyout')
     expect(within(flyout).getByTestId('intake-not-valued')).toBeInTheDocument()
+    // the SIAN key is the server's: never on screen
+    expect(within(flyout).getByTestId('intake-details')).not.toHaveTextContent('intake:11')
+    expect(flyout).not.toHaveTextContent('intake:11')
     // a contribution is not valued nor approved here: only the way out of the old approval
     expect(within(flyout).queryByTestId('intake-approve')).toBeNull()
     expect(within(flyout).queryByTestId('intake-void')).toBeNull()

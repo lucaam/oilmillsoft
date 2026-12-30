@@ -150,7 +150,6 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
     { title: t('purchases.intakes.weighing'), description: `#${intake.weighing_id}${intake.receipt_number ? ` · ${t('purchases.intakes.receipt', { number: intake.receipt_number })}` : ''}` },
     { title: t('purchases.intakes.partita'), description: intake.queue_ticket_id ? `#${intake.queue_ticket_id}` : t('purchases.intakes.free') },
     { title: t('purchases.intakes.contract'), description: intake.contract_number ?? t('purchases.intakes.no_contract') },
-    { title: t('purchases.intakes.sian_key'), description: intake.sian_key || '—' },
   ]
   if (intake.supplier?.is_olive_trader) details.push({ title: t('purchases.intakes.trader_time'), description: momentText(intake.trader_acquired_at) })
   const valuationList = [
