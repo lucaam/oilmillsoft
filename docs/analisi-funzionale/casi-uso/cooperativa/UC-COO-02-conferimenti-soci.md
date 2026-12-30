@@ -115,7 +115,7 @@ Cooperativa accesa, regola «Conferimento». Il socio n. 12 consegna 2.000 kg il
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | I vostri soci conferiscono le olive alla cooperativa, o le fanno molire e si riprendono l'olio? | Titolare | Decide la regola di R1. |
-| D2 | Il programma ora fa così: per la pesata di un socio si sceglie «Conferimento» o «Servizio» in «Consegna del socio», consegna per consegna, prima della convalida (R26); anche «Conto terzi» salvato prima della convalida ne fa un servizio, e «Conto proprio» toglie la scelta (R4, R25). Va bene così? | Titolare, Ufficio | Prima la scelta della singola pesata passava solo dal conto. |
+| D2 | Il programma ora fa così: per la pesata di un socio si sceglie «Conferimento» o «Servizio» in «Consegna del socio», consegna per consegna, prima della convalida (R26); anche «Conto terzi» salvato prima della convalida ne fa un servizio, e «Conto proprio» toglie la scelta (R4, R25). Va bene così? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 59 del piano di ripresa): il titolare può cambiarla. Prima la scelta della singola pesata passava solo dal conto. |
 | D3 | Se un conferimento è stato validato per errore al posto di un servizio, come volete correggerlo? | Ufficio, Amministrazione | Rifatta la validazione, la regola lo rende di nuovo conferimento, salvo «Conto terzi» salvato prima (R4); dopo un acconto non si storna (R20). |
 | D4 | Il socio che conferisce vuole seguire la sua consegna dal portale con il PIN? | Titolare | Oggi non è possibile (R15). |
 | D5 | Dopo l'approvazione della liquidazione, i kg di un conferimento si possono ancora correggere? | Amministrazione | Oggi sì, se la partita non è in molitura (R21). |

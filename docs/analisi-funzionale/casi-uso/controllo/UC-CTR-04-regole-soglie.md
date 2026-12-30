@@ -135,7 +135,7 @@ La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'ammi
 |---|---|---|---|
 | D1 | Chi deve poter aggiungere una versione di una soglia di legge: l'Amministrazione o solo il Titolare? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 5 del piano di ripresa): il titolare può cambiarla. Oggi anche l'Amministrazione (R16). |
 | D2 | L'ufficio deve poter leggere le regole che applica (senza cambiarle)? | Titolare, Ufficio | Oggi non vede la pagina (R1). |
-| D3 | Il programma ora conserva per sempre la storia di chi ha cambiato regole e soglie (R6): va bene? | Titolare | Prima si cancellava dopo 30 giorni. |
+| D3 | Il programma ora conserva per sempre la storia di chi ha cambiato regole e soglie (R6): va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 38 del piano di ripresa): il titolare può cambiarla. Prima si cancellava dopo 30 giorni. |
 | D4 | Chi controlla le soglie di legge quando cambia una norma (voi, il commercialista, un consulente)? | Titolare, Amministrazione | Le soglie si aggiornano solo a mano (R16, R26). |
 | D5 | Fate autofatture per olio o olive di produttori agricoli esonerati? Chi vi dà le percentuali di compensazione da inserire, e con quale fonte? | Amministrazione | Finché un amministratore non le inserisce con «Imposta il valore», le autofatture restano bloccate (R24, R27). |
 

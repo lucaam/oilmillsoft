@@ -140,7 +140,7 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Comprate olive? Da chi (olivicoltori, commercianti, società) e con quale prezzo: a kg, a resa, a qualità? | Titolare | Decide quali modi del prezzo servono davvero (R17). |
-| D2 | Fate firmare un contratto scritto prima della consegna? Senza contratto basta una conferma con motivo, o volete il blocco? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. Oggi è una conferma (R6). |
+| D2 | Fate firmare un contratto scritto prima della consegna? Senza contratto basta una conferma con motivo, o volete il blocco? | Titolare | Oggi è una conferma (R6): che basti la conferma è deciso dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa). |
 | D3 | Avete oliveti condotti dal frantoio? Una pesata conto proprio senza cliente diventa «Olive proprie» senza conferma: va bene? | Titolare, Ufficio | Una pesata della bilancia a cui si dimentica il fornitore finisce come AP (R3). |
 | D4 | Preferite una riga A1 per pesata o una al giorno per fornitore? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. Oggi una per pesata (R35). |
 | D5 | Per il prezzo a resa usate la resa della partita, del laboratorio o una resa pattuita? | Titolare | R24. |

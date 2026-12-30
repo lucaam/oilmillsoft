@@ -135,8 +135,8 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 | D6 | Le confezioni rese tornano in vendita dopo un controllo, o si scartano? | Titolare | Oggi vanno in quarantena (R40); l'ICQRF non ha ancora risposto. |
 | D7 | Un reso su una vendita già fatturata deve chiedere prima la nota di credito, come l'annullo? | Amministrazione | Oggi l'annullo la chiede, il reso no (R34, R35). |
 | D8 | Il programma ora fa così (R45): uno scontrino registrato da Crediti › documenti fiscali, senza i pagamenti, conta nella chiusura su qualunque pagamento. Va bene? Ne registrate, per esempio per la molitura? | Amministrazione | Prima quei documenti facevano risultare sbagliata una chiusura giusta. |
-| D9 | Una vendita senza scontrino deve poter essere confermata, o va impedita? | Titolare | Oggi si conferma sempre e resta un punto aperto (R23). |
-| D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Titolare, Banco | Decisa dall'integratore il 30/12/2026 (scelte 22 e 23 del piano di ripresa): il titolare può cambiarla. |
+| D9 | Una vendita senza scontrino deve poter essere confermata, o va impedita? | Titolare | Decisa dal titolare il 12/11/2026 (piano di ripresa §4.1): uno scontrino dimenticato si sistema con lo scontrino, e intanto resta un punto aperto (R23). Può sempre cambiarla. |
+| D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Titolare, Banco | Decisa dall'integratore il 30/12/2026 (scelte 22, 23 e 51 del piano di ripresa): il titolare può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

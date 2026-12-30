@@ -103,7 +103,7 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 | D4 | Stampate la ricevuta prima della validazione? | Ufficio, Pesatore | È permesso e la ricevuta lo dice (R3), ma i pesi possono ancora cambiare. |
 | D5 | Quale formato usate di solito, e su quale stampante? | Pesatore, Ufficio | R4. |
 | D6 | 30 giorni dopo il ritiro e 60 giorni per una pesata mai in coda sono durate giuste per il QR? | Titolare | R24. |
-| D7 | Il programma ora fa così: dopo un cambio di cliente su una pesata con la ricevuta già stampata, la pagina avvisa che il QR stampato non funziona più e propone «Ristampa la copia per il cliente» (R29). Va bene? | Ufficio | Prima il QR e il PIN stampati smettevano di funzionare senza che nessuno lo sapesse (R28). |
+| D7 | Il programma ora fa così: dopo un cambio di cliente su una pesata con la ricevuta già stampata, la pagina avvisa che il QR stampato non funziona più e propone «Ristampa la copia per il cliente» (R29). Va bene? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 43 del piano di ripresa): il titolare può cambiarla. Prima il QR e il PIN stampati smettevano di funzionare senza che nessuno lo sapesse (R28). |
 | D8 | Il programma ora fa così: con la partita in molitura la scheda del QR della ricevuta dice da che ora è in molitura e la fine prevista, «A momenti» se l'ora è già passata (R16). Va bene? | Titolare, Ufficio | Prima mostrava come «Inizio stimato» un orario già passato. |
 
 <!-- tecnico -->

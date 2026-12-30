@@ -112,7 +112,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Volete aprire la prenotazione ai clienti dalla pagina pubblica? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. È spenta finché il titolare non la accende (R1). |
-| D2 | Come preferite confermare: codice al recapito, ufficio o automatica? Avete un fornitore SMS o email? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. Oggi: codice, e l'ufficio senza canale (R13, R20, R21). |
+| D2 | Come preferite confermare: codice al recapito, ufficio o automatica? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. Oggi: codice, e l'ufficio senza canale (R13, R20, R21). Il fornitore SMS o email è la domanda D6 di UC-COM-02. |
 | D3 | Dopo 2 assenze nella campagna deve confermare l'ufficio? Va bene che con il codice la persona veda che la sua richiesta aspetta il frantoio, mentre agli altri arriva subito la conferma? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. R19, R22. |
 | D4 | 12 ore di preavviso, 14 giorni di finestra e annullamento fino a 6 ore prima vanno bene? | Titolare, Ufficio | R7, R24. |
 | D5 | 300 codici al giorno in tutto e 6 per recapito sono limiti adatti al vostro numero di clienti? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. |

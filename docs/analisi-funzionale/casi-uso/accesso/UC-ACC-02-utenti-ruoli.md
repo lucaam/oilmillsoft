@@ -5,7 +5,7 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -125,7 +125,7 @@ Tutte nelle «Regole amministrative», con due scelte: solo gli amministratori, 
 |---|---|---|---|
 | D1 | Chi dovrebbe usare il ruolo «Visualizzatore», e che cosa dovrebbe poter guardare (per esempio statistiche, coda, giacenze, senza poter cambiare nulla)? | Titolare | Oggi il visualizzatore non vede nessun dato (R30): la «Vista pubblica» si apre anche senza account. |
 | D2 | Un amministratore deve poter creare altri amministratori, cambiare la loro password ed eliminarli? | Titolare | Oggi può (R6): reimpostando la password di un altro amministratore può entrare al suo posto. |
-| D3 | Il programma ora fa così: un account che ha fatto operazioni da conservare non si elimina e il sistema propone di disattivarlo; si eliminano solo gli account che non hanno fatto nulla, o hanno toccato soltanto la coda, le prenotazioni, i link pubblici o gli avvisi (R20, R35). Va bene? | Titolare | Prima si poteva eliminare qualsiasi account, e nei dati si perdeva il nome di chi aveva fatto le operazioni. |
+| D3 | Il programma ora fa così: un account che ha fatto operazioni da conservare non si elimina e il sistema propone di disattivarlo; si eliminano solo gli account che non hanno fatto nulla, o hanno toccato soltanto la coda, le prenotazioni, i link pubblici o gli avvisi (R20, R35). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 38 del piano di ripresa): il titolare può cambiarla. Prima si poteva eliminare qualsiasi account, e nei dati si perdeva il nome di chi aveva fatto le operazioni. |
 | D4 | Al banco e alla pesa lavorano persone che dovrebbero vedere meno dell'ufficio (per esempio niente crediti, SIAN, listino)? | Titolare | Oggi chi vende al banco o assegna i clienti alle pesate deve avere il ruolo «Ufficio», che apre quasi tutto (R26). |
 | D5 | Vi serve poter correggere nome, cognome o email di un account dopo averlo creato? | Titolare | Oggi non si può (R13): bisogna eliminarlo e ricrearlo. |
 | D6 | Quando una persona cambia ruolo, le sue notifiche devono diventare quelle del nuovo ruolo? | Titolare | Oggi restano quelle di prima (R22). |

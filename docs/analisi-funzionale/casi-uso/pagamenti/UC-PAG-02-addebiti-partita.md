@@ -5,8 +5,8 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
+versione: 5
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -111,8 +111,8 @@ Cliente non socio, listino dell'esempio di [UC-PAG-01](UC-PAG-01-listino.md): mo
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Chiudete gli addebiti prima della consegna, o basta che si chiudano alla consegna dell'olio? | Ufficio | Decide quando i prezzi diventano definitivi (R15, R16). |
-| D2 | Il programma ora fa così: l'ufficio che annulla una consegna riapre solo gli addebiti che la consegna aveva chiuso; quelli chiusi prima restano chiusi e li riapre un amministratore (R19, R23). Va bene? | Titolare | Prima annullare la consegna riapriva sempre gli addebiti, anche all'ufficio. |
-| D3 | Il programma ora fa così: annullando una consegna, gli addebiti chiusi a mano prima della consegna restano chiusi (R23). Va bene? | Amministrazione | Prima si riaprivano comunque. Per le consegne registrate prima di questa modifica il sistema non sa chi li aveva chiusi e non li riapre. |
+| D2 | Il programma ora fa così: l'ufficio che annulla una consegna riapre solo gli addebiti che la consegna aveva chiuso; quelli chiusi prima restano chiusi e li riapre un amministratore (R19, R23). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 40 del piano di ripresa): il titolare può cambiarla. Prima annullare la consegna riapriva sempre gli addebiti, anche all'ufficio. |
+| D3 | Il programma ora fa così: annullando una consegna, gli addebiti chiusi a mano prima della consegna restano chiusi (R23). Va bene? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 40 del piano di ripresa): il titolare può cambiarla. Prima si riaprivano comunque. Per le consegne registrate prima di questa modifica il sistema non sa chi li aveva chiusi e non li riapre. |
 | D4 | L'integrazione al minimo deve usare il prezzo delle pesate della partita o quello del listino? | Titolare | Oggi usa il listino (R7): i due prezzi sono diversi quando la pesata ha un prezzo scritto a mano o, con la cooperativa attiva, quando il cliente è entrato o uscito dal libro soci dopo la pesata. |
 | D5 | Il sistema deve impedire di aggiungere a mano una voce che è già automatica? | Ufficio | Oggi la stessa voce può comparire due volte (R13). |
 | D6 | Se si corregge il prezzo di una pesata di una partita già ritirata, deve cambiare anche quanto deve il cliente? | Amministrazione | Oggi il debito provvisorio non si aggiorna (R27). |

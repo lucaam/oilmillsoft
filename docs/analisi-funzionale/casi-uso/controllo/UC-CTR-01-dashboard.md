@@ -5,7 +5,7 @@ area: Controllo e regole
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -102,12 +102,12 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Il programma ora fa così: clienti, pesate, olio prodotto e le partite «Pronte» e «Ritirate» sono della campagna, di default quella in corso, che la pagina nomina e permette di cambiare; a luglio, finché la nuova campagna non ha pesate, propone la precedente (R2, R3, R6, R13, R24, R27). Va bene? | Titolare | Prima erano totali da sempre; poi della campagna in corso, senza dirlo né poterla cambiare. |
-| D2 | Il programma ora fa così: le previsioni usano la media delle ultime 20 operazioni misurate, quando ce ne sono almeno 3, invece dei 50 minuti impostati (R14), e la pagina dice da dove vengono (R25). Va bene? | Titolare, Molitura | Prima i tempi misurati non si usavano e la pagina diceva sempre «Stime calcolate dai tempi attesi delle Impostazioni.». |
-| D3 | Le previsioni devono tenere conto dei kg della partita? | Titolare, Molitura | Oggi una partita da 2.000 kg e una da 200 kg durano uguale (R15). |
+| D2 | Il programma ora fa così: le previsioni usano la media delle ultime 20 operazioni misurate, quando ce ne sono almeno 3, invece dei 50 minuti impostati (R14), e la pagina dice da dove vengono (R25). Va bene? | Titolare, Molitura | Decisa dall'integratore il 30/12/2026 (scelta 32 del piano di ripresa): il titolare può cambiarla. Prima i tempi misurati non si usavano e la pagina diceva sempre «Stime calcolate dai tempi attesi delle Impostazioni.». |
+| D3 | Le previsioni devono tenere conto dei kg della partita? | Titolare, Molitura | Decisa dall'integratore il 30/12/2026 (scelta 32 del piano di ripresa): il titolare può cambiarla. Oggi una partita da 2.000 kg e una da 200 kg durano uguale (R15). |
 | D4 | Quante partite molite insieme, cioè quante linee lavorano in parallelo? | Titolare | Oggi il valore è 1 (R15). |
 | D5 | Se la bilancia o il muletto smettono di comunicare, chi deve saperlo e come? | Pesatore, Mulettista, Ufficio | Oggi si vede solo sulla dashboard (R9). |
 | D6 | «Olive oggi» deve contare anche le olive comprate dal frantoio e i conferimenti dei soci? | Titolare | Oggi conta ogni pesata validata (R5). |
-| D7 | Il programma ora mostra «Kg moliti all'ora» e «Kg moliti al giorno» accanto ai valori reali in «Statistiche» › «Operatività», ma non li usa per le previsioni (R23): va bene, o devono servire a stimare la durata delle moliture (D3)? | Titolare | Prima non si vedevano da nessuna parte; le previsioni usano ancora solo «Durata di una molitura». |
+| D7 | Il programma ora mostra «Kg moliti all'ora» e «Kg moliti al giorno» accanto ai valori reali in «Statistiche» › «Operatività», ma non li usa per le previsioni (R23): va bene, o devono servire a stimare la durata delle moliture (D3)? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 32 del piano di ripresa): il titolare può cambiarla. Prima non si vedevano da nessuna parte; le previsioni usano ancora solo «Durata di una molitura». |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

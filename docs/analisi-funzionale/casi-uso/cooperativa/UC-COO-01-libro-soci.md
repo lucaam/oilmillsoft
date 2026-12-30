@@ -104,7 +104,7 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Il frantoio è una cooperativa? Va accesa la parte dei soci? | Titolare | Oggi è spenta (R1), scelta provvisoria. È un dato del frantoio (piano di ripresa §8.2, n. 23). |
+| D1 | Va accesa la parte dei soci, e da quando? | Titolare | Che il frantoio lavori anche come cooperativa con soci l'ha detto il titolare (piano di ripresa §4.1). Oggi la parte dei soci è spenta (R1), scelta provvisoria. È un dato del frantoio (piano di ripresa §8.2, n. 23). |
 | D2 | Che cosa dice lo statuto: valore della quota, capitale minimo e massimo? | Titolare, Amministrazione | Senza questi valori il sistema non controlla nulla (R20). |
 | D3 | Avete soci sovventori? Conferiscono olive? | Titolare | Il loro conferimento non è bloccato, solo segnalato ([UC-COO-02](UC-COO-02-conferimenti-soci.md)). |
 | D4 | Il programma ora fa così: con la cooperativa accesa lo stato di socio lo decide solo il libro soci, e il prezzo da socio di una pesata segue il libro nel giorno della pesata (R28, R29). Va bene? | Titolare, Ufficio | Prima l'interruttore «Socio» della scheda cliente si cambiava a mano anche con il libro soci. |

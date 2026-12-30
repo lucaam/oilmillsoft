@@ -107,7 +107,7 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Molite le olive comprate per fornitore o tutte insieme? | Titolare, Molitura | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. Oggi una partita ha un solo fornitore (R3); molire insieme fa perdere i prezzi a resa del singolo. |
-| D2 | Come registravate finora le moliture del frantoio: B3, oppure B0 e poi l'olio? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. Oggi B3 (R15). |
+| D2 | Come registravate finora le moliture del frantoio: B3, oppure B0 e poi l'olio? | Amministrazione | Oggi B3 (R15): la scelta del programma è decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa). |
 | D3 | Avete botti riservate all'olio dei clienti? Se sì, l'olio del frantoio deve poterci andare? | Molitura, Titolare | Oggi è solo un avviso alla molitura (R13), mentre per l'olio comprato serve una conferma ([UC-PRP-03](UC-PRP-03-acquistare-olio-sfuso.md)). |
 | D4 | Al fornitore che vende le olive consegnate una copia della ricevuta di pesata? | Ufficio | La copia per il cliente è rifiutata (R21); resta la copia del frantoio. |
 | D5 | Le olive dei vostri oliveti si moliscono mai insieme a quelle comprate? | Titolare | Con la regola di oggi non si può (R4). |

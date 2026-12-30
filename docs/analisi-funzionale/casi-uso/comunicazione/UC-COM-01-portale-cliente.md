@@ -119,7 +119,7 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 | D3 | È giusto che gli errori sul PIN si sommino per sempre, anche dopo un accesso riuscito? | Titolare | Un cliente che sbaglia spesso finisce disattivato anche se ogni volta poi entra (R11). |
 | D4 | Quando un cliente è bloccato, preferite ristampare la copia cliente o rigenerare il link? | Ufficio | Tutte e due lo sbloccano, ma rigenerare cambia anche il QR e richiede comunque una nuova copia cliente (R10, R32). |
 | D5 | Serve ancora lo sblocco del nome con la data di nascita, ora che c'è il PIN? | Titolare | Chi conosce la data di nascita vede il nome completo (R30), e i suoi errori consumano i tentativi del PIN (R12). |
-| D6 | Il programma ora fa così: cambiando il cliente di una pesata, QR e PIN già stampati smettono di funzionare e serve una nuova copia cliente (R33). Va bene? | Titolare, Ufficio | Prima il vecchio PIN apriva l'area, che mostrava la partita del nuovo cliente. |
+| D6 | Il programma ora fa così: cambiando il cliente di una pesata, QR e PIN già stampati smettono di funzionare e serve una nuova copia cliente (R33). Va bene? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 43 del piano di ripresa): il titolare può cambiarla. Prima il vecchio PIN apriva l'area, che mostrava la partita del nuovo cliente. |
 | D7 | 30 giorni dopo il ritiro e 60 giorni per una pesata mai entrata in partita sono tempi giusti? | Titolare | Dopo, il QR della ricevuta non si apre più (R26). |
 
 <!-- tecnico -->

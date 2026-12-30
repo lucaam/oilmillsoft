@@ -5,7 +5,7 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Pesatore, Mulettista, Ufficio, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -137,9 +137,9 @@ Valori iniziali: «Tara per cassone» 5,5 kg, «Peso massimo per un cassone» 15
 | D6 | Per una tara scritta a mano basta la conferma, o volete che si scriva anche il motivo? | Titolare | Oggi basta la spunta (R4). |
 | D7 | Importate ancora pesate da fogli Excel o file CSV? | Ufficio | Un file salvato di nuovo, anche con una sola correzione, viene importato come nuovo e crea pesate doppie (V6). |
 | D8 | Il programma ora fa così: quando l'ufficio assegna un socio a una pesata della bilancia il prezzo diventa quello da socio, e alla validazione si ricalcola ancora con il listino del giorno della pesata; un prezzo scritto a mano non cambia mai (R14, R20, R23). Va bene? | Titolare, Ufficio | Prima restava il prezzo da non socio fissato dalla bilancia, anche dopo la validazione. |
-| D9 | Il programma ora fa così: quando un prezzo scritto a mano resta diverso dal listino del cliente, dopo «Associa cliente», «Valida» e «Valida selezionate» la pagina avvisa l'ufficio con i due prezzi e dice come tornare al listino (R24, R29). Vi basta l'avviso, o volete scegliere lì quale prezzo tenere? | Ufficio | Prima il prezzo scritto a mano restava senza avviso, poi l'avviso non diceva come tornare al listino. |
+| D9 | Il programma ora fa così: quando un prezzo scritto a mano resta diverso dal listino del cliente, dopo «Associa cliente», «Valida» e «Valida selezionate» la pagina avvisa l'ufficio con i due prezzi e dice come tornare al listino (R24, R29). Vi basta l'avviso, o volete scegliere lì quale prezzo tenere? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 33 del piano di ripresa): il titolare può cambiarla. Prima il prezzo scritto a mano restava senza avviso, poi l'avviso non diceva come tornare al listino. |
 | D10 | Il programma ora fa così: con le funzioni della cooperativa accese, il prezzo da socio vale per chi è socio attivo nel libro soci il giorno della pesata (R25). Va bene? | Titolare, Amministrazione | Prima contava solo la spunta di socio nella scheda del cliente. |
-| D11 | Il programma ora fa così: nella scheda della pesata «Torna al prezzo del listino» rimette il prezzo del listino al posto di uno scritto a mano, e lo stesso fa «Salva prezzo» con il campo svuotato; l'annulla in alto rimette il prezzo di prima (R26-R28). Va bene? | Ufficio | Prima la pagina non lo permetteva: si riscriveva a mano il prezzo del listino, che poi non seguiva più un cambio di cliente (R23). |
+| D11 | Il programma ora fa così: nella scheda della pesata «Torna al prezzo del listino» rimette il prezzo del listino al posto di uno scritto a mano, e lo stesso fa «Salva prezzo» con il campo svuotato; l'annulla in alto rimette il prezzo di prima (R26-R28). Va bene? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 33 del piano di ripresa): il titolare può cambiarla. Prima la pagina non lo permetteva: si riscriveva a mano il prezzo del listino, che poi non seguiva più un cambio di cliente (R23). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

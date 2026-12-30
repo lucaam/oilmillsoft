@@ -59,7 +59,7 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | R2 | Un lotto del frantoio segue le regole del confezionamento ([UC-PRO-01](UC-PRO-01-confezionamento.md)): numero del lotto, densità, categoria, TMC, origine; la botte deve avere abbastanza olio del frantoio. Per una botte che non è DOP/IGP il modulo offre l'«Origine dell'olio» senza le origini DOP/IGP, con proposta quella delle regole se non è DOP/IGP, altrimenti la prima delle altre; non registra il lotto finché le regole non sono lette («Origini del lotto non caricate: riprova per scegliere l'origine.»). Per una botte DOP/IGP l'origine la dà il programma ([UC-PRO-01](UC-PRO-01-confezionamento.md) R25, R26). | Blocco · cambiata il 29/12/2026 |
 | R3 | La TMC è proposta a 18 mesi dal giorno del confezionamento; si può cambiare o cancellare. | Calcolo · configurabile · decisa dall'integratore il 30/12/2026 |
 | R4 | Il modulo propone sempre «Etichettato (L)», anche se nelle regole del confezionamento la proposta è spenta. | Calcolo · decisa dall'integratore il 30/12/2026 |
-| R5 | Un olio DOP/IGP non si confeziona senza etichetta (L1). | Blocco · decisa dall'integratore il 30/12/2026 |
+| R5 | Un olio DOP/IGP non si confeziona senza etichetta (L1). | Blocco · scelta provvisoria |
 | R6 | Un lotto «In attesa di classificazione» si registra solo dopo «Conferma e registra». | Conferma · decisa dall'integratore il 30/12/2026 |
 | R7 | Appena registrato il lotto, tutte le sue confezioni entrano in giacenza, per formato. | Automatico |
 | R8 | La giacenza si conta in confezioni per lotto e formato. Litri = confezioni × capacità, al centesimo. | Calcolo |
@@ -136,9 +136,9 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Confezionate olio vostro? In quali formati, e lo etichettate subito (L) o dopo (L1)? | Titolare | Il modulo propone sempre L (R4) e un olio DOP non può essere L1 (R5). |
+| D1 | Confezionate olio vostro? In quali formati, e lo etichettate subito (L) o dopo (L1)? | Titolare | Il modulo propone sempre L (R4) e un olio DOP non può essere L1 (R5). Per l'olio DOP è un dato del frantoio (piano di ripresa §8.2, n. 12). |
 | D2 | Il programma ora fa così (R17): dalla riga di un lotto del frantoio si stampano il cartello, si registra l'etichettatura e si storna il lotto. Va bene? | Ufficio | Prima il magazzino non aveva questi comandi e un lotto L1 del frantoio non poteva più uscire verso altri (R16). |
-| D3 | Il programma ora fa così (R18, R40): l'olio confezionato «in attesa di classificazione», e quello diventato lampante con la classificazione, non si vende e non si regala, ma va al punto vendita aziendale. Va bene? Un lotto lampante deve poter andare al punto vendita aziendale? | Titolare | Decisa dall'integratore il 30/12/2026 (scelte 22 e 51 del piano di ripresa): il titolare può cambiarla. Prima uscivano come omaggio e con DDT senza controlli. |
+| D3 | Il programma ora fa così (R18, R40): l'olio confezionato «in attesa di classificazione», e quello diventato lampante con la classificazione, non si vende e non si regala, ma va al punto vendita aziendale. Va bene? Un lotto lampante deve poter andare al punto vendita aziendale? | Titolare | Prima uscivano come omaggio e con DDT senza controlli. Che non si vendano e non si regalino è deciso dall'integratore il 30/12/2026 (scelte 22 e 51 del piano di ripresa); resta aperto se un lotto lampante possa andare al punto vendita aziendale. |
 | D4 | Che cosa fate di un reso che non si può rivendere (tappo rotto, bottiglia aperta)? | Titolare, Ufficio | Oggi esce dalla quarantena solo rimettendolo in vendita (R24, R27). |
 | D5 | Chi deve poter stornare i movimenti e rimettere in vendita i resi? | Titolare | Oggi solo gli amministratori (R37, R38). |
 | D6 | Avete un punto vendita aziendale separato dal banco? | Titolare | Il movimento «Punto vendita aziendale» esce dal magazzino come S9 (R14). |

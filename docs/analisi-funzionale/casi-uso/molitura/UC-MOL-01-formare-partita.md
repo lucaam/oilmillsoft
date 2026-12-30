@@ -134,7 +134,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 | D4 | In quali casi scrivete una partita a mano, senza pesate? | Ufficio | Non ha provenienza (R15) e la sua scadenza dipende da pesate che non ne fanno parte (R16). |
 | D5 | Il mulettista deve poter mettere in coda le pesate? Il tablet della molitura deve poter scrivere partite a mano e toglierle dalla coda? | Titolare | Oggi possono (R17). |
 | D6 | Quando usate «Togli dalla coda» su una pesata, vi aspettate che esca tutta la partita o solo quella pesata? | Ufficio | Oggi esce tutta la partita (R20). |
-| D7 | Una partita scritta a mano, con i soli kg, deve poter ricevere le pesate del cliente registrate dopo? | Ufficio | Oggi non le riceve (R24): le pesate fanno una partita nuova. |
+| D7 | Una partita scritta a mano, con i soli kg, deve poter ricevere le pesate del cliente registrate dopo? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 29 del piano di ripresa): il titolare può cambiarla. Oggi non le riceve (R24): le pesate fanno una partita nuova. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

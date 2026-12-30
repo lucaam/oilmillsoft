@@ -5,7 +5,7 @@ area: Clienti
 attori: [Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -98,7 +98,7 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 |---|---|---|---|
 | D1 | Come raccogliete oggi il consenso agli avvisi (modulo firmato, a voce)? Chi lo registra? | Ufficio | Il gestionale registra solo lo stato e la data (R2, R10), non il documento. |
 | D2 | Volete mandare i riepiloghi di pagamento anche a chi non ha dato il consenso agli avvisi? | Titolare | Oggi sì (R5): la scelta dipende anche dal parere del consulente privacy. |
-| D3 | Il programma ora fa così: tablet della molitura e mulettista vedono dei clienti solo numero, nome, comune e provincia, e li cercano per codice, nome o comune (R12, R13). Va bene, o a chi usa il tablet o il muletto serve altro? | Titolare, Molitura, Mulettista | Prima ricevevano anche codice fiscale, telefoni, email e indirizzo, e li cercavano per codice fiscale e telefono. |
+| D3 | Il programma ora fa così: tablet della molitura e mulettista vedono dei clienti solo numero, nome, comune e provincia, e li cercano per codice, nome o comune (R12, R13). Va bene, o a chi usa il tablet o il muletto serve altro? | Titolare, Molitura, Mulettista | Decisa dall'integratore il 30/12/2026 (scelta 35 del piano di ripresa): il titolare può cambiarla. Prima ricevevano anche codice fiscale, telefoni, email e indirizzo, e li cercavano per codice fiscale e telefono. |
 | D4 | Registrate la data di nascita dei clienti? Va bene che serva a mostrare il nome completo sulla pagina del QR? | Titolare, Ufficio | È l'unico uso della data di nascita oltre al controllo del codice fiscale (R17). |
 | D5 | Per quanto tempo volete tenere i dati di un cliente che non viene più al frantoio? | Titolare | Oggi restano per sempre (R24). |
 | D6 | Il computer del gestionale è collegato a Internet? Va bene che la ricerca dell'indirizzo usi un servizio esterno? Il programma ora fa così: la ricerca la spegne chi installa, non l'ufficio da «Impostazioni» (R22). Va bene? | Titolare, Ufficio | Senza Internet la ricerca non funziona, e con Internet il testo scritto esce dal frantoio. |
