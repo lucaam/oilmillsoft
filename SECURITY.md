@@ -11,7 +11,7 @@ Nella segnalazione indica:
 
 Non allegare dati reali di clienti, dump del database o credenziali: bastano dati inventati.
 
-Il progetto è mantenuto da una persona sola. La prima risposta arriva di norma entro una settimana. La correzione esce in una release patch, con un advisory GitHub che riporta il tuo nome se lo desideri. Fino alla release, tieni riservati i dettagli.
+Il progetto è mantenuto da una persona sola, nel tempo libero: le segnalazioni si leggono e si correggono appena possibile, senza tempi garantiti. La correzione esce in una release patch, con un advisory GitHub che riporta il tuo nome se lo desideri. Fino alla release, tieni riservati i dettagli.
 
 ## Versioni supportate
 
@@ -27,4 +27,4 @@ Sono esclusi:
 
 ## English
 
-Please do not open a public issue. Report privately through GitHub: **Security → Report a vulnerability** (<https://github.com/lucaam/oilmillsoft/security/advisories/new>). Reports in English or Italian are both welcome. Leave out real customer data. Expect a first answer within a week; fixes ship in the next patch release with a GitHub security advisory.
+Please do not open a public issue. Report privately through GitHub: **Security → Report a vulnerability** (<https://github.com/lucaam/oilmillsoft/security/advisories/new>). Reports in English or Italian are both welcome. Leave out real customer data. The project is maintained by one person in their spare time: reports are handled on a best-effort basis, with no guaranteed response time. Fixes ship in the next patch release with a GitHub security advisory.

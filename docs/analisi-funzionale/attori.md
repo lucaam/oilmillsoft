@@ -27,7 +27,7 @@ Alcune regole lasciano scegliere se un'operazione spetta **agli amministratori**
 | **Socio** della cooperativa | Conferisce le olive, ha quote e liquidazioni (solo se la cooperativa è attiva) |
 | **Fornitore** (conto proprio) | Vende olive o olio al frantoio; riceve pagamenti e autofatture |
 | **Acquirente** | Compra olio sfuso, confezionato, nocciolino o sansa |
-| **Consulenti** (commercialista, ICQRF, privacy, ambiente, HACCP) | Rispondono alle domande normative raccolte in `docs/piano-ripresa.md` §7 |
+| **Consulenti** (commercialista, ICQRF, privacy, ambiente, HACCP) | Rispondono alle domande normative raccolte in `docs/piano-ripresa.md` §8 |
 
 ## Altri attori
 

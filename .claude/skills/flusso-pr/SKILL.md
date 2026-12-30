@@ -28,7 +28,7 @@ gh api repos/lucaam/oilmillsoft/rulesets --jq '.[] | "\(.name) \(.target) \(.enf
   | `ci`, `build`, `docs`, `chore`, `test`, `refactor`, `style` | nessuna release |
 
   Il tipo descrive l'effetto per chi usa il programma: un cambio della CI è `ci:` anche se tocca molti file. La regola esatta è in `RELEASE.md`, e la applica `scripts/release/version.py` (prima della 1.0.0 un cambiamento incompatibile vale minor). Per mettere più PR in un solo rilascio scrivi `[skip ci]` nella descrizione dello squash di tutte tranne l'ultima.
-- **Commit**: Conventional Commits, in inglese, con l'autore `Luca <luca.amoriello@hotmail.it>`. L'ultima riga è `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **Commit**: Conventional Commits, in inglese, con l'identità del repository: `Luca <21973580+lucaam@users.noreply.github.com>`, l'indirizzo anonimo di GitHub (`git config user.email`). Mai un indirizzo email personale. L'ultima riga è `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **Corpo della PR**: cosa cambia e perché, come è stato verificato, controlli richiesti toccati. L'ultima riga è `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 - **Repository pubblico**: niente segreti, dati personali, dump, file dei clienti, URL interni né nomi di host della LAN, nel codice come nei messaggi.
 
