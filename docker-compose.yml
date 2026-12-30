@@ -75,7 +75,7 @@ services:
   # Works on a copy of the sources so nothing is written into the bind mount.
   ingestion-test:
     profiles: ["test"]
-    image: python:3.12-slim
+    image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
     volumes:
       - ./services/ingestion:/src:ro
     command: sh -c "cp -r /src /tmp/ingestion && cd /tmp/ingestion && pip install -q --disable-pip-version-check '.[dev]' && ruff check . && pytest -q"
@@ -166,7 +166,7 @@ services:
 
   postgres:
     restart: unless-stopped
-    image: postgres:16
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     environment:
       POSTGRES_USER: oilmill
       POSTGRES_PASSWORD: oilmill
@@ -181,7 +181,7 @@ services:
 
   redis:
     restart: unless-stopped
-    image: redis:7
+    image: redis:7@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
     command: redis-server --appendonly yes --timeout 0 --maxmemory 512mb --maxmemory-policy noeviction
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

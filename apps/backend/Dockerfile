@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -14,7 +14,7 @@ ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 # INSTALL_DEV=true also installs the [dev] extra (pytest, ruff, factory-boy…).
 ARG INSTALL_DEV=false
 
-COPY --from=ghcr.io/astral-sh/uv:0.9.30 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.9.30@sha256:538e0b39736e7feae937a65983e49d2ab75e1559d35041f9878b7b7e51de91e4 /uv /usr/local/bin/uv
 
 # Unicode TTF fonts for the PDF documents (reportlab: delivery receipts, later DDT):
 # /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf and DejaVuSans-Bold.ttf.

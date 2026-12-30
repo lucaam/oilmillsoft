@@ -1,6 +1,6 @@
 # Extrim K54 forklift log daemon (docker-compose.prod.yml, --profile forklift) and the legacy import
 # (python -m ingestion.main once). Non-root, with the runtime dependencies pinned and hash-checked.
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
