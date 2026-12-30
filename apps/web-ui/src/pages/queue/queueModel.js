@@ -88,6 +88,15 @@ export function capacityOf(tickets, capacity) {
 // A processing line as the operator reads it: "L1 · Linea 1", the code alone when the name repeats it
 export const lineLabel = (line) => (line.name && line.name !== line.code ? `${line.code} · ${line.name}` : line.code)
 
+// Whether a booked partita mills on its booking's line, as services.queue._line: only while that line
+// is among the active `lines` (one switched off since mills as without a booking). Without the line
+// in the payload or without the active lines, the booking is taken as kept.
+export function keepsBookingLine(ticket, lines) {
+  if (!ticket?.booking) return false
+  const lineId = ticket.booking.line_id
+  return lineId == null || !lines?.length || lines.some((line) => line.id === lineId)
+}
+
 // What "Avanza…" will do, as services.queue.advance does it: complete the milling that has run
 // the longest, then start as many queued partite (by position) as the free slots allow.
 // `tickets` must be the SERVER's state (never the optimistic one of this device's operations):

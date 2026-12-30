@@ -141,7 +141,8 @@
       "enqueue_choose": "Choose where to queue the weighings.",
       "advance_line_freed": "Booked batches stay on their booking's line, if it is active; the line freed, {{line}}, goes to the first of the others if still free, the next ones to the one chosen.",
       "advance_line_default": "Not stated: no line recorded",
-      "advance_line_completed": "The line goes to the completed milling."
+      "advance_line_completed": "The line goes to the completed milling.",
+      "line_booking_off": "The booking's line is no longer active: choose the line."
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

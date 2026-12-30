@@ -141,7 +141,8 @@
       "enqueue_choose": "Scegli dove accodare le pesate.",
       "advance_line_freed": "Le partite prenotate restano sulla linea della prenotazione, se è attiva; la linea liberata, {{line}}, va alla prima delle altre se è ancora libera, le successive su quella scelta.",
       "advance_line_default": "Non indicata: nessuna linea registrata",
-      "advance_line_completed": "La linea va alla molitura completata."
+      "advance_line_completed": "La linea va alla molitura completata.",
+      "line_booking_off": "La linea della prenotazione non è più attiva: scegli la linea."
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",
