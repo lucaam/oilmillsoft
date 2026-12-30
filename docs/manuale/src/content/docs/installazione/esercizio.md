@@ -56,7 +56,7 @@ L'override HTTPS non imposta la rotazione per `caddy`, che usa le impostazioni d
 ### Log di accesso e token
 
 I link delle ricevute, delle partite e delle prenotazioni portano un token nell'indirizzo: chi lo
-conosce apre la pagina o annulla la prenotazione. Per questo i log di accesso non lo scrivono:
+conosce apre la pagina o annulla la prenotazione. Per questo i log non lo scrivono in chiaro:
 
 - il log di accesso è quello di nginx, nel servizio `web`. Non scrive le query string (`?t=…`, il
   `code` del rientro dall'SSO), scrive come `***` il token dei percorsi pubblici
@@ -67,8 +67,13 @@ conosce apre la pagina o annulla la prenotazione. Per questo i log di accesso no
 - Daphne, il server del backend, non scrive un log di accesso (`--access-log /dev/null` in
   `docker-compose.prod.yml` e nell'immagine): le richieste riuscite non compaiono nel log del
   backend. Django vi scrive solo le risposte di errore (4xx e 5xx), con il percorso senza query
-  string, per esempio `Not Found: /api/v1/…`. Il percorso di un link pubblico contiene il suo
-  token: tratta anche il log del backend come riservato;
+  string, per esempio `Not Found: /api/v1/…`. Prima di scrivere una riga, il backend sostituisce
+  con `***` il token nei percorsi dei link pubblici (`/public/links/`, `/public/partite/`,
+  `/public/booking/`) e il valore dei parametri `t` e `token`, anche nel traceback di un errore:
+  `Not Found: /api/v1/public/links/***/`. Il backend toglie solo i token: un errore 500 scrive nel
+  log il traceback con il testo dell'errore, che può riportare i valori dei dati su cui il
+  programma lavorava. Per questo tratta il log del backend come riservato, e rileggilo prima di
+  mandarlo a qualcuno;
 - Caddy (`infra/https`) non tiene un log di accesso. Un proxy che aggiungi tu davanti a nginx non
   deve scrivere in chiaro query string e percorsi pubblici.
 

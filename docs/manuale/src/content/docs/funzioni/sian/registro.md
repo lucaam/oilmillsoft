@@ -229,12 +229,22 @@ scheda **Qualità** delle Regole amministrative (vedi [Qualità](/manuale/funzio
 Sotto il campo leggi "Senza analisi l'olio molito resta in attesa di classificazione.".
 
 L'elenco offre le categorie che il programma accetta per quella riga: **Olio in attesa di
-classificazione**, la categoria salvata e quelle che le regole ammettono senza analisi. Se c'è
-un'analisi valida di un campione della partita, della molitura, oppure della botte e del
-proprietario della riga prelevato dal giorno dell'operazione in poi, l'elenco offre tutte le
-categorie. Con i valori predefiniti e senza analisi scegli tra **Olio in attesa di classificazione**
-e **Olio di oliva lampante**: l'extravergine e il vergine chiedono l'analisi, il lampante si salva
-con il **Motivo** della modifica.
+classificazione**, la categoria salvata, quelle che le regole ammettono senza analisi e quelle che
+un'analisi dimostra. Contano le analisi non stornate di un campione non stornato della partita,
+della molitura, oppure della botte e del proprietario della riga prelevato dal giorno
+dell'operazione in poi. Per una categoria con la regola su **Blocca**:
+
+- l'extravergine e il vergine compaiono solo se un'analisi li dimostra, come per la **Categoria
+  proposta** in [Qualità](/manuale/funzioni/molitura/qualita/#limiti-di-legge-e-categoria-proposta):
+  tutti i parametri che la categoria limita sono presenti e nei limiti. Il programma legge
+  l'analisi con i limiti del giorno del prelievo e con quelli del giorno dell'operazione, e usa il
+  risultato più severo. A differenza della classificazione, un parametro mancante non si supera
+  con un motivo: l'olio resta in attesa;
+- il lampante compare con qualsiasi analisi.
+
+Con i valori predefiniti e senza analisi scegli tra **Olio in attesa di classificazione** e
+**Olio di oliva lampante**: l'extravergine e il vergine chiedono l'analisi, il lampante si salva con
+il **Motivo** della modifica.
 
 L'extravergine e il vergine all'olio di una botte li dà la
 [classificazione](/manuale/funzioni/sian/classificazione/) (T10 o O0), con l'analisi. Da una bozza
@@ -246,9 +256,15 @@ T0B o C4, che hanno la botte:
 
 La T0A non ha la botte, quindi non ha il pulsante.
 
-Una categoria che le regole bloccano si salva solo con quell'analisi. Se l'analisi viene stornata
-mentre la riga è aperta, il salvataggio è rifiutato e sotto il campo compare "Senza analisi l'olio
-molito resta in attesa: registra la classificazione con l'analisi.".
+Una categoria che le regole bloccano si salva solo con un'analisi che la dimostra. Se le analisi
+cambiano mentre la riga è aperta, per esempio perché una viene stornata, il salvataggio è
+rifiutato e sotto il campo compare:
+
+- "Le analisi dell'olio non dimostrano questa categoria." se la riga ha analisi, ma nessuna
+  dimostra la categoria scelta. Il messaggio non dice quali parametri mancano: controllali
+  nell'analisi, in [Qualità](/manuale/funzioni/molitura/qualita/#registrare-il-rapporto-di-prova);
+- "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi." se la
+  riga non ha più analisi.
 
 ### Correggere un valore che viene dal fatto
 
