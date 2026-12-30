@@ -409,7 +409,8 @@ class FiscalDocumentFactory(factory.django.DjangoModelFactory):
         model = FiscalDocument
 
     kind = FiscalDocument.KIND_COMMERCIAL
-    number = factory.Sequence(lambda n: f"0012-{n:04d}")
+    # a series of its own: never a number of credit_helpers.commercial() nor one a test writes by hand
+    number = factory.Sequence(lambda n: f"F012-{n:04d}")
     issued_on = factory.LazyFunction(timezone.localdate)
     amount = Decimal("27.00")
     customer = factory.SubFactory(CustomerFactory)
