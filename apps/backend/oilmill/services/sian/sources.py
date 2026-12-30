@@ -197,7 +197,7 @@ def dop_cert_key(certification_id) -> str:
 
 def parse_key(source_key):
     """The match of a valid source key, else None."""
-    return KEY_PATTERN.match(source_key or "")
+    return KEY_PATTERN.fullmatch(source_key or "")  # not match(): its $ would accept a trailing newline
 
 
 def valid_key(source_key) -> bool:

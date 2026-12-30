@@ -282,12 +282,13 @@ def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
                            issuer, response.headers.get("Location", "")[:200])
             raise SSOError("not_configured")
         document = response.json()
-    except requests.RequestException as exc:
-        logger.warning("SSO discovery failed for %r (%s)", issuer, exc.__class__.__name__)
-        raise SSOError("provider_unreachable") from exc
+    # first: requests' JSONDecodeError is both a ValueError and a RequestException
     except ValueError as exc:
         logger.warning("SSO discovery for %r is not JSON", issuer)
         raise SSOError("provider_error") from exc
+    except requests.RequestException as exc:
+        logger.warning("SSO discovery failed for %r (%s)", issuer, exc.__class__.__name__)
+        raise SSOError("provider_unreachable") from exc
     if not isinstance(document, dict):
         raise SSOError("provider_error")
     advertised = document.get("issuer")
