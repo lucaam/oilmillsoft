@@ -101,7 +101,9 @@ def test_link_detail_and_qr(client, settings):
     assert detail.json()["weighing"]["public_unlock_url"] == f"https://coda.frantoio.example/public/unlock?t={token}"
     qr = client.get(f"/api/v1/public/links/{token}/qr/")
     assert qr.status_code == 200 and qr["Content-Type"] == "image/svg+xml"
-    assert client.get("/api/v1/public/links/not-a-real-token/").status_code == 404
+    for url in ("/api/v1/public/links/not-a-real-token/", "/api/v1/public/links/not-a-real-token/qr/"):
+        missing = client.get(url)
+        assert (missing.status_code, missing.json()) == (404, {"detail": "Link non trovato.", "code": "not_found"})
 
 
 def test_link_expires_after_pickup_and_can_be_revoked(client):
@@ -109,12 +111,15 @@ def test_link_expires_after_pickup_and_can_be_revoked(client):
     link = PublicLink.for_weighing(weighing)
     assert client.get(f"/api/v1/public/links/{link.token}/").status_code == 200
     QueueTicket.objects.filter(pk=ticket.pk).update(updated_at=timezone.now() - timedelta(days=31))
-    assert client.get(f"/api/v1/public/links/{link.token}/").status_code == 410
+    expired = client.get(f"/api/v1/public/links/{link.token}/")
+    assert (expired.status_code, expired.json()) == (410, {"detail": "Link scaduto o revocato.", "code": "link_gone"})
 
     _, other = _ticket_with_weighing()
     revoked = PublicLink.for_weighing(other)
     PublicLink.objects.filter(pk=revoked.pk).update(revoked_at=timezone.now())
-    assert client.get(f"/api/v1/public/links/{revoked.token}/").status_code == 410
+    for url in (f"/api/v1/public/links/{revoked.token}/", f"/api/v1/public/links/{revoked.token}/qr/"):
+        assert (client.get(url).status_code, client.get(url).json()["code"]) == (410, "link_gone")
+    assert _unlock(client, revoked.token, "1980-05-04").json()["code"] == "link_gone"
 
 
 def _unlock(client, token, birth_date):
@@ -128,9 +133,11 @@ def test_unlock_reveals_the_name_and_locks_after_repeated_failures(client):
     ok = _unlock(client, token, "1975-05-04")
     assert ok.status_code == 200 and ok.json()["unlocked_name"] == weighing.customer.full_name
     for day in range(10, 15):
-        assert _unlock(client, token, f"1975-05-{day}").status_code == 403
+        wrong = _unlock(client, token, f"1975-05-{day}")
+        assert (wrong.status_code, wrong.json()) == (403, {"detail": "Data di nascita non corrisponde", "code": "birth_date_mismatch"})
     cache.clear()  # the lockout lives in the database: a restart (cache reset) keeps it
-    assert _unlock(client, token, "1975-05-04").status_code == 429  # locked even with the right date
+    locked = _unlock(client, token, "1975-05-04")  # locked even with the right date
+    assert (locked.status_code, locked.json()["code"], "disabled" in locked.json()) == (429, "too_many_attempts", False)
 
 
 def test_the_year_alone_no_longer_unlocks(client):
@@ -138,8 +145,8 @@ def test_the_year_alone_no_longer_unlocks(client):
     _, weighing = _ticket_with_weighing(birth_year=1975)
     token = PublicLink.for_weighing(weighing).token
     response = client.post(f"/api/v1/public/links/{token}/unlock/", json.dumps({"birth_year": 1975}), content_type="application/json")
-    assert response.status_code == 400
-    assert _unlock(client, token, "04/05/1975").status_code == 400  # ISO dates only
+    assert (response.status_code, response.json()["code"], response.json()["field"]) == (400, "invalid_date", "birth_date")
+    assert _unlock(client, token, "04/05/1975").json()["code"] == "invalid_date"  # ISO dates only
 
 
 def test_unlock_lockout_expires_and_a_success_does_not_restart_the_attempts(client):
@@ -169,7 +176,8 @@ def test_too_many_wrong_answers_disable_the_unlock_until_the_office_reissues_the
     old_token = link.token
 
     response = _unlock(client, old_token, "1975-05-04")
-    assert response.status_code == 429 and "ufficio" in response.json()["detail"]
+    assert (response.status_code, response.json()["code"], response.json()["disabled"]) == (429, "too_many_attempts", True)
+    assert "ufficio" in response.json()["detail"]
 
     client.force_login(UserFactory(role=UserProfile.ROLE_FORKLIFT))
     assert client.post(f"/api/v1/weighings/{weighing.id}/reissue-public-link/").status_code == 403
@@ -183,6 +191,16 @@ def test_too_many_wrong_answers_disable_the_unlock_until_the_office_reissues_the
     client.logout()
     assert _unlock(client, old_token, "1975-05-04").status_code == 404  # the old QR is dead
     assert _unlock(client, link.token, "1975-05-04").status_code == 200
+
+
+@pytest.mark.parametrize("customer", ["none", "no_birth_date"])
+def test_the_unlock_of_a_weighing_without_a_birth_date_to_check_is_a_404(client, customer):
+    weighing = WeighingFactory(customer=None if customer == "none" else CustomerFactory(birth_date=None))
+    link = PublicLink.for_weighing(weighing)
+    response = _unlock(client, link.token, "1975-05-04")
+    assert (response.status_code, response.json()) == (404, {"detail": "Dati cliente non disponibili", "code": "unlock_unavailable"})
+    link.refresh_from_db()
+    assert (link.unlock_failures, link.unlock_locked_until) == (0, None)
 
 
 def test_the_tv_payload_has_no_unlock_links(client):
