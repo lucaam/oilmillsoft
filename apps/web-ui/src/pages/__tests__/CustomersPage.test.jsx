@@ -212,6 +212,26 @@ describe('the list', () => {
     ]))
   })
 
+  // a company as the server keeps it: the business name in full_name, no names of a person
+  it('shows and sorts a company by its business name in «Cognome / Ragione sociale», edited in the form only', async () => {
+    const company = { ...COMPANY, last_name: '', full_name: 'Agricola Olivi S.r.l.' }
+    installApi({ 'GET /customers/': () => json({ results: [CUSTOMER, company], next: null }) })
+    renderPage(1440)
+    const rossi = await screen.findByTestId('customer-row-C0007')
+    const headers = [...document.querySelectorAll('thead th')].map((cell) => cell.textContent)
+    const column = headers.indexOf('Cognome / Ragione sociale')
+    const cell = (number) => screen.getByTestId(`customer-row-${number}`).children[column]
+    expect(cell('C0008')).toHaveTextContent(/^Agricola Olivi S\.r\.l\.$/)
+    expect(within(cell('C0008')).queryByTestId('customer-inline-last_name')).toBeNull()
+    expect(within(rossi.children[column]).getByTestId('customer-inline-last_name')).toHaveTextContent('Rossi')
+
+    const order = () => [...document.querySelectorAll('[data-test-subj^="customer-row-"]')].map((row) => row.getAttribute('data-test-subj'))
+    fireEvent.click(screen.getByTestId('data-table-sort-last_name'))
+    await waitFor(() => expect(order()).toEqual(['customer-row-C0008', 'customer-row-C0007']))
+    fireEvent.click(screen.getByTestId('data-table-sort-last_name'))
+    await waitFor(() => expect(order()).toEqual(['customer-row-C0007', 'customer-row-C0008']))
+  })
+
   it('edits in the cell only on a desktop with a mouse', async () => {
     renderPage(1024) // a tablet width
     const row = await screen.findByTestId('customer-row-C0007')

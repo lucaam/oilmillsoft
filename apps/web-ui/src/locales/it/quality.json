@@ -444,7 +444,10 @@
         "source": "Fonte"
       },
       "reading_save": "Registra la lettura",
-      "void_confirm": "Storna la lettura"
+      "void_confirm": "Storna la lettura",
+      "choose_line": "Scegli la linea",
+      "no_active_lines": "Nessuna linea attiva: un amministratore la attiva nella scheda Linee.",
+      "lines_failed": "Caricamento delle linee non riuscito."
     },
     "registries": {
       "load_failed": "Caricamento di laboratori e panel non riuscito.",

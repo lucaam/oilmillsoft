@@ -233,6 +233,35 @@ describe('VegetationWaterTab', () => {
     expect(screen.getByTestId('vegwater-stock-V1')).toHaveTextContent('5,000 m³')
   })
 
+  // the warning days are the policy's (25 by default, an administrator changes them): the badge
+  // and the line under the table follow the server, never a number of the page
+  it('marks the age with the server\'s state and days, with an icon besides the colour', async () => {
+    server({
+      'GET /vegetation-water/containers/': [
+        container({ code: 'AV1', age_days: 3, age_state: 'ok', warning_days: 28 }),
+        container({ id: 3, code: 'AV2', age_days: 27, age_state: 'ok', warning_days: 28 }),
+        container({ id: 4, code: 'AV3', age_days: 29, age_state: 'warning', warning_days: 28 }),
+      ],
+      'GET /vegetation-water/movements/': { results: [], count: 0 },
+    })
+    wrap(<VegetationWaterTab user={office} />)
+    const fresh = await screen.findByTestId('vegwater-age-AV2')
+    const old = screen.getByTestId('vegwater-age-AV3')
+    expect([fresh.getAttribute('data-state'), old.getAttribute('data-state')]).toEqual(['ok', 'warning'])
+    expect(fresh.getAttribute('style')).toContain('--mantine-color-green-light')
+    expect(old.getAttribute('style')).toContain('--mantine-color-yellow-light')
+    expect([fresh.querySelector('svg'), screen.getByTestId('vegwater-age-AV1').querySelector('svg')]).toEqual([null, null])
+    expect(old.querySelector('svg')).not.toBeNull()
+    expect(screen.getByTestId('vegwater-age-help')).toHaveTextContent('avviso da 28 giorni, limite di 30 giorni')
+  })
+
+  it('says no warning days without a container to read them from', async () => {
+    server({ 'GET /vegetation-water/containers/': [], 'GET /vegetation-water/movements/': { results: [], count: 0 } })
+    wrap(<VegetationWaterTab user={office} />)
+    expect(await screen.findByText('Nessun contenitore')).toBeInTheDocument()
+    expect(screen.queryByTestId('vegwater-age-help')).toBeNull()
+  })
+
   it('a waste exit of the water needs EER, FIR and its file; a measure prevails over the estimate', async () => {
     const estimate = { id: 9, container: { id: 2, code: 'V1' }, kind: 'production', direction: 1, m3: '2.000', signed_m3: '2.000', measured: false,
       occurred_at: '2026-11-25T10:00:00+01:00', campaign: '2026/27', milling_batch_id: 4, ticket: { id: 3, queue_number: 12 }, counterparty: null,

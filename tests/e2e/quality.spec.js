@@ -18,6 +18,7 @@ const { stockApi } = require('./helpers/stock')
 test.describe.configure({ timeout: 180_000 })
 
 const POLICY_TAB = '[data-test-subj="admin-policies-tab-quality"]'
+const SECOND_LINE = 'LQ2'
 
 test.describe.serial('Qualità', () => {
   test('Q-10: linea a centrifuga e dichiarazione a freddo, una molitura sotto i 27 °C è idonea e la T0A riceve «estratto a freddo»', async ({ page }) => {
@@ -98,6 +99,53 @@ test.describe.serial('Qualità', () => {
         cold_declaration_withdrawn_on: policy.cold_declaration_withdrawn_on,
       })
       await q.client.patch(`/processing-lines/${line.id}/`, { extraction_system: line.extraction_system })
+      await admin.dispose()
+    }
+  })
+
+  // with a second active line the server cannot tell the line of a milling started without one
+  // (400 line_required): the form asks it, among the active lines
+  test('Q-10b: con due linee attive, la lettura di una molitura senza linea indica la linea', async ({ page }) => {
+    const admin = await apiAs('admin')
+    const client = api(admin.request)
+    const expectOk = async (response, what) => {
+      expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
+      return response.json()
+    }
+    let second = (await client.getJson('/processing-lines/')).find((item) => item.code === SECOND_LINE)
+    let ticket = null
+    try {
+      if (!second) {
+        second = await expectOk(await client.post('/processing-lines/', { code: SECOND_LINE, name: 'Seconda linea E2E', extraction_system: 'centrifuge_3ph' }),
+          'create the second line')
+      } else if (!second.is_active) {
+        second = await expectOk(await client.patch(`/processing-lines/${second.id}/`, { is_active: true }), 'turn the second line on')
+      }
+      const stock = stockApi(admin.request)
+      ticket = await stock.millingPartita(await sianApi(admin.request).customer())
+      const batchId = (await client.getJson(`/queue-tickets/${ticket.id}/`)).batch.id
+      expect((await client.getJson(`/quality/millings/${batchId}/`)).line).toBeNull()
+
+      await loginAs(page, 'office')
+      await page.goto('/quality?tab=millings')
+      await page.locator(`[data-test-subj="quality-milling-open-${batchId}"]`).click()
+      const flyout = page.locator('[data-test-subj="quality-milling-flyout"]')
+      const lineField = flyout.locator('[data-test-subj="quality-reading-line"]')
+      await expect(lineField.locator(`option[value="${second.id}"]`)).toHaveCount(1)
+      await flyout.locator('[data-test-subj="quality-reading-celsius"]').fill('23,5')
+      await expect(flyout.locator('[data-test-subj="quality-reading-save"]')).toBeDisabled()
+      await lineField.selectOption(String(second.id))
+      const recorded = page.waitForResponse((response) => response.url().endsWith('/api/v1/quality/temperature-readings/') && response.request().method() === 'POST')
+      await flyout.locator('[data-test-subj="quality-reading-save"]').click()
+      const answer = await recorded
+      expect(answer.status()).toBe(201)
+      expect(answer.request().postDataJSON()).toMatchObject({ milling_batch_id: batchId, line_id: second.id, celsius: '23.5' })
+      const { reading } = await answer.json()
+      expect(reading).toMatchObject({ line: { id: second.id, code: SECOND_LINE }, milling_batch_id: batchId })
+      await expect(flyout.locator(`[data-test-subj="quality-reading-celsius-${reading.id}"]`)).toHaveText(/23[.,]5\s?°C/)
+    } finally {
+      if (ticket) await client.post(`/queue-tickets/${ticket.id}/set-status/`, { status: 'completed', oil_liters: '41.25', destination: 't0a' })
+      if (second?.is_active) await client.patch(`/processing-lines/${second.id}/`, { is_active: false })
       await admin.dispose()
     }
   })

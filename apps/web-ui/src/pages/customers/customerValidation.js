@@ -140,6 +140,9 @@ export function customerToForm(customer = {}) {
     if (value === undefined || value === null) continue
     form[field] = typeof emptyForm[field] === 'boolean' ? Boolean(value) : String(value)
   }
+  // a company saved with its name only in full_name (no first, middle or last name): the name goes
+  // in «Cognome / Ragione sociale», never an empty required field; saving composes full_name from it
+  if (!form.last_name && !form.first_name && !form.middle_name && customer.full_name) form.last_name = String(customer.full_name)
   if (!form.street_type) form.street_type = 'Via'
   if (!form.country_code) form.country_code = 'IT'
   // a number "SNC" is the checkbox, not text in the field

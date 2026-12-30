@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconEye, IconRefresh, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, DetailList, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
@@ -17,11 +17,15 @@ const statusBadge = (status, props = {}) => (
 
 // A reading by hand (POST /quality/temperature-readings/) from the form, null while incomplete:
 // the milling, the point, the moment (a local day and time; a day without a time: now when it is
-// today, noon of another day, the server's rule) and the degrees (one decimal, −5…60).
-export function readingBody(batchId, form) {
+// today, noon of another day, the server's rule) and the degrees (one decimal, −5…60). The line
+// only with `lineNeeded`: the server takes the milling's own, or the only active one.
+export function readingBody(batchId, form, lineNeeded = false) {
   const celsius = celsiusText(form.celsius)
   if (!batchId || !celsius || !POINTS.includes(form.point) || !form.day) return null
-  return { milling_batch_id: batchId, point: form.point, celsius, measured_at: form.time ? `${form.day}T${form.time}:00` : form.day }
+  if (lineNeeded && !form.line) return null
+  const body = { milling_batch_id: batchId, point: form.point, celsius, measured_at: form.time ? `${form.day}T${form.time}:00` : form.day }
+  if (lineNeeded) body.line_id = Number(form.line)
+  return body
 }
 
 const flagsText = (t, flags) => {
@@ -37,9 +41,12 @@ function MillingFlyout({ batchId, user, onClose }) {
   const { t } = useTranslation()
   const [detail, setDetail] = useState(null)
   const [error, setError] = useState('')
-  const [form, setForm] = useState({ point: 'malaxer_paste', day: millToday(), time: '', celsius: '' })
+  const [form, setForm] = useState({ line: '', point: 'malaxer_paste', day: millToday(), time: '', celsius: '' })
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState('')
+  const [lines, setLines] = useState(null)
+  const [linesError, setLinesError] = useState('')
+  const [lineError, setLineError] = useState('')
   const [voiding, setVoiding] = useState(null)
   const sender = useIdempotentSend()
   const canWrite = can(user, 'quality.write')
@@ -60,18 +67,44 @@ function MillingFlyout({ batchId, user, onClose }) {
     return () => controller.abort()
   }, [load])
 
-  const body = readingBody(batchId, form)
+  // the detail names no line when the milling has none and the mill has not exactly one active
+  const lineNeeded = canWrite && Boolean(detail) && !detail.line
+  const loadLines = useCallback(async (signal) => {
+    try {
+      setLines(await apiFetch(`${paths.lines}?active=true`, { signal }))
+      setLinesError('')
+    } catch (err) {
+      if (err?.name === 'AbortError') return
+      setLinesError(qualityErrorText(err, 'quality.millings.lines_failed'))
+    }
+  }, [])
+  useEffect(() => {
+    if (!lineNeeded) return undefined
+    const controller = new AbortController()
+    loadLines(controller.signal)
+    return () => controller.abort()
+  }, [lineNeeded, loadLines])
+
+  const body = readingBody(batchId, form, lineNeeded)
   const record = async () => {
     if (busy || !body) return
     setBusy(true)
     setFormError('')
+    setLineError('')
     try {
       await sender.send(`reading:${JSON.stringify(body)}`, (idempotencyKey) => apiFetch(paths.readings, { method: 'POST', body, idempotencyKey }))
       setForm((previous) => ({ ...previous, celsius: '' }))
       notify.success(t('quality.millings.reading_done'))
       load()
     } catch (err) {
-      setFormError(qualityErrorText(err, 'quality.millings.reading_failed'))
+      const text = qualityErrorText(err, 'quality.millings.reading_failed')
+      if (err instanceof ApiError && err.data?.field === 'line_id') {
+        setLineError(text)
+        // the active lines changed since the detail was read: read it again, the field appears
+        if (!lineNeeded) load()
+      } else {
+        setFormError(text)
+      }
     } finally {
       setBusy(false)
     }
@@ -159,6 +192,12 @@ function MillingFlyout({ batchId, user, onClose }) {
             <>
               <Title order={4} size="h6">{t('quality.millings.new_reading')}</Title>
               <Group gap="sm" align="flex-end" wrap="wrap">
+                {lineNeeded && (
+                  <NativeSelect label={t('quality.millings.columns.line')} required miw={160} value={form.line}
+                    onChange={(event) => { setField('line')(event.currentTarget.value); setLineError('') }}
+                    data={[{ value: '', label: t('quality.millings.choose_line') }, ...(lines ?? []).map((line) => ({ value: String(line.id), label: `${line.code} · ${line.name}` }))]}
+                    error={lineError || (lines?.length === 0 ? t('quality.millings.no_active_lines') : null)} data-test-subj="quality-reading-line" />
+                )}
                 <NativeSelect label={t('quality.millings.columns.point')} miw={180} value={form.point} onChange={(event) => setField('point')(event.currentTarget.value)}
                   data={POINTS.map((value) => ({ value, label: t(`quality.points.${value}`) }))} data-test-subj="quality-reading-point" />
                 <DateField label={t('quality.millings.day')} max={millToday()} value={form.day} onChange={setField('day')} data-test-subj="quality-reading-day" />
@@ -170,7 +209,8 @@ function MillingFlyout({ batchId, user, onClose }) {
                   <Button variant="filled" loading={busy} disabled={!body} onClick={record} data-test-subj="quality-reading-save">{t('quality.millings.reading_save')}</Button>
                 </OnlineOnly>
               </Group>
-              <ErrorAlert error={formError} data-test-subj="quality-reading-error" />
+              <ErrorAlert error={linesError} onRetry={() => loadLines()} data-test-subj="quality-reading-lines-error" />
+              <ErrorAlert error={formError || (lineNeeded ? '' : lineError)} data-test-subj="quality-reading-error" />
             </>
           )}
         </>

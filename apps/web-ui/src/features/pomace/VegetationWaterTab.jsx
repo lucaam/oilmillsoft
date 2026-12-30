@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
-import { IconDownload, IconRefresh } from '@tabler/icons-react'
+import { IconAlertTriangle, IconDownload, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDate, formatDateTime, millToday } from '../../lib/format'
@@ -112,7 +112,9 @@ export default function VegetationWaterTab({ user }) {
     {
       field: 'age_days', name: t('pomace.water.age'),
       render: (age, row) => (age === null ? '—' : (
-        <StatusBadge tone={AGE_TONES[row.age_state]} data-test-subj={`vegwater-age-${row.code}`} data-state={row.age_state}>
+        // the state is the server's (the policy's warning days, the storage limit); an icon besides the colour
+        <StatusBadge tone={AGE_TONES[row.age_state]} leftSection={row.age_state === 'ok' ? null : <IconAlertTriangle size={12} aria-hidden />}
+          data-test-subj={`vegwater-age-${row.code}`} data-state={row.age_state}>
           {t('pomace.water.age_days', { count: age, since: formatDate(row.oldest_on) })}
         </StatusBadge>
       )),
@@ -226,7 +228,11 @@ export default function VegetationWaterTab({ user }) {
             rowProps={(row) => ({ 'data-test-subj': `vegwater-container-${row.code}` })}
           />
         </Box>
-        <Text size="xs" c="dimmed">{t('pomace.water.age_help', { warning: containers[0]?.warning_days ?? 25, max: containers[0]?.storage_max_days ?? 30 })}</Text>
+        {containers.length > 0 && (
+          <Text size="xs" c="dimmed" data-test-subj="vegwater-age-help">
+            {t('pomace.water.age_help', { warning: containers[0].warning_days, max: containers[0].storage_max_days })}
+          </Text>
+        )}
       </Stack>
       <Stack gap="sm">
         <Title order={3} size="h4">{t('pomace.water.movements')}</Title>
