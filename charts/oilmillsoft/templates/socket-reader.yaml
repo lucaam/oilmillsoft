@@ -1,0 +1,108 @@
+{{- if .Values.socketReader.enabled }}
+{{- $name := include "oilmillsoft.componentName" (list . "socket-reader") -}}
+{{- $reader := .Values.socketReader -}}
+{{- $claim := $reader.persistence.existingClaim | default (printf "%s-spool" $name) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "socket-reader") | nindent 4 }}
+spec:
+  # One reader per scale: its spool and its TCP port.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oilmillsoft.selectorLabels" (list . "socket-reader") | nindent 6 }}
+  template:
+    metadata:
+      {{- include "oilmillsoft.podMetadata" (list . "socket-reader") | nindent 6 }}
+    spec:
+      {{- include "oilmillsoft.podCommon" . | nindent 6 }}
+      securityContext:
+        {{- include "oilmillsoft.podSecurityContext" (list . 1000 1000) | nindent 8 }}
+      containers:
+        - name: socket-reader
+          image: {{ include "oilmillsoft.image" (list . .Values.images.backend) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: ["python", "-c", "from oilmill.socket_reader_service import main; main()"]
+          env:
+            - name: OILMILL_DEBUG
+              value: "false"
+            - name: BACKEND_URL
+              value: {{ printf "http://%s/api/v1" (include "oilmillsoft.backendAddress" .) | quote }}
+            # Missing in the Secret: the backend refuses the reader (device off).
+            - name: SCALE_DEVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "oilmillsoft.secretName" . }}
+                  key: OILMILL_SCALE_DEVICE_TOKEN
+                  optional: true
+            - name: SCALE_LISTEN_PORT
+              value: {{ $reader.listenPort | int | toString | quote }}
+            - name: SCALE_ALLOWED_IPS
+              value: {{ $reader.allowedIps | quote }}
+            - name: SCALE_ZERO_BAND_KG
+              value: {{ include "oilmillsoft.envString" $reader.zeroBandKg | quote }}
+            - name: SCALE_SPOOL_PATH
+              value: /var/lib/oilmill/scale-spool.jsonl
+          ports:
+            - name: scale
+              containerPort: {{ $reader.listenPort }}
+              protocol: TCP
+          resources:
+            {{- toYaml $reader.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: spool
+              mountPath: /var/lib/oilmill
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        {{- include "oilmillsoft.tmpVolume" . | nindent 8 }}
+        - name: spool
+          {{- if $reader.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ $claim }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: 64Mi
+          {{- end }}
+      {{- include "oilmillsoft.scheduling" $reader | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "socket-reader") | nindent 4 }}
+  {{- with $reader.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $reader.service.type }}
+  {{- with $reader.service.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  {{- with $reader.service.loadBalancerIP }}
+  loadBalancerIP: {{ . }}
+  {{- end }}
+  selector:
+    {{- include "oilmillsoft.selectorLabels" (list . "socket-reader") | nindent 4 }}
+  ports:
+    - name: scale
+      port: {{ $reader.service.port }}
+      targetPort: scale
+      protocol: TCP
+      {{- if $reader.service.nodePort }}
+      nodePort: {{ $reader.service.nodePort }}
+      {{- end }}
+{{- if and $reader.persistence.enabled (not $reader.persistence.existingClaim) }}
+---
+{{ include "oilmillsoft.pvc" (list . $claim $reader.persistence) }}
+{{- end }}
+{{- end }}

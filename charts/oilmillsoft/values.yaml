@@ -1,0 +1,408 @@
+# Default values for oilmillsoft.
+#
+# Workloads (docker-compose.prod.yml in Kubernetes form):
+#   - backend: Django on daphne (HTTP and the /ws/ websockets), port 8010, probes on /healthz;
+#   - worker: Celery worker (prefork pool), the notices, pushes and background jobs;
+#   - beat: Celery beat, the periodic tasks (one replica, never more);
+#   - web: nginx with the single-page app and the manuals (/manuale/), the only entry point: it
+#     proxies /api/, /ws/, /admin/ and /healthz to the backend and serves /static/ and /media/;
+#   - migrate: a Helm hook Job (pre-install, pre-upgrade) that runs `manage.py migrate`;
+#   - redis: an optional in-cluster Valkey (Celery broker, channel layer, cache);
+#   - socketReader (scale) and ingestion (Extrim K54 forklift log): off by default, they need
+#     the plant's network and folders.
+# The chart creates no HTTPRoute: route every path of the host to the web Service
+# (docs/deploy/kubernetes.md). Postgres is external (CloudNativePG): see `database`.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# -- Public host name the browsers use, without scheme (required), e.g. oilmillsoft.example.com.
+# It sets OILMILL_ALLOWED_HOSTS, OILMILL_CSRF_TRUSTED_ORIGINS (also the websocket origins),
+# OILMILL_PUBLIC_BASE_URL (QR codes and public links) and the default SSO callback.
+host: ""
+# More names of the same installation (each one an allowed host and a trusted origin).
+extraHosts: []
+# TLS is terminated in front of the chart (Traefik): https URLs, secure cookies, and the backend
+# trusts the X-Forwarded-Proto of the proxy (OILMILL_SECURE_PROXY_SSL_HEADER, OILMILL_SECURE_COOKIES).
+# false only for a plain-HTTP test install (no PWA, no push, no SSO with debug off).
+tls: true
+# Reverse proxies in front of the backend that append the client IP to X-Forwarded-For, the
+# chart's nginx included: 2 = Traefik + nginx (OILMILL_NUM_PROXIES of backend, worker, beat and
+# nginx). With 2 nginx also forwards the proxy's X-Forwarded-Proto. Never more than the proxies
+# really in front: a client could choose its own rate-limit bucket.
+numProxies: 2
+
+# Images of the release: the tag defaults to the chart's appVersion (the image of the same
+# release). `digest` (sha256:...) pins it: rendered as repository:tag@digest.
+images:
+  backend:
+    repository: ghcr.io/lucaam/oilmillsoft-backend
+    tag: ""
+    digest: ""
+  web:
+    repository: ghcr.io/lucaam/oilmillsoft-web
+    tag: ""
+    digest: ""
+  ingestion:
+    repository: ghcr.io/lucaam/oilmillsoft-ingestion
+    tag: ""
+    digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# -- Secret with the application's secrets, loaded whole (envFrom) by backend, worker, beat and
+# the migrations: its keys are the variable names. Empty: a Secret named like the release
+# (fullname). Keys (docs/deploy/kubernetes.md):
+#   OILMILL_SECRET_KEY                 required, 50+ random characters
+#   OILMILL_SECRET_KEY_FALLBACKS       optional, previous keys during a rotation (comma separated)
+#   OILMILL_VAPID_PUBLIC_KEY           optional, web push (both keys together:
+#   OILMILL_VAPID_PRIVATE_KEY            `manage.py generate_vapid_keys`)
+#   OILMILL_OIDC_CLIENT_SECRET         with oidc.enabled
+#   OILMILL_OIDC_CLIENT_ID             optional, instead of oidc.clientId
+#   OILMILL_SCALE_DEVICE_TOKEN         optional, the scale reader (also read by socketReader)
+#   OILMILL_FORKLIFT_DEVICE_TOKEN      optional, the forklift daemon (also read by ingestion)
+#   OILMILL_TEMPERATURE_DEVICE_TOKEN   optional, the temperature probes
+# A device token that is missing switches that device off at the next backend start.
+existingSecret: ""
+
+# -- Postgres (external: CloudNativePG). The Secret `<cluster>-app` of CNPG works as it is.
+database:
+  # Secret with the connection. Empty: "<fullname>-db-app", the app Secret of a CNPG Cluster
+  # named "<fullname>-db".
+  existingSecret: ""
+  # Key with the whole URL postgresql://user:password@host:port/dbname (CNPG: "uri").
+  # Empty: the URL is built from the keys below (their values must be URL-safe).
+  uriKey: uri
+  hostKey: host
+  portKey: port
+  nameKey: dbname
+  userKey: username
+  passwordKey: password
+  # Query string appended to the URL, e.g. "sslmode=require".
+  options: ""
+
+# -- Redis: Celery broker and results, channel layer of the websockets, shared cache.
+redis:
+  # An in-cluster Valkey (one replica, noeviction: it is a broker).
+  enabled: true
+  # External Redis: redis://[:password@]host:6379/0. Set, it overrides the internal one (which
+  # is then not deployed).
+  url: ""
+  # Or the external URL from a Secret key.
+  existingSecret: ""
+  existingSecretKey: ""
+  image:
+    repository: docker.io/valkey/valkey
+    tag: 9.2.2-alpine
+    digest: sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+  # Password of the internal Valkey from a Secret key (URL-safe characters only). Empty: no
+  # password, and any pod of the cluster can reach it.
+  auth:
+    existingSecret: ""
+    key: redis-password
+  maxmemory: 256mb
+  # Append-only file on a PVC: queued tasks survive a restart. Off: an emptyDir.
+  persistence:
+    enabled: false
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 320Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Single sign-on with OpenID Connect (Authentik). The settings are written into the database
+# by `manage.py configure_sso` at every backend start (ENV_CONFIG.md, "SSO (OIDC)").
+oidc:
+  # OILMILL_OIDC_ENABLED, the kill switch: off, every OIDC endpoint answers 404.
+  enabled: false
+  # e.g. https://auth.example.com/application/o/oilmillsoft/
+  issuer: ""
+  # Or OILMILL_OIDC_CLIENT_ID in existingSecret. The client secret is always in existingSecret.
+  clientId: ""
+  # Empty: https://<host>/api/v1/auth/oidc/callback/ (the redirect URI of the provider).
+  callbackUrl: ""
+  # Authentik puts the groups claim in the profile scope.
+  scopes: openid email profile
+  groupsClaim: groups
+  # Role -> groups of the provider (superuser, admin, office, tablet, forklift, viewer); the
+  # highest role of a person's groups wins at every login.
+  roleMap: {}
+  # Role of a person in no mapped group: "" refuses, or viewer, forklift, tablet, office
+  # (never admin or superuser).
+  defaultRole: ""
+  allowLocalLogin: true
+  autoCreateUsers: true
+
+# -- Web push (VAPID): the keys come from existingSecret. The subject must be a real contact,
+# mailto:address (OILMILL_VAPID_SUBJECT).
+push:
+  vapidSubject: ""
+
+# OILMILL_OUTBOUND_MESSAGES_ENABLED: false sends no e-mail, SMS or web push (a test copy of
+# real data).
+outboundMessages: true
+
+# -- More settings of backend, worker, beat and the migrations, as OILMILL_* variables
+# (ENV_CONFIG.md), e.g. OILMILL_LOG_LEVEL, OILMILL_THROTTLE_LOGIN, OILMILL_HSTS_SECONDS,
+# OILMILL_ADDRESS_LOOKUP_ENABLED. Numbers and booleans are rendered as strings. Not allowed: the
+# variables the chart sets (see the values above) and the secrets (existingSecret).
+env: {}
+
+# Extra EnvVar entries (valueFrom allowed) of backend, worker, beat and the migrations.
+extraEnv: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # The application never calls the Kubernetes API.
+  automountServiceAccountToken: false
+
+# Priority class of every pod (empty: the cluster default).
+priorityClassName: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# Pod Security "restricted": every container non-root, no privilege escalation, all capabilities
+# dropped, RuntimeDefault seccomp, a read-only root filesystem (the writable paths are emptyDirs
+# and the PVCs). The images' users: 1000 (backend, ingestion), 101 (nginx), 999 (Valkey). Every
+# pod uses the fsGroup 1000, so the shared media volume keeps one group.
+fsGroup: 1000
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# emptyDir on /tmp of every container (the root filesystem is read-only).
+tmpVolume:
+  sizeLimit: 256Mi
+  medium: ""
+
+# -- Backend: daphne on port 8010. Its start runs ensure_device_tokens, configure_sso and
+# first_run_setup (the setup code of the first superuser, in its log), then daphne.
+backend:
+  replicas: 1
+  # The Service of the backend: only the web pods (and the devices) call it.
+  service:
+    port: 8010
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      memory: 768Mi
+  # Readiness and startup on GET /healthz (503 while Postgres does not answer); liveness on the
+  # TCP port, so a database outage does not restart the backend.
+  probes:
+    startup:
+      periodSeconds: 5
+      timeoutSeconds: 5
+      failureThreshold: 60
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    liveness:
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 3
+  terminationGracePeriodSeconds: 30
+  strategy: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Celery worker, prefork pool (the time limits of the deliver_* tasks need it).
+worker:
+  enabled: true
+  replicas: 1
+  concurrency: 2
+  resources:
+    requests:
+      cpu: 25m
+      memory: 256Mi
+    limits:
+      memory: 768Mi
+  # `celery inspect ping` of this worker (a stuck worker or a lost broker connection fail).
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 60
+    periodSeconds: 120
+    timeoutSeconds: 30
+    failureThreshold: 3
+  terminationGracePeriodSeconds: 60
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Celery beat: the periodic tasks of CELERY_BEAT_SCHEDULE. Always one replica (Recreate):
+# two would run every task twice.
+beat:
+  enabled: true
+  resources:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  # beat rewrites its schedule file every few minutes: older than 15 minutes means stuck.
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 120
+    periodSeconds: 60
+    timeoutSeconds: 10
+    failureThreshold: 3
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Web: nginx of the web image as user 101 on port 8080, behind a ClusterIP Service on port 80.
+# An init container collects the Django static files (/static/, the admin's) from the backend
+# image of the same release.
+web:
+  replicas: 1
+  containerPort: 8080
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  # The collectstatic init container (Python).
+  initResources:
+    requests:
+      cpu: 10m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
+  # GET of a static file, never /healthz (nginx passes it to the backend).
+  probes:
+    path: /index.html
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+    liveness:
+      periodSeconds: 20
+      timeoutSeconds: 3
+      failureThreshold: 3
+  strategy: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Migrations: a Job (Helm hook pre-install and pre-upgrade, before the new pods) that runs
+# `manage.py migrate`. A failure stops the install or upgrade: the old pods keep running.
+migrations:
+  enabled: true
+  # A first install applies every migration (a few minutes): the HelmRelease timeout must be
+  # longer than this.
+  activeDeadlineSeconds: 1800
+  backoffLimit: 6
+  # Kept a day for its logs; the next upgrade replaces it anyway.
+  ttlSecondsAfterFinished: 86400
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      memory: 768Mi
+
+# -- Uploads (MEDIA_ROOT, /app/media: the mill's logo), read by nginx on /media/. Backend, worker
+# and web mount the same volume, so it must be ReadWriteMany (NFS) unless they all run on one
+# node. The protected archive (certificates, invoices, FIR) is in the database, not here.
+persistence:
+  media:
+    enabled: true
+    # An existing claim (e.g. created by the cluster's repository); the chart then creates none.
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteMany]
+    size: 1Gi
+    # The chart's claim survives `helm uninstall`.
+    keep: true
+
+# -- Scale reader (oilmill.socket_reader_service), TCP only: in tcp_listen mode the weighing
+# indicator connects to `listenPort`; in tcp_connect mode the reader connects to the scale
+# (address on the settings page). A serial scale needs a device on the node: not supported.
+socketReader:
+  enabled: false
+  listenPort: 9001
+  # IPs allowed to connect in tcp_listen mode (comma separated; "*" = any). Required: empty
+  # refuses every connection. The source IP the pod sees depends on the Service (see below).
+  allowedIps: ""
+  zeroBandKg: "2.0"
+  service:
+    # LoadBalancer (or NodePort) when the indicator connects from the plant's LAN; then
+    # externalTrafficPolicy Local keeps its source IP for allowedIps.
+    type: ClusterIP
+    port: 9001
+    nodePort: null
+    externalTrafficPolicy: ""
+    loadBalancerIP: ""
+    annotations: {}
+  # The spool of the readings not yet delivered to the backend.
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 64Mi
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Extrim K54 forklift log daemon (services/ingestion), from the ingestion image.
+ingestion:
+  enabled: false
+  # Volume with the forklift's log folder, mounted read-only on /data/forklift (a volume source:
+  # nfs, persistentVolumeClaim, ...), e.g.
+  #   nfs: {server: 192.168.1.10, path: /export/forklift}
+  logVolume: {}
+  logFile: extrim.log
+  pollSeconds: null
+  batchSize: null
+  # Read offset and dead letter.
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 64Mi
+  resources:
+    requests:
+      cpu: 10m
+      memory: 48Mi
+    limits:
+      memory: 128Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Optional Ingress to the web Service (off: the cluster's HTTPRoute routes to the Service).
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  tls: []

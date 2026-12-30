@@ -1,0 +1,70 @@
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oilmillsoft.componentName" (list . "worker") }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "worker") | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "oilmillsoft.selectorLabels" (list . "worker") | nindent 6 }}
+  template:
+    metadata:
+      {{- include "oilmillsoft.podMetadata" (list . "worker") | nindent 6 }}
+    spec:
+      {{- include "oilmillsoft.podCommon" . | nindent 6 }}
+      securityContext:
+        {{- include "oilmillsoft.podSecurityContext" (list . 1000 1000) | nindent 8 }}
+      # Celery's warm shutdown finishes the running tasks.
+      terminationGracePeriodSeconds: {{ .Values.worker.terminationGracePeriodSeconds }}
+      containers:
+        - name: worker
+          image: {{ include "oilmillsoft.image" (list . .Values.images.backend) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - celery
+            - -A
+            - config
+            - worker
+            - -l
+            - info
+            - --pool=prefork
+            - {{ printf "--concurrency=%d" (.Values.worker.concurrency | int) | quote }}
+          envFrom:
+            {{- include "oilmillsoft.appEnvFrom" . | nindent 12 }}
+          env:
+            {{- include "oilmillsoft.appEnv" . | nindent 12 }}
+          {{- if .Values.worker.livenessProbe.enabled }}
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - celery -A config inspect ping --destination "celery@$HOSTNAME" --timeout 10 >/dev/null
+            initialDelaySeconds: {{ .Values.worker.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.worker.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.worker.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.worker.livenessProbe.failureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.persistence.media.enabled }}
+            - name: media
+              mountPath: /app/media
+            {{- end }}
+      volumes:
+        {{- include "oilmillsoft.tmpVolume" . | nindent 8 }}
+        {{- if .Values.persistence.media.enabled }}
+        - name: media
+          persistentVolumeClaim:
+            claimName: {{ include "oilmillsoft.mediaClaimName" . }}
+        {{- end }}
+      {{- include "oilmillsoft.scheduling" .Values.worker | nindent 6 }}
+{{- end }}

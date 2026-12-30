@@ -1,0 +1,25 @@
+# The plant's devices: the scale reader (tcp_listen behind a LoadBalancer) and the forklift
+# daemon (log folder on NFS); external Redis from a Secret; the URL built from the keys.
+host: oilmillsoft.example.com
+extraHosts: [frantoio.example.com]
+database:
+  existingSecret: pg-app
+  uriKey: ""
+  options: sslmode=require
+redis:
+  enabled: false
+  existingSecret: redis-url
+  existingSecretKey: url
+socketReader:
+  enabled: true
+  allowedIps: 192.168.1.50
+  service:
+    type: LoadBalancer
+    externalTrafficPolicy: Local
+ingestion:
+  enabled: true
+  logVolume:
+    nfs:
+      server: 192.168.1.10
+      path: /export/forklift
+  pollSeconds: 5

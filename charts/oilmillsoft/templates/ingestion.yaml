@@ -1,0 +1,85 @@
+{{- if .Values.ingestion.enabled }}
+{{- $name := include "oilmillsoft.componentName" (list . "ingestion") -}}
+{{- $ingestion := .Values.ingestion -}}
+{{- $claim := $ingestion.persistence.existingClaim | default (printf "%s-state" $name) -}}
+{{- if not $ingestion.logVolume }}
+{{- fail "ingestion.logVolume is required with ingestion.enabled: the volume with the forklift's log folder" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "ingestion") | nindent 4 }}
+spec:
+  # One daemon per log: its read offset.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oilmillsoft.selectorLabels" (list . "ingestion") | nindent 6 }}
+  template:
+    metadata:
+      {{- include "oilmillsoft.podMetadata" (list . "ingestion") | nindent 6 }}
+    spec:
+      {{- include "oilmillsoft.podCommon" . | nindent 6 }}
+      securityContext:
+        {{- include "oilmillsoft.podSecurityContext" (list . 1000 1000) | nindent 8 }}
+      containers:
+        - name: ingestion
+          image: {{ include "oilmillsoft.image" (list . .Values.images.ingestion) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: ["python", "-m", "ingestion.main", "daemon"]
+          env:
+            - name: BACKEND_URL
+              value: {{ printf "http://%s" (include "oilmillsoft.backendAddress" .) | quote }}
+            # Missing in the Secret: the backend refuses the daemon (device off).
+            - name: INGEST_DEVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "oilmillsoft.secretName" . }}
+                  key: OILMILL_FORKLIFT_DEVICE_TOKEN
+                  optional: true
+            - name: FORKLIFT_LOG_PATH
+              value: {{ printf "/data/forklift/%s" $ingestion.logFile | quote }}
+            - name: INGEST_STATE_FILE
+              value: /data/state/forklift_offset.json
+            {{- if not (kindIs "invalid" $ingestion.pollSeconds) }}
+            - name: INGEST_POLL_SECONDS
+              value: {{ include "oilmillsoft.envString" $ingestion.pollSeconds | quote }}
+            {{- end }}
+            {{- if not (kindIs "invalid" $ingestion.batchSize) }}
+            - name: INGEST_BATCH_SIZE
+              value: {{ include "oilmillsoft.envString" $ingestion.batchSize | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml $ingestion.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: forklift-log
+              mountPath: /data/forklift
+              readOnly: true
+            - name: state
+              mountPath: /data/state
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        {{- include "oilmillsoft.tmpVolume" . | nindent 8 }}
+        - name: forklift-log
+          {{- toYaml $ingestion.logVolume | nindent 10 }}
+        - name: state
+          {{- if $ingestion.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ $claim }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: 64Mi
+          {{- end }}
+      {{- include "oilmillsoft.scheduling" $ingestion | nindent 6 }}
+{{- if and $ingestion.persistence.enabled (not $ingestion.persistence.existingClaim) }}
+---
+{{ include "oilmillsoft.pvc" (list . $claim $ingestion.persistence) }}
+{{- end }}
+{{- end }}

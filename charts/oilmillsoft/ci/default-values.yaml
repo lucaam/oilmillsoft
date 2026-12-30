@@ -1,0 +1,3 @@
+# The minimum: the host (required). The Secrets keep their default names: "oilmillsoft-ci"
+# (application) and "oilmillsoft-ci-db-app" (CNPG Cluster "oilmillsoft-ci-db").
+host: oilmillsoft.example.com

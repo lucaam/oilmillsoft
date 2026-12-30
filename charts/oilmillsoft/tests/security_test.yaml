@@ -1,0 +1,60 @@
+suite: Pod Security restricted
+templates:
+  - templates/backend.yaml
+  - templates/worker.yaml
+  - templates/beat.yaml
+  - templates/web.yaml
+  - templates/migrate-job.yaml
+  - templates/redis.yaml
+  - templates/socket-reader.yaml
+  - templates/ingestion.yaml
+set:
+  host: oilmillsoft.example.com
+  socketReader.enabled: true
+  ingestion.enabled: true
+  ingestion.logVolume:
+    nfs: {server: 192.0.2.10, path: /forklift}
+tests:
+  - it: every pod is non-root with the RuntimeDefault seccomp profile
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: every container drops all capabilities, has a read-only root and no CPU limit
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      - notExists:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+      - exists:
+          path: spec.template.spec.containers[0].resources.requests.memory
+
+  - it: so does the migrations Job
+    template: templates/migrate-job.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: [ALL]

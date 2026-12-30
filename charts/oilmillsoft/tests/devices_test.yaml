@@ -1,0 +1,83 @@
+suite: devices and volumes
+templates:
+  - templates/socket-reader.yaml
+  - templates/ingestion.yaml
+  - templates/media-pvc.yaml
+set:
+  host: oilmillsoft.example.com
+tests:
+  - it: deploys no device by default
+    template: templates/socket-reader.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: gives the scale reader its token from the Secret and the backend Service
+    template: templates/socket-reader.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      socketReader.enabled: true
+      socketReader.allowedIps: 192.0.2.50
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCALE_DEVICE_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: RELEASE-NAME-oilmillsoft
+                key: OILMILL_SCALE_DEVICE_TOKEN
+                optional: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: BACKEND_URL, value: "http://RELEASE-NAME-oilmillsoft-backend:8010/api/v1"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCALE_ALLOWED_IPS, value: 192.0.2.50}
+
+  - it: wants the forklift's log volume
+    template: templates/ingestion.yaml
+    set:
+      ingestion.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ingestion.logVolume is required"
+
+  - it: mounts the forklift's log read-only
+    template: templates/ingestion.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      ingestion.enabled: true
+      ingestion.logVolume:
+        nfs: {server: 192.0.2.10, path: /forklift}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: forklift-log
+            nfs: {server: 192.0.2.10, path: /forklift}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: forklift-log, mountPath: /data/forklift, readOnly: true}
+
+  - it: creates a ReadWriteMany media claim kept after an uninstall
+    template: templates/media-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteMany]
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: creates no claim when the cluster has one
+    template: templates/media-pvc.yaml
+    set:
+      persistence.media.existingClaim: oilmillsoft-media
+    asserts:
+      - hasDocuments:
+          count: 0
