@@ -28,7 +28,7 @@ env:
   # renovate: datasource=pypi depName=PyYAML
   PYYAML_VERSION: 6.0.5
   # renovate: datasource=github-releases depName=helm/helm
-  HELM_VERSION: v4.3.2
+  HELM_VERSION: v4.3.3
   # The build tools of release.yml (keep the same pins).
   # renovate: datasource=docker
   BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c

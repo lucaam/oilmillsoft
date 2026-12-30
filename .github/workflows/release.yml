@@ -73,7 +73,7 @@ defaults:
 env:
   PYTHON_VERSION: "3.12"
   # renovate: datasource=github-releases depName=helm/helm
-  HELM_VERSION: v4.3.2
+  HELM_VERSION: v4.3.3
   # The build tools are pinned too: BuildKit, and the SBOM generator it runs (by default the
   # moving tag docker/buildkit-syft-scanner:stable-1). Same pins in release-dry-run.yml.
   # renovate: datasource=docker
