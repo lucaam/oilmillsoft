@@ -41,9 +41,14 @@ describe('BrandingSection, the colours', () => {
       expect(color('secondary')).toHaveValue('#6b8e23')
       expect(color('primary')).toHaveValue('')
       expect(color('primary')).toHaveAttribute('placeholder', '#a95a18')
+      const save = screen.getByTestId('admin-branding-save')
+      expect(save).toHaveAttribute('data-variant', 'default')
       fireEvent.change(color('primary'), { target: { value: '#7a3e10' } })
-      fireEvent.click(screen.getByTestId('admin-branding-save'))
+      // filled while the colour is not saved, neutral again once it is
+      expect(save).toHaveAttribute('data-variant', 'filled')
+      fireEvent.click(save)
       await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1))
+      expect(save).toHaveAttribute('data-variant', 'default')
       expect(patches).toEqual([{
         mill_name: 'Frantoio',
         brand_color_primary: '#7a3e10',
@@ -57,15 +62,30 @@ describe('BrandingSection, the colours', () => {
     }
   })
 
-  it('previews the draft and warns when the label of a primary button would be hard to read', () => {
+  it('previews the draft on neutral surfaces, the buttons in the primary darkened while it does not read', () => {
     renderUi(<BrandingSection settings={SETTINGS} />)
-    // the default terracotta reads in white (about 5:1)
-    expect(screen.queryByTestId('branding-contrast-warning')).toBeNull()
+    // the default terracotta: no note, the buttons in it darkened to 6.5:1
+    expect(screen.queryByTestId('branding-primary-adjusted')).toBeNull()
+    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#8e4c14', color: '#ffffff' })
     fireEvent.change(color('primary'), { target: { value: '#888888' } })
-    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#888888', color: '#ffffff' })
-    expect(screen.getByTestId('branding-contrast-warning')).toHaveTextContent('contrasto 3,5:1, serve almeno 4,5:1')
+    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#5c5c5c', color: '#ffffff' })
+    expect(screen.getByTestId('branding-primary-adjusted')).toHaveTextContent('i pulsanti usano il primario scurito, #5c5c5c')
+    // a primary that reads already is used as it is
     fireEvent.change(color('primary'), { target: { value: '#5c3010' } })
-    expect(screen.queryByTestId('branding-contrast-warning')).toBeNull()
+    expect(screen.queryByTestId('branding-primary-adjusted')).toBeNull()
+    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#5c3010' })
+  })
+
+  it('warns when the primary would be taken for a state\'s colour', () => {
+    renderUi(<BrandingSection settings={SETTINGS} />)
+    // the default terracotta is apart from every state
+    expect(screen.queryByTestId('branding-primary-status')).toBeNull()
+    // a gold, darkened to read, lands on the warning's amber
+    fireEvent.change(color('primary'), { target: { value: '#c8a000' } })
+    expect(screen.getByTestId('branding-primary-status')).toHaveTextContent('somiglia al colore di avviso')
+    // a grey is no state's colour
+    fireEvent.change(color('primary'), { target: { value: '#555555' } })
+    expect(screen.queryByTestId('branding-primary-status')).toBeNull()
   })
 
   it('shows a refused colour under its field', async () => {

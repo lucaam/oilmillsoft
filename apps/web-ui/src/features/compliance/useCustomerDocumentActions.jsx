@@ -120,7 +120,7 @@ function CustomerDocumentModal({ weighing, onClose }) {
           ) : (
             <>
               <Button variant="default" onClick={() => onClose(false)} data-test-subj="custdoc-cancel">{t('compliance.document.cancel')}</Button>
-              <Button loading={saving} onClick={save} data-test-subj="custdoc-save">{t('compliance.document.save')}</Button>
+              <Button variant="filled" loading={saving} onClick={save} data-test-subj="custdoc-save">{t('compliance.document.save')}</Button>
             </>
           )}
         </Group>

@@ -138,7 +138,7 @@ export default function SianManualModal({
         {allowWithoutFact && (
           <Group role="group" gap="xs" aria-label={t('sian.manual.mode')} data-test-subj="sian-manual-mode">
             {['without_fact', 'fact'].map((value) => (
-              <Button key={value} variant={mode === value ? 'filled' : 'default'} aria-pressed={mode === value}
+              <Button key={value} variant={mode === value ? 'light' : 'default'} aria-pressed={mode === value}
                 onClick={() => { setMode(value); setError(''); setField(null) }} data-test-subj={`sian-manual-mode-${value}`}>
                 {t(`sian.manual.modes.${value}`)}
               </Button>
@@ -200,7 +200,7 @@ export default function SianManualModal({
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onCancel} data-test-subj="sian-manual-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={busy || !valid} onClick={save} data-test-subj="sian-manual-save">{t('sian.manual.save')}</Button>
+            <Button variant="filled" loading={busy} disabled={busy || !valid} onClick={save} data-test-subj="sian-manual-save">{t('sian.manual.save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

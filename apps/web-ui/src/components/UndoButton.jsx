@@ -136,7 +136,7 @@ export default function UndoButton({ currentPage }) {
           <Stack gap="sm">
             <Text fw={600}>{t('undo.title')}</Text>
             <Text size="sm" data-test-subj="undo-description">{description}</Text>
-            <Button fullWidth leftSection={<IconArrowBackUp size={18} />} data-test-subj="undo-confirm" loading={busy} onClick={runUndo}>
+            <Button variant="filled" fullWidth leftSection={<IconArrowBackUp size={18} />} data-test-subj="undo-confirm" loading={busy} onClick={runUndo}>
               {t('undo.confirm')}
             </Button>
           </Stack>

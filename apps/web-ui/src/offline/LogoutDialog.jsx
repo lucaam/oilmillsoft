@@ -23,7 +23,7 @@ export default function LogoutDialog() {
         <Stack gap="md">
           <Text size="sm">{t('offline.logout.offline_text')}</Text>
           <Group justify="flex-end">
-            <Button data-autofocus data-test-subj="confirmModalConfirmButton" onClick={() => close('ok')}>{t('offline.logout.understood')}</Button>
+            <Button variant="filled" data-autofocus data-test-subj="confirmModalConfirmButton" onClick={() => close('ok')}>{t('offline.logout.understood')}</Button>
           </Group>
         </Stack>
       </Modal>
@@ -38,7 +38,7 @@ export default function LogoutDialog() {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" data-autofocus data-test-subj="logout-pending-cancel" onClick={() => close('cancel')}>{t('offline.logout.stay')}</Button>
           <Button variant="light" color="red" data-test-subj="logout-pending-discard" onClick={() => close('discard')}>{t('offline.logout.discard')}</Button>
-          <Button data-test-subj="logout-pending-keep" onClick={() => close('keep')}>{t('offline.logout.keep')}</Button>
+          <Button variant="filled" data-test-subj="logout-pending-keep" onClick={() => close('keep')}>{t('offline.logout.keep')}</Button>
         </Group>
       </Stack>
     </Modal>

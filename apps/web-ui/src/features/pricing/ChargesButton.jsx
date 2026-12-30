@@ -22,7 +22,7 @@ export default function ChargesButton({ ticket, user, onChanged }) {
   return (
     <>
       <Button
-        variant={closed ? 'default' : 'light'}
+        variant="default"
         leftSection={closed ? <IconLock size={16} /> : <IconTag size={16} />}
         onClick={() => setOpen(true)}
         aria-label={t('price_list.charges.open_aria', { number })}

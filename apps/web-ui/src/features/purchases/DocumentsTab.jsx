@@ -86,7 +86,7 @@ function DocumentFlyout({ onClose, onSaved }) {
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="document-cancel">{t('purchases.common.cancel')}</Button>
       <OnlineOnly>
-        <Button type="submit" form="document-form" loading={write.busy} disabled={!valid} data-test-subj="document-save">{t('purchases.common.save')}</Button>
+        <Button variant="filled" type="submit" form="document-form" loading={write.busy} disabled={!valid} data-test-subj="document-save">{t('purchases.common.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -234,7 +234,7 @@ export default function DocumentsTab({ user }) {
           data-test-subj="document-include-voided" />
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="document-new">{t('purchases.documents.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="document-new">{t('purchases.documents.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

@@ -11,7 +11,7 @@ import { DataTable, EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui
 import useStockTanks from '../stock/useStockTanks'
 import { PAGE_SIZE, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
 
-const STAGE_TONES = Object.freeze({ no_sample: 'danger', sampled: 'warning', sample_sent: 'info', report_received: 'secondary', classified: 'success' })
+const STAGE_TONES = Object.freeze({ no_sample: 'danger', sampled: 'warning', sample_sent: 'info', report_received: 'info', classified: 'success' })
 const DUE_TONES = Object.freeze({ overdue: 'danger', soon: 'warning' })
 
 // The text of the "a freddo" of a tank's oil (the mentions its loads allow)

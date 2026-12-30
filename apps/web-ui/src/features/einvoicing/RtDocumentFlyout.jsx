@@ -223,7 +223,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
         <Group justify="space-between">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="einvoice-rt-cancel">{t('einvoicing.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} onClick={save} data-test-subj="einvoice-rt-save">{t('einvoicing.rt.save')}</Button>
+            <Button variant="filled" loading={busy} onClick={save} data-test-subj="einvoice-rt-save">{t('einvoicing.rt.save')}</Button>
           </OnlineOnly>
         </Group>
       )}

@@ -154,7 +154,7 @@ export default function DocumentsTab({ user }) {
             data-test-subj="haccp-documents-include-voided" />
           {canWrite && (
             <OnlineOnly>
-              <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating({ personal: false })} data-test-subj="haccp-document-new">{t('haccp.documents.new')}</Button>
+              <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating({ personal: false })} data-test-subj="haccp-document-new">{t('haccp.documents.new')}</Button>
             </OnlineOnly>
           )}
         </Group>

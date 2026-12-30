@@ -397,7 +397,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
     <Group gap={6} wrap="wrap" align="center">
       <StatusBadge status={einvoice.status} />
       <Badge tone="neutral" variant="outline">{t(`einvoicing.sources.${einvoice.source}`, { defaultValue: einvoice.source })}</Badge>
-      {einvoice.self_invoice && <Badge tone="secondary">{t('einvoicing.self_invoice_badge')}</Badge>}
+      {einvoice.self_invoice && <Badge tone="neutral">{t('einvoicing.self_invoice_badge')}</Badge>}
       {/* reversed by a certifying credit note (TD04): its partite and sale can be billed again */}
       {einvoice.credited && <Badge tone="warning" data-test-subj="einvoice-credited">{t('einvoicing.detail.credited')}</Badge>}
       <Text size="sm" data-test-subj="einvoice-customer">{`${einvoice.customer_number} · ${einvoice.customer_name}`}</Text>

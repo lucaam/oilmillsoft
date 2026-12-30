@@ -125,9 +125,9 @@ function MillLotFlyout({ onClose, onSaved }) {
       {!pending && (
         <OnlineOnly>
           {confirming ? (
-            <Button color="yellow" loading={busy} onClick={() => submit(null, ['tl_unclassified'])} data-test-subj="mill-lot-confirm">{t('labels.stock.confirm')}</Button>
+            <Button variant="filled" color="yellow" loading={busy} onClick={() => submit(null, ['tl_unclassified'])} data-test-subj="mill-lot-confirm">{t('labels.stock.confirm')}</Button>
           ) : (
-            <Button onClick={submit} loading={busy} disabled={!valid} data-test-subj="mill-lot-save">{t('labels.stock.record_lot')}</Button>
+            <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="mill-lot-save">{t('labels.stock.record_lot')}</Button>
           )}
         </OnlineOnly>
       )}
@@ -326,7 +326,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="fg-movement-cancel">{t('labels.close')}</Button>
       <OnlineOnly>
-        <Button onClick={submit} loading={busy} disabled={!valid} data-test-subj="fg-movement-save">{t('labels.stock.record')}</Button>
+        <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="fg-movement-save">{t('labels.stock.record')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -694,7 +694,7 @@ export default function StockTab({ user }) {
       <Group justify="flex-end">
         {editable && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="fg-lot-new">{t('labels.stock.lot_new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="fg-lot-new">{t('labels.stock.lot_new')}</Button>
           </OnlineOnly>
         )}
       </Group>

@@ -25,19 +25,21 @@
       "saved": "Mill branding updated.",
       "save_failed": "The branding could not be saved.",
       "colors_title": "Colours",
-      "colors_help": "Empty: the default colour, greyed in the field.",
+      "colors_help": "The surfaces stay neutral: these colours are accents. Empty: the default colour.",
       "color": {
         "primary": "Primary",
         "secondary": "Secondary",
-        "background": "Background",
+        "background": "Login page background",
         "highlight": "Highlight",
         "text": "Text"
       },
       "preview": "Preview",
-      "preview_text": "The pages' text on the mill's background.",
+      "preview_text": "A selected row on the neutral surfaces.",
       "preview_button": "Button",
       "preview_badge": "Label",
-      "contrast_low": "The buttons' text is hard to read on this primary (contrast {{ratio}}:1, at least {{min}}:1 needed): choose a darker or lighter primary."
+      "primary_adjusted": "For readability the buttons use the primary darkened, {{color}}.",
+      "primary_status": "The primary looks like the colour of {{states}}: an action reads as that state. Choose one of a different hue.",
+      "status": {"red": "error", "green": "success", "yellow": "warning", "blue": "information"}
     },
     "scale": {
       "title": "Scale configuration",

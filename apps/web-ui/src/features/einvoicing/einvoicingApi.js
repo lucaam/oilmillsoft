@@ -38,7 +38,7 @@ export const einvoicePagePath = (id) => `/einvoices?tab=all&einvoice=${id}`
 export const STATUSES = Object.freeze(['draft', 'generated', 'sent', 'delivered', 'issued_not_delivered', 'rejected', 'discarded'])
 // the tone of each state's badge (StatusBadge)
 export const STATUS_TONES = Object.freeze({
-  draft: 'neutral', generated: 'info', sent: 'brand', delivered: 'success', issued_not_delivered: 'warning',
+  draft: 'neutral', generated: 'info', sent: 'info', delivered: 'success', issued_not_delivered: 'warning',
   rejected: 'danger', discarded: 'neutral',
 })
 // the tabs of the page and the states each lists (`all`: no filter)

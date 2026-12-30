@@ -220,7 +220,7 @@ export default function CompliancePolicyPanel({ user, onSaved }) {
         {editable && (
           <Group>
             <OnlineOnly>
-              <Button loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="policy-compliance-save">
+              <Button variant="filled" loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="policy-compliance-save">
                 {t('compliance.policy.save')}
               </Button>
             </OnlineOnly>

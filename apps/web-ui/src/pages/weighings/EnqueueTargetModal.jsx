@@ -77,6 +77,7 @@ export default function EnqueueTargetModal({ weighing = null, suggestion = null,
             {t('common.cancel')}
           </Button>
           <Button
+            variant="filled"
             disabled={!choice}
             onClick={() => onConfirm(target())}
             data-test-subj={queue ? 'queue-suggestion-target-submit' : 'weighing-enqueue-submit'}

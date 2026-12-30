@@ -88,7 +88,7 @@ export default function AssignCustomerModal({ weighing, onClose, onDone }) {
               <Button
                 key={id}
                 flex={1}
-                variant={mode === id ? 'filled' : 'default'}
+                variant={mode === id ? 'light' : 'default'}
                 aria-pressed={mode === id}
                 onClick={() => changeMode(id)}
                 data-test-subj={id === 'existing' ? 'assign-customer-mode-existing' : 'weighing-quick-customer'}
@@ -134,7 +134,7 @@ export default function AssignCustomerModal({ weighing, onClose, onDone }) {
           <Group justify="flex-end" gap="sm">
             {/* the focus on a button, not a field: a tablet's keyboard opens only when asked */}
             <Button variant="default" onClick={onClose} data-autofocus data-test-subj="assign-customer-cancel">{t('common.cancel')}</Button>
-            <Button type="submit" loading={busy} data-test-subj={mode === 'existing' ? 'weighing-assign-submit' : 'quick-customer-submit'}>
+            <Button variant="filled" type="submit" loading={busy} data-test-subj={mode === 'existing' ? 'weighing-assign-submit' : 'quick-customer-submit'}>
               {mode === 'existing' ? t('weighings.assign_customer') : t('weighings.quick_customer_submit')}
             </Button>
           </Group>

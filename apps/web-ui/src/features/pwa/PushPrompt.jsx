@@ -74,7 +74,7 @@ export default function PushPrompt({ user }) {
         <ErrorAlert error={error && errorText(error)} fallback={t('pwa.push.errors.failed')} data-test-subj="pwa-push-prompt-error" />
         <Group gap="xs" justify="flex-end">
           <Button size="xs" variant="subtle" color="gray" onClick={finish} disabled={busy} data-test-subj="pwa-push-prompt-dismiss">{t('pwa.prompt.dismiss')}</Button>
-          {!error && <Button size="xs" onClick={enable} loading={busy} data-test-subj="pwa-push-prompt-enable">{t('pwa.prompt.enable')}</Button>}
+          {!error && <Button variant="filled" size="xs" onClick={enable} loading={busy} data-test-subj="pwa-push-prompt-enable">{t('pwa.prompt.enable')}</Button>}
         </Group>
       </Stack>
     </Dialog>

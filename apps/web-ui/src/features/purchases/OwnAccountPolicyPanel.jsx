@@ -162,7 +162,7 @@ function Policy({ canWrite, onSaved }) {
             </Text>
             {canWrite && (
               <OnlineOnly>
-                <Button type="submit" loading={saving} disabled={!changed.length || invalid.length > 0} data-test-subj="policy-own-account-save">
+                <Button variant="filled" type="submit" loading={saving} disabled={!changed.length || invalid.length > 0} data-test-subj="policy-own-account-save">
                   {t('purchases.policy.save')}
                 </Button>
               </OnlineOnly>

@@ -360,7 +360,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         <Box flex={1} />
         {can(user, 'payments.write') && (
           <OnlineOnly>
-            <Button leftSection={<IconCash size={16} />} onClick={() => setPaying(true)} data-test-subj="credits-account-record-payment">{t('credits.record_payment')}</Button>
+            <Button variant={compact ? 'light' : 'filled'} leftSection={<IconCash size={16} />} onClick={() => setPaying(true)} data-test-subj="credits-account-record-payment">{t('credits.record_payment')}</Button>
           </OnlineOnly>
         )}
         {openCredits.length > 0 && (

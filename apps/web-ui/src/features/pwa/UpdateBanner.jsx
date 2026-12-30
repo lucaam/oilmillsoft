@@ -22,6 +22,7 @@ export default function UpdateBanner() {
             <Text size="sm" fw={600}>{t('pwa.update.title')}</Text>
           </Group>
           <Button
+            variant="light"
             size="xs"
             onClick={() => applyUpdate().catch((error) => console.warn('[pwa] update failed', error))}
             disabled={sending}

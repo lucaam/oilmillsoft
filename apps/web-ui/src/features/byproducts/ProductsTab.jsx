@@ -53,7 +53,7 @@ export default function ProductsTab({ user, products, onChanged }) {
         <Text size="sm" c="dimmed">{t('byproducts.product.scope_note')}</Text>
         {canEdit && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ product: null })} data-test-subj="byprod-product-new">
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setEditing({ product: null })} data-test-subj="byprod-product-new">
               {t('byproducts.product.new')}
             </Button>
           </OnlineOnly>

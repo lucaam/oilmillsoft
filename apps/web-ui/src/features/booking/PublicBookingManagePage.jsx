@@ -137,7 +137,7 @@ export default function PublicBookingManagePage() {
                         onChange={(event) => setCode(event.currentTarget.value.replace(/\D/g, '').slice(0, 6))}
                         data-test-subj="public-booking-code"
                       />
-                      <Button type="submit" disabled={!CODE.test(code)} loading={busy === 'verify'} data-test-subj="public-booking-verify">{t('booking.manage.verify')}</Button>
+                      <Button variant="filled" type="submit" disabled={!CODE.test(code)} loading={busy === 'verify'} data-test-subj="public-booking-verify">{t('booking.manage.verify')}</Button>
                       <Button variant="subtle" loading={busy === 'resend'} onClick={() => act('resend', () => resendCode(token), t('booking.manage.resent'))}
                         data-test-subj="public-booking-resend">{t('booking.manage.resend')}</Button>
                     </Group>

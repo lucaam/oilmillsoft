@@ -52,7 +52,7 @@ function maskCustomerName(customer, fallback) {
   return maskToken(parts[0]) + ' ' + maskToken(parts[parts.length - 1])
 }
 
-const STATUS_TONE = { milling: 'warning', queued: 'neutral', completed: 'success' }
+const STATUS_TONE = { milling: 'info', queued: 'neutral', completed: 'success' }
 
 const MAX_COLUMNS = 4
 
@@ -413,7 +413,7 @@ export default function PublicQueueViewPage() {
                   )}
                 </Group>
                 {rotating && (
-                  <Progress value={Math.max(3, carouselProgress * 100)} size="sm" color="secondary" aria-label={t('public_queue.rotation_progress')} />
+                  <Progress value={Math.max(3, carouselProgress * 100)} size="sm" color="secondary.8" aria-label={t('public_queue.rotation_progress')} />
                 )}
                 <div ref={readyGridRef} data-test-subj="public-ticket-list">
                   {!loading && spotlightNow.length === 0 ? (
@@ -455,7 +455,7 @@ export default function PublicQueueViewPage() {
                   <Title order={2} fz={{ base: 22, md: 28 }}>{t('public_queue.status_title')}</Title>
                   <Stack gap="xs">
                     <Group gap="xs" align="center">
-                      <StatusBadge variant="filled" size="xl" tone="warning">{t('public_queue.status_milling')}</StatusBadge>
+                      <StatusBadge variant="filled" size="xl" tone="info">{t('public_queue.status_milling')}</StatusBadge>
                       <Text fz="xl" fw={800}>{millingNow.length}</Text>
                     </Group>
                     {millingNow.length === 0 && <Text fz="lg">{t('public_queue.none_milling')}</Text>}
@@ -477,7 +477,7 @@ export default function PublicQueueViewPage() {
                               {end > now ? t('public_queue.expected_end_at', { time: formatTime(end) }) : t('public_queue.expected_end_soon')}
                             </Text>
                           )}
-                          <Progress value={pct} size="lg" color="yellow" aria-label={t('public_queue.status_milling')} />
+                          <Progress value={pct} size="lg" color="blue" aria-label={t('public_queue.status_milling')} />
                         </Stack>
                       )
                     })}

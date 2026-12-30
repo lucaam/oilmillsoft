@@ -49,7 +49,7 @@ export default function DestinationControls({
           {[['t0a', t('stock.destination.t0a'), 'stock-destination-t0a'], ['t0b', t('stock.destination.t0b'), 'stock-destination-t0b']].map(([id, label, subject]) => (
             <Button
               key={id}
-              variant={destination === id ? 'filled' : 'default'}
+              variant={destination === id ? 'light' : 'default'}
               aria-pressed={destination === id}
               disabled={disabled}
               onClick={() => onChange?.({ destination: id, tank_id: id === 't0b' ? tankId : null })}

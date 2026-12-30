@@ -88,7 +88,7 @@ export default function NewBookingFlyout({ lines, initial = {}, onClose, onCreat
       <Button variant="default" onClick={onClose} data-test-subj="booking-new-close">{t('booking.close')}</Button>
       {!created && (
         <OnlineOnly>
-          <Button type="submit" form={FORM_ID} loading={busy} disabled={!ready || Boolean(overbook && !overbookReason.trim())} data-test-subj="booking-new-save">
+          <Button variant="filled" type="submit" form={FORM_ID} loading={busy} disabled={!ready || Boolean(overbook && !overbookReason.trim())} data-test-subj="booking-new-save">
             {overbook ? t('booking.flyout.overbook_confirm') : t('booking.new.save')}
           </Button>
         </OnlineOnly>

@@ -115,7 +115,7 @@ export default function StockTab({ user, products, onChanged }) {
             <Group gap="sm" mt="sm">
               {canWrite && (
                 <OnlineOnly showReason={false}>
-                  <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => setModal({ product, kind: 'production' })} data-test-subj="byprod-production">
+                  <Button variant="light" size="sm" leftSection={<IconPlus size={16} />} onClick={() => setModal({ product, kind: 'production' })} data-test-subj="byprod-production">
                     {t('byproducts.stock.production')}
                   </Button>
                 </OnlineOnly>

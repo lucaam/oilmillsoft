@@ -97,6 +97,7 @@ export default function AddToQueueFlyout({
                     </Group>
                   </Box>
                   <Button
+                    variant="light"
                     leftSection={<IconCirclePlus size={18} />}
                     data-test-subj="queue-suggestion-enqueue"
                     loading={busyKey === key}
@@ -155,7 +156,7 @@ export default function AddToQueueFlyout({
               />
               <ErrorAlert error={manualError} data-test-subj="queue-quick-enqueue-error" />
               <Group>
-                <Button type="submit" leftSection={<IconPlus size={18} />} loading={manualBusy} data-test-subj="queue-quick-enqueue-submit">
+                <Button variant="filled" type="submit" leftSection={<IconPlus size={18} />} loading={manualBusy} data-test-subj="queue-quick-enqueue-submit">
                   {t('queue.insert')}
                 </Button>
               </Group>
