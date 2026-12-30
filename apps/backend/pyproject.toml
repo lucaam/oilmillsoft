@@ -33,6 +33,10 @@ dependencies = [
 dev = [
   "pytest>=8.3.0",
   "pytest-django>=4.9.0",
+  # the CI's sharded run (.github/workflows/ci.yml, backend-tests): pytest-split deals the tests
+  # out to the shards, pytest-xdist runs each shard on the runner's cores; idle without their flags
+  "pytest-xdist>=3.9.0",
+  "pytest-split>=0.11.0",
   "factory-boy>=3.3.0",
   "ruff>=0.12.0",
 ]
