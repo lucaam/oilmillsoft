@@ -392,9 +392,13 @@ partita IVA nessun DDT si emette.
   con «Il proprietario non ha olio in questa botte in quella data.», seguito dallo stesso avviso
   se ci sono lotti che restano in attesa.
   Lo storno della classificazione riporta in attesa i lotti che quella classificazione aveva
-  aggiornato, se non sono stornati e hanno ancora quella categoria. Negli altri casi, per cambiare la
-  categoria storna il confezionamento, finché il lotto non è in un DDT emesso, e registralo di nuovo.
-  <!-- DA VERIFICARE: scelta provvisoria (services/bottling.py:1213-1233, restore_pending_lots; services/sian/classifications.py:156-157): i lotti tornano «in attesa» prima delle righe SIAN, e le loro righe TL aperte si risincronizzano. Come classificare i lotti che la classificazione non raggiunge (confezionati prima dell'ultimo carico) è una domanda per il titolare. -->
+  aggiornato, se non sono stornati e hanno ancora quella categoria. Un lotto della botte passato a
+  quella categoria senza il collegamento alla classificazione resta com'è, e lo storno lo segnala:
+  «Un lotto della botte non torna in attesa di classificazione: controllane la categoria.» (vedi
+  [Stornare una classificazione](/manuale/funzioni/sian/classificazione/#stornare-una-classificazione)).
+  Negli altri casi, per cambiare la categoria storna il confezionamento, finché il lotto non è in un
+  DDT emesso, e registralo di nuovo.
+  <!-- DA VERIFICARE: scelta provvisoria (services/bottling.py:1216-1235, restore_pending_lots; services/sian/classifications.py:157-158): i lotti tornano «in attesa» prima delle righe SIAN, e le loro righe TL aperte si risincronizzano. Come classificare i lotti che la classificazione non raggiunge (confezionati prima dell'ultimo carico) è una domanda per il titolare. -->
 - La categoria scelta deve essere quella dell'olio nella botte. Il modulo propone quella del
   registro SIAN, ma non blocca una scelta diversa: lotto ed etichette nascono con la categoria
   scelta, e la differenza emerge solo nel registro SIAN, dove la bozza del TL non supera il

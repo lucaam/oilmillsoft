@@ -295,9 +295,11 @@ fatture e le autofatture il campo non la offre. All'**Ufficio** non compare nemm
 **Serie** dell'elenco.
 
 La serie AS è attiva dall'installazione. Se è disattivata, il pagamento a un socio si registra
-senza la fattura per conto del socio, con la causa «La serie dei soci (AS) non è attiva: va
-attivata tra le serie delle fatture elettroniche.» (vedi
+senza la fattura per conto del socio, con la causa "La serie dei soci (AS) non è attiva: un
+amministratore la attiva in Impostazioni, «Serie dei soci (AS)»." (vedi
 [Creare la fattura dopo il pagamento](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#creare-la-fattura-dopo-il-pagamento)).
+Per un pagamento registrato in **Acquisti** l'avviso dice anche che poi la fattura si crea dalla
+pagina **Soci** (vedi [Registrare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-pagamento)).
 La serie si attiva e si disattiva dalle **Impostazioni**, come qui sotto.
 
 ### Attivare o disattivare la serie dei soci
@@ -322,7 +324,9 @@ il motivo, come "Serie dei soci AS attivata" o "Serie dei soci AS disattivata": 
 amministratori.
 
 Quando un pagamento a un socio o la creazione della sua fattura trovano la serie disattivata, il
-messaggio nella pagina **Soci** ha il link **Apri la serie dei soci**, che porta a questa sezione.
+messaggio nella pagina **Soci**, e l'avviso del pagamento in **Acquisti**, hanno il link **Apri la
+serie dei soci**, che porta a questa sezione. In **Acquisti** il link lo vedono solo gli
+amministratori.
 
 ## Correggere una bozza
 
