@@ -277,7 +277,8 @@ describe('the intakes that are not purchases', () => {
     fireEvent.click(await screen.findByTestId('intake-open-11'))
     fireEvent.click(within(await screen.findByTestId('intake-flyout')).getByTestId('intake-revoke'))
     const modal = await screen.findByTestId('intake-revoke-modal')
-    expect(modal).toHaveTextContent('Le olive proprie non si valorizzano qui')
+    // since #3 they go back to open, as a member's contribution does
+    expect(modal).toHaveTextContent('Le olive proprie tornano da valorizzare')
     expect(modal).not.toHaveTextContent('torna modificabile')
   })
 

@@ -42,8 +42,8 @@ export function PayableBadge({ payable }) {
 // it (with a reason), the contract and the trader's time before the approval; the valuation
 // (purchases.write), its lines and amount; the approval and its revocation (purchases.prices); the
 // void with a reason; the payable.
-// what a revocation leaves, by kind: a purchase's valuation editable again, a member's contribution
-// back to be valued for the settlement, the own olives (never valued here) only without the approval
+// what a revocation leaves, by kind: a purchase's valuation editable again; a member's contribution
+// (for the settlement) and the own olives (never valued here) back to be valued, without it
 const REVOKE_HELP = Object.freeze({
   contribution: 'purchases.intakes.revoke_help_contribution',
   own_harvest: 'purchases.intakes.revoke_help_own_harvest',
