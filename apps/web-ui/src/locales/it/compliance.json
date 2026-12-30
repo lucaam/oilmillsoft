@@ -362,7 +362,12 @@
       "same_cuaa": "stesso CUAA",
       "same_cuaa_help": "{{count}} clienti con lo stesso CUAA: i totali sono del produttore.",
       "progress": "{{total}} su {{threshold}}",
-      "open_customer": "Apri la conformità"
+      "open_customer": "Apri la conformità",
+      "columns": {
+        "loaded": "Caricato qui",
+        "destination": "Destinazione",
+        "fascicolo": "Fascicolo"
+      }
     },
     "errors": {
       "fascicolo_required": "Fascicolo richiesto prima della molitura.",
