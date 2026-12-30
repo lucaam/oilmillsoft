@@ -394,14 +394,28 @@
       "enabled": false
     },
     {
-      "description": "The CI tests the versions production runs (CNPG Postgres 16, Valkey or Redis 7, Node 24 of the web image, Python 3.12): a new major there comes with the images, as a planned upgrade, never as a Renovate bump of the workflows",
-      "matchFileNames": [
-        ".github/workflows/**"
-      ],
+      "description": "A new major of the runtime (Postgres, Redis or Valkey, Node, Python) is a planned upgrade of the images, the CI and the data together, never a Renovate bump: Postgres 19 cannot open a volume of Postgres 16 without pg_upgrade, and the CI tests what production runs",
       "matchPackageNames": [
         "postgres",
         "redis",
-        "node"
+        "node",
+        "python",
+        "valkey/valkey",
+        "docker.io/valkey/valkey"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "React 19 with Mantine 9 (Mantine 9 needs React 19.2) is a planned migration of the web UI, one package with its own review, not a Renovate major",
+      "matchPackageNames": [
+        "react",
+        "react-dom",
+        "@types/react",
+        "@types/react-dom",
+        "/^@mantine\\//"
       ],
       "matchUpdateTypes": [
         "major"
