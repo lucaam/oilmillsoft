@@ -201,9 +201,9 @@ La scheda **Moliture e temperature** elenca le moliture avviate, dalla più rece
 **Idoneità** (**Non valutata**, **Idonea**, **Non idonea**), **Temperatura massima** e menzione ammessa.
 Il filtro sceglie l'idoneità. **Dettaglio** apre la molitura con i motivi, le letture e la soglia.
 
-<!-- screenshot: quality-moliture | /quality?tab=millings | office | Dettaglio di una molitura con idoneità «a freddo» e letture di temperatura -->
+<!-- screenshot: quality-moliture | /quality?tab=millings | office | Dettaglio di una molitura: linea, idoneità «a freddo» e letture di temperatura -->
 
-![Dettaglio di una molitura con idoneità «a freddo» e letture di temperatura](../../../../assets/screenshot/quality-moliture.png)
+![Dettaglio di una molitura: linea, idoneità «a freddo» e letture di temperatura](../../../../assets/screenshot/quality-moliture.png)
 
 Una molitura è **Idonea** quando valgono tutte queste condizioni:
 
