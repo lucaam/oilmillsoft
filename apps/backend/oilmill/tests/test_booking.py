@@ -609,6 +609,14 @@ def test_two_check_ins_with_the_slot_order_place_their_partite_one_after_the_oth
     assert order == [earlier_ticket.id, later_ticket.id, walk_in.id]
 
 
+def _earlier_today(hours):
+    """``hours`` before now, but on today's date: just after midnight a delivery two hours ago would be
+    yesterday's, and the same-day join would not apply. The order of two calls stays (2 before 1)."""
+    now = timezone.now()
+    start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(now - timedelta(hours=hours), start + (now - start) / (hours + 1))
+
+
 @pytest.mark.django_db
 def test_a_check_in_whose_deliveries_join_an_existing_partita_converts_the_booking(office):
     _enable()
@@ -616,12 +624,13 @@ def test_a_check_in_whose_deliveries_join_an_existing_partita_converts_the_booki
     config.partita_join_mode = AppConfiguration.JOIN_SAME_DAY
     config.save()
     customer = CustomerFactory()
-    earlier = WeighingFactory(customer=customer, occurred_at=timezone.now() - timedelta(hours=2))
+    earlier = WeighingFactory(customer=customer, occurred_at=_earlier_today(2))
     partita = QueueTicketFactory(customer=customer, weighings=[earlier])
     QueueTicket.objects.filter(pk=partita.pk).update(created_at=timezone.now() - timedelta(days=1))  # not "of today"
-    WeighingFactory(customer=customer, occurred_at=timezone.now() - timedelta(hours=1))  # joins it (same day)
-    booking = _row(_calendar(), timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=1),
-                   B.STATUS_CONFIRMED, customer=customer)
+    WeighingFactory(customer=customer, occurred_at=_earlier_today(1))  # joins it (same day)
+    today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    slot = max(timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=1), today)
+    booking = _row(_calendar(), slot, B.STATUS_CONFIRMED, customer=customer)
     _booking, ticket, _warnings = service.check_in(booking.id, actor=office)
     booking.refresh_from_db()
     assert (booking.status, getattr(ticket, "id", None)) == (B.STATUS_CONVERTED, partita.id)
