@@ -128,12 +128,12 @@ def lot_format_problem(value):
 
 def render_lot_code(fmt, year, number) -> str:
     def replace(match):
-        token = match.group(1)
-        if token == "yyyy":
+        placeholder = match.group(1)
+        if placeholder == "yyyy":
             return f"{year:04d}"
-        if token == "yy":
+        if placeholder == "yy":
             return f"{year % 100:02d}"
-        return str(number).zfill(len(token)) if len(token) > 1 else str(number)
+        return str(number).zfill(len(placeholder)) if len(placeholder) > 1 else str(number)
 
     return LOT_TOKEN.sub(replace, fmt)
 

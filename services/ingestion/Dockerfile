@@ -31,7 +31,8 @@ RUN chmod -R a+rX /app \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data/state /data/forklift \
     && chown app:app /data/state
-USER app
+# by its uid ("app"), which Kubernetes' runAsNonRoot can check
+USER 1000
 
 ENV FORKLIFT_LOG_PATH=/data/forklift/extrim.log \
     INGEST_STATE_FILE=/data/state/forklift_offset.json \

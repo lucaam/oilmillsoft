@@ -34,7 +34,7 @@ Il backend all'avvio esegue ancora `ensure_device_tokens`, `configure_sso` e `fi
 
 ## Requisiti del cluster
 
-- **Traefik, middleware `errors` globale.** L'entrypoint `websecure` applica `traefik-traefik-errors` a tutte le route: le risposte 404, 500 e 503 diventano una pagina HTML. OilMillSoft risponde spesso 404 e 503 in JSON con un `code` che la UI traduce (per esempio `address_lookup_disabled`, `/healthz` in 503, gli oggetti non trovati): con il middleware la UI riceve HTML e mostra errori sbagliati. **Requisito: la route di oilmillsoft deve essere esclusa dal middleware**, a livello di cluster (per esempio togliendolo dall'entrypoint e mettendolo sulle singole route che lo vogliono, oppure con un listener senza il middleware). Lo decide la sessione Flux con il titolare.
+- **Traefik, pagine di errore.** Il cluster applica il middleware `errors` di Traefik per route (k8s-iannamo #558), non sull'entrypoint: la route di oilmillsoft non lo deve avere, perché le risposte 404, 500 e 503 dell'API sono JSON con un `code` che la UI traduce (per esempio `address_lookup_disabled`, `/healthz` in 503, gli oggetti non trovati). Un'installazione in un altro cluster con un middleware di errori globale deve escludere questa route.
 - **HTTPS fino al browser.** TLS termina su Traefik (e Cloudflare davanti): il chart imposta i cookie sicuri e si fida dell'`X-Forwarded-Proto` del proxy. Il redirect da HTTP a HTTPS lo fa già l'entrypoint `web`. Caddy (`infra/https`) nel cluster non serve.
 - **Tutto il traffico passa da nginx.** L'HTTPRoute manda tutti i percorsi dell'host al Service `oilmillsoft-web`: `/`, `/api/`, `/ws/`, `/admin/`, `/static/`, `/media/`, `/manuale/`, `/sw.js`, `/manifest.webmanifest`. Mai `/api/` o `/ws/` direttamente al backend: CSP, cache e header di sicurezza li mette nginx, e Traefik non deve cambiarli (HSTS su Traefik invece va bene).
 - **Proxy: `OILMILL_NUM_PROXIES=2`** (Traefik più nginx), impostato dal chart (`numProxies: 2`) su web, backend, worker e beat.
@@ -324,8 +324,7 @@ Lo script della PWA controlla HTTPS e redirect, la cache di `index.html`, degli 
 
 ## Limiti noti della UAT
 
-- **IP dei client.** `X-Forwarded-For` arriva con l'IP di un nodo, non del client: il Service di Traefik ha `externalTrafficPolicy: Cluster` e davanti c'è Cloudflare. Throttling e audit per IP vedono quindi un solo IP per tutti. Per esempio il limite dei login (`OILMILL_THROTTLE_LOGIN`, 10 al minuto per IP) vale per tutti gli utenti insieme: alzalo in `env` se in UAT entrano più persone insieme (per esempio `30/min`). Non introdurre la fiducia in `CF-Connecting-IP`: dalla LAN si può falsificare.
-- **Pagine di errore di Traefik**: finché la route non è esclusa dal middleware `errors`, i 404, 500 e 503 dell'API arrivano come HTML (vedi i requisiti).
+- **IP dei client.** Il Service di Traefik ha `externalTrafficPolicy: Local` e Traefik si fida degli intervalli IP di Cloudflare (k8s-iannamo #559): `X-Forwarded-For` porta l'IP reale e con `numProxies: 2` l'app lo legge, per il throttling e l'audit. In un cluster dove Traefik vede l'IP di un nodo (`externalTrafficPolicy: Cluster`), throttling e audit per IP vedrebbero un solo IP per tutti: lì va alzato `OILMILL_THROTTLE_LOGIN` (10 al minuto per IP). Non introdurre la fiducia in `CF-Connecting-IP`: dalla LAN si può falsificare.
 - **Upload**: Cloudflare accetta richieste fino a 100 MB e risposte entro 100 s; OilMillSoft resta sotto, con file fino a 10 MiB (`client_max_body_size 11m` di nginx, `OILMILL_PROTECTED_FILE_MAX_BYTES`). Un export molto lungo oltre i 100 s verrebbe interrotto da Cloudflare (errore 524).
 - **Nessuna metrica**: l'applicazione non espone `/metrics`, quindi il chart non ha un ServiceMonitor. Lo stato si vede da sonde, log e dashboard dell'app.
 
