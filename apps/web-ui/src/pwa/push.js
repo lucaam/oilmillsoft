@@ -6,6 +6,9 @@ import { isIos, isStandalone } from './install'
 export const PUSH_PATH = '/notifications/push/'
 export const PUSH_TEST_PATH = '/notifications/push/test/'
 export const LOGOUT_TIMEOUT_MS = 2000
+// how often an open page reads the push configuration again (and whenever it becomes visible):
+// the administrator may switch push off, or on, while the page stays open
+export const PUSH_CONFIG_REFRESH_MS = 5 * 60 * 1000
 const READY_TIMEOUT_MS = 5000
 
 const ERROR_CODES = new Set([

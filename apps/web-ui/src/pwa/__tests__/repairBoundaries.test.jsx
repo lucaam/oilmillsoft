@@ -35,7 +35,8 @@ beforeEach(() => {
   // a device with the app shell, and the server answering
   vi.stubGlobal('navigator', { onLine: true, serviceWorker: { getRegistrations: async () => [{ unregister: async () => true }] } })
   vi.stubGlobal('caches', { keys: async () => [], delete: async () => true })
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+  // the web front serves the worker script (canRepair)
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200, headers: { 'Content-Type': 'application/javascript' } })))
   reloadOnStaleChunk()
 })
 

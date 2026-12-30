@@ -154,6 +154,26 @@ describe('NotificationProvider and push', () => {
     })
   })
 
+  it('reads the push configuration again when the page comes back: push switched off by the administrator', async () => {
+    const { registration } = device({ subscribed: true })
+    let config = { public_key: 'BKey', enabled: true, push_events: ['weighing.created'] }
+    const fetchMock = vi.fn(async (_url, init = {}) => (init.method === 'POST' ? json({ subscribed: true }) : json(config)))
+    const { send } = renderProvider(OFFICE, { fetchMock })
+    await configLoaded(fetchMock)
+    send(WEIGHING)
+    await waitFor(() => expect(registration.pushManager.getSubscription).toHaveBeenCalled())
+    await settled()
+    expect(registration.showNotification).not.toHaveBeenCalled() // the push brings it
+
+    config = { public_key: '', enabled: false, push_events: [] }
+    const reads = () => fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === 'GET').length
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(reads()).toBe(2))
+    await settled()
+    send({ ...WEIGHING, id: 8 })
+    await waitFor(() => expect(registration.showNotification).toHaveBeenCalledTimes(1)) // no push any more: the page shows it
+  })
+
   it('shows the system notification itself on a device without a push subscription', async () => {
     const { registration } = device({ subscribed: false })
     const { send } = renderProvider(OFFICE)
