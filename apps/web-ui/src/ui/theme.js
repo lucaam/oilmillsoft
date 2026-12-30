@@ -1,4 +1,4 @@
-import { createTheme, defaultVariantColorsResolver, parseThemeColor } from '@mantine/core'
+import { createTheme, defaultVariantColorsResolver, parseThemeColor, rem } from '@mantine/core'
 import { contrastRatio, isHexColor, mix, scale } from './color'
 import classes from './theme.module.css'
 
@@ -115,13 +115,54 @@ function readableVariants(given) {
   return resolved
 }
 
-const TOUCH_SIZE = 'lg' // inputs and buttons 50 px: above the 48 px touch target
+// Touch mode: every control 48 px tall, the project's touch target (docs/specs/fase-2-ux-offline.md),
+// whatever size a page gives it, with the desktop's type: buttons and labels at 14 px, the text
+// typed in a field at 16 px (below 16 px iOS zooms the page on focus). Mantine's lg size, 50 px
+// with 18 px labels, made the buttons outweigh the text around them and cut their labels on a
+// phone, and left the xs buttons of the rows at 30 px.
+const TOUCH_HEIGHT = rem(48)
+const BODY_FZ = 'var(--mantine-font-size-sm)'
+const IN_FIELD = rem(44)
+// the vertical padding that makes a label of one line (line height 1.55) `height` px tall
+const paddingFor = (height) => `calc(${rem(height / 2)} - 0.775em)`
 
-function sizeDefaults(size, iconSize) {
-  const withSize = { defaultProps: { size } }
-  return {
+const TOUCH_COMPONENTS = {
+  Button: { vars: () => ({ root: { '--button-height': TOUCH_HEIGHT, '--button-padding-x': rem(16), '--button-fz': BODY_FZ } }) },
+  ActionIcon: { vars: () => ({ root: { '--ai-size': TOUCH_HEIGHT } }) },
+  Input: { vars: () => ({ wrapper: { '--input-height': TOUCH_HEIGHT, '--input-fz': 'var(--mantine-font-size-md)' } }) },
+  Combobox: {
+    vars: () => {
+      const option = { '--combobox-option-fz': BODY_FZ, '--combobox-option-padding': `${paddingFor(48)} ${rem(12)}` }
+      return { options: option, dropdown: option }
+    },
+  },
+  Pagination: { vars: () => ({ root: { '--pagination-control-size': TOUCH_HEIGHT, '--pagination-control-fz': BODY_FZ } }) },
+  // 4 px of the control around the label
+  SegmentedControl: { vars: () => ({ root: { '--sc-padding': `${paddingFor(40)} ${rem(12)}`, '--sc-font-size': BODY_FZ } }) },
+  Menu: { styles: { item: { minHeight: TOUCH_HEIGHT } } },
+  Tabs: { styles: { tab: { minHeight: TOUCH_HEIGHT } } },
+  // a control inside a field fits its section, 46 px within the border: the password's eye, and
+  // the X of a field (a string size, the field's: FileInput, a clearable Select, the search box);
+  // a CloseButton of its own (a drawer's, a modal's) keeps the 48 px of its default size
+  PasswordInput: { vars: () => ({ root: { '--psi-button-size': IN_FIELD, '--psi-icon-size': rem(20) } }) },
+  CloseButton: { vars: (_theme, { size }) => (typeof size === 'string' ? { root: { '--cb-size': IN_FIELD, '--cb-icon-size': rem(20) } } : {}) },
+  // the box of md with the label of the text (Mantine sizes the label with the box): the label's
+  // line as tall as the box keeps the two aligned
+  Checkbox: { vars: () => ({ root: { '--checkbox-size': rem(24) } }), styles: { label: { '--label-lh': rem(24) } } },
+  Radio: { vars: () => ({ root: { '--radio-size': rem(24), '--radio-icon-size': rem(10) } }), styles: { label: { '--label-lh': rem(24) } } },
+  Switch: {
+    vars: () => ({
+      root: { '--switch-height': rem(30), '--switch-width': rem(56), '--switch-thumb-size': rem(22), '--switch-label-font-size': rem(9), '--switch-track-label-padding': rem(3) },
+    }),
+    styles: { label: { '--label-lh': rem(30) } },
+  },
+}
+
+function sizeDefaults(touch) {
+  const withSize = { defaultProps: { size: 'sm' } }
+  const components = {
     // neutral unless a view marks its one primary action filled
-    Button: { defaultProps: { size, variant: 'default' } },
+    Button: { defaultProps: { size: 'sm', variant: 'default' } },
     TextInput: withSize,
     PasswordInput: withSize,
     Textarea: withSize,
@@ -132,20 +173,22 @@ function sizeDefaults(size, iconSize) {
     TagsInput: withSize,
     FileInput: withSize,
     SegmentedControl: withSize,
-    Checkbox: { defaultProps: { size: size === TOUCH_SIZE ? 'md' : 'sm' } },
-    Radio: { defaultProps: { size: size === TOUCH_SIZE ? 'md' : 'sm' } },
-    Switch: { defaultProps: { size: size === TOUCH_SIZE ? 'lg' : 'sm' } },
-    ActionIcon: { defaultProps: { size: iconSize } },
+    Checkbox: withSize,
+    Radio: withSize,
+    Switch: withSize,
+    ActionIcon: { defaultProps: { size: 'md' } },
     // CloseButton has no input-* sizes: a number keeps the X small in a 48 px target
-    CloseButton: { defaultProps: size === TOUCH_SIZE ? { size: 48, iconSize: 22 } : {} },
-    Pagination: { defaultProps: { size: size === TOUCH_SIZE ? 'lg' : 'sm' } },
+    CloseButton: { defaultProps: touch ? { size: 48, iconSize: 22 } : {} },
+    Pagination: { defaultProps: { size: 'sm' } },
     DateInput: withSize,
     DatePickerInput: withSize,
     DateTimePicker: withSize,
     TimeInput: withSize,
-    NavLink: { classNames: { root: classes.navLink }, styles: { root: { minHeight: size === TOUCH_SIZE ? 48 : 36, borderRadius: 'var(--mantine-radius-md)' } } },
-    ...(size === TOUCH_SIZE ? { Tabs: { styles: { tab: { minHeight: 48 } } } } : {}),
+    NavLink: { classNames: { root: classes.navLink }, styles: { root: { minHeight: touch ? 48 : 36, borderRadius: 'var(--mantine-radius-md)' } } },
   }
+  if (!touch) return components
+  return Object.fromEntries([...new Set([...Object.keys(components), ...Object.keys(TOUCH_COMPONENTS)])]
+    .map((name) => [name, { ...components[name], ...TOUCH_COMPONENTS[name] }]))
 }
 
 export function buildTheme({ colors: given, touch = false } = {}) {
@@ -179,7 +222,7 @@ export function buildTheme({ colors: given, touch = false } = {}) {
     cursorType: 'pointer',
     focusRing: 'auto',
     components: {
-      ...sizeDefaults(touch ? TOUCH_SIZE : 'sm', touch ? 'input-lg' : 'md'),
+      ...sizeDefaults(touch),
       // also on keyboard focus and on touch: a tablet has no hover (WCAG 2.1.1, 1.4.13)
       Tooltip: { defaultProps: { withArrow: true, openDelay: 300, multiline: true, maw: 320, events: { hover: true, focus: true, touch: true } } },
       Drawer: { defaultProps: { position: 'right', size: 'lg', padding: 'lg' } },

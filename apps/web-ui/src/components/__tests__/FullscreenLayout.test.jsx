@@ -127,12 +127,12 @@ describe('FullscreenLayout', () => {
     expect(onLogout).toHaveBeenCalledTimes(1)
   })
 
-  it('in touch mode gives the header buttons the touch size of the theme (50 px; measured by the E2E)', () => {
+  it('in touch mode gives the header buttons the touch size of the theme (48 px; measured by the E2E)', () => {
     setWidth(1280)
     act(() => writeTouchMode('on'))
     renderAt('/tablet_customers', { role: 'forklift' })
     for (const subj of ['fullscreen-back', 'fullscreen-home', 'fullscreen-nav-menu', 'fullscreen-logout', 'undo-button']) {
-      expect(screen.getByTestId(subj).style.getPropertyValue('--button-height'), subj).toBe('var(--button-height-lg)')
+      expect(screen.getByTestId(subj).style.getPropertyValue('--button-height'), subj).toBe('calc(3rem * var(--mantine-scale))')
     }
   })
 
