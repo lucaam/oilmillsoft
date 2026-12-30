@@ -29,7 +29,7 @@
       "color": {
         "primary": "Primario",
         "secondary": "Secondario",
-        "background": "Sfondo",
+        "background": "Sfondo della pagina di accesso",
         "highlight": "Evidenza",
         "text": "Testo"
       },
@@ -37,7 +37,9 @@
       "preview_text": "Una riga selezionata sulle superfici neutre.",
       "preview_button": "Pulsante",
       "preview_badge": "Etichetta",
-      "primary_adjusted": "Per la leggibilità i pulsanti usano il primario scurito, {{color}}."
+      "primary_adjusted": "Per la leggibilità i pulsanti usano il primario scurito, {{color}}.",
+      "primary_status": "Il primario somiglia al colore di {{states}}: un'azione si confonde con lo stato. Scegline uno di tinta diversa.",
+      "status": {"red": "errore", "green": "conferma", "yellow": "avviso", "blue": "informazione"}
     },
     "scale": {
       "title": "Configurazione bilancia",

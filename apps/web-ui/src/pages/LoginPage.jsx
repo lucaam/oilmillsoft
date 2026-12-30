@@ -86,7 +86,7 @@ export default function LoginPage({ branding, hasUsers, onAuthSuccess, oidcEnabl
             )}
 
             {oidcEnabled && (
-              <Button fullWidth size="md" leftSection={<IconKey size={18} />} data-test-subj="login-sso" onClick={() => { window.location.href = apiUrl('/auth/oidc/login/') }}>
+              <Button fullWidth size="md" variant={localFormVisible ? 'default' : 'filled'} leftSection={<IconKey size={18} />} data-test-subj="login-sso" onClick={() => { window.location.href = apiUrl('/auth/oidc/login/') }}>
                 {t('login.sso')}
               </Button>
             )}

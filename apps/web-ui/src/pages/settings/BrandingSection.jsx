@@ -4,7 +4,7 @@ import { Box, Button, Center, ColorInput, FileInput, Group, Image, Loader, Paper
 import { IconTrash, IconUpload } from '@tabler/icons-react'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { BRANDING_REFRESH_EVENT } from '../../hooks/useBranding'
-import { DEFAULT_BRAND_COLORS, ErrorAlert, brandColors, buildTheme, mix, notify, readableShade, scale } from '../../ui'
+import { DEFAULT_BRAND_COLORS, ErrorAlert, brandColors, buildTheme, mix, notify, readableShade, scale, statusLookalikes } from '../../ui'
 
 // The backend accepts these logo formats only (no SVG: it could carry script).
 const LOGO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
@@ -136,6 +136,8 @@ function Colors({ colors, errors, onChange }) {
   const { t } = useTranslation()
   const shown = brandColors(colors)
   const { action, text, selection, label } = draftTheme(colors)
+  // a primary that looks like a state's colour makes an action read as a warning or an error
+  const lookalikes = statusLookalikes(action)
   const secondaryText = scale(shown.secondary)[readableShade(scale(shown.secondary), '#ffffff')]
   return (
     <Stack gap="sm">
@@ -160,6 +162,11 @@ function Colors({ colors, errors, onChange }) {
       </SimpleGrid>
       {colors.primary && action !== shown.primary && (
         <Text size="sm" data-test-subj="branding-primary-adjusted">{t('admin.branding.primary_adjusted', { color: action })}</Text>
+      )}
+      {lookalikes.length > 0 && (
+        <Text size="sm" data-test-subj="branding-primary-status">
+          {t('admin.branding.primary_status', { states: lookalikes.map((name) => t(`admin.branding.status.${name}`)).join(', ') })}
+        </Text>
       )}
       {/* the colours are values computed from the draft: inline styles, not the theme's */}
       <Paper withBorder p="md" data-test-subj="branding-preview" style={{ background: 'var(--app-page)', color: text }}>

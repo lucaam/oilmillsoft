@@ -1,5 +1,5 @@
 import { createTheme, defaultVariantColorsResolver, parseThemeColor } from '@mantine/core'
-import { contrastRatio, isHexColor, mix, readableShade, scale } from './color'
+import { contrastRatio, isHexColor, mix, scale } from './color'
 import classes from './theme.module.css'
 
 // The product's palette. A mill may replace any of the five colours in its settings
@@ -53,6 +53,30 @@ export function actionColor(base) {
   return '#000000'
 }
 
+// Hue (degrees) and saturation (0-1) of a #rrggbb colour.
+function hueAndSaturation(hex) {
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const delta = max - min
+  const lightness = (max + min) / 2
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1))
+  if (delta === 0) return { hue: 0, saturation }
+  const h = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4
+  return { hue: (h * 60 + 360) % 360, saturation }
+}
+
+// The status colours a mill's primary would be taken for: within 15° of hue, both saturated.
+export function statusLookalikes(primary) {
+  const own = hueAndSaturation(primary)
+  if (own.saturation < 0.25) return []
+  return Object.entries(STATUS_BASES).filter(([, base]) => {
+    const status = hueAndSaturation(base)
+    const gap = Math.abs(own.hue - status.hue)
+    return Math.min(gap, 360 - gap) < 15
+  }).map(([name]) => name)
+}
+
 // The lighter shade (from 5 down) that reads on the dark cards, for the primary in dark mode.
 function darkShade(shades) {
   for (let index = 5; index >= 0; index -= 1) {
@@ -73,26 +97,22 @@ function selectionTint(highlight, primary) {
   return '#ffffff'
 }
 
-// Light and subtle variants write in shade 6 of the colour: where shade 6 is too light to read
-// on white (the olive, a pale colour a mill picked), they write in its first readable shade.
-// A button left at the default variant with a colour of its own (a danger or a warning action) is
-// light in that colour: the default variant is neutral and would hide the meaning.
-// (Mantine passes the primary as the colour of a button that names none.)
+// The variants of a colour: a button left at the default variant with a colour of its own (a
+// danger or a warning action) keeps the neutral surface and border, its text in the colour (the
+// default variant would hide the meaning, a light one would outweigh the view's primary). The
+// label of a filled element is --app-on-filled where a scheme sets it (dark text in dark mode).
+// Light, subtle and outline variants read their colours from the CSS variables surfaceVariables
+// sets per scheme. (Mantine passes the primary as the colour of a button that names none.)
 function readableVariants(given) {
   const colored = given.variant === 'default' && Boolean(given.color) && ![given.theme.primaryColor, 'gray', 'dark'].includes(given.color)
-  const input = colored ? { ...given, variant: 'light' } : given
-  const resolved = defaultVariantColorsResolver(input)
-  if (input.variant === 'default') return { ...resolved, border: '1px solid var(--app-button-border)' }
-  if (!['light', 'subtle', 'outline', 'transparent'].includes(input.variant)) return resolved
-  const parsed = parseThemeColor({ color: input.color || input.theme.primaryColor, theme: input.theme })
-  const shades = parsed.isThemeColor ? input.theme.colors[parsed.color] : null
-  if (!shades || !isHexColor(shades[6])) return resolved
-  const shade = readableShade(shades, '#ffffff')
-  if (shade === 6) return resolved
-  const color = `var(--mantine-color-${parsed.color}-${shade})`
-  return input.variant === 'outline'
-    ? { ...resolved, color, border: `1px solid ${color}` }
-    : { ...resolved, color, hoverColor: color }
+  const resolved = defaultVariantColorsResolver(given)
+  if (given.variant === 'default') {
+    const parsed = colored ? parseThemeColor({ color: given.color, theme: given.theme }) : null
+    const color = parsed?.isThemeColor ? `var(--mantine-color-${parsed.color}-light-color)` : resolved.color
+    return { ...resolved, color, hoverColor: color, border: '1px solid var(--app-button-border)' }
+  }
+  if (given.variant === 'filled') return { ...resolved, color: `var(--app-on-filled, ${resolved.color})` }
+  return resolved
 }
 
 const TOUCH_SIZE = 'lg' // inputs and buttons 50 px: above the 48 px touch target
@@ -173,6 +193,53 @@ export function buildTheme({ colors: given, touch = false } = {}) {
   })
 }
 
+// The colours with variants of their own; gray is the neutrals'.
+const ACCENTS = Object.freeze(['brand', 'secondary', 'highlight', 'red', 'green', 'yellow', 'blue'])
+const LIGHT_TINT = 0.1 // Mantine's light background: shade 6 at 10 %
+const DARK_TINT = 0.22
+
+function rgba(hex, alpha) {
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+// The text of a colour's variants: the first shade, from `order`, that reads (4.5:1) on every
+// surface and on the colour's own tint over each of them, so a badge or a light button stays
+// readable on a page, a card or a selected row; past the scale, the last shade taken further
+// towards `toward` (black in light mode, white in dark) until it reads.
+function variantText(shades, surfaces, tint, order, toward) {
+  const backgrounds = surfaces.flatMap((surface) => [surface, mix(surface, shades[6], tint)])
+  const reads = (color) => backgrounds.every((background) => contrastRatio(color, background) >= 4.5)
+  const index = order.find((candidate) => reads(shades[candidate]))
+  if (index !== undefined) return shades[index]
+  const last = shades[order[order.length - 1]]
+  for (let step = 1; step <= 100; step += 1) {
+    const color = mix(last, toward, step / 100)
+    if (reads(color)) return color
+  }
+  return toward
+}
+
+function accentVariables(theme, scheme) {
+  const variables = {}
+  for (const name of ACCENTS) {
+    const shades = theme.colors[name]
+    if (scheme === 'light') {
+      const color = variantText(shades, ['#ffffff', NEUTRAL[0], theme.other.selection], LIGHT_TINT, [6, 7, 8, 9], '#000000')
+      Object.assign(variables, { [`--mantine-color-${name}-light-color`]: color, [`--mantine-color-${name}-outline`]: color })
+    } else {
+      const color = variantText(shades, [DARK[7], DARK[8]], DARK_TINT, [5, 4, 3, 2, 1, 0], '#ffffff')
+      Object.assign(variables, {
+        [`--mantine-color-${name}-light`]: rgba(shades[6], DARK_TINT),
+        [`--mantine-color-${name}-light-hover`]: rgba(shades[6], DARK_TINT + 0.08),
+        [`--mantine-color-${name}-light-color`]: color,
+        [`--mantine-color-${name}-outline`]: color,
+      })
+    }
+  }
+  return variables
+}
+
 // The page, surfaces, borders and muted text: neutral. The mill's background tints only the
 // panel of the login page.
 export function surfaceVariables(theme) {
@@ -192,8 +259,10 @@ export function surfaceVariables(theme) {
       '--app-chrome': CHROME,
       '--app-chrome-border': NEUTRAL[2],
       '--app-button-border': NEUTRAL[3],
+      '--app-control-border': NEUTRAL[4],
       '--app-selection': theme.other.selection,
       '--app-brand-surface': background,
+      ...accentVariables(theme, 'light'),
     },
     dark: {
       '--mantine-color-default-border': DARK[5],
@@ -201,8 +270,12 @@ export function surfaceVariables(theme) {
       '--app-chrome': DARK[7],
       '--app-chrome-border': DARK[5],
       '--app-button-border': DARK[4],
+      '--app-control-border': DARK[4],
       '--app-selection': mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82),
       '--app-brand-surface': DARK[7],
+      // the filled elements' label: dark on the lighter fills of the dark scheme
+      '--app-on-filled': DARK[9],
+      ...accentVariables(theme, 'dark'),
     },
   }
 }

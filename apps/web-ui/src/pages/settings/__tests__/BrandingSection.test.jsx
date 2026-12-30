@@ -76,6 +76,18 @@ describe('BrandingSection, the colours', () => {
     expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#5c3010' })
   })
 
+  it('warns when the primary would be taken for a state\'s colour', () => {
+    renderUi(<BrandingSection settings={SETTINGS} />)
+    // the default terracotta is apart from every state
+    expect(screen.queryByTestId('branding-primary-status')).toBeNull()
+    // a gold, darkened to read, lands on the warning's amber
+    fireEvent.change(color('primary'), { target: { value: '#c8a000' } })
+    expect(screen.getByTestId('branding-primary-status')).toHaveTextContent('somiglia al colore di avviso')
+    // a grey is no state's colour
+    fireEvent.change(color('primary'), { target: { value: '#555555' } })
+    expect(screen.queryByTestId('branding-primary-status')).toBeNull()
+  })
+
   it('shows a refused colour under its field', async () => {
     answer = () => json({ brand_color_primary: ['Colore non valido: usa il formato #rrggbb.'] }, 400)
     renderUi(<BrandingSection settings={SETTINGS} />)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { contrastRatio } from '../color'
-import { DARK, NEUTRAL, actionColor, buildTheme, surfaceVariables } from '../theme'
+import { contrastRatio, mix } from '../color'
+import { DARK, NEUTRAL, actionColor, buildTheme, statusLookalikes, surfaceVariables } from '../theme'
 
 // The mill's palette and four a mill could pick: pastel, very dark, washed out, loud.
 const PALETTES = {
@@ -79,6 +79,13 @@ describe('the primary of the actions', () => {
     expect(contrastRatio(actionColor('#f4b6c2'), '#ffffff')).toBeGreaterThanOrEqual(6.5)
   })
 
+  it('names the states a primary would be taken for, never for the default terracotta or a grey', () => {
+    expect(statusLookalikes(actionColor('#a95a18'))).toEqual([])
+    expect(statusLookalikes(actionColor('#c8a000'))).toEqual(['yellow'])
+    expect(statusLookalikes('#b00020')).toEqual(['red'])
+    expect(statusLookalikes('#555555')).toEqual([])
+  })
+
   it('tells the warning\'s amber from the default terracotta by hue', () => {
     const theme = buildTheme()
     const gap = Math.abs(hue(theme.colors.yellow[6]) - hue(theme.colors.brand[6]))
@@ -87,14 +94,57 @@ describe('the primary of the actions', () => {
 })
 
 describe('the buttons', () => {
-  it('are neutral by default, and a coloured one left at the default is light in its colour', () => {
+  it('are neutral by default; a coloured one left at the default keeps the neutral surface, its text in the colour', () => {
     const theme = buildTheme()
     expect(theme.components.Button.defaultProps.variant).toBe('default')
     // Mantine passes the primary as the colour of a button that names none
     const neutral = theme.variantColorResolver({ variant: 'default', color: theme.primaryColor, theme, gradient: theme.defaultGradient })
     expect(neutral.border).toBe('1px solid var(--app-button-border)')
+    expect(neutral.color).toBe('var(--mantine-color-default-color)')
     const danger = theme.variantColorResolver({ variant: 'default', color: 'red', theme, gradient: theme.defaultGradient })
-    expect(danger.background).toBe(theme.variantColorResolver({ variant: 'light', color: 'red', theme, gradient: theme.defaultGradient }).background)
-    expect(danger.border).not.toBe('1px solid var(--app-button-border)')
+    expect(danger.background).toBe(neutral.background)
+    expect(danger.border).toBe(neutral.border)
+    expect(danger.color).toBe('var(--mantine-color-red-light-color)')
+  })
+
+  it('label a filled element with the scheme\'s colour where it sets one (dark text in dark mode)', () => {
+    const theme = buildTheme()
+    const filled = theme.variantColorResolver({ variant: 'filled', color: 'red', theme, gradient: theme.defaultGradient })
+    expect(filled.color).toMatch(/^var\(--app-on-filled, /)
+  })
+})
+
+describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name, colors) => {
+  const theme = buildTheme({ colors })
+  const { light, dark } = surfaceVariables(theme)
+  const accents = ['brand', 'secondary', 'highlight', 'red', 'green', 'yellow', 'blue']
+
+  it('write light, subtle and outline text that reads on every light surface and on its own tint', () => {
+    for (const name of accents) {
+      const text = light[`--mantine-color-${name}-light-color`]
+      const shade6 = theme.colors[name][6]
+      for (const surface of ['#ffffff', NEUTRAL[0], light['--app-selection']]) {
+        expect(contrastRatio(text, surface), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+        expect(contrastRatio(text, mix(surface, shade6, 0.1)), `${name} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(light[`--mantine-color-${name}-outline`]).toBe(text)
+    }
+  })
+
+  it('write them readable in dark mode too, on the cards and the page with their tint', () => {
+    for (const name of accents) {
+      const text = dark[`--mantine-color-${name}-light-color`]
+      const shade6 = theme.colors[name][6]
+      for (const surface of [DARK[7], DARK[8]]) {
+        expect(contrastRatio(text, mix(surface, shade6, 0.22)), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('label the filled elements of dark mode in dark text that reads on every fill', () => {
+    for (const name of [...accents, 'gray']) {
+      const fill = theme.colors[name][theme.primaryShade.dark]
+      expect(contrastRatio(dark['--app-on-filled'], fill), name).toBeGreaterThanOrEqual(4.5)
+    }
   })
 })

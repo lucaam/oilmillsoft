@@ -29,7 +29,7 @@
       "color": {
         "primary": "Primary",
         "secondary": "Secondary",
-        "background": "Background",
+        "background": "Login page background",
         "highlight": "Highlight",
         "text": "Text"
       },
@@ -37,7 +37,9 @@
       "preview_text": "A selected row on the neutral surfaces.",
       "preview_button": "Button",
       "preview_badge": "Label",
-      "primary_adjusted": "For readability the buttons use the primary darkened, {{color}}."
+      "primary_adjusted": "For readability the buttons use the primary darkened, {{color}}.",
+      "primary_status": "The primary looks like the colour of {{states}}: an action reads as that state. Choose one of a different hue.",
+      "status": {"red": "error", "green": "success", "yellow": "warning", "blue": "information"}
     },
     "scale": {
       "title": "Scale configuration",
