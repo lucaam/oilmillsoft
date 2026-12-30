@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Titolare, Molitura, Ufficio]
 revisori: [Titolare, Molitura, Ufficio]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # UC-MOL-03 · Mostrare la coda ai clienti
@@ -130,7 +130,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R3, R4 | Le previsioni (`insights.predictions`) esistono solo per le partite `queued`, ma la TV disegna le card solo per `milling` e `completed`: «Posizione in coda», «Inizio stimato» e «Fine prevista» del `TicketCard` pubblico non compaiono mai. L'unica stima sulla TV è «Prossimo avvio» in testata (`queue_snapshot.predicted_next_start_in_minutes`, `PublicQueueViewPage.jsx:260`). Dal 29/12/2026 anche la pagina del QR della TV (aefa2b68) ha «Attesa stimata», «Inizio molitura previsto» e «Fine molitura prevista», ma il QR compare solo sulle card in molitura e pronte: quei campi si vedono solo se la partita torna in coda. **In parte risolta in 5ae6bcc il 29/12/2026**: le partite in molitura hanno una previsione e la card della TV mostra la «Fine prevista» (R4), come la pagina del suo QR (1afa8aeb); resta che le partite in coda non hanno una card sulla TV. Da confermare con D3. | Card anche per le partite in coda e una fine stimata per quelle in molitura; da decidere con D3. |
-| X2 | R13 | `PublicWeighingPage.jsx` mostra «Pesata #{id}» e «Fonte», ma `public_link_detail` non manda `id` né `source`: la scheda mostra «#» e «-». Dal 29/12/2026 (908b05c) la TV non apre più questa scheda, che resta del QR della ricevuta: la differenza è aperta in [UC-CON-04](../conferimento/UC-CON-04-ricevuta-conferimento.md) X1. | Togliere i due campi (l'id è sequenziale e non va reso pubblico) oppure mandare la fonte. |
+| X2 | R13 | `PublicWeighingPage.jsx` mostra «Pesata #{id}» e «Fonte», ma `public_link_detail` non manda `id` né `source`: la scheda mostra «#» e «-». Dal 29/12/2026 (908b05c) la TV non apre più questa scheda, che resta del QR della ricevuta: la differenza è aperta in [UC-CON-04](../conferimento/UC-CON-04-ricevuta-conferimento.md) X1. **Risolta in 4827d380 e 25eeb220 il 30/12/2026**, con la prima opzione della Proposta: la scheda del QR della ricevuta non ha più i riquadri «Pesata» e «Fonte» (vedi [UC-CON-04](../conferimento/UC-CON-04-ricevuta-conferimento.md) R16). | Togliere i due campi (l'id è sequenziale e non va reso pubblico) oppure mandare la fonte. |
 | X3 | R12, R13 | Il QR della TV apre la prima pesata: il cliente con tre carichi vede netto e tara di uno solo, non i kg della partita. **Risolta in 908b05c e aefa2b68 il 29/12/2026**: il QR della TV apre la pagina della partita con i kg di tutta la partita (`portal_partita`); da confermare con D7. | Mostrare i kg della partita (`portal_partita` li ha già). |
 | X4 | R5 | La TV mostra le pronte senza limite, la bacheca le archivia dopo 2 giorni (vedi [UC-MOL-02](UC-MOL-02-gestire-coda.md) X1). **Risolta in a9aa12a il 29/12/2026**: la bacheca tiene le pronte finché non sono ritirate, come la TV; da confermare con D5. | Allineare le due regole; da decidere con D5. |
 | X5 | R16-R18 | `docs/public-queue-and-privacy.md` descrive `POST /api/v1/public-queue/unlock/` con l'anno di nascita e `views.py`; il codice usa `POST /api/v1/public/links/{token}/unlock/` con la data completa, i blocchi 5/15 e contatori condivisi con il PIN del portale. **In parte risolta in bfb76946 il 29/12/2026**: il documento descrive ora lo sblocco con la data completa, i blocchi 5/15 e i contatori condivisi; resta che dice ancora che il token della ricevuta lo mostra la TV («the TV shows it to everybody») e non descrive il QR della partita (`/api/v1/public/partite/<token>/`, 908b05c). | Aggiornare il documento. |

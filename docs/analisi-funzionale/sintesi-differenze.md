@@ -8,13 +8,13 @@ Scrivendo i 72 casi d'uso dal codice (versione 3d385a0) sono emerse 389 differen
 
 **Come sono state verificate.** Ogni punto è stato letto nel codice da chi ha scritto il caso d'uso. La colonna «Conferme» dice se l'ha trovato anche, in modo indipendente, la sessione che scrive il manuale (sigla del suo elenco, per esempio B1) e se è stato ricontrollato nel codice dal coordinatore dell'analisi («ricontrollato»). Il 28/12/2026 **tutti i punti sono stati ricontrollati da verificatori indipendenti**, diversi da chi li aveva trovati: nessuno è risultato falso, alcuni sono stati precisati, e i punti 38 e 39 sono nati dalla verifica. Nessun punto è stato provato con un test sul programma in funzione: prima di correggere serve un test che lo dimostri.
 
-**Stato delle correzioni.** La colonna «Stato al 30/12/2026 (rilascio e6775296)» dice se il punto è già corretto nel rilascio (`release/produzione`), se la correzione è pronta in un pacchetto non ancora fuso («In arrivo»), oppure se è ancora aperto. «Con uno scarto» vuol dire che la correzione non è esattamente quella proposta: il caso d'uso chiede al frantoio di rileggerla. Gli SHA sono quelli dei commit dei pacchetti.
+**Stato delle correzioni.** La colonna «Stato al 30/12/2026 (rilascio finale 1c1ff7ee)» dice se il punto è già corretto nel rilascio (`release/produzione`), se la correzione è pronta in un pacchetto non ancora fuso («In arrivo»), oppure se è ancora aperto. «Con uno scarto» vuol dire che la correzione non è esattamente quella proposta: il caso d'uso chiede al frantoio di rileggerla. Gli SHA sono quelli dei commit dei pacchetti.
 
 **Che cosa fare.** Per i punti con una decisione (colonna «Da decidere»), la domanda è nel caso d'uso e nel [fascicolo delle domande](README.md#come-si-revisiona) di chi deve rispondere. Gli altri sono errori da correggere senza bisogno di decisioni, dopo la revisione.
 
 ## 1. Dati, soldi o obblighi di legge a rischio
 
-| # | Che cosa succede | Dove | Conferme | Da decidere | Stato al 30/12/2026 (rilascio e6775296) |
+| # | Che cosa succede | Dove | Conferme | Da decidere | Stato al 30/12/2026 (rilascio finale 1c1ff7ee) |
 |---|---|---|---|---|---|
 | 1 | **Il registro attività si cancella dopo 30 giorni**, ogni notte, comprese le modifiche delle bozze SIAN con il motivo, i motivi di ritardo, le conferme ritirate, le pesate eliminate con il numero della loro ricevuta e i cambi delle regole. Le correzioni SIAN devono avere uno storico. | [UC-CTR-03/X1](casi-uso/controllo/UC-CTR-03-registro-attivita.md), [UC-CTR-03/X2](casi-uso/controllo/UC-CTR-03-registro-attivita.md), [UC-SIA-02/X1](casi-uso/sian/UC-SIA-02-rivedere-confermare.md), [UC-SIA-04/X1](casi-uso/sian/UC-SIA-04-invio-esiti-rettifiche.md) | **Risolto** nel rilascio (ce8cc93, 02382ace): eventi tecnici 400 giorni, gli altri si cancellano solo a mano dopo 10 anni; anche l'olio della molitura resta |
 | 2 | **Un conferimento di un socio si può pagare due volte**: se un amministratore lo valorizza e lo approva da «Assunzioni», diventa anche una scadenza del fornitore, oltre a entrare nella liquidazione. | [UC-COO-02/X1](casi-uso/cooperativa/UC-COO-02-conferimenti-soci.md), [UC-PRP-01/X5](casi-uso/conto-proprio/UC-PRP-01-acquistare-olive.md) | ricontrollato | **Risolto** nel rilascio (afe3caf, 02303d5) |
@@ -41,7 +41,7 @@ Scrivendo i 72 casi d'uso dal codice (versione 3d385a0) sono emerse 389 differen
 
 ## 2. Decisioni del titolare non rispettate o funzioni che non fanno quello che promettono
 
-| # | Che cosa succede | Dove | Conferme | Da decidere | Stato al 30/12/2026 (rilascio e6775296) |
+| # | Che cosa succede | Dove | Conferme | Da decidere | Stato al 30/12/2026 (rilascio finale 1c1ff7ee) |
 |---|---|---|---|---|---|
 | 20 | **La partita viene spezzata in una per pesata**: accodamento automatico e «Inserisci in coda» creano una partita per pesata, e non si aggiungono pesate a una partita già in coda. Contrasta con la decisione «partita = N pesate di un solo cliente». | **Risolto** nel rilascio (ab5a453, 6d42907a, 532bbbce, 43c5eedb): pesate e suggerimenti della coda propongono la partita dello stesso cliente |
 | 21 | **La linea di molitura non si registra mai**: con due o più linee nessuna molitura è «a freddo», le acque di vegetazione non si stimano e le temperature scritte a mano sono rifiutate. | **Risolto** nel rilascio (7a07237, dbfa16f, faffe590, 43c5eedb, 13623d1c, ebef8fd7, b6798dd8, 402f2a1b, eb99f2fb): ufficio e tablet scelgono la linea, e con «Avanza…» la partita prenotata tiene la sua (scelta provvisoria); resta il caso della linea della prenotazione spenta nel frattempo |

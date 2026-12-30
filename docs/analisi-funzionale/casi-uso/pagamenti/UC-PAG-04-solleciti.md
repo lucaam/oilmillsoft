@@ -7,7 +7,7 @@ revisori: [Amministrazione, Titolare, Ufficio]
 stato: da revisionare
 versione: 4
 aggiornato: 2026-12-29
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # UC-PAG-04 · Sollecitare i pagamenti
