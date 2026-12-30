@@ -13,7 +13,7 @@ from ingestion.normalize import parse_date_ddmmyyyy, parse_excel_datetime, parse
 def file_digest(path: str) -> str:
     """Short content hash: re-importing the same file gives the same references (duplicates
     for the backend), a corrected file gives new ones."""
-    digest = hashlib.sha1()
+    digest = hashlib.sha1(usedforsecurity=False)  # a file's identity, no security
     with open(path, "rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 16), b""):
             digest.update(chunk)

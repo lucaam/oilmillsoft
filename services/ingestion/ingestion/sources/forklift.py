@@ -16,7 +16,7 @@ def event_ref(occurred_at: datetime, gross_kg, tare_kg, customer_code) -> str:
     rotated and turned the same weighing into a new one.
     """
     key = f"{occurred_at.isoformat()}|{gross_kg}|{tare_kg}|{customer_code or ''}"
-    return "k54:" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:20]
+    return "k54:" + hashlib.sha1(key.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
 
 
 def _extract_customer_code(tokens: list[str]) -> str | None:
