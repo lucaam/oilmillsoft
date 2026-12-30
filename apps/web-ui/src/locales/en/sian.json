@@ -765,7 +765,9 @@
       "reverse_failed": "The reversal failed.",
       "from_tank": "SIAN classifications",
       "pending_lots_left_one": "A lot bottled before the tank's last load stays awaiting classification.",
-      "pending_lots_left_other": "{{count}} lots bottled before the tank's last load stay awaiting classification."
+      "pending_lots_left_other": "{{count}} lots bottled before the tank's last load stay awaiting classification.",
+      "pending_lots_no_stock_one": "The lot bottled with their oil stays awaiting classification.",
+      "pending_lots_no_stock_other": "The {{count}} lots bottled with their oil stay awaiting classification."
     },
     "principal_customer_id": "Customer no. {{id}} (triangulation)",
     "principal_customer_number": "Customer {{number}} (triangulation)",

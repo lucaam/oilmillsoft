@@ -252,10 +252,12 @@ export function analysisBlockedCategories(qualityPolicy) {
     : qualityPolicy.classification_analysis_required) === 'block')
 }
 
-// The lots of the tank a classification leaves "in attesa" (bottled before its last load: other oil
-// than the one analysed), from the ids the server names; null without any
-export const pendingLotsLeft = (t, runIds) => (Array.isArray(runIds) && runIds.length > 0
-  ? t('sian.classifications.pending_lots_left', { count: runIds.length })
+// The lots of the tank a classification leaves "in attesa", from the ids the server names; null
+// without any. After a classification, those bottled before its last load (other oil than the one
+// analysed); in its refusal without oil (`noStock`, 409 no_stock), all the owner's lots up to the
+// day, bottled before or after that load.
+export const pendingLotsLeft = (t, runIds, { noStock = false } = {}) => (Array.isArray(runIds) && runIds.length > 0
+  ? t(noStock ? 'sian.classifications.pending_lots_no_stock' : 'sian.classifications.pending_lots_left', { count: runIds.length })
   : null)
 
 // Whether the oil of a category carries an origin (the policy's `with_origin`; not the lampante).

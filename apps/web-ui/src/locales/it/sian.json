@@ -765,7 +765,9 @@
       "reverse_failed": "Storno non riuscito.",
       "from_tank": "Classificazioni SIAN",
       "pending_lots_left_one": "Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione.",
-      "pending_lots_left_other": "{{count}} lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione."
+      "pending_lots_left_other": "{{count}} lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione.",
+      "pending_lots_no_stock_one": "Il lotto imbottigliato con il suo olio resta in attesa di classificazione.",
+      "pending_lots_no_stock_other": "I {{count}} lotti imbottigliati con il suo olio restano in attesa di classificazione."
     },
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
     "principal_customer_number": "Cliente {{number}} (triangolazione)",

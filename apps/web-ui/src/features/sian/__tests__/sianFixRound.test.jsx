@@ -14,7 +14,7 @@ import { manualBody } from '../SianManualModal'
 import { patchBody } from '../SianOperationFlyout'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianTankClassificationsLink from '../SianTankClassificationsLink'
-import { categoryText, parseDecimalInput, sianErrorText } from '../sianApi'
+import { categoryText, parseDecimalInput, pendingLotsLeft, sianErrorText } from '../sianApi'
 import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: a confirmation that must not re-run its checks on every reload of its line,
@@ -297,13 +297,29 @@ describe('the classifications of the oil', () => {
     fireEvent.change(within(flyout).getByTestId('sian-classify-category-to'), { target: { value: 'evo' } })
     fireEvent.change(within(flyout).getByTestId('sian-classify-reason'), { target: { value: 'Analisi chimico-fisica e panel test' } })
     fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
-    expect(await within(flyout).findByText("Il proprietario non ha olio in questa botte in quella data. Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione."))
-      .toBeInTheDocument()
+    // all the owner's lots in attesa, bottled before or after the tank's last load: never "before" only
+    const refusal = await within(flyout).findByText(/^Il proprietario non ha olio in questa botte in quella data\./)
+    expect(refusal).toHaveTextContent(/^Il proprietario non ha olio in questa botte in quella data\. Il lotto imbottigliato con il suo olio resta in attesa di classificazione\.$/)
+    expect(refusal).not.toHaveTextContent('ultimo carico')
     refuse = false
     fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
     await waitFor(() => expect(screen.queryByTestId('sian-classify-flyout')).toBeNull())
     const toast = await findToast('Classificazione registrata: 100 kg, bozza T10 nel registro.', 'yellow')
     expect(toast).toHaveTextContent("2 lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione.")
+  })
+
+  it('counts the lots of a refusal without oil in both languages, whatever their load', () => {
+    for (const [lng, one, other] of [
+      ['it', 'Il lotto imbottigliato con il suo olio resta in attesa di classificazione.', 'I 3 lotti imbottigliati con il suo olio restano in attesa di classificazione.'],
+      ['en', 'The lot bottled with their oil stays awaiting classification.', 'The 3 lots bottled with their oil stay awaiting classification.'],
+    ]) {
+      const fixed = i18n.getFixedT(lng)
+      expect(pendingLotsLeft(fixed, [12], { noStock: true })).toBe(one)
+      expect(pendingLotsLeft(fixed, [12, 13, 14], { noStock: true })).toBe(other)
+    }
+    expect(pendingLotsLeft(i18n.getFixedT('it'), [], { noStock: true })).toBeNull()
+    // after a classification only the lots before the last load are left: that text stays
+    expect(pendingLotsLeft(i18n.getFixedT('it'), [12])).toBe("Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione.")
   })
 
   it('lets an administrator reverse a classification with a reason, the focus on the reason', async () => {
