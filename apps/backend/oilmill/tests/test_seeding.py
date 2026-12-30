@@ -614,6 +614,15 @@ def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manu
              *PriceList.objects.values_list("name", flat=True), *PriceList.objects.values_list("notes", flat=True),
              *MillingBatch.objects.values_list("notes", flat=True)]
     assert [text for text in texts if "E2E" in text or "seed" in text.lower()] == []
+    # the named customers of the E2E dataset are recognisably invented, without a phone or an email
+    from oilmill_dev.seeding_manuale import FICTIONAL_CUSTOMERS
+
+    named = {row["customer_number"]: row for row in Customer.objects.filter(customer_number__in=FICTIONAL_CUSTOMERS)
+             .values("customer_number", "full_name", "mobile", "phone", "email")}
+    assert {number: (row["full_name"], row["mobile"], row["phone"], row["email"]) for number, row in named.items()} == {
+        number: (full, "", "", "") for number, (_first, _last, full) in FICTIONAL_CUSTOMERS.items()}
+    assert not Customer.objects.filter(full_name__in=["Mario Rossi", "Anna Maria De Luca", "Giuseppe D'Angelo",
+                                                      "Zoë Ünal", "Giovanna Quarti"]).exists()
     # the accounts keep their usernames: the captures sign in with them
     assert User.objects.filter(username__in=[username for username, _role in E2E_USERS]).count() == len(E2E_USERS)
 
