@@ -25,9 +25,11 @@ def is_example_domain(domain) -> bool:
 
 @register()
 def vapid_configuration(app_configs, **kwargs):
-    """Web push needs both VAPID keys, and a real contact in ``OILMILL_VAPID_SUBJECT``: Apple
-    refuses the pushes of an example domain. Nothing to say while push is off on purpose (no key,
-    or ``OILMILL_OUTBOUND_MESSAGES_ENABLED=false``, which drops the private key)."""
+    """Web push needs both VAPID keys and a real contact as the subject: ``OILMILL_VAPID_SUBJECT``,
+    or else the site's https origin (``push_notifications.vapid_subject``). Apple refuses an example
+    domain, and every push service a subject that is neither ``mailto:`` nor ``https:``. Nothing to
+    say while push is off on purpose (no key, or ``OILMILL_OUTBOUND_MESSAGES_ENABLED=false``, which
+    drops the private key)."""
     from .push_notifications import _vapid, vapid_public_key
 
     private_key, subject = _vapid()
@@ -41,10 +43,17 @@ def vapid_configuration(app_configs, **kwargs):
             hint="Set both, from the same `manage.py generate_vapid_keys`.",
             id="oilmill.W001",
         ))
-    if is_example_domain(subject_domain(subject)):
+    if not subject.lower().startswith(("mailto:", "https://")):
         warnings.append(Warning(
-            f"OILMILL_VAPID_SUBJECT is {subject!r}: Apple's push service refuses an example domain.",
-            hint="Set it to the mill's contact, e.g. mailto:info@<mill domain> or https://<mill domain>.",
+            f"The VAPID subject {subject!r} is neither mailto: nor https:: the push services refuse it.",
+            hint="Write OILMILL_VAPID_SUBJECT as mailto:<contact> or https://<site>, or leave it empty.",
+            id="oilmill.W003",
+        ))
+    elif is_example_domain(subject_domain(subject)):
+        warnings.append(Warning(
+            f"The VAPID subject is {subject!r}: Apple's push service refuses an example domain.",
+            hint="Set OILMILL_PUBLIC_BASE_URL to the site's https address (the subject follows it), "
+                 "or OILMILL_VAPID_SUBJECT to mailto:<contact>.",
             id="oilmill.W002",
         ))
     return warnings

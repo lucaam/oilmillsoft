@@ -101,14 +101,33 @@ TEST_PUSH = {"title": "Notifica di prova", "body": "Le notifiche di OilMill funz
 # --- configuration ----------------------------------------------------------------------------
 
 
+def site_origin() -> str:
+    """The site's public https origin (``https://host[:port]``): ``OILMILL_PUBLIC_BASE_URL``, or the
+    first https entry of ``OILMILL_CSRF_TRUSTED_ORIGINS``, as for the links of the messages; "" with
+    neither."""
+    for candidate in (settings.PUBLIC_BASE_URL, *settings.CSRF_TRUSTED_ORIGINS):
+        try:
+            parts = urlsplit(candidate or "")
+            port = parts.port
+        except ValueError:
+            continue
+        if parts.scheme == "https" and parts.hostname:
+            host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+            return f"https://{host}" + (f":{port}" if port and port != 443 else "")
+    return ""
+
+
+def vapid_subject() -> str:
+    """The contact the push services see (RFC 8292 ``sub``, a ``mailto:`` or ``https:`` URI):
+    ``OILMILL_VAPID_SUBJECT``, otherwise the site's public https origin, so no address has to be
+    written anywhere; the example address only without either (``checks`` warns about it)."""
+    return os.environ.get("OILMILL_VAPID_SUBJECT", "").strip() or site_origin() or DEFAULT_VAPID_SUBJECT
+
+
 def _vapid():
-    """``(private key, subject)``, read from the environment at every call: without the private key
-    (unset, or dropped by ``OILMILL_OUTBOUND_MESSAGES_ENABLED=false``, config.settings) nothing is
-    sent."""
-    return (
-        os.environ.get("OILMILL_VAPID_PRIVATE_KEY", "").strip(),
-        os.environ.get("OILMILL_VAPID_SUBJECT", "").strip() or DEFAULT_VAPID_SUBJECT,
-    )
+    """``(private key, subject)``, read at every call: without the private key (unset, or dropped by
+    ``OILMILL_OUTBOUND_MESSAGES_ENABLED=false``, config.settings) nothing is sent."""
+    return os.environ.get("OILMILL_VAPID_PRIVATE_KEY", "").strip(), vapid_subject()
 
 
 def vapid_public_key() -> str:

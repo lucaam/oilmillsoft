@@ -58,7 +58,7 @@ Il chart lo carica tutto (`envFrom`) in backend, worker, beat e nel Job delle mi
 | `OILMILL_REDIS_PASSWORD` | sì, con il Valkey interno (il default: `redis.auth`) | `python3 -c "import secrets; print(secrets.token_hex(32))"` (solo caratteri sicuri in un URL: finisce in `redis://`). Senza, i pod restano in `CreateContainerConfigError` |
 | `OILMILL_OIDC_CLIENT_SECRET` | con l'SSO | il Client Secret del provider di Authentik |
 | `OILMILL_VAPID_PUBLIC_KEY`, `OILMILL_VAPID_PRIVATE_KEY` | per le notifiche push, **tutte e due** | `manage.py generate_vapid_keys` (vedi sotto) |
-| `OILMILL_VAPID_SUBJECT` | per le notifiche push | `mailto:` seguito da un indirizzo reale, scritto per intero (vedi sotto) |
+| `OILMILL_VAPID_SUBJECT` | no | vuoto: l'indirizzo https del sito; altrimenti `mailto:` con un indirizzo reale (vedi sotto) |
 | `OILMILL_SECRET_KEY_FALLBACKS` | no | le chiavi precedenti, separate da virgole, durante una rotazione |
 | `OILMILL_SCALE_DEVICE_TOKEN`, `OILMILL_FORKLIFT_DEVICE_TOKEN`, `OILMILL_TEMPERATURE_DEVICE_TOKEN` | no | `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` (almeno 24 caratteri). Senza la chiave il dispositivo è spento |
 
@@ -69,10 +69,13 @@ docker run --rm -e OILMILL_SECRET_KEY=only-to-load-the-settings \
   ghcr.io/lucaam/oilmillsoft-backend:0.1.0 python manage.py generate_vapid_keys
 ```
 
-Mai le chiavi di prova del repository (`dev/e2e/pwa.compose.yml`). Chiavi nuove annullano tutte le iscrizioni push: i dispositivi si iscrivono di nuovo. Il soggetto VAPID è il contatto che i servizi push usano per chi invia: un `mailto:` con un indirizzo reale. Ci sono due modi di darlo:
+Mai le chiavi di prova del repository (`dev/e2e/pwa.compose.yml`). Chiavi nuove annullano tutte le iscrizioni push: i dispositivi si iscrivono di nuovo. Il soggetto VAPID è il contatto che i servizi push usano per chi invia (RFC 8292): un `mailto:` oppure un URL `https`. Di solito non serve darlo:
 
-- nel Secret, come `OILMILL_VAPID_SUBJECT=mailto:…`, con `push.vapidSubject: ""` nei values. È la variante dei manifest qui sotto: il repository del cluster è pubblico, e un indirizzo email nei values sarebbe pubblico, mentre il Secret è cifrato con SOPS. In questo caso il chart non vede il valore e non lo controlla: il prefisso `mailto:` va scritto a mano. Il controllo dell'app all'avvio (`oilmill.W002`, nel log del backend) segnala un soggetto mancante, che diventa `mailto:admin@example.com`, o di un dominio d'esempio; un indirizzo senza `mailto:` non lo segnala, ma i servizi push lo rifiutano;
-- nei values, come `push.vapidSubject: "mailto:…"`, solo se l'indirizzo può essere pubblico. Il chart rifiuta un valore senza `mailto:` (o `https://`).
+- **vuoto** (`push.vapidSubject: ""` e nessun `OILMILL_VAPID_SUBJECT` nel Secret): l'app usa l'indirizzo https pubblico del sito, cioè `OILMILL_PUBLIC_BASE_URL`, o la prima origine https di `OILMILL_CSRF_TRUSTED_ORIGINS`. Nessun indirizzo email da scrivere, né nei values né nel Secret. È la variante dei manifest qui sotto;
+- nel Secret, come `OILMILL_VAPID_SUBJECT=mailto:…`, se si vuole un contatto email: il repository del cluster è pubblico, il Secret è cifrato con SOPS. Il chart non vede il valore e non lo controlla;
+- nei values, come `push.vapidSubject: "mailto:…"` o `"https://…"`, solo se il valore può essere pubblico. Il chart rifiuta un valore senza `mailto:` o `https://`.
+
+Il controllo dell'app all'avvio, nel log del backend, segnala con `oilmill.W002` un soggetto di un dominio d'esempio. Succede quando manca sia il soggetto sia un indirizzo https del sito, e il soggetto diventa `mailto:admin@example.com`, che Apple rifiuta. Con `oilmill.W003` segnala un soggetto che non è né `mailto:` né `https:`, che tutti i servizi push rifiutano.
 
 Dopo una modifica del Secret: `kubectl -n oilmillsoft rollout restart deploy`.
 
@@ -213,8 +216,7 @@ spec:
         viewer: [oilmill-viewer]
       # empty: a person in no oilmill-* group is refused
       defaultRole: ""
-    # The VAPID subject (a real contact) is in the Secret, as OILMILL_VAPID_SUBJECT: this
-    # repository is public, the Secret is encrypted (see "Secret").
+    # The VAPID subject: empty, the app uses the site's https address (see "Secret").
     push:
       vapidSubject: ""
     # true until real customers' data is loaded (see "Data")

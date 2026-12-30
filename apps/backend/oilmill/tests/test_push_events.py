@@ -429,6 +429,14 @@ def test_every_topic_is_at_most_32_base64url_characters():
     assert long_a != long_b  # hashed, still one per event and id
 
 
+def test_without_a_subject_the_pushes_sign_with_the_site_s_https_origin(push, settings):
+    settings.PUBLIC_BASE_URL = "https://frantoio.test/portale"
+    subscribed("office", R.ROLE_OFFICE, ["weighing.created"])
+    push_notifications.send_push_event(WEIGHING)
+    [(_endpoint, _message, kwargs)] = push.calls
+    assert kwargs["vapid_claims"]["sub"] == "https://frantoio.test"
+
+
 def test_each_push_signs_for_its_own_push_service(push):
     """``webpush`` writes the ``aud`` of the endpoint into the claims it gets: each call has its own."""
     subscribed("office", R.ROLE_OFFICE, ["weighing.created"])
