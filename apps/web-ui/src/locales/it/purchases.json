@@ -717,7 +717,7 @@
       "price_yield_differs_from_register": "La resa del prezzo ({{yield_percent}}) è diversa da quella del registro ({{register_yield_percent}}).",
       "yield_out_of_range": "Resa {{yield_percent}} lontana da quella attesa ({{expected_yield_percent}}).",
       "supplier_payment_due_soon": "In scadenza il {{due_date}} (tra {{days_left}} giorni).",
-      "supplier_payment_overdue": "Scaduto il {{due_date}} da {{days_late}} giorni: interessi di mora maggiorati di {{late_interest_extra_points}} punti.",
+      "supplier_payment_overdue": "Scaduto il {{due_date}}, {{days_late}} gg di ritardo: interessi di mora maggiorati di {{late_interest_extra_points}} punti.",
       "PURCHASE_DOCUMENT_MISSING": "Manca il documento del fornitore per la consegna del {{delivered_on}} (dal {{since}}).",
       "origin_tank_mismatch": "L'origine dichiarata ({{declared_origin_code}}) è diversa da quella dell'olio nella botte: la riga C avrà l'origine {{proposed_origin_code}}.",
       "tank_reserved_mismatch": "La botte è riservata all'olio dei clienti.",

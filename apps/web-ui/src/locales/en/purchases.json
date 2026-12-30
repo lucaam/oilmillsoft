@@ -717,7 +717,7 @@
       "price_yield_differs_from_register": "The price's yield ({{yield_percent}}) differs from the register's ({{register_yield_percent}}).",
       "yield_out_of_range": "Yield {{yield_percent}} far from the expected one ({{expected_yield_percent}}).",
       "supplier_payment_due_soon": "Due on {{due_date}} (in {{days_left}} days).",
-      "supplier_payment_overdue": "Overdue since {{due_date}} by {{days_late}} days: late interest {{late_interest_extra_points}} points higher.",
+      "supplier_payment_overdue": "Overdue since {{due_date}}, {{days_late}} d late: late interest {{late_interest_extra_points}} points higher.",
       "PURCHASE_DOCUMENT_MISSING": "The supplier's document is missing for the delivery of {{delivered_on}} (since {{since}}).",
       "origin_tank_mismatch": "The declared origin ({{declared_origin_code}}) differs from the oil in the tank: the C line will have origin {{proposed_origin_code}}.",
       "tank_reserved_mismatch": "The tank is reserved to the customers' oil.",

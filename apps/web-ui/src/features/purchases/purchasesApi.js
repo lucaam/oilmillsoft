@@ -211,9 +211,9 @@ export const voidPayment = (id, body, options) => post(paths.paymentVoid(id), bo
 
 const KG_FIELDS = ['max_kg', 'total_kg', 'available_kg', 'kg', 'required_kg']
 const AMOUNT_FIELDS = ['limit', 'amount', 'residual']
-const PERCENT_FIELDS = ['yield_percent', 'register_yield_percent', 'expected_yield_percent', 'tolerance_points']
+const PERCENT_FIELDS = ['yield_percent', 'register_yield_percent', 'expected_yield_percent']
 // numbers the texts follow with their unit («4,00 punti»): the language's separator only
-const POINT_FIELDS = ['late_interest_extra_points']
+const POINT_FIELDS = ['late_interest_extra_points', 'tolerance_points']
 const DAY_FIELDS = ['due_date', 'signed_on', 'since', 'delivered_on', 'not_before', 'td01_due', 'td24_due', 'previous_issued_on', 'valid_from',
   'conventional_end_date']
 

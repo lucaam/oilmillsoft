@@ -152,6 +152,20 @@ describe('ProvenanceFlyout', () => {
   })
   afterEach(() => undoStore.clearLastAction())
 
+  it('says the cultivars could not be read, with its retry, instead of offering none', async () => {
+    let cultivarsDown = true
+    const plain = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => (String(url).includes('/cultivars/') && cultivarsDown
+      ? respond({ detail: 'Errore interno.' }, 500)
+      : plain(url, init))))
+    show(<ProvenanceFlyout weighing={{ id: 7, occurred_at: '2026-11-10T09:00:00Z' }} user={{ role: 'forklift' }} onClose={vi.fn()} />)
+    expect(await screen.findByTestId('prov-load-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('prov-organic')).toBeNull()
+    cultivarsDown = false
+    fireEvent.click(screen.getByTestId('prov-retry'))
+    expect(await screen.findByTestId('prov-organic')).toBeInTheDocument()
+  })
+
   it('adds a suggested parcel, turns organic on, saves with If-Match and registers the undo after ok', async () => {
     const onClose = vi.fn()
     show(<ProvenanceFlyout weighing={{ id: 7, occurred_at: '2026-11-10T09:00:00Z' }} user={{ role: 'forklift' }} onClose={onClose} />)

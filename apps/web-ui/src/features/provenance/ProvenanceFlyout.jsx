@@ -119,9 +119,10 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   const [touched, setTouched] = useState(false)
   const [managing, setManaging] = useState(false)
 
-  // the active cultivars; an inactive one already on the weighing stays selectable
+  // the active cultivars; an inactive one already on the weighing stays selectable. A failed read
+  // is the load's error (with its retry), never an empty list that hides the cultivars
   const readCultivars = async (current) => {
-    const list = await apiFetch('/cultivars/?active=1').catch(() => [])
+    const list = await apiFetch('/cultivars/?active=1')
     const active = Array.isArray(list) ? list : []
     return current?.id && !active.some((c) => c.id === current.id)
       ? [...active, { id: current.id, name: current.name, is_active: false }]
@@ -153,7 +154,13 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
 
   // after the administrator changed the list: the form keeps what was typed
   const cultivarsChanged = async () => {
-    const list = await readCultivars({ id: form?.cultivar_id, name: form?.cultivar })
+    let list
+    try {
+      list = await readCultivars({ id: form?.cultivar_id, name: form?.cultivar })
+    } catch (error) {
+      console.warn('cultivars not read again', error) // the list stays as it was
+      return
+    }
     setCultivars(list)
     const chosen = list.find((c) => c.id === form?.cultivar_id)
     if (form?.cultivar_id && chosen && chosen.name !== form.cultivar) update({ cultivar: chosen.name })
