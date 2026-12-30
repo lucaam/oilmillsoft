@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 6
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-SIA-04 · Inviare, registrare l'esito, rettificare e annullare
@@ -95,7 +95,7 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
-| «Formato del file» (Regole amministrative › Registro SIAN) | provvisorio (provisional_csv_v0) | R4 |
+| «Formato del file» (Regole amministrative › Registro SIAN) | «CSV per la revisione e l'inserimento a mano · Provvisorio» | R4 |
 | «Codice dello stabilimento» (stessa sezione) | vuoto: nel nome del file «stabilimento» | R5 |
 | «Chi conferma» (stessa sezione) | Amministratori | R9, R20, R30 |
 | «Quattro occhi sulle rettifiche di righe già inviate» (stessa sezione) | acceso | R28 |
@@ -120,7 +120,7 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 - Invio ed esito: `apps/backend/oilmill/services/sian/submissions.py` (`export`, `download`, `mark_uploaded`, `import_outcome`, `_file_status`, `_original_numbers`, `subjects_of`: i clienti con `sian.names_subject` più i `principal_customer`, commit 8bcde96 e 06c17ae). `services/sian/__init__.names_subject`: `is_third_party`, o codice in `COUNTERPARTY_CODES` (A1-A3, C0-C2, S1-S3, S5) o `POMACE_COUNTERPARTY_CODES` (G3, G4). Controlli dell'esportazione: `checks.export_checks` chiama `_correction_check` (`pending_correction`, con la severità della politica: blocco solo con `block`; commit 79f4f14). Adattatore: `services/sian/adapters/provisional_csv_v0.py` (`OPERATION_COLUMNS`, `operation_row` con soggetto per `names_subject` e `committente` = `principal.sian_subject_code` o `effective_cuaa(principal)`, `file_name`, `parse_outcome`; `adapters/base.py`, registro `adapters/__init__.py`).
 - Rettifiche e manuali: `services/sian/review.py` (`rettifica`, `record_manual`, `record_manual_without_fact`, `MANUAL_CODES`), `services/sian/register.py` (`_revision`, `_gone`, `_present`).
 - Viste: `GET /api/v1/sian/submissions/` (STAFF), `POST` (policy); `GET …/{id}/file/` (policy, `Cache-Control: no-store`), `POST …/{id}/uploaded/`, `POST …/{id}/outcome/` (policy, multipart o JSON, 2 MB); `POST /api/v1/sian/operations/{id}/rettifica/` `{reason, action}` → 201; `POST /api/v1/sian/operations/manual/`. Errori: `not_confirmed`, `export_check_failed`, `adapter_unavailable`, `already_uploaded`, `not_uploaded`, `invalid_outcome_file`, `outcome_line_unknown`, `outcome_number_required`, `outcome_conflict`, `rettifica_requires_sent`, `rettifica_exists`, `source_missing`, `source_present`, `already_cancelled`, `already_sent`, `sian_number_required`, `concurrent_change`. Nessun endpoint per annullare un `SianSubmission`.
-- UI: `apps/web-ui/src/features/sian/SianSubmissionsTab.jsx`, `SianOutcomeModal.jsx`, `SianManualModal.jsx`, `SianOperationFlyout.jsx`. Rifiuto dell'invio (commit 2ea5bdb): `SianOperationsTab.ExportFailure` (`sian-export-failure-<id>`, `sian-export-open-line`, `sian-export-check-<code>` con il `message` del server in italiano e `checkDetail`), `sianApi.lineName`; `OpenQueueButton` (`sian-open-queue`, `QUEUE_PATH = '/queue'`) in `SianChecks.jsx` per `pending_correction`, anche in `ChecksList`; etichetta `sian.checks.pending_correction` «Correzioni dell'olio della partita».
+- UI: `apps/web-ui/src/features/sian/SianSubmissionsTab.jsx`, `SianOutcomeModal.jsx`, `SianManualModal.jsx`, `SianOperationFlyout.jsx`. Formato del file (commit 24ac8cce): `SianPolicyPanel.adapterLabel` nomina l'adattatore con `sian.adapters.<codice>` («CSV per la revisione e l'inserimento a mano» per `provisional_csv_v0`, «Formato non riconosciuto» per un codice ignoto) e `sian.provisional.badge` se non è ufficiale, al posto di codice e versione. Rifiuto dell'invio (commit 2ea5bdb): `SianOperationsTab.ExportFailure` (`sian-export-failure-<id>`, `sian-export-open-line`, `sian-export-check-<code>` con il `message` del server in italiano e `checkDetail`), `sianApi.lineName`; `OpenQueueButton` (`sian-open-queue`, `QUEUE_PATH = '/queue'`) in `SianChecks.jsx` per `pending_correction`, anche in `ChecksList`; etichetta `sian.checks.pending_correction` «Correzioni dell'olio della partita».
 - Test: `apps/backend/oilmill/tests/test_sian_export.py` (P07), `test_sian_outcome.py` (P08), `test_sian_confirm.py` (rettifiche, manuali), `test_sian_drafts.py` (P03, P09); E2E `tests/e2e/sian.spec.js` ADM4-3, ADM4-3b (correzione in attesa all'invio), ADM4-4, ADM4-4b, ADM4-6.
 - Esterno: il tracciato S-AGE-ABAA-C3-11002 e le credenziali (piano-ripresa §5 e §7, ICQRF/AGEA).
 

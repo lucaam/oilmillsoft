@@ -92,7 +92,7 @@ describe('describeAuditEvent', () => {
       .toBe('Serie dei soci AS attivata')
     expect(describeAuditEvent({ event_type: 'cooperative.member_series_changed', payload: { series: 'AS', is_active: false } }, t)).toBe('Serie dei soci AS disattivata')
     expect(AUDIT_EVENT_TYPES).toContain('cooperative.member_series_changed')
-    expect(i18n.t('audit.types.cooperative_member_series_changed', { lng: 'en' })).toBe("Members' series switched on or off")
+    expect(i18n.t('audit.types.cooperative_member_series_changed', { lng: 'en' })).toBe("Members' invoice series switched on or off")
   })
 
   it('has a label for every event type of the fixed list, in both languages', () => {

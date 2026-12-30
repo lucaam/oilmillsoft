@@ -51,6 +51,10 @@ Il registro copre tutte le aree. Tra gli eventi più utili:
 - file: archiviazione e scaricamento di documenti protetti;
 - cooperativa, solo per gli amministratori: ammissione, modifica e uscita dei soci, documenti dei soci, movimenti delle quote, impegni e conferimenti, piani di liquidazione, acconti, ristorni, fatture per conto dei soci.
 
+Gli eventi della coda indicano la partita con il suo numero nella campagna, anche i cambi di stato fatti da **Avanza…** (**Stato cambiato dall'avanzamento**): per esempio "Partita n. 12: In coda → In molitura". Con quel numero la trovi anche in **Cerca eventi**. Fanno eccezione:
+- gli annullamenti **Inserimento in coda annullato**, **Cambio di stato annullato**, **Rimozione annullata** e **Aggiunta di pesate annullata**: la descrizione, per esempio "Ripristinato ticket #…", riporta il numero interno della partita, che non è il suo numero in coda. Il numero in coda è nella descrizione dell'evento che hai annullato;
+- **Partita modificata**, che mostra solo il tipo di evento, e **Avanzamento della coda**, che dice quante partite ha avviato.
+
 Sulla pagina compaiono gli ultimi 120 eventi che il tuo ruolo può vedere. Gli altri restano nel database: quelli normativi finché il tecnico non li cancella a mano, dopo almeno 10 anni; quelli tecnici fino alla scadenza della conservazione (vedi [Conservazione](#conservazione)).
 
 ## Cercare un evento

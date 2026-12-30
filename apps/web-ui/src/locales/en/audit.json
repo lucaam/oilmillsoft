@@ -319,6 +319,7 @@
       "cooperative_advance_recorded": "Advance to a member recorded",
       "cooperative_settlement_voided": "Advance to a member voided",
       "cooperative_member_invoice_linked": "Member's invoice linked",
+      "cooperative_member_series_changed": "Members' invoice series switched on or off",
       "cooperative_member_invoice_created": "Invoice on the member's behalf created after the payment",
       "cooperative_ristorno_created": "Ristorno recorded",
       "cooperative_ristorno_allocated": "Ristorno allocated",
@@ -339,8 +340,7 @@
       "bottling_lot_reclassified": "Bottled lot reclassified",
       "settings_weighing_changed": "Weighing settings changed",
       "scale_config_changed": "Scale configuration changed",
-      "audit_regulatory_purged": "Expired regulatory events deleted",
-      "cooperative_member_series_changed": "Members' series switched on or off"
+      "audit_regulatory_purged": "Expired regulatory events deleted"
     },
     "subtitle": "Who did what and when; some queue actions can be undone from here.",
     "refresh": "Refresh",

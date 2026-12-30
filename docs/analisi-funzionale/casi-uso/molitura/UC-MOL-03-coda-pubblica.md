@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Titolare, Molitura, Ufficio]
 revisori: [Titolare, Molitura, Ufficio]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-MOL-03 · Mostrare la coda ai clienti
@@ -73,6 +73,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 | R24 | Chi registra pesate trova nella «Vista tablet» «Nuova pesata» su ogni cliente, che apre la pesata a mano con il cliente già scelto. | Permesso |
 | R25 | Chi inquadra il QR della TV non può consumare i tentativi del PIN o della data di nascita di nessuna ricevuta, e quindi non può bloccarla: la pagina della TV non li chiede. | Automatico |
 | R26 | Se un aggiornamento della pagina del QR della TV non riesce, la pagina tiene i dati che ha e lo dice: «Dati non aggiornati: ultima lettura alle 10:12.» | Automatico |
+| R27 | Dallo stesso collegamento a internet la TV, la pagina del QR della TV e la scheda del QR della ricevuta rispondono in tutto al massimo a 120 letture al minuto; contano anche le letture con un QR sbagliato o non più valido. Oltre, le letture di quel minuto sono rifiutate. | Blocco |
 
 ## Esempio
 | Cliente in anagrafica | Sulla TV | Sulla pagina del QR della TV |
@@ -118,6 +119,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 - QR della TV (R12-R14, R25; 908b05c, aefa2b68): `public_queue` dà `public_weighing_url = /public/partita?t=<token>` e `public_qr_url = /api/v1/public/partite/<token>/qr/` con il token di `services/portal.display_tokens` (id della partita firmato, salt `oilmill.partita-display`, mai salvato; solo conto terzi); da 58f88328 il token lo controlla la permission `DisplayTokenRequired` (`permissions.py`, con `portal.display_ticket`: 404 per un token non firmato qui, 410 `link_gone` fuori da `DISPLAY_STATUSES` = queued, milling, completed), poi `portal.display_data(ticket)` restituisce `portal_branding`, `portal_partita` (ETA per le partite di `WAITING_STATUSES`, che comprende `milling`, da `insights.predictions`) e `portal_customer`; viste `views/portal.PortalDisplayView`, `PortalDisplayQrView` (`permission_classes = [DisplayTokenRequired]`); UI `pages/PublicPartitaPage.jsx` (`REFRESH_MS` 30 s, stati `missing` e `gone`, testi `public_partita.*`; in molitura solo `estimated_end_at` e avviso `public_partita.stale` dopo un aggiornamento fallito, 1afa8aeb). `public_queue` non crea più righe `PublicLink`: le crea la stampa della ricevuta (`services/receipts.py`), l'invio di un avviso (`services/notices.py`) e «Rigenera link pubblico».
 - Scheda del QR della ricevuta: `public_link_detail`, `public_link_qr`, `public_link_unlock` (`/api/v1/public/links/{token}/`, `…/qr/`, `…/unlock/`; `UNLOCK_MAX_FAILURES` 5, `UNLOCK_LOCKOUT` 1 h, `UNLOCK_MAX_TOTAL_FAILURES` 15; throttle `public_unlock` 10/min per IP); `PublicLink` in `models.py` (`VALID_AFTER_PICKUP_DAYS` 30, `VALID_WITHOUT_TICKET_DAYS` 60, `reissue`); UI `pages/PublicWeighingPage.jsx`, `PublicUnlockPage.jsx`.
 - Stime: `services/insights.build_operations_insights`, previsioni per le partite `queued` e, da 5ae6bcc, `milling` (`estimated_end_at` = inizio + durata stimata, mai prima di adesso); `public_queue` le manda per ogni partita e `PublicQueueViewPage.jsx:73-74` mostra `expected_end` sulle card in molitura.
+- Limite delle letture (R27): `PublicReadRateThrottle` (`public_read`, 120/min per IP, `OILMILL_THROTTLE_PUBLIC_READ`, `oilmill/throttling.py:65-74`), condiviso dalle letture anonime senza un limite proprio. Da a9fa1778 `PortalView` usa `ThrottleFirstMixin` (`oilmill/throttling.py:28-40`, prima nelle sole pagine della prenotazione): il limite si conta prima del permesso, quindi anche un token falso (404) o scaduto (410) di `/api/v1/public/partite/<token>/` e `…/qr/` conta; lo stesso per il PIN del portale (`PortalPinView`, `public_unlock`). Test `test_throttling.py`.
 - Tempo reale: `apps/backend/oilmill/consumers.py` (nessun socket anonimo), segnale `broadcast_queue_event` in `signals.py`.
 - Vista tablet: `pages/TabletCustomersViewPage.jsx` (rotta per STAFF, `tablet`, `forklift`; colonne codice, cliente e `place`, filtro `province`, ricerca `tablet_customers.search_placeholder` «Codice, nome, comune», 8532b502; ricarica ogni minuto e sugli eventi `customer.*`). Per tablet e forklift `CustomerSerializer` dà solo id, numero, nomi, comune e provincia e `CustomerViewSet` cerca e filtra solo su questi (d22339b3).
 - Conservazione (ce8cc93b): `public.unlock`, `public.portal_locked`, `public_link.reissued` sono `TECHNICAL_EVENT_TYPES` (`oilmill/audit_retention.py`, `audit_history_days` default 400).

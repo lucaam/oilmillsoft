@@ -301,7 +301,9 @@ lo storno la vendita resta confermata, con le sue confezioni scaricate e la sua 
 S0, e nella scheda **Vendite** del Banco torna ad avere **Registra documento**: registra da lì il
 documento giusto (vedi
 [Registrare il documento emesso dopo](/manuale/funzioni/vendite/banco/#registrare-il-documento-emesso-dopo)).
-Anche il server accetta per quel documento solo l'errore di inserimento: l'annullamento fiscale di
+Nella [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) la vendita compare
+subito tra i punti **Vendita al banco senza documento commerciale**, finché non registri il
+documento giusto. Anche il server accetta per quel documento solo l'errore di inserimento: l'annullamento fiscale di
 una vendita al banco si fa dal Banco.
 
 <!-- DA VERIFICARE: scelta provvisoria, del coordinatore e non del titolare: sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento (UI, FiscalDocumentsTab.jsx:395) e il server rifiuta l'annullamento fiscale con 409 use_source_action, mentre l'errore di inserimento rimette la vendita con il documento «Da emettere» (services/credits.py:1507-1544). Da confermare con il titolare. -->

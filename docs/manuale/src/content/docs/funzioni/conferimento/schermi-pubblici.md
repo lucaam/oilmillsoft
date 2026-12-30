@@ -262,7 +262,8 @@ A ogni blocco l'ufficio riceve la notifica **Link di una ricevuta bloccato** e r
 e una nuova copia cliente.
 
 **Richieste dallo stesso dispositivo.** Sblocco del nome e PIN accettano insieme 10 tentativi al
-minuto dallo stesso indirizzo di rete, per default. Oltre, la risposta dice quanto aspettare: «Troppe
+minuto dallo stesso indirizzo di rete, per default. Contano anche i tentativi con un link
+inesistente o scaduto. Oltre, la risposta dice quanto aspettare: «Troppe
 richieste: riprova tra … secondi.». Se il server non indica l'attesa, nell'area cliente compare
 **Troppe richieste da questo dispositivo: riprova tra un minuto.**
 

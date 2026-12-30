@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 4
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-CTR-02 · Statistiche della campagna
@@ -53,15 +53,18 @@ Una seconda scheda, «Operatività», riassume la produttività della molitura, 
 | R16 | Le zone sono «Comune del cliente», «Provincia del cliente» o «Comune di provenienza» (il comune del primo terreno indicato sulla pesata); senza il dato la riga è «Non indicato». | Calcolo |
 | R17 | Per zona e per cultivar, partite, olio e resa contano solo le partite in cui tutte le pesate hanno la stessa zona o la stessa cultivar. Le partite di più cultivar vanno nella riga «Miscela»; quelle di più zone non compaiono. | Calcolo |
 | R18 | «Esporta CSV» scarica tutte le righe della tabella, con il «;» come separatore e la virgola nei decimali, pronto per Excel; il file dei clienti contiene il loro nome. | Calcolo |
-| R19 | Nella scheda «Operatività», «Kg / ora (reale)» e «Litri / ora (reale)» si calcolano su tutte le moliture registrate, di tutte le campagne. «Tempo medio molitura (min)» è la media delle ultime 20 moliture misurate; finché tra queste non ce ne sono almeno 3 mostra la «Durata di una molitura» delle Impostazioni, con «Dalle Impostazioni, fino a 3 moliture completate». | Calcolo · configurabile · cambiata il 29/12/2026 |
+| R19 | Nella scheda «Operatività», «Kg / ora (reale)» e «Litri / ora (reale)» si calcolano su tutte le moliture registrate, di tutte le campagne. «Tempo medio molitura (min)» è sempre la media delle ultime 20 moliture misurate, anche se sono solo una o due, e sotto dice su quante: «Su 2 moliture misurate», «Su una molitura misurata». Senza nessuna molitura misurata mostra «—». | Calcolo · cambiata il 30/12/2026 |
 | R20 | Nella scheda «Operatività», «Andamento degli ultimi 14 giorni» mostra per giorno i kg pesati (pesate validate), i kg moliti e i litri prodotti (moliture completate quel giorno). | Calcolo |
 | R21 | Le statistiche si leggono soltanto: nessun numero della pagina si modifica da qui. | Permesso |
 | R22 | Nella scheda «Operatività», sotto «Kg / ora (reale)», la pagina mostra i valori attesi delle Impostazioni: «Attesi: …/h, … al giorno»; se «Kg moliti all'ora» e «Kg moliti al giorno» sono tutti e due 0, «Valori attesi non impostati nelle Impostazioni». | Calcolo · configurabile · cambiata il 29/12/2026 |
+| R23 | Finché le moliture misurate sono meno di 3, sotto «Tempo medio molitura (min)» la pagina dice anche quanti minuti usano le stime della coda ([UC-CTR-01](UC-CTR-01-dashboard.md) R14): la «Durata di una molitura» delle Impostazioni, per esempio «Le stime della coda usano 50 min dalle Impostazioni, fino a 3 moliture completate». | Avviso · configurabile |
 
 ## Esempio
 Resa ponderata con due partite: 100 kg di olive danno 15 kg di olio, 300 kg danno 36 kg.
 
 (15 + 36) ÷ (100 + 300) × 100 = 51 ÷ 400 × 100 = **12,75 %**, mentre la media semplice delle due rese (15 % e 12 %) sarebbe 13,5 %.
+
+Operatività con due moliture misurate, di 60 e 65 minuti, e la «Durata di una molitura» a 50: «Tempo medio molitura (min)» 62,5, «Su 2 moliture misurate», «Le stime della coda usano 50 min dalle Impostazioni, fino a 3 moliture completate» (R19, R23). Alla terza molitura misurata la riga delle Impostazioni sparisce.
 
 A pari data il 15 novembre 2026: la campagna 2026/27 conta dal 1/7/2026 al 15/11/2026, la 2025/26 dal 1/7/2025 al 15/11/2025. Se i kg conferiti sono 180.000 contro 150.000, la differenza è +20,00 %.
 
@@ -72,7 +75,7 @@ A pari data il 15 novembre 2026: la campagna 2026/27 conta dal 1/7/2026 al 15/11
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Kg moliti all'ora», «Kg moliti al giorno» (Impostazioni › Molitura e tempi attesi) | 0 | Mostrati accanto ai valori reali nella scheda «Operatività» (R22). |
-| «Durata di una molitura» (Impostazioni › Molitura e tempi attesi) | 50 minuti | «Tempo medio molitura (min)» finché non ci sono 3 moliture misurate (R19). |
+| «Durata di una molitura» (Impostazioni › Molitura e tempi attesi) | 50 minuti | I minuti delle stime della coda mostrati sotto «Tempo medio molitura (min)», finché non ci sono 3 moliture misurate (R23). Non è più il valore di «Tempo medio molitura (min)». |
 
 ## Casi d'uso collegati
 - [UC-CTR-01 · La dashboard](UC-CTR-01-dashboard.md): i numeri della giornata.
@@ -93,7 +96,7 @@ A pari data il 15 novembre 2026: la campagna 2026/27 conta dal 1/7/2026 al 15/11
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/campaign_stats.py` (`window`, `kpis`, `compare`, `daily`, `customers`, `zones`, `cultivars`, `ensure_campaigns`; `MAX_CAMPAIGNS=2`, `MAX_LIMIT=500`): pesate per intervallo di `occurred_at` (mai `__date`), moliture per `MillingBatch.completed_at`, nessun filtro sul conto (`Weighing.account`); ricavi da `services/analytics.revenue_by_customer` (solo `ACCOUNT_THIRD_PARTY`; da c00e98e7 un prezzo di listino di 0 € vale 0, non il prezzo della configurazione).
 - Viste: `views/campaign_stats.py` (`/campaigns/`, `/stats/campaigns/?ids=&as_of=MM-GG`, `/stats/campaigns/{id}/daily|customers|zones|cultivars/`), tutte `roles_required(*STAFF)`; 400 `invalid_as_of`, `invalid_order`, `invalid_zone`, 404 `not_found`. `GET /campaigns/` crea le righe `Campaign` mancanti dalla prima pesata (`ensure_campaigns`).
-- Scheda Operatività: `GET /operations/insights/` (`services/insights.py`, vedi UC-CTR-01); da 2f7fba00 `pages/StatsPage.jsx` mostra in «Tempo medio molitura (min)» `kpis.avg_milling_minutes` con `stats.milling_from_settings` (`stats-avg-milling-source`) quando `estimates_source.milling` è `configured`, altrimenti `avg_milling_minutes_actual`, che da f8999afa è nullo senza misure (prima 50 fisso) e da ee895ff3 è la media delle ultime `MEASURED_RECENT` (20); da 89aedbd `pages/StatsPage.jsx` mostra `kpis.expected_kg_per_hour` ed `expected_kg_per_day` sotto il riquadro dei kg/ora (`stats.expected_throughput`, `stats.expected_unset` se sono entrambi 0).
+- Scheda Operatività: `GET /operations/insights/` (`services/insights.py`, vedi UC-CTR-01); da 2f7fba00 `pages/StatsPage.jsx` mostrava in «Tempo medio molitura (min)» `kpis.avg_milling_minutes` con `stats.milling_from_settings` quando `estimates_source.milling` era `configured`, altrimenti `avg_milling_minutes_actual`, che da f8999afa è nullo senza misure (prima 50 fisso) e da ee895ff3 è la media delle ultime `MEASURED_RECENT` (20). Da ed72b6a8 il valore è sempre `avg_milling_minutes_actual` (nullo: «—»), con `stats.milling_measured` (`_one`/`_other`, `measured_counts.milling`, `stats-avg-milling-count`) quando c'è almeno una misura e, con `estimates_source.milling` `configured`, `stats.milling_from_settings` con i minuti di `kpis.avg_milling_minutes` (`stats-avg-milling-source`); da aa5eb195 `StatTile` e `Figures` stanno in `src/ui`; da 89aedbd `pages/StatsPage.jsx` mostra `kpis.expected_kg_per_hour` ed `expected_kg_per_day` sotto il riquadro dei kg/ora (`stats.expected_throughput`, `stats.expected_unset` se sono entrambi 0).
 - UI: `apps/web-ui/src/pages/StatsPage.jsx`, `features/campaign-stats/CampaignStatsTab.jsx` (`fetchCustomers` pagina da 500 fino al totale; nella tabella dei clienti `partite` e `oil_kg` hanno `defaultHidden` da 24b01e2, il CSV le contiene; `toCsv` in `lib/format.js`: BOM, `;`, virgola decimale), `campaignStats.js`. La riga `mixed` delle zone arriva dal servizio ma la pagina non la mostra.
 - Test: `apps/backend/oilmill/tests/test_campaign_stats.py`; E2E `tests/e2e/campaign-stats.spec.js`.
 - Specifica: `docs/specs/fase-2-funzioni-competitor.md` F7; data di molitura per campagna da `docs/specs/amministrazione-sian.md` §6.
