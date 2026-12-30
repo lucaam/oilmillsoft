@@ -396,7 +396,9 @@
       "queue_advance_completed_removed_one": "Avanzamento coda: completata una partita rimossa, avviata {{count}} partita",
       "queue_advance_completed_removed_other": "Avanzamento coda: completata una partita rimossa, avviate {{count}} partite",
       "regulatory_purged_one": "Eliminato a mano {{count}} evento normativo anteriore al {{before}} (oltre {{years}} anni)",
-      "regulatory_purged_other": "Eliminati a mano {{count}} eventi normativi anteriori al {{before}} (oltre {{years}} anni)"
+      "regulatory_purged_other": "Eliminati a mano {{count}} eventi normativi anteriori al {{before}} (oltre {{years}} anni)",
+      "sian_classification_reversed_lots_one": "Classificazione dell'olio stornata: il lotto {{lots}} non torna in attesa di classificazione",
+      "sian_classification_reversed_lots_other": "Classificazione dell'olio stornata: i lotti {{lots}} non tornano in attesa di classificazione"
     },
     "event": "Evento",
     "date": "Data",

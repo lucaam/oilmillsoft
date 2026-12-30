@@ -293,20 +293,21 @@ function PrintFlyout({ onClose, onPrinted }) {
         withAsterisk
         data-test-subj="label-print-template"
       />
-      <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
+      <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
         <TextInput type="number" min={1} step={1} label={t('labels.prints.units')} description={t('labels.prints.units_help')} value={form.units}
           onChange={change('units')} error={units === null} disabled={busy} data-test-subj="label-print-units" />
         <TextInput type="number" min={0} step={1} label={t('labels.prints.spare')} value={form.spare} onChange={change('spare')} error={spare === null}
           disabled={busy} data-test-subj="label-print-spare" />
-        <NativeSelect
-          label={t('labels.prints.best_before_style')}
-          value={form.best_before_style}
-          onChange={change('best_before_style')}
-          data={['day', 'month'].map((style) => ({ value: style, label: t(`labels.prints.style_${style}`) }))}
-          disabled={busy}
-          data-test-subj="label-print-style"
-        />
       </SimpleGrid>
+      {/* a row of its own: in a third of the drawer «entro il gg/mm/aaaa» was cut off */}
+      <NativeSelect
+        label={t('labels.prints.best_before_style')}
+        value={form.best_before_style}
+        onChange={change('best_before_style')}
+        data={['day', 'month'].map((style) => ({ value: style, label: t(`labels.prints.style_${style}`) }))}
+        disabled={busy}
+        data-test-subj="label-print-style"
+      />
       {preview && (
         <Stack gap="sm">
           <Text size="sm" data-test-subj="label-print-counts">{t('labels.prints.counts', { count: preview.counts.labels, columns: preview.counts.grid[0], rows: preview.counts.grid[1] })}</Text>

@@ -192,6 +192,20 @@ describe('AdvanceDialog', () => {
       expect(asked({ completed: null, started: [booked(QUEUED, 3), QUEUED_2] })).toBe(true)
     })
 
+    it('asks the line when only booked partite start and one is booked on a line switched off since', () => {
+      const onLine = (item, id, lineId) => ({ ...item, booking: { id, code: `PR-${id}`, slot_starts_at: '2026-11-19T10:00:00+01:00', line_id: lineId } })
+      const { unmount } = wrap(<AdvanceDialog preview={{ completed: null, started: [onLine(QUEUED, 3, 1), onLine(QUEUED_2, 4, 2)] }} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
+      expect(screen.queryByTestId('queue-advance-line')).toBeNull()
+      unmount()
+      const onConfirm = vi.fn()
+      wrap(<AdvanceDialog preview={{ completed: null, started: [onLine(QUEUED, 3, 1), onLine(QUEUED_2, 4, 9)] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line')).toBeInTheDocument()
+      expect(screen.getByTestId('queue-advance-confirm')).toBeDisabled()
+      fireEvent.click(radio('queue-advance-line-option-2'))
+      fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+      expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null }, 2)
+    })
+
     it('does not ask when the line decides nothing: one partita takes the line freed, or one line only', () => {
       const onConfirm = vi.fn()
       const { unmount } = wrap(<AdvanceDialog preview={{ completed: ON_L1, started: [QUEUED] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)

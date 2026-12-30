@@ -10,6 +10,7 @@ import {
   groupByLane,
   isDecimalText,
   isRemovable,
+  keepsBookingLine,
   laneOf,
   matchesSearch,
   menuMoves,
@@ -114,6 +115,23 @@ describe('order, capacity, advance', () => {
     expect(advancePreview([ticket(5, 'milling')], undefined).startsUnknown).toBe(false)
     const provisional = { ...ticket('op:x', 'queued'), provisional: true }
     expect(advancePreview([provisional], 2).started).toEqual([])
+  })
+})
+
+describe('the line of a booked partita', () => {
+  const LINES = [{ id: 1, code: 'L1' }, { id: 2, code: 'L2' }]
+  const booked = (lineId) => ticket(3, 'queued', { booking: { id: 9, code: 'PR-9', slot_starts_at: '2026-11-19T10:00:00+01:00', ...(lineId === undefined ? {} : { line_id: lineId }) } })
+
+  it('keeps the booking\'s line only while it is active: one switched off mills as without a booking', () => {
+    expect(keepsBookingLine(booked(2), LINES)).toBe(true)
+    expect(keepsBookingLine(booked(7), LINES)).toBe(false)
+    expect(keepsBookingLine(ticket(3, 'queued'), LINES)).toBe(false)
+  })
+
+  it('takes the booking as kept without its line (an older payload) or without the active lines', () => {
+    expect(keepsBookingLine(booked(undefined), LINES)).toBe(true)
+    expect(keepsBookingLine(booked(null), LINES)).toBe(true)
+    expect(keepsBookingLine(booked(7), [])).toBe(true)
   })
 })
 

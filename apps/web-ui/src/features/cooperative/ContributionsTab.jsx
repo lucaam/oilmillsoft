@@ -4,7 +4,7 @@ import { Box, Button, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Text
 import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
-import { FOUR_DIGIT_YEAR, formatDate, formatDateTime, formatPercent } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, formatDateTime, formatNumber, formatPercent } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment, updateCommitment } from './cooperativeApi'
@@ -206,7 +206,7 @@ function Commitments({ campaignId }) {
           }]}
           columns={[
             { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
-            { field: 'hectares', name: t('cooperative.commitments.hectares'), align: 'right', render: (value) => value ?? '—' },
+            { field: 'hectares', name: t('cooperative.commitments.hectares'), align: 'right', render: (value) => formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
             { field: 'expected_kg', name: t('cooperative.commitments.expected_kg'), align: 'right', render: (value) => kg(value) },
             { field: 'delivered_kg', name: t('cooperative.commitments.delivered_kg'), align: 'right', render: (value) => kg(value) },
             { field: 'effective_delivery_mode', name: t('cooperative.commitments.delivery_mode'), render: (mode) => t(`cooperative.delivery_modes.${mode}`) },

@@ -222,6 +222,8 @@ describe('the change of a commitment', () => {
       ['/cooperative/members/', page([MEMBER])],
     ])
     wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    // the hectares with the language's separator
+    expect(within(await screen.findByTestId('cooperative-commitment-row-1')).getByText('2,50')).toBeInTheDocument()
     fireEvent.click(await screen.findByTestId('cooperative-commitment-edit-1'))
     const modal = await screen.findByTestId('cooperative-commitment-modal')
     expect(within(modal).getByTestId('cooperative-commitment-member')).toHaveTextContent('1 - Socio Uno')
@@ -265,11 +267,13 @@ describe('RistorniTab', () => {
       [/^POST \/cooperative\/ristorni\/3\/allocate\/$/, { ...RISTORNO, result_warnings: [] }],
       [/^POST \/cooperative\/ristorni\/3\/approve\/$/, { ...RISTORNO, status: 'approved', result_warnings: [] }],
       [/^DELETE \/cooperative\/ristorni\/3\/$/, [null, 204]],
-      ['/cooperative/ristorni/', { results: [{ ...RISTORNO, allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
+      ['/cooperative/ristorni/', { results: [{ ...RISTORNO, capital_percent: '40.00', allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
         cash_amount: '1000.00', withholding_amount: '0.00' }], allocated: '1000.00' }] }],
     ])
     wrap(<RistorniTab campaign={CAMPAIGN} />)
     expect(await screen.findByTestId('cooperative-ristorno-note-3')).toHaveTextContent('art. 12 DPR 601/1973')
+    // the share to capital with the language's separator, never the API's «40.00»
+    expect(screen.getByTestId('cooperative-ristorno-3')).toHaveTextContent('40,00 % a capitale')
     fireEvent.change(screen.getByTestId('cooperative-ristorno-ref'), { target: { value: 'Assemblea del 20/11' } })
     fireEvent.change(screen.getByTestId('cooperative-ristorno-total'), { target: { value: '1000' } })
     fireEvent.click(screen.getByTestId('cooperative-ristorno-save'))

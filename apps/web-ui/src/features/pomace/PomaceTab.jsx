@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton
 import { IconDownload, IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
-import { formatDate, formatDateTime, formatKg } from '../../lib/format'
+import { formatDate, formatDateTime, formatKg, formatNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { printDdt } from '../bottling/ddtPrint'
@@ -273,11 +273,11 @@ export default function PomaceTab({ user }) {
           </Box>
           <Box data-test-subj="pomace-percent">
             <Text size="xs" c="dimmed">{t('pomace.percent')}</Text>
-            <Text fz="lg" fw={600}>{summary.sian_pomace_percent ? `${summary.sian_pomace_percent} %` : '—'}</Text>
+            <Text fz="lg" fw={600}>{summary.sian_pomace_percent ? `${formatNumber(summary.sian_pomace_percent, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : '—'}</Text>
           </Box>
           <Box>
             <Text size="xs" c="dimmed">{t('pomace.last_inventory')}</Text>
-            <Text fz="lg" fw={600}>{summary.last_inventory ? summary.last_inventory.counted_on : '—'}</Text>
+            <Text fz="lg" fw={600}>{summary.last_inventory ? formatDate(summary.last_inventory.counted_on) : '—'}</Text>
           </Box>
         </SimpleGrid>
         <Text size="xs" c="dimmed" mt="sm">

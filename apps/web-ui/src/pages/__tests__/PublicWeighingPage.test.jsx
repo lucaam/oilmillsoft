@@ -6,8 +6,8 @@ import PublicWeighingPage from '../PublicWeighingPage'
 
 const link = {
   branding: { mill_name: 'Frantoio Test', mill_logo_url: '' },
+  // the public payload of views.profile_public.public_link_detail: no id of the weighing
   weighing: {
-    id: 7,
     is_validated: true,
     queue_status: 'queued',
     queue_number: 12,
@@ -42,6 +42,16 @@ describe('PublicWeighingPage', () => {
     expect(screen.getByText('Bilancia')).toBeInTheDocument()
     expect(screen.getByText('12/11/26, 09:05')).toBeInTheDocument()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/public/links/token-abc/')
+  })
+
+  it('names the weighing by nothing the public payload lacks: no lone «#»', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => link }))
+    renderPage()
+    expect(await screen.findByText('492,125 kg')).toBeInTheDocument()
+    expect(screen.queryByText('#')).toBeNull()
+    expect(screen.queryByText('Pesata')).toBeNull()
+    // the partita's number, which the payload has, stays
+    expect(screen.getByText('#12')).toBeInTheDocument()
   })
 
   it('shows a partita in milling since its real start, with the expected end, never as a start to come', async () => {

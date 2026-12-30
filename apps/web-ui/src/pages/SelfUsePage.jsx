@@ -141,7 +141,7 @@ export default function SelfUsePage({ user }) {
         </StatusBadge>
       ),
     },
-    { field: 'loaded_kg', name: t('compliance.loaded_here'), dataType: 'number', render: (kg) => formatKg(kg) },
+    { field: 'loaded_kg', name: t('compliance.selfuse.columns.loaded'), dataType: 'number', render: (kg) => formatKg(kg) },
     { field: 'external_kg', name: t('compliance.external'), dataType: 'number', defaultHidden: true, render: (kg) => formatKg(kg) },
     { field: 'forecast_kg', name: t('compliance.forecast'), dataType: 'number', render: (kg) => formatKg(kg) },
     {
@@ -162,13 +162,13 @@ export default function SelfUsePage({ user }) {
     { field: 'residual_kg', name: t('compliance.residual'), dataType: 'number', defaultHidden: true, render: (kg) => formatKg(kg) },
     {
       field: 'oil_destination',
-      name: t('compliance.fields.destination'),
+      name: t('compliance.selfuse.columns.destination'),
       defaultHidden: true,
       render: (value) => t(`compliance.destination.${value}`),
     },
     {
       field: 'fascicolo_status',
-      name: t('compliance.fields.fascicolo'),
+      name: t('compliance.selfuse.columns.fascicolo'),
       render: (value) => t(`compliance.fascicolo.${value}`),
     },
     // a computed column (no field): it does not sort

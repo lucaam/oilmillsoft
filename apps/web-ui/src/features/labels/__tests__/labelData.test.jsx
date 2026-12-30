@@ -162,6 +162,10 @@ describe('PrintsTab: the maximum values at the TMC', () => {
     expect(await within(flyout).findByLabelText('TMC del lotto')).toBe(within(flyout).getByTestId('label-lot-best_before'))
     expect(within(flyout).getByLabelText('Formato della TMC')).toBe(within(flyout).getByTestId('label-print-style'))
     expect(within(flyout).queryByLabelText('TMC')).toBeNull()
+    // the format has a row of its own: next to the counts its option «entro il gg/mm/aaaa» was cut off
+    const grid = within(flyout).getByTestId('label-print-units').closest('.mantine-SimpleGrid-root')
+    expect(grid).toContainElement(within(flyout).getByTestId('label-print-spare'))
+    expect(grid).not.toContainElement(within(flyout).getByTestId('label-print-style'))
   })
 
   it('shows under the TMC the refusal of a lot already printed', async () => {

@@ -9,6 +9,7 @@ vi.mock('../../../notifications/NotificationProvider', async () => {
 
 import undoStore from '../../../lib/undoStore'
 import DeliveryButton from '../DeliveryButton'
+import i18n from '../../../i18n'
 import { clearToasts, findToast } from '../../../test/toasts'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
@@ -482,6 +483,20 @@ describe('DeliveryButton', () => {
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(await findToast('Consegna della partita n. 12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
+  })
+
+  it('names the partita as "partita" in English too when it stays collected after the undo', async () => {
+    postAnswers = [json({ ticket_id: 7, status: 'collected', reversals: [] })]
+    await i18n.changeLanguage('en')
+    try {
+      const settled = ticket('collected', { settlement: { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' } })
+      wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={vi.fn()} />)
+      fireEvent.click(screen.getByTestId('delivery-undo'))
+      fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+      expect(await findToast('Delivery of partita #12 undone: the partita was already collected and stays collected')).toHaveAttribute('data-toast-color', 'green')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 
   it('says how much is allocated to the credit, an advance among it, when the undo is refused (409 credit_has_payments)', async () => {

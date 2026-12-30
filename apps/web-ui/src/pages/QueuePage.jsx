@@ -240,14 +240,23 @@ export default function QueuePage({ user }) {
     undoStore.setLastAction({ type, page: 'queue', description, undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: Number(eventId) } } })
   }
 
-  // One operation of a card at a time: a double tap never sends twice.
+  // One operation of a card at a time: a double tap never sends twice. The card spins while its
+  // requests run, not while `ask` waits for the operator's answer in a dialog.
   const runOnCard = async (ticket, operation) => {
     if (inFlight.current) return null
     inFlight.current = true
     setBusyId(ticket.id)
     setError(ticket.id, null)
+    const ask = async (question) => {
+      setBusyId(null)
+      try {
+        return await question()
+      } finally {
+        setBusyId(ticket.id)
+      }
+    }
     try {
-      return await withUndo(operation)
+      return await withUndo(() => operation(ask))
     } finally {
       inFlight.current = false
       setBusyId(null)
@@ -282,14 +291,14 @@ export default function QueuePage({ user }) {
     setLineChoice(null)
   }
 
-  const move = (ticket, status) => runOnCard(ticket, async () => {
+  const move = (ticket, status) => runOnCard(ticket, async (ask) => {
     try {
       if (status === 'milling') {
-        const line = ticket.status === 'queued' && millingLines.length > 1 ? await askLine(ticket) : {}
+        const line = ticket.status === 'queued' && millingLines.length > 1 ? await ask(() => askLine(ticket)) : {}
         if (!line) return null
         // a customer without a fascicolo may need a reason: the guard asks before, and again when
         // the server refuses; the partita stays queued when the operator gives up
-        const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
+        const { proceed, body } = await ask(() => askGuard(millingStartGuard.beforeStart, ticket))
         if (!proceed) return null
         let extra = { ...line, ...(body || {}) }
         // the page handles the refusals: the card does not show them as the outbox's
@@ -310,7 +319,7 @@ export default function QueuePage({ user }) {
               return started
             } catch (err) {
               if (!isStartRefusal(err) || attempt >= MAX_START_RETRIES) throw err
-              const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
+              const answer = await ask(() => askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data))
               if (!answer) throw err
               if (!answer.retry) return null
               extra = { ...line, ...(body || {}), ...(answer.body || {}) }
@@ -322,7 +331,7 @@ export default function QueuePage({ user }) {
       }
       if (status === 'collected') {
         // the pickup with an open balance warns, and never blocks
-        const { proceed } = await askGuard(pickupGuard.beforePickup, ticket)
+        const { proceed } = await ask(() => askGuard(pickupGuard.beforePickup, ticket))
         if (!proceed) return null
         const result = await transition(ticket, status)
         if (result?.ok) {

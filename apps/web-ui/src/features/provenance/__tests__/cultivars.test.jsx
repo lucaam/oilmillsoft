@@ -6,6 +6,9 @@ import { renderUi } from '../../../test/renderUi'
 import CultivarsModal from '../CultivarsModal'
 import ProvenanceFlyout from '../ProvenanceFlyout'
 
+// the server's detail of a refused rename (services.provenance.save_cultivar): the modal shows its own text
+const RENAME_REFUSED = 'La cultivar è già usata da pesate o contratti registrati: creane una nuova e disattiva questa.'
+
 const json = (data, status = 200) => Promise.resolve(new Response(status === 204 ? null : JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
 
 let cultivars
@@ -27,7 +30,7 @@ beforeEach(() => {
     }
     if (method === 'PATCH' && path === '/cultivars/1/') {
       const body = JSON.parse(init.body)
-      if ('name' in body) return json({ detail: 'Cultivar già usata in alcune pesate.', code: 'cultivar_in_use' }, 409)
+      if ('name' in body) return json({ detail: RENAME_REFUSED, code: 'cultivar_in_use' }, 409)
       cultivars = cultivars.map((c) => (c.id === 1 ? { ...c, ...body } : c))
       return json(cultivars[0])
     }
@@ -37,7 +40,7 @@ beforeEach(() => {
       return json(created, 201)
     }
     if (method === 'DELETE' && path === '/cultivars/4/') return json({ detail: 'Cultivar già usata: disattivala invece di eliminarla.', code: 'cultivar_in_use' }, 409)
-    if (method === 'PATCH' && path === '/cultivars/4/') return json({ detail: 'La cultivar è già usata da pesate registrate: creane una nuova e disattiva questa.', code: 'cultivar_in_use' }, 409)
+    if (method === 'PATCH' && path === '/cultivars/4/') return json({ detail: RENAME_REFUSED, code: 'cultivar_in_use' }, 409)
     if (method === 'DELETE' && path === '/cultivars/2/') {
       cultivars = cultivars.filter((c) => c.id !== 2)
       return json(null, 204)
@@ -112,13 +115,14 @@ describe('the cultivars of the mill', () => {
     expect(onChanged).toHaveBeenCalledTimes(1)
   })
 
-  it('says in words that a cultivar given to a weighing meanwhile keeps its name', async () => {
+  it('says in words that a cultivar given to a weighing meanwhile keeps its name, not with the server\'s detail', async () => {
     renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
     fireEvent.change(await screen.findByTestId('cultivar-name-4'), { target: { value: 'Ogliarola salentina' } })
     fireEvent.click(screen.getByTestId('cultivar-rename-4'))
     fireEvent.click(screen.getByTestId('cultivar-rename-confirm-4'))
-    expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent(
-      '«Ogliarola» è già usata da pesate o contratti: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
+    const error = await screen.findByTestId('cultivar-error-4')
+    expect(error).toHaveTextContent('«Ogliarola» è già usata da pesate o contratti: il nome non si cambia. Crea una cultivar nuova e disattiva questa.')
+    expect(error).not.toHaveTextContent(RENAME_REFUSED)
   })
 
   it('says the new cultivar was created and the old one stays active when turning it off fails', async () => {

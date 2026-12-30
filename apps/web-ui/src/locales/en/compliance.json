@@ -362,7 +362,12 @@
       "same_cuaa": "same CUAA",
       "same_cuaa_help": "{{count}} customers with the same CUAA: the totals are the producer's.",
       "progress": "{{total}} of {{threshold}}",
-      "open_customer": "Open compliance"
+      "open_customer": "Open compliance",
+      "columns": {
+        "loaded": "Loaded here",
+        "destination": "Destination",
+        "fascicolo": "Fascicolo"
+      }
     },
     "errors": {
       "fascicolo_required": "Fascicolo required before milling.",

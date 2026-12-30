@@ -43,6 +43,15 @@ describe('SelfUsePage', () => {
     expect(await screen.findByTestId('selfuse-customer-flyout')).toHaveTextContent('F2ADM101')
   })
 
+  it('heads the columns with short words, so the numbers\' headers do not wrap into lines', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => respond(page([row(9, 'F2ADM101', 'red')]))))
+    renderUi(<SelfUsePage user={{ role: 'office' }} />)
+    await screen.findByTestId('selfuse-status-9')
+    const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent.trim()).filter(Boolean)
+    expect(headers).toEqual(expect.arrayContaining(['Caricato qui', 'Previsione', 'Totale', 'Fascicolo']))
+    expect(headers.every((text) => text.length <= 14)).toBe(true)
+  })
+
   it('downloads the CSV of the server with the current filters', async () => {
     const calls = []
     vi.stubGlobal('fetch', vi.fn((url) => {

@@ -1,7 +1,7 @@
 const { test, expect, request: playwrightRequest } = require('@playwright/test')
 const { ADMIN, apiAs, apiLogin, loginAs, withSetting } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/fase2')
-const { ticketCard } = require('./helpers/queue')
+const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { expectTouchTarget } = require('./helpers/weighings')
 
 // WH-B, the online booking of the milling (docs/specs/parere-ondata-h.md §3): the office creates a
@@ -16,6 +16,8 @@ const { expectTouchTarget } = require('./helpers/weighings')
 test.describe.configure({ timeout: 90_000 })
 
 const LINE_CODE = 'PRE2E'
+// a second line of the spec, active only while PR-5 needs two active lines besides the booking's
+const SPARE_LINE_CODE = 'PRE2F'
 const EVERY_HOUR = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => [day, [['00:00', '23:00']]]))
 const UNREACHABLE_SMS = { notification_sms_enabled: true, notification_sms_webhook_url: 'http://127.0.0.1:1/sms' }
 const EMPTY_STORAGE = { cookies: [], origins: [] }
@@ -47,6 +49,24 @@ async function bookingLine() {
       calendar = await ok(await client.patch(`/booking/calendars/${calendar.id}/`, { is_active: true }), 'activate the calendar')
     }
     return { line, calendar }
+  } finally {
+    await admin.dispose()
+  }
+}
+
+// the line `code` active or not (made when missing), as e2e.admin; its previous state
+async function setLineActive(code, active) {
+  const admin = await apiAs('admin')
+  try {
+    const client = api(admin.request)
+    let found = (await client.getJson('/processing-lines/')).find((item) => item.code === code)
+    if (!found) {
+      found = await ok(await client.post('/processing-lines/', {
+        code, name: `Linea ${code} E2E`, extraction_system: 'centrifuge_3ph', capacity_t_per_8h: '8.00',
+      }), `create line ${code}`)
+    }
+    if (found.is_active !== active) found = await ok(await client.patch(`/processing-lines/${found.id}/`, { is_active: active }), `line ${code} active=${active}`)
+    return found
   } finally {
     await admin.dispose()
   }
@@ -148,6 +168,9 @@ test.describe('Prenotazioni', () => {
     await loginAs(page, 'admin')
     const client = api(page)
     await ok(await client.post('/booking/privacy-notices/', { title: 'Informativa prenotazioni E2E', body_it: 'Testo di prova dell\'informativa.' }), 'privacy notice')
+    // a maximum only: the page says it alone, never «Da — a …»
+    const calendar = (await client.getJson('/booking/calendars/')).find((item) => item.line_id === line.id)
+    await ok(await client.patch(`/booking/calendars/${calendar.id}/`, { min_kg: null, max_kg: '5000' }), 'a maximum of kilos on the calendar')
     await page.goto('/admin_policies')
     await page.locator('[data-test-subj="admin-policies-tab-booking"]').click()
     const panel = page.locator('[data-test-subj="policy-booking-panel"]')
@@ -170,6 +193,7 @@ test.describe('Prenotazioni', () => {
           await pub.goto('/public/booking')
           await expect(pub.locator('[data-test-subj="public-booking-notice"]')).toContainText('Testo di prova')
           await pub.locator('[data-test-subj="public-booking-line"]').selectOption(String(line.id))
+          await expect(pub.getByText(/^(Fino a|Up to) 5[.,]?000 kg\.$/)).toBeVisible()
           await pub.locator('[data-test-subj="public-booking-day"]').fill(millDay(2))
           await pub.locator('[data-test-subj="public-booking-slot-10:00"]').click()
           await pub.locator('[data-test-subj="public-booking-kg"]').fill('250')
@@ -208,6 +232,7 @@ test.describe('Prenotazioni', () => {
       })
     } finally {
       await superuser.dispose()
+      await ok(await client.patch(`/booking/calendars/${calendar.id}/`, { max_kg: null }), 'the calendar without limits again')
     }
   })
 
@@ -242,6 +267,52 @@ test.describe('Prenotazioni', () => {
     await modal.locator('[data-test-subj="booking-cancel-confirm"]').click()
     await expect(detail.locator('[data-test-subj="booking-flyout-status"]')).toHaveAttribute('data-status', 'cancelled_by_mill')
     expect((await client.getJson(`/booking/bookings/${booking.id}/`)).cancel_reason).toBe('Cliente al telefono: rinvia')
+  })
+
+  test('PR-5: una partita prenotata su una linea spenta si avvia scegliendo la linea, senza la prenotazione preselezionata', async ({ page }) => {
+    const office = await apiAs('office')
+    let ticketId = null
+    try {
+      const client = api(office.request)
+      const customer = await client.createCustomer('WHB')
+      await client.createValidatedWeighing({ customer, grossKg: 320 })
+      const slot = await nextSlot(client, line)
+      const booking = await officeBooking(client, line, { starts_at: slot.starts_at, customer_id: customer.id, contact_name: 'Linea Spenta' })
+      const checked = await ok(await client.post(`/booking/bookings/${booking.id}/check-in/`, {}), 'check-in')
+      ticketId = checked.queue_ticket.id
+      expect((await queueApi(office).ticket(ticketId)).booking).toMatchObject({ code: booking.code, line_id: line.id })
+
+      // the booking's line switched off, two others active: the start asks the line
+      await setLineActive(LINE_CODE, false)
+      const spare = await setLineActive(SPARE_LINE_CODE, true)
+      const first = (await client.getJson('/processing-lines/?active=true')).find((item) => item.code !== SPARE_LINE_CODE)
+      expect(first, 'another active line').toBeTruthy()
+      await withAdminCapacity(2, async () => {
+        await loginAs(page, 'office')
+        await page.goto('/queue')
+        await ticketCard(page, ticketId).locator('[data-test-subj="queue-action-milling"]').click()
+        const dialog = page.locator('[data-test-subj="queue-line-dialog"]')
+        await expect(dialog).toBeVisible()
+        await expect(dialog.locator('[data-test-subj="queue-line-booking-off"]')).toBeVisible()
+        await expect(dialog.locator(`[data-test-subj="queue-line-option-${spare.id}"]`)).toBeVisible()
+        await expect(dialog.locator('[data-test-subj="queue-line-option-default"] input')).not.toBeChecked()
+        await expect(dialog.locator('[data-test-subj="queue-line-option-default"]')).toContainText(/Non indicata|Not stated/)
+        await expect(dialog.locator('[data-test-subj="queue-line-confirm"]')).toBeDisabled()
+        await dialog.locator(`[data-test-subj="queue-line-option-${first.id}"] input`).check()
+        const started = page.waitForResponse((response) => response.url().endsWith(`/api/v1/queue-tickets/${ticketId}/set-status/`))
+        await dialog.locator('[data-test-subj="queue-line-confirm"]').click()
+        const answer = await started
+        expect(answer.status(), await answer.text()).toBe(200)
+        expect(JSON.parse(answer.request().postData())).toMatchObject({ status: 'milling', line_id: first.id })
+        await expect(dialog).toHaveCount(0)
+        expect((await queueApi(office).ticket(ticketId)).batch.line).toMatchObject({ id: first.id })
+      })
+    } finally {
+      if (ticketId) await queueApi(office).dispose(ticketId)
+      await office.dispose()
+      await setLineActive(SPARE_LINE_CODE, false)
+      await setLineActive(LINE_CODE, true)
+    }
   })
 })
 

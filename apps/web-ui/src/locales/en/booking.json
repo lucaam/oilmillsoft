@@ -329,7 +329,6 @@
       "window": "Bookable up to {{days}} days ahead, with at least {{hours}} hours of notice.",
       "no_slots": "No bookable slot on this day.",
       "what": "The olives",
-      "kg_limits": "From {{min}} to {{max}}.",
       "fascicolo": "If you sell the oil, the farm file (fascicolo aziendale) may be needed before the milling: bring it on arrival.",
       "who": "Who books",
       "who_help": "The name as you want us to use it and a phone or an email for the booking. The office asks the tax code and the VAT number on arrival.",
@@ -338,7 +337,10 @@
       "privacy": "Privacy notice",
       "privacy_read": "I read the privacy notice (version {{version}})",
       "submit": "Book",
-      "failed": "Booking not sent."
+      "failed": "Booking not sent.",
+      "kg_limits_range": "From {{min}} to {{max}} kg.",
+      "kg_limits_max": "Up to {{max}} kg.",
+      "kg_limits_min": "At least {{min}} kg."
     },
     "manage": {
       "title": "Your booking",

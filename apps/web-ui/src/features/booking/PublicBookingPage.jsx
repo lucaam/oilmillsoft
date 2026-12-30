@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Box, Button, Checkbox, Container, Group, Image, NativeSelect, Paper, ScrollArea, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconCalendar } from '@tabler/icons-react'
 import { ApiError } from '../../lib/api'
-import { apiDecimal, formatKg, millToday } from '../../lib/format'
+import { apiDecimal, formatNumber, millToday } from '../../lib/format'
 import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
 import {
   CERTIFICATIONS,
@@ -18,8 +18,15 @@ import {
 } from './bookingApi'
 
 const SLOT_COLORS = { available: 'green', limited: 'yellow', full: 'red' }
-// a line's limit of kilos: «100 kg», never the API's «100.000»
-const kgLimit = (value) => (value ? formatKg(value, 3) : '—')
+// the kilos a line takes, as people write them («Fino a 5000 kg.», never the API's «5000.000»); no limit, no text
+function kgLimits(t, line) {
+  const min = line?.min_kg ? formatNumber(line.min_kg, { maximumFractionDigits: 3 }) : null
+  const max = line?.max_kg ? formatNumber(line.max_kg, { maximumFractionDigits: 3 }) : null
+  if (min && max) return t('booking.public.kg_limits_range', { min, max })
+  if (max) return t('booking.public.kg_limits_max', { max })
+  if (min) return t('booking.public.kg_limits_min', { min })
+  return undefined
+}
 
 // The public booking page, without login and only while the booking is on. The visitor picks a
 // line, a day within the window and a slot (only its state, never anybody's kilos), says the kilos
@@ -187,7 +194,7 @@ export default function PublicBookingPage() {
                   <Title order={2} size="h4">{t('booking.public.what')}</Title>
                   <DecimalInput
                     label={t('booking.fields.estimated_kg')}
-                    description={line?.min_kg || line?.max_kg ? t('booking.public.kg_limits', { min: kgLimit(line.min_kg), max: kgLimit(line.max_kg) }) : undefined}
+                    description={kgLimits(t, line)}
                     unit="kg"
                     value={kg}
                     onChange={setKg}

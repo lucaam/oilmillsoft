@@ -6,6 +6,7 @@ import { apiFetch, describeError, onDataChanged } from '../lib/api'
 import { formatDate, formatDateTime, formatKg } from '../lib/format'
 import { useOnlineOnly } from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, Page, notify } from '../ui'
+import { lotCodesText } from '../features/sian/sianApi'
 
 // The audit trail's event types the backend writes (services, signals, views, admin, management
 // commands), each with its label: the filter's choice when GET /audit-events/types/ (the types the
@@ -185,6 +186,12 @@ export function describeAuditEvent(event, t) {
       return t('audit.events.revenue_repriced', { number, count: payload.weighing_ids?.length || 0 })
     case 'audit.regulatory_purged':
       return t('audit.events.regulatory_purged', { count: payload.deleted ?? 0, before: formatDate(payload.before), years: payload.older_than_years ?? '' })
+    case 'sian.classification_reversed': {
+      // the lots it left in its category, to review (an older event has none)
+      const lots = Array.isArray(payload.lots_not_restored) ? payload.lots_not_restored : []
+      if (lots.length === 0) return eventTypeLabel(t, event.event_type)
+      return t('audit.events.sian_classification_reversed_lots', { count: lots.length, lots: lotCodesText(t, lots) })
+    }
     case 'cooperative.member_series_changed':
       return t(payload.is_active ? 'audit.events.member_series_on' : 'audit.events.member_series_off', { series: payload.series || 'AS' })
     default:
