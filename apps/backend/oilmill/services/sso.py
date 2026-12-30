@@ -238,7 +238,7 @@ def _cache_key(kind, issuer, base):
     return f"sso:{kind}:" + hashlib.sha256(f"{issuer}|{base}".encode()).hexdigest()
 
 
-def _plain_issuer(issuer) -> bool:
+def plain_issuer(issuer) -> bool:
     """An issuer as OIDC Discovery §3 has it: an http(s) URL with a host, optionally a port and a
     path, and nothing else (no query, fragment, credentials, space or control character). The
     discovery request goes to the issuer, so it can never name another resource."""
@@ -254,11 +254,12 @@ def _plain_issuer(issuer) -> bool:
 def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
     """The provider's discovery document, checked and with the back-channel applied.
 
-    The issuer must be a plain one (``_plain_issuer``) and the request is never redirected.
+    The issuer must be a plain one (``plain_issuer``) and the request is never redirected.
     The advertised issuer must be the configured one (OIDC Discovery §4.3): a document
     served for another issuer is refused, and so are plain http endpoints with debug off
     (``transport_error``). Cached for a few minutes."""
-    if not _plain_issuer(issuer):
+    if not plain_issuer(issuer):
+        logger.warning("SSO refused: the issuer %r has a query, a fragment, credentials or a control character", issuer)
         raise SSOError("not_configured")
     if transport_error(issuer):
         logger.error("SSO refused: %s", INSECURE_PROVIDER_MESSAGE)
@@ -276,8 +277,10 @@ def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
         )
         response.raise_for_status()
         if response.is_redirect:
-            logger.warning("SSO discovery for %r answered a redirect, not followed", issuer)
-            raise SSOError("provider_error")
+            # the document is served at another address, so the issuer is not the configured one
+            logger.warning("SSO discovery for %r redirects to %r: not followed, configure the provider's issuer",
+                           issuer, response.headers.get("Location", "")[:200])
+            raise SSOError("not_configured")
         document = response.json()
     except requests.RequestException as exc:
         logger.warning("SSO discovery failed for %r (%s)", issuer, exc.__class__.__name__)
@@ -401,7 +404,7 @@ def complete_login(request, config) -> LoginOutcome:
         raise SSOError("state_invalid") from exc
     # the warnings name the error code or class, never a token or a claim
     except OAuthError as exc:
-        logger.warning("SSO token request refused (%s)", exc.error)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
+        logger.warning("SSO token request refused (%r)", exc.error)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
         raise SSOError("provider_error") from exc
     except requests.RequestException as exc:
         logger.warning("SSO token or JWKS request failed (%s)", exc.__class__.__name__)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure

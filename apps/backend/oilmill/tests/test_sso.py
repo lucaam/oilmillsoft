@@ -361,6 +361,14 @@ def test_the_error_named_by_the_callback_cannot_forge_a_log_line(client, provide
     assert not any("\n" in message for message in messages)
 
 
+def test_the_error_named_by_the_token_endpoint_cannot_forge_a_log_line(client, provider, sso_log):
+    provider.failures["/token"] = (400, {"error": "invalid_grant\n2026-12-30 10:00:00 ERROR oilmill forged"})
+    assert_refused(sso_login(client, provider), "provider_error")
+    messages = [record.getMessage() for record in sso_log.records]
+    assert any("invalid_grant" in message for message in messages)
+    assert not any("\n" in message for message in messages)
+
+
 @pytest.mark.parametrize(
     "provider_url",
     [
@@ -395,7 +403,7 @@ def test_discovery_never_follows_a_redirect(client, settings, monkeypatch):
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", adapter_send)
     client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
     response = client.post(DISCOVER, json.dumps({"provider_url": fake.ISSUER}), content_type="application/json")
-    assert (response.status_code, response.json()["code"]) == (400, "provider_error")
+    assert (response.status_code, response.json()["code"]) == (400, "not_configured")
     assert sent == [discovery_url]
 
 
@@ -859,6 +867,8 @@ def test_sso_settings_are_for_superusers_and_validated(client, provider):
     assert patch({"oidc_login_redirect_url": "//evil.example/"}).status_code == 400
     assert patch({"oidc_scopes": "email profile"}).status_code == 400
     assert patch({"oidc_provider_url": "javascript:alert(1)"}).status_code == 400
+    refused = patch({"oidc_provider_url": f"{fake.ISSUER}?kc_idp_hint=google"})
+    assert refused.status_code == 400 and "oidc_provider_url" in refused.json()
     assert patch({"oidc_role_map": {"office": "oilmill-office"}, "oidc_default_role": "tablet"}).status_code == 200
     config = AppConfiguration.get_current()
     assert (config.oidc_role_map, config.oidc_default_role) == ({"office": ["oilmill-office"]}, "tablet")
@@ -1018,6 +1028,7 @@ def test_configure_sso_reports_other_variables_set_without_the_issuer(sso_env, m
         pytest.param({"OILMILL_OIDC_ALLOW_LOCAL_LOGIN": "maybe"}, id="not-a-boolean"),
         pytest.param({"OILMILL_OIDC_ISSUER": "ftp://sso/dex"}, id="not-http"),
         pytest.param({"OILMILL_OIDC_ISSUER": "http://sso.lan.example/dex"}, id="plain-http-with-debug-off"),
+        pytest.param({"OILMILL_OIDC_ISSUER": f"{fake.ISSUER}?kc_idp_hint=google"}, id="issuer-with-query"),
         pytest.param({"OILMILL_OIDC_LOGIN_REDIRECT_URL": "https://evil.example/"}, id="open-redirect"),
         pytest.param({"OILMILL_OIDC_SCOPES": "email"}, id="no-openid"),
     ],

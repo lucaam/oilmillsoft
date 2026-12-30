@@ -684,6 +684,8 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         return sso.managed_by_environment()
 
     def validate_oidc_provider_url(self, value):
+        if value and not sso.plain_issuer(sso.issuer_of(value)):
+            raise serializers.ValidationError("Indica l'issuer del provider: un URL http(s) senza parametri, frammento o spazi.")
         if sso.transport_error(sso.issuer_of(value)):
             # in clear text anyone on the network could forge the tokens
             raise serializers.ValidationError(
