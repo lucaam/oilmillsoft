@@ -93,7 +93,8 @@ def test_payloads_respect_the_serializer_rules():
         if has_street:
             assert payload["street_number"] or payload["street_snc"]
         assert payload["province"] in {"BA", "BT", "BR", "LE"} and len(payload["comune_code"]) == 6
-        assert not payload["email"] or payload["email"].endswith("example.com")
+        domain = payload["email"].rpartition("@")[2]
+        assert not payload["email"] or domain == "example.com" or domain.endswith(".example.com")  # the reserved domain
 
 
 def test_the_summary_never_carries_personal_data():
