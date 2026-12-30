@@ -229,6 +229,19 @@ def test_queue_operators_record_the_oil(client, role):
     assert _patch(client, batch, {"oil_kg": "48"}).status_code == 200
 
 
+def test_the_tablet_neither_creates_nor_deletes_a_milling(client):
+    # the tablet's queue page records the oil (PATCH); the millings come and go with the partita's moves
+    _as(client, UserProfile.ROLE_TABLET)
+    batch = _batch()
+    events = AuditEvent.objects.count()
+    created = _post(client, "/api/v1/milling-batches/", {"ticket": batch.ticket_id, "oil_kg": "48"})
+    replaced = client.put(f"/api/v1/milling-batches/{batch.id}/", json.dumps({"oil_kg": "48"}), content_type="application/json")
+    deleted = client.delete(f"/api/v1/milling-batches/{batch.id}/")
+    assert [created.status_code, replaced.status_code, deleted.status_code] == [405, 405, 405]
+    assert list(MillingBatch.objects.values_list("id", "oil_kg")) == [(batch.id, None)]
+    assert AuditEvent.objects.count() == events
+
+
 @pytest.mark.parametrize("role", ROLES_403)
 def test_forklift_and_viewer_cannot_see_or_record_the_oil(client, role):
     _as(client, role)
