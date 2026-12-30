@@ -815,7 +815,7 @@ def test_a_line_that_is_not_an_active_one_is_a_400_and_the_partita_stays_queued(
     response = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/",
                      {"status": "milling", "line_id": inactive.id if line_id == "inactive" else line_id})
 
-    assert response.status_code == 400 and response.json()["code"] == "invalid_line"
+    assert response.status_code == 400 and response.json()["code"] == "invalid_processing_line"
     ticket.refresh_from_db()
     assert ticket.status == QueueTicket.STATUS_QUEUED and not MillingBatch.objects.filter(ticket=ticket).exists()
 
@@ -887,7 +887,7 @@ def test_an_advance_with_a_line_that_is_not_an_active_one_is_a_400_and_changes_n
                      {"expected_completed_id": running.id, "oil_kg": "40.00",
                       "line_id": inactive.id if line_id == "inactive" else line_id})
 
-    assert (response.status_code, response.json()["code"]) == (400, "invalid_line")
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_processing_line")
     assert dict(QueueTicket.objects.filter(pk__in=[running.pk, queued.pk]).values_list("id", "status")) == {
         running.id: QueueTicket.STATUS_MILLING, queued.id: QueueTicket.STATUS_QUEUED}
 

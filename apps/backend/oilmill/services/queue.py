@@ -218,7 +218,7 @@ def _line(ticket, line_id=None):
     if line_id is not None:
         line = ProcessingLine.objects.filter(pk=line_id, is_active=True).first()
         if line is None:
-            raise QueueError("La linea indicata non esiste o non è attiva.", 400, code="invalid_line", field="line_id")
+            raise QueueError("La linea indicata non esiste o non è attiva.", 400, code="invalid_processing_line", field="line_id")
         return line
     if ticket.booking_id is not None:
         return ticket.booking.slot.line
