@@ -1,19 +1,17 @@
 // Recovery when the app shell does not start (docs/specs/pwa-notifiche.md §4.3).
 //
 // - reloadOnStaleChunk: a page opened before a deploy asks for a chunk the server no longer
-//   has (Vite, "Load Error Handling": the `vite:preloadError` event). The first time in the
-//   session the page reloads by itself; if the chunk fails again right after, the error goes on
-//   to the error boundaries.
+//   has (Vite, "Load Error Handling": the `vite:preloadError` event). The page reloads by itself
+//   once per build in this tab; a chunk of the same build that fails again, however long the
+//   reload took, goes on to the error boundaries and to "Ripara l'app".
 // - canRepair / repairApp: throw away the app shell this browser keeps, the Workbox precache
 //   and the worker that serves it (as TREK does, client/src/utils/serviceWorkerShell.ts). The
 //   next navigation goes to the server, and the app registers a fresh worker. Only while the
 //   server answers: offline, the precache is the only way the app can start at all.
 import { apiRequest } from '../lib/api'
 
-// Not personal data: only when the last automatic reload happened.
+// Not personal data: the build that already reloaded this tab once (its entry module's URL).
 export const CHUNK_RELOAD_KEY = 'oilmill-pwa-chunk-reload'
-// A failure within this time of the automatic reload is the same failure: no second reload.
-export const CHUNK_RELOAD_GUARD_MS = 10_000
 export const HEALTH_TIMEOUT_MS = 3_000
 const PRECACHE_NAME = 'workbox-precache'
 
@@ -25,26 +23,34 @@ export function isChunkLoadFailure(error) {
   return Boolean(error) && typeof error === 'object' && chunkFailures.has(error)
 }
 
-function readGuard() {
+// This page's build: the URL of its entry module, which the build names by its hash
+// (/assets/index-<hash>.js). The same at every reload of a build, another one after a deploy.
+export function currentBuild(doc = document) {
+  return doc.querySelector('script[type="module"][src]')?.getAttribute('src') || 'dev'
+}
+
+function reloadedBuild() {
   try {
-    return Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)) || 0
+    return window.sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? ''
   } catch {
     return null // storage unavailable: no automatic reload, it could never stop
   }
 }
 
-function writeGuard(now) {
+function markReloaded(build) {
   try {
-    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now))
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, build)
     return true
   } catch {
     return false
   }
 }
 
-export function handlePreloadError(event, { now = Date.now() } = {}) {
-  const last = readGuard()
-  if (last !== null && now - last >= CHUNK_RELOAD_GUARD_MS && writeGuard(now)) {
+// No timer: on a slow tablet the reload itself can take longer than any guard time, and a chunk
+// that is missing for good would reload the page forever.
+export function handlePreloadError(event, { build = currentBuild() } = {}) {
+  const reloaded = reloadedBuild()
+  if (reloaded !== null && reloaded !== build && markReloaded(build)) {
     event.preventDefault()
     window.location.reload()
     return true

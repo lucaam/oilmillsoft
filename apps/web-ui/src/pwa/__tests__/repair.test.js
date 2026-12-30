@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  CHUNK_RELOAD_GUARD_MS, CHUNK_RELOAD_KEY, canRepair, isChunkLoadFailure, reloadOnStaleChunk, repairApp,
+  CHUNK_RELOAD_KEY, canRepair, currentBuild, handlePreloadError, isChunkLoadFailure, reloadOnStaleChunk, repairApp,
   resetRepairForTests,
 } from '../repair'
 
@@ -27,7 +27,6 @@ function preloadError(payload = new TypeError('Failed to fetch dynamically impor
 
 describe('reloadOnStaleChunk', () => {
   it('reloads at the first stale chunk, and lets the second one through to the boundaries', () => {
-    vi.useFakeTimers({ now: new Date('2026-12-29T10:00:00Z'), toFake: ['Date'] })
     reloadOnStaleChunk()
 
     const first = preloadError()
@@ -35,27 +34,46 @@ describe('reloadOnStaleChunk', () => {
     expect(reload).toHaveBeenCalledTimes(1)
     expect(isChunkLoadFailure(first.payload)).toBe(false)
 
-    vi.setSystemTime(new Date('2026-12-29T10:00:02Z'))
     const second = preloadError()
     expect(second.defaultPrevented).toBe(false)
     expect(reload).toHaveBeenCalledTimes(1)
     expect(isChunkLoadFailure(second.payload)).toBe(true)
   })
 
-  it('the guard expires: a stale chunk later on reloads again', () => {
-    vi.useFakeTimers({ now: new Date('2026-12-29T10:00:00Z'), toFake: ['Date'] })
+  it('reloads once per build however slow the reload: a tablet that takes a minute to load never loops', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T10:00:00Z'), toFake: ['Date'] })
     reloadOnStaleChunk()
     preloadError()
-    vi.setSystemTime(Date.now() + CHUNK_RELOAD_GUARD_MS)
-    expect(preloadError().defaultPrevented).toBe(true)
+    vi.setSystemTime(new Date('2026-12-30T10:01:00Z')) // the reload took 60 s
+    const again = preloadError()
+    expect(again.defaultPrevented).toBe(false)
+    expect(isChunkLoadFailure(again.payload)).toBe(true)
+    vi.setSystemTime(new Date('2026-12-30T11:00:00Z'))
+    expect(preloadError().defaultPrevented).toBe(false)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('a new build, after a deploy, gets its own single reload', () => {
+    const stale = () => new Event('vite:preloadError', { cancelable: true })
+    expect(handlePreloadError(stale(), { build: '/assets/index-AAAA.js' })).toBe(true)
+    expect(handlePreloadError(stale(), { build: '/assets/index-AAAA.js' })).toBe(false)
+    expect(handlePreloadError(stale(), { build: '/assets/index-BBBB.js' })).toBe(true)
+    expect(handlePreloadError(stale(), { build: '/assets/index-BBBB.js' })).toBe(false)
     expect(reload).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps only a time in the session storage', () => {
+  it('names the build by the entry module of the page', () => {
+    const doc = document.implementation.createHTMLDocument('')
+    doc.head.innerHTML = '<link rel="modulepreload" href="/assets/vendor-1.js"><script type="module" crossorigin src="/assets/index-Cw7v_qt5.js"></script>'
+    expect(currentBuild(doc)).toBe('/assets/index-Cw7v_qt5.js')
+    expect(currentBuild(document.implementation.createHTMLDocument(''))).toBe('dev')
+  })
+
+  it('keeps only the build in the session storage', () => {
     reloadOnStaleChunk()
     preloadError()
     expect(Object.keys(window.sessionStorage)).toEqual([CHUNK_RELOAD_KEY])
-    expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toMatch(/^\d+$/)
+    expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBe(currentBuild())
   })
 
   it('without a session storage it never reloads (no way to stop a loop)', () => {
