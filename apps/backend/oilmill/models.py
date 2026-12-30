@@ -892,15 +892,8 @@ class WeighingParcel(models.Model):
         ]
 
 
-class WeighingConfiguration(models.Model):
-    box_tare_kg = models.DecimalField(max_digits=10, decimal_places=3, default="5.500")
-    single_box_weight_limit_kg = models.DecimalField(max_digits=10, decimal_places=3, default="150.000")
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        verbose_name = "Weighing Configuration"
-        verbose_name_plural = "Weighing Configurations"
+class SingleRowConfiguration:
+    """A configuration of one row: ``get_current()`` reads it, creating it with the defaults."""
 
     @classmethod
     def get_current(cls):
@@ -909,6 +902,17 @@ class WeighingConfiguration(models.Model):
             # pk=1: of two first reads on an empty table the second waits for the first's row and takes it
             config, _ = cls.objects.get_or_create(pk=1)
         return config
+
+
+class WeighingConfiguration(SingleRowConfiguration, models.Model):
+    box_tare_kg = models.DecimalField(max_digits=10, decimal_places=3, default="5.500")
+    single_box_weight_limit_kg = models.DecimalField(max_digits=10, decimal_places=3, default="150.000")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Weighing Configuration"
+        verbose_name_plural = "Weighing Configurations"
 
     def box_count_for(self, gross_kg) -> int:
         """Crates of a load when the operator did not count them: ceil(gross / limit), min 1."""
@@ -1063,7 +1067,7 @@ class PartitaCharge(models.Model):
         ordering = ["id"]
 
 
-class AppConfiguration(models.Model):
+class AppConfiguration(SingleRowConfiguration, models.Model):
     """Settings of the installation (one row, ``get_current``).
 
     The SSO fields are written by ``manage.py configure_sso`` from the ``OILMILL_OIDC_*``
@@ -1253,14 +1257,6 @@ class AppConfiguration(models.Model):
                 name="app_configuration_share_capital_not_negative",
             ),
         ]
-
-    @classmethod
-    def get_current(cls):
-        config = cls.objects.first()
-        if config is None:
-            # pk=1: of two first reads on an empty table the second waits for the first's row and takes it
-            config, _ = cls.objects.get_or_create(pk=1)
-        return config
 
     def brand_colors(self):
         """The colours set, by their short name (``{"primary": "#a95a18"}``; ``{}``: the default palette)."""
@@ -2105,7 +2101,7 @@ class PushSubscription(models.Model):
         ordering = ["-updated_at"]
 
 
-class ScaleConfiguration(models.Model):
+class ScaleConfiguration(SingleRowConfiguration, models.Model):
     TRANSPORT_TCP_LISTEN = "tcp_listen"
     TRANSPORT_TCP_CONNECT = "tcp_connect"
     TRANSPORT_SERIAL = "serial"
@@ -2157,14 +2153,6 @@ class ScaleConfiguration(models.Model):
     class Meta:
         verbose_name = "Scale Configuration"
         verbose_name_plural = "Scale Configurations"
-
-    @classmethod
-    def get_current(cls):
-        config = cls.objects.first()
-        if config is None:
-            # pk=1: of two first reads on an empty table the second waits for the first's row and takes it
-            config, _ = cls.objects.get_or_create(pk=1)
-        return config
 
 
 class DeviceToken(models.Model):
