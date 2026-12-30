@@ -98,3 +98,6 @@ Indice completo di agenti e skill, con i flussi di lavoro: [.claude/README.md](.
 | `verificatore-manuale` | Controllare che il manuale in `docs/manuale/` corrisponda al codice e a `STILE.md` |
 | `redattore-manuale` | Scrivere pagine del manuale utente seguendo `docs/manuale/STILE.md` |
 | `pwa-notifiche` | PWA installabile, service worker, notifiche Web Push e HTTPS sulla LAN |
+| `ci-github-actions` | Workflow di GitHub Actions: job rossi, controlli mancanti, sicurezza e tempi della CI |
+| `release-helm` | Release: versione dai titoli delle PR (`scripts/release/version.py`), immagini GHCR firmate, chart OCI, formato Flux del cluster |
+| `renovate-deps` | Renovate e dipendenze: configurazione, automerge, triage delle PR rosse e degli alert di sicurezza |
