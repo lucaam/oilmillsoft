@@ -209,17 +209,19 @@ L'assunzione passa ad **Approvata**. Da questo momento compare nelle scadenze de
 
 ### Revocare l'approvazione
 
-Solo gli amministratori revocano. **Revoca l'approvazione** compare su ogni assunzione **Approvata** senza pagamenti, di qualunque tipo: anche su un **Conferimento del socio** approvato con una versione precedente del programma, quando i conferimenti si valorizzavano ancora qui.
+Solo gli amministratori revocano. **Revoca l'approvazione** compare su ogni assunzione **Approvata** senza pagamenti e fuori da autofatture e documenti del fornitore, di qualunque tipo: anche su un **Conferimento del socio** approvato con una versione precedente del programma, quando i conferimenti si valorizzavano ancora qui.
 
 1. Apri l'assunzione **Approvata**.
 2. Premi **Revoca l'approvazione**. La finestra ricorda "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.".
 3. Scrivi il motivo, da 10 a 200 caratteri.
 4. Premi **Revoca l'approvazione**. Compare "Approvazione dell'assunzione #… revocata".
 
-Un **Acquisto** torna **Valorizzata**: si valorizza di nuovo, e **Storna** torna disponibile (vedi [Stornare un'assunzione](#stornare-unassunzione)). Un **Conferimento del socio** torna **Da valorizzare** e perde la valorizzazione: lo liquida la cooperativa con il piano di liquidazione (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)). Il programma non revoca l'approvazione di un'assunzione:
+Un **Acquisto** torna **Valorizzata**: si valorizza di nuovo, e **Storna** torna disponibile (vedi [Stornare un'assunzione](#stornare-unassunzione)). Un **Conferimento del socio** torna **Da valorizzare** e perde la valorizzazione: lo liquida la cooperativa con il piano di liquidazione (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).
+
+<!-- DA VERIFICARE: scelta provvisoria del backend (39c5328c): un conferimento con l'approvazione revocata torna da valorizzare e lo prende il piano di liquidazione. Da confermare con il titolare. --> Il programma non revoca l'approvazione di un'assunzione:
 
 - pagata: **Revoca l'approvazione** non compare. Se il pagamento è stato registrato mentre il dettaglio era aperto, la finestra dice "L'assunzione ha pagamenti: storna prima i pagamenti." Storna il pagamento (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#stornare-un-pagamento));
-- in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." Elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)), fai annullare a un amministratore l'autofattura scartata dallo SdI con **Annulla dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)), oppure annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)).
+- in un'autofattura o in un documento del fornitore: **Revoca l'approvazione** non compare. Se il documento è stato registrato mentre il dettaglio era aperto, la finestra dice "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." Elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)), fai annullare a un amministratore l'autofattura scartata dallo SdI con **Annulla dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)), oppure annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)).
 
 ## Stornare un'assunzione
 
