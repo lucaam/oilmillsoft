@@ -49,9 +49,9 @@ Se `cattura-pagine` non esiste nel checkout, fermati con stato `BLOCCATO`.
 ## 3. Esegui sotto lock
 Nella root di CODICE, in background (lo stack si costruisce in diversi minuti):
 ```bash
-flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-manuale-e2e E2E_PROJECTS=chromium dev/e2e/run.sh tests/e2e/zz-cattura.spec.js
+flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-manuale-e2e E2E_PROJECTS=chromium E2E_SEED=manuale dev/e2e/run.sh tests/e2e/zz-cattura.spec.js
 ```
-- Il seed è deterministico (`seed_e2e`): clienti, pesate e partite sono inventati. I ruoli entrano con gli `storageState` di `tests/e2e/.auth/<ruolo>.json`, `anonimo` senza sessione.
+- Il seed è deterministico (`seed_e2e`, con `E2E_SEED=manuale` per i dati del manuale e gli username neutri come `amministratore` e `ufficio`): clienti, pesate e partite sono inventati. I ruoli entrano con gli `storageState` di `tests/e2e/.auth/<ruolo>.json`, `anonimo` senza sessione.
 - Mai lo stack di sviluppo (progetto `oilmillsoft`). Mentre gira, nessuno modifica i sorgenti di CODICE: lo stack li monta in bind.
 - Alla fine, **sempre**, anche se la cattura fallisce: `rm tests/e2e/zz-cattura.spec.js`. Lo spec non va mai committato.
 

@@ -55,6 +55,7 @@ rm tests/e2e/zz-cattura.spec.js
 ```
 
 - Il generatore controlla l'elenco ed esce con 2, con l'elenco degli errori, se qualcosa non va.
+- Per gli screenshot del manuale aggiungi `E2E_SEED=manuale` dopo `E2E_PROJECTS=chromium`: il seed del manuale aggiunge i suoi dati e rinomina gli account `e2e.*` con username neutri. Gli elenchi del manuale (per esempio `users-row-amministratore`) li aspettano.
 - `flock` mette in coda la cattura finché l'altro stack E2E della macchina non ha finito. L'avvio dello stack con il seed richiede alcuni minuti: lancialo in background e aspetta la notifica.
 - `E2E_PROJECTS=chromium` basta: le viewport sono impostate voce per voce. I titoli dei test non contengono `@tablet` o `@phone`, altrimenti il progetto `chromium` li escluderebbe.
 - Mentre lo stack gira, non modificare `apps/backend` e `apps/web-ui/src`: sono montati in bind.
