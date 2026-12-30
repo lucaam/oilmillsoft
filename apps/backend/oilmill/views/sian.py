@@ -26,17 +26,24 @@ STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
 
 
-def _context(lines=()):
-    policy = AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-    return {"today": timezone.localdate(), "warning_days": policy.sian_due_warning_days or 0,
-            "tolerance": policy.sian_measured_tolerance_percent, "measured": bodies.measured_kg(lines)}
+def _policy():
+    return AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
+
+
+def _context(lines, policy):
+    return {"tolerance": policy.sian_measured_tolerance_percent, "measured": bodies.measured_kg(lines)}
+
+
+def _lines(day, policy):
+    return review.with_due_state(SianOperation.objects.select_related(*LINE_RELATED), day, policy)
 
 
 def _line(pk, request, *, detail=True):
-    line = SianOperation.objects.select_related(*LINE_RELATED).filter(pk=pk).first()
+    policy = _policy()
+    line = _lines(timezone.localdate(), policy).filter(pk=pk).first()
     if line is None:
         return None
-    return bodies.line_body(line, is_head=bool(bodies.heads_of([line])), detail=detail, **_context([line]))
+    return bodies.line_body(line, is_head=bool(bodies.heads_of([line])), detail=detail, **_context([line], policy))
 
 
 def _ids_status(data):
@@ -67,8 +74,9 @@ def _int_param(value, field):
 
 
 def filtered_lines(params):
-    """The lines of the list with the filters of ``params``."""
-    queryset = SianOperation.objects.select_related(*LINE_RELATED)
+    """The lines of the list with the filters of ``params``, each with its ``due_state``."""
+    day, policy = timezone.localdate(), _policy()
+    queryset = _lines(day, policy)
     raw = (params.get("status") or "").strip()
     if raw:
         wanted = [item.strip() for item in raw.split(",") if item.strip()]
@@ -95,8 +103,8 @@ def filtered_lines(params):
         queryset = queryset.exclude(Exists(newer))
     due_state = (params.get("due_state") or "").strip()
     if due_state:
-        # the same rule as the dashboard's counts (review.due_counts)
-        queryset = queryset.filter(review.due_filter(due_state, timezone.localdate()))
+        # the badge's rule, the same as the dashboard's counts (review.due_state)
+        queryset = queryset.filter(review.due_filter(due_state, day, policy))
     ordering = (params.get("ordering") or "").strip()
     fields = [item.strip() for item in ordering.split(",") if item.strip()] if ordering else list(DEFAULT_ORDERING)
     if any(field.lstrip("-") not in ORDERING_FIELDS for field in fields):
@@ -117,7 +125,7 @@ class SianOperationListView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
-        context = _context(page)
+        context = _context(page, _policy())
         response = paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
         ticket_id = (request.query_params.get("ticket_id") or "").strip()
         if ticket_id:
@@ -365,8 +373,9 @@ class SianDeadlinesView(APIView):
 
     def get(self, request):
         day = timezone.localdate()
-        context = _context()
-        return Response({**review.due_counts(day), "due_warning_days": context["warning_days"], "day": day.isoformat()})
+        policy = _policy()
+        return Response({**review.due_counts(day, policy), "due_warning_days": policy.sian_due_warning_days or 0,
+                         "day": day.isoformat()})
 
 
 class CustomerSianSubjectView(APIView):
