@@ -352,6 +352,8 @@ export default function CampaignStatsTab() {
             data-test-subj="cstats-chart-metric"
           />
         </Group>
+        {/* the unit above the chart: a rotated axis label runs into the title on a short chart */}
+        <Text size="xs" c="dimmed" mb={4} data-test-subj="cstats-chart-axis">{t(`campaign_stats.metric_axis.${metric}`)}</Text>
         <Box data-test-subj="cstats-chart">
           {loading && daily.length === 0 ? (
             <Skeleton h={280} aria-label={t('campaign_stats.chart_title')} />
@@ -368,7 +370,6 @@ export default function CampaignStatsTab() {
               curveType="linear"
               xAxisProps={{ type: 'number', domain: ['dataMin', 'dataMax'], tickFormatter: wholeNumber }}
               xAxisLabel={t('campaign_stats.day_of_campaign')}
-              yAxisLabel={t(`campaign_stats.metric_axis.${metric}`)}
               valueFormatter={wholeNumber}
             />
           )}
