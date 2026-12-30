@@ -238,9 +238,11 @@ ricalcola a ogni lettura registrata o stornata dopo il completamento.
 Una lettura fuori dalla durata della molitura viene registrata con l'avviso **Lettura fuori dalla
 durata della molitura**. Le letture delle sonde compaiono con la fonte **Sonda**.
 
-Una molitura senza linea prende la linea della sua prima lettura a mano. Il **Dettaglio** la mostra
-in **Linea** e da quel momento l'idoneità «a freddo» usa quella linea; se la molitura è già
-completata, l'idoneità si ricalcola subito. La molitura prende la linea una volta sola: le letture
+Una molitura senza linea prende la linea della sua prima lettura a mano, se la linea è ancora attiva.
+Se un amministratore l'ha disattivata mentre il modulo era aperto, la lettura viene registrata con
+quella linea ma la molitura resta senza. Il **Dettaglio** mostra la linea presa in **Linea** e da
+quel momento l'idoneità «a freddo» usa quella linea; se la molitura è già completata, l'idoneità si
+ricalcola subito. La molitura prende la linea una volta sola: le letture
 successive non la cambiano e stornare la lettura non la toglie. Le letture delle sonde non danno
 la linea a una molitura che non ce l'ha.
 
@@ -307,7 +309,10 @@ Il programma parte con la linea L1 «Linea 1», senza sistema di estrazione: fin
 amministratore non lo indica, nessuna molitura è idonea alle menzioni «a freddo».
 
 :::caution
-Con una sola linea attiva il programma attribuisce ogni molitura a quella linea. Con più linee
+Con una sola linea attiva la molitura registra quella linea all'avvio e la tiene anche se dopo si
+attiva una seconda linea; una molitura senza linea che si completa con una sola linea attiva prende
+quella linea al completamento. Con l'aggiornamento del programma prendono la linea anche le moliture
+già registrate senza linea, se il frantoio ha sempre avuto una sola linea. Con più linee
 attive il personale d'ufficio e il **Tablet** scelgono la linea all'avvio (**Su quale linea va la
 partita n. …?**, vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura));
 una partita prenotata prende la linea dello slot, se è ancora attiva. Con **Avanza…** una partita
@@ -319,6 +324,8 @@ partite avviate che non prendono né la linea della prenotazione né quella libe
 senza linea risulta **Non idonea** con **Linea non indicata** finché non riceve una linea con la
 prima lettura a mano (vedi [Registrare una lettura a mano](#registrare-una-lettura-a-mano)).
 :::
+
+<!-- DA VERIFICARE: scelta provvisoria (#31, 27dbc780; services/queue.py:_line, migrazione 0159), da confermare con il titolare: con una sola linea attiva la molitura la registra all'avvio e al completamento, e la migrazione la dà alle moliture senza linea se il frantoio ha avuto una sola linea. -->
 
 Cambiare il sistema di estrazione o la potenzialità di una linea dopo la data della dichiarazione a
 freddo dà l'avviso **Impianto della linea cambiato dopo la dichiarazione a freddo**: la dichiarazione
