@@ -159,8 +159,8 @@ Il riquadro offre anche **Ripristina le impostazioni locali e ricarica**, che az
 preferenze degli elenchi di questo browser.
 
 **Ripara l'app** compare solo se il dispositivo ha una copia dell'app, cioè con il collegamento
-sicuro (`https://`), e se il server risponde entro 3 secondi. Senza rete o con il server spento il
-pulsante non c'è: la copia sul dispositivo è l'unico modo di aprire il programma, e va tenuta.
+sicuro (`https://`), e se il server web dell'app risponde entro 3 secondi, anche quando il resto
+del programma è fermo. Senza rete o con il server spento il pulsante non c'è: la copia sul dispositivo è l'unico modo di aprire il programma, e va tenuta.
 
 ## Quali dati restano sul dispositivo
 

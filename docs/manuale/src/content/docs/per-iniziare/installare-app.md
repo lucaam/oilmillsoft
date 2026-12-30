@@ -87,6 +87,6 @@ pagina**. Se il riquadro torna, premi **Ripara l'app**: l'app si scarica di nuov
 come alla [prima apertura](#la-prima-apertura), e le operazioni in attesa restano. Poi riattiva le
 notifiche push con **Attiva** nella scheda **Notifiche su questo dispositivo**.
 
-**Nel riquadro d'errore non c'è «Ripara l'app».** Il dispositivo è senza rete, il server non
-risponde entro 3 secondi, oppure l'indirizzo è in `http://` e il dispositivo non tiene una copia
+**Nel riquadro d'errore non c'è «Ripara l'app».** Il dispositivo è senza rete, il server web
+dell'app non risponde entro 3 secondi, oppure l'indirizzo è in `http://` e il dispositivo non tiene una copia
 dell'app. Riprova quando la rete e il server rispondono; in `http://` usa **Ricarica la pagina**.
