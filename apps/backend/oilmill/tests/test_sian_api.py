@@ -324,3 +324,17 @@ def test_the_tanks_api_reads_and_writes_the_capacity_in_kg(client):
     assert office.get(f"/api/v1/storage-tanks/{tank().id}/").json()["capacity_kg"] == "4580.00"
     tablet = login(client, "tablet")
     assert "capacity_kg" not in tablet.get("/api/v1/storage-tanks/").json()["results"][0]
+
+
+@pytest.mark.parametrize("status", ["draft", "awaiting_second", "confirmed"])
+def test_a_line_of_no_fact_is_never_offered_the_manual_recording(status):
+    from types import SimpleNamespace
+
+    from oilmill.services.sian import sources
+    from oilmill.services.sian.bodies import actions_of
+
+    # e.g. the draft a cancellation creates for a line recorded by hand: record_manual refuses its key
+    without_fact = SimpleNamespace(status=status, action="insert", source_key=sources.manual_key("0123456789abcdef0123456789abcdef"))
+    of_a_fact = SimpleNamespace(status=status, action="insert", source_key=sources.movement_key(7))
+    assert "manual" not in actions_of(without_fact, is_head=True)
+    assert "manual" in actions_of(of_a_fact, is_head=True)
