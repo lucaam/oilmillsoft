@@ -34,7 +34,8 @@ env:
 
 jobs:
   e2e:
-    name: E2E (Playwright, ${{ matrix.suite }})
+    # GitHub adds the suite: "E2E (Playwright, full suite) (standard)"; a skipped run shows the bare name
+    name: E2E (Playwright, full suite)
     # pull requests: only with the label, and a label other than "e2e" starts nothing
     if: >-
       github.event_name != 'pull_request' ||
