@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url'
 
 const META = /<meta http-equiv="content-security-policy" content="([^"]*)"\s*\/?>/
 const CHARSET = /<meta charset="[^"]*"\s*\/?>/
-const ACTIVE = /<script\b|<style\b|<link\b[^>]*rel="stylesheet"/
-const INLINE = { 'script-src': /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g, 'style-src': /<style[^>]*>([\s\S]*?)<\/style>/g }
+const ACTIVE = /<script\b|<style\b|<link\b[^>]*rel="stylesheet"/i
+const INLINE = { 'script-src': /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script\s*>/gi, 'style-src': /<style[^>]*>([\s\S]*?)<\/style\s*>/gi }
 
 const hashOf = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`
 
