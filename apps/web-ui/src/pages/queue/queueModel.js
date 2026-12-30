@@ -196,10 +196,15 @@ export function applyPending(ticket, items, transitions = null) {
       sync = { state: state === 'conflict' ? 'conflict' : 'failed', opId: item.id, item }
       continue
     }
-    if (state === SETTLED) settled = true
-    else if (!WAITING.has(state)) continue
-    else if (!sync || sync.state === 'pending') sync = { state: 'pending', opId: item.id, item }
     const body = item.request?.body || {}
+    if (state === SETTLED) {
+      // the server has it, its oil too: only the state it gave
+      settled = true
+      if (item.type === 'queue.set_status' && body.status) status = body.status
+      continue
+    }
+    if (!WAITING.has(state)) continue
+    if (!sync || sync.state === 'pending') sync = { state: 'pending', opId: item.id, item }
     if (item.type === 'queue.set_status' && body.status) status = body.status
     const oil = body.oil_kg != null ? { unit: 'kg', value: body.oil_kg } : body.oil_liters != null ? { unit: 'l', value: body.oil_liters } : null
     if (oil && (item.type === 'batch.record_oil' || body.status === 'completed')) pendingOil = oil

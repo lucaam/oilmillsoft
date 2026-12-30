@@ -283,12 +283,12 @@ describe('QueuePage board', () => {
     let release
     queueGate = new Promise((resolve) => { release = resolve })
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
-    // answered (its undo registered), the queue's next read still on its way
+    // answered: its undo registered and the operation out of the outbox (no «in attesa» badge),
+    // the queue's next read still on its way
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 501 } } }))
+    await waitFor(() => expect(within(card('C0022')).queryByTestId('queue-card-pending')).toBeNull())
     expect(codes('queued')).toEqual([])
     expect(codes('milling')).toEqual(expect.arrayContaining(['C0022']))
-    // the server took it: no «in attesa di invio» badge
-    expect(within(card('C0022')).queryByTestId('queue-card-pending')).toBeNull()
     // the read comes back with the server's state: the card stays where it is
     tickets = tickets.map((item) => (item.id === 12 ? { ...item, status: 'milling', allowed_transitions: TRANSITIONS.milling } : item))
     release()
@@ -348,7 +348,10 @@ describe('QueuePage board', () => {
     expect(statusRequests[0].body).not.toHaveProperty('oil_kg')
     await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
 
-    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    // the answered completion stays on the card until the queue is read again; this server still
+    // says milling, so the card is back with its completion once that read is in
+    // (the card moves lane, so it is looked up again at every try)
+    fireEvent.click(await waitFor(() => within(card('C0023')).getByTestId('queue-action-completed')))
     const again = await screen.findByTestId('queue-complete-dialog')
     fireEvent.click(within(again).getByTestId('oil-unit-kg'))
     fireEvent.change(within(again).getByTestId('queue-batch-kg'), { target: { value: '48' } })

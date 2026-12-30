@@ -11,7 +11,8 @@
 //                     read again after every resync)
 //   data.loading, data.error (nothing to show: the board's load failed), data.refreshError
 //   (a later reload failed: the board keeps the last data), data.fromCache + data.savedAt (the
-//   read cache's snapshot: masked names), data.loadedAt, data.reload()
+//   read cache's snapshot: masked names), data.loadedAt, data.reload(), data.settle(id, status)
+//   (a move just answered, kept on its card until the read that follows)
 // Every successful read writes the minimized projections `queue`, `insights`, `suggestions`
 // and the transitions (in `settings`) to the read cache; offline or with the server out of
 // reach the board starts from them. Realtime events (`queue.*`, `weighing.*`) and every resync
@@ -175,7 +176,8 @@ export default function useQueueData({ user }) {
     if (answered.length > 0) {
       const afterRun = sequence.current + 1
       const at = Date.now()
-      setSettled((previous) => [...previous, ...answered.map((item) => ({ ...item, displayState: SETTLED, afterRun, at }))])
+      // state too: an item the outbox marked done before removing it would be skipped as done
+      setSettled((previous) => [...previous, ...answered.map((item) => ({ ...item, state: SETTLED, displayState: SETTLED, afterRun, at }))])
     }
     loadRef.current()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -205,6 +207,16 @@ export default function useQueueData({ user }) {
   const enqueuing = useMemo(() => customersBeingEnqueued(enqueueItems), [waitingKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const reload = useCallback(() => loadRef.current(), [])
+  // a move the server just answered, kept on its card until the read that follows is back (call
+  // it before that read): an answer quicker than a render never shows the old lane either
+  const settle = useCallback((ticketId, status) => {
+    const afterRun = sequence.current + 1
+    const at = Date.now()
+    setSettled((previous) => [...previous, {
+      id: `settled:${ticketId}:${at}`, type: 'queue.set_status', resource: `ticket:${ticketId}`, request: { body: { status } },
+      state: SETTLED, displayState: SETTLED, afterRun, at,
+    }])
+  }, [])
 
   return {
     ...state,
@@ -214,6 +226,7 @@ export default function useQueueData({ user }) {
     enqueuing,
     transitions,
     reload,
+    settle,
   }
 }
 
