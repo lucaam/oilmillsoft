@@ -57,6 +57,8 @@ Gli eventi della coda indicano la partita con il suo numero nella campagna, anch
 
 Un evento vecchio di una partita poi rimossa può non avere il numero. In quel caso la descrizione dice "Partita rimossa" al posto del numero, per esempio "Partita rimossa: In coda → In molitura". Il registro non mostra mai, al posto del numero, il numero interno della partita.
 
+Lo storno di una classificazione dell'olio (**Classificazione dell'olio stornata**) nomina i lotti che ha lasciato nella loro categoria, da controllare, come il messaggio dello storno: per esempio "Classificazione dell'olio stornata: i lotti L26-0001, L26-0002 e altri 3 non tornano in attesa di classificazione". Uno storno che non ha lasciato lotti da controllare, o registrato da una versione precedente del programma, mostra solo il tipo. Vedi [Stornare una classificazione](/manuale/funzioni/sian/classificazione/#stornare-una-classificazione).
+
 Sulla pagina compaiono gli ultimi 120 eventi che il tuo ruolo può vedere. Gli altri restano nel database: quelli normativi finché il tecnico non li cancella a mano, dopo almeno 10 anni; quelli tecnici fino alla scadenza della conservazione (vedi [Conservazione](#conservazione)).
 
 ## Cercare un evento

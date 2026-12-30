@@ -19,7 +19,8 @@ Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Assunzi
 | Confermare gli avvisi, cambiare il contratto, registrare o stornare un'assunzione | sì | sì | sì |
 | Creare una partita conto proprio o aggiungere olive a una partita in coda | sì | sì | sì |
 | Valorizzare un'assunzione di tipo **Acquisto** | sì | sì | sì |
-| Approvare il prezzo di un **Acquisto**, revocare l'approvazione | sì | sì | no |
+| Approvare il prezzo di un **Acquisto** | sì | sì | no |
+| Revocare l'approvazione di un'assunzione senza pagamenti | sì | sì | no |
 
 **Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. Il mulettista registra la pesata, ma il conto lo sceglie l'ufficio, prima della convalida.
 
@@ -76,7 +77,7 @@ Un **Conferimento del socio** e le **Olive proprie** restano **Da valorizzare**:
 
 Il filtro **Valorizzazione** mostra un solo stato. **Mostra anche gli stornati** aggiunge le assunzioni stornate. Accanto allo stato possono comparire **Da confermare** (avvisi in attesa) e **Documento mancante** (manca la fattura del fornitore).
 
-Premi **Apri** su una riga per vedere l'assunzione: fornitore, tipo, consegna, olive, pesata e numero della ricevuta, partita, contratto, **Riga SIAN**, avvisi, valorizzazione e scadenza.
+Premi **Apri** su una riga per vedere l'assunzione: fornitore, tipo, consegna, olive, pesata e numero della ricevuta, partita, contratto, avvisi, valorizzazione e scadenza.
 
 <!-- screenshot: purchases-assunzioni | /purchases?tab=intakes | admin | Le assunzioni di olive con lo stato della valorizzazione -->
 
@@ -164,7 +165,7 @@ Si valorizzano solo le assunzioni di tipo **Acquisto**. Per le altre il dettagli
 - **Conferimento del socio**: "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa." Il valore lo calcola il piano di [liquidazione](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/);
 - **Olive proprie**: "Le olive proprie non si valorizzano né si pagano."
 
-Su queste assunzioni restano la conferma degli avvisi e **Storna**. Non compaiono tra le scadenze dei fornitori e non si pagano dalla scheda **Pagamenti**.
+Su queste assunzioni restano la conferma degli avvisi e **Storna**. Se una di loro risulta **Approvata**, perché approvata con una versione precedente del programma, al posto di **Storna** gli amministratori vedono **Revoca l'approvazione** (vedi [Revocare l'approvazione](#revocare-lapprovazione)). Non compaiono tra le scadenze dei fornitori e non si pagano dalla scheda **Pagamenti**.
 
 | Modo del prezzo | Come si calcola | Esempio: 1.000,00 kg di olive, 180,00 kg di olio, resa 18,00 % |
 |---|---|---|
@@ -208,13 +209,16 @@ L'assunzione passa ad **Approvata**. Da questo momento compare nelle scadenze de
 
 ### Revocare l'approvazione
 
+Solo gli amministratori revocano. **Revoca l'approvazione** compare su ogni assunzione **Approvata** senza pagamenti, di qualunque tipo: anche su un **Conferimento del socio** approvato con una versione precedente del programma, quando i conferimenti si valorizzavano ancora qui.
+
 1. Apri l'assunzione **Approvata**.
 2. Premi **Revoca l'approvazione**. La finestra ricorda "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.".
-3. Scrivi il motivo (da 10 a 200 caratteri) e conferma.
+3. Scrivi il motivo, da 10 a 200 caratteri.
+4. Premi **Revoca l'approvazione**. Compare "Approvazione dell'assunzione #… revocata".
 
-La valorizzazione torna modificabile. Il programma non revoca l'approvazione di un'assunzione:
+Un **Acquisto** torna **Valorizzata**: si valorizza di nuovo, e **Storna** torna disponibile (vedi [Stornare un'assunzione](#stornare-unassunzione)). Un **Conferimento del socio** torna **Da valorizzare** e perde la valorizzazione: lo liquida la cooperativa con il piano di liquidazione (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)). Il programma non revoca l'approvazione di un'assunzione:
 
-- pagata: "L'assunzione ha pagamenti: storna prima i pagamenti." Storna il pagamento (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#stornare-un-pagamento));
+- pagata: **Revoca l'approvazione** non compare. Se il pagamento è stato registrato mentre il dettaglio era aperto, la finestra dice "L'assunzione ha pagamenti: storna prima i pagamenti." Storna il pagamento (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#stornare-un-pagamento));
 - in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." Elimina la bozza dell'autofattura (vedi [Correggere una bozza](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-bozza)), fai annullare a un amministratore l'autofattura scartata dallo SdI con **Annulla dopo lo scarto** (vedi [Correggere una fattura scartata](/manuale/funzioni/vendite/fatture-elettroniche/#correggere-una-fattura-scartata)), oppure annulla il documento del fornitore (vedi [Annullare un documento](/manuale/funzioni/conto-proprio/fornitori/#annullare-un-documento)).
 
 ## Stornare un'assunzione
