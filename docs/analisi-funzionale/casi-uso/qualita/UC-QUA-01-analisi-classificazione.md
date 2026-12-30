@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-QUA-01 · Campioni, analisi e classificazione dell'olio
@@ -119,6 +119,7 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 
 ## Casi d'uso collegati
 - [UC-SIA-03 · Classificare l'olio per il SIAN](../sian/UC-SIA-03-classificare-olio.md): la classificazione che usa l'analisi.
+- [UC-SIA-02 · Rivedere, correggere e confermare le registrazioni](../sian/UC-SIA-02-rivedere-confermare.md): la bozza della molitura prende extra vergine o vergine solo da un'analisi che li dimostra con gli stessi limiti (UC-SIA-02 R39) e, a differenza di R34, rifiuta un parametro chimico mancante (UC-SIA-02 R45).
 - [UC-QUA-03 · Lotti e cartello della botte](UC-QUA-03-lotti-cartello-botte.md): scadenze e stato della classificazione per botte.
 - [UC-QUA-02 · Dichiarare l'olio «estratto a freddo»](UC-QUA-02-estratto-a-freddo.md): l'altra indicazione legata alla qualità.
 
@@ -138,7 +139,7 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/quality.py` (`limits_on`, `meets`, `_assess`, `_proposal`, `evaluate`, `evaluate_stricter`, `laboratory_state`, `panel_state`, `save_laboratory`, `save_panel`, `create_sample`, `update_sample`, `void_sample`, `create_analysis`, `attach_certificate`, `void_analysis`, `analyses`, `_subject_matches`, `loads_after`, `partita_mixing`, `_category_refusal`, `classification_check`, `on_classified`, `retention_report`); comuni in `services/quality_common.py` (`REASON_MIN=10`, `REASON_MAX=300`, `MAX_BACK_DAYS=366`).
 - Limiti: `OilQualityLimit` seminati da `migrations/0089_g0_seed_line_cold_quality_limits.py` (2022/2104 dal 24/11/2022 al 23/10/2026; 2026/2358 dal 24/10/2026 con le cere), `0104_wg_fix_quality_haccp.py` (`waxes_c40_c46`).
-- Classificazione: `services/sian/classifications.record` chiama `quality.classification_check` sotto il lock della botte.
+- Classificazione: `services/sian/classifications.record` chiama `quality.classification_check` sotto il lock della botte. Bozza della molitura (commit 582a6a5c, c8ae5b14): `services/sian/review._assessment` legge le analisi della partita, della molitura o della botte con `evaluate_stricter` su `sampling_day` e sul giorno della riga, senza `classification_check` (UC-SIA-02 R39, R45).
 - Analisi di partita (e916455, 2bfabc12): `quality.analyses` (`services/quality.py:887`) con `tank_id` anche su `sample__ticket__batch__storage_tank_id` e `customer_id` anche su `sample__ticket__customer_id`; `owner=mill` (riga 902) prende `sample__owner__isnull=True, sample__tank__isnull=False` oppure `sample__ticket__account=own`. `_subject_matches` (riga 989): un campione di partita vale per un cliente se `ticket.customer_id` è il proprietario, per il frantoio se `ticket.account == ACCOUNT_OWN`, e in entrambi i casi se `batch.storage_tank_id` è la botte. Test `test_quality_analyses.py` (commit 2bfabc12).
 - Conservazione (92c0335): `quality.retention_report` (`services/quality.py:1193`, `campaign__end_date` prima di `years_before(oggi, quality_document_retention_years)`, anche i campioni stornati; `automatic_purge: false`), `GET /api/v1/quality/retention/` (`views/quality.py:381`, `quality.policy` ADMINS). UI (commit c2e337a): `QualityPolicyPanel.jsx`, componente `Retention` (`policy-quality-retention`, `-cutoff`, `-counts`, `-none`), mostrato solo con `quality.policy` e riletto dopo ogni salvataggio; `qualityApi.paths.retention`; E2E in `tests/e2e/quality.spec.js`.
 - Viste: `apps/backend/oilmill/views/quality.py` (`quality/limits/`, `quality/laboratories/`, `quality/panels/`, `quality/samples/`, `.../void/`, `quality/analyses/`, `.../preview/`, `.../void/`, `.../certificate/`, `admin-policy/quality/`). Permessi `quality.read`, `quality.write` (STAFF), `quality.policy` (ADMINS).

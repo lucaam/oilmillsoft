@@ -7,7 +7,7 @@ revisori: [Ufficio, Molitura, Titolare]
 stato: da revisionare
 versione: 2
 aggiornato: 2026-12-29
-codice: 57dd78b2
+codice: 8b5bf8ac
 ---
 
 # UC-OLI-03 · Gestire botti e giacenze
