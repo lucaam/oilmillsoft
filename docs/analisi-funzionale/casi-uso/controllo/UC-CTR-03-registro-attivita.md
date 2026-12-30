@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 8
+versione: 9
 aggiornato: 2026-12-30
-codice: 1c1ff7ee
+codice: d5ed325d
 ---
 
 # UC-CTR-03 · Il registro attività
@@ -111,7 +111,7 @@ Con «Conservazione degli eventi tecnici» a 400 giorni:
 | D4 | La pagina ora si chiama «Registro attività» (prima «Movimenti»): il nome è chiaro? | Ufficio | La pagina è il registro attività, non il registro delle botti. Restano due messaggi con la parola vecchia: «Nessun movimento trovato.» e «Impossibile caricare i movimenti.» |
 | D5 | Il programma ora fa così: l'ufficio legge nel registro i conferimenti che registra e le scelte conferimento o servizio sulle pesate dei soci, con il numero del socio, come in «Soci» › «Conferimenti»; le altre voci della cooperativa restano di amministratori e titolare (R27). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 65 del piano di ripresa): il titolare può cambiarla. Fino al 29/12/2026 l'ufficio non leggeva nel registro nessuna voce della cooperativa, nemmeno quelle che scrive lui. |
 | D6 | Volete poter cancellare le voci da conservare più vecchie di 10 anni? «N anni solari interi» va bene così: con 10, nel 2026 si cancella fino al 31/12/2015 (R28)? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 38 del piano di ripresa): il titolare può cambiarla. 10 anni è il termine di conservazione delle scritture (art. 2220 c.c.), da verificare con il commercialista. |
-| D7 | Il programma ora chiama la cancellazione a mano delle voci da conservare (R28) «Eventi normativi oltre il termine di conservazione eliminati a mano», e la riga dice quante voci, fino a che giorno e dopo quanti anni (R25): il nome è chiaro, o preferite per esempio «Voci da conservare cancellate a mano»? | Titolare, Amministrazione | Prima il nome le diceva «scadute», ma queste voci non scadono: le cancella a mano l'installatore, dopo almeno 10 anni. Altrove il programma le chiama voci «da conservare». |
+| D7 | Il programma ora chiama la cancellazione a mano delle voci da conservare (R28) «Eventi normativi oltre il termine di conservazione eliminati a mano», e la riga dice quante voci, fino a che giorno e dopo quanti anni (R25): il nome è chiaro, o preferite per esempio «Voci da conservare cancellate a mano»? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026: resta «Eventi normativi oltre il termine di conservazione eliminati a mano»; il titolare può cambiarla. Prima il nome le diceva «scadute», ma queste voci non scadono: le cancella a mano l'installatore, dopo almeno 10 anni. Altrove il programma le chiama voci «da conservare». |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
