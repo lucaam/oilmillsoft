@@ -13,6 +13,7 @@ Parole usate spesso:
 - **integratore**: la sessione che apre e unisce le PR su `main` e lancia le verifiche (fino al 30/12 fondeva i branch in `release/produzione`);
 - **PR**: una pull request su GitHub; **release**: una versione pubblicata (`vX.Y.Z`), con immagini e chart;
 - **UAT**: l'installazione di prova nel cluster del titolare, prima della produzione vera;
+- **ondata**: un blocco di lavoro diviso in pacchetti, svolti in parallelo da più agenti;
 - **checkpoint**: una consegna intermedia verificata della sessione che riscrive l'interfaccia;
 - **seguiti**: le correzioni del backend rimaste dopo i pacchetti;
 - **slop**: codice, commenti e test che costano lettura senza dare informazione;
@@ -49,7 +50,8 @@ Gli altri documenti di riferimento:
 - **UAT** nel cluster Kubernetes del titolare, gestito con Flux da un'altra sessione («Upgrade versioni app e Immich»):
   - indirizzo `https://oilmillsoft.${DOMAIN}`: il dominio vero non si scrive nel repository pubblico;
   - versione v0.1.9, migrazioni fino alla `0159`;
-  - accesso con Authentik (OIDC), database CNPG con Postgres 16, HSTS;
+  - accesso con Authentik (OIDC): il primo accesso, con il primo utente, è fatto;
+  - database CNPG con Postgres 16, HSTS;
   - guida all'installazione: [docs/deploy/kubernetes.md](deploy/kubernetes.md).
 
 | Branch | Contenuto | Stato |
@@ -59,12 +61,12 @@ Gli altri documenti di riferimento:
 | i branch delle PR già unite | uno per PR, sul remoto | contenuti in `main` |
 | i branch locali storici (`fase-*`, `refactor/*`, `feat/*`, `fix/*`, `docs/*`, `release/produzione`, `dev`…) | storici dei pacchetti | il loro lavoro è in `main` |
 
-La storia è stata riscritta e pubblicata con un force push il 25/11: l'autore di tutti i commit è `Luca <luca.amoriello@hotmail.it>` e l'indirizzo di lavoro precedente non c'è più. Un clone fatto prima del 25/11 va rifatto.
+La storia è stata riscritta e pubblicata con un force push il 25/11, con un solo autore e senza l'indirizzo di lavoro precedente. Un clone fatto prima del 25/11 va rifatto. Dal 30/12 i commit usano l'indirizzo anonimo di GitHub (§3). Quelli già pubblicati conservano l'indirizzo di prima: la storia di `main` non si riscrive.
 
 ### Stack di sviluppo del titolare
 - È lo stack locale (`docker compose` senza `-p`), non la UAT. Il backend gira ancora con il codice del 29/12 (`1ac3c400`), senza le migrazioni `0147`-`0159`.
 - Il 29/12 la sessione dell'interfaccia l'ha ricostruito su richiesta del titolare (`22deafea`), poi l'ha riavviato su `1ac3c400` senza un nuovo OK. Da allora nessuno lo tocca.
-- Il riavvio aspetta l'OK del titolare (domanda 63). Ora che c'è la UAT è meno importante. Il comando, dalla radice del checkout principale su `main` aggiornato, è `docker compose up -d --build`.
+- Non è più il riferimento: lo è la UAT. Si riallinea alla chiusura dell'ondata in corso (§3, decisione sulla domanda 63), dalla radice del checkout principale su `main` aggiornato: `docker compose up -d --build`.
 
 ### Lavoro concluso
 
@@ -157,7 +159,7 @@ Le note di lavoro e la memoria di Claude invece sono fuori dal repository (sotto
 ```bash
 git clone git@github.com:lucaam/oilmillsoft.git && cd oilmillsoft
 git config user.name "Luca"
-git config user.email "luca.amoriello@hotmail.it"   # identità del progetto, solo nel repo, mai quella di lavoro
+git config user.email "21973580+lucaam@users.noreply.github.com"   # l'indirizzo anonimo di GitHub, solo nel repo; mai un indirizzo personale
 git checkout main
 npm ci
 ```
@@ -219,14 +221,14 @@ Senza i vecchi dati non serve nulla: il primo avvio crea l'ambiente. `manage.py 
 
 | Tema | Regola |
 |---|---|
-| Identità | Si committa come `Luca <luca.amoriello@hotmail.it>`, configurata solo nel repository. L'indirizzo di lavoro precedente non va mai usato. |
+| Identità | Si committa con l'identità del repository, `Luca <21973580+lucaam@users.noreply.github.com>`: l'indirizzo anonimo di GitHub, configurato solo nel repository (`git config user.email`). Mai un indirizzo email personale, né quello di lavoro. Perché anche gli squash fatti da GitHub usino l'indirizzo anonimo, serve un'impostazione del titolare (§7). |
 | Remoto (dal 30/12) | <ul><li>Il titolare autorizza push, merge e CI in autonomia, quanto serve per arrivare al prodotto finito.</li><li>Si lavora a PR: un branch da `origin/main`, il titolo in Conventional Commits (decide la release), l'auto-merge con squash quando i controlli sono verdi (skill `flusso-pr`).</li><li>Una sessione non usa un'autorizzazione riferita da un'altra sessione. Senza un OK del titolare nella propria sessione, il push dei suoi branch e la PR li fa l'integratore.</li><li>La guardia dei comandi degli agenti blocca `git push`, `gh pr create` e `gh pr merge`: questi passi li fa la sessione principale.</li></ul> |
 | Un solo `main` | Tutto il lavoro finisce, funzionante, in `main` su GitHub. Il ruleset lo impone: solo PR squash, storia lineare, i controlli obbligatori verdi. Niente `--admin` né bypass per unire una PR rossa. |
 | Release | Le release le fa il workflow dai titoli delle PR. I tag `v*` sono immutabili: mai un tag a mano, mai spostarne uno. Un errore si corregge con una release nuova ([RELEASE.md](../RELEASE.md)). |
 | Repository pubblico | Niente segreti, dati personali, dump, file dei clienti, URL interni né nomi di host della LAN, nel codice come nei messaggi. Il dominio della UAT si scrive `oilmillsoft.${DOMAIN}`. |
 | Cluster | La sessione Flux si avvisa solo per le release che toccano il cluster: chiavi del Secret, values nuovi o rinominati, PVC, servizi esterni, migrazioni lunghe o non retrocompatibili. Le altre release le propone Renovate nel repository del cluster. |
 | Avanzamento (direttiva del 29/12) | <ul><li>Si lavora senza attendere il consenso del titolare finché il prodotto non è giusto.</li><li>I punti aperti si decidono con la migliore pratica, come **scelte provvisorie** (§4.2).</li><li>Le domande restano per la fine (§8). Il titolare risponde, poi si cambia quello che serve.</li><li>Mai lavori lasciati a metà.</li><li>Già dal 13/11 si procedeva senza attendere conferme tra un blocco di lavoro e l'altro, con un resoconto a ogni chiusura.</li><li>Restano le regole su remoto e stack di sviluppo di questa tabella.</li></ul> |
-| Stack di sviluppo | Lo stack del titolare (progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`) non si ferma, non si riavvia e non si ricostruisce senza il suo OK esplicito, dato per quella volta. Finora l'OK c'è stato una volta sola, il 29/12, per `22deafea`. Le sessioni mettono la richiesta tra le domande. |
+| Stack di sviluppo | Lo stack locale del titolare (progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`) non è più il riferimento: lo è la UAT. Si riallinea alla chiusura di un'ondata, con `docker compose up -d --build` sul `main` aggiornato. Fuori da quel momento non si ferma e non si riavvia senza un OK del titolare. |
 | Isolamento dei test | Test ed E2E girano in progetti compose propri: `-p oilmill-<nome>-test`, `E2E_PROJECT=oilmill-<nome>-e2e`. Valgono i due lock del §2. |
 | Agenti in parallelo | <ul><li>Un branch per pacchetto, in un worktree.</li><li>L'harness può creare il worktree da un commit vecchio: ogni brief inizia con `git fetch origin` e `git checkout -b <branch> origin/main`.</li><li>Ogni pacchetto diventa una PR. Prima: le revisioni (`revisore`; `esperto-frantoio` per il dominio) e un giro di correzioni.</li><li>Ogni sessione ha i suoi file: l'interfaccia `apps/web-ui/`, il manuale `docs/manuale/`, l'analisi `docs/analisi-funzionale/`, agenti e skill `.claude/`. L'integratore ha il backend e la numerazione delle migrazioni.</li><li>Un cambio del contratto API che toglie o vieta qualcosa lo approva la sessione dell'interfaccia prima del merge.</li></ul> |
 | Permessi | Un rifiuto del sistema di permessi non si aggira: si riporta al titolare. |
@@ -285,9 +287,17 @@ Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazi
 - **30/12, licenza**: il codice non deve poter essere usato per scopi commerciali. La licenza che lo applica, PolyForm Noncommercial 1.0.0, l'ha scelta l'integratore.
 - **30/12, analisi statica**: strumenti gratuiti e open source su ogni PR.
 - **30/12, UAT**: il deploy nel suo cluster su `oilmillsoft.${DOMAIN}`, con l'accesso da Authentik. Le PR del repository del cluster le ha approvate lui, nella sessione Flux.
+- **30/12 sera, risposte alle domande**:
+  - le domande aperte di sua competenza si risolvono nel modo migliore: le decide l'integratore con la migliore pratica, e lui può sempre cambiarle (§4.3);
+  - il suo indirizzo email non deve comparire nel repository: i commit nuovi usano l'indirizzo anonimo di GitHub (§3);
+  - i dati reali si vedranno più avanti; le risposte del commercialista anche;
+  - SIAN ufficiale, intermediario SdI e registratore telematico sono **in pausa**;
+  - si continua a risolvere i limiti noti e gli altri punti tecnici aperti (§5).
 
-### 4.2 Scelte provvisorie da confermare
-**Non sono decisioni del titolare.** Le hanno prese le sessioni di sviluppo con la migliore pratica, perché il lavoro non si fermasse. Ognuna ha una domanda per il titolare: le principali sono nel §8, tutte le altre nei casi d'uso ([analisi-funzionale/scelte-provvisorie.md](analisi-funzionale/scelte-provvisorie.md)). Quasi tutte si cambiano dalle Regole amministrative o dalle Impostazioni, senza toccare il programma.
+### 4.2 Scelte dell'integratore e delle sessioni
+**Non sono decisioni del titolare.** Le hanno prese le sessioni di sviluppo con la migliore pratica, perché il lavoro non si fermasse. Ognuna ha una domanda nei casi d'uso ([analisi-funzionale/scelte-provvisorie.md](analisi-funzionale/scelte-provvisorie.md)); le principali sono nel §4.3 e nel §8.
+
+Il 30/12 il titolare ha chiesto di risolvere le domande aperte nel modo migliore. Da allora queste scelte sono **decise dall'integratore**, e il titolare può sempre cambiarle. Restano provvisorie solo quelle che aspettano una domanda «in pausa» o un «dato del frantoio» del §8. Quasi tutte si cambiano dalle Regole amministrative o dalle Impostazioni, senza toccare il programma.
 
 I numeri da 1 a 28 non cambiano: li citano l'analisi funzionale e [go-live.md](go-live.md).
 
@@ -423,17 +433,77 @@ Vengono dall'ultima pulizia del backend, dalle correzioni dell'analisi, dai segu
 76. Con una sola linea attiva, la molitura salva quella linea. La migrazione `0159` la scrive anche sulle moliture vecchie senza linea. (integratore, PR #31)
 77. Una linea disattivata nel frattempo non diventa la linea della molitura da una lettura. (integratore, PR #35)
 78. Anche le olive proprie con l'approvazione revocata tornano «da valorizzare», come i conferimenti della scelta 75. (integratore, PR #3)
-79. [SECURITY.md](../SECURITY.md): le vulnerabilità si segnalano in privato su GitHub; la prima risposta arriva di norma entro una settimana; la correzione esce nella release patch successiva, con un advisory. (agente di sicurezza, PR #41)
+79. [SECURITY.md](../SECURITY.md): le vulnerabilità si segnalano in privato su GitHub. Si leggono e si correggono appena possibile, senza tempi garantiti; la correzione esce nella release patch successiva, con un advisory. (agente di sicurezza, PR #41; senza tempi dal 30/12, domanda 79)
 80. Si resta su Django 5.2 LTS, Python 3.12, Postgres 16 e Node 24 fino a un upgrade pianificato. Renovate non propone i major del runtime né React 19 con Mantine 9. (integratore, PR #25 e #42)
 81. Discovery dell'SSO: si legge solo dall'issuer configurato, scritto senza query né frammento, solo in https e senza seguire redirect. La configura solo il superuser. Una risposta che non è JSON è un errore del provider. (agente di sicurezza, PR #41 e #43)
 82. Una molitura senza linea prende la linea della sua prima lettura di temperatura scritta a mano; le letture dei dispositivi non la impostano. (integratore, PR #9)
+
+### 4.3 Domande decise o risolte il 30/12
+Il titolare ha chiesto di risolvere le domande aperte nel modo migliore. Queste le ha decise l'integratore, con la migliore pratica; il titolare può sempre cambiarle. I numeri sono quelli del §8 dei giorni prima, citati anche altrove. Le domande ancora aperte sono nel §8.
+
+| N. | Domanda | Decisione | Scelta |
+|---|---|---|---|
+| 1 | Pesate dello stesso cliente nella stessa partita | Decisa: quelle dello stesso giorno e della stessa provenienza entrano da sole; le altre fanno una partita nuova; le impostazioni offrono anche «chiedi» e «mai» | 29 |
+| 2 | Partita inserita a mano che riceve pesate | Decisa: no, i suoi kg sono scritti a mano | 29 |
+| 4 | Soglie della resa | Decisa: 8-30 %, solo un avviso | 30 |
+| 5 | Ritiro senza olio | Decisa: permesso; l'olio si scrive anche dopo | 31 |
+| 6 | Stime della coda sui kg all'ora | Decisa: la media delle ultime moliture misurate; i kg all'ora restano un miglioramento possibile | 32 |
+| 7 | Olio bloccato al completamento, molenda in una botte del frantoio | Decisa: sì | 2, 3 |
+| 8 | «Uscita» della pesata manuale | Decisa: resta com'è, senza effetto sui calcoli | — |
+| 9 | Lotti confezionati prima dell'ultimo carico della botte | Decisa: restano «in attesa», con un avviso, finché non si classificano | 50 |
+| 11 | Olio «in attesa» e lampante | Decisa: non si vendono e non si regalano; confezionare l'«in attesa» chiede una conferma | 10, 22, 51 |
+| 13 | Lotto, etichette, TMC, acidità | Decisa: lotto con l'anno, confezioni etichettate di default, TMC a 18 mesi, nessuna dicitura di legge scritta nel programma, acidità solo con i massimi | 6, 7, 26, 54 |
+| 14 | DDT della restituzione immediata | Decisa: nessun DDT | 8 |
+| 15 | Sfuso a chi non è operatore dell'olio | Decisa: vietato ai privati, conferma con motivo per chi ha la partita IVA. La parte per l'ICQRF (ristoranti e mense) è in pausa con la 35 | 23, 53 |
+| 16 | Confezionato con DDT, vendite all'estero | Decisa: i DDT di vendita ci sono; le fatture estere restano fuori dal gestionale finché non servono | 44 |
+| 17 | Regole del conto proprio | Decisa: un fornitore per partita, B3, un A1 per pesata, conferma senza contratto scritto | 21 |
+| 18 | Nocciolino a privati senza nome | Decisa: sì, con il documento commerciale | — |
+| 21 | Giacenza iniziale di sansa e acque, sansa mancante | Decisa: le registra chi può rettificare; solo la campagna corrente; il calo delle acque anche l'ufficio | 60 |
+| 24 | Pesate dei soci | Decisa: consegna di default, «Conto terzi» come servizio, la scelta si cancella cambiando il cliente | 59 |
+| 25 | Cosa vede l'ufficio della cooperativa | Decisa: né le fatture dei soci né i loro pagamenti; gli eventi dei conferimenti sì | 38, 46, 65 |
+| 26 | Prenotazione online | Decisa: spenta finché il titolare non la accende; accesa, con il codice al contatto, i limiti, la regola delle assenze e l'arrivo anche dal tablet | 25, 72 |
+| 27 | Telefono del cliente al tablet | Decisa: no | 35 |
+| 28 | Unione di due clienti doppi | Decisa: passano tutti i crediti, il doppione si elimina | 36 |
+| 29 | Import dal vecchio gestionale | Decisa: nomi «Cognome Nome», che la prova a vuoto mostra prima dell'import; il cliente con il codice fiscale sbagliato si scarta; con la cooperativa accesa il socio entra come non socio | 73 |
+| 30 | Fascicolo da riconfermare | Decisa: vale per una campagna | 4 |
+| 31 | Soglie di legge create dall'amministrazione | Decisa: sì | 5 |
+| 32 | Eliminare un listino; prezzi su un listino in uso | Decisa: le partite aperte passano al precedente; i prezzi di sottoprodotti e prodotto finito si cambiano | 28 |
+| 33 | Crediti, acconti e molenda | Decisa: come oggi | 39-42 |
+| 34 | Invito al QR della ricevuta sulla TV | Decisa: no | 43 |
+| 55 | Storno degli scontrini del banco | Decisa: dai Documenti fiscali solo per un errore di registrazione; l'annullo fiscale dal banco | 49 |
+| 56 | Virgola nei campi decimali | Decisa: virgola in italiano, punto in inglese | 63 |
+| 57 | Accodamento senza rete | Decisa: «Secondo le Impostazioni» | 34 |
+| 58 | Sostituzione di una fattura annullata | Decisa: con lo stesso tipo di documento, dopo lo scarto | 48 |
+| 59 | Bozze SIAN e analisi | Decisa: come oggi | 55-57, 70 |
+| 63 | Stack di sviluppo locale | Decisa: non è più il riferimento, lo è la UAT; si riallinea alla chiusura dell'ondata (§3) | — |
+| 65 | Requisiti del server | Decisa: quelli del manuale, da rivedere in campagna | 64 |
+| 66 | Linee in «Avanza…» | Decisa: come oggi | 68 |
+| 67 | Storno delle acque da parte dell'ufficio | Decisa: come oggi | 67 |
+| 68 | Serie dei soci e totale della fattura del socio | Decisa: la serie la attiva un amministratore, con un motivo; il totale si confronta con il versato | 71, 74 |
+| 69 | Lotti non ricollegati allo storno di una classificazione | Decisa: restano come sono, con un avviso | 69 |
+| 70 | Palette | Decisa: la palette nuova resta | 66 |
+| 71 | Revoca dell'approvazione di un conferimento | Decisa: torna «da valorizzare» | 75 |
+| 72 | Linea dalla prima lettura manuale | Decisa: sì; le letture dei dispositivi no | 82 |
+| 73 | L'unica linea attiva salvata sulla molitura | Decisa: sì, anche sulle moliture vecchie | 76, 77 |
+| 78 | Commenti `<!-- DA VERIFICARE -->` del manuale su GitHub | Decisa: restano; non hanno dati personali e servono a chi mantiene il manuale | — |
+| 79 | Tempi di SECURITY.md | Decisa: nessun tempo garantito, «appena possibile» | 79 |
+| 60 | Scelte della PWA | Risolta il 29/12: le ha decise la sessione PWA su delega del titolare (§4.1) | — |
+| 62 | Push e tag | Risolta il 30/12: repository pubblico, release automatiche | — |
+| 74 | Indirizzo `mailto` del VAPID | Risolta senza email: il soggetto VAPID diventa l'origine https del sito, che RFC 8292 ammette (lavoro della sessione PWA, in corso) | — |
+| 75 | Gruppi di Authentik | Risolta: il primo accesso, con il primo utente, è fatto; gli altri utenti entrano nei gruppi quando servono | — |
+| 77 | Email del titolare nel piano | Risolta: tolta | — |
 
 ## 5. Prossimo lavoro
 
 Il rilascio è chiuso: v0.1.9 è in UAT. Resta il lavoro qui sotto.
 
+### In corso
+- **Ondata «limiti noti»**, chiesta dal titolare il 30/12 per risolvere i limiti noti e gli altri punti tecnici aperti. Cinque pacchetti: dipendenze; bug e test del backend; pulizie del backend; coerenza dei `code` d'errore; interfaccia.
+- **Revisione di sicurezza** delle aree non ancora riviste (§6).
+- **Sessione PWA**: il soggetto VAPID senza email e il nonce della CSP per Cloudflare.
+
 ### Dopo il rilascio
-- **Risposte del titolare e dei consulenti** (§8). Le risposte ai fascicoli vanno in `docs/analisi-funzionale/revisioni/`. Ogni regola da cambiare si riscrive e si corregge nel codice nello stesso commit, citando il suo ID (per esempio `UC-CON-01/R11`).
+- **Risposte in sospeso** (§8): i consulenti e il commercialista (in pausa) e i dati del frantoio. Le risposte ai fascicoli vanno in `docs/analisi-funzionale/revisioni/`. Ogni regola da cambiare si riscrive e si corregge nel codice nello stesso commit, citando il suo ID (per esempio `UC-CON-01/R11`).
 - **Revisione dei fascicoli** con il personale del frantoio: due giri, prima le domande poi le regole ([analisi-funzionale/README.md](analisi-funzionale/README.md)).
 - **Upgrade pianificati**:
   - React 19 con Mantine 9;
@@ -471,6 +541,8 @@ Vedi il §7: dati reali, prova della PWA sui dispositivi, registratore telematic
 - I flussi completi sono in [.claude/README.md](../.claude/README.md).
 
 ## 6. Punti aperti non bloccanti
+
+L'ondata «limiti noti» e la revisione di sicurezza (§5) stanno affrontando molti di questi punti.
 
 **Dal rilascio di dicembre**
 - **Coerenza del contratto API**, da decidere con l'interfaccia:
@@ -533,145 +605,89 @@ Vedi il §7: dati reali, prova della PWA sui dispositivi, registratore telematic
 ## 7. Prima della produzione vera
 
 La procedura di installazione, HTTPS, backup e aggiornamenti è in [go-live.md](go-live.md) per compose e in [docs/deploy/kubernetes.md](deploy/kubernetes.md) per il cluster. Qui c'è solo quello che manca davvero prima di usare il gestionale con il frantoio vero:
-1. **Accessi**: le persone nei gruppi `oilmill-*` di Authentik (domanda 75) e un superuser locale per le emergenze.
-2. **Prova della PWA su dispositivi veri**: Android, iPhone o iPad (iOS 16.4 o successivo, app aggiunta alla schermata Home) ed Edge, con una notifica di prova. In UAT l'HTTPS c'è già; servono l'indirizzo VAPID (domanda 74) e le impostazioni di Cloudflare (domanda 76).
-3. **Dati reali**:
+1. **Azioni del titolare** (§8.3):
+   - GitHub → Settings → Emails → «Keep my email addresses private», così anche gli squash fatti da GitHub usano l'indirizzo anonimo;
+   - la Cache Rule di Cloudflare per l'host della UAT (in corso con la sessione PWA);
+   - la prova della PWA su un dispositivo vero, sulla UAT.
+2. **Accessi**: il primo accesso con Authentik è fatto. Gli altri utenti entrano nei gruppi `oilmill-*` quando servono; resta un superuser locale per le emergenze.
+3. **Notifiche push**: il soggetto VAPID diventa l'origine https del sito, senza email (sessione PWA, in corso).
+4. **Dati del frantoio** (§8.2): linee, laboratorio e sonde, DOP e biologico, sansa, spandimento, esercizio della cooperativa.
+5. **Dati reali**, più avanti («poi si vede», titolare, 30/12):
    - la configurazione iniziale di [go-live.md](go-live.md) §1.1, con il numero di partenza delle fatture prima della prima fattura;
    - l'import dei clienti dal vecchio gestionale;
    - chi accede al namespace e ai backup, che conterranno i dati personali dei clienti;
    - i messaggi in uscita: con i contatti veri, `outboundMessages` va deciso prima (email, SMS e push).
-4. **Collegamenti esterni**:
-   - il registratore telematico (modello e protocollo, domanda 61);
-   - l'intermediario SdI (domanda 61);
-   - il tracciato SIAN ufficiale S-AGE-ABAA-C3-11002 con le credenziali: finché mancano, i codici SIAN restano `verified=False` e il file è nel formato provvisorio.
-5. **Conferme normative** che toccano il primo uso:
+6. **Collegamenti esterni, in pausa** (titolare, 30/12): il registratore telematico e l'intermediario SdI (domanda 61); il tracciato SIAN ufficiale S-AGE-ABAA-C3-11002 con le credenziali. Finché mancano, i codici SIAN restano `verified=False` e il file è nel formato provvisorio.
+7. **Conferme normative, in pausa** (titolare, 30/12): le risposte del commercialista e dei consulenti (domande 35-54). Toccano il primo uso:
    - aliquote IVA della molitura, del nocciolino e dei sottoprodotti (domande 44 e 45);
    - percentuali di compensazione, senza le quali autofatture e fatture dei soci esonerati restano bloccate (domanda 50);
    - riferimenti normativi dal 1/1/2027 (TU IVA e TU imposte sui redditi), da controllare nella tabella dei riferimenti (domanda 54);
-   - informative privacy (domanda 42);
-   - regione dello spandimento, senza la quale lo spandimento resta spento (domanda 22).
-6. **Risposte del titolare** almeno alle scelte provvisorie che valgono dal primo giorno: listino IVA inclusa, numero di partenza, partite dello stesso giorno, cooperativa e prenotazione spente, palette (§8).
-7. **Prove con i dati veri**: la prova di accettazione di [go-live.md](go-live.md) §1 sull'installazione scelta, poi un backup con una prova di restore.
+   - informative privacy (domanda 42).
+8. **Prove con i dati veri**: la prova di accettazione di [go-live.md](go-live.md) §1 sull'installazione scelta, poi un backup con una prova di restore.
 
 ## 8. Domande per il titolare
 
-Qui ci sono le domande che decidono una scelta provvisoria o il rilascio, senza doppioni. Per ognuna:
-- **Oggi**: che cosa fa il programma adesso, con il numero della scelta del §4.2;
-- **Cosa cambierebbe**: la parte del programma da modificare se la risposta è diversa.
+Il 30/12 il titolare ha chiesto di risolvere le domande aperte nel modo migliore. Le domande decise dall'integratore e quelle risolte sono nel §4.3, con il loro numero. Qui restano solo:
+- (a) le domande **in pausa**, con chi le sblocca;
+- (b) i **dati del frantoio**, che solo il titolare conosce;
+- (c) le **azioni del titolare**.
 
-Le domande 66-79 sono del 30/12; le altre tengono il numero del 29/12. Quelle risolte restano, segnate «Risolta», così i numeri citati altrove non cambiano. Oggi sono aperte 77 domande su 79: sono risolte la 60 e la 62, e la 64 lo è in parte.
+I numeri non cambiano; la 80 è nuova. Su 80: 44 decise, 5 risolte, 21 in pausa, 7 dati del frantoio, 3 azioni del titolare.
 
-Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell'analisi funzionale: [domande-aperte.md](analisi-funzionale/domande-aperte.md). Alcune domande sono per un consulente: il titolare le inoltra.
+Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell'analisi funzionale: [domande-aperte.md](analisi-funzionale/domande-aperte.md).
 
-### 8.1 Dominio e normativa
+### 8.1 In pausa (titolare, 30/12)
+Le risposte del commercialista e dei consulenti arriveranno più avanti; SIAN ufficiale, intermediario SdI e registratore telematico sono in pausa. Fino ad allora vale la colonna «Oggi».
 
-#### Coda e molitura
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+#### Consulenti
+| N. | Domanda | Chi la sblocca | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
-| 1 | Le pesate dello stesso cliente e dello stesso giorno vanno nella stessa partita? Volete scegliere «Aggiungi alla partita» anche per pesate di un altro giorno? Usate l'accodamento automatico? | Titolare | entrano da sole nella partita in coda dello stesso giorno (29) | impostazione `partita_join_mode`, pagine Pesate e Coda |
-| 2 | Una partita inserita a mano, senza pesate, deve poter ricevere pesate? | Titolare | no (29) | servizio della partita |
-| 3 | Quante linee avete e con quale sistema di estrazione? Volete indicare la linea di ogni partita e una capienza per linea? | Titolare, Molitura | una sola capienza; la linea arriva solo dalla prenotazione | coda e molitura, «estratto a freddo», stima delle acque di vegetazione |
-| 4 | Le soglie della resa (8-30 %) sono giuste? Basta un avviso o volete una conferma? | Titolare | solo avviso (30) | controllo della resa |
-| 5 | Il ritiro di una partita senza olio va impedito? | Titolare | permesso, l'olio si scrive anche dopo (31) | ritiro della partita |
-| 6 | Le stime della coda devono usare i kg all'ora? | Titolare | media dei minuti delle ultime moliture (32) | previsioni su TV, coda e dashboard |
-| 7 | Olio bloccato al completamento della molitura e molenda sempre in una botte del frantoio: vanno bene? | Titolare, Ufficio | sì (2, 3) | Regole amministrative |
-| 8 | Il tipo di movimento «Uscita» della pesata manuale non cambia nessun calcolo: lo togliamo o gli diamo un significato? (facoltativa) | Titolare | resta senza effetto | pesata manuale |
-| 66 | «Avanza…»: va bene che una partita prenotata tenga la linea della sua prenotazione finché la linea è attiva, che la linea liberata vada alla prima partita senza prenotazione, e che la pagina chieda la linea quando le due regole si incontrano? | Molitura, Titolare | così (68) | avanzamento della coda |
-| 72 | Una molitura senza linea prende la linea della sua prima lettura di temperatura scritta a mano; le letture dei dispositivi non la impostano. Va bene? | Titolare, Molitura | così (82) | letture di temperatura, molitura |
-| 73 | Con una sola linea attiva, la molitura salva quella linea da sola, anche sulle moliture vecchie (migrazione `0159`). Va bene? | Titolare, Molitura | così (76); una linea disattivata nel frattempo non passa alla molitura (77) | salvataggio della linea |
+| 35 | Conferma dei codici SIAN, di categoria e di origine, e tracciato ufficiale. Soglia mensile da 500 o 700 kg; T0A ritirato giorni dopo; miscele BIO e DOP (T11 e T12); TL o TL1 per l'olio di terzi; campi DOP; nocciolino come movimento di sansa | il titolare, con l'ICQRF e l'AGEA | codici di default, tutti non verificati | codici SIAN, adattatore ufficiale |
+| 36 | G o TG per la sansa di T0A e T0B (la domanda prioritaria) | il titolare, con l'ICQRF | default attuale; la bozza della sansa del cliente nasce senza codice e lo sceglie l'amministratore (17) | codici della sansa |
+| 37 | «Estratto a freddo»: quali punti di misura sotto i 27 °C valgono? Il flag va anche su T12, M1 e sul TL? O0 o T10 per l'olio di terzi? | il titolare, con l'ICQRF | contano tutte le letture (16) | qualità, SIAN |
+| 38 | Come si corregge un conferimento di un socio convalidato per errore come A1 invece di T0A? Come si registra l'A1 di un conferimento con il prezzo da determinare? | il titolare, con l'ICQRF | nessuna funzione dedicata | registro SIAN della cooperativa |
+| 39 | Confezionato e banco: S1-S3 del confezionato, C9 per botte o per kg, X in una botte biologica o DOP, C8 con il documento commerciale, S0 a cavallo del 30/6, origine specifica, area nella triangolazione, identificativo dell'impianto di condizionamento | il titolare, con l'ICQRF | S0 settimanale per lotto (27) | SIAN del confezionato e del banco |
+| 40 | Il divieto di confezionare lampante per la vendita al dettaglio va citato come Reg. UE 1308/2013, all. VII parte VIII? | il titolare, con un consulente normativo o l'ICQRF | il programma blocca; il manuale non cita la norma | testo del manuale |
+| 41 | Condizioni dell'art. 184-bis e documenti del DM 264/2016; voce dell'allegato X per il nocciolino; limite della sansa umida nello spandimento; documenti dello stoccaggio delle acque | il titolare, con il consulente ambientale | default attuali; il nocciolino si vende con una conferma dell'ufficio | sottoprodotti, spandimento |
+| 42 | Privacy: base giuridica dei solleciti a chi non ha dato il consenso e dei messaggi di servizio della prenotazione; la regola delle assenze nell'informativa (artt. 13 e 22 GDPR); conservazione dell'impronta del contatto per la campagna; come riemettere il link di gestione; informativa ai dipendenti sul registro attività (art. 4 L. 300/1970); 400 giorni per gli eventi tecnici, tra cui la rimozione dalla coda e il blocco dei link pubblici | il titolare, con il consulente privacy | eventi tecnici per 400 giorni (38); i riepiloghi di pagamento partono anche senza consenso finché «Richiedi il consenso del cliente per i riepiloghi di pagamento» resta spento; la prenotazione si accende solo con un'informativa pubblicata, che il titolare scrive con il consulente | informative, consensi, conservazione del registro |
+| 43 | Registri HACCP obbligatori e loro conservazione; qual è il piano HACCP attuale? | il titolare, con il consulente HACCP o l'ASL | registri leggeri, senza obblighi fissati | HACCP |
 
-#### Olio, qualità, confezionamento e vendite
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+#### Commercialista
+| N. | Domanda | Chi la sblocca | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
-| 9 | Chi classifica l'olio, e quando? Come si classificano i lotti confezionati prima dell'ultimo carico della botte, o che hanno preso tutto l'olio: con un'analisi propria, con la categoria della botte di allora, o in un altro modo? | Titolare, Amministrazione | restano «in attesa», con un avviso (50) | classificazione e lotti |
-| 69 | Stornando una classificazione, i lotti che la migrazione del 29/12 non ha potuto ricollegare restano con la loro categoria, con un avviso: vanno riportati «in attesa» anche loro? | Titolare, Amministrazione | restano come sono (69) | storno delle classificazioni |
-| 10 | Con quale laboratorio e quale panel fate le analisi? Le temperature per «a freddo» arrivano da sonde? Un parametro chimico mancante, o un campione da una botte con altri carichi, devono chiedere una conferma o bloccare? | Titolare | laboratori e panel si inseriscono nella pagina Qualità; conferma con motivo (14, 15); contano tutte le letture (16) | qualità e classificazione |
-| 11 | L'olio «in attesa» e il lampante non si vendono e non si regalano, e confezionare l'«in attesa» chiede una conferma: va bene? | Titolare | così (10, 22, 51) | vendite, banco, DDT, omaggi |
-| 12 | Confezionate olio DOP o IGP? Come gestite i collarini? Avete lotti biologici o DOP (logo UE, organismo di controllo, certificati C9)? Confezionate olio DOP non ancora certificato? | Titolare | campi DOP solo avviso (11); senza etichetta vietato per DOP (7); origine DOP su botte non certificata rifiutata (52); l'olio DOP «atto a divenire» si confeziona con l'origine 13, ma la denominazione DOP in etichetta si stampa solo per l'olio certificato | confezionamento, etichette, controlli SIAN |
-| 13 | Lotto con l'anno (L26-0001), confezioni etichettate di default, TMC a 18 mesi, nessuna dicitura di legge già scritta nel programma: vanno bene? Usate la dicitura sull'acidità, con quali massimi? | Titolare | così (6, 7, 26, 54) | Regole del confezionamento, etichette |
-| 14 | Alla restituzione immediata dell'olio serve un DDT? | Titolare, Ufficio | nessun DDT; la causale proposta parla di «conto deposito» (8) | consegna, DDT |
-| 15 | Vendete sfuso a ristoranti o mense? Ci sono altri acquirenti con partita IVA che non sono operatori dell'olio? | Titolare (ICQRF per ristoranti e mense) | vietato ai privati, conferma per chi non è operatore, nessun controllo su altra sede e deposito (23, 53) | vendita di sfuso |
-| 16 | Vendete olio confezionato vostro con DDT a negozi o ristoranti? Vendete all'estero? | Titolare | fatture estere fuori dal gestionale (44) | pacchetto delle fatture estere |
-| 17 | Conto proprio: un fornitore per partita, B3, un A1 per pesata, conferma senza contratto scritto. Va bene? | Titolare, Amministrazione | così (21) | Regole del conto proprio |
-| 18 | Vendete il nocciolino anche a privati di passaggio, senza nome? Basta il documento commerciale? | Titolare, Ufficio | si vende anche senza cliente, sempre con il documento commerciale | vendita del nocciolino |
+| 44 | Prezzi del listino IVA inclusa e aliquota della molitura | il titolare, con il commercialista | IVA inclusa, aliquota di default 4 % (1) | listino, crediti, portale |
+| 45 | Aliquote del nocciolino e dei sottoprodotti; aliquota e DDT della sansa venduta; soglia del 5 % sulla sansa lasciata al frantoio | il titolare, con il commercialista | ogni voce ha la sua aliquota, senza default (9); avviso oltre il 5 % se c'è il valore della sansa | listino, sansa |
+| 46 | Molenda come permuta; trattamento degli storni | il titolare, con il commercialista | la consegna dell'olio della molenda conta come incasso per la data della fattura | fatture delle partite con molenda |
+| 47 | Data della fattura immediata: può essere anteriore all'ultima fattura già numerata della serie (Circ. 14/E/2019)? Partita pagata in parte in olio alla consegna e in parte in contanti dopo: una TD01 alla data dell'ultimo pagamento, o una fattura per effettuazione? | il titolare, con il commercialista | la più tarda tra effettuazione e ultima fattura della serie, con avviso (18) | data predefinita delle fatture |
+| 48 | Fatture differite in una serie D propria, anche con date anteriori all'ultima TD01 della serie A? | il titolare, con il commercialista | così (19) | serie |
+| 49 | Al cambio di programma, serie nuova o numero di partenza, anche per i DDT? Avete già fatturato nell'anno con un altro programma (per esempio Fatture in Cloud)? | il titolare, con il commercialista | numero di partenza dichiarato prima del primo documento (45) | numerazione |
+| 50 | Percentuali di compensazione di olio e olive con il DM in vigore | il titolare, con il commercialista | nessun valore: le inserisce un amministratore con la fonte (47) | soglie di legge |
+| 51 | Autofattura con il prezzo fissato dopo la consegna (data, 12 giorni, variazione ex art. 26); fattura chiesta dopo il documento commerciale (doppio conteggio nei corrispettivi) | il titolare, con il commercialista | l'autofattura è una TD01 per consegna, con l'avviso «Autofattura in ritardo» oltre 12 giorni dalla consegna o dal pagamento; la fattura chiesta al banco rimanda al documento commerciale | conto proprio, banco |
+| 52 | Cooperativa: regime IVA e aliquota dei soci in regime speciale; serie AS unica o per socio; effettuazione per il socio ordinario; IVA e TD04 dei ristorni; ritenuta per gli olivicoltori persone fisiche (esclusi dall'art. 65 TUIR?); soci forfettari e senza partita IVA; prevalenza; partecipazione qualificata; storno di un versamento dopo l'F24 della ritenuta; norma dal 2027 (art. 266 D.Lgs. 117/2026, da riscontrare) | il titolare, con il commercialista | (24, 46, 58); una sola serie AS per tutti i soci, con l'avviso di verificarla (71) | cooperativa |
+| 53 | Bollo sulla natura N3.5; quali operazioni vanno con il sottotipo «Operazione esonerata», oltre al nocciolino; l'avviso «fattura tardiva» di un servizio non pagato contato dalla molitura; DDT: numerazione, copie, causale, indirizzo del destinatario; condizioni delle fatture estere | il titolare, con il commercialista | nota «bollo dovuto, da riscontrare»; avviso dalla molitura; DDT numerati per anno; fatture estere bloccate (44) | fatture, DDT |
+| 54 | Dal 1/1/2027 valgono il TU IVA (D.Lgs. 10/2026) e il TU imposte sui redditi (D.Lgs. 117/2026): i riferimenti della tabella sono giusti? | il titolare, con il commercialista | i testi d'aiuto leggono la norma dalla tabella dei riferimenti, con la data di validità | tabella dei riferimenti normativi |
 
-#### Sottoprodotti
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+#### Collegamenti esterni
+| N. | Domanda | Chi la sblocca | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
-| 19 | Di chi è di solito la sansa del conto terzi, e quali clienti la tengono? Dove va: sansificio, biogas, terreni? La ricevuta deve dire a chi resta? | Titolare | resta al frantoio, si cambia per partita; la ricevuta non lo dice | sansa, codici proposti, ricevuta |
-| 20 | Qual è la percentuale di sansa dichiarata al SIAN per lo stabilimento? | Amministrazione | senza, la sansa non si registra | Regole della sansa |
-| 21 | Chi registra la giacenza iniziale di sansa e acque e la sansa mancante? Serve recuperare anche le campagne passate? | Titolare, Amministrazione | solo chi può rettificare; solo la campagna corrente; il calo delle acque anche l'ufficio (60) | permessi dei movimenti |
-| 22 | Spandete acque o sanse? Su terreni vostri o di terzi, in quale regione? Allegate sempre la relazione tecnica? Le regole di spandimento le cambia l'amministrazione o solo il superuser? | Titolare, Amministrazione | senza regione lo spandimento è spento; senza relazione una conferma (20); versioni dagli ADMINS (61) | spandimento |
-| 67 | Acque di vegetazione: l'ufficio può stornare la propria misura finché la molitura non ha un'operazione SIAN confermata o inviata; dopo, solo gli amministratori. Va bene? | Titolare, Ufficio | così (67) | permessi dei movimenti delle acque |
+| 61 | Quale registratore telematico usate (modello e protocollo)? Quale intermediario SdI volete usare? | il titolare: il modello del registratore e la scelta dell'intermediario | i documenti del registratore si inseriscono a mano (12, 27); l'XML si invia allo SdI a mano | adattatori del registratore e dello SdI |
 
-#### Cooperativa, prenotazione, clienti, listino e crediti
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
-|---|---|---|---|---|
-| 23 | Siete una cooperativa? Se sì: regime IVA, prezzi di liquidazione netti o lordi, inizio dell'esercizio sociale | Titolare (con il commercialista) | spenta; netto con IVA aggiunta; regime «Non indicato»; esercizio dal 1/7 (24) | Regole della cooperativa |
-| 24 | Con la cooperativa accesa, va bene che la pesata di un socio senza una scelta segua la «Consegna del socio di default», che «Conto terzi» valga come servizio per quella pesata, e che cambiando il cliente la scelta fatta per il cliente di prima si cancelli? | Titolare, Ufficio | così (59) | pesate dei soci |
-| 25 | L'ufficio non vede le fatture per conto dei soci né i loro scarti, né i pagamenti del conto proprio che pagano liquidazioni dei soci. Vede gli eventi dei conferimenti, con id e numero del socio, se legge i conferimenti. Va bene? | Titolare | così (38, 46, 65) | permessi, Registro attività |
-| 26 | Accendete la prenotazione online? Con quale canale, SMS o email? Vanno bene i limiti e la regola delle assenze? Una prenotazione trattenuta per le assenze può registrare l'arrivo anche dal tablet, senza la conferma dell'ufficio? | Titolare, Ufficio | spenta; codice al contatto; 300 codici al giorno, 6 per contatto; assenze trattenute (25); arrivo registrabile anche dal tablet (72) | Regole della prenotazione |
-| 27 | Il tablet deve vedere il telefono del cliente? | Titolare | no (35) | elenco clienti del tablet |
-| 28 | Unendo due clienti doppi, passano tutti i crediti o solo quelli aperti? Va bene che il doppione si elimini? | Titolare, Ufficio | tutti; il doppione si elimina (36) | unione dei clienti |
-| 29 | Import dal vecchio gestionale: i nomi sono tutti «Cognome Nome»? Un codice fiscale con il controllo sbagliato va importato e corretto dopo, invece di scartare il cliente? Con la cooperativa accesa, va bene che un socio del vecchio gestionale entri come non socio e si ammetta poi dal libro soci? | Titolare, Ufficio | nomi «Cognome Nome»; email importate se valide; il cliente con il CF sbagliato si scarta; il socio entra come non socio, con un avviso (73) | import dei clienti |
-| 30 | Un cliente con il fascicolo valido nella campagna precedente vale come «Da riconfermare» per una campagna: va bene? | Titolare, Amministrazione | così (4) | autoconsumo e fascicolo |
-| 31 | Le nuove versioni delle soglie di legge le crea anche l'amministrazione, non solo il superuser: va bene? | Titolare | così (5) | permessi delle soglie |
-| 32 | Eliminando un listino, le partite aperte devono passare al precedente o volete un avviso prima? Va bene che i prezzi di sottoprodotti e prodotto finito si cambino anche su un listino già in uso? | Titolare, Amministrazione | passano senza avviso; prezzi di sottoprodotti e prodotto finito modificabili (28) | listino |
-| 33 | Crediti: gli incassi senza documento non si chiudono a mano; «Annulla consegna» riapre solo gli addebiti chiusi da quella consegna e chiede prima di togliere un acconto imputato; gli acconti vanno al credito della consegna. Va bene? Con la molenda a percentuale, i servizi si pagano sempre in denaro? | Titolare | così (39-42) | crediti, consegna, molenda |
-| 34 | La pagina della partita sulla TV deve invitare a usare il QR della ricevuta per l'area cliente? | Titolare | non lo fa (43) | pagina della TV |
-| 68 | Serie dei soci (AS): chi la attiva, e dopo quale verifica con il commercialista? Va bene che il totale di una fattura del socio collegata a un pagamento si confronti con quanto il pagamento ha versato per quella liquidazione? | Titolare, Amministrazione | attiva all'inizio; la attiva o disattiva un amministratore, con un motivo (71); confronto con il versato (74) | serie dei soci, liquidazioni |
+### 8.2 Dati del frantoio
+Solo il titolare li conosce. Fino alla risposta vale la colonna «Oggi».
 
-#### Domande ai consulenti
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
+| N. | Dato | Per chi | Oggi | Cosa cambierebbe |
 |---|---|---|---|---|
-| 35 | Conferma dei codici SIAN, di categoria e di origine, e tracciato ufficiale. Soglia mensile da 500 o 700 kg; T0A ritirato giorni dopo; miscele BIO e DOP (T11 e T12); TL o TL1 per l'olio di terzi; campi DOP; nocciolino come movimento di sansa | ICQRF, AGEA | codici di default, tutti non verificati | codici SIAN, adattatore ufficiale |
-| 36 | G o TG per la sansa di T0A e T0B (la domanda prioritaria) | ICQRF | default attuale; la bozza della sansa del cliente nasce senza codice e lo sceglie l'amministratore (17) | codici della sansa |
-| 37 | «Estratto a freddo»: quali punti di misura sotto i 27 °C valgono? Il flag va anche su T12, M1 e sul TL? O0 o T10 per l'olio di terzi? | ICQRF | contano tutte le letture (16) | qualità, SIAN |
-| 38 | Come si corregge un conferimento di un socio convalidato per errore come A1 invece di T0A? Come si registra l'A1 di un conferimento con il prezzo da determinare? | ICQRF | nessuna funzione dedicata | registro SIAN della cooperativa |
-| 39 | Confezionato e banco: S1-S3 del confezionato, C9 per botte o per kg, X in una botte biologica o DOP, C8 con il documento commerciale, S0 a cavallo del 30/6, origine specifica, area nella triangolazione, identificativo dell'impianto di condizionamento | ICQRF | S0 settimanale per lotto (27) | SIAN del confezionato e del banco |
-| 40 | Il divieto di confezionare lampante per la vendita al dettaglio va citato come Reg. UE 1308/2013, all. VII parte VIII? | consulente normativo o ICQRF | il programma blocca; il manuale non cita la norma | testo del manuale |
-| 41 | Condizioni dell'art. 184-bis e documenti del DM 264/2016; voce dell'allegato X per il nocciolino; limite della sansa umida nello spandimento; documenti dello stoccaggio delle acque | consulente ambientale | default attuali; il nocciolino si vende con una conferma dell'ufficio | sottoprodotti, spandimento |
-| 42 | Privacy: base giuridica dei solleciti a chi non ha dato il consenso e dei messaggi di servizio della prenotazione; la regola delle assenze nell'informativa (artt. 13 e 22 GDPR); conservazione dell'impronta del contatto per la campagna; come riemettere il link di gestione; informativa ai dipendenti sul registro attività (art. 4 L. 300/1970); 400 giorni per gli eventi tecnici, tra cui la rimozione dalla coda e il blocco dei link pubblici | consulente privacy | eventi tecnici per 400 giorni (38); i riepiloghi di pagamento partono anche senza consenso finché «Richiedi il consenso del cliente per i riepiloghi di pagamento» resta spento; la prenotazione si accende solo con un'informativa pubblicata, che il titolare scrive con il consulente | informative, consensi, conservazione del registro |
-| 43 | Registri HACCP obbligatori e loro conservazione; qual è il piano HACCP attuale? | consulente HACCP o ASL, titolare | registri leggeri, senza obblighi fissati | HACCP |
+| 3 | Quante linee avete, con quale sistema di estrazione e con quale capienza ciascuna? | Titolare, Molitura | una sola capienza; la linea viene dalla prenotazione, dalla prima lettura manuale o, con una sola linea attiva, da sola (76, 82) | linee, «estratto a freddo», stima delle acque di vegetazione |
+| 10 | Con quale laboratorio e quale panel fate le analisi? Le temperature per «a freddo» arrivano da sonde? | Titolare | laboratori e panel si inseriscono nella pagina Qualità; contano tutte le letture (16); un parametro mancante o un campione di una botte con altri carichi chiedono una conferma (14, 15) | qualità, lettore delle sonde |
+| 12 | Confezionate olio DOP, IGP o biologico (logo UE, organismo di controllo, certificati C9)? Usate i collarini? | Titolare | campi DOP solo avviso (11); senza etichetta vietato per DOP (7); origine DOP su botte non certificata rifiutata (52); l'olio DOP «atto a divenire» si confeziona con l'origine 13, ma la denominazione in etichetta si stampa solo per l'olio certificato | confezionamento, etichette, controlli SIAN |
+| 19 | Di chi è di solito la sansa del conto terzi, quali clienti la tengono, e dove va (sansificio, biogas, terreni)? | Titolare | resta al frantoio, si cambia per partita; la ricevuta non lo dice | sansa, codici proposti, ricevuta |
+| 20 | La percentuale di sansa dichiarata al SIAN per lo stabilimento | Amministrazione | senza, la sansa non si registra | Regole della sansa |
+| 22 | Spandete acque o sanse, su terreni vostri o di terzi, e in quale regione? | Titolare, Amministrazione | senza regione lo spandimento è spento; senza relazione tecnica una conferma (20); regole di spandimento dagli ADMINS (61) | spandimento |
+| 23 | Cooperativa: da quale mese parte l'esercizio sociale? Il regime IVA e i prezzi di liquidazione netti o lordi sono in pausa con il commercialista (52). | Titolare | spenta; esercizio dal 1/7; prezzo netto con IVA aggiunta; regime «Non indicato» (24) | Regole della cooperativa |
 
-### 8.2 Fisco (commercialista)
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
-|---|---|---|---|---|
-| 44 | Prezzi del listino IVA inclusa e aliquota della molitura | commercialista, titolare | IVA inclusa, aliquota di default 4 % (1) | listino, crediti, portale |
-| 45 | Aliquote del nocciolino e dei sottoprodotti; aliquota e DDT della sansa venduta; soglia del 5 % sulla sansa lasciata al frantoio | commercialista | ogni voce ha la sua aliquota, senza default (9); avviso oltre il 5 % se c'è il valore della sansa | listino, sansa |
-| 46 | Molenda come permuta; trattamento degli storni | commercialista | la consegna dell'olio della molenda conta come incasso per la data della fattura | fatture delle partite con molenda |
-| 47 | Data della fattura immediata: può essere anteriore all'ultima fattura già numerata della serie (Circ. 14/E/2019)? Partita pagata in parte in olio alla consegna e in parte in contanti dopo: una TD01 alla data dell'ultimo pagamento, o una fattura per effettuazione? | commercialista | la più tarda tra effettuazione e ultima fattura della serie, con avviso (18) | data predefinita delle fatture |
-| 48 | Fatture differite in una serie D propria, anche con date anteriori all'ultima TD01 della serie A? | commercialista | così (19) | serie |
-| 49 | Al cambio di programma, serie nuova o numero di partenza, anche per i DDT? Avete già fatturato nell'anno con un altro programma (per esempio Fatture in Cloud)? | commercialista, titolare | numero di partenza dichiarato prima del primo documento (45) | numerazione |
-| 50 | Percentuali di compensazione di olio e olive con il DM in vigore | commercialista | nessun valore: le inserisce un amministratore con la fonte (47) | soglie di legge |
-| 51 | Autofattura con il prezzo fissato dopo la consegna (data, 12 giorni, variazione ex art. 26); fattura chiesta dopo il documento commerciale (doppio conteggio nei corrispettivi) | commercialista | l'autofattura è una TD01 per consegna, con l'avviso «Autofattura in ritardo» oltre 12 giorni dalla consegna o dal pagamento; la fattura chiesta al banco rimanda al documento commerciale | conto proprio, banco |
-| 52 | Cooperativa: regime IVA e aliquota dei soci in regime speciale; serie AS unica o per socio; effettuazione per il socio ordinario; IVA e TD04 dei ristorni; ritenuta per gli olivicoltori persone fisiche (esclusi dall'art. 65 TUIR?); soci forfettari e senza partita IVA; prevalenza; partecipazione qualificata; storno di un versamento dopo l'F24 della ritenuta; norma dal 2027 (art. 266 D.Lgs. 117/2026, da riscontrare) | commercialista | (24, 46, 58); una sola serie AS per tutti i soci, con l'avviso di verificarla (71) | cooperativa |
-| 53 | Bollo sulla natura N3.5; quali operazioni vanno con il sottotipo «Operazione esonerata», oltre al nocciolino; l'avviso «fattura tardiva» di un servizio non pagato contato dalla molitura; DDT: numerazione, copie, causale, indirizzo del destinatario; condizioni delle fatture estere | commercialista | nota «bollo dovuto, da riscontrare»; avviso dalla molitura; DDT numerati per anno; fatture estere bloccate (44) | fatture, DDT |
-| 54 | Dal 1/1/2027 valgono il TU IVA (D.Lgs. 10/2026) e il TU imposte sui redditi (D.Lgs. 117/2026): i riferimenti della tabella sono giusti? | commercialista | i testi d'aiuto leggono la norma dalla tabella dei riferimenti, con la data di validità | tabella dei riferimenti normativi |
-
-### 8.3 Interfaccia
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
-|---|---|---|---|---|
-| 55 | «Storna» sugli scontrini del banco dai Documenti fiscali solo per un errore di registrazione, e annullo fiscale solo dal banco: va bene, o anche l'errore di registrazione si corregge dal banco? | Titolare, Amministrazione | così (49, scelta provvisoria dell'integratore); la riga offre «Annulla dal banco» | Documenti fiscali, banco |
-| 56 | Virgola nei campi decimali | Titolare | virgola in italiano, punto in inglese, accettati tutti e due (63) | campi di kg, litri ed euro |
-| 57 | Accodamento senza rete: va bene la proposta «Secondo le Impostazioni»? | Titolare | così (34) | coda senza rete |
-| 58 | Una fattura annullata si sostituisce solo con lo stesso tipo di documento, mai con una nota di credito: va bene? | Titolare, Amministrazione | così (48) | fatture elettroniche |
-| 59 | Bozze SIAN: badge a ogni correzione (tolleranza 0,00); extra vergine e vergine solo con un'analisi, anche per C4 e T0A; lampante con il solo motivo; committente dal codice soggetto SIAN o dal CUAA. Con «Lampante senza analisi» a «Blocca», basta un'analisi qualsiasi? Con «Chiedi una conferma», la bozza deve rifiutare almeno la categoria che un'analisi smentisce? Un'analisi senza un parametro chimico deve lasciare l'olio «in attesa» nella bozza? | Amministrazione, Titolare | così (55-57, 70) | bozze e file SIAN |
-| 60 | Risolta il 29/12: le tre scelte della PWA le ha decise la sessione PWA su delega del titolare (§4.1) | — | interruttore generale acceso, installazione senza banner, «Ripara l'app» | — |
-| 70 | La palette nuova va bene? Le catture prima e dopo (22 schermate ciascuna) sono in `~/oilmillsoft-notes/ux/2026-12-29-palette/`, fuori dal repository. | Titolare | superfici neutre e colori del frantoio come accenti, con i valori della scelta 66 | tema dell'interfaccia (`apps/web-ui/src/ui/theme.js`) e palette nelle Impostazioni |
-| 71 | Un conferimento del socio approvato con le regole vecchie, a cui si revoca l'approvazione, torna «da valorizzare» senza la valorizzazione e lo prende il piano: va bene, o va lasciato «valorizzato» e stornato a mano? | Titolare, Amministrazione | torna da valorizzare (75) | revoca dell'approvazione delle assunzioni, piano di liquidazione |
-
-### 8.4 Infrastruttura e repository
-| N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
-|---|---|---|---|---|
-| 61 | Quale registratore telematico usate (modello e protocollo)? Quale intermediario SdI volete usare? | Titolare | i documenti del registratore si inseriscono a mano (12, 27); l'XML si invia allo SdI a mano | adattatori del registratore e dello SdI |
-| 62 | Risolta il 30/12: repository pubblico, push e merge in autonomia, release automatiche con i tag `v*` immutabili (§4.1) | — | v0.1.0-v0.1.9 pubblicate | — |
-| 63 | Riavviare lo stack di sviluppo locale (progetto compose `oilmillsoft`) per applicare le migrazioni `0147`-`0159` e vedere l'interfaccia di oggi? Meno urgente, ora che c'è la UAT. | Titolare | nessuno lo tocca senza OK; finché non si riavvia, il backend gira con il codice di `1ac3c400` | stack di sviluppo |
-| 64 | In parte risolta: in UAT l'HTTPS viene dal cluster. Quando proviamo la PWA su dispositivi veri (Android, iPhone, Edge)? Per un'installazione compose resta da scegliere tra un dominio con Let's Encrypt e la CA locale. | Titolare | provata dagli E2E e dall'audit sulla UAT, mai su un dispositivo; `.env.example` parte dal dominio (`acme_dns`) | installazione e notifiche |
-| 65 | Requisiti del server, proxy pubblico con certificato per la coda pubblica, log del K54 su cartella condivisa: si possono provare in campagna? | Titolare | valori e strade provvisori del manuale (64) | manuale di installazione |
-| 74 | Quale indirizzo email va nel contatto delle notifiche push (`OILMILL_VAPID_SUBJECT`, `mailto:`)? Apple rifiuta `example.com`. | Titolare | da impostare nel Secret della UAT | Secret della UAT, nessun codice |
-| 75 | Chi va in quale gruppo di Authentik: `oilmill-superuser`, `oilmill-admin`, `oilmill-office`, `oilmill-tablet`, `oilmill-forklift`, `oilmill-viewer`? | Titolare | gruppi creati e vuoti; chi non è in un gruppo è rifiutato; `oilmill-superuser` va tenuto ristretto | Authentik, nessun codice |
-| 76 | Cloudflare per l'host della UAT: una Cache Rule che rispetti le intestazioni dell'origine e JS Detections spento? | Titolare | da impostare: oggi Cloudflare riscrive il `no-cache` di `sw.js` e inietta uno script che la CSP blocca | impostazioni di Cloudflare, nessun codice |
-| 77 | Questo piano, pubblico, contiene l'email del titolare (l'identità dei commit, già in tutti i commit pubblici): la teniamo? | Titolare | c'è, nel §2 e nel §3 | questo file |
-| 78 | I commenti `<!-- DA VERIFICARE -->` nelle pagine del manuale si leggono su GitHub (rimandi al codice, nessun dato personale): li teniamo o li spostiamo fuori dal repository? | Titolare | restano nelle pagine | pagine di `docs/manuale/` |
-| 79 | Vanno bene i tempi di SECURITY.md: prima risposta di norma entro una settimana, correzione nella release patch successiva? | Titolare | così (79) | `SECURITY.md` |
+### 8.3 Azioni del titolare
+| N. | Azione | Dove | Stato |
+|---|---|---|---|
+| 64 | Provare la PWA su un dispositivo vero: Android, iPhone o iPad (app aggiunta alla schermata Home), Edge, con una notifica di prova | sulla UAT, che ha HTTPS pubblico, quando ha un dispositivo sotto mano | da fare: finora l'hanno provata solo gli E2E e l'audit |
+| 76 | Creare la Cache Rule di Cloudflare per l'host della UAT, che rispetti le intestazioni di cache dell'origine | dashboard di Cloudflare | in corso con la sessione PWA. Il rilevamento dei bot resta acceso: la sessione PWA aggiunge un nonce alla CSP, che lascia passare lo script di Cloudflare |
+| 80 | Attivare «Keep my email addresses private», così anche gli squash fatti da GitHub usano l'indirizzo anonimo | GitHub → Settings → Emails | da fare |
