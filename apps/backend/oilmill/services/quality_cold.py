@@ -518,7 +518,8 @@ def record_reading(data, *, actor):
         # a milling started without a line takes the one its first reading names (by hand, the operator chose it):
         # its "a freddo" reads that line from now on
         line_taken = False
-        if reading.milling_batch_id is not None and reading.line_id is not None:
+        # never a line switched off meanwhile (the form listed it active): the reading keeps it, the milling does not
+        if reading.milling_batch_id is not None and reading.line_id is not None and reading.line.is_active:
             line_taken = MillingBatch.objects.filter(pk=reading.milling_batch_id, line__isnull=True).update(
                 line_id=reading.line_id) > 0
         audit("quality.reading_recorded", {**_reading_audit(reading), "milling_line_set": line_taken}, actor=actor,

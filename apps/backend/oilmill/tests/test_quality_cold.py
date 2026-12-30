@@ -501,6 +501,21 @@ def test_a_milling_without_a_line_takes_the_one_of_its_first_manual_reading():
     assert AuditEvent.objects.filter(event_type="quality.reading_recorded").latest("id").payload["milling_line_set"] is False
 
 
+def test_a_milling_does_not_take_a_line_switched_off_meanwhile():
+    from oilmill.tests.factories import ProcessingLineFactory
+
+    ProcessingLine.objects.update(is_active=False)
+    ProcessingLineFactory(), ProcessingLineFactory()
+    switched_off = ProcessingLineFactory(is_active=False)  # the form listed it before it was switched off
+    _ticket, batch = milling()
+    reading, _warnings = quality_cold.record_reading({
+        "milling_batch_id": batch.id, "line_id": switched_off.id, "point": "malaxer_paste", "celsius": "24.0",
+        "measured_at": (sh.NOW - timedelta(minutes=30)).isoformat()}, actor=UserFactory(role="office"))
+    batch.refresh_from_db()
+    assert (reading.line_id, batch.line_id) == (switched_off.id, None)
+    assert AuditEvent.objects.filter(event_type="quality.reading_recorded").latest("id").payload["milling_line_set"] is False
+
+
 def test_parse_reading_refuses_an_unknown_line():
     with pytest.raises(QualityError) as refused:
         quality_cold.parse_reading({"line": "NOPE", "point": "press", "celsius": "20.0"}, source="manual")
