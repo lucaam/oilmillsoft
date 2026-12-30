@@ -14,7 +14,7 @@ WORKDIR /app
 
 # The runtime dependencies (stdlib + requests), pinned and hash-checked as in services/ingestion.
 # requirements.lock: `uv pip compile pyproject.toml --generate-hashes --python-version=3.12
-# -o requirements.lock` after a change of the dependencies in pyproject.toml.
+# --output-file=requirements.lock` after a change of the dependencies in pyproject.toml.
 COPY requirements.lock /app/
 RUN pip install --require-hashes --no-deps -r /app/requirements.lock
 

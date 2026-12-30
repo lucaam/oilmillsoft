@@ -116,7 +116,7 @@ Una release GitHub sbagliata si può segnare come pre-release o modificarne le n
   - `ci(deps)`: `CI`.
   Al massimo qualche rilascio patch a settimana.
 - **Major**: una pull request per ecosistema (`npm major updates`, `python major updates`, `docker major updates`, `CI major updates`), mai fusa da Renovate, con il tipo `fix(deps)` (o `ci(deps)` per i workflow): può contenere una dipendenza delle immagini. Lo stesso per una nuova versione di Python, Node o Postgres in un'immagine (`language versions`), che per Renovate è un tag minor.
-- **Lock di pip-compile.** pip-compile di Renovate rilancia il comando scritto in testa a ogni lock (ad esempio `services/ingestion/requirements.lock`) e vuole `--python-version=3.12`, con l'uguale: con lo spazio salta quel file e lo segnala nella dashboard.
+- **Lock di pip-compile.** pip-compile di Renovate rilancia il comando scritto in testa a ogni lock (ad esempio `services/ingestion/requirements.lock`). Ogni opzione con un argomento vuole l'uguale (`--extra=dev`, `--python-version=3.12`, `--output-file=requirements.lock`) e `-o` non è accettato: altrimenti salta quel file, che non compare tra le dipendenze rilevate della dashboard.
 
 ## Impostazioni una tantum
 
