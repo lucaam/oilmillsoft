@@ -67,6 +67,8 @@ Il conto si sceglie solo prima della convalida e fuori da una partita. Dopo la c
 
 La scheda **Assunzioni** elenca le olive delle pesate conto proprio. Per ogni assunzione vedi consegna, fornitore, chilogrammi, contratto, partita, stato della valorizzazione, importo e stato della scadenza.
 
+Le colonne **Contratto** e **Partita** sono nascoste per impostazione predefinita: mostrale con **Colonne**. La partita compare con il suo numero nella campagna, per esempio "n. 8", come nel dettaglio; un'assunzione che non è in una partita mostra **Non in partita**.
+
 Lo stato della valorizzazione è uno di questi:
 
 - **Da valorizzare**: le olive non hanno ancora un prezzo;
@@ -212,11 +214,13 @@ L'assunzione passa ad **Approvata**. Da questo momento compare nelle scadenze de
 Solo gli amministratori revocano. **Revoca l'approvazione** compare su ogni assunzione **Approvata** senza pagamenti e fuori da autofatture e documenti del fornitore, di qualunque tipo: anche su un **Conferimento del socio** approvato con una versione precedente del programma, quando i conferimenti si valorizzavano ancora qui.
 
 1. Apri l'assunzione **Approvata**.
-2. Premi **Revoca l'approvazione**. La finestra ricorda "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.".
+2. Premi **Revoca l'approvazione**. Si apre **Revoca l'approvazione dell'assunzione #…**, che ricorda cosa succede:
+   - su un **Conferimento del socio**: "Il conferimento torna da valorizzare, senza la valorizzazione: lo prende il piano di liquidazione. Non si revoca un conferimento pagato o in un documento.";
+   - su un **Acquisto** e sulle **Olive proprie**: "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.".
 3. Scrivi il motivo, da 10 a 200 caratteri.
 4. Premi **Revoca l'approvazione**. Compare "Approvazione dell'assunzione #… revocata".
 
-Un **Acquisto** torna **Valorizzata**: si valorizza di nuovo, e **Storna** torna disponibile (vedi [Stornare un'assunzione](#stornare-unassunzione)). Un **Conferimento del socio** torna **Da valorizzare** e perde la valorizzazione: lo liquida la cooperativa con il piano di liquidazione (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).
+Un **Acquisto** torna **Valorizzata**: si valorizza di nuovo, e **Storna** torna disponibile (vedi [Stornare un'assunzione](#stornare-unassunzione)). Anche le **Olive proprie** tornano **Valorizzata**, con **Storna**. Un **Conferimento del socio** torna **Da valorizzare** e perde la valorizzazione: lo liquida la cooperativa con il piano di liquidazione (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).
 
 <!-- DA VERIFICARE: scelta provvisoria del backend (39c5328c): un conferimento con l'approvazione revocata torna da valorizzare e lo prende il piano di liquidazione. Da confermare con il titolare. --> Il programma non revoca l'approvazione di un'assunzione:
 

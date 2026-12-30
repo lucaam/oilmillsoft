@@ -57,9 +57,10 @@ La tabella ha una riga per cliente della campagna:
 | **Destinazione**, **Fascicolo** | La destinazione dell'olio e il fascicolo aziendale del profilo del cliente |
 | **Altri avvisi** | Gli altri codici di conformità (vedi sotto) |
 
-Le colonne **Molito altrove**, **Residuo** e **Destinazione** sono nascoste: il
-**Totale** comprende comunque l'olio molito altrove. Per mostrarle premi **Colonne** e scegli quelle
-che ti servono.
+Le colonne **Molito altrove**, **Residuo**, **Destinazione** e **Fascicolo** sono nascoste
+per impostazione predefinita. Il **Totale** comprende comunque l'olio molito altrove, e lo
+**Stato** nomina il fascicolo quando conta: **Fascicolo presente** oppure **Fascicolo richiesto**.
+Per mostrarle premi **Colonne** e scegli quelle che ti servono.
 
 Filtra per **Campagna**, **Stato**, **Fascicolo aziendale** e **Destinazione dell'olio**, oppure
 cerca con **Cerca per numero o nome**. **Esporta CSV** scarica le righe filtrate: il file non
