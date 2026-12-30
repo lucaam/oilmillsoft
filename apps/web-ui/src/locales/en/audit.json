@@ -339,7 +339,8 @@
       "bottling_lot_reclassified": "Bottled lot reclassified",
       "settings_weighing_changed": "Weighing settings changed",
       "scale_config_changed": "Scale configuration changed",
-      "audit_regulatory_purged": "Expired regulatory events deleted"
+      "audit_regulatory_purged": "Expired regulatory events deleted",
+      "cooperative_member_series_changed": "Members' series switched on or off"
     },
     "subtitle": "Who did what and when; some queue actions can be undone from here.",
     "refresh": "Refresh",
@@ -373,7 +374,9 @@
       "revenue_repriced_one": "Price changed for {{number}} ({{count}} weighing)",
       "revenue_repriced_other": "Price changed for {{number}} ({{count}} weighings)",
       "queue_advance_one": "Queue advanced: {{count}} partita started",
-      "queue_advance_other": "Queue advanced: {{count}} partite started"
+      "queue_advance_other": "Queue advanced: {{count}} partite started",
+      "member_series_on": "Members' series {{series}} switched on",
+      "member_series_off": "Members' series {{series}} switched off"
     },
     "event": "Event",
     "date": "Date",

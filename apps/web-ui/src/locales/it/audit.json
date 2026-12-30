@@ -339,7 +339,8 @@
       "bottling_lot_reclassified": "Lotto confezionato riclassificato",
       "settings_weighing_changed": "Impostazioni delle pesate modificate",
       "scale_config_changed": "Configurazione della bilancia modificata",
-      "audit_regulatory_purged": "Eventi normativi scaduti eliminati"
+      "audit_regulatory_purged": "Eventi normativi scaduti eliminati",
+      "cooperative_member_series_changed": "Serie dei soci attivata o disattivata"
     },
     "subtitle": "Chi ha fatto cosa e quando; alcune azioni della coda si annullano da qui.",
     "refresh": "Aggiorna",
@@ -373,7 +374,9 @@
       "revenue_repriced_one": "Prezzo modificato per {{number}} ({{count}} pesata)",
       "revenue_repriced_other": "Prezzo modificato per {{number}} ({{count}} pesate)",
       "queue_advance_one": "Avanzamento coda: avviata {{count}} partita",
-      "queue_advance_other": "Avanzamento coda: avviate {{count}} partite"
+      "queue_advance_other": "Avanzamento coda: avviate {{count}} partite",
+      "member_series_on": "Serie dei soci {{series}} attivata",
+      "member_series_off": "Serie dei soci {{series}} disattivata"
     },
     "event": "Evento",
     "date": "Data",

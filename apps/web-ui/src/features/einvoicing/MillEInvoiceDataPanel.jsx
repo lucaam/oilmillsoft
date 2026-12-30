@@ -7,6 +7,7 @@ import { apiFetch, describeError } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
+import { MemberSeriesSection } from './MemberSeries'
 import NumberingDrawer from './NumberingDrawer'
 import { FISCAL_REGIME_RE, SDI_CODE_RE, decimalText, isEmail, loadCodeTables } from './einvoicingApi'
 
@@ -226,6 +227,7 @@ export default function MillEInvoiceDataPanel({ user }) {
         </Group>
       )}
       {numbering && <NumberingDrawer onClose={() => setNumbering(false)} />}
+      <MemberSeriesSection user={user} />
     </Paper>
   )
 }

@@ -101,7 +101,8 @@ export const AUDIT_EVENT_TYPES = [
   'cooperative.commitment_saved', 'cooperative.weighing_delivery_set', 'cooperative.delivery_defaulted',
   'cooperative.contribution_recorded', 'cooperative.plan_created', 'cooperative.plan_updated',
   'cooperative.plan_computed', 'cooperative.plan_approved', 'cooperative.plan_deleted', 'cooperative.advance_recorded',
-  'cooperative.settlement_voided', 'cooperative.member_invoice_linked', 'cooperative.member_invoice_created', 'cooperative.ristorno_created',
+  'cooperative.settlement_voided', 'cooperative.member_invoice_linked', 'cooperative.member_invoice_created', 'cooperative.member_series_changed',
+  'cooperative.ristorno_created',
   'cooperative.ristorno_allocated', 'cooperative.ristorno_approved', 'cooperative.ristorno_deleted',
   'audit.regulatory_purged',
   // no longer written, older events keep them
@@ -175,6 +176,8 @@ export function describeAuditEvent(event, t) {
       return t('audit.events.user_role_changed', { username: payload.username || '', from: payload.previous_role || '?', to: payload.new_role || '?' })
     case 'revenue.repriced':
       return t('audit.events.revenue_repriced', { number, count: payload.weighing_ids?.length || 0 })
+    case 'cooperative.member_series_changed':
+      return t(payload.is_active ? 'audit.events.member_series_on' : 'audit.events.member_series_off', { series: payload.series || 'AS' })
     default:
       return eventTypeLabel(t, event.event_type)
   }

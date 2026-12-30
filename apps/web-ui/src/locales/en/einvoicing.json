@@ -637,7 +637,8 @@
       "use_source_action_void_retail_sale": "The document belongs to counter sale no. {{retail_sale_id}}: void the sale at the Counter, which also records the void document.",
       "use_source_action_retail_return": "The document belongs to counter sale no. {{retail_sale_id}}: record the return at the Counter, which also records the return document.",
       "member_series_reserved": "The members' series numbers only the invoices on a member's behalf: choose another series.",
-      "replaces_kind_mismatch": "An invoice is replaced by a document of the same kind, never by a credit note."
+      "replaces_kind_mismatch": "An invoice is replaced by a document of the same kind, never by a credit note.",
+      "series_not_editable": "Only the members' series (AS) is switched on here."
     },
     "link": {
       "open": "Open the e-invoice"
@@ -671,6 +672,22 @@
       "start_locked": "The series {{series}} already has documents in {{year}}: its starting point can no longer change.",
       "start_saved": "Numbering of the series {{series}} in {{year}} saved.",
       "reason_given": "Reason: {{reason}}"
+    },
+    "member_series": {
+      "title": "Members' series (AS)",
+      "active": "Series active",
+      "help": "The invoices issued on the members' behalf are numbered in this series only.",
+      "on_title": "Switch on the members' series (AS)?",
+      "off_title": "Switch off the members' series (AS)?",
+      "on_description": "One series for all the members is to be checked with the accountant.",
+      "off_description": "With the series off, no invoice on a member's behalf is created.",
+      "on_confirm": "Switch the series on",
+      "off_confirm": "Switch the series off",
+      "activated": "Members' series (AS) switched on",
+      "deactivated": "Members' series (AS) switched off",
+      "save_failed": "The members' series could not be changed.",
+      "load_failed": "The members' series could not be read.",
+      "open": "Open the members' series"
     }
   }
 }

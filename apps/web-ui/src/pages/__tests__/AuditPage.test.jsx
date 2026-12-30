@@ -44,6 +44,14 @@ describe('describeAuditEvent', () => {
     expect(describeAuditEvent({ event_type: 'future.thing', payload: {} }, t)).toBe('future.thing')
   })
 
+  it('says whether the members\' series was switched on or off, its type among the filter\'s', () => {
+    expect(describeAuditEvent({ event_type: 'cooperative.member_series_changed', payload: { series: 'AS', is_active: true, reason: 'Verificata col commercialista' } }, t))
+      .toBe('Serie dei soci AS attivata')
+    expect(describeAuditEvent({ event_type: 'cooperative.member_series_changed', payload: { series: 'AS', is_active: false } }, t)).toBe('Serie dei soci AS disattivata')
+    expect(AUDIT_EVENT_TYPES).toContain('cooperative.member_series_changed')
+    expect(i18n.t('audit.types.cooperative_member_series_changed', { lng: 'en' })).toBe("Members' series switched on or off")
+  })
+
   it('has a label for every event type of the fixed list, in both languages', () => {
     for (const language of ['it', 'en']) {
       for (const eventType of AUDIT_EVENT_TYPES) {
