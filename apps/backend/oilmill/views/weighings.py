@@ -5,15 +5,14 @@ import django_filters
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
-from rest_framework import mixins, permissions, status, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..audit_retention import within_retention
-from ..device_auth import DeviceTokenAuthentication, device_scope, device_sources
+from ..device_auth import DeviceTokenAuthentication, device_sources
 from ..idempotency import idempotent, weighing_projection
 from ..models import (
     AppConfiguration,
@@ -23,7 +22,7 @@ from ..models import (
     Weighing,
     WeighingParcel,
 )
-from ..permissions import FORKLIFT, INTAKE, STAFF, has_role, roles_required
+from ..permissions import INTAKE, STAFF, ForkliftSetsNoPrices, device_scope_or_roles, has_role, roles_required
 from ..preconditions import expected_version, with_etag
 from ..public_payloads import public_absolute_url
 from ..serializers import (
@@ -84,14 +83,10 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         weighing = self.get_object()
         return with_etag(Response(self.get_serializer(weighing).data), weighing)
 
-    def _forbid_forklift_pricing(self, request, creating=False):
-        """The forklift records weights, the prices are the office's (an empty price on create is the list's)."""
-        if not has_role(request.user, FORKLIFT) or "applied_price_per_kg" not in request.data:
-            return None
-        if creating and request.data.get("applied_price_per_kg") in (None, ""):
-            return None
-        return error_response("Il mulettista non imposta i prezzi.", "permission_denied", status.HTTP_403_FORBIDDEN,
-                              field="applied_price_per_kg")
+    def get_permissions(self):
+        if self.action in ("partial_update", "manual_create"):  # the writes that save a price
+            return [*super().get_permissions(), ForkliftSetsNoPrices()]
+        return super().get_permissions()
 
     def _lifecycle(self, operation, *args, **kwargs):
         try:
@@ -102,9 +97,6 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     @idempotent(projection=weighing_projection)
     def partial_update(self, request, *args, **kwargs):
         """PATCH (online only): optional ``Idempotency-Key`` and ``If-Match``."""
-        err = self._forbid_forklift_pricing(request)
-        if err:
-            return err
         version = expected_version(request)
         serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -162,9 +154,6 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     @idempotent(projection=weighing_projection)
     def manual_create(self, request):
         """A weighing typed by hand; ``occurred_at`` is the client's time of the weighing."""
-        err = self._forbid_forklift_pricing(request, creating=True)
-        if err:
-            return err
         serializer = WeighingManualCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         weighing = serializer.save(**_price_of(serializer.validated_data))
@@ -293,13 +282,11 @@ class WeighingIngestView(APIView):
     """Batch ingest from the scale reader and the forklift daemon (``Authorization: Device``), or an intake session."""
 
     authentication_classes = [DeviceTokenAuthentication, SessionAuthentication]
-    permission_classes = [permissions.IsAuthenticated, device_scope(DeviceToken.SCOPE_INGEST)]
+    permission_classes = [device_scope_or_roles(DeviceToken.SCOPE_INGEST, *INTAKE,
+                                                message="Permessi insufficienti per acquisire pesate.")]
 
     def post(self, request):
         token = request.auth if isinstance(request.auth, DeviceToken) else None
-        if token is None and not has_role(request.user, *INTAKE):
-            raise PermissionDenied("Permessi insufficienti per acquisire pesate.")
-
         refused = _ingest_too_large(request.data)
         if refused is not None:
             return refused
