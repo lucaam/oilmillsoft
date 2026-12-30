@@ -261,8 +261,11 @@ def test_the_entries_are_the_staffs(role):
     assert post(client, ENTRIES, water()).status_code == (201 if role in STAFF else 403)
 
 
+IN_AN_HOUR = "in an hour"  # read when the test runs: the collection may come long before it, or on another clock
+
+
 @pytest.mark.parametrize("changes, code, field", [
-    ({"occurred_at": (timezone.localtime() + timedelta(hours=1)).isoformat()}, "future_date", "occurred_at"),
+    ({"occurred_at": IN_AN_HOUR}, "future_date", "occurred_at"),
     ({"occurred_at": "ieri"}, "invalid_date", "occurred_at"),
     ({"values": {"report_number": "R-1"}}, "invalid_values", None),
     ({"values": {"laboratory": "Lab", "ph": "7"}}, "invalid_values", None),
@@ -279,6 +282,8 @@ def test_the_entries_are_the_staffs(role):
     ({"non_conformity_id": 999999}, "invalid_non_conformity", "non_conformity_id"),
 ])
 def test_an_entry_is_validated(office, changes, code, field):
+    if changes.get("occurred_at") == IN_AN_HOUR:
+        changes = {**changes, "occurred_at": (timezone.localtime() + timedelta(hours=1)).isoformat()}
     response = post(office, ENTRIES, water(**changes))
     assert (response.status_code, response.json()["code"]) == (400, code), response.json()
     assert response.json().get("field") == field
