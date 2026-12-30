@@ -478,6 +478,29 @@ def test_a_refresh_leaves_the_movements_before_wave_g_alone():
     assert quality_cold.tank_cold_state(storage.id) == {"cold_extraction": False, "first_cold_pressing": False}
 
 
+def test_a_milling_without_a_line_takes_the_one_of_its_first_manual_reading():
+    from oilmill.tests.factories import ProcessingLineFactory
+
+    ProcessingLine.objects.update(is_active=False)
+    first, second = ProcessingLineFactory(), ProcessingLineFactory()  # two active lines: none is taken by default
+    _ticket, batch = milling()
+    assert batch.line_id is None
+    reading, _warnings = quality_cold.record_reading({
+        "milling_batch_id": batch.id, "line_id": second.id, "point": "malaxer_paste", "celsius": "24.0",
+        "measured_at": (sh.NOW - timedelta(minutes=30)).isoformat()}, actor=UserFactory(role="office"))
+    batch.refresh_from_db()
+    assert (reading.line_id, batch.line_id) == (second.id, second.id)
+    event = AuditEvent.objects.filter(event_type="quality.reading_recorded").latest("id")
+    assert event.payload["milling_line_set"] is True
+    # a later reading on the other line does not move it
+    quality_cold.record_reading({
+        "milling_batch_id": batch.id, "line_id": first.id, "point": "malaxer_paste", "celsius": "24.5",
+        "measured_at": (sh.NOW - timedelta(minutes=20)).isoformat()}, actor=UserFactory(role="office"))
+    batch.refresh_from_db()
+    assert batch.line_id == second.id
+    assert AuditEvent.objects.filter(event_type="quality.reading_recorded").latest("id").payload["milling_line_set"] is False
+
+
 def test_parse_reading_refuses_an_unknown_line():
     with pytest.raises(QualityError) as refused:
         quality_cold.parse_reading({"line": "NOPE", "point": "press", "celsius": "20.0"}, source="manual")
