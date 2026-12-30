@@ -25,9 +25,9 @@ const MODAL = (subj) => ({ content: { 'data-test-subj': subj } })
 // meanwhile gets a 409 and nothing else completes. Without the capacity it says the queued
 // partite start "up to the capacity", never only one. With `result` (partite the compliance guard
 // left queued) it shows what was done and why, with only "Chiudi". With more than one active
-// line it asks the line, where it decides one: the server puts the first partita started on the
-// line the completed milling frees, the chosen one on the others and on a completed milling
-// without a line.
+// line it asks the line, where it decides one: the server keeps a booked partita on its booking's
+// line, puts the first other one on the line the completed milling frees (unless a booked one took
+// it), the chosen one on the rest and on a completed milling without a line.
 //   onConfirm(oil | null, destination, line id | null)
 export default function AdvanceDialog({
   preview,
@@ -53,7 +53,14 @@ export default function AdvanceDialog({
   const { completed, started, startsUnknown = false } = preview
   const nothing = !completed && started.length === 0 && !startsUnknown
   const freed = completed?.batch?.line ?? null
-  const asksLine = lines.length > 1 && ((completed && !freed) || startsUnknown || started.length > (freed ? 1 : 0))
+  // a booking's slot always has its line; the freed one goes to the first without a booking, unless a
+  // booked one before it is on that line
+  const unbooked = started.filter((ticket) => !ticket.booking)
+  const takesFreed = freed && unbooked.length > 0 && !started[0].booking ? 1 : 0
+  const asksLine = lines.length > 1 && ((completed && !freed) || startsUnknown || unbooked.length > takesFreed)
+  let lineHelp
+  if (freed) lineHelp = t('queue.board.advance_line_freed', { line: freed.code })
+  else if (completed && !startsUnknown && unbooked.length === 0) lineHelp = t('queue.board.advance_line_completed')
   // a line the server refused stays in sight, disabled: the choice goes with it
   const chosen = line === 'default' || lines.some((item) => String(item.id) === line && !refusedLines.has(item.id)) ? line : ''
 
@@ -161,7 +168,7 @@ export default function AdvanceDialog({
         {asksLine && (
           <Radio.Group
             label={t('queue.board.line_label')}
-            description={freed ? t('queue.board.advance_line_freed', { line: freed.code }) : undefined}
+            description={lineHelp}
             name="advance-line"
             value={chosen}
             onChange={(value) => {

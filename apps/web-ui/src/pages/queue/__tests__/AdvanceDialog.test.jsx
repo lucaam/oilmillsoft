@@ -144,15 +144,45 @@ describe('AdvanceDialog', () => {
     it('sends no line when the operator leaves it unstated', () => {
       const onConfirm = vi.fn()
       wrap(<AdvanceDialog preview={{ completed: null, started: [QUEUED] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
-      expect(screen.getByTestId('queue-advance-line-option-default')).toHaveTextContent("Non indicata: quella della prenotazione, se c'è")
+      expect(screen.getByTestId('queue-advance-line-option-default')).toHaveTextContent('Non indicata: nessuna linea registrata')
       fireEvent.click(radio('queue-advance-line-option-default'))
       fireEvent.click(screen.getByTestId('queue-advance-confirm'))
       expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null }, null)
     })
 
-    it('says the first partita started takes the line freed, the chosen one the others', () => {
+    it('says the booked partite keep their line, the first other one takes the line freed if still free, the chosen one the rest', () => {
       wrap(<AdvanceDialog preview={{ completed: ON_L1, started: [QUEUED, QUEUED_2] }} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
-      expect(screen.getByTestId('queue-advance-line')).toHaveTextContent('La prima partita avviata va sulla linea liberata, L1; le altre su quella scelta.')
+      expect(screen.getByTestId('queue-advance-line')).toHaveTextContent('Le partite prenotate restano sulla linea della prenotazione; la linea liberata, L1, '
+        + 'va alla prima delle altre se è ancora libera, le successive su quella scelta.')
+    })
+
+    it('says the line goes to the completed milling when no partita without a booking starts', () => {
+      const BOOKED = { ...QUEUED, booking: { id: 3, code: 'PR-3', slot_starts_at: '2026-11-19T10:00:00+01:00' } }
+      for (const started of [[], [BOOKED]]) {
+        const { unmount } = wrap(<AdvanceDialog preview={{ completed: MILLING, started }} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
+        expect(screen.getByTestId('queue-advance-line')).toHaveTextContent('La linea va alla molitura completata.')
+        unmount()
+      }
+      wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED] }} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line')).not.toHaveTextContent('molitura completata')
+    })
+
+    it('does not ask the line when every partita it decides keeps its booking\'s line', () => {
+      const booked = (item, id) => ({ ...item, booking: { id, code: `PR-${id}`, slot_starts_at: '2026-11-19T10:00:00+01:00' } })
+      const asked = (preview) => {
+        const { unmount } = wrap(<AdvanceDialog preview={preview} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
+        const shown = Boolean(screen.queryByTestId('queue-advance-line'))
+        unmount()
+        return shown
+      }
+      // booked only, with or without a milling that frees a line
+      expect(asked({ completed: ON_L1, started: [booked(QUEUED, 3), booked(QUEUED_2, 4)] })).toBe(false)
+      expect(asked({ completed: null, started: [booked(QUEUED, 3)] })).toBe(false)
+      // the only partita without a booking takes the line freed: a booked one after it keeps its own
+      expect(asked({ completed: ON_L1, started: [QUEUED, booked(QUEUED_2, 4)] })).toBe(false)
+      // a booked one before it may be on the line freed: the other then takes the chosen one
+      expect(asked({ completed: ON_L1, started: [booked(QUEUED, 3), QUEUED_2] })).toBe(true)
+      expect(asked({ completed: null, started: [booked(QUEUED, 3), QUEUED_2] })).toBe(true)
     })
 
     it('does not ask when the line decides nothing: one partita takes the line freed, or one line only', () => {
