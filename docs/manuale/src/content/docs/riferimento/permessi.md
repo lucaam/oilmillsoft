@@ -105,7 +105,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri, scegliere la linea all'avvio con più linee attive | ufficio e Tablet |
+| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri, scegliere la linea all'avvio e in **Avanza…**, con più linee attive | ufficio e Tablet |
 | `milling.destination` | Destinazione dell'olio a fine molitura (T0A o T0B, botte) | ufficio e Tablet |
 | `queue.notify_customer` | Avvisi email e SMS al cliente («olio pronto») | personale d'ufficio |
 | `booking.read` | Vedere calendari, slot e prenotazioni | ufficio e Tablet |
@@ -159,8 +159,10 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `oil.correct` | Chiedere, approvare e rifiutare una correzione dell'olio misurato | Regola **Chi corregge** |
 | `stock.read` | Giacenze, movimenti delle botti, estratto del deposito del cliente | personale d'ufficio |
 | `stock.move` | Travasi e ritiri dal deposito | personale d'ufficio |
-| `stock.adjust` | Perdite, giacenze iniziali e storni di movimenti (anche di lotti, sottoprodotti, sansa, acque, spandimento, prodotto finito); la sansa delle moliture senza percentuale | Regola **Possono rettificare** |
+| `stock.adjust` | Perdite, giacenze iniziali e storni di movimenti (anche di lotti, sottoprodotti, sansa, acque, spandimento, prodotto finito); la sansa delle moliture senza percentuale. La misura delle acque di una molitura la storna anche chi ha `byproducts.pomace`, finché la molitura non è in un'operazione SIAN confermata o inviata | Regola **Possono rettificare** |
 | `stock.admin` | Ritirare una botte, regole delle giacenze | amministratori |
+
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (e88818c8; views/pomace.py:52-59, services/vegetation_water.py:548-554): l'Ufficio storna la misura delle acque fino alla conferma SIAN della molitura. -->
 
 ### Confezionamento e prodotto finito
 
@@ -196,7 +198,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `byproducts.write` | Produzione e vendite dei sottoprodotti | personale d'ufficio |
 | `byproducts.void` | Annullare una vendita di sottoprodotti | amministratori |
 | `byproducts.classify` | Articoli e loro classificazione (art. 184-bis), regole dei sottoprodotti e della sansa | amministratori |
-| `byproducts.pomace` | Registro della sansa (produzione, uscite, inventari) e acque di vegetazione | personale d'ufficio |
+| `byproducts.pomace` | Registro della sansa (produzione, uscite, inventari) e acque di vegetazione; stornare la misura delle acque di una molitura finché la molitura non è in un'operazione SIAN confermata o inviata | personale d'ufficio |
 | `spreading.write` | Piano di spandimento: terreni, comunicazioni, eventi | personale d'ufficio |
 | `spreading.policy` | Regole dello spandimento | amministratori |
 
@@ -233,7 +235,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `supplier_payments.void` | Stornare un pagamento a un fornitore | Regola **Chi storna un pagamento a un fornitore**; se paga un socio, solo amministratori |
 | `own_account.policy` | Regole del conto proprio | amministratori |
 | `cooperative.members` | Libro soci, anche solo per vederlo | amministratori |
-| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS), i loro documenti fiscali e i pagamenti che liquidano un socio, anche nel **Registro attività**; attivare o disattivare la serie AS, con un motivo (non ancora da una pagina) | amministratori |
+| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS), i loro documenti fiscali e i pagamenti che liquidano un socio, anche nel **Registro attività**; attivare o disattivare la serie AS, con un motivo (**Impostazioni**, sezione **Serie dei soci (AS)**) | amministratori |
 | `cooperative.policy` | Regole della cooperativa | amministratori |
 
 ### Notifiche e amministrazione
@@ -242,7 +244,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 |---|---|---|
 | `staff_alerts.read` | Notifiche dell'ufficio | personale d'ufficio |
 | `notifications.push` | Ricevere le notifiche push su un dispositivo ([Notifiche](/manuale/per-iniziare/notifiche/)) | personale d'ufficio, Tablet e Mulettista; mai il Visualizzatore |
-| `notifications.policy` | Regole di notifiche e riepiloghi | amministratori |
+| `notifications.policy` | Regole di notifiche e riepiloghi, compreso l'interruttore generale **Notifiche push** ([Regole amministrative](/manuale/amministrazione/regole-amministrative/#spegnere-le-notifiche-push)) | amministratori |
 | `notice_templates.write` | Modelli di notifica: aggiungere quelli mancanti, modificare, accendere e spegnere | amministratori |
 | `settings.operational` | Sezioni del frantoio in **Impostazioni**, compresi nome, logo e colori | amministratori |
 | `users.manage_superusers` | Creare, modificare ed eliminare i superuser, assegnare il ruolo **Superuser** | Superuser |
@@ -282,7 +284,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
-- Nella pagina **Coda**, con più linee attive, la linea la scelgono all'avvio il personale d'ufficio e il Tablet. **Avanza…** avvia senza chiedere: la prima partita avviata prende la linea della molitura completata, se ne ha una; le altre quella della prenotazione, se c'è.
+- Nella pagina **Coda**, con più linee attive, la linea la scelgono il personale d'ufficio e il Tablet, all'avvio e in **Avanza…**. Con **Avanza…** una partita prenotata resta sulla linea della sua prenotazione; la linea liberata dalla molitura completata va alla prima delle altre, se è ancora libera; le successive vanno sulla linea scelta, oppure restano senza linea con **Non indicata: nessuna linea registrata**.
 - Una partita si rimuove dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.

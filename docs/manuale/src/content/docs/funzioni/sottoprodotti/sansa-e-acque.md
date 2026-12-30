@@ -33,7 +33,8 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 | Stornare un movimento di sansa, annullare un inventario | Sì | Sì | Secondo la regola |
 | Creare e modificare i contenitori delle acque | Sì | Sì | Sì |
 | Registrare misure, uscite, cali e travasi delle acque | Sì | Sì | Sì |
-| Stornare un movimento delle acque | Sì | Sì | Secondo la regola |
+| Stornare la misura delle acque di una molitura | Sì | Sì | Sì, finché la molitura non è in un'operazione SIAN confermata; dopo, secondo la regola |
+| Stornare gli altri movimenti delle acque | Sì | Sì | Secondo la regola |
 | Confermare le bozze SIAN delle uscite di sansa | Sì | Sì | Secondo la regola **Chi conferma** |
 | Cambiare le regole della sansa | Sì | Sì | No |
 
@@ -328,29 +329,39 @@ molitura che ha la stima:
 2. Indica il **Volume (m³)** misurato.
 3. Premi **Salva**. Compare "Movimento registrato".
 
-La stima viene stornata e la misura prende la data della molitura, come dice la riga "La misura
+La stima viene stornata e la misura prende la data di fine molitura, come dice la riga "La misura
 vale per la molitura del ...". La riga della misura riporta **misurata**.
 
 Per una molitura senza stima né misura:
 
 1. Premi **Nuovo movimento**.
 2. In **Tipo** scegli **Misura di una molitura**.
-3. Scegli la **Molitura**. L'elenco mostra le moliture completate che non hanno ancora le loro
-   acque, al massimo le 50 avviate più di recente, con "Partita N", il giorno e, per il conto
-   terzi, il numero del cliente.
+3. Scegli la **Molitura**. Sotto il campo leggi "Le moliture completate senza acque registrate; la
+   misura prende la data di fine molitura. Una stima si misura dalla sua riga.". L'elenco mostra le
+   moliture completate che non hanno ancora le loro acque, né stimate né misurate, al massimo le 50
+   avviate più di recente, con "Partita N", il giorno e, per il conto terzi, il numero del cliente.
 4. Scegli il **Contenitore** in cui sono le acque.
 5. Indica il **Volume (m³)** e premi **Salva**. Compare "Movimento registrato".
 
-La misura prende la data della molitura: il modulo non chiede la data. La misura fatta dalla riga
-della stima sostituisce la stima, anche se la misura va in un altro contenitore: il programma la
-storna. La sostituzione è rifiutata se, senza la stima, quel contenitore resterebbe senz'acqua in
-un giorno successivo, perché quelle acque sono già uscite.
+La misura prende la data di fine molitura: il modulo non chiede la data. Una molitura che ha la
+stima non è nell'elenco: si misura con **Misura** sulla riga della stima, come sopra.
 
-Una misura già registrata non compare più tra le moliture da misurare. Per correggerla chiedi a un
-amministratore di stornarla (vedi [Stornare un movimento delle acque](#stornare-un-movimento-delle-acque)):
-la molitura torna nell'elenco di **Misura di una molitura** e registri la misura giusta.
+La misura fatta dalla riga della stima sostituisce la stima, anche se la misura va in un altro
+contenitore: il programma la storna. La sostituzione è rifiutata se, senza la stima, quel
+contenitore resterebbe senz'acqua in un giorno successivo, perché quelle acque sono già uscite.
 
-<!-- DA VERIFICARE: scelta provvisoria (sessione UI e backend, 29/12/2026): l'Ufficio potrà stornare la misura che ha registrato, con motivo, finché la molitura non è in un'operazione SIAN confermata o inviata; dopo, lo storno resta agli amministratori. Aggiornare quando arriva l'endpoint. -->
+Una misura già registrata non compare più tra le moliture da misurare. Per correggerla:
+
+1. Storna la misura: sulla sua riga, con il tipo **Produzione** e **misurata**, segui i passi di
+   [Stornare un movimento delle acque](#stornare-un-movimento-delle-acque). La molitura torna
+   nell'elenco di **Misura di una molitura**.
+2. Registra la misura giusta con **Nuovo movimento** e il tipo **Misura di una molitura**, come
+   sopra.
+
+Il personale d'ufficio storna la misura finché la molitura non è in un'operazione SIAN confermata.
+Dopo, la storna chi può rettificare.
+
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (e88818c8; views/pomace.py:52-59, services/vegetation_water.py:548-554). -->
 
 ### Uscite, cali, giacenze iniziali e travasi
 
@@ -396,9 +407,16 @@ comunque.
 
 ### Stornare un movimento delle acque
 
-1. Sul movimento premi **Storna**. Si apre **Storna il movimento**. Il pulsante c'è solo per chi
-   può rettificare.
-2. Scrivi il **Motivo**, almeno 10 caratteri, e conferma con **Storna**.
+1. Sul movimento premi **Storna**. Si apre **Storna il movimento**.
+2. Scrivi il **Motivo**, da 10 a 200 caratteri, e conferma con **Storna**. Compare "Movimento
+   stornato".
+
+**Storna** compare a chi può rettificare su ogni movimento che si storna. Al resto del personale
+d'ufficio compare solo sulla misura di una molitura (**Produzione** con **misurata**), finché nessuna
+operazione SIAN della molitura è **Attende la seconda conferma**, **Confermata**, **Esportata**,
+**Acquisita**, **Acquisita con errori** o **Respinta**. Se la molitura viene confermata mentre la
+pagina è aperta, lo storno è rifiutato (vedi [Problemi frequenti](#problemi-frequenti)) e la riga
+perde **Storna**.
 
 Lo storno registra il movimento opposto; un travaso si storna tutto. La stima di una molitura non
 si storna (si rimette in coda la molitura) e nemmeno uno spandimento (si annulla lo spandimento).
@@ -467,6 +485,10 @@ teorica c'è già.
 
 **"Il contenitore resterebbe senz'acqua il ...: disponibili ... m³."** Il movimento porterebbe la
 giacenza sotto zero quel giorno o in un giorno successivo. Controlla data e volume.
+
+**"La molitura è già in un'operazione SIAN confermata: lo storno della misura spetta a un
+amministratore."** Un'operazione SIAN della molitura è stata confermata dopo che hai aperto la
+pagina. Chiedi lo storno della misura a un amministratore.
 
 **"Il contenitore non è attivo."** Le acque entrano solo in un contenitore attivo. Premi
 **Modifica** sul contenitore e spunta **Attivo**, oppure scegli un altro contenitore.

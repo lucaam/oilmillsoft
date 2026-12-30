@@ -61,6 +61,10 @@ un'ora, o quando la riporti in primo piano) e mostra **Nuova versione disponibil
 Mentre ci sono operazioni in invio il pulsante è disattivato e dice **Invio in corso…**: aspetta
 qualche secondo, le operazioni in attesa non si perdono.
 
+Se dopo l'aggiornamento una pagina non si apre, l'app si ricarica da sola una volta. Se non basta,
+il riquadro d'errore offre **Ripara l'app**: vedi
+[Se l'app non si avvia dopo un aggiornamento](/manuale/per-iniziare/senza-rete/#se-lapp-non-si-avvia-dopo-un-aggiornamento).
+
 ## Disinstallare
 
 Si disinstalla come ogni app del dispositivo (su Android tieni premuta l'icona, sul computer dal
@@ -77,3 +81,12 @@ schermata Home e riaprilo dall'icona.
 
 **«Nuova versione disponibile» non sparisce.** Premi **Aggiorna**. Se il pulsante dice
 **Invio in corso…**, aspetta che le operazioni in attesa siano partite.
+
+**Dopo un aggiornamento compare «L'interfaccia non è riuscita ad avviarsi».** Premi **Ricarica la
+pagina**. Se il riquadro torna, premi **Ripara l'app**: l'app si scarica di nuovo sul dispositivo,
+come alla [prima apertura](#la-prima-apertura), e le operazioni in attesa restano. Poi riattiva le
+notifiche push con **Attiva** nella scheda **Notifiche su questo dispositivo**.
+
+**Nel riquadro d'errore non c'è «Ripara l'app».** Il dispositivo è senza rete, il server non
+risponde entro 3 secondi, oppure l'indirizzo è in `http://` e il dispositivo non tiene una copia
+dell'app. Riprova quando la rete e il server rispondono; in `http://` usa **Ricarica la pagina**.

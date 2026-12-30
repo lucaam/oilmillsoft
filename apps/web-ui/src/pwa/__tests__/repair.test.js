@@ -89,6 +89,7 @@ function stubBrowser({ online = true, registrations = [], cacheNames = [] } = {}
 }
 
 const registration = () => ({ unregister: vi.fn(async () => true) })
+const script = () => new Response(null, { status: 200, headers: { 'Content-Type': 'application/javascript' } })
 const PRECACHE = 'workbox-precache-v2-https://frantoio.lan/'
 
 describe('canRepair', () => {
@@ -108,16 +109,23 @@ describe('canRepair', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('is true with a registration and the server answering /healthz on this origin', async () => {
-    const fetch = vi.fn(async () => new Response('{"status":"ok"}', { status: 200 }))
+  it('is true with a registration and the web front serving the worker script, backend or not', async () => {
+    const fetch = vi.fn(async () => script())
     vi.stubGlobal('fetch', fetch)
     stubBrowser({ registrations: [registration()] })
     expect(await canRepair()).toBe(true)
-    expect(fetch.mock.calls[0][0]).toBe('https://frantoio.lan/healthz')
+    expect(fetch.mock.calls[0][0]).toBe('https://frantoio.lan/sw.js')
+    expect(fetch.mock.calls[0][1].method).toBe('HEAD')
+  })
+
+  it('is false when /sw.js comes back as a page (the SPA fallback or a proxy in between)', async () => {
+    stubBrowser({ registrations: [registration()] })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200, headers: { 'Content-Type': 'text/html' } })))
+    expect(await canRepair()).toBe(false)
   })
 
   it('is true with only a precache left (the worker already gone)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async () => script()))
     stubBrowser({ cacheNames: [PRECACHE] })
     expect(await canRepair()).toBe(true)
   })

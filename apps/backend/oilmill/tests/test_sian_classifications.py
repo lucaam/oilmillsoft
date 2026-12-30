@@ -138,11 +138,17 @@ def test_the_reversal_warns_of_the_lots_it_reclassified_before_the_field_and_lea
     admin, lot, bottled_evo, item, _event = _reclassified_before_the_field()  # 0154 could not link the lot
     client.force_login(admin)
 
+    key = {"HTTP_IDEMPOTENCY_KEY": "5d3c1f0e-7a2b-4c9d-8e6f-1a2b3c4d5e6f"}
     response = client.post(f"/api/v1/sian/classifications/{item.id}/reverse/",
-                           {"reason": "Classificazione registrata per errore"}, content_type="application/json")
+                           {"reason": "Classificazione registrata per errore"}, content_type="application/json", **key)
 
     assert response.status_code == 200, response.content
     assert {"code": "lots_not_restored", "severity": "warning", "run_ids": [lot.id]} in response.json()["warnings"]
+    # the same key again (the answer was lost): the replay keeps the warning
+    replay = client.post(f"/api/v1/sian/classifications/{item.id}/reverse/",
+                         {"reason": "Classificazione registrata per errore"}, content_type="application/json", **key)
+    assert replay.status_code == 200, replay.content
+    assert {"code": "lots_not_restored", "severity": "warning", "run_ids": [lot.id]} in replay.json()["warnings"]
     # no automatic change: the administrator reviews them
     assert dict(BottlingRun.objects.values_list("id", "category")) == {lot.id: "evo", bottled_evo.id: "evo"}
 

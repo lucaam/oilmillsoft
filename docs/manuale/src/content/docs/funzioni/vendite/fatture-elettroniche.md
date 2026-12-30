@@ -49,6 +49,7 @@ La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzat
 | Riprendere la numerazione da un altro programma (**Impostazioni**) | sì | sì | no |
 | Modificare la regola **Fatturazione elettronica** (l'ufficio la legge soltanto) | sì | sì | no |
 | Vedere e gestire le fatture per conto dei soci della cooperativa (serie AS) | sì | sì | no |
+| Attivare o disattivare la serie dei soci (AS) (**Impostazioni**) | sì | sì | no |
 
 La nota di credito creata da un amministratore è una bozza: la genera, la invia e ne importa le
 ricevute anche l'**Ufficio**.
@@ -294,12 +295,38 @@ fatture e le autofatture il campo non la offre. All'**Ufficio** non compare nemm
 **Serie** dell'elenco.
 
 La serie AS è attiva dall'installazione. Se è disattivata, il pagamento a un socio si registra
-senza la fattura per conto del socio, con la causa «La serie dei soci (AS) non è attiva: va
-attivata tra le serie delle fatture elettroniche.» (vedi
+senza la fattura per conto del socio, con la causa "La serie dei soci (AS) non è attiva: un
+amministratore la attiva in Impostazioni, «Serie dei soci (AS)»." (vedi
 [Creare la fattura dopo il pagamento](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#creare-la-fattura-dopo-il-pagamento)).
-Non ancora disponibile: attivare o disattivare la serie AS da questa pagina. Il server lo permette
-solo agli amministratori, con un motivo, e solo per la serie AS, ma la pagina non ha ancora il
-comando: per riattivarla chiedi all'assistenza.
+Per un pagamento registrato in **Acquisti** l'avviso dice anche che poi la fattura si crea dalla
+pagina **Soci** (vedi [Registrare un pagamento](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-pagamento)).
+La serie si attiva e si disattiva dalle **Impostazioni**, come qui sotto.
+
+### Attivare o disattivare la serie dei soci
+
+La sezione è solo degli amministratori: all'**Ufficio** non compare. Delle serie, da qui si attiva
+e si disattiva soltanto la AS. Serve la rete: senza, la casella è disattivata.
+
+1. Dal menu, in **Sistema**, apri **Impostazioni**.
+2. In fondo al riquadro **Dati del frantoio per la fattura elettronica**, nella sezione **Serie dei
+   soci (AS)**, spunta **Serie attiva** per attivarla, oppure togli la spunta per disattivarla.
+   Sotto la casella leggi "Le fatture emesse per conto dei soci si numerano solo in questa serie.".
+3. Leggi la conferma. **Attivare la serie dei soci (AS)?** avverte "Una serie unica per tutti i
+   soci va verificata con il commercialista."; **Disattivare la serie dei soci (AS)?** avverte
+   "Con la serie disattivata le fatture per conto dei soci non si creano.".
+4. Scrivi il **Motivo**, da 10 a 200 caratteri, senza dati personali.
+5. Premi **Attiva la serie** oppure **Disattiva la serie**. Compare **Serie dei soci (AS) attivata**
+   oppure **Serie dei soci (AS) disattivata**.
+
+Finché non confermi, la casella resta com'era: **Annulla** chiude la conferma senza cambiare
+nulla. Il cambio resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/), con
+il motivo, come "Serie dei soci AS attivata" o "Serie dei soci AS disattivata": lo vedono solo gli
+amministratori.
+
+Quando un pagamento a un socio o la creazione della sua fattura trovano la serie disattivata, il
+messaggio nella pagina **Soci**, e l'avviso del pagamento in **Acquisti**, hanno il link **Apri la
+serie dei soci**, che porta a questa sezione. In **Acquisti** il link lo vedono solo gli
+amministratori.
 
 ## Correggere una bozza
 

@@ -12,7 +12,7 @@ import { isStaffToastType, staffLink, staffToast, storedStaffPayload } from '../
 import { notificationLink } from '../features/pwa/notificationLinks'
 import useNotificationClicks from '../features/pwa/useNotificationClicks'
 import { clearAppBadge, setAppBadge } from '../pwa/badge'
-import { currentSubscription, getPushConfig, resyncPush } from '../pwa/push'
+import { currentSubscription, getPushConfig, resyncPush, PUSH_CONFIG_REFRESH_MS } from '../pwa/push'
 import { NOTIFICATION_TYPES, defaultPreferencesFor, notificationTypesFor } from './notificationTypes'
 import { absoluteSocketUrl, openRealtimeSocket } from './realtimeSocket'
 
@@ -157,13 +157,24 @@ export function NotificationProvider({ children, user, enabled = true }) {
     pushConfigRef.current = null
     if (!pushSession) return undefined
     let current = true
-    getPushConfig()
-      .then((config) => {
-        if (current) pushConfigRef.current = config
-        return config.enabled ? resyncPush(config.publicKey) : null
-      })
+    const read = () => getPushConfig().then((config) => {
+      if (current) pushConfigRef.current = config
+      return config
+    })
+    read()
+      .then((config) => (config.enabled ? resyncPush(config.publicKey) : null))
       .catch((error) => console.warn('[NotificationProvider] push resync failed', error))
-    return () => { current = false }
+    // a failed read keeps the last configuration known
+    const refresh = () => {
+      if (document.visibilityState === 'visible') read().catch(() => {})
+    }
+    const timer = window.setInterval(refresh, PUSH_CONFIG_REFRESH_MS)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      current = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [pushSession, user?.id])
 
   useEffect(() => {

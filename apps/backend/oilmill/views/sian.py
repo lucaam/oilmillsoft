@@ -395,7 +395,8 @@ class SianPolicyView(APIView):
 
 
 def _classification_projection(data):
-    return {key: data.get(key) for key in ("id", "kg", "category_from", "category_to", "reversed") if key in data}
+    # the warnings too: a replayed reversal still says which lots it could not put back (codes and ids only)
+    return {key: data.get(key) for key in ("id", "kg", "category_from", "category_to", "reversed", "warnings") if key in data}
 
 
 class SianClassificationListView(APIView):

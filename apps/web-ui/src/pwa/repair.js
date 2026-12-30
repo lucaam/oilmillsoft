@@ -8,7 +8,7 @@
 //   and the worker that serves it (as TREK does, client/src/utils/serviceWorkerShell.ts). The
 //   next navigation goes to the server, and the app registers a fresh worker. Only while the
 //   server answers: offline, the precache is the only way the app can start at all.
-import { apiFetch } from '../lib/api'
+import { apiRequest } from '../lib/api'
 
 // Not personal data: only when the last automatic reload happened.
 export const CHUNK_RELOAD_KEY = 'oilmill-pwa-chunk-reload'
@@ -76,15 +76,17 @@ async function hasAppShell() {
   }
 }
 
-// True when this browser keeps an app shell (a worker or a Workbox precache) and the server
-// answers /healthz now: only then the app can be downloaded again.
+// True when this browser keeps an app shell (a worker or a Workbox precache) and the web front
+// serves it now: only then the app can be downloaded again. The probe is /sw.js, a static file
+// nginx serves without the backend (the shell needs no backend: with the backend down the app
+// starts with the session kept on the device) and the worker never answers from its cache; it
+// must come back as JavaScript, not as a page put there by something in between.
 export async function canRepair({ timeoutMs = HEALTH_TIMEOUT_MS } = {}) {
   if (navigator.onLine === false) return false
   if (!(await hasAppShell())) return false
   try {
-    // same origin: nginx answers /healthz itself, and the worker leaves it to the network
-    await apiFetch(`${window.location.origin}/healthz`, { timeoutMs, probe: true })
-    return true
+    const { headers } = await apiRequest(`${window.location.origin}/sw.js`, { method: 'HEAD', timeoutMs, probe: true })
+    return /javascript/i.test(headers?.get?.('Content-Type') ?? '')
   } catch {
     return false
   }

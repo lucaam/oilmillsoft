@@ -45,6 +45,18 @@ Il worker non risponde sul broker, o beat non aggiorna la sua pianificazione da 
 `docker compose logs --tail 100 worker beat` e controlla Redis (`docker compose ps redis`).
 Riavvia il servizio con `docker compose restart worker` (o `beat`).
 
+**Dopo un aggiornamento un dispositivo mostra «L'interfaccia non è riuscita ad avviarsi».**
+Il dispositivo non riesce a caricare un file dell'app: una pagina aperta da prima
+dell'aggiornamento chiede un file che il server non ha più, oppure la copia dell'app salvata sul
+dispositivo è rovinata. L'app si è già ricaricata da sola una volta. Sul
+dispositivo premi **Ricarica la pagina** e, se il riquadro torna, **Ripara l'app**: cancella la copia
+dell'app nel browser (la cache `workbox-precache` e il service worker) e la riscarica dal server.
+Le operazioni in attesa e i dati già letti, in IndexedDB, restano; le notifiche push del
+dispositivo vanno riattivate. **Ripara l'app** compare solo in HTTPS, con il dispositivo in rete e
+`/healthz` che risponde entro 3 secondi: se manca, controlla il backend
+(`docker compose ps backend`). Vedi
+[Se l'app non si avvia dopo un aggiornamento](/manuale/per-iniziare/senza-rete/#se-lapp-non-si-avvia-dopo-un-aggiornamento).
+
 **Nel log del backend compare `!!! SSO CONFIGURATION ERROR`.**
 Una variabile `OILMILL_OIDC_*` è sbagliata. Il backend parte lo stesso, con le impostazioni SSO di
 prima. Il messaggio dice quale variabile correggere ([SSO](/manuale/installazione/sso/)).
@@ -245,6 +257,18 @@ In HTTP il browser non le supporta ([HTTPS](/manuale/installazione/https/)). In 
 che `OILMILL_VAPID_PRIVATE_KEY` sia impostata, che `OILMILL_OUTBOUND_MESSAGES_ENABLED` non sia
 `false` e che il `worker` raggiunga i servizi push ([Requisiti](/manuale/installazione/requisiti/#rete)).
 
+Se la scheda **Notifiche su questo dispositivo** dice **Le notifiche push non sono attive sul server.**
+anche con le chiavi a posto, un amministratore ha spento **Notifiche push** nelle Regole
+amministrative, scheda **Notifiche**: spento, il server non manda notifiche push a nessun
+dispositivo e l'invio di prova risponde `409` con il codice `push_not_configured`. Le iscrizioni dei
+dispositivi restano: quando lo riaccendi, le notifiche tornano
+([Spegnere le notifiche push](/manuale/amministrazione/regole-amministrative/#spegnere-le-notifiche-push)).
+
+**Dopo «Ripara l'app» le notifiche push di un dispositivo non arrivano più.**
+**Ripara l'app** toglie l'iscrizione del dispositivo, e il server cancella la sua riga al primo invio
+che il servizio push rifiuta con `404` o `410`. L'utente le riattiva con **Attiva** nella scheda
+**Notifiche su questo dispositivo**.
+
 ## Redis
 
 **Nel log del backend compare `Cache … failed: Redis unreachable, continuing without it` (o `Attempt counter unavailable`).**
@@ -258,7 +282,7 @@ suggerimento degli indirizzi. Finché Redis non torna:
   `nominatim.openstreetmap.org` si conta in Redis, e senza il conteggio il backend non manda
   ricerche: risponde `503` con il codice `address_lookup_unavailable`, e nel log compare
   `Cache add failed: Redis unreachable, continuing without it`. Nella scheda cliente, sotto
-  **Cerca indirizzo**, l'ufficio legge "Il servizio degli indirizzi non è disponibile: scrivi
+  **Cerca indirizzo**, l'ufficio legge "Il servizio degli indirizzi non è disponibile ora: scrivi
   l'indirizzo a mano." e compila l'indirizzo nei suoi campi;
 - le pagine non si aggiornano da sole e gli avvisi ai clienti risultano non inviati: vedi
   [Tempo reale e schermi](#tempo-reale-e-schermi) e

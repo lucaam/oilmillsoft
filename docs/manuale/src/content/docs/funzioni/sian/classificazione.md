@@ -72,11 +72,12 @@ Se nella botte restano lotti del proprietario confezionati «in attesa» prima d
 messaggio diventa un avviso e aggiunge **Un lotto imbottigliato prima dell'ultimo carico della botte
 resta in attesa di classificazione.** oppure **N lotti imbottigliati prima dell'ultimo carico della
 botte restano in attesa di classificazione.** Quei lotti contengono un olio diverso da quello
-analizzato: la classificazione non dà loro la categoria. Lo stesso testo segue il rifiuto "Il
-proprietario non ha olio in questa botte in quella data." quando un lotto ha preso tutto l'olio del
-proprietario. In quel caso il numero conta tutti i lotti del proprietario confezionati «in attesa»
-da quella botte fino al giorno scelto, anche quelli confezionati dopo l'ultimo carico: nessuno
-prende la categoria.
+analizzato: la classificazione non dà loro la categoria. Quando un lotto ha preso tutto l'olio del
+proprietario, il rifiuto "Il proprietario non ha olio in questa botte in quella data." aggiunge
+"Il lotto imbottigliato con il suo olio resta in attesa di classificazione." oppure "I … lotti
+imbottigliati con il suo olio restano in attesa di classificazione.". Il numero conta tutti i lotti
+del proprietario confezionati «in attesa» da quella botte fino al giorno scelto, anche quelli
+confezionati dopo l'ultimo carico: nessuno prende la categoria.
 
 <!-- screenshot: sian-classifica | /sian_registry?tab=classifications | office | Il modulo Classifica l'olio con botte, proprietario e categoria -->
 
@@ -110,10 +111,21 @@ cambia il fatto (vedi [Quando il fatto cambia](/manuale/funzioni/sian/registro/#
    **Proprietario** (**Qualsiasi proprietario** oppure **Frantoio (conto proprio)**), **Cliente** e
    **Stato** (**Tutte**, **Attive**, **Stornate**). I filtri restano nell'indirizzo della pagina.
 2. Premi **Storna**.
-3. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Storna**.
+3. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Storna**. Compare "Classificazione #…
+   stornata.".
 
 La classificazione resta nello storico come **Stornata**. La sua bozza si annulla; se la riga era
 già inviata, nasce un annullamento da confermare. Se serve, registra la classificazione giusta.
+
+Nella botte possono esserci lotti dello stesso proprietario passati da «in attesa» alla categoria
+della classificazione dopo che è stata registrata, ma senza il collegamento alla classificazione.
+Lo storno li lascia nella loro categoria e il messaggio lo dice: "Un lotto della botte non torna in
+attesa di classificazione: controllane la categoria." oppure "… lotti della botte non tornano in
+attesa di classificazione: controllane la categoria.". Il programma non cambia nulla da solo:
+controlla la categoria di quei lotti e, se va cambiata, vedi
+[Categoria dell'olio](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio).
+
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (27cd2bce; services/bottling.py:1238-1248, services/sian/classifications.py:159-161, SianClassificationsTab.jsx:103-107): l'avviso lots_not_restored conta i lotti senza collegamento, che restano nella categoria. -->
 
 ## Registrare la certificazione DOP/IGP
 

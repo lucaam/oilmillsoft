@@ -27,7 +27,7 @@ pagina iniziale. Dal menu, in **Lavorazione**, apri **Coda**.
 | Registrare l'olio e la sua destinazione al completamento | sì | sì | sì | sì | — | — |
 | **Modifica litri** (prima che l'olio si blocchi) | sì | sì | sì | sì | — | — |
 | **Rimuovi dalla coda** | sì | sì | sì | sì | — | — |
-| Scegliere la linea all'avvio, con più linee attive | sì | sì | sì | sì | — | — |
+| Scegliere la linea all'avvio o in **Avanza…**, con più linee attive | sì | sì | sì | sì | — | — |
 | Vedere le **Pesate della partita (N)** | sì | sì | sì | — | — | — |
 | Avvisare il cliente via email o SMS, anche **Avvisa i pronti** | sì | sì | sì | — | — | — |
 | Addebiti, consegna e incassi dalla card | sì | sì | sì | — | — | — |
@@ -228,7 +228,7 @@ coda.
 
 La linea serve alle menzioni «a freddo» e alle stime di sansa e acque di vegetazione: vedi
 [Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione). Con una sola linea attiva la
-finestra non si apre e la molitura va su quella linea. **Avanza…** non chiede la linea: vedi
+finestra non si apre e la molitura va su quella linea. Per la linea con **Avanza…** vedi
 [Far avanzare la coda](#far-avanzare-la-coda).
 
 Con la capienza piena **Avvia molitura** è disattivato e la corsia **In coda** mostra **Capienza
@@ -272,7 +272,10 @@ in coda, nell'ordine, fino alla capienza. Serve solo con la rete.
 1. Premi **Avanza…**. Si apre **Avanza la molitura** con l'anteprima, per esempio **Completa #11
    (C0004) e avvia #12 (C0003).**
 2. Se una partita si completa, puoi scrivere l'olio e la destinazione, come in **Completa…**.
-3. Premi **Avanza la coda**. Il riepilogo dice quali partite sono state completate e avviate.
+3. Se compare **Linea**, scegli una linea oppure **Non indicata: nessuna linea registrata**. Finché
+   non scegli, **Avanza la coda** resta disattivato. Quando compare e su quale linea vanno le
+   partite è spiegato in [La linea delle partite avviate](#la-linea-delle-partite-avviate).
+4. Premi **Avanza la coda**. Il riepilogo dice quali partite sono state completate e avviate.
 
 Se intanto un altro dispositivo ha già fatto avanzare la coda, il programma non completa una
 partita diversa da quella dell'anteprima: ricarica la pagina e riprova. Le partite che il
@@ -283,13 +286,41 @@ dalle rese previste, sono nel riepilogo con il numero della partita (vedi
 questo dispositivo ci sono operazioni non ancora inviate, l'anteprima lo segnala: mostra lo stato
 del server.
 
-**Avanza…** non chiede la linea delle partite che avvia:
+### La linea delle partite avviate
 
-- la prima partita avviata va sulla linea della molitura completata, se quella molitura ne ha una,
-  anche se la partita è prenotata su un'altra linea;
-- le altre partite, e la prima quando la molitura completata non ha una linea, vanno sulla linea
-  dello slot della prenotazione, se la partita ne ha una, altrimenti restano senza linea indicata
-  (con una sola linea attiva vale quella).
+Con una sola linea attiva **Avanza…** non chiede la linea e vale quella. Con più linee attive il
+programma assegna le linee così:
+
+- la molitura che si completa senza una linea prende la linea scelta, e la libera;
+- una partita prenotata va sulla linea dello slot della sua prenotazione, anche se la molitura
+  completata libera un'altra linea;
+- la linea liberata dalla molitura completata va alla prima partita avviata senza prenotazione, se
+  nessuna partita prenotata avviata prima di lei è andata su quella linea;
+- le altre partite senza prenotazione vanno sulla linea scelta.
+
+Con **Non indicata: nessuna linea registrata** la molitura che si completa senza una linea resta
+senza, e le partite senza prenotazione che non prendono la linea liberata restano senza linea
+indicata. Le partite prenotate vanno comunque sulla linea della prenotazione.
+
+**Linea** non compare quando la molitura che si completa ha già una linea, o non si completa
+nessuna molitura, e le partite da avviare sono tutte prenotate, oppure l'unica senza prenotazione
+è la prima avviata e prende la linea liberata. Compare sempre quando la molitura che si completa
+non ha una linea, e quando la capienza non è disponibile e l'anteprima non sa quali partite
+partiranno.
+
+Sopra le scelte leggi:
+
+- se la molitura che si completa ha una linea, "Le partite prenotate restano sulla linea della
+  prenotazione; la linea liberata, …, va alla prima delle altre se è ancora libera, le successive
+  su quella scelta.";
+- se la molitura che si completa non ha una linea e nessuna partita da avviare è senza
+  prenotazione, "La linea va alla molitura completata.".
+
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (b6798dd8; services/queue.py:442-450, pages/queue/AdvanceDialog.jsx:56-63): la partita prenotata resta sulla linea della prenotazione, la linea liberata va alla prima avviata senza prenotazione. -->
+
+Se nel frattempo la linea scelta è stata disattivata, sotto **Linea** compare "La linea scelta non
+esiste o non è più attiva: scegline un'altra." e quella linea resta nell'elenco, ma non si può più
+scegliere.
 
 ## Rimettere in coda, riaprire, annullare il ritiro
 

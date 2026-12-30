@@ -70,9 +70,10 @@ personali.
    indirizzo** almeno 5 caratteri (per esempio la via e il comune, "Via dell'Esempio 1, Comune di
    Prova") e scegliere la proposta: via, civico, comune, provincia e CAP si compilano da soli. La
    ricerca parte 1 secondo dopo che hai smesso di scrivere. Se il servizio degli indirizzi è
-   occupato, il programma riprova da solo una volta dopo 1 secondo. Se il tecnico ha spento i
-   suggerimenti, il campo **Cerca indirizzo** sparisce al primo tentativo: scrivi l'indirizzo nei
-   suoi campi.
+   occupato, il programma riprova da solo una volta dopo 1 secondo. Se il servizio non risponde o
+   non è disponibile, il campo resta e sotto compare il motivo: scrivi l'indirizzo nei suoi campi.
+   Se il tecnico ha spento i suggerimenti, il campo **Cerca indirizzo** sparisce al primo tentativo:
+   scrivi l'indirizzo nei suoi campi.
 7. Se non usi la ricerca, compila **Tipo via**, **Nome via** e **Numero civico**, oppure spunta
    **Senza numero civico (SNC)**. In **Comune / Città** scrivi almeno due lettere e scegli il
    comune: **Provincia ISTAT** e **Codice comune** si compilano dal comune.
@@ -408,11 +409,12 @@ lettere. Per un paese estero il comune si scrive a mano in **Città**.
 sotto **Cerca indirizzo**: il servizio esterno che propone gli indirizzi non ha risposto. Compila
 **Tipo via**, **Nome via**, **Numero civico** e **Comune / Città** nei loro campi.
 
-**"Il servizio degli indirizzi non è disponibile: scrivi l'indirizzo a mano."** Il messaggio
+**"Il servizio degli indirizzi non è disponibile ora: scrivi l'indirizzo a mano."** Il messaggio
 compare sotto **Cerca indirizzo** quando il server non riesce a contare le ricerche di indirizzi:
-senza quel conteggio non interroga il servizio esterno. Compila **Tipo via**, **Nome via**,
-**Numero civico** e **Comune / Città** nei loro campi, e avvisa il tecnico: la causa e il rimedio
-sono in [Risoluzione dei problemi](/manuale/installazione/risoluzione-problemi/#redis).
+senza quel conteggio non interroga il servizio esterno. Il campo resta e alla prossima modifica del
+testo il programma cerca di nuovo. Intanto compila **Tipo via**, **Nome via**, **Numero civico** e
+**Comune / Città** nei loro campi, e avvisa il tecnico: la causa e il rimedio sono in
+[Risoluzione dei problemi](/manuale/installazione/risoluzione-problemi/#redis).
 
 **Cerca indirizzo non propone nulla.** Scrivi almeno 5 caratteri e smetti di scrivere per 1
 secondo. Il programma fa al massimo una ricerca di indirizzi al secondo per tutta

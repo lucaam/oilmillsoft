@@ -550,8 +550,8 @@ def reverse_movement(movement_id, data, *, actor):
         if (movement.kind == VWM.KIND_PRODUCTION and movement.milling_batch_id is not None
                 and not has_policy_role(actor, "stock_adjustment_roles")
                 and any(status in SIAN_SETTLED for status in lock_milling_sian_lines(movement.milling_batch_id))):
-            raise PomaceError(403, "milling_sian_confirmed", "La molitura è già confermata nel registro SIAN: lo storno spetta "
-                              "a chi può rettificare.", movement_id=movement.pk, milling_batch_id=movement.milling_batch_id)
+            raise PomaceError(403, "milling_sian_confirmed", "La molitura ha già righe SIAN confermate o inviate: lo storno spetta "
+                              "a chi può rettificare le giacenze.", movement_id=movement.pk, milling_batch_id=movement.milling_batch_id)
         publish(actor, container_ids=containers, movement_ids=[reversal.pk for reversal in reversals])
     return reversals[0]
 
