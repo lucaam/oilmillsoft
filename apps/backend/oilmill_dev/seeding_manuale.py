@@ -163,22 +163,37 @@ def _restart_ids():
             )
 
 
-def _rename_accounts(names):
-    """The accounts renamed, old name to new; never onto a username taken."""
-    for old, new in names.items():
-        if not User.objects.filter(username=new).exists():
-            User.objects.filter(username=old).update(username=new)
+def _rename_account(old, new):
+    """An account renamed, with the email ensure_user made from its username; another email (the SSO accounts')
+    stays. A username already taken fails the seed."""
+    user = User.objects.filter(username=old).first()
+    if user is None:
+        return
+    user.username = new
+    if user.email == f"{old}@example.com":
+        user.email = f"{new}@example.com"
+    user.save(update_fields=["username", "email"])
+
+
+def _accounts_back_to_e2e():
+    """The E2E dataset's usernames again, so it finds its accounts. When a standard seed created them meanwhile,
+    the accounts left under the manual's names go: they are development data, and two of each would show."""
+    for e2e, manual in MANUAL_USERNAMES.items():
+        if User.objects.filter(username=e2e).exists():
+            User.objects.filter(username=manual).delete()
+        else:
+            _rename_account(manual, e2e)
 
 
 @transaction.atomic
 def seed_e2e_manuale(password=DEFAULT_E2E_PASSWORD):
-    # back to the E2E dataset's usernames, so a second seed finds its accounts and does not add others
-    _rename_accounts({new: old for old, new in MANUAL_USERNAMES.items()})
     # emptied first, so the ids restart before the E2E dataset takes the first ones
     wipe_operational_data()
+    _accounts_back_to_e2e()
     _restart_ids()
     summary = seed_e2e(password=password)
-    _rename_accounts(MANUAL_USERNAMES)
+    for e2e, manual in MANUAL_USERNAMES.items():
+        _rename_account(e2e, manual)
     summary["users"] = [MANUAL_USERNAMES.get(username, username) for username in summary["users"]]
     summary["manuale"] = _Manuale().run()
     return summary

@@ -544,13 +544,30 @@ def test_the_manual_profile_runs_twice_with_the_same_values(manuale):
 
     first = seed_e2e_manuale(password="Secret123!")
     counts = _manuale_counts(manuale)
+    accounts = sorted(User.objects.values_list("pk", "username", "email"))
     second = seed_e2e_manuale(password="Secret123!")
 
     assert second["manuale"] == first["manuale"]
     assert _manuale_counts(manuale) == counts
     # the accounts of the first seed are found again, never seeded a second time under the E2E dataset's names
-    assert sorted(second["users"]) == sorted(first["users"])
+    assert sorted(User.objects.values_list("pk", "username", "email")) == accounts
     assert not User.objects.filter(username__startswith="e2e.").exists()
+
+
+def test_the_manual_profile_after_a_standard_seed_keeps_one_account_per_role(manuale):
+    """Manual, standard, manual on one database (a capture stack seeded again): the standard seed creates the E2E
+    accounts beside the manual's, and the next manual seed keeps one of each, under the manual's names."""
+    from oilmill_dev.seeding_manuale import MANUAL_USERNAMES
+
+    seed_e2e_manuale(password="Secret123!")
+    seed_e2e(password="Secret123!")
+    assert User.objects.filter(username__in=MANUAL_USERNAMES).count() == len(MANUAL_USERNAMES)
+
+    seed_e2e_manuale(password="Secret123!")
+
+    assert not User.objects.filter(username__startswith="e2e.").exists()
+    assert sorted(User.objects.filter(username__in=MANUAL_USERNAMES.values()).values_list("username", flat=True)) == sorted(
+        MANUAL_USERNAMES.values())
 
 
 def test_the_command_takes_the_manual_profile_and_prints_its_fixed_values(manuale, capsys):
@@ -619,6 +636,8 @@ def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manu
     assert [text for text in texts if "E2E" in text or "seed" in text.lower()] == []
     # no username of the E2E dataset: not the accounts', not the copies the activity log keeps of who did it
     assert not User.objects.filter(username__startswith="e2e.").exists()
+    assert not User.objects.filter(email__startswith="e2e.").exists()
+    assert User.objects.get(username="utente.sso").email == "link@oilmill.test"  # the SSO accounts keep Dex's email
     assert AuditEvent.objects.filter(actor_username__in=["amministratore", "ufficio"]).exists()
     assert not AuditEvent.objects.filter(actor_username__startswith="e2e.").exists()
     assert [event.payload for event in AuditEvent.objects.all() if "e2e." in json.dumps(event.payload)] == []
