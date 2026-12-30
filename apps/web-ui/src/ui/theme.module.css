@@ -1,0 +1,14 @@
+/* The active page in the navigation: the primary's light tint, and a 3 px bar on its side. */
+.navLink {
+  position: relative;
+}
+
+.navLink[data-active]::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 3px;
+  background-color: var(--mantine-primary-color-filled);
+}

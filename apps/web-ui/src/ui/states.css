@@ -1,0 +1,34 @@
+/* The states the theme draws beyond Mantine's defaults (WCAG 2.2 AA). */
+
+/* A pressed toggle: a primary border and bolder text, not only a tint (1.4.11, 1.4.1). */
+.mantine-Button-root[aria-pressed='true'] {
+  border: 1px solid var(--mantine-primary-color-filled);
+  box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+  font-weight: 700;
+}
+
+/* A disabled button or icon: transparent with a dashed border, never the fill of an enabled one. */
+.mantine-Button-root:disabled:not([data-loading]),
+.mantine-Button-root[data-disabled]:not([data-loading]),
+.mantine-ActionIcon-root:disabled:not([data-loading]),
+.mantine-ActionIcon-root[data-disabled]:not([data-loading]) {
+  background-color: transparent;
+  border: 1px dashed var(--app-button-border);
+}
+
+/* The focused field: a 2 px ring in the primary (2.4.7). */
+.mantine-Input-input:focus,
+.mantine-Input-input:focus-within {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -1px;
+}
+
+/* A switch's track: a 3:1 border, so the off state shows its boundary (1.4.11). */
+.mantine-Switch-track {
+  border: 1px solid var(--app-control-border);
+}
+
+/* A progress bar's track in the dark scheme: darker than the fill. */
+[data-mantine-color-scheme='dark'] .mantine-Progress-root {
+  background-color: var(--mantine-color-dark-5);
+}

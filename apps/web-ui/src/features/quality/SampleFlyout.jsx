@@ -132,7 +132,7 @@ export default function SampleFlyout({ laboratories = [], initialTankId = '', on
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="quality-sample-cancel">{t('quality.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} disabled={busy || !body} onClick={submit} data-test-subj="quality-sample-save">{t('quality.samples.save')}</Button>
+        <Button variant="filled" loading={busy} disabled={busy || !body} onClick={submit} data-test-subj="quality-sample-save">{t('quality.samples.save')}</Button>
       </OnlineOnly>
     </Group>
   )

@@ -36,7 +36,7 @@ export default function ConfirmModal({
   }
 
   const confirmButton = (
-    <Button color={danger ? 'red' : undefined} loading={busy} onClick={confirm} data-test-subj="confirmModalConfirmButton">
+    <Button variant="filled" color={danger ? 'red' : undefined} loading={busy} onClick={confirm} data-test-subj="confirmModalConfirmButton">
       {confirmLabel ?? t('common.confirm')}
     </Button>
   )

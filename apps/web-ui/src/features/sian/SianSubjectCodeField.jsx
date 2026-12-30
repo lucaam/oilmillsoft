@@ -72,7 +72,7 @@ export default function SianSubjectCodeField({ customer, user, hasCode, onChange
           error={invalid ? t('sian.subject.invalid') : undefined}
           onChange={(event) => { editing.current = true; setValue(event.currentTarget.value); setDone(false) }}
           data-test-subj="sian-subject-code-input" />
-        <Button loading={busy} disabled={busy || invalid || unchanged || offline.disabled} onClick={save} data-test-subj="sian-subject-code-save">
+        <Button variant="light" loading={busy} disabled={busy || invalid || unchanged || offline.disabled} onClick={save} data-test-subj="sian-subject-code-save">
           {t('sian.subject.save')}
         </Button>
       </Group>

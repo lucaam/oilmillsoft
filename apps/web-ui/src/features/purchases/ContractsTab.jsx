@@ -254,7 +254,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
             </OnlineOnly>
           )}
           <OnlineOnly>
-            <Button type="submit" form="contract-form" loading={write.busy} disabled={!valid || (editing && changed.length === 0)} data-test-subj="contract-save">
+            <Button variant="filled" type="submit" form="contract-form" loading={write.busy} disabled={!valid || (editing && changed.length === 0)} data-test-subj="contract-save">
               {t('purchases.common.save')}
             </Button>
           </OnlineOnly>
@@ -456,7 +456,7 @@ export default function ContractsTab({ user }) {
           data-test-subj="contract-include-voided" />
         {can(user, 'purchases.prices') && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setOpen('new')} data-test-subj="contract-new">{t('purchases.contracts.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setOpen('new')} data-test-subj="contract-new">{t('purchases.contracts.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

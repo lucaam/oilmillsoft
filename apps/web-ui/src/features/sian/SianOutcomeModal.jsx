@@ -167,7 +167,7 @@ export default function SianOutcomeModal({ submission, onDone, onCancel }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onCancel} data-test-subj="sian-outcome-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={busy} onClick={submit} data-test-subj="sian-outcome-save">{t('sian.outcome.save')}</Button>
+            <Button variant="filled" loading={busy} disabled={busy} onClick={submit} data-test-subj="sian-outcome-save">{t('sian.outcome.save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

@@ -117,7 +117,7 @@ export default function ReceiptsUploadModal({ einvoice, onClose, onImported }) {
             {outcome ? t('einvoicing.close') : t('einvoicing.cancel')}
           </Button>
           <OnlineOnly>
-            <Button leftSection={<IconFileImport size={16} />} loading={busy} disabled={!files.length || tooMany} onClick={send} data-test-subj="einvoice-receipts-send">
+            <Button variant="filled" leftSection={<IconFileImport size={16} />} loading={busy} disabled={!files.length || tooMany} onClick={send} data-test-subj="einvoice-receipts-send">
               {t('einvoicing.receipts_upload.send', { count: files.length })}
             </Button>
           </OnlineOnly>

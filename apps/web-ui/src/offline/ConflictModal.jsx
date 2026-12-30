@@ -231,7 +231,7 @@ export default function ConflictModal({ opId, onClose }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" data-autofocus={kind === 'customer' || !item ? true : undefined} data-test-subj="conflict-cancel" onClick={close}>{t('offline.conflict.cancel')}</Button>
           {item && (
-            <Button data-test-subj="conflict-confirm" loading={busy} disabled={server === undefined} onClick={confirm}>
+            <Button variant="filled" data-test-subj="conflict-confirm" loading={busy} disabled={server === undefined} onClick={confirm}>
               {t('offline.conflict.confirm')}
             </Button>
           )}

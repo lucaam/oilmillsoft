@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, ColorSwatch, Divider, Group, Indicator, Loader, Popover, Stack, Text, UnstyledButton } from '@mantine/core'
-import { IconList, IconRefresh } from '@tabler/icons-react'
+import { IconList, IconRefresh, IconServerOff, IconWifi, IconWifiOff } from '@tabler/icons-react'
 import useLayoutMode from '../hooks/useLayoutMode'
 import { formatTime } from '../lib/format'
 import { useConnectivity } from './ConnectivityProvider'
 
 const DOT = { online: 'green', syncing: 'blue', offline: 'yellow', unreachable: 'red' }
+// on a phone the state has no text beside it: a shape per state, not only a colour (WCAG 1.4.1)
+const ICON = { online: IconWifi, offline: IconWifiOff, unreachable: IconServerOff }
 
 // "Online" · "Offline · 3 in attesa" · "Server non raggiungibile" · "Invio 2/5", plus
 // "2 da risolvere".
@@ -20,7 +22,7 @@ export function connectivityText(t, connectivity) {
   return parts.join(' · ')
 }
 
-// The connection state in the header; on a phone only the dot.
+// The connection state in the header; on a phone only its icon.
 export default function SyncIndicator() {
   const { t } = useTranslation()
   const connectivity = useConnectivity()
@@ -30,6 +32,7 @@ export default function SyncIndicator() {
   const text = connectivityText(t, connectivity)
   const waiting = pending + conflicts + failed
   const compact = layout === 'phone'
+  const StateIcon = compact ? ICON[status] : null
 
   return (
     <Popover opened={open} onChange={setOpen} position="bottom-end" width={320} shadow="md">
@@ -46,7 +49,11 @@ export default function SyncIndicator() {
         >
           <Indicator disabled={conflicts === 0} label={conflicts} color="red" size={16} offset={-2}>
             <Group gap={6} wrap="nowrap">
-              {status === 'syncing' ? <Loader size={10} /> : <ColorSwatch color={`var(--mantine-color-${DOT[status] || 'gray'}-6)`} size={10} withShadow={false} />}
+              {status === 'syncing' ? <Loader size={compact ? 16 : 10} /> : StateIcon ? (
+                <Box component="span" c={`${DOT[status]}.7`} style={{ display: 'flex' }} data-test-subj="sync-indicator-icon">
+                  <StateIcon size={18} aria-hidden />
+                </Box>
+              ) : <ColorSwatch color={`var(--mantine-color-${DOT[status] || 'gray'}-6)`} size={10} withShadow={false} />}
               {!compact && <Text size="sm" fw={500}>{text}</Text>}
             </Group>
           </Indicator>

@@ -85,7 +85,7 @@ function PartiteTab({ user }) {
     { field: 'milling_date', name: t('reconciliation.columns.milling_date'), defaultHidden: true, render: (day) => formatDate(day) },
     { field: 'olives_kg', name: t('reconciliation.columns.olives'), defaultHidden: true, render: (value) => formatKg(value) },
     { field: 'oil_kg', name: t('reconciliation.columns.oil'), render: (value, row) => (
-      <>{value ? formatKg(value) : '—'}{row.oil_corrected && <> <StatusBadge tone="secondary" data-test-subj="recon-badge-corrected">{t('reconciliation.corrected')}</StatusBadge></>}</>
+      <>{value ? formatKg(value) : '—'}{row.oil_corrected && <> <StatusBadge tone="neutral" data-test-subj="recon-badge-corrected">{t('reconciliation.corrected')}</StatusBadge></>}</>
     ) },
     { field: 'sian', name: t('reconciliation.columns.sian'), render: (sian, row) => (
       <SianReconCell sian={sian} available={sianAvailable} ticketId={row.ticket_id} user={user} />
@@ -300,7 +300,7 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} data-test-subj={`recon-link-${kind}-cancel`}>{t('credits.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</Button>
+            <Button variant="filled" loading={busy} disabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

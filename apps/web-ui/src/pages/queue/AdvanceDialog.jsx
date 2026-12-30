@@ -173,7 +173,7 @@ export default function AdvanceDialog({
         <ErrorAlert error={error} data-test-subj="queue-advance-error" />
         <Group justify="flex-end" gap="sm">
           <Button variant="default" data-test-subj="queue-advance-cancel" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
-          <Button leftSection={<IconPlayerPlay size={18} />} data-test-subj="queue-advance-confirm" loading={busy} disabled={nothing || (asksLine && !line)} onClick={confirm}>
+          <Button variant="filled" leftSection={<IconPlayerPlay size={18} />} data-test-subj="queue-advance-confirm" loading={busy} disabled={nothing || (asksLine && !line)} onClick={confirm}>
             {t('queue.board.advance_confirm')}
           </Button>
         </Group>

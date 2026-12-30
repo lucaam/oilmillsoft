@@ -66,7 +66,7 @@ export default function LoginPage({ branding, hasUsers, onAuthSuccess, oidcEnabl
         w="42%"
         p="xl"
         style={{
-          background: `var(--app-chrome) url("${patternUrl}") center bottom / 120% auto no-repeat`,
+          background: `var(--app-brand-surface) url("${patternUrl}") center bottom / 120% auto no-repeat`,
           borderRight: '1px solid var(--app-chrome-border)',
         }}
       >
@@ -86,7 +86,7 @@ export default function LoginPage({ branding, hasUsers, onAuthSuccess, oidcEnabl
             )}
 
             {oidcEnabled && (
-              <Button fullWidth size="md" leftSection={<IconKey size={18} />} data-test-subj="login-sso" onClick={() => { window.location.href = apiUrl('/auth/oidc/login/') }}>
+              <Button fullWidth size="md" variant={localFormVisible ? 'default' : 'filled'} leftSection={<IconKey size={18} />} data-test-subj="login-sso" onClick={() => { window.location.href = apiUrl('/auth/oidc/login/') }}>
                 {t('login.sso')}
               </Button>
             )}
@@ -132,7 +132,7 @@ export default function LoginPage({ branding, hasUsers, onAuthSuccess, oidcEnabl
                     onChange={(event) => setPassword(event.currentTarget.value)}
                   />
                   <ErrorAlert error={error} fallback={t('login.failed')} data-test-subj="login-error" />
-                  <Button type="submit" fullWidth size="md" mt="xs" loading={submitting} data-test-subj="login-submit">
+                  <Button variant="filled" type="submit" fullWidth size="md" mt="xs" loading={submitting} data-test-subj="login-submit">
                     {hasUsers ? t('login.submit') : t('login.create_first')}
                   </Button>
                   {oidcEnabled && !oidcAllowLocalLogin && (

@@ -50,7 +50,7 @@ function RebuildModal({ onClose, onDone }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} data-test-subj="sian-rebuild-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={busy} onClick={run} data-test-subj="sian-rebuild-confirm">{t('sian.rebuild.run')}</Button>
+            <Button variant="filled" loading={busy} disabled={busy} onClick={run} data-test-subj="sian-rebuild-confirm">{t('sian.rebuild.run')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

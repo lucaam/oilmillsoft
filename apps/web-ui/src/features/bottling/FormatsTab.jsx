@@ -66,7 +66,7 @@ function FormatFlyout({ format, onClose, onSaved }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="format-cancel">{t('bottling.close')}</Button>
       <OnlineOnly>
-        <Button onClick={save} loading={busy} disabled={!valid} data-test-subj="format-save">{t('bottling.formats.save')}</Button>
+        <Button variant="filled" onClick={save} loading={busy} disabled={!valid} data-test-subj="format-save">{t('bottling.formats.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -259,7 +259,7 @@ export default function FormatsTab({ user }) {
           <StatusBadge tone={packaged ? 'success' : 'danger'}>
             {packaged ? t('bottling.formats.packaged_yes', { max: litersText(format.max_liters) }) : t('bottling.formats.packaged_no', { max: litersText(format.max_liters) })}
           </StatusBadge>
-          {format.for_catering && <StatusBadge tone="secondary">{t('bottling.formats.catering_badge')}</StatusBadge>}
+          {format.for_catering && <StatusBadge tone="neutral">{t('bottling.formats.catering_badge')}</StatusBadge>}
           {(format.warnings || []).some((warning) => warning.code === 'catering_closure_missing') && (
             <StatusBadge tone="warning">{t('bottling.formats.no_anti_refill')}</StatusBadge>
           )}
@@ -302,7 +302,7 @@ export default function FormatsTab({ user }) {
       <Group justify="flex-end">
         {editable && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="format-new">{t('bottling.formats.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="format-new">{t('bottling.formats.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

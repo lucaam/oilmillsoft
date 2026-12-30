@@ -133,7 +133,7 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="credits-allocate-cancel">{t('credits.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={nothing} onClick={save} data-test-subj="credits-allocate-confirm">{t('credits.account.allocate')}</Button>
+            <Button variant="filled" loading={busy} disabled={nothing} onClick={save} data-test-subj="credits-allocate-confirm">{t('credits.account.allocate')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

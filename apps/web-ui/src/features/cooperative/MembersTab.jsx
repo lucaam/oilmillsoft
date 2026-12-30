@@ -70,7 +70,7 @@ export default function MembersTab({ user }) {
       <Group justify="flex-end" align="center" wrap="wrap">
         {editable && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setAdmitting(true)} data-test-subj="cooperative-member-new">{t('cooperative.members.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setAdmitting(true)} data-test-subj="cooperative-member-new">{t('cooperative.members.new')}</Button>
           </OnlineOnly>
         )}
       </Group>
@@ -129,7 +129,7 @@ function AdmitFlyout({ onClose, onSaved }) {
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} disabled={saving} data-test-subj="cooperative-admit-cancel">{t('cooperative.cancel')}</Button>
       <OnlineOnly>
-        <Button type="submit" form="cooperative-admit-form" loading={saving} disabled={!valid} data-test-subj="cooperative-admit-save">{t('cooperative.members.admit')}</Button>
+        <Button variant="filled" type="submit" form="cooperative-admit-form" loading={saving} disabled={!valid} data-test-subj="cooperative-admit-save">{t('cooperative.members.admit')}</Button>
       </OnlineOnly>
     </Group>
   )

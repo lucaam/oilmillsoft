@@ -464,7 +464,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
         )}
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="delivery-cancel">{t('molenda.cancel')}</Button>
-          <Button color="green" onClick={confirm} loading={busy} disabled={!canConfirm} data-test-subj="delivery-confirm">
+          <Button variant="filled" onClick={confirm} loading={busy} disabled={!canConfirm} data-test-subj="delivery-confirm">
             {confirmWarnings ? t('molenda.confirm_anyway') : t('molenda.confirm')}
           </Button>
         </Group>

@@ -208,7 +208,7 @@ function ShareModal({ member, nominal, onClose, onSaved }) {
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} disabled={saving} data-test-subj="cooperative-shares-cancel">{t('cooperative.cancel')}</Button>
             <OnlineOnly>
-              <Button type="submit" loading={saving} disabled={!valid} data-test-subj="cooperative-shares-save">
+              <Button variant="filled" type="submit" loading={saving} disabled={!valid} data-test-subj="cooperative-shares-save">
                 {warnings ? t('cooperative.confirm.save') : t('cooperative.save')}
               </Button>
             </OnlineOnly>

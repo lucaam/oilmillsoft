@@ -8,9 +8,9 @@ import { ErrorAlert, Figures, Page, StatTile, useTabParam } from '../ui'
 import CampaignStatsTab from '../features/campaign-stats/CampaignStatsTab'
 
 const TRENDS = [
-  { id: 'period_weights', titleKey: 'stats.trend_weighed', yKey: 'kg', color: 'brand.6' },
-  { id: 'period_milling', titleKey: 'stats.trend_milled', yKey: 'milling_kg', color: 'secondary.6' },
-  { id: 'period_oil', titleKey: 'stats.trend_oil', yKey: 'oil_liters', color: 'highlight.7' },
+  { id: 'period_weights', titleKey: 'stats.trend_weighed', yKey: 'kg', color: 'brand.5' },
+  { id: 'period_milling', titleKey: 'stats.trend_milled', yKey: 'milling_kg', color: 'secondary.7' },
+  { id: 'period_oil', titleKey: 'stats.trend_oil', yKey: 'oil_liters', color: 'highlight.8' },
 ]
 
 // The points of a trend chart: the API sends the y values (kg, milling_kg, oil_liters) as

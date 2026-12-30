@@ -61,16 +61,16 @@ test.describe('Impostazioni: marchio', () => {
 })
 
 test.describe('Impostazioni: colori del marchio', () => {
-  test("un amministratore cambia il primario: l'avviso di contrasto, il salvataggio e il tema che lo usa", async ({ page }) => {
+  test("un amministratore cambia il primario: il primario scurito per la leggibilità, il salvataggio e il tema che lo usa", async ({ page }) => {
     await loginAs(page, 'admin')
     const stored = await (await page.request.get('/api/v1/app-settings/')).json()
     try {
       await page.goto('/settings')
       const primary = page.locator('[data-test-subj="branding-color-primary"]')
       await primary.fill('#888888')
-      await expect(page.locator('[data-test-subj="branding-contrast-warning"]')).toBeVisible()
+      await expect(page.locator('[data-test-subj="branding-primary-adjusted"]')).toContainText('#5c5c5c')
       await primary.fill('#7a3e10')
-      await expect(page.locator('[data-test-subj="branding-contrast-warning"]')).toHaveCount(0)
+      await expect(page.locator('[data-test-subj="branding-primary-adjusted"]')).toHaveCount(0)
       const saved = page.waitForResponse((response) => response.url().includes('/api/v1/app-settings/') && response.request().method() === 'PATCH')
       await page.locator('[data-test-subj="admin-branding-save"]').click()
       const response = await saved

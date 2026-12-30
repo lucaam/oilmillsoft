@@ -250,7 +250,7 @@ function PrintFlyout({ onClose, onPrinted }) {
         <Button variant="default" loading={busy} disabled={!valid} onClick={show} data-test-subj="label-print-preview">{t('labels.prints.preview')}</Button>
       </OnlineOnly>
       <OnlineOnly>
-        <Button leftSection={<IconPrinter size={16} />} onClick={print} loading={busy} disabled={!valid || !preview} data-test-subj="label-print-save">{t('labels.prints.print')}</Button>
+        <Button variant="filled" leftSection={<IconPrinter size={16} />} onClick={print} loading={busy} disabled={!valid || !preview} data-test-subj="label-print-save">{t('labels.prints.print')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -394,7 +394,7 @@ export default function PrintsTab({ user }) {
       <Group justify="flex-end">
         {printer && (
           <OnlineOnly>
-            <Button leftSection={<IconPrinter size={16} />} onClick={() => setCreating(true)} data-test-subj="label-print-new">{t('labels.prints.new')}</Button>
+            <Button variant="filled" leftSection={<IconPrinter size={16} />} onClick={() => setCreating(true)} data-test-subj="label-print-new">{t('labels.prints.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

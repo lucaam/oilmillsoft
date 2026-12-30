@@ -83,7 +83,7 @@ export default function PrivacyNoticesTab({ onChanged }) {
           <ErrorAlert error={error} data-test-subj="bookings-privacy-error" />
           <Group>
             <OnlineOnly>
-              <Button type="submit" loading={busy} disabled={!title.trim() || !bodyIt.trim()} data-test-subj="bookings-privacy-publish">
+              <Button variant="filled" type="submit" loading={busy} disabled={!title.trim() || !bodyIt.trim()} data-test-subj="bookings-privacy-publish">
                 {t('booking.privacy.publish')}
               </Button>
             </OnlineOnly>

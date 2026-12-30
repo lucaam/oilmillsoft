@@ -10,7 +10,7 @@ import { DataTable, Page } from '../ui'
 
 const RELOAD_DELAY_MS = 300
 // the row a notification points at
-const HIGHLIGHT = { background: 'var(--mantine-primary-color-light)' }
+const HIGHLIGHT = { background: 'var(--app-selection)' }
 const FALLBACK_RELOAD_MS = 60_000
 
 export function normalizeText(value) {

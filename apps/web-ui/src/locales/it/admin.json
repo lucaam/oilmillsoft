@@ -25,19 +25,21 @@
       "saved": "Branding del frantoio aggiornato.",
       "save_failed": "Salvataggio del branding non riuscito.",
       "colors_title": "Colori",
-      "colors_help": "Vuoto: il colore predefinito, in grigio nel campo.",
+      "colors_help": "Le superfici restano neutre: questi colori sono accenti. Vuoto: il colore predefinito.",
       "color": {
         "primary": "Primario",
         "secondary": "Secondario",
-        "background": "Sfondo",
+        "background": "Sfondo della pagina di accesso",
         "highlight": "Evidenza",
         "text": "Testo"
       },
       "preview": "Anteprima",
-      "preview_text": "Il testo delle pagine sullo sfondo del frantoio.",
+      "preview_text": "Una riga selezionata sulle superfici neutre.",
       "preview_button": "Pulsante",
       "preview_badge": "Etichetta",
-      "contrast_low": "Il testo dei pulsanti si legge male su questo primario (contrasto {{ratio}}:1, serve almeno {{min}}:1): scegli un primario più scuro o più chiaro."
+      "primary_adjusted": "Per la leggibilità i pulsanti usano il primario scurito, {{color}}.",
+      "primary_status": "Il primario somiglia al colore di {{states}}: un'azione si confonde con lo stato. Scegline uno di tinta diversa.",
+      "status": {"red": "errore", "green": "conferma", "yellow": "avviso", "blue": "informazione"}
     },
     "scale": {
       "title": "Configurazione bilancia",

@@ -371,6 +371,13 @@ describe('apiFetch network outcomes', () => {
     expect(networkStatus(getNetworkState())).toBe('online')
   })
 
+  it('takes a 502 in JSON as the backend answering: the address service is down, not the server', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, headers: new Headers({ 'Content-Type': 'application/json' }),
+      json: async () => ({ code: 'address_lookup_failed', detail: 'Ricerca indirizzi non disponibile.' }) }))
+    await expect(apiFetch('/address/suggestions/?q=via')).rejects.toMatchObject({ name: 'ApiError', status: 502, code: 'address_lookup_failed' })
+    expect(networkStatus(getNetworkState())).toBe('online')
+  })
+
   it('times out after timeoutMs with a NetworkError, while the caller\'s abort stays an AbortError', async () => {
     const hanging = (_url, { signal }) => new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))

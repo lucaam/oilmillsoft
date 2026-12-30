@@ -180,6 +180,7 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
       <Group gap="sm">
         <OnlineOnly>
           <Button
+            variant="light"
             leftSection={<IconDeviceFloppy size={16} />}
             onClick={save}
             loading={saving}

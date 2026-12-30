@@ -17,11 +17,11 @@ export function QuickFilters({ chips, isActive, countOf, onToggle }) {
           <Button
             key={chip.id}
             radius="xl"
-            variant={active ? 'filled' : 'default'}
+            variant={active ? 'light' : 'default'}
             aria-pressed={active}
             onClick={() => onToggle(chip.id)}
             rightSection={count === null || count === undefined ? null : (
-              <Badge component="span" size="sm" circle={count < 10} variant={active ? 'white' : 'light'}>{count}</Badge>
+              <Badge component="span" size="sm" circle={count < 10} variant={active ? 'filled' : 'light'}>{count}</Badge>
             )}
             data-test-subj={`data-table-chip-${chip.id}`}
           >

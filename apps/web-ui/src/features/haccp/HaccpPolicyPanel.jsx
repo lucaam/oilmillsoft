@@ -158,7 +158,7 @@ function Policy({ canWrite, onSaved }) {
             </Text>
             {canWrite && (
               <OnlineOnly>
-                <Button type="submit" loading={saving} disabled={!dirty} data-test-subj="policy-haccp-save">{t('haccp.policy.save')}</Button>
+                <Button variant="filled" type="submit" loading={saving} disabled={!dirty} data-test-subj="policy-haccp-save">{t('haccp.policy.save')}</Button>
               </OnlineOnly>
             )}
           </Group>
@@ -236,7 +236,7 @@ function Registers({ canWrite }) {
       render: (name, row) => (
         <Stack gap={4}>
           <Text size="sm" fw={600}>{name}</Text>
-          <Box><StatusBadge tone={row.obligation === 'obligation' ? 'brand' : 'neutral'}>{t(`haccp.registers.obligation_${row.obligation}`)}</StatusBadge></Box>
+          <Box><StatusBadge tone="neutral" variant={row.obligation === 'obligation' ? 'light' : 'outline'}>{t(`haccp.registers.obligation_${row.obligation}`)}</StatusBadge></Box>
           {rowErrors[row.code] && <Text size="xs" c="red" data-test-subj={`policy-haccp-register-error-${row.code}`}>{rowErrors[row.code]}</Text>}
         </Stack>
       ),
@@ -285,7 +285,7 @@ function Registers({ canWrite }) {
             <Group justify="flex-end" gap="sm">
               <Button variant="default" data-autofocus onClick={() => setConfirming(null)} data-test-subj="policy-haccp-confirm-cancel">{t('haccp.cancel')}</Button>
               <OnlineOnly>
-                <Button color="red" loading={busy === confirming.code} onClick={() => save(confirming, true)} data-test-subj="policy-haccp-confirm">
+                <Button variant="filled" color="red" loading={busy === confirming.code} onClick={() => save(confirming, true)} data-test-subj="policy-haccp-confirm">
                   {t('haccp.policy.confirm_off')}
                 </Button>
               </OnlineOnly>

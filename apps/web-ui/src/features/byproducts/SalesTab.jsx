@@ -127,7 +127,7 @@ export default function SalesTab({ user, products, onChanged }) {
           onChange={(event) => { setWithoutDocument(event.currentTarget.checked); setPage(0) }} data-test-subj="byprod-sales-without-document" />
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="byprod-sale-add">{t('byproducts.sales.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="byprod-sale-add">{t('byproducts.sales.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

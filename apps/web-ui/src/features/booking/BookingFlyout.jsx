@@ -118,6 +118,8 @@ export default function BookingFlyout({ bookingId, user, onClose, onChanged }) {
     ...(booking.overbooked_reason ? [{ title: t('booking.fields.overbooked_reason'), description: booking.overbooked_reason }] : []),
   ] : []
 
+  // a held booking offers both: the confirmation is its primary action
+  const confirmable = manage && actions.includes('confirm')
   const footer = booking ? (
     <Group gap="sm" justify="flex-end" wrap="wrap">
       <Button variant="default" onClick={onClose} data-test-subj="booking-flyout-close">{t('booking.close')}</Button>
@@ -131,14 +133,14 @@ export default function BookingFlyout({ bookingId, user, onClose, onChanged }) {
           <Button variant="light" color="red" onClick={() => setCancelling(true)} data-test-subj="booking-flyout-cancel">{t('booking.actions.cancel')}</Button>
         </OnlineOnly>
       )}
-      {manage && actions.includes('confirm') && (
+      {confirmable && (
         <OnlineOnly>
-          <Button loading={busy === 'confirm'} onClick={() => confirm()} data-test-subj="booking-flyout-confirm">{t('booking.actions.confirm')}</Button>
+          <Button variant="filled" loading={busy === 'confirm'} onClick={() => confirm()} data-test-subj="booking-flyout-confirm">{t('booking.actions.confirm')}</Button>
         </OnlineOnly>
       )}
       {actions.includes('check_in') && can(user, 'booking.checkin') && (
         <OnlineOnly>
-          <Button onClick={() => setCheckingIn(true)} data-test-subj="booking-flyout-checkin">{t('booking.actions.check_in')}</Button>
+          <Button variant={confirmable ? 'default' : 'filled'} onClick={() => setCheckingIn(true)} data-test-subj="booking-flyout-checkin">{t('booking.actions.check_in')}</Button>
         </OnlineOnly>
       )}
     </Group>

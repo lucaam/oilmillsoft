@@ -138,7 +138,7 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
         <Group justify="space-between">
           <Button variant="default" onClick={onClose} data-test-subj="sian-classify-cancel">{t('sian.cancel')}</Button>
           <OnlineOnly>
-            <Button type="submit" form={formId} loading={busy} disabled={busy || !body || unconfirmed} data-test-subj="sian-classify-save">
+            <Button variant="filled" type="submit" form={formId} loading={busy} disabled={busy || !body || unconfirmed} data-test-subj="sian-classify-save">
               {t('sian.classifications.save')}
             </Button>
           </OnlineOnly>

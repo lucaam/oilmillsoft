@@ -77,7 +77,7 @@ function SaleActionFlyout({ action, sale, onClose, onDone }) {
     <Group justify="space-between">
       <Button variant="default" onClick={onClose} data-test-subj={`retail-${action}-close`}>{t('retail.cancel')}</Button>
       <OnlineOnly>
-        <Button color={action === 'void' ? 'red' : undefined} loading={busy} disabled={!valid}
+        <Button variant="filled" color={action === 'void' ? 'red' : undefined} loading={busy} disabled={!valid}
           onClick={() => (action === 'void' ? setModal(true) : send())} data-test-subj={`retail-${action}-save`}>
           {t(`retail.sales.${action}_save`)}
         </Button>

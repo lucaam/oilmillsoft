@@ -629,7 +629,7 @@ export default function QueuePage({ user }) {
           {t('queue.board.advance_open')}
         </Button>
       </OnlineOnly>
-      <Button leftSection={<IconCirclePlus size={18} />} data-test-subj="queue-add-open" onClick={() => setAddOpen(true)}>
+      <Button variant="filled" leftSection={<IconCirclePlus size={18} />} data-test-subj="queue-add-open" onClick={() => setAddOpen(true)}>
         {t('queue.board.add_open', { count: visibleSuggestions.length })}
       </Button>
     </>
@@ -640,10 +640,10 @@ export default function QueuePage({ user }) {
     return (
       <Button
         radius="xl"
-        variant={active ? 'filled' : 'default'}
+        variant={active ? 'light' : 'default'}
         aria-pressed={active}
         onClick={() => setChip((current) => (current === id ? null : id))}
-        rightSection={<Badge component="span" size="sm" circle={count < 10} variant={active ? 'white' : 'light'}>{count}</Badge>}
+        rightSection={<Badge component="span" size="sm" circle={count < 10} variant={active ? 'filled' : 'light'}>{count}</Badge>}
         data-test-subj={`queue-filter-${id}`}
       >
         {label}

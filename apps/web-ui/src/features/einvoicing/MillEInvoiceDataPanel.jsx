@@ -207,7 +207,7 @@ export default function MillEInvoiceDataPanel({ user }) {
             ))}
             <ErrorAlert error={error} data-test-subj="settings-einvoice-save-error" />
             <Group justify="flex-end">
-              <Button type="submit" loading={busy} disabled={!dirty || invalid || offline.disabled} data-test-subj="settings-einvoice-save">
+              <Button variant="filled" type="submit" loading={busy} disabled={!dirty || invalid || offline.disabled} data-test-subj="settings-einvoice-save">
                 {t('einvoicing.mill.save')}
               </Button>
             </Group>

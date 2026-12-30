@@ -50,7 +50,7 @@ function CertificateModal({ analysis, onUpload, onCancel }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onCancel} disabled={busy} data-test-subj="quality-analysis-certificate-cancel">{t('quality.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={!file} onClick={confirm} data-test-subj="quality-analysis-certificate-confirm">
+            <Button variant="filled" loading={busy} disabled={!file} onClick={confirm} data-test-subj="quality-analysis-certificate-confirm">
               {t('quality.analyses.attach')}
             </Button>
           </OnlineOnly>
@@ -247,7 +247,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
         <Box flex={1} />
         {canWrite && (
           <OnlineOnly>
-            <Button leftSection={<IconPlus size={16} />} onClick={openNew} data-test-subj="quality-analysis-new">{t('quality.analyses.new')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={openNew} data-test-subj="quality-analysis-new">{t('quality.analyses.new')}</Button>
           </OnlineOnly>
         )}
       </Group>

@@ -145,7 +145,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
   const footer = (
     <Group justify="space-between" gap="sm" grow={big}>
       <Button variant="default" onClick={onClose} data-test-subj="manual-weighing-cancel">{t('common.cancel')}</Button>
-      <Button type="submit" form={FORM_ID} leftSection={<IconDeviceFloppy size={16} />} loading={busy || settings.loading} data-test-subj="manual-weighing-submit">
+      <Button variant="filled" type="submit" form={FORM_ID} leftSection={<IconDeviceFloppy size={16} />} loading={busy || settings.loading} data-test-subj="manual-weighing-submit">
         {t('weighings.manual_submit')}
       </Button>
     </Group>
@@ -191,7 +191,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 <Button
                   key={mode.id}
                   flex={1}
-                  variant={form.tare_mode === mode.id ? 'filled' : 'default'}
+                  variant={form.tare_mode === mode.id ? 'light' : 'default'}
                   aria-pressed={form.tare_mode === mode.id}
                   onClick={() => set({ tare_mode: mode.id, tare_confirmed: false })}
                   data-test-subj={`manual-weighing-tare-mode-${mode.id}`}

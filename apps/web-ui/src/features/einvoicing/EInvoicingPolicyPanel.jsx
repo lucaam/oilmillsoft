@@ -156,7 +156,7 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
               </Text>
             ) : <span />}
             {canWrite && (
-              <Button type="submit" loading={saving} disabled={!dirty || invalid || offline.disabled} data-test-subj="policy-einvoicing-save">
+              <Button variant="filled" type="submit" loading={saving} disabled={!dirty || invalid || offline.disabled} data-test-subj="policy-einvoicing-save">
                 {t('einvoicing.policy.save')}
               </Button>
             )}

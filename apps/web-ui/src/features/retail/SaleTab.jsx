@@ -408,7 +408,7 @@ export default function SaleTab({ user }) {
                 <ErrorAlert error={error} data-test-subj="retail-sale-failed" />
                 {!draft && (
                   <OnlineOnly>
-                    <Button type="submit" fullWidth loading={busy} disabled={!cartValid || !split} data-test-subj="retail-draft">
+                    <Button variant="filled" type="submit" fullWidth loading={busy} disabled={!cartValid || !split} data-test-subj="retail-draft">
                       {t('retail.sale.book')}
                     </Button>
                   </OnlineOnly>
@@ -426,7 +426,7 @@ export default function SaleTab({ user }) {
                   <RtDocumentFields value={rtDocument} onChange={setRtDocument} prefix="retail" disabled={busy} />
                   <Group gap="sm" wrap="wrap">
                     <OnlineOnly>
-                      <Button loading={busy} disabled={!rtValid(rtDocument)} onClick={() => confirm(false)} data-test-subj="retail-confirm">
+                      <Button variant="filled" loading={busy} disabled={!rtValid(rtDocument)} onClick={() => confirm(false)} data-test-subj="retail-confirm">
                         {t('retail.sale.confirm')}
                       </Button>
                     </OnlineOnly>

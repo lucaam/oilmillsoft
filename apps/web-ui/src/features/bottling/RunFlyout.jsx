@@ -193,7 +193,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       </Button>
       {!done && (
         <OnlineOnly>
-          <Button onClick={save} loading={busy} disabled={!policy || !formats} data-test-subj="bottling-run-save">{t('bottling.run.save')}</Button>
+          <Button variant="filled" onClick={save} loading={busy} disabled={!policy || !formats} data-test-subj="bottling-run-save">{t('bottling.run.save')}</Button>
         </OnlineOnly>
       )}
     </Group>

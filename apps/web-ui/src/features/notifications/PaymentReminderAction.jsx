@@ -212,6 +212,7 @@ function ReminderModal({ credits, bulk, onClose, onSent }) {
           {!summary && (
             <OnlineOnly>
               <Button
+                variant="filled"
                 leftSection={<IconMail size={16} />}
                 onClick={send}
                 loading={sending}

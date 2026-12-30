@@ -94,7 +94,7 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
         />
         {manage && (
           <OnlineOnly>
-            <Button leftSection={<IconCirclePlus size={18} />} onClick={() => setCreating({ day, line_id: lineId || undefined })} data-test-subj="bookings-new">
+            <Button variant="filled" leftSection={<IconCirclePlus size={18} />} onClick={() => setCreating({ day, line_id: lineId || undefined })} data-test-subj="bookings-new">
               {t('booking.new.open')}
             </Button>
           </OnlineOnly>
@@ -180,7 +180,7 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
               </StatusBadge>
               {booking.allowed_actions.includes('check_in') && can(user, 'booking.checkin') && (
                 <OnlineOnly>
-                  <Button onClick={() => setCheckingIn(booking)} data-test-subj={`bookings-checkin-${booking.code}`}>
+                  <Button variant="light" onClick={() => setCheckingIn(booking)} data-test-subj={`bookings-checkin-${booking.code}`}>
                     {t('booking.actions.check_in')}
                   </Button>
                 </OnlineOnly>

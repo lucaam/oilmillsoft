@@ -31,13 +31,13 @@ export default function QueueBoard({ lanes, capacity, cardProps, focusId = null 
             return (
               <Button
                 key={lane}
-                variant={active ? 'filled' : 'default'}
+                variant={active ? 'light' : 'default'}
                 aria-pressed={active}
                 onClick={() => setSelected(lane)}
                 data-test-subj={`queue-lane-tab-${lane}`}
                 px="xs"
                 rightSection={(
-                  <Badge component="span" size="sm" variant={active ? 'white' : 'light'} data-test-subj={`queue-lane-count-${lane}`}>
+                  <Badge component="span" size="sm" variant={active ? 'filled' : 'light'} data-test-subj={`queue-lane-count-${lane}`}>
                     {lane === 'milling' && capacity?.total ? `${capacity.used}/${capacity.total}` : lanes[lane].length}
                   </Badge>
                 )}

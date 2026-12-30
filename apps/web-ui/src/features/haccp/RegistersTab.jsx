@@ -66,7 +66,7 @@ export default function RegistersTab({ user, onOpenTab }) {
       render: (name, row) => (
         <Group gap={6} wrap="wrap">
           <Text size="sm" fw={600}>{name}</Text>
-          <StatusBadge tone={row.obligation === 'obligation' ? 'brand' : 'neutral'} data-test-subj="haccp-register-obligation">
+          <StatusBadge tone="neutral" variant={row.obligation === 'obligation' ? 'light' : 'outline'} data-test-subj="haccp-register-obligation">
             {t(`haccp.registers.obligation_${row.obligation}`)}
           </StatusBadge>
           {!row.verified && (
