@@ -36,6 +36,9 @@ const HIGHLIGHT = 'var(--app-selection)'
 let lastLoadedAt = null
 
 const displayName = (customer) => customer.full_name || [customer.first_name, customer.last_name].filter(Boolean).join(' ')
+const isCompany = (row) => Number(row.customer_type) === 2 || Boolean(row.vat_number)
+// a company's business name is its full_name, which the server keeps apart from the names
+const surnameOrCompany = (row) => (isCompany(row) ? row.full_name || row.last_name : row.last_name)
 // C2 before C10 (the numbers are text: "C0010" < "C002" as text)
 const naturalKey = (value) => String(value ?? '').replace(/\d+/g, (digits) => digits.padStart(12, '0'))
 
@@ -384,7 +387,7 @@ export default function CustomersPage({ user }) {
       ? <InlineField key={`${row.id}:${field}:${value ?? ''}:${row.version ?? ''}:${revisions[row.id] ?? 0}`} customer={row} field={field} label={label} onSave={saveInlineField} />
       : text(value)),
   })
-  const isCompany = (row) => Number(row.customer_type) === 2 || Boolean(row.vat_number)
+  const surname = editable('last_name', t('customers.columns.last_name'), { mobileOptions: { show: false }, sortable: surnameOrCompany })
   const columns = [
     {
       field: 'customer_number',
@@ -401,7 +404,8 @@ export default function CustomersPage({ user }) {
         </Group>
       ),
     },
-    editable('last_name', t('customers.columns.last_name'), { mobileOptions: { show: false } }),
+    // a company's name is edited in the form: its cell would change the last name, not the name shown
+    { ...surname, render: (value, row) => (isCompany(row) ? text(surnameOrCompany(row)) : surname.render(value, row)) },
     editable('first_name', t('customers.columns.first_name'), { mobileOptions: { show: false } }),
     { field: 'full_name', name: t('customers.columns.company'), defaultHidden: true, mobileOptions: { show: false }, render: (value, row) => (isCompany(row) ? text(value) : '-') },
     // personal identifiers and the address are one click away (Colonne), not on every screen
