@@ -434,6 +434,27 @@ describe('QueuePage and the milling lines', () => {
     expect(statusRequests[0].body).toMatchObject({ status: 'milling', line_id: 1 })
   })
 
+  it('spins the start only while its request runs, not while the line is asked', async () => {
+    lines = TWO_LINES
+    let answer
+    statusAnswers = [{ until: new Promise((resolve) => { answer = resolve }), status: 200,
+      body: { status: 'milling', ticket_id: 12, event_id: 501, already_applied: false, warnings: [] } }]
+    const { card } = await renderQueue()
+    await linesRead()
+    const start = within(card('C0022')).getByTestId('queue-action-milling')
+    fireEvent.click(start)
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(start).not.toHaveAttribute('data-loading')
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-2')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    // the request on its way: the card's action spins (the card already shows the partita milling)
+    const spinning = () => card('C0022').querySelector('[data-test-subj^="queue-action-"][data-loading]')
+    await waitFor(() => expect(spinning()).not.toBeNull())
+    answer()
+    await waitFor(() => expect(spinning()).toBeNull())
+  })
+
   it('keeps the chosen line when the start goes again after a refusal of the guard', async () => {
     lines = TWO_LINES
     statusAnswers = [{ status: 409, body: { detail: 'Fascicolo richiesto.', code: 'fascicolo_required', overridable: true } }]
