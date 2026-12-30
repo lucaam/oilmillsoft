@@ -7,10 +7,11 @@ misconfigurations:
   - id: DS-0026
     paths:
       - apps/backend/Dockerfile
-      - apps/web-ui/Dockerfile
     statement: >-
-      No HEALTHCHECK in the image: the checks are where it runs, the healthcheck of
-      docker-compose.prod.yml and the probes of the Helm chart (Kubernetes ignores HEALTHCHECK).
+      No HEALTHCHECK in the backend image: one image, five commands (daphne, the Celery worker,
+      beat, the scale reader, the migrations), each with its own check where it runs, the
+      healthchecks of docker-compose.prod.yml and the probes of the Helm chart (Kubernetes
+      ignores HEALTHCHECK).
 
   - id: KSV-0011
     paths:

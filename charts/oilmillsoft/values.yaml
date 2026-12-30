@@ -358,6 +358,16 @@ socketReader:
   # refuses every connection. The source IP the pod sees depends on the Service (see below).
   allowedIps: ""
   zeroBandKg: "2.0"
+  # The reader's sender thread marks it alive every 30 seconds, also while the backend is down:
+  # an exec probe fails when the mark is older than 5 minutes (a sender stuck on the spool or on
+  # a request). No readiness probe: a probe connection to the scale port would be logged as a
+  # rejected peer or a scale that came and went, and in tcp_connect mode nothing listens there.
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 60
+    periodSeconds: 60
+    timeoutSeconds: 10
+    failureThreshold: 3
   service:
     # LoadBalancer (or NodePort) when the indicator connects from the plant's LAN; then
     # externalTrafficPolicy Local keeps its source IP for allowedIps.
@@ -395,6 +405,15 @@ ingestion:
   logFile: extrim.log
   pollSeconds: null
   batchSize: null
+  # The daemon marks itself alive at every round of its loop (at most a minute apart, also while
+  # the backend is down): an exec probe fails when the mark is older than 5 minutes, a loop
+  # stuck on the log folder (an NFS mount that stopped answering) or on a request.
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 60
+    periodSeconds: 60
+    timeoutSeconds: 10
+    failureThreshold: 3
   # Read offset and dead letter.
   persistence:
     enabled: true

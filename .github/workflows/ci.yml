@@ -671,8 +671,13 @@ jobs:
           docker run --rm --add-host backend:127.0.0.1 oilmill-web:ci nginx -t
           docker run --rm --add-host backend:127.0.0.1 -e OILMILL_NUM_PROXIES=2 oilmill-web:ci nginx -t
 
-      - name: Forklift image runs as a non-root user
-        run: docker run --rm oilmill-ingestion:ci sh -c 'test "$(id -u)" = 1000 && python -c "import ingestion.main"'
+      - name: The web, forklift and Caddy images run as non-root users
+        run: |
+          docker run --rm oilmill-ingestion:ci sh -c 'test "$(id -u)" = 1000 && python -c "import ingestion.main"'
+          test "$(docker run --rm oilmill-web:ci id -u)" = 101
+          # Caddy starts with NET_BIND_SERVICE alone, as infra/https/compose.yml runs it
+          test "$(docker run --rm --cap-drop ALL --cap-add NET_BIND_SERVICE oilmill-caddy:ci id -u)" = 1000
+          docker run --rm --cap-drop ALL --cap-add NET_BIND_SERVICE oilmill-caddy:ci caddy version
 
       # A placeholder token of the Cloudflare format: the module checks it when it loads.
       - name: Caddyfile of the HTTPS front, in both certificate modes

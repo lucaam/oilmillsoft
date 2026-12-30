@@ -43,7 +43,7 @@ server {
 
     # the web-ui "prod" image: single-page app and the mill logo (/media, served inert)
     location / {
-        proxy_pass http://web:80;
+        proxy_pass http://web:8080;
     }
 
     # anonymous public API only: queue for the TV, link pages, QR images and name unlock; JSON and

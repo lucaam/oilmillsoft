@@ -172,6 +172,27 @@ def scale_ref(parsed: Dict[str, str], occurred_at: str) -> str:
 BAD_RECORD_STATUSES = {400, 422}
 SEND_CHUNK = 50
 
+# Liveness: the sender thread touches this file at every round (30 s) and after every chunk it
+# delivers, also while the backend is down. health_check(), the healthcheck of
+# docker-compose.prod.yml and the probe of the Helm chart, fails when it is older than 5 minutes:
+# a sender stuck on the spool's volume or on a request. The reading thread needs no check: when
+# it ends, the process ends.
+HEALTH_FILE = "/tmp/scale-reader.alive"  # noqa: S108 (the container's own /tmp, an emptyDir in the chart)
+HEALTH_MAX_AGE_SECONDS = 300.0
+
+
+def is_alive(path: str, max_age_seconds: float = HEALTH_MAX_AGE_SECONDS, now: Optional[float] = None) -> bool:
+    try:
+        touched = os.path.getmtime(path)
+    except OSError:
+        return False
+    return (time.time() if now is None else now) - touched < max_age_seconds
+
+
+def health_check() -> None:
+    """Exit 0 when the reader is alive: the command of the healthchecks."""
+    raise SystemExit(0 if is_alive(HEALTH_FILE) else 1)
+
 
 class Spool:
     """Captured weights the backend has not acknowledged yet (JSON lines on disk), so a
@@ -311,8 +332,9 @@ def _build_config(remote: dict) -> dict:
 UNRECOGNIZED_WARNING_SECONDS = 60.0
 
 class ScaleReader:
-    def __init__(self, cfg: dict, backend_url: str, spool_path: Optional[str] = None):
+    def __init__(self, cfg: dict, backend_url: str, spool_path: Optional[str] = None, health_path: str = HEALTH_FILE):
         self._cfg = cfg
+        self._health_path = health_path
         self._backend_url = backend_url
         self._stop = threading.Event()
         self._spool = Spool(spool_path or os.getenv("SCALE_SPOOL_PATH", "/var/lib/oilmill/scale-spool.jsonl"))
@@ -571,6 +593,7 @@ class ScaleReader:
                 return
             self._set_aside_invalid(chunk, response)
             self._drop_sent(len(chunk))
+            self._mark_alive()  # a long backlog is progress too
             data = response.json()
             logger.info(f"Ingest OK — created={data.get('created')} duplicates={data.get('duplicates')} conflicts={data.get('conflicts')}")
 
@@ -611,9 +634,18 @@ class ScaleReader:
         except requests.RequestException:
             pass  # the backend may be down: the spool takes care of the weighings
 
+    def _mark_alive(self) -> None:
+        # a file that cannot be written fails the healthcheck, never the reader
+        try:
+            with open(self._health_path, "a"):
+                os.utime(self._health_path)
+        except OSError:
+            pass
+
     def _send_forever(self, every_seconds: float = 30.0) -> None:
         last_heartbeat = 0.0
         while not self._stop.is_set():
+            self._mark_alive()
             self._wake.wait(every_seconds)
             self._wake.clear()
             try:
