@@ -4,13 +4,13 @@ name: CI
 #   - Pull requests: the job names are the required status checks of the `main` ruleset (rename a
 #     job only together with the ruleset). The jobs of the areas a change does not touch are
 #     skipped, and a skipped job counts as passed.
-#   - Push to main, the nightly schedule, a manual run and a call from another workflow
-#     (workflow_call, e.g. release.yml as its gate): every job runs.
+#   - Every push to main runs it through release.yml, which calls it (workflow_call) as the
+#     gate of the release: no push trigger here, or main would run it twice. There, on the
+#     nightly schedule and on a manual run every job runs. A caller grants at most
+#     `contents: read` and `pull-requests: read`, all these jobs ask for.
 # The full E2E suite is not here: it takes about 30 minutes, see e2e.yml. Here runs its smoke.
 on:
   pull_request:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -20,8 +20,8 @@ permissions: {}
 
 concurrency:
   # One group per workflow, ref and event: a new push to a pull request cancels the run of the
-  # previous one; on main a run never stops the one in progress. In a workflow_call workflow_ref
-  # names the caller, so a call from release.yml never waits on the push run of the same commit.
+  # previous one; elsewhere a run never stops the one in progress. In a workflow_call
+  # workflow_ref names the caller (release.yml, whose own group is "release").
   group: ci-${{ github.workflow_ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -143,7 +143,6 @@ jobs:
       contents: read
     services:
       postgres:
-        # renovate: datasource=docker
         image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_USER: oilmill
@@ -211,7 +210,6 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        # renovate: datasource=docker
         image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_USER: oilmill
@@ -222,7 +220,6 @@ jobs:
           --health-cmd "pg_isready -U oilmill -d oilmill"
           --health-interval 5s --health-timeout 5s --health-retries 20
       redis:
-        # renovate: datasource=docker
         image: redis:7@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
         ports: ["6379:6379"]
         options: >-
