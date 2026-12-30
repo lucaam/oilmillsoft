@@ -184,7 +184,7 @@ export function describeAuditEvent(event, t) {
     case 'revenue.repriced':
       return t('audit.events.revenue_repriced', { number, count: payload.weighing_ids?.length || 0 })
     case 'audit.regulatory_purged':
-      return t('audit.events.regulatory_purged', { count: Number(payload.deleted) || 0, before: formatDate(payload.before), years: payload.older_than_years ?? '' })
+      return t('audit.events.regulatory_purged', { count: payload.deleted ?? 0, before: formatDate(payload.before), years: payload.older_than_years ?? '' })
     case 'cooperative.member_series_changed':
       return t(payload.is_active ? 'audit.events.member_series_on' : 'audit.events.member_series_off', { series: payload.series || 'AS' })
     default:
