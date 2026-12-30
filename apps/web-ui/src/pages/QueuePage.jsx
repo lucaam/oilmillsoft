@@ -83,6 +83,9 @@ const destinationBody = (destination) => Object.fromEntries(
   ['destination', 'tank_id'].filter((key) => destination?.[key] != null && destination[key] !== '').map((key) => [key, destination[key]]),
 )
 // refusals about the destination (also an own partita's tank of the mill), shown on its field
+// a refusal of the chosen milling line (invalid_line until the backend's rename to
+// invalid_processing_line is in release)
+const LINE_REFUSALS = new Set(['invalid_processing_line', 'invalid_line'])
 const DESTINATION_ERRORS = new Set([
   'tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin', 'invalid_tank',
   'invalid_destination',
@@ -482,7 +485,7 @@ export default function QueuePage({ user }) {
       // the completion: no confirmation there)
       if (completed && DESTINATION_ERRORS.has(err?.code)) {
         setAdvance((previous) => (previous ? { ...previous, destinationError: message } : previous))
-      } else if (lineId && err?.code === 'invalid_line') {
+      } else if (lineId && LINE_REFUSALS.has(err?.code)) {
         setAdvance((previous) => (previous ? { ...previous, lineError: message } : previous))
       } else {
         setAdvanceError(message)
