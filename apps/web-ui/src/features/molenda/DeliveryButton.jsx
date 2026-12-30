@@ -15,12 +15,16 @@ import DeliveryModal, { deliveryErrorText } from './DeliveryModal'
 
 // What the undo does with the charges, as the server decides it: it reopens those the delivery
 // closed (charges_closed_by_delivery) while they are still closed (charges_closed_at); without the
-// field the text promises nothing.
+// field the text promises nothing. A partita picked up before its delivery stays collected
+// (status_after_undo), else it is "pronta" again.
 function undoConfirmKey(ticket, settlement) {
   const closedHere = settlement.charges_closed_by_delivery
-  if (typeof closedHere !== 'boolean') return 'molenda.undo_confirm'
-  if (!ticket.charges_closed_at) return 'molenda.undo_confirm_open'
-  return closedHere ? 'molenda.undo_confirm_reopen' : 'molenda.undo_confirm_keep'
+  let key = 'molenda.undo_confirm'
+  if (typeof closedHere === 'boolean') {
+    if (!ticket.charges_closed_at) key = 'molenda.undo_confirm_open'
+    else key = closedHere ? 'molenda.undo_confirm_reopen' : 'molenda.undo_confirm_keep'
+  }
+  return settlement.status_after_undo === 'collected' ? `${key}_collected` : key
 }
 
 // The charges after the undo, from its answer (charges_reopened): reopened, or still closed when

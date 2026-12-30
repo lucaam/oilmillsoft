@@ -427,6 +427,27 @@ describe('DeliveryButton', () => {
     expect(await confirmText({})).toContain('gli addebiti chiusi da questa consegna tornano aperti')
   })
 
+  it('says in the confirmation whether the partita stays collected or is "pronta" again (status_after_undo)', async () => {
+    const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00', charges_closed_by_delivery: true }
+    const confirmText = async (extra, closedAt = '2026-11-19T10:00:00+01:00') => {
+      const { unmount } = wrap(<DeliveryButton ticket={ticket('collected', { charges_closed_at: closedAt, settlement: { ...settlement, ...extra } })} user={as('office')} />)
+      fireEvent.click(screen.getByTestId('delivery-undo'))
+      const text = (await screen.findByRole('dialog')).textContent
+      unmount()
+      return text
+    }
+    // picked up before the delivery: it stays collected, never "pronta"
+    const collected = await confirmText({ status_after_undo: 'collected' })
+    expect(collected).toContain('gli addebiti riaperti; la partita, ritirata prima della consegna, resta ritirata.')
+    expect(collected).not.toContain('pronta')
+    expect(await confirmText({ status_after_undo: 'collected', charges_closed_by_delivery: false })).toContain('resta ritirata; gli addebiti, chiusi prima della consegna, restano chiusi')
+    expect(await confirmText({ status_after_undo: 'collected' }, null)).toContain('resta ritirata; gli addebiti sono già aperti')
+    expect(await confirmText({ status_after_undo: 'collected', charges_closed_by_delivery: undefined })).toContain('tornano aperti; la partita, ritirata prima della consegna, resta ritirata')
+    // back to "pronta", and the text of today without the field
+    expect(await confirmText({ status_after_undo: 'completed' })).toContain('gli addebiti riaperti e la partita torna "pronta".')
+    expect(await confirmText({})).toContain('gli addebiti riaperti e la partita torna "pronta".')
+  })
+
   it('says after the undo which charges reopened, from its answer', async () => {
     const settlement = { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' }
     const undo = async (answerBody, closedByDelivery) => {

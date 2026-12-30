@@ -126,6 +126,8 @@ test.describe.serial('Consegna e molenda (T0A)', () => {
     await openCollected(page)
     const collected = lane(page, 'collected').locator(`[data-ticket-id="${ticket.id}"]`)
     await collected.locator('[data-test-subj="delivery-undo"]').click()
+    // delivered from "pronta" (status_after_undo completed): the confirmation says it goes back there
+    await expect(page.locator('[data-test-subj="confirm-modal"]')).toContainText(/torna "pronta"|is "ready" again/)
     const undone = page.waitForResponse((response) => response.url().endsWith(`/queue-tickets/${ticket.id}/delivery/undo/`))
     await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
     expect((await undone).status()).toBe(200)

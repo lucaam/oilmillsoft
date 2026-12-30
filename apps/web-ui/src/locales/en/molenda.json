@@ -106,6 +106,10 @@
     "undo_confirm_keep": "The delivery's tank movements are reversed and the partita is \"ready\" again; the charges, closed before the delivery, stay closed.",
     "undo_confirm_open": "The delivery's tank movements are reversed and the partita is \"ready\" again; the charges are open already.",
     "undone_charges_reopened": "The charges the delivery closed are open again.",
-    "undone_charges_kept": "The charges, closed before the delivery, stay closed."
+    "undone_charges_kept": "The charges, closed before the delivery, stay closed.",
+    "undo_confirm_collected": "The delivery's tank movements are reversed and the charges this delivery closed are open again; the partita, collected before the delivery, stays collected.",
+    "undo_confirm_reopen_collected": "The delivery's tank movements are reversed and the charges reopened; the partita, collected before the delivery, stays collected.",
+    "undo_confirm_keep_collected": "The delivery's tank movements are reversed and the partita, collected before the delivery, stays collected; the charges, closed before the delivery, stay closed.",
+    "undo_confirm_open_collected": "The delivery's tank movements are reversed and the partita, collected before the delivery, stays collected; the charges are open already."
   }
 }
