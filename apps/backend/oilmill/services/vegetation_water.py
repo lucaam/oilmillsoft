@@ -2,7 +2,7 @@
 FIFO age of what is stored (L. 574/1996 art. 6). Volumes in m³ at 3 decimals, HALF_UP.
 
 The stock of a container never goes below zero at a movement nor at a later one (``check_timeline``,
-under the container's lock). Lock order: the containers by id, then the reconciliation items.
+under the container's lock). Lock order: the containers by id, the reconciliation items, the SIAN lines.
 """
 
 import logging
@@ -21,9 +21,11 @@ from ..models import (
     MillingBatch,
     ProcessingLine,
     ProtectedFile,
+    SianOperation,
     VegetationWaterContainer,
     VegetationWaterMovement,
 )
+from ..permissions import has_policy_role
 from . import thresholds
 from .audit import record as audit
 from .common import as_id, local_day, user_or_none
@@ -54,6 +56,8 @@ NAME_MAX = 80
 MANUAL_KINDS = (VWM.KIND_PRODUCTION, VWM.KIND_WASTE_EXIT, VWM.KIND_LOSS, VWM.KIND_OPENING_BALANCE)
 IN_KINDS = (VWM.KIND_PRODUCTION, VWM.KIND_TRANSFER_IN, VWM.KIND_OPENING_BALANCE)
 REASON_KINDS = (VWM.KIND_LOSS, VWM.KIND_OPENING_BALANCE)
+# the SIAN lines that settle a milling's data: confirmed (by one person or two) or sent, rejected included
+SIAN_SETTLED = (SianOperation.STATUS_AWAITING_SECOND, SianOperation.STATUS_CONFIRMED, *SianOperation.SENT_STATUSES)
 SIGNED_M3 = Case(When(direction=VWM.DIRECTION_OUT, then=-F("m3")), default=F("m3"),
                  output_field=DecimalField(max_digits=14, decimal_places=3))
 
@@ -219,6 +223,17 @@ def default_container():
 
 def _live_productions(batch_id):
     return VWM.objects.filter(milling_batch_id=batch_id, kind=VWM.KIND_PRODUCTION, reversed_by__isnull=True)
+
+
+def sian_settled(milling):
+    """``Exists`` of a SIAN line of ``milling`` (an id or an ``OuterRef``) confirmed or sent."""
+    return Exists(SianOperation.objects.filter(milling_batch_id=milling, status__in=SIAN_SETTLED))
+
+
+def lock_milling_sian_lines(batch_id) -> list:
+    """The statuses of the SIAN lines of the milling, locked by id."""
+    return list(SianOperation.objects.select_for_update().filter(milling_batch_id=batch_id).order_by("id")
+                .values_list("status", flat=True))
 
 
 def without_production(batches):
@@ -492,7 +507,8 @@ def _reversal_of(movement, *, reason, actor):
 
 def reverse_movement(movement_id, data, *, actor):
     """Reverse a movement recorded by hand (module doc), with a reason; a transfer whole.
-    409 ``not_reversible``, ``use_source_action``, ``already_reversed``, ``stock_negative``."""
+    409 ``not_reversible``, ``use_source_action``, ``already_reversed``, ``stock_negative``; 403
+    ``milling_sian_confirmed``: the measure of a milling confirmed at the SIAN, outside ``stock_adjustment_roles``."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
@@ -529,6 +545,13 @@ def reverse_movement(movement_id, data, *, actor):
             audit("vegetation_water.movement_reversed", _audit(reversal, reason=reason), actor=actor, target=reversal)
         containers = sorted({row.container_id for row in rows})
         _refresh(containers, actor=actor)
+        # who records the measure reverses it until a SIAN line settles the milling, then who adjusts the
+        # stock. The SIAN lines come after the reconciliation items (§1.4): a refusal rolls the reversal back
+        if (movement.kind == VWM.KIND_PRODUCTION and movement.milling_batch_id is not None
+                and not has_policy_role(actor, "stock_adjustment_roles")
+                and any(status in SIAN_SETTLED for status in lock_milling_sian_lines(movement.milling_batch_id))):
+            raise PomaceError(403, "milling_sian_confirmed", "La molitura è già confermata nel registro SIAN: lo storno spetta "
+                              "a chi può rettificare.", movement_id=movement.pk, milling_batch_id=movement.milling_batch_id)
         publish(actor, container_ids=containers, movement_ids=[reversal.pk for reversal in reversals])
     return reversals[0]
 

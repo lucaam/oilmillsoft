@@ -132,3 +132,30 @@ def test_the_migration_leaves_a_lot_unlinked_where_its_classification_is_not_cer
         OilClassification.objects.filter(pk=item.pk).update(created_at=event.created_at + timedelta(seconds=1))
     _migrate_0154()
     assert BottlingRun.objects.get(pk=lot.pk).reclassified_by_id is None
+
+
+def test_the_reversal_warns_of_the_lots_it_reclassified_before_the_field_and_leaves_them_as_they_are(client):
+    admin, lot, bottled_evo, item, _event = _reclassified_before_the_field()  # 0154 could not link the lot
+    client.force_login(admin)
+
+    response = client.post(f"/api/v1/sian/classifications/{item.id}/reverse/",
+                           {"reason": "Classificazione registrata per errore"}, content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    assert {"code": "lots_not_restored", "severity": "warning", "run_ids": [lot.id]} in response.json()["warnings"]
+    # no automatic change: the administrator reviews them
+    assert dict(BottlingRun.objects.values_list("id", "category")) == {lot.id: "evo", bottled_evo.id: "evo"}
+
+
+def test_a_reversal_that_puts_back_every_lot_it_reclassified_has_no_such_warning():
+    from oilmill.tests.label_helpers import mill_oil
+
+    admin = UserFactory(role="admin")
+    storage = mill_oil(category="pending", days=30)
+    lot, _fmt = _pending_mill_lot(storage, days_ago=1)
+    item = classifications.record({"tank_id": storage.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=admin)
+
+    reversed_item = classifications.reverse(item.id, reason="Classificazione registrata per errore", actor=admin)
+
+    assert BottlingRun.objects.get(pk=lot.pk).category == "pending"
+    assert "lots_not_restored" not in {warning["code"] for warning in getattr(reversed_item, "quality_warnings", [])}
