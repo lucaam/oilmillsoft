@@ -480,8 +480,9 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
               </Button>
             )}
           </Group>
-          {/* the key the register's manual entry asks for a fact (Registra a mano › Su un fatto) */}
-          {line.source_key && (
+          {/* the key the register's manual entry asks for a fact (Registra a mano › Su un fatto); a
+              line with no fact behind it (manual:…) has none to give, the server refuses it there */}
+          {line.source_key && !line.source_key.startsWith('manual:') && (
             <Group gap="xs" wrap="wrap">
               <Text size="xs" c="dimmed">{t('sian.flyout.source_key')}</Text>
               <Text size="xs" ff="monospace" data-test-subj="sian-op-source-key">{line.source_key}</Text>

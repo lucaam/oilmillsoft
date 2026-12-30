@@ -447,6 +447,9 @@ describe('the manual entry without a fact', () => {
     expect(write.headers['Idempotency-Key']).toBeTruthy()
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('operation=61'))
     expect(await screen.findByTestId('sian-op-source')).toHaveTextContent('Inserimento manuale sul portale, senza un fatto del gestionale')
+    // no fact, no key to copy: "Su un fatto del gestionale" would refuse it
+    expect(screen.queryByTestId('sian-op-source-key')).toBeNull()
+    expect(screen.queryByTestId('sian-op-source-key-copy')).toBeNull()
   })
 
   it('names the codes the server allows when it refuses one, and keeps the office out', async () => {

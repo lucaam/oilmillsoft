@@ -50,8 +50,9 @@ Interscambio (SdI). Vedi [Fatture elettroniche](/manuale/funzioni/vendite/fattur
 [HACCP](/manuale/funzioni/sottoprodotti/haccp/).
 
 **Linea.** Una linea di lavorazione dell'impianto, con il suo sistema di estrazione. Con più linee
-attive l'ufficio indica all'avvio su quale linea va la partita. La linea decide la menzione «a
-freddo» ammessa e serve alle stime di sansa e acque di vegetazione. Vedi
+attive l'ufficio indica all'avvio su quale linea va la partita; una molitura partita senza linea la
+prende con la prima lettura di temperatura a mano. La linea decide la menzione «a freddo» ammessa e
+serve alle stime di sansa e acque di vegetazione. Vedi
 [Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione).
 
 **Lordo, tara, netto.** Il lordo è il peso delle olive con i cassoni; la tara è il peso dei

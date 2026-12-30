@@ -97,8 +97,7 @@ spec:
               mountPath: /etc/nginx/conf.d
             - name: nginx-cache
               mountPath: /var/cache/nginx
-            - name: nginx-run
-              mountPath: /run
+            # the pid file too (/tmp/nginx.pid, the image's nginx.conf)
             - name: tmp
               mountPath: /tmp
             - name: static
@@ -117,9 +116,6 @@ spec:
         - name: nginx-cache
           emptyDir:
             sizeLimit: 256Mi
-        - name: nginx-run
-          emptyDir:
-            sizeLimit: 1Mi
         - name: static
           emptyDir:
             sizeLimit: 64Mi

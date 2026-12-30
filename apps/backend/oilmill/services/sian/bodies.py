@@ -76,6 +76,12 @@ def actions_of(line, *, is_head) -> list:
             actions.append("outcome")
     else:
         actions = []
+    # a line of no fact of the program (a «manual:» key, e.g. the cancellation of a line recorded by hand) is
+    # never recorded by hand again from its own key: record_manual refuses it
+    from .sources import is_manual_key
+
+    if "manual" in actions and is_manual_key(line.source_key):
+        actions.remove("manual")
     return actions
 
 

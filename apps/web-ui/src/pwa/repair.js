@@ -86,12 +86,15 @@ async function hasAppShell() {
 // serves it now: only then the app can be downloaded again. The probe is /sw.js, a static file
 // nginx serves without the backend (the shell needs no backend: with the backend down the app
 // starts with the session kept on the device) and the worker never answers from its cache; it
-// must come back as JavaScript, not as a page put there by something in between.
-export async function canRepair({ timeoutMs = HEALTH_TIMEOUT_MS } = {}) {
+// must come back as JavaScript, not as a page put there by something in between. Each probe has
+// a query of its own, so no cache can answer it: a CDN in front (Cloudflare rewrites the
+// Cache-Control of .js files to hours) would let the browser answer from its HTTP cache with
+// the server out of reach, and the repair would then delete the only copy the app starts from.
+export async function canRepair({ timeoutMs = HEALTH_TIMEOUT_MS, now = Date.now() } = {}) {
   if (navigator.onLine === false) return false
   if (!(await hasAppShell())) return false
   try {
-    const { headers } = await apiRequest(`${window.location.origin}/sw.js`, { method: 'HEAD', timeoutMs, probe: true })
+    const { headers } = await apiRequest(`${window.location.origin}/sw.js?repair-probe=${now}`, { method: 'HEAD', timeoutMs, probe: true })
     return /javascript/i.test(headers?.get?.('Content-Type') ?? '')
   } catch {
     return false

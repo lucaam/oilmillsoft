@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
-import { IconAlertTriangle, IconDownload, IconRefresh } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title, Tooltip, VisuallyHidden } from '@mantine/core'
+import { IconAlertTriangle, IconCircleX, IconDownload, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDate, formatDateTime, millToday } from '../../lib/format'
@@ -12,6 +12,8 @@ import { newIdempotencyKey, useSubmissionKeys } from '../credits/creditsApi'
 import { PAGE_SIZE, REASON_KINDS, REASON_MIN, WATER, WATER_KINDS, downloadFile, errorText, m3Text, parseM3, warningsText, writeBody } from './pomaceApi'
 
 const AGE_TONES = { ok: 'success', warning: 'warning', over: 'danger' }
+// the warning and the limit passed apart by their shape too, not by the colour alone
+const AGE_ICONS = { warning: IconAlertTriangle, over: IconCircleX }
 const EER = /^\d{6}\*?$/
 
 // The vegetation water in m³ (3 decimals): the containers with stock, volume and the age of the
@@ -111,13 +113,18 @@ export default function VegetationWaterTab({ user }) {
     { field: 'volume_m3', name: t('pomace.water.volume'), align: 'right', render: (value) => m3Text(value) },
     {
       field: 'age_days', name: t('pomace.water.age'),
-      render: (age, row) => (age === null ? '—' : (
-        // the state is the server's (the policy's warning days, the storage limit); an icon besides the colour
-        <StatusBadge tone={AGE_TONES[row.age_state]} leftSection={row.age_state === 'ok' ? null : <IconAlertTriangle size={12} aria-hidden />}
-          data-test-subj={`vegwater-age-${row.code}`} data-state={row.age_state}>
-          {t('pomace.water.age_days', { count: age, since: formatDate(row.oldest_on) })}
-        </StatusBadge>
-      )),
+      render: (age, row) => {
+        if (age === null) return '—'
+        // the state is the server's (the policy's warning days, the storage limit), read out too
+        const AgeIcon = AGE_ICONS[row.age_state]
+        return (
+          <StatusBadge tone={AGE_TONES[row.age_state]} leftSection={AgeIcon ? <AgeIcon size={12} aria-hidden /> : null}
+            data-test-subj={`vegwater-age-${row.code}`} data-state={row.age_state}>
+            {AgeIcon && <VisuallyHidden>{`${t(`pomace.water.age_state_${row.age_state}`)} `}</VisuallyHidden>}
+            {t('pomace.water.age_days', { count: age, since: formatDate(row.oldest_on) })}
+          </StatusBadge>
+        )
+      },
     },
     { field: 'is_active', name: t('pomace.water.active'), render: (value) => (value ? t('pomace.yes') : t('pomace.no')) },
   ]

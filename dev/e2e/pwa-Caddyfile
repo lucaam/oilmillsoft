@@ -9,7 +9,7 @@ import mode-internal.caddy
 
 pwa.e2e {
 	import oilmill_tls
-	reverse_proxy web-ui-prod:80
+	reverse_proxy web-ui-prod:8080
 }
 
 http://pwa.e2e {

@@ -32,10 +32,16 @@ services:
       OILMILL_ACME_EMAIL: ${OILMILL_ACME_EMAIL:-}
       OILMILL_DNS_PROVIDER: ${OILMILL_DNS_PROVIDER:-cloudflare}
       OILMILL_DNS_API_TOKEN: ${OILMILL_DNS_API_TOKEN:-}
+    # uid 1000 of the image: binding 80 and 443 needs NET_BIND_SERVICE, the only capability left
+    # (the binary carries it as a file capability, and cannot start without it)
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     volumes:
-      # certificates and, in internal mode, the local CA: back this volume up
+      # certificates and, in internal mode, the local CA: back this volume up. Owned by uid
+      # 1000: a volume of the root Caddy before needs a chown once (docs/go-live.md §4)
       - caddy_data:/data
       - caddy_config:/config
+    # healthcheck: the image's (infra/https/Dockerfile), Caddy's admin API
     depends_on:
       - web
 

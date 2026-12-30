@@ -241,17 +241,26 @@ describe('VegetationWaterTab', () => {
         container({ code: 'AV1', age_days: 3, age_state: 'ok', warning_days: 28 }),
         container({ id: 3, code: 'AV2', age_days: 27, age_state: 'ok', warning_days: 28 }),
         container({ id: 4, code: 'AV3', age_days: 29, age_state: 'warning', warning_days: 28 }),
+        container({ id: 5, code: 'AV4', age_days: 31, age_state: 'over', warning_days: 28 }),
       ],
       'GET /vegetation-water/movements/': { results: [], count: 0 },
     })
     wrap(<VegetationWaterTab user={office} />)
     const fresh = await screen.findByTestId('vegwater-age-AV2')
     const old = screen.getByTestId('vegwater-age-AV3')
-    expect([fresh.getAttribute('data-state'), old.getAttribute('data-state')]).toEqual(['ok', 'warning'])
+    const over = screen.getByTestId('vegwater-age-AV4')
+    expect([fresh, old, over].map((badge) => badge.getAttribute('data-state'))).toEqual(['ok', 'warning', 'over'])
     expect(fresh.getAttribute('style')).toContain('--mantine-color-green-light')
     expect(old.getAttribute('style')).toContain('--mantine-color-yellow-light')
+    expect(over.getAttribute('style')).toContain('--mantine-color-red-light')
     expect([fresh.querySelector('svg'), screen.getByTestId('vegwater-age-AV1').querySelector('svg')]).toEqual([null, null])
-    expect(old.querySelector('svg')).not.toBeNull()
+    // the warning and the limit passed apart by the shape of the icon and by the words read out,
+    // not by the colour alone (WCAG 1.4.1)
+    expect(old.querySelector('svg')).toHaveClass('tabler-icon-alert-triangle')
+    expect(over.querySelector('svg')).toHaveClass('tabler-icon-circle-x')
+    expect(fresh).toHaveTextContent(/^27 giorni/)
+    expect(old).toHaveTextContent(/^Avviso: 29 giorni/)
+    expect(over).toHaveTextContent(/^Oltre il limite: 31 giorni/)
     expect(screen.getByTestId('vegwater-age-help')).toHaveTextContent('avviso da 28 giorni, limite di 30 giorni')
   })
 

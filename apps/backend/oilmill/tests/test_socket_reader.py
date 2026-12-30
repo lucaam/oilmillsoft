@@ -118,7 +118,10 @@ def _spooled_reader(tmp_path, monkeypatch, responses):
 
     monkeypatch.setattr("oilmill.socket_reader_service.requests.post", fake_post)
     cfg = {**_build_config({})}
-    reader = ScaleReader(cfg=cfg, backend_url="http://backend.invalid/api/v1", spool_path=str(tmp_path / "spool.jsonl"))
+    reader = ScaleReader(
+        cfg=cfg, backend_url="http://backend.invalid/api/v1", spool_path=str(tmp_path / "spool.jsonl"),
+        health_path=str(tmp_path / "alive"),
+    )
     return reader, sent
 
 
@@ -185,6 +188,78 @@ def test_a_big_backlog_is_sent_in_chunks(tmp_path, monkeypatch):
     reader.deliver_pending()
     assert [len(batch) for batch in sent] == [2, 1]
     assert reader._spool.load() == []
+
+
+def test_the_sender_marks_the_reader_alive_at_every_round_while_the_backend_is_down(tmp_path, monkeypatch):
+    import os
+
+    import requests
+
+    reader, sent = _spooled_reader(tmp_path, monkeypatch, [requests.ConnectionError("down")] * 3)
+    monkeypatch.setattr(reader, "_heartbeat", lambda: None)
+    _capture(reader, 412.5, "scale:1:a")
+    alive = tmp_path / "alive"
+    rounds = []
+
+    def deliver_and_count():
+        ScaleReader.deliver_pending(reader)
+        # every round touched the file before trying, the failed ones too
+        rounds.append(os.path.getmtime(alive))
+        os.utime(alive, (0, 0))
+        if len(rounds) == 3:
+            reader._stop.set()
+
+    monkeypatch.setattr(reader, "deliver_pending", deliver_and_count)
+    reader._send_forever(every_seconds=0)
+    assert len(rounds) == 3 and all(touched > 0 for touched in rounds)
+    assert len(sent) == 3  # the backend was down at every round
+
+
+def test_a_long_backlog_keeps_the_reader_alive_between_chunks(tmp_path, monkeypatch):
+    from oilmill import socket_reader_service
+
+    monkeypatch.setattr(socket_reader_service, "SEND_CHUNK", 1)
+    alive = tmp_path / "alive"
+    alive_before_chunk = []
+    reader, sent = _spooled_reader(tmp_path, monkeypatch, [_Response(201, {"created": 1})] * 3)
+    for ref in ("a", "b", "c"):
+        _capture(reader, 100.0, f"scale:1:{ref}")
+    original_post = reader._post
+    monkeypatch.setattr(reader, "_post", lambda records: alive_before_chunk.append(alive.exists()) or original_post(records))
+    reader.deliver_pending()
+    # the first chunk comes before any mark, every later one after the mark of the previous
+    assert alive_before_chunk == [False, True, True]
+
+
+def test_the_reader_is_alive_until_its_file_is_older_than_five_minutes(tmp_path):
+    import os
+
+    from oilmill.socket_reader_service import is_alive
+
+    alive = tmp_path / "alive"
+    assert not is_alive(str(alive))  # never marked
+    alive.touch()
+    touched = os.path.getmtime(alive)
+    assert is_alive(str(alive), now=touched + 299)
+    assert not is_alive(str(alive), now=touched + 300)
+
+
+@pytest.mark.parametrize("age, code", [(10, 0), (600, 1)])
+def test_the_healthcheck_reads_the_file_the_sender_writes(tmp_path, monkeypatch, age, code):
+    import os
+    import time
+
+    from oilmill import socket_reader_service
+
+    alive = tmp_path / "alive"
+    monkeypatch.setattr(socket_reader_service, "HEALTH_FILE", str(alive))
+    reader = ScaleReader(cfg={**_build_config({})}, backend_url="http://backend.invalid/api/v1",
+                         spool_path=str(tmp_path / "spool.jsonl"), health_path=socket_reader_service.HEALTH_FILE)
+    reader._mark_alive()
+    os.utime(alive, (time.time() - age, time.time() - age))
+    with pytest.raises(SystemExit) as exit_info:
+        socket_reader_service.health_check()
+    assert exit_info.value.code == code
 
 
 def test_a_half_written_spool_line_does_not_swallow_the_next_weighing(tmp_path, monkeypatch):
