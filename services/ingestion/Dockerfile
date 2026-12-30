@@ -15,7 +15,7 @@ ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 
 WORKDIR /app
 
-# requirements.lock: `uv pip compile pyproject.toml --generate-hashes --python-version 3.12
+# requirements.lock: `uv pip compile pyproject.toml --generate-hashes --python-version=3.12
 # -o requirements.lock` after a change of the dependencies in pyproject.toml.
 COPY requirements.lock /app/
 RUN pip install --require-hashes --no-deps -r /app/requirements.lock
