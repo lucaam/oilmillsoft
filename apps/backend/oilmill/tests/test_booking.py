@@ -497,7 +497,7 @@ def test_b07_check_in_then_the_first_validated_weighing_makes_the_partita_of_the
     assert set(public) == set(BOOKING_PUBLIC_FIELDS)
     client.force_login(office)
     queue_row = client.get(f"/api/v1/queue-tickets/{ticket.id}/").json()
-    assert queue_row["booking"]["code"] == booking.code
+    assert (queue_row["booking"]["code"], queue_row["booking"]["line_id"]) == (booking.code, booking.slot.line_id)
 
 
 @pytest.mark.django_db
