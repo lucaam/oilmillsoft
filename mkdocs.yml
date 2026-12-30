@@ -62,6 +62,7 @@ nav:
       - Amministrazione e SIAN: specs/amministrazione-sian.md
       - Amministrazione e SIAN, i pacchetti: specs/amministrazione-sian-pacchetti.md
       - PWA e notifiche push: specs/pwa-notifiche.md
+      - Registro SIAN, i fatti senza riga: specs/sian-fatti-senza-riga.md
       - Pareri e revisioni di dominio:
           - Revisione dell'ondata E: specs/amministrazione-revisione-ondata-e.md
           - Parere per l'ondata F: specs/amministrazione-parere-ondata-f.md
