@@ -57,7 +57,10 @@ export default function AdvanceDialog({
   // booked one before it is on that line
   const unbooked = started.filter((ticket) => !ticket.booking)
   const takesFreed = freed && unbooked.length > 0 && !started[0].booking ? 1 : 0
-  const asksLine = lines.length > 1 && ((completed && !freed) || startsUnknown || unbooked.length > takesFreed)
+  // with a line freed and a booked partita among those starting, the server may skip one the
+  // preview counts (a compliance guard) and a later partita would take the chosen line: ask
+  const bookedWithFreed = Boolean(freed) && started.some((ticket) => ticket.booking)
+  const asksLine = lines.length > 1 && ((completed && !freed) || startsUnknown || unbooked.length > takesFreed || bookedWithFreed)
   let lineHelp
   if (freed) lineHelp = t('queue.board.advance_line_freed', { line: freed.code })
   else if (completed && !startsUnknown && unbooked.length === 0) lineHelp = t('queue.board.advance_line_completed')

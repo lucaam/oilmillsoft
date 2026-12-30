@@ -167,7 +167,7 @@ describe('AdvanceDialog', () => {
       expect(screen.getByTestId('queue-advance-line')).not.toHaveTextContent('molitura completata')
     })
 
-    it('does not ask the line when every partita it decides keeps its booking\'s line', () => {
+    it('asks the line only where it may decide one: booked partite keep their booking\'s line, a line freed meets them', () => {
       const booked = (item, id) => ({ ...item, booking: { id, code: `PR-${id}`, slot_starts_at: '2026-11-19T10:00:00+01:00' } })
       const asked = (preview) => {
         const { unmount } = wrap(<AdvanceDialog preview={preview} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
@@ -175,11 +175,14 @@ describe('AdvanceDialog', () => {
         unmount()
         return shown
       }
-      // booked only, with or without a milling that frees a line
-      expect(asked({ completed: ON_L1, started: [booked(QUEUED, 3), booked(QUEUED_2, 4)] })).toBe(false)
+      // booked only, and no line freed
       expect(asked({ completed: null, started: [booked(QUEUED, 3)] })).toBe(false)
-      // the only partita without a booking takes the line freed: a booked one after it keeps its own
-      expect(asked({ completed: ON_L1, started: [QUEUED, booked(QUEUED_2, 4)] })).toBe(false)
+      // a line freed and a booked partita: the server may skip one the preview counts and start a
+      // later one on the chosen line, so the dialog asks
+      expect(asked({ completed: ON_L1, started: [booked(QUEUED, 3), booked(QUEUED_2, 4)] })).toBe(true)
+      expect(asked({ completed: ON_L1, started: [QUEUED, booked(QUEUED_2, 4)] })).toBe(true)
+      // one partita without a booking takes the line freed: nothing to ask
+      expect(asked({ completed: ON_L1, started: [QUEUED] })).toBe(false)
       // a booked one before it may be on the line freed: the other then takes the chosen one
       expect(asked({ completed: ON_L1, started: [booked(QUEUED, 3), QUEUED_2] })).toBe(true)
       expect(asked({ completed: null, started: [booked(QUEUED, 3), QUEUED_2] })).toBe(true)
