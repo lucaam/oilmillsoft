@@ -71,11 +71,12 @@ function clockOffset(dateHeader, startedAt, endedAt) {
   return Math.abs(offset) > MAX_CLOCK_OFFSET_MS ? null : Math.round(offset)
 }
 
-// An HTTP answer arrived (any status). 502/503/504 come from the proxy: the backend is down.
-// A 503 in JSON is the backend itself answering (idempotency_in_progress): it is up.
+// An HTTP answer arrived (any status). A 502/503/504 page of the proxy says the backend is down;
+// one in JSON is the backend itself answering (idempotency_in_progress, address_lookup_failed when
+// the address service does not answer): it is up.
 export function reportResponse({ status, date, contentType = null, startedAt = Date.now(), endedAt = Date.now() } = {}) {
   const change = {}
-  const fromBackend = status === 503 && /json/i.test(contentType || '')
+  const fromBackend = /json/i.test(contentType || '')
   if (UNREACHABLE_STATUSES.has(status) && !fromBackend) {
     Object.assign(change, { reachable: false, lastFailureAt: endedAt, failureReason: `http_${status}` })
   } else {
