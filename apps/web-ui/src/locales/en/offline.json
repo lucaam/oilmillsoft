@@ -149,6 +149,7 @@
       "invalid_precondition": "Invalid version.",
       "occurred_at_out_of_range": "The time of the operation is outside the window accepted by the server.",
       "occurred_at_before_start": "The end time is before the start of the milling.",
+      "date_in_future": "The date cannot be in the future.",
       "forbidden": "Your role does not allow this operation.",
       "network": "Server unreachable after many attempts.",
       "timeout": "The server did not answer in time.",

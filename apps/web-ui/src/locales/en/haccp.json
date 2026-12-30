@@ -370,7 +370,7 @@
       "retention_no_purge": "The software deletes nothing automatically: the period is a minimum."
     },
     "errors": {
-      "future_date": "The date cannot be in the future.",
+      "date_in_future": "The date cannot be in the future.",
       "invalid_date": "Invalid date.",
       "invalid_values": "Check the register's data.",
       "outcome_required": "The outcome is required.",

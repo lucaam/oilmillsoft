@@ -269,7 +269,7 @@ def test_a_sample_of_a_tank_is_coded_in_its_campaign_with_the_stock_it_represent
     assert sh.post(client, SAMPLES, {**body, "purpose": "official_control",
                                      "operator_aliquot_location": "Armadio sigillato dell'ufficio"}).status_code == 201
     future = (sh.NOW + timedelta(hours=1)).isoformat()
-    assert sh.post(client, SAMPLES, {**body, "sampled_at": future}).json()["code"] == "invalid_date"
+    assert sh.post(client, SAMPLES, {**body, "sampled_at": future}).json()["code"] == "date_in_future"
     assert sh.post(client, SAMPLES, {**body, "aliquot_count": 0}).json()["code"] == "invalid_value"
     assert sh.post(client, SAMPLES, {**body, "sent_to_lab_on": "2026-11-24"}).json()["code"] == "invalid_date"
     assert sh.post(client, SAMPLES, {**body, "purpose": "fun"}).json()["code"] == "invalid_value"
@@ -349,7 +349,7 @@ def test_an_analysis_stores_its_proposal_and_explains_it(client):
     assert sh.post(client, ANALYSES, {**body, "free_acidity": "0.801"}).json()["code"] == "invalid_decimal"
     assert sh.post(client, ANALYSES, {**body, "median_fruity": "11"}).json()["code"] == "invalid_value"
     assert sh.post(client, ANALYSES, {**body, "k_ext_wavelength": ""}).json()["code"] == "invalid_value"
-    assert sh.post(client, ANALYSES, {**body, "report_date": "2026-11-26"}).json()["code"] == "invalid_date"
+    assert sh.post(client, ANALYSES, {**body, "report_date": "2026-11-26"}).json()["code"] == "date_in_future"
     assert sh.post(client, ANALYSES, {**body, "report_date": "2026-11-20"}).json()["code"] == "invalid_date"  # before the sampling
     assert sh.post(client, ANALYSES, {**body, "report_number": ""}).json()["code"] == "invalid_value"
     assert sh.post(client, ANALYSES, {**body, "sample_id": 999999}).json()["code"] == "invalid_value"

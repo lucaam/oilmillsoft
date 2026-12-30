@@ -431,7 +431,7 @@ def test_p06_waste_is_never_sold_and_an_inactive_article_neither(office, pit):
     ({"method": "barter"}, "invalid_method"),
     ({"method": ["cash"]}, "invalid_method"),  # a list was a TypeError (500)
     ({"method": {"cash": True}}, "invalid_method"),
-    ({"sold_on": "2999-01-01"}, "invalid_date"),
+    ({"sold_on": "2999-01-01"}, "date_in_future"),
     ({"customer_id": "abc"}, "invalid_customer"),
     ({"customer_id": 999999}, "invalid_customer"),
     ({"reference": "x" * 65}, "invalid_reference"),

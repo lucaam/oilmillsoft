@@ -206,6 +206,14 @@ def test_ac24_an_allocation_beyond_the_residual_is_refused(office):
     assert (response.json()["code"], response.json()["residual"]) == ("allocation_exceeds_residual", "228.52")
 
 
+def test_an_allocation_to_a_credit_no_longer_open_is_a_409(office):
+    ticket, credit = collected_partita()
+    PartitaCredit.objects.filter(pk=credit.pk).update(status=PartitaCredit.STATUS_CANCELLED)
+    response = pay(office, ticket.customer, "10.00", allocations=allocation(credit, "10.00"), method="pos")
+    assert (response.status_code, response.json()["code"], response.json()["credit_id"]) == (409, "credit_not_open", credit.id)
+    assert not Payment.objects.filter(customer=ticket.customer).exists()
+
+
 def test_ac24_what_exceeds_the_credits_stays_as_an_advance(office):
     ticket, credit = collected_partita()
     body = pay(office, ticket.customer, "300.00", method="pos").json()

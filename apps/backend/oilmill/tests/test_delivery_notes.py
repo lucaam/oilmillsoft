@@ -335,7 +335,7 @@ def test_p16_a_ddt_dated_before_the_previous_one_of_the_year_is_refused(client, 
     twelfth = post(client, DDT, _body(customer, [(run, five, 1)]))
     assert twelfth.json()["note"]["number"] == 12
     future = post(client, DDT, _body(customer, [(run, five, 1)], issued_on="2026-11-21"))
-    assert future.status_code == 400 and future.json()["code"] == "invalid_date"
+    assert future.status_code == 400 and future.json()["code"] == "date_in_future"
     before_lot = post(client, DDT, _body(customer, [(run, five, 1)], issued_on="2026-11-17", backdate_reason="Merce consegnata ieri sera"))
     assert before_lot.status_code == 400 and before_lot.json()["code"] == "invalid_date" and before_lot.json()["run_id"] == run.id
 

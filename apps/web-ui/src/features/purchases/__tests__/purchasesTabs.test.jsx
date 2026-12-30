@@ -505,7 +505,7 @@ describe('the day of an oil purchase', () => {
     const { writes } = server([
       [/^POST \/purchases\/oil-purchases\/$/, () => {
         attempt += 1
-        return attempt === 1 ? [{ code: 'invalid_date', detail: 'La data non può essere futura (purchased_at).', field: 'purchased_at' }, 400]
+        return attempt === 1 ? [{ code: 'date_in_future', detail: 'La data non può essere futura (purchased_at).', field: 'purchased_at' }, 400]
           : [{ id: 3, kg: '500.00', result_warnings: [] }, 201]
       }],
       ['/storage-tanks/', page([{ id: 5, code: 'P1', name: 'Botte 1' }])],
@@ -525,7 +525,7 @@ describe('the day of an oil purchase', () => {
     expect(writes[0].body).toMatchObject({ source: 'supplier', supplier_id: 7, tank_id: 5, kg: '500', purchased_at: '2026-11-20T09:30' })
     const day = within(flyout).getByTestId('oil-purchase-purchased-at')
     await waitFor(() => expect(day).toHaveAttribute('aria-invalid', 'true'))
-    expect(within(flyout).getByText('Data non valida.')).toBeInTheDocument()
+    expect(within(flyout).getByText('La data non può essere futura.')).toBeInTheDocument()
     expect(within(flyout).queryByTestId('oil-purchase-error')).toBeNull()
     fireEvent.click(within(flyout).getByTestId('oil-purchase-save'))
     await waitFor(() => expect(screen.queryByTestId('oil-purchase-flyout')).toBeNull())

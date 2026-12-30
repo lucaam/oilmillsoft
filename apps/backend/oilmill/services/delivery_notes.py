@@ -99,7 +99,7 @@ def issue_day(value, backdate_reason) -> tuple:
     today = timezone.localdate()
     day = parse_day(value) or today
     if day > today:
-        raise BottlingError(400, "invalid_date", "Il DDT non può avere una data futura.", field="issued_on")
+        raise BottlingError(400, "date_in_future", "Il DDT non può avere una data futura.", field="issued_on")
     if day < today - timedelta(days=MAX_BACK_DAYS):
         raise BottlingError(400, "invalid_date", "Il DDT non può essere più vecchio di un anno.", field="issued_on")
     if day == today:

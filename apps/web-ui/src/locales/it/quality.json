@@ -159,6 +159,7 @@
       "invalid_value": "Valore non valido: {{field}}.",
       "invalid_decimal": "Troppi decimali: {{field}}.",
       "invalid_date": "Data non valida: {{field}}.",
+      "date_in_future": "La data non può essere futura: {{field}}.",
       "reason_required": "Indica un motivo da 10 a 300 caratteri.",
       "code_taken": "Esiste già una linea con questo codice.",
       "duplicate_reading": "Lettura già registrata.",

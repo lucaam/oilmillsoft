@@ -223,9 +223,10 @@ def test_refusals_of_an_exit(office):
     assert exit_(office, "nowhere").json()["code"] == "invalid_destination"
     assert exit_(office, "own_reuse", "10.005").json()["code"] == "invalid_decimal"
     assert exit_(office, "own_reuse", "0").json()["code"] == "invalid_quantity"
-    assert exit_(office, "own_reuse", "1", occurred_at="2027-01-01").json()["code"] == "invalid_date"
+    assert exit_(office, "own_reuse", "1", occurred_at="2027-01-01").json()["code"] == "date_in_future"
     olives = WeighingFactory(queue_ticket=QueueTicketFactory())
-    assert exit_(office, "own_reuse", None, weighing_id=olives.id).json()["code"] == "weighing_in_partita"
+    in_partita = exit_(office, "own_reuse", None, weighing_id=olives.id)
+    assert (in_partita.status_code, in_partita.json()["code"], in_partita.json()["field"]) == (409, "weighing_in_partita", "weighing_id")
     AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=None)
     response = exit_(office, "own_reuse")
     assert (response.status_code, response.json()["code"]) == (409, "pomace_percent_missing")

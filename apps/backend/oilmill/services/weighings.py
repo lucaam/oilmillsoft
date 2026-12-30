@@ -208,10 +208,10 @@ def edit(pk, changes, *, actor, expected_version=None, reason=None):
             raise LifecycleError("Pesata validata: solo un amministratore può modificarla.", 403, code="weighing_validated")
         if "customer" in changes:
             if weighing.is_validated:
-                raise LifecycleError("Non puoi cambiare il cliente di una pesata già validata.", code="weighing_validated")
+                raise LifecycleError("Non puoi cambiare il cliente di una pesata già validata.", 409, code="weighing_validated")
             if weighing.queue_ticket_id is not None:
                 _charges_open(_partita_of(weighing))
-                raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.",
+                raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.", 409,
                                      code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
         intake = _own_intake(weighing, changes)
         if WEIGHT_FIELDS & set(changes):

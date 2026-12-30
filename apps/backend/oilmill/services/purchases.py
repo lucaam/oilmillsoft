@@ -157,7 +157,7 @@ def parse_day(value, field, *, default=None, allow_future=False, required=True):
     if day is None:
         raise PurchaseError(400, "invalid_date", f"Data non valida, AAAA-MM-GG ({field}).", field=field)
     if not allow_future and day > timezone.localdate():
-        raise PurchaseError(400, "invalid_date", f"La data non può essere futura ({field}).", field=field)
+        raise PurchaseError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
     return day
 
 
@@ -176,7 +176,7 @@ def parse_moment(value, field, *, default=None):
     if timezone.is_naive(moment):
         moment = timezone.make_aware(moment)
     if moment > timezone.now() + MOMENT_AHEAD:
-        raise PurchaseError(400, "invalid_date", f"La data non può essere futura ({field}).", field=field)
+        raise PurchaseError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
     return moment
 
 
@@ -773,7 +773,7 @@ def record_intake(weighing, *, actor, kind=None, supplier=None):
         day = local_day(weighing.occurred_at)
         kg = Decimal(weighing.net_kg).quantize(GRAM)
         if kg <= 0:
-            raise PurchaseError(409, "invalid_quantity", "La pesata non ha un netto positivo.", weighing_id=weighing.id)
+            raise PurchaseError(400, "invalid_quantity", "La pesata non ha un netto positivo.", weighing_id=weighing.id)
         contract = active_contract(supplier.id if supplier else None, day) if kind == OI.KIND_PURCHASE else None
         warnings = (contract_warnings(kind, supplier, contract, day, kg, policy, exclude_intake=existing.pk if existing else None)
                     + fascicolo_warnings(kind, supplier, day) + trader_warnings(weighing, supplier) + contributor_warnings)
@@ -947,7 +947,7 @@ def on_weighing_edited(intake, weighing, fields, *, actor):
         return None
     kg = Decimal(weighing.net_kg).quantize(GRAM)
     if kg <= 0:
-        raise PurchaseError(409, "invalid_quantity", "La pesata non ha un netto positivo.", weighing_id=weighing.id)
+        raise PurchaseError(400, "invalid_quantity", "La pesata non ha un netto positivo.", weighing_id=weighing.id)
     before = intake_snapshot(intake)
     old_key = intake.sian_key
     day = local_day(weighing.occurred_at)
@@ -1788,12 +1788,12 @@ def record_supplier_payment(data, *, actor):
         if method == SupplierPayment.METHOD_CASH:
             limit = quantize(threshold(thresholds.CASH_LIMIT, on=paid_on))
             if amount >= limit:
-                raise PurchaseError(409, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.", limit=text(limit),
+                raise PurchaseError(400, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.", limit=text(limit),
                                     amount=text(amount))
             for target, share in plan:
                 if _cash_on(target) + share >= limit:
                     kind = _target_field(target) + "_id"
-                    raise PurchaseError(409, "cash_limit", f"I contanti pagati sullo stesso acquisto raggiungerebbero {limit} €.",
+                    raise PurchaseError(400, "cash_limit", f"I contanti pagati sullo stesso acquisto raggiungerebbero {limit} €.",
                                         limit=text(limit), amount=text(amount), **{kind: target.id})
         payment = SupplierPayment.objects.create(
             supplier=supplier, campaign=Campaign.for_date(paid_on), paid_on=paid_on, amount=amount, method=method,

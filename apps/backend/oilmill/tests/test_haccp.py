@@ -265,7 +265,7 @@ IN_AN_HOUR = "in an hour"  # read when the test runs: the collection may come lo
 
 
 @pytest.mark.parametrize("changes, code, field", [
-    ({"occurred_at": IN_AN_HOUR}, "future_date", "occurred_at"),
+    ({"occurred_at": IN_AN_HOUR}, "date_in_future", "occurred_at"),
     ({"occurred_at": "ieri"}, "invalid_date", "occurred_at"),
     ({"values": {"report_number": "R-1"}}, "invalid_values", None),
     ({"values": {"laboratory": "Lab", "ph": "7"}}, "invalid_values", None),
@@ -480,7 +480,7 @@ def test_the_non_conformities_are_numbered_per_year(office):
     assert event.payload == {"non_conformity_id": last_year["id"], "year": year - 1, "number": 1,
                              "opened_on": f"{year - 1}-12-30", "tank_ids": [], "lot_ids": [], "ticket_ids": [], "entry_ids": []}
     for body, code in (({}, "description_required"), ({"description": " "}, "description_required"),
-                       ({"description": "Futura", "opened_at": ago(hours=-2)}, "future_date")):
+                       ({"description": "Futura", "opened_at": ago(hours=-2)}, "date_in_future")):
         assert post(office, NCS, body).json()["code"] == code
     listed = office.get(f"{NCS}?status=open&year={year}").json()
     assert [row["number"] for row in listed["results"]] == [6, 5, 4]
@@ -738,7 +738,7 @@ def test_the_office_sees_the_training_certificates_counts_only(office, admin):
     for body, code in (({"course": "Alimentarista", "valid_from": "2026-03-01"}, "person_name_required"),
                        ({"person_name": PERSON, "valid_from": "2026-03-01"}, "course_required"),
                        ({"person_name": PERSON, "course": "X", "valid_from": "2026-03-01", "hours": "0"}, "invalid_hours"),
-                       ({"person_name": PERSON, "course": "X", "valid_from": ago(days=-3)[:10]}, "future_date")):
+                       ({"person_name": PERSON, "course": "X", "valid_from": ago(days=-3)[:10]}, "date_in_future")):
         assert post(admin, TRAINING, body).json()["code"] == code
 
 

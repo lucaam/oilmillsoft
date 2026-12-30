@@ -21,6 +21,7 @@ from oilmill.models import (
     BottlingRun,
     Counter,
     IdempotencyKey,
+    PackagingFormat,
     TankMovement,
 )
 from oilmill.services import bottling, sian_hooks, stock
@@ -128,7 +129,11 @@ def test_formats_validate_their_fields(admin):
         assert answer.status_code == 400 and answer.json()["field"] == field, (body, answer.content)
     assert post(admin, FORMATS, {"code": "a1", "name": "N", "kind": "can", "capacity_liters": "1"}).status_code == 201
     taken = post(admin, FORMATS, {"code": "A1", "name": "N", "kind": "can", "capacity_liters": "1"})
-    assert taken.status_code == 400 and taken.json()["code"] == "code_taken"
+    assert (taken.status_code, taken.json()["code"], taken.json()["field"]) == (409, "code_taken", "code")
+    other = post(admin, FORMATS, {"code": "B1", "name": "N", "kind": "can", "capacity_liters": "1"}).json()
+    renamed = patch(admin, f"{FORMATS}{other['id']}/", {"code": "A1"})
+    assert (renamed.status_code, renamed.json()["code"]) == (409, "code_taken")
+    assert PackagingFormat.objects.get(pk=other["id"]).code == "B1"
 
 
 # --- the policy section, ADM3-P13 ----------------------------------------------------------------
@@ -371,7 +376,7 @@ def test_p15_a_tl_eight_days_back_needs_a_reason_and_warns_of_the_late_registrat
     assert timezone.localtime(run.tank_movement.moved_at).date().isoformat() == day
     tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
     future = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 1)]), "bulk_kg": "4.58", "performed_at": tomorrow})
-    assert future.status_code == 400 and future.json()["code"] == "invalid_date"
+    assert future.status_code == 400 and future.json()["code"] == "date_in_future"
     # within the term no reason is asked and nothing warns
     recent = (timezone.localdate() - timedelta(days=6)).isoformat()
     ok = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 1)]), "bulk_kg": "4.58", "performed_at": recent})
@@ -903,7 +908,7 @@ def test_m4_the_date_of_the_labelling_is_never_future_nor_before_the_tl_and_late
     url = LABELLED.format(run.id)
     tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
     future = post(office, url, {"labelled_on": tomorrow})
-    assert future.status_code == 400 and (future.json()["code"], future.json()["field"]) == ("invalid_date", "labelled_on")
+    assert future.status_code == 400 and (future.json()["code"], future.json()["field"]) == ("date_in_future", "labelled_on")
     before = post(office, url, {"labelled_on": (timezone.localdate() - timedelta(days=11)).isoformat(), "reason": "Etichette applicate in ritardo"})
     assert before.status_code == 400 and before.json()["code"] == "invalid_date" and before.json()["not_before"] == run.performed_on.isoformat()
     late_day = (timezone.localdate() - timedelta(days=8)).isoformat()

@@ -923,14 +923,14 @@ def _own_restorable(weighings):
 def _restore_removed(payload, event, *, actor):
     ticket_id = payload.get("ticket_id")
     if ticket_id is None or Q.objects.filter(pk=ticket_id).exists():
-        raise QueueError("Il ticket esiste già.", 400, code="not_undoable")
+        raise QueueError("Il ticket esiste già.", code="not_undoable")
     account = payload.get("account", Q.ACCOUNT_THIRD_PARTY)
     if account == Q.ACCOUNT_OWN:  # the mill's partita, its own weighings
         customer, owned = None, models.Q(account=Weighing.ACCOUNT_OWN)
     else:
         customer = Customer.objects.filter(customer_number=payload.get("customer_number")).first()
         if customer is None:
-            raise QueueError("Cliente originale non trovato.", 400, code="not_undoable")
+            raise QueueError("Cliente originale non trovato.", code="not_undoable")
         owned = models.Q(customer=customer, account=Weighing.ACCOUNT_THIRD_PARTY)
     campaign = (
         Campaign.objects.filter(label=payload.get("campaign")).first()
@@ -981,7 +981,7 @@ def undo(event_id, *, actor):
         if event is None:
             raise QueueError("Evento non trovato.", 404, code="not_found")
         if event.event_type not in UNDOABLE_EVENTS or not event.undoable:
-            raise QueueError("Questo evento non è annullabile.", 400, code="not_undoable")
+            raise QueueError("Questo evento non è annullabile.", code="not_undoable")
         if event.undone_at is not None:
             raise QueueError("Operazione già annullata.", code="already_undone")
         payload = event.payload or {}

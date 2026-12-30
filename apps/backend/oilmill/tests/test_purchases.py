@@ -155,6 +155,24 @@ def test_the_validation_is_idempotent_and_a_third_party_weighing_has_no_intake()
     assert refused.value.code == "weighing_not_own"
 
 
+def test_an_intake_and_its_edit_need_a_positive_net():
+    weighing = own_weighing(supplier(), validate=False)
+    Weighing.objects.filter(pk=weighing.pk).update(net_kg=D("0.000"), is_validated=True, validated_at=NOW)  # no API leaves it
+    weighing.refresh_from_db()
+    with pytest.raises(PurchaseError) as refused:
+        purchases.record_intake(weighing, actor=office())
+    assert (refused.value.status, refused.value.code, refused.value.extra["weighing_id"]) == (400, "invalid_quantity", weighing.id)
+    assert not OliveIntake.objects.filter(weighing=weighing).exists()
+    intake = intake_of(own_weighing(supplier()))
+    edited = intake.weighing
+    edited.net_kg = D("0.000")
+    with pytest.raises(PurchaseError) as refused:
+        purchases.on_weighing_edited(intake, edited, {"net_kg"}, actor=office())
+    assert (refused.value.status, refused.value.code) == (400, "invalid_quantity")
+    intake.refresh_from_db()
+    assert intake.kg == D("1250.000")
+
+
 # --- P-02: the daily A1 of a supplier ---------------------------------------------------------------
 
 
@@ -234,7 +252,7 @@ def test_the_account_of_a_weighing_is_chosen_before_its_validation(client):
     future = (NOW + timedelta(hours=1)).isoformat()
     refused = _json(client, "post", f"/api/v1/purchases/weighings/{weighing.pk}/account/",
                     {"account": "own", "trader_acquired_at": future})
-    assert refused.status_code == 400
+    assert (refused.status_code, refused.json()["code"], refused.json()["field"]) == (400, "date_in_future", "trader_acquired_at")
     weighings.validate(weighing.pk, actor=office())
     refused = _json(client, "post", f"/api/v1/purchases/weighings/{weighing.pk}/account/", {"account": "third_party"})
     assert (refused.status_code, refused.json()["code"]) == (409, "weighing_validated")
@@ -927,7 +945,7 @@ def test_p11_the_cash_limit_also_when_the_mill_pays(client):
     _login(client, "office")
     body = {"supplier_id": seller.id, "amount": "5000.00", "method": "cash"}
     refused = _json(client, "post", "/api/v1/supplier-payments/", body)
-    assert refused.status_code == 409 and (refused.json()["code"], refused.json()["limit"]) == ("cash_limit", "5000.00")
+    assert refused.status_code == 400 and (refused.json()["code"], refused.json()["limit"]) == ("cash_limit", "5000.00")
     response = _json(client, "post", "/api/v1/supplier-payments/", {**body, "amount": "4999.99"})
     assert response.status_code == 201, response.content
     # WH-C: an allocation names a member's settlement too (none here)
@@ -935,7 +953,7 @@ def test_p11_the_cash_limit_also_when_the_mill_pays(client):
                                                "oil_purchase_id": None, "member_settlement_id": None, "amount": "4999.99"}]
     # the cash already paid on the same intake counts
     refused = _json(client, "post", "/api/v1/supplier-payments/", {**body, "amount": "10.00"})
-    assert (refused.status_code, refused.json()["code"], refused.json()["intake_id"]) == (409, "cash_limit", intake.id)
+    assert (refused.status_code, refused.json()["code"], refused.json()["intake_id"]) == (400, "cash_limit", intake.id)
     assert _json(client, "post", "/api/v1/supplier-payments/", {**body, "method": "bank_transfer"}).status_code == 201
     assert _json(client, "post", "/api/v1/supplier-payments/", {**body, "method": "oil"}).json()["code"] == "invalid_method"
 

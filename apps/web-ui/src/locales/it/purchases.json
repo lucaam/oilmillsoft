@@ -698,6 +698,7 @@
       "invalid_value": "Valore non valido.",
       "invalid_decimal": "Numero non valido.",
       "invalid_date": "Data non valida.",
+      "date_in_future": "La data non può essere futura.",
       "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
       "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla pagina Soci (amministratori).",
       "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate.",

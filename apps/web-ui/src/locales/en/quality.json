@@ -159,6 +159,7 @@
       "invalid_value": "Invalid value: {{field}}.",
       "invalid_decimal": "Too many decimals: {{field}}.",
       "invalid_date": "Invalid date: {{field}}.",
+      "date_in_future": "The date cannot be in the future: {{field}}.",
       "reason_required": "Give a reason of 10 to 300 characters.",
       "code_taken": "A line with this code already exists.",
       "duplicate_reading": "Reading already recorded.",

@@ -196,7 +196,7 @@ def test_tl2_through_the_labelling_endpoint_and_the_register_api(client, monkeyp
     assert post(client, url, {}).status_code in (401, 403)
     office = login(client, "office")
     future = post(office, url, {"labelled_on": (TODAY + timedelta(days=1)).isoformat()})
-    assert (future.status_code, future.json()["code"]) == (400, "invalid_date")
+    assert (future.status_code, future.json()["code"]) == (400, "date_in_future")
     assert not SianOperation.objects.filter(source_key=f"run:{run.id}:TL2").exists() and not events
     answer = post(office, url, {})
     assert answer.status_code == 200, answer.content

@@ -456,6 +456,7 @@
       "ristorno_empty": "Nessun socio con una base di riparto.",
       "confirmation_required": "Serve una conferma.",
       "invalid_date": "Data non valida.",
+      "date_in_future": "La data non può essere futura.",
       "invalid_value": "Valore non valido.",
       "allocation_exceeds_residual": "L'importo supera il residuo ({{residual}}).",
       "not_found": "Non trovato.",

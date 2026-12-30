@@ -364,6 +364,7 @@
       "late_reason_required": "Per una data oltre il termine SIAN serve il motivo (da 10 a 200 caratteri).",
       "reason_required": "Indica un motivo da 10 a 200 caratteri.",
       "invalid_date": "Data non valida: mai futura né oltre un anno fa.",
+      "date_in_future": "La data non può essere futura.",
       "backdate_reason_required": "Una data passata richiede un motivo (da 10 a 200 caratteri).",
       "ddt_date_before_previous": "Il DDT n. {{previous}} è del {{previous_date}}: la data non può precederlo.",
       "invalid_transport": "Trasporto non valido.",

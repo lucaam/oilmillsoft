@@ -89,7 +89,7 @@ def parse_amount(value, field="amount", *, required=True, maximum=MAX_AMOUNT):
 
 
 def parse_day(value, field, *, default=None, allow_future=False):
-    """An ISO date (``YYYY-MM-DD``); ``default`` when absent; 400 ``invalid_date`` otherwise or
+    """An ISO date (``YYYY-MM-DD``); ``default`` when absent; 400 ``invalid_date`` otherwise, or ``date_in_future``
     when it is after today (Europe/Rome) and the future is not allowed."""
     if value is None or value == "":
         if default is not None:
@@ -105,7 +105,7 @@ def parse_day(value, field, *, default=None, allow_future=False):
     if day is None:
         raise CreditError(400, "invalid_date", f"Data non valida ({field}).", field=field)
     if not allow_future and day > timezone.localdate():
-        raise CreditError(400, "invalid_date", f"La data non può essere futura ({field}).", field=field)
+        raise CreditError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
     return day
 
 
@@ -705,7 +705,7 @@ def _plan_allocations(customer, amount, manual, *, auto):
             if credit is None or credit.customer_id != customer.id:
                 raise CreditError(400, "invalid_allocation", "Credito non trovato per questo cliente.", credit_id=credit_id)
             if credit.status != PartitaCredit.STATUS_OPEN:
-                raise CreditError(400, "credit_not_open", "Il credito non è aperto.", credit_id=credit_id)
+                raise CreditError(409, "credit_not_open", "Il credito non è aperto.", credit_id=credit_id)
             residual = residual_of(credit)
             if share > residual:
                 raise CreditError(400, "allocation_exceeds_residual", "L'imputazione supera il residuo del credito.",

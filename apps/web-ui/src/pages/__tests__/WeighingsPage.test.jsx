@@ -458,7 +458,7 @@ describe('WeighingsPage', () => {
     renderPage()
     fireEvent.click(within(await row('e2e-W9')).getByTestId('weighing-open-details'))
     const detail = await screen.findByTestId('weighing-detail-flyout')
-    expect(within(detail).queryByTestId('receipt-open')).not.toBeInTheDocument() // the server answers 409 customer_required
+    expect(within(detail).queryByTestId('receipt-open')).not.toBeInTheDocument() // the server answers 400 customer_required
     expect(within(detail).getByTestId('prov-open')).toBeInTheDocument()
   })
 

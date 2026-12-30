@@ -698,6 +698,7 @@
       "invalid_value": "Invalid value.",
       "invalid_decimal": "Invalid number.",
       "invalid_date": "Invalid date.",
+      "date_in_future": "The date cannot be in the future.",
       "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
       "member_settlement_admins_only": "The members' settlements are paid from the Members page (administrators).",
       "intake_not_purchase": "Only the olives bought are valued and paid.",

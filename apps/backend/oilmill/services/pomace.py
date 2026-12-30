@@ -140,7 +140,7 @@ def parse_kg(value, field="kg", **options):
 
 def parse_moment(value, field="occurred_at"):
     """Absent → now; a day (now if today, else noon of that day, Europe/Rome) or a local moment;
-    never in the future (400 ``invalid_date``)."""
+    never in the future (400 ``date_in_future``)."""
     from . import byproducts
 
     return byproducts.parse_moment(value, field)
@@ -524,7 +524,7 @@ def _weighing(value):
     if weighing is None:
         raise PomaceError(400, "invalid_weighing", "Pesata non trovata.", field="weighing_id")
     if weighing.queue_ticket_id is not None:
-        raise PomaceError(400, "weighing_in_partita", "La pesata è di una partita di olive, non un'uscita di sansa.",
+        raise PomaceError(409, "weighing_in_partita", "La pesata è di una partita di olive, non un'uscita di sansa.",
                           field="weighing_id", weighing_id=weighing.pk)
     used = PM.objects.filter(weighing_id=weighing.pk, reversed_by__isnull=True).exclude(kind=PM.KIND_REVERSAL).first()
     if used is not None:

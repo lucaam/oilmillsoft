@@ -93,6 +93,7 @@
       "fascicolo_no_sale": "Molenda non consentita: il produttore non ha il fascicolo aziendale. Scegli il pagamento in denaro o aggiorna il profilo.",
       "molenda_exceeds_oil": "La molenda calcolata supera l'olio prodotto: indica la molenda trattenuta con il motivo.",
       "invalid_date": "Data non valida: non futura, non prima della fine della molitura, al massimo un anno fa.",
+      "date_in_future": "La data non può essere futura.",
       "late_reason_required": "Registrazione tardiva: indica il motivo (da 10 a 200 caratteri).",
       "covered_not_selectable": "Con la molenda a percentuale o a quintale l'olio paga solo le righe della molitura: chiudi e riapri la consegna.",
       "late_reason_required_term": "Registrazione oltre il termine di {{term}} giorni: indica il motivo (da 10 a 200 caratteri)."

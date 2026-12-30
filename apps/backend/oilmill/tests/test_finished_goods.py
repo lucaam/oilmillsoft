@@ -343,7 +343,9 @@ def test_the_movements_api_records_lists_and_reverses(office):
     for body, code in (({"run_id": run.id, "format_id": fmt.id, "kind": "sale", "units": 1}, "invalid_kind"),
                        ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 0}, "invalid_quantity"),
                        ({"run_id": 0, "format_id": fmt.id, "kind": "gift", "units": 1}, "invalid_run"),
-                       ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "occurred_at": "2999-01-01"}, "invalid_date")):
+                       ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "occurred_at": "2999-01-01"}, "date_in_future"),
+                       ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "document_date": "2999-01-01"}, "date_in_future"),
+                       ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "document_date": "2026-02-30"}, "invalid_date")):
         answer = post(office, MOVEMENTS, body)
         assert answer.status_code == 400 and answer.json()["code"] == code, (body, answer.content)
     listed = office.get(MOVEMENTS, {"run_id": run.id}).json()["results"]

@@ -66,7 +66,8 @@
       "sale_has_document": "La vendita ha già un documento fiscale.",
       "threshold_missing": "Manca la soglia normativa {{threshold}}: la aggiunge il superuser.",
       "note_required": "Per confermare scrivi una nota.",
-      "invalid_date": "Data non valida o futura."
+      "invalid_date": "Data non valida o futura.",
+      "date_in_future": "La data non può essere futura."
     },
     "columns": {
       "date": "Data",

@@ -112,7 +112,7 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
         <Group grow align="flex-start" gap="sm">
           <DateField label={t(personal ? 'haccp.documents.fields.course_date' : 'haccp.documents.fields.valid_from')} required={required.includes('valid_from')}
             value={form.valid_from} max={personal ? millToday() : undefined} onChange={set('valid_from')}
-            error={submitted && futureCourse ? t('haccp.errors.future_date') : missingError('valid_from')} data-test-subj="haccp-document-valid-from" />
+            error={submitted && futureCourse ? t('haccp.errors.date_in_future') : missingError('valid_from')} data-test-subj="haccp-document-valid-from" />
           <DateField label={t('haccp.documents.fields.valid_to')} value={form.valid_to} min={form.valid_from || undefined} onChange={set('valid_to')}
             error={submitted && badValidity ? t('haccp.errors.invalid_validity') : undefined} data-test-subj="haccp-document-valid-to" />
         </Group>

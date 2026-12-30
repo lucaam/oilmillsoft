@@ -347,14 +347,14 @@ def test_restocking_from_the_quarantine(admin):
 def test_r06_cash_of_5000_is_refused(office):
     run, _fmt, article, _item = h.counter(units=20, non_member="2500.0000")
     answer = h.post(office, h.SALES, {"lines": [line(run, article, 2)]})
-    assert answer.status_code == 409 and answer.json()["code"] == "cash_limit", answer.content
+    assert answer.status_code == 400 and answer.json()["code"] == "cash_limit", answer.content
     assert (answer.json()["limit"], answer.json()["amount_cash"]) == ("5000.00", "5000.00")
     ok = h.post(office, h.SALES, {"lines": [line(run, article, 2)], "amount_cash": "4999.99", "amount_electronic": "0.01"})
     assert ok.status_code == 201, ok.content
     # the document printed all in cash is refused too
     sale_id = ok.json()["sale"]["id"]
     answer = h.post(office, f"{h.SALES}{sale_id}/confirm/", h.document(amount_cash="5000.00", amount_electronic="0.00"))
-    assert answer.status_code == 409 and answer.json()["code"] == "cash_limit"
+    assert answer.status_code == 400 and answer.json()["code"] == "cash_limit"
 
 
 def test_the_cash_of_a_known_customer_in_the_window_asks_a_confirmation_with_a_note():

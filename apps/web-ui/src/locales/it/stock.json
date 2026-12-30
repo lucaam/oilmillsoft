@@ -63,6 +63,7 @@
       "late_reason_required": "Per una data di oltre {{term}} giorni fa serve il motivo (da 10 a 200 caratteri).",
       "invalid_quantity": "Quantità non valida.",
       "invalid_date": "Data non valida: non futura e non oltre un anno fa.",
+      "date_in_future": "La data non può essere futura.",
       "invalid_customer": "Cliente non valido.",
       "same_tank": "La botte di arrivo deve essere diversa da quella di partenza.",
       "already_reversed": "Il movimento è già stornato.",

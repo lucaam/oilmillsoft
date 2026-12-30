@@ -193,7 +193,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
           ) : (
             <Group grow align="flex-start" gap="sm">
               <DateField label={t('haccp.ncs.opened_on')} max={millToday()} value={day} onChange={setDay}
-                error={submitted && future ? t('haccp.errors.future_date') : undefined} data-test-subj="haccp-nc-date" />
+                error={submitted && future ? t('haccp.errors.date_in_future') : undefined} data-test-subj="haccp-nc-date" />
               <TextInput type="time" label={t('haccp.entry.time')} value={clock} onChange={(event) => setClock(event.currentTarget.value)} data-test-subj="haccp-nc-time" />
             </Group>
           )}

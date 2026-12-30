@@ -169,12 +169,12 @@ def _refresh(**subjects):
 
 
 def check_cash(amount_cash, day):
-    """409 ``cash_limit {limit, amount_cash}`` for cash at or above ``CASH_LIMIT`` in force on ``day``."""
+    """400 ``cash_limit {limit, amount_cash}`` for cash at or above ``CASH_LIMIT`` in force on ``day``."""
     if amount_cash is None or amount_cash <= 0:
         return None
     limit = credits._cash_limit(day)
     if amount_cash >= limit:
-        raise RetailError(409, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.",
+        raise RetailError(400, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.",
                           limit=text(limit), amount_cash=text(amount_cash))
     return limit
 

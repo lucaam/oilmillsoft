@@ -153,7 +153,7 @@ def test_a_withdrawal_in_the_future_is_a_400(client):
     office = login(client, R.ROLE_OFFICE)
     storage, customer, _day = _loaded_in_the_afternoon(1)
     later = timezone.localtime(timezone.now() + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
-    assert _withdraw(office, storage, customer, later).json()["code"] == "invalid_date"
+    assert _withdraw(office, storage, customer, later).json()["code"] == "date_in_future"
 
 
 @pytest.mark.parametrize("param", ["date_from", "date_to"])

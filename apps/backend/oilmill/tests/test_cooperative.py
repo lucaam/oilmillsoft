@@ -141,7 +141,7 @@ def test_the_admission_numbers_the_member_marks_the_customer_and_never_reuses_a_
 def test_the_admission_validates_its_dates_and_resolution():
     seller = supplier()
     base = {"customer_id": seller.id, "admission_resolution": RESOLUTION}
-    assert _refused(cooperative.admit_member, {**base, "admission_date": "2099-01-01"}, actor=admin()).code == "invalid_date"
+    assert _refused(cooperative.admit_member, {**base, "admission_date": "2099-01-01"}, actor=admin()).code == "date_in_future"
     assert _refused(cooperative.admit_member, {**base, "admission_date": "2026-10-01", "application_date": "2026-10-05"},
                     actor=admin()).code == "invalid_date"
     assert _refused(cooperative.admit_member, {"customer_id": seller.id}, actor=admin()).code == "invalid_value"
@@ -154,6 +154,9 @@ def test_the_exit_turns_is_member_off_and_refuses_with_later_contributions():
     refused = _refused(cooperative.exit_member, joined.id, {"status": "withdrawn", "exit_date": (TODAY - timedelta(days=5))
                        .isoformat(), "exit_cause": "Recesso", "exit_resolution": "Delibera n. 3"}, actor=admin())
     assert refused.code == "member_has_later_contributions"
+    future = _refused(cooperative.exit_member, joined.id, {"status": "withdrawn", "exit_cause": "Recesso", "exit_resolution": "Delibera n. 3",
+                                                           "exit_resolution_date": (TODAY + timedelta(days=1)).isoformat()}, actor=admin())
+    assert (future.status, future.code, future.extra["field"]) == (400, "date_in_future", "exit_resolution_date")
     assert _refused(cooperative.exit_member, joined.id, {"status": "excluded", "exit_cause": "Inadempienza"},
                     actor=admin()).code == "invalid_value"  # the resolution is required, but for a death
     left = cooperative.exit_member(joined.id, {"status": "deceased", "exit_cause": "Decesso"}, actor=admin())
