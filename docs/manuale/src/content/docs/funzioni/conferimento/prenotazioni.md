@@ -23,6 +23,8 @@ Il titolo della pagina porta lo stato della prenotazione online:
 
 <!-- screenshot: bookings-giorno | /bookings | office | Scheda Giorno con gli slot della linea e le prenotazioni del giorno -->
 
+![Scheda Giorno con gli slot della linea e le prenotazioni del giorno](../../../../assets/screenshot/bookings-giorno.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -263,6 +265,8 @@ Dalla stessa pagina il cliente annulla con **Annulla la prenotazione** fino al l
 questa pagina è l'unico accesso del cliente alla prenotazione: deve conservarlo.
 
 <!-- screenshot: public-booking | /public/booking | anonimo | Pagina pubblica di prenotazione con linea, giorno e slot -->
+
+![Pagina pubblica di prenotazione con linea, giorno e slot](../../../../assets/screenshot/public-booking.png)
 
 ## Regole e controlli
 

@@ -13,6 +13,8 @@ Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Conferimenti**,
 
 <!-- screenshot: cooperative-conferimenti | /cooperative?tab=contributions | admin | I conferimenti della campagna con la prevalenza e gli impegni dei soci -->
 
+![I conferimenti della campagna con la prevalenza e gli impegni dei soci](../../../../assets/screenshot/cooperative-conferimenti.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio |

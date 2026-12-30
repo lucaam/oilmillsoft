@@ -21,6 +21,8 @@ Dal menu, in **Cantina e produzione**, apri **Prodotto finito**, poi la scheda *
 
 <!-- screenshot: products-magazzino | /products?tab=stock | office | Lotti del frantoio con la giacenza per formato -->
 
+![Lotti del frantoio con la giacenza per formato](../../../../assets/screenshot/products-magazzino.png)
+
 ## Chi può fare cosa
 
 La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzatore** non la vedono.

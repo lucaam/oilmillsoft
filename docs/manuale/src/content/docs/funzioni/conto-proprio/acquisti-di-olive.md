@@ -142,6 +142,8 @@ Con la regola **Un solo fornitore per partita** una partita conto proprio raccog
 
 <!-- screenshot: purchases-partite | /purchases?tab=partite | office | Le partite conto proprio e le assunzioni ancora da mettere in partita -->
 
+![Le partite conto proprio e le assunzioni ancora da mettere in partita](../../../../assets/screenshot/purchases-partite.png)
+
 ## Molire una partita conto proprio
 
 La partita conto proprio si molisce dalla coda come le altre (vedi [Coda](/manuale/funzioni/conferimento/coda/) e [Molitura](/manuale/funzioni/molitura/molitura/)). Alla fine:
@@ -191,6 +193,8 @@ Passi:
 L'assunzione passa a **Valorizzata** e mostra **Righe del prezzo**, **Importo** e **Importo stabilito il**. Il giorno in cui l'importo è stabilito (la consegna, la molitura, l'analisi o la fissazione del prezzo) fa partire il termine di pagamento.
 
 <!-- screenshot: purchases-valorizzazione | /purchases?tab=intakes | admin | La valorizzazione di un'assunzione con le righe del prezzo -->
+
+![La valorizzazione di un'assunzione con le righe del prezzo](../../../../assets/screenshot/purchases-valorizzazione.png)
 
 ## Approvare il prezzo
 

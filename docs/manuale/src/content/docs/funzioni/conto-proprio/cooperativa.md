@@ -101,6 +101,8 @@ Se cambi il cliente della pesata, la scelta fatta per il cliente di prima si azz
 
 <!-- screenshot: cooperative-controlli-pesata | /weighings | office | Conto della consegna di un socio prima della convalida -->
 
+![Conto della consegna di un socio prima della convalida](../../../../assets/screenshot/cooperative-controlli-pesata.png)
+
 ## Le regole della cooperativa
 
 Si trovano in **Regole amministrative**, scheda **Cooperativa**. Le modifica un amministratore; vedi anche [Regole amministrative](/manuale/amministrazione/regole-amministrative/).

@@ -27,6 +27,8 @@ Le azioni che scrivono richiedono la connessione al server ([Lavorare senza rete
 
 <!-- screenshot: einvoices-elenco | /einvoices?tab=issued | office | Le fatture emesse e inviate, con stato e numero SdI -->
 
+![Le fatture emesse e inviate, con stato e numero SdI](../../../../assets/screenshot/einvoices-elenco.png)
+
 ## Chi può fare cosa
 
 La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzatore** non la vedono.
@@ -470,6 +472,8 @@ La fattura annullata riporta **Sostituita da:** con il link alla nuova. Alla gen
 del file aggiunge «Emessa in sostituzione della fattura n. … del … scartata dallo SdI».
 
 <!-- screenshot: einvoices-sostitutiva | /einvoices?tab=rejected | office | La nuova fattura aperta da una fattura annullata, con il campo Sostituisce la fattura annullata già compilato -->
+
+![La nuova fattura aperta da una fattura annullata, con il campo Sostituisce la fattura annullata già compilato](../../../../assets/screenshot/einvoices-sostitutiva.png)
 
 Il pulsante **Emetti la fattura sostitutiva** c'è finché nessuna fattura sostituisce quella annullata:
 lo toglie anche una bozza che la sostituisce. Non c'è sulle note di credito né sulle fatture

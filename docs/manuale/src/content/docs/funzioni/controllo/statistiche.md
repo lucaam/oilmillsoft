@@ -62,6 +62,8 @@ impostazioni. Il ritmo atteso si imposta in
 
 <!-- screenshot: stats-campagne | /stats | office | Confronto della campagna corrente con la precedente a pari data -->
 
+![Confronto della campagna corrente con la precedente a pari data](../../../../assets/screenshot/stats-campagne.png)
+
 ### Gli indicatori
 
 Ogni riquadro ha il valore della campagna e, con un confronto, la differenza in percentuale e il

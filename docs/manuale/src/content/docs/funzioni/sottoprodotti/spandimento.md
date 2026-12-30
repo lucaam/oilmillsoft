@@ -76,6 +76,8 @@ altre linee. Quale ciclo assegnargli è una domanda per il consulente ambientale
 
 <!-- screenshot: spandimento-regole | /byproducts?tab=spreading | office | Le regole in vigore e i terreni del piano di spandimento -->
 
+![Le regole in vigore e i terreni del piano di spandimento](../../../../assets/screenshot/spandimento-regole.png)
+
 ## Registrare un terreno
 
 1. Nella parte **Terreni** premi **Nuovo terreno**.
@@ -196,6 +198,8 @@ Le due dichiarazioni sono condizioni del giorno, non del terreno: non sono mai s
 e vanno ripetute a ogni spandimento. Senza entrambe **Salva** resta disattivato.
 
 <!-- screenshot: spandimento-nuovo | /byproducts?tab=spreading | office | Un nuovo spandimento con le dichiarazioni del giorno -->
+
+![Un nuovo spandimento con le dichiarazioni del giorno](../../../../assets/screenshot/spandimento-nuovo.png)
 
 ### Annullare uno spandimento
 

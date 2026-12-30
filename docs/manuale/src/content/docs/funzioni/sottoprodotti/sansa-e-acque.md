@@ -84,6 +84,8 @@ Per ogni movimento la colonna **SIAN** dice lo stato della sua bozza nel registr
 
 <!-- screenshot: sansa-registro | /byproducts?tab=pomace | office | Il registro della sansa con la giacenza teorica e i movimenti -->
 
+![Il registro della sansa con la giacenza teorica e i movimenti](../../../../assets/screenshot/sansa-registro.png)
+
 ### La produzione
 
 Al completamento di una molitura il programma registra la **Produzione teorica**: le olive della
@@ -404,6 +406,8 @@ smaltiscile o chiudi il punto con un motivo. Il programma non blocca nulla: il t
 comunque.
 
 <!-- screenshot: acque-contenitori | /byproducts?tab=vegetation_water | office | I contenitori delle acque con giacenza ed età -->
+
+![I contenitori delle acque con giacenza ed età](../../../../assets/screenshot/acque-contenitori.png)
 
 ### Stornare un movimento delle acque
 

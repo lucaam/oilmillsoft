@@ -53,8 +53,8 @@ dispositivo premi **Ricarica la pagina** e, se il riquadro torna, **Ripara l'app
 dell'app nel browser (la cache `workbox-precache` e il service worker) e la riscarica dal server.
 Le operazioni in attesa e i dati già letti, in IndexedDB, restano; le notifiche push del
 dispositivo vanno riattivate. **Ripara l'app** compare solo in HTTPS, con il dispositivo in rete e
-`/healthz` che risponde entro 3 secondi: se manca, controlla il backend
-(`docker compose ps backend`). Vedi
+il front web che risponde entro 3 secondi a `HEAD /sw.js`: compare anche con il backend fermo. Se
+manca, controlla il servizio web (`docker compose ps web`). Vedi
 [Se l'app non si avvia dopo un aggiornamento](/manuale/per-iniziare/senza-rete/#se-lapp-non-si-avvia-dopo-un-aggiornamento).
 
 **Nel log del backend compare `!!! SSO CONFIGURATION ERROR`.**

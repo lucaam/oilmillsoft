@@ -52,6 +52,8 @@ Dopo la creazione si cambiano solo fine, quantità, giorni e termini di pagament
 
 <!-- screenshot: purchases-contratto | /purchases?tab=contracts | admin | Un contratto di acquisto di olive con i prezzi per data -->
 
+![Un contratto di acquisto di olive con i prezzi per data](../../../../assets/screenshot/purchases-contratto.png)
+
 ### Aggiungere un prezzo
 
 I prezzi di un contratto valgono da una data. Per un'assunzione conta il prezzo in vigore il giorno della consegna: l'ultimo con la data **Dal** non successiva.
@@ -126,6 +128,8 @@ I collegamenti del documento smettono di contare: le consegne tornano senza docu
 
 <!-- screenshot: purchases-documenti | /purchases?tab=documents | office | I documenti dei fornitori e le consegne ancora senza documento -->
 
+![I documenti dei fornitori e le consegne ancora senza documento](../../../../assets/screenshot/purchases-documenti.png)
+
 ## Scadenze e pagamenti
 
 ### Le scadenze
@@ -162,6 +166,8 @@ Per un socio in regime ordinario compare **Aliquota IVA del prodotto del socio**
 Se il pagamento salda la liquidazione di un socio ma la fattura per suo conto non si crea, il pagamento si registra comunque e sopra le scadenze compare l'avviso "Pagamento registrato senza la fattura per conto del socio: creala dalla pagina Soci." (vedi [Creare la fattura dopo il pagamento](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#creare-la-fattura-dopo-il-pagamento)). Con la serie dei soci disattivata l'avviso è "Pagamento registrato senza la fattura per conto del socio: la serie dei soci (AS) non è attiva. Un amministratore la attiva in Impostazioni, «Serie dei soci (AS)»; poi la fattura si crea dalla pagina Soci.", seguito dal link **Apri la serie dei soci** (vedi [Attivare o disattivare la serie dei soci](/manuale/funzioni/vendite/fatture-elettroniche/#attivare-o-disattivare-la-serie-dei-soci)).
 
 <!-- screenshot: purchases-pagamenti | /purchases?tab=payments | admin | Le scadenze dei fornitori e i pagamenti -->
+
+![Le scadenze dei fornitori e i pagamenti](../../../../assets/screenshot/purchases-pagamenti.png)
 
 ### Stornare un pagamento
 
