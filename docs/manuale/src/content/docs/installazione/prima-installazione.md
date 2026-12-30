@@ -136,8 +136,7 @@ e [Muletto](/manuale/installazione/muletto/).
 docker compose ps
 ```
 
-Tutti i servizi devono risultare `healthy`, tranne `socket-reader`, `forklift-daemon` e
-`caddy`, che non hanno un controllo di salute e risultano `Up`. Su un database vuoto il backend
+Tutti i servizi devono risultare `healthy`. Su un database vuoto il backend
 può restare `starting` fino a 20 minuti mentre applica le migrazioni: in quel tempo gli altri
 servizi aspettano. Poi controlla la risposta del backend attraverso il fronte web:
 

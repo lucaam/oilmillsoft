@@ -17,7 +17,7 @@ Con la release `oilmillsoft` nel namespace `oilmillsoft`:
 | Job (hook Helm) | `oilmillsoft-migrate` | `manage.py migrate` prima di ogni installazione e aggiornamento |
 | Deployment + Service | `oilmillsoft-redis` | Valkey 9.2 interno (broker di Celery, channel layer, cache), con la password `OILMILL_REDIS_PASSWORD` del Secret dell'app |
 | ServiceAccount | `oilmillsoft` | nessun token montato |
-| facoltativi, spenti | `oilmillsoft-socket-reader`, `oilmillsoft-ingestion` | lettore della bilancia e daemon del muletto: servono la rete e le cartelle dell'impianto |
+| facoltativi, spenti | `oilmillsoft-socket-reader`, `oilmillsoft-ingestion` | lettore della bilancia e daemon del muletto: servono la rete e le cartelle dell'impianto. Sonda di liveness `exec`: ognuno si segna vivo in un file di `/tmp` (ogni 30 secondi il lettore, a ogni giro il daemon, anche con il backend giù), e la sonda fallisce se il segno ha più di 5 minuti (`socketReader.livenessProbe`, `ingestion.livenessProbe`) |
 
 Tutti i pod rispettano il Pod Security Standard **restricted**: utente non root (1000 per backend e ingestion, 101 per nginx, 999 per Valkey), `fsGroup` 1000, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, root filesystem in sola lettura (le cartelle scrivibili sono `emptyDir` e il PVC), nessun token del ServiceAccount. nginx ascolta sulla 8080. Ogni container ha `resources.requests` e solo il limite di memoria, nessun limite di CPU. Il chart è provato con `helm lint`, `helm unittest`, kubeconform e un'installazione su kind con il namespace in `enforce: restricted`.
 

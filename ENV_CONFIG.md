@@ -64,7 +64,7 @@ The backend reads environment variables: in production from `.env` (the `env_fil
 - `OILMILL_NUM_PROXIES`: number of trusted reverse proxies that append the client IP to `X-Forwarded-For`. Default of the backend `0`: the header is ignored and `REMOTE_ADDR` is used, so a client cannot choose its own rate-limit bucket. Set it above 0 only when the backend port is not reachable directly (the development compose publishes 8010, so it keeps 0). `docker-compose.prod.yml` sets `${OILMILL_NUM_PROXIES:-1}` for the backend **and for nginx**:
   - `1`: nginx alone faces the browsers; nginx sends its own scheme as `X-Forwarded-Proto` and never forwards a client's;
   - `2`: Caddy (`infra/https/compose.yml`) or another TLS proxy in front of nginx; nginx forwards the proxy's `X-Forwarded-Proto`. Only when nginx publishes no port to the browsers (docs/go-live.md §2).
-- `OILMILL_BACKEND_UPSTREAM`, `OILMILL_LISTEN_PORT` (web image, nginx): the backend's `host:port` (default `backend:8010`, the compose service) and nginx's port (default `80`). The Helm chart (`charts/oilmillsoft`, [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)) sets its backend Service and `8080`, because its nginx runs as a non-root user.
+- `OILMILL_BACKEND_UPSTREAM`, `OILMILL_LISTEN_PORT` (web image, nginx): the backend's `host:port` (default `backend:8010`, the compose service) and nginx's port (default `8080`: nginx runs as a non-root user, and `docker-compose.prod.yml` publishes it on `OILMILL_HTTP_PORT`). The Helm chart (`charts/oilmillsoft`, [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)) sets its backend Service and `web.containerPort`.
 - `OILMILL_USE_X_FORWARDED_HOST`: trust the proxy's `X-Forwarded-Host` (needed for correct absolute links behind Vite or nginx).
 - `OILMILL_SECURE_PROXY_SSL_HEADER`: trust `X-Forwarded-Proto: https` from the proxy (TLS terminated in front of nginx, by Caddy or another proxy).
 - `OILMILL_ALLOWED_HOSTS`: the names the browsers use. `localhost`, `127.0.0.1`, `[::1]` and `backend` (the devices' address inside compose) are always added: the container healthcheck calls `http://127.0.0.1:8010/healthz`.
@@ -143,14 +143,14 @@ OpenID Connect, authorization code with PKCE (authlib). The provider-side setup,
 
 ## Health Checks
 
-Every service of `docker-compose.prod.yml` but the two devices has a healthcheck: `docker compose ps` shows it (docs/go-live.md §5). The backend's `/healthz` is also served by nginx (`curl http://<host>/healthz`); in development the backend port is published (`curl http://localhost:8010/healthz`).
+Every service of `docker-compose.prod.yml` and of `infra/https/compose.yml` has a healthcheck: `docker compose ps` shows it (docs/go-live.md §5). The scale reader and the forklift daemon mark themselves alive in a file of `/tmp` (`oilmill.socket_reader_service.health_check`, `python -m ingestion.health`). The backend's `/healthz` is also served by nginx (`curl http://<host>/healthz`); in development the backend port is published (`curl http://localhost:8010/healthz`).
 
 ## Security Notes
 
 1. **Production deployment**: Change `OILMILL_SECRET_KEY` to a secure random value
 2. **Set `OILMILL_DEBUG=false`** in production environments
 3. **Update `OILMILL_ALLOWED_HOSTS`** to your actual domain names (`localhost`, `127.0.0.1`, `[::1]` and `backend`, the name the scale reader and the ingestion daemon use inside compose, are always allowed)
-4. **Non-root**: the backend, the worker, beat, the scale reader and the forklift daemon run as user ID 1000; nginx's master process runs as root (it binds port 80), its workers do not
+4. **Non-root**: the backend, the worker, beat, the scale reader and the forklift daemon run as user ID 1000; nginx as user 101 on the container's port 8080, with no capability; Caddy (`infra/https`) as user 1000 with `NET_BIND_SERVICE` alone (ports 80 and 443)
 5. **Redis** runs with `noeviction` (it is the Celery broker: keys must never be dropped) and a 256MB limit
 
 ## Troubleshooting

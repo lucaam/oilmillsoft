@@ -34,9 +34,9 @@ volumi `oilmill_<volume>`. Una copia di prova sullo stesso server prende un altr
 | `worker` | `oilmill-backend` | Celery con 2 processi: invia gli avvisi ai clienti (email, SMS), le notifiche delle prenotazioni ed esegue le attività lanciate da `beat`. Parte quando il backend è sano. | risponde sul broker (`celery inspect ping`) | `media` |
 | `beat` | `oilmill-backend` | Lancia i [compiti periodici](/manuale/installazione/esercizio/#compiti-periodici): pulizia dell'audit, scadenze SIAN, riconciliazione notturna, promemoria delle prenotazioni. Parte quando il backend è sano. | ha aggiornato il file della pianificazione negli ultimi 15 minuti | nessuno |
 | `web` | `oilmill-web` (nginx 1.27) | L'interfaccia compilata e il manuale (`/manuale/`). Inoltra `/api/`, `/ws/`, `/admin/` e `/healthz` al backend e serve `/static/` e `/media/` dai volumi. Aggiunge gli header di sicurezza, con la Content-Security-Policy dell'interfaccia e, su `/api/`, quella che non lascia eseguire nulla (`default-src 'none'; frame-ancestors 'none'`). Scrive il log di accesso senza query string e con i token dei percorsi pubblici mascherati ([Log di accesso e token](/manuale/installazione/esercizio/#log-di-accesso-e-token)). Comprime le risposte (gzip), non lascia in cache `index.html` e tiene in cache per un anno i file di `/assets/`. Parte quando il backend è sano e riparte quando il backend viene ricreato. | nginx serve la pagina | `static`, `media` (sola lettura) |
-| `socket-reader` | `oilmill-backend` | Solo con il profilo `scale`. Legge la [bilancia](/manuale/installazione/bilancia/) via TCP o seriale. Parte quando il backend è sano. | nessuno: vale il "visto N min fa" della **Dashboard** | `scale_spool` |
-| `forklift-daemon` | `oilmill-ingestion` | Solo con il profilo `forklift`. Segue il log del [muletto Extrim K54](/manuale/installazione/muletto/). Parte quando il backend è sano. | nessuno, come la bilancia | `forklift_state`, più la cartella dell'host `OILMILL_FORKLIFT_LOG_DIR` in sola lettura |
-| `caddy` | `oilmill-caddy:prod` (Caddy 2.11.9) | Solo con l'override `infra/https/compose.yml`, incluso nel valore predefinito di `COMPOSE_FILE`. Termina HTTPS davanti a `web`, ottiene e rinnova il certificato, rimanda l'HTTP su HTTPS. Vedi [HTTPS](/manuale/installazione/https/). | nessuno | `caddy_data` (certificati e CA locale), `caddy_config` |
+| `socket-reader` | `oilmill-backend` | Solo con il profilo `scale`. Legge la [bilancia](/manuale/installazione/bilancia/) via TCP o seriale. Parte quando il backend è sano. | si è segnato vivo negli ultimi 5 minuti (ogni 30 secondi, anche con il backend giù). Se le pesate arrivano lo dice il "visto N min fa" della **Dashboard** | `scale_spool` |
+| `forklift-daemon` | `oilmill-ingestion` | Solo con il profilo `forklift`. Segue il log del [muletto Extrim K54](/manuale/installazione/muletto/). Parte quando il backend è sano. | si è segnato vivo negli ultimi 5 minuti (a ogni giro), come la bilancia | `forklift_state`, più la cartella dell'host `OILMILL_FORKLIFT_LOG_DIR` in sola lettura |
+| `caddy` | `oilmill-caddy:prod` (Caddy 2.11.9) | Solo con l'override `infra/https/compose.yml`, incluso nel valore predefinito di `COMPOSE_FILE`. Termina HTTPS davanti a `web`, ottiene e rinnova il certificato, rimanda l'HTTP su HTTPS. Vedi [HTTPS](/manuale/installazione/https/). | risponde la sua API di amministrazione, solo dall'interno del container | `caddy_data` (certificati e CA locale), `caddy_config` |
 
 Le immagini costruite dal repository hanno il tag `OILMILL_IMAGE_TAG` (valore predefinito `prod`):
 `oilmill-backend:prod`, `oilmill-web:prod`, `oilmill-ingestion:prod`. L'immagine di Caddy ha
@@ -44,8 +44,9 @@ sempre il tag `prod`.
 
 `backend`, `worker`, `beat` e `socket-reader` usano la stessa immagine e lo stesso file
 d'ambiente (`.env`, oppure quello indicato da `OILMILL_ENV_FILE`). Backend, worker, beat, lettore
-della bilancia e daemon del muletto girano come utente non root, con uid 1000; il processo
-principale di nginx gira come root per aprire la porta 80, i suoi processi di lavoro no.
+della bilancia e daemon del muletto girano come utente non root, con uid 1000. nginx gira come il
+suo utente (uid 101) e ascolta sulla porta 8080 del container, pubblicata su `OILMILL_HTTP_PORT`;
+Caddy come uid 1000, con la sola capability `NET_BIND_SERVICE` per le porte 80 e 443.
 
 Docker ruota i log dei container di `docker-compose.prod.yml`: al massimo `OILMILL_LOG_MAX_FILES`
 file (valore predefinito 5) da `OILMILL_LOG_MAX_SIZE` (valore predefinito `10m`) ciascuno. L'override HTTPS non imposta
@@ -84,7 +85,7 @@ server non le blocca da solo. Per la porta della bilancia la protezione vera è
                       LAN del frantoio
   ┌──────────────┐                         ┌──────────────────────────────┐
   │ PC ufficio   │── https://<nome>/ ─────▶│ server (Docker)              │
-  │ tablet       │── https://<nome>/ ─────▶│  caddy :443 ─▶ web :80       │
+  │ tablet       │── https://<nome>/ ─────▶│  caddy :443 ─▶ web :8080     │
   │              │                         │   ─▶ backend :8010           │
   │ TV della coda│── /public_queue ───────▶│        postgres, redis       │
   └──────────────┘                         │        worker, beat          │

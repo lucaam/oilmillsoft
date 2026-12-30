@@ -18,6 +18,8 @@ Variabili in `.env` (blocco "HTTPS e notifiche push" di `.env.example`):
 | `OILMILL_DNS_PROVIDER`, `OILMILL_DNS_API_TOKEN` | solo `acme_dns`: provider DNS e token |
 | `OILMILL_CADDY_DNS_MODULE` | solo `acme_dns` con un provider diverso da Cloudflare: il modulo Caddy da compilare |
 
+Caddy gira come utente 1000, con la sola capability `NET_BIND_SERVICE` per le porte 80 e 443, e inoltra a `web:8080` (nginx, utente 101). Un volume `caddy_data` creato da un Caddy di root va dato all'utente nuovo una volta: [docs/go-live.md](../../docs/go-live.md) §4.
+
 Aggiorna di conseguenza `OILMILL_ALLOWED_HOSTS`, `OILMILL_CSRF_TRUSTED_ORIGINS=https://<dominio>` e `OILMILL_PUBLIC_BASE_URL=https://<dominio>`. L'override imposta da solo, per il backend, i cookie sicuri, l'header del proxy TLS e `OILMILL_NUM_PROXIES=2`.
 
 ## Modalità `acme_dns`: dominio e Let's Encrypt

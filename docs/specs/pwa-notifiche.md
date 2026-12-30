@@ -55,7 +55,7 @@ Il push richiede internet comunque: il server consegna ai servizi push di Google
 
 ### 4.1 HTTPS (`infra/https/`)
 ```
-dispositivo ──https──► caddy :443 ──http──► web (nginx :80) ──► backend :8010
+dispositivo ──https──► caddy :443 ──http──► web (nginx :8080) ──► backend :8010
                http :80 ─► redirect a https; in modalità internal anche /oilmill-ca.crt
 ```
 - File:

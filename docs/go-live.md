@@ -210,6 +210,19 @@ Il backup va fatto **prima** del `git pull`: `meta.txt` registra il commit, e de
 - Le migrazioni si applicano all'avvio del backend; worker, beat e dispositivi ripartono solo dopo, a backend sano.
 - Per tenere le immagini della versione precedente, imposta prima un tag nuovo, per esempio `OILMILL_IMAGE_TAG=2027-01` nel `.env`: quelle col tag vecchio restano disponibili.
 
+### Da un'installazione con nginx e Caddy come root
+Fino a dicembre 2026 `web` (nginx) e `caddy` partivano come root. Ora nginx gira come il suo utente (uid 101) e ascolta sulla porta **8080** del container; Caddy gira come uid 1000, con la sola capability `NET_BIND_SERVICE` per le porte 80 e 443.
+- Le porte sull'host non cambiano: `OILMILL_HTTP_PORT` e la 443 restano quelle di prima. Cambia solo chi parla con `web` dentro la rete di Docker: un `compose.override.yml`, un proxy aggiunto (l'esempio `infra/reverse-proxy/nginx.public-queue.conf.example`) o un Caddyfile modificato a mano che puntano a `web:80` vanno portati a `web:8080`.
+- I volumi `static` e `media` non cambiano: nginx li legge in sola lettura, come prima i suoi processi di lavoro.
+- Il volume `caddy_data` creato dal Caddy di root non è leggibile dal nuovo utente: Caddy si riavvia di continuo e nel suo log compare `permission denied` (in modalità `internal`, su `root.crt`). Dopo il primo `docker compose up -d --build` con la versione nuova, una volta sola:
+  ```sh
+  docker compose stop caddy
+  docker compose run --rm --no-deps --user 0:0 --cap-add CHOWN caddy chown -R 1000:1000 /data /config
+  docker compose up -d
+  docker compose ps caddy        # healthy
+  ```
+  Certificati e CA locale restano gli stessi: i dispositivi non reinstallano nulla. `scripts/restore.sh` dà da sé il volume all'utente di Caddy, anche da un backup fatto prima.
+
 Per tornare indietro:
 1. torna al commit precedente (`git checkout <commit di meta.txt>`);
 2. se hai tenuto le immagini col tag vecchio, rimetti quel `OILMILL_IMAGE_TAG` nel `.env` e riavvia **senza** ricostruire (`docker compose up -d`); altrimenti ricostruisci dal commit vecchio (`docker compose up -d --build`);
@@ -220,9 +233,12 @@ Per tornare indietro:
   - backend: `/healthz` risponde 200, cioè migrazioni applicate, server attivo e Postgres raggiungibile (con il database giù risponde 503);
   - worker: risponde sul broker (`celery inspect ping`);
   - beat: ha aggiornato il file della pianificazione negli ultimi 15 minuti;
-  - web: nginx serve la pagina.
+  - web: nginx serve la pagina;
+  - caddy: risponde la sua API di amministrazione, raggiungibile solo dall'interno del container;
+  - socket-reader: il lettore della bilancia si è segnato vivo negli ultimi 5 minuti (lo fa ogni 30 secondi, anche con il backend giù);
+  - forklift-daemon: il daemon del muletto si è segnato vivo negli ultimi 5 minuti (a ogni giro, al più un minuto l'uno dall'altro).
 
-  Bilancia e muletto non hanno un healthcheck del container: la loro salute è il "visto N min fa" della dashboard.
+  Il controllo di bilancia e muletto dice solo che il loro ciclo non è bloccato. Se le pesate arrivano davvero lo dice il "visto N min fa" della dashboard.
 - **Dispositivi.** La dashboard mostra quando ciascuno è stato visto l'ultima volta; i dispositivi inviano un segnale ogni 5 minuti. Un dispositivo in rosso è muto da più di 12 minuti, uno grigio è spento. Per spegnerne uno: svuota la sua variabile nel `.env` e lancia `docker compose up -d`: il backend riparte e revoca il token. Una chiave impostata di nuovo lo riattiva; un dispositivo spento dall'admin di Django resta spento.
 - **Bilancia** (profilo `scale`):
   - La modalità (`tcp_listen`, `tcp_connect`, `serial`) e i parametri stanno nella pagina delle impostazioni della bilancia.
