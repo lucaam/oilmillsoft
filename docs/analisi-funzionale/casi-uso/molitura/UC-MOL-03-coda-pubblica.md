@@ -7,7 +7,7 @@ revisori: [Titolare, Molitura, Ufficio]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: 8b5bf8ac
+codice: e6775296
 ---
 
 # UC-MOL-03 · Mostrare la coda ai clienti
