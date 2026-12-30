@@ -275,6 +275,8 @@ export function surfaceVariables(theme) {
       '--app-brand-surface': DARK[7],
       // the filled elements' label: dark on the lighter fills of the dark scheme
       '--app-on-filled': DARK[9],
+      // a progress bar's track: the darkest neutral, so the bars' lighter fills stand out (WCAG 1.4.11)
+      '--app-progress-track': DARK[9],
       ...accentVariables(theme, 'dark'),
     },
   }
