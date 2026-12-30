@@ -7,7 +7,7 @@ revisori: [Titolare, Ufficio]
 stato: da revisionare
 versione: 6
 aggiornato: 2026-12-30
-codice: 8b5bf8ac
+codice: e6775296
 ---
 
 # UC-COM-01 · Il portale del cliente dal QR

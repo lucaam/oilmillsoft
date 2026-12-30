@@ -2,7 +2,7 @@
 titolo: Regole configurabili
 versione: 4
 aggiornato: 2026-12-29
-codice: 8b5bf8ac
+codice: e6775296
 ---
 
 # Regole configurabili
@@ -110,6 +110,7 @@ Regole amministrative › «Notifiche».
 | NOT2 | «Richiedi il consenso del cliente per i riepiloghi di pagamento» | No | Sì, No | Spento: i riepiloghi di pagamento si inviano anche a chi non ha dato il consenso alle notifiche (da confermare con il consulente privacy). Acceso: solo sui canali con il consenso | UC-PAG-04, UC-COM-02, UC-CLI-04 |
 | NOT3 | «Notifiche push degli eventi dell'ufficio» | No | Sì, No | Acceso: gli utenti dell'ufficio ricevono sul dispositivo una notifica per gli eventi che hanno scelto, con un testo generico, mai nomi né importi | UC-COM-03 |
 | NOT4 | «Riepilogo del mattino (7:30)» | Sì | Sì, No | Ogni mattina alle 7:30 l'ufficio riceve i conteggi di crediti scaduti, correzioni in attesa, punti aperti, scadenze SIAN e documenti HACCP | UC-COM-03 |
+| NOT5 | «Notifiche push» | Sì | Sì, No | Spente: nessun dispositivo riceve notifiche push, né dell'ufficio né della coda (dal 30/12/2026) | UC-COM-03 |
 
 ## Confezionamento (CNF)
 Regole amministrative › «Confezionamento».
@@ -122,7 +123,7 @@ Regole amministrative › «Confezionamento».
 | CNF4 | «Densità minima» | 0,9000 kg/L | più di 0, quattro decimali | Sotto questa densità (kg scaricati diviso litri ottenuti) il confezionamento mostra un avviso | UC-PRO-01 |
 | CNF5 | «Densità massima» | 0,9300 kg/L | sopra la densità minima | Sopra questa densità lo stesso avviso | UC-PRO-01 |
 | CNF6 | «Chiudi la richiesta al DDT che azzera l'ultimo lotto» | Sì | Sì, No | Acceso: la richiesta di confezionamento si chiude da sola quando un DDT restituisce tutto l'ultimo lotto | UC-PRO-01, UC-PRO-02 |
-| CNF7 | «Confezioni etichettate per default (TL)» | Sì · scelta provvisoria (n. 7) | Sì, No | Acceso: un nuovo confezionamento è proposto etichettato. Spento: senza etichetta, con il cartello del lotto, mai per i lotti DOP/IGP | UC-PRO-01, UC-PRO-03 |
+| CNF7 | «Proponi le confezioni etichettate (TL)» | Sì · scelta provvisoria (n. 7) | Sì, No | Acceso: un nuovo confezionamento è proposto etichettato. Spento: senza etichetta, con il cartello del lotto, mai per i lotti DOP/IGP | UC-PRO-01, UC-PRO-03 |
 
 ## Registro SIAN (SIA)
 Regole amministrative › «Registro SIAN». Nessuna registrazione parte senza la conferma dell'amministrazione.
@@ -244,7 +245,7 @@ Regole amministrative › «Cooperativa».
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
 | COO1 | «Funzioni della cooperativa» | «Spente» · scelta provvisoria (n. 24) | «Spente», «Accese» | Accese: la pagina dei soci mostra libro soci, conferimenti, liquidazioni e ristorni | UC-COO-01, UC-COO-02, UC-COO-03, UC-COO-04 |
-| COO2 | «Consegna del socio di default» | «Conferimento» | «Conferimento», «Servizio (conto terzi)» | Che cosa diventa la consegna di un socio se la pesata non dice altro: olive della cooperativa, o molitura conto terzi al prezzo da socio | UC-COO-02, UC-CON-01 |
+| COO2 | «Consegna predefinita del socio» | «Conferimento» | «Conferimento», «Servizio (conto terzi)» | Che cosa diventa la consegna di un socio se la pesata non dice altro: olive della cooperativa, o molitura conto terzi al prezzo da socio | UC-COO-02, UC-CON-01 |
 | COO3 | «Valore nominale della quota» | vuoto | da 0,01 € in su, non sopra il massimo | Il valore della quota dallo statuto | UC-COO-01 |
 | COO4 | «Capitale minimo del socio» | vuoto | da 0 € in su, non sopra il massimo | Sotto questo capitale serve una conferma | UC-COO-01 |
 | COO5 | «Capitale massimo del socio» | vuoto | da 0,01 € in su | Sopra questo capitale serve una conferma | UC-COO-01 |
@@ -497,6 +498,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | NOT2 | `AdminPolicy.reminder_requires_consent` | notifications | `services/notices.py` |
 | NOT3 | `AdminPolicy.push_staff_events` | notifications | `services/staff_alerts.py` |
 | NOT4 | `AdminPolicy.staff_digest_enabled` | notifications | `services/staff_alerts.daily_digest` |
+| NOT5 | `AdminPolicy.push_enabled` | notifications | `push_notifications.py` (b2954aa7, migrazione 0157) |
 | CNF1 | `AdminPolicy.lot_format` | bottling | `services/bottling.py` |
 | CNF2 | `AdminPolicy.packaged_max_liters` | bottling | `services/bottling.py` |
 | CNF3 | `AdminPolicy.packaged_max_liters_catering` | bottling | `services/bottling.py` |
