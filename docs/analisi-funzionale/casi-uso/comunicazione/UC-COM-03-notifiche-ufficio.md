@@ -5,7 +5,7 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -127,7 +127,7 @@ La stessa sezione «Notifiche» contiene anche «Intervallo minimo tra due riepi
 | D2 | Volete ricevere le notifiche dell'ufficio sul telefono, anche a gestionale chiuso? | Ufficio, Titolare | Oggi sono spente (R14). |
 | D3 | Il programma ora manda sul telefono solo «Nuova pesata» e le partite che entrano in coda, in molitura o pronte, e solo a chi le ha scelte nelle preferenze (R15, R20): va bene? Servono anche «Nuovo cliente» o «Pesata aggiornata», che ora restano solo nel gestionale aperto? | Ufficio, Molitura, Mulettista | Prima arrivavano a ogni modifica a tutti i dispositivi iscritti, anche a chi le aveva tolte dalle preferenze. La correzione manda anche i cambi di stato della coda, mentre la proposta parlava solo delle cose nuove. |
 | D4 | Manca qualche avviso importante? Per esempio una bilancia o un muletto che smettono di comunicare. | Ufficio, Pesatore | Oggi un dispositivo silenzioso si vede solo nella «Dashboard» (vedi [UC-CTR-01](../controllo/UC-CTR-01-dashboard.md)). |
-| D5 | Il programma ora fa così: in «Regole amministrative» › «Notifiche» un amministratore spegne con «Notifiche push» tutte le notifiche push, su ogni dispositivo, e all'inizio è acceso (R29). Va bene che parta acceso? | Titolare | Prima le notifiche push si spegnevano tutte insieme solo dalle impostazioni dell'installazione, cioè chiamando il tecnico. |
+| D5 | Il programma ora fa così: in «Regole amministrative» › «Notifiche» un amministratore spegne con «Notifiche push» tutte le notifiche push, su ogni dispositivo, e all'inizio è acceso (R29). Va bene che parta acceso? | Titolare | Decisa dal titolare il 29/12/2026, che ha affidato la scelta alla sessione della PWA (piano di ripresa §4.1): può sempre cambiarla. Prima le notifiche push si spegnevano tutte insieme solo dalle impostazioni dell'installazione, cioè chiamando il tecnico. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

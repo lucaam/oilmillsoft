@@ -5,8 +5,8 @@ area: Coda e molitura
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
+versione: 4
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -71,7 +71,7 @@ La correzione aggiorna olio, resa, botte, registro SIAN e autoconsumo. Non cambi
 | R21 | Se la partita era già consegnata, molenda e olio restituito non si ricalcolano, e la pagina non lo segnala. | Automatico |
 | R22 | Le correzioni non si cancellano: lo «Storico delle correzioni» mostra prima, dopo, scostamento, cumulato, stato, motivo, chi e quando. Una correzione sbagliata si corregge con un'altra. | Registro |
 | R23 | Quando l'olio è bloccato, «Modifica litri» apre la correzione con il valore scritto per chi può correggere; agli altri mostra l'errore. | Automatico |
-| R24 | La correzione è l'unica via per cambiare l'olio dopo il completamento, finché vale «Blocco della modifica libera» = «Al completamento della molitura». | Blocco · configurabile · scelta provvisoria |
+| R24 | La correzione è l'unica via per cambiare l'olio dopo il completamento, finché vale «Blocco della modifica libera» = «Al completamento della molitura». | Blocco · configurabile · decisa dall'integratore il 30/12/2026 |
 | R25 | Il portale del cliente mostra solo l'olio in vigore, senza lo storico delle correzioni. | Automatico |
 
 ## Esempio
@@ -112,8 +112,8 @@ Due correzioni piccole non aggirano la seconda conferma (C). Gli addebiti della 
 | D2 | Il 2 % è la soglia giusta per chiedere una seconda conferma? | Titolare, Amministrazione | R8. |
 | D3 | Quanti utenti con ruolo di amministratore (titolare compreso) avete? | Titolare | Con uno solo, una correzione oltre il 2 % resta in attesa finché non la si annulla o non si dà la correzione anche all'ufficio (R2, R11). |
 | D4 | Se correggete l'olio dopo la consegna, molenda e olio restituito vanno ricalcolati? Volete almeno un avviso? | Amministrazione, Titolare | Oggi restano come erano, senza avviso (R21). |
-| D5 | Se il tablet scrive un valore sbagliato appena completata la partita, chi deve poterlo correggere: l'operatore stesso o solo l'amministrazione? | Titolare, Molitura | Oggi passa sempre dalla correzione formale (R24, scelta provvisoria). |
-| D6 | Il programma ora fa così: la prima misura di una partita ritirata senza olio si scrive con «Modifica litri», senza motivo né seconda conferma (R1). Va bene, o deve passare dalla correzione? | Titolare, Amministrazione | Prima una partita ritirata senza olio non poteva più averlo. |
+| D5 | Se il tablet scrive un valore sbagliato appena completata la partita, chi deve poterlo correggere: l'operatore stesso o solo l'amministrazione? | Titolare, Molitura | Decisa dall'integratore il 30/12/2026 (scelta 2 del piano di ripresa): il titolare può cambiarla. Oggi passa sempre dalla correzione formale (R24). |
+| D6 | Il programma ora fa così: la prima misura di una partita ritirata senza olio si scrive con «Modifica litri», senza motivo né seconda conferma (R1). Va bene, o deve passare dalla correzione? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 31 del piano di ripresa): il titolare può cambiarla. Prima una partita ritirata senza olio non poteva più averlo. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

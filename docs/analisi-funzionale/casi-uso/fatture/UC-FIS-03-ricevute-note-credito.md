@@ -5,7 +5,7 @@ area: Fatture elettroniche e registratore telematico
 attori: [Ufficio, Amministrazione]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -89,7 +89,7 @@ Una fattura scartata si corregge e si rigenera con lo stesso numero, oppure si a
 | R33 | La fattura mostra fino a quando vanno conservati i suoi file: la data della fattura più gli «Anni di conservazione dei file». Il gestionale non cancella mai i file. | Registro · configurabile |
 | R34 | La conservazione a norma non la fa il gestionale: la fa l'intermediario o l'Agenzia delle Entrate. | Registro |
 | R35 | La nuova bozza si collega da sola alla fattura scartata quando il cliente ne ha una sola «Annullata dopo lo scarto», non ancora sostituita, dello stesso genere (una fattura per una fattura, un'autofattura per un'autofattura, mai una nota di credito), con le stesse partite, vendite o acquisti. Con due o più, o per una fattura «Libera», la bozza nasce senza collegamento. Per chi non vede le liquidazioni dei soci una fattura per conto di un socio non conta. | Automatico · cambiata il 29/12/2026 |
-| R36 | In «Nuova fattura» il campo facoltativo «Sostituisce la fattura annullata» propone le fatture del cliente «Annullate dopo lo scarto» e non ancora sostituite, dello stesso genere (una fattura per una fattura, un'autofattura per un'autofattura), mai una nota di credito né una fattura per conto dei soci. Il campo compare solo se il cliente ne ha. Su una fattura «Annullata dopo lo scarto» non ancora sostituita c'è «Emetti la fattura sostitutiva». Si sostituisce solo una fattura «Annullata dopo lo scarto»: una «Scartata dallo SdI» va prima annullata («Si sostituisce solo una fattura annullata dopo lo scarto dello SdI.»). Il programma rifiuta anche una fattura di un altro genere («Una fattura si sostituisce con un documento dello stesso tipo, mai con una nota di credito.»), una fattura per conto dei soci per chi non vede le liquidazioni (come se non esistesse) e una fattura già sostituita, anche da una bozza nata nello stesso momento: «La fattura scartata è già sostituita da un'altra.» | Blocco · scelta provvisoria · cambiata il 30/12/2026 |
+| R36 | In «Nuova fattura» il campo facoltativo «Sostituisce la fattura annullata» propone le fatture del cliente «Annullate dopo lo scarto» e non ancora sostituite, dello stesso genere (una fattura per una fattura, un'autofattura per un'autofattura), mai una nota di credito né una fattura per conto dei soci. Il campo compare solo se il cliente ne ha. Su una fattura «Annullata dopo lo scarto» non ancora sostituita c'è «Emetti la fattura sostitutiva». Si sostituisce solo una fattura «Annullata dopo lo scarto»: una «Scartata dallo SdI» va prima annullata («Si sostituisce solo una fattura annullata dopo lo scarto dello SdI.»). Il programma rifiuta anche una fattura di un altro genere («Una fattura si sostituisce con un documento dello stesso tipo, mai con una nota di credito.»), una fattura per conto dei soci per chi non vede le liquidazioni (come se non esistesse) e una fattura già sostituita, anche da una bozza nata nello stesso momento: «La fattura scartata è già sostituita da un'altra.» | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R37 | Una bozza che sostituisce una fattura resta del cliente di quella fattura: nella bozza il cliente non si cambia, e sotto il campo si legge «Sostituisce la fattura …: il cliente resta il suo.». Il programma rifiuta comunque un cambio di cliente («La fattura da sostituire è di un altro cliente.»). Per un altro cliente si fa un'altra bozza. | Blocco · cambiata il 30/12/2026 |
 
 ## Esempio
@@ -120,12 +120,12 @@ Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo s
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Vi capita di dover stornare solo una parte di una fattura (uno sconto, una voce sbagliata)? | Amministrazione | Oggi la nota di credito storna sempre tutta la fattura (R23, R24). |
-| D2 | Il programma ora fa così (R19, R35, R36): la nuova fattura cita da sola quella scartata quando ne fattura le stesse partite o vendite, e la si può anche scegliere a mano, per esempio per una fattura «Libera», o partire da «Emetti la fattura sostitutiva». Va bene? | Amministrazione | La nuova prende un altro numero (R18). Prima la scelta a mano non era in nessuna pagina. |
+| D2 | Il programma ora fa così (R19, R35, R36): la nuova fattura cita da sola quella scartata quando ne fattura le stesse partite o vendite, e la si può anche scegliere a mano, per esempio per una fattura «Libera», o partire da «Emetti la fattura sostitutiva». Va bene? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 48 del piano di ripresa): il titolare può cambiarla. La nuova prende un altro numero (R18). Prima la scelta a mano non era in nessuna pagina. |
 | D3 | Le ricevute le scaricate dal portale come XML o come file firmati .p7m? Firmate le fatture prima di caricarle? | Amministrazione | Con i file firmati l'impronta non si controlla (R4). |
 | D4 | Ai privati senza PEC come consegnate la copia di cortesia: stampata o per email? | Ufficio | Il sistema registra solo che è stata consegnata (R32). |
 | D5 | Vi è capitato di dover correggere un'autofattura della molenda o di un acquisto? | Amministrazione | Oggi non si può (R25). |
 | D6 | Avete già un servizio di conservazione a norma delle fatture (intermediario o Agenzia delle Entrate)? | Titolare | Il gestionale tiene i file ma non li conserva a norma (R34). |
-| D7 | Il programma ora fa così (R36): si sostituisce solo una fattura «Annullata dopo lo scarto»; una «Scartata dallo SdI» la annulla prima un amministratore. Va bene? | Amministrazione | È una scelta provvisoria: finché non è annullata, la fattura scartata si può ancora correggere e reinviare con lo stesso numero (R13). |
+| D7 | Il programma ora fa così (R36): si sostituisce solo una fattura «Annullata dopo lo scarto»; una «Scartata dallo SdI» la annulla prima un amministratore. Va bene? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 48 del piano di ripresa): il titolare può cambiarla. Finché non è annullata, la fattura scartata si può ancora correggere e reinviare con lo stesso numero (R13). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

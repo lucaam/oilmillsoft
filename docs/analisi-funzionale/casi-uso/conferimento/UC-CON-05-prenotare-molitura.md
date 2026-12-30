@@ -5,7 +5,7 @@ area: Conferimento e pesate
 attori: [Ufficio, Molitura, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 8
+versione: 9
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -85,8 +85,8 @@ Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cli
 | R35 | Destinazione «Vendita»: «Olio destinato alla vendita: può servire il fascicolo aziendale prima della molitura.» | Avviso |
 | R36 | Una prenotazione dell'ufficio per un cliente, senza telefono o email scritti nella prenotazione, non riceve messaggi e non conta assenze. | Automatico |
 | R37 | BIO e DOP/IGP della prenotazione sono un'informazione per l'ufficio: non impediscono di collegarla a una partita di olive diverse. | Automatico |
-| R38 | La molitura di una partita collegata a una prenotazione registra la linea dello slot prenotato, salvo che con «Avvia molitura» se ne scelga un'altra (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) R21); anche con «Avanza…» resta sulla linea della prenotazione (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) R33). Se un amministratore ha spento quella linea dopo la prenotazione, la partita mole come una partita senza prenotazione, e con due o più linee attive la pagina «Coda» chiede la linea senza proporre quella della prenotazione (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) R21, R34 e R35). | Automatico · scelta provvisoria · cambiata il 30/12/2026 |
-| R39 | Annullare l'aggiunta delle pesate a una partita in coda («Togli dalla partita n. N») non toglie la prenotazione che la partita ha preso con quelle pesate (R28): la prenotazione resta «Diventata partita», collegata a quella partita. | Automatico · scelta provvisoria |
+| R38 | La molitura di una partita collegata a una prenotazione registra la linea dello slot prenotato, salvo che con «Avvia molitura» se ne scelga un'altra (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) R21); anche con «Avanza…» resta sulla linea della prenotazione (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) R33). Se un amministratore ha spento quella linea dopo la prenotazione, la partita mole come una partita senza prenotazione, e con due o più linee attive la pagina «Coda» chiede la linea senza proporre quella della prenotazione (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) R21, R34 e R35). | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
+| R39 | Annullare l'aggiunta delle pesate a una partita in coda («Togli dalla partita n. N») non toglie la prenotazione che la partita ha preso con quelle pesate (R28): la prenotazione resta «Diventata partita», collegata a quella partita. | Automatico · decisa dall'integratore il 30/12/2026 |
 
 ## Esempio
 Linea L1 con capacità 8,00 t/8 h, slot di 60 minuti, quota 0,80: capienza = 8,00 × 1000 ÷ 8 × 1 × 0,80 = **800 kg** per slot.
@@ -122,8 +122,8 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 | D5 | Due ore dopo lo slot è il momento giusto per segnare un cliente assente? | Titolare | R33. |
 | D6 | Per una prenotazione al telefono di un cliente in anagrafica volete i messaggi (conferma, promemoria) al suo recapito? | Ufficio | Oggi partono solo se il recapito è scritto nella prenotazione (R36). |
 | D7 | Le prenotazioni rimaste in attesa devono scadere da sole a fine slot? | Ufficio | Oggi restano in attesa per sempre (R18). |
-| D8 | Il programma ora fa così: se il cliente arriva prima delle pesate e poi le sue pesate entrano in una sua partita già in coda, la prenotazione si collega a quella partita (R28); se poi si annulla l'aggiunta delle pesate, la prenotazione resta collegata (R39). Va bene, o deve tornare «Arrivata»? | Ufficio, Titolare | R39 è una scelta provvisoria degli sviluppatori. Prima, in quel caso, la prenotazione restava «Arrivata» senza partita e non diventava mai «Assente» (X7). |
-| D9 | Stessa scelta di [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) D9 (la partita prenotata tiene la linea della prenotazione; qui R38): rispondete lì. | Titolare, Molitura | Una sola domanda per scelta, per non avere risposte diverse sulla stessa cosa. |
+| D8 | Il programma ora fa così: se il cliente arriva prima delle pesate e poi le sue pesate entrano in una sua partita già in coda, la prenotazione si collega a quella partita (R28); se poi si annulla l'aggiunta delle pesate, la prenotazione resta collegata (R39). Va bene, o deve tornare «Arrivata»? | Ufficio, Titolare | Decisa dall'integratore il 30/12/2026 (scelta 72 del piano di ripresa): il titolare può cambiarla. Prima, in quel caso, la prenotazione restava «Arrivata» senza partita e non diventava mai «Assente» (X7). |
+| D9 | Stessa scelta di [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) D9 (la partita prenotata tiene la linea della prenotazione; qui R38): rispondete lì. | Titolare, Molitura | Decisa dall'integratore il 30/12/2026 con la domanda a cui rimanda: il titolare può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

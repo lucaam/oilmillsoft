@@ -5,7 +5,7 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -178,12 +178,12 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 | D1 | Il programma ora conserva per sempre il «Registro attività», tranne le voci tecniche, che si cancellano dopo 400 giorni (R45): va bene? | Titolare | Prima si cancellava tutto dopo 30 giorni, compresa la storia delle registrazioni SIAN (chi le ha confermate e perché). |
 | D2 | Nel registro basta sapere quali impostazioni sono cambiate, o volete anche il valore di prima e di dopo (per esempio la densità)? Il programma ora registra la tara con il valore di prima e di dopo (R53): va bene? | Titolare, Amministrazione | Per le altre impostazioni si scrive solo il nome del campo (R52); prima la tara non si scriveva affatto. |
 | D3 | Volete che il sistema controlli la cifra di controllo della partita IVA e del codice fiscale del frantoio, come fa per i clienti? | Amministrazione | Un errore di battitura finirebbe su tutti i DDT e le fatture (R21, R22). |
-| D4 | Il programma ora fa così: nome, logo e colori li cambia anche l'Amministrazione, in «Impostazioni», come i dati legali (R17). Va bene? | Titolare | Prima nome e logo li cambiava solo il superuser, da un'altra pagina. |
+| D4 | Il programma ora fa così: nome, logo e colori li cambia anche l'Amministrazione, in «Impostazioni», come i dati legali (R17). Va bene? | Titolare | Decisa dal titolare il 28/12/2026 per i colori (piano di ripresa §4.1) e dall'integratore il 30/12/2026 per nome e logo: si può sempre cambiare. Prima nome e logo li cambiava solo il superuser, da un'altra pagina. |
 | D5 | «Prezzo socio» e «Prezzo non socio» delle Impostazioni servono ancora, visto che vale il listino? Se non c'è un listino in vigore, che prezzo deve prendere la pesata? | Titolare, Amministrazione | La pagina dice «Prezzo predefinito delle pesate secondo il tipo di cliente.», ma conta solo senza listino (R42), e all'inizio vale 0,00. |
-| D6 | Il programma ora fa così: per le attese sul televisore usa la media delle ultime 20 operazioni misurate, appena ce ne sono 3, e i tempi scritti nelle Impostazioni solo prima (R40). Va bene? | Titolare, Molitura | Prima valevano sempre i tempi scritti, salvo scrivere 0. |
+| D6 | Il programma ora fa così: per le attese sul televisore usa la media delle ultime 20 operazioni misurate, appena ce ne sono 3, e i tempi scritti nelle Impostazioni solo prima (R40). Va bene? | Titolare, Molitura | Decisa dall'integratore il 30/12/2026 (scelta 32 del piano di ripresa): il titolare può cambiarla. Prima valevano sempre i tempi scritti, salvo scrivere 0. |
 | D7 | «Kg moliti all'ora» e «Kg moliti al giorno» vi servono? Per che cosa? | Titolare | Oggi non hanno effetto (R41). |
 | D8 | Sulla ricevuta di conferimento basta il nome del frantoio, o volete anche ragione sociale e partita IVA? | Titolare | Oggi la ricevuta riporta solo nome e logo (R13). |
-| D9 | Il programma ora fa così: in «Impostazioni» si sceglie dove vanno le pesate successive di un cliente con una partita in coda («Pesate successive dello stesso cliente», R43) e tra quali rese l'olio non dà avviso («Resa minima prevista» e «Resa massima prevista», R57, R58). Va bene? Le tre scelte e i valori iniziali (stesso giorno, 8 % e 30 %) sono quelli giusti per voi? | Titolare, Amministrazione | Prima restavano «stesso giorno» e 8-30 %, e la pagina non le mostrava. |
+| D9 | Il programma ora fa così: in «Impostazioni» si sceglie dove vanno le pesate successive di un cliente con una partita in coda («Pesate successive dello stesso cliente», R43) e tra quali rese l'olio non dà avviso («Resa minima prevista» e «Resa massima prevista», R57, R58). Va bene? Le tre scelte e i valori iniziali (stesso giorno, 8 % e 30 %) sono quelli giusti per voi? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelte 29 e 30 del piano di ripresa): il titolare può cambiarla. Prima restavano «stesso giorno» e 8-30 %, e la pagina non le mostrava. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

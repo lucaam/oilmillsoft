@@ -5,7 +5,7 @@ area: Controllo e regole
 attori: [Titolare, Amministrazione]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -73,7 +73,7 @@ Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei c
 | R13 | Le regole dell'«Integrazione con gli impianti» esistono ma non hanno una scheda. | Avviso |
 | R14 | Le soglie di legge le vedono solo il Titolare e l'Amministrazione. | Permesso |
 | R15 | Il valore di una soglia in un giorno è quello della versione con la data di inizio più recente non successiva a quel giorno (e non ancora scaduta). | Calcolo |
-| R16 | Una nuova versione di una soglia la aggiungono il Titolare e l'Amministrazione. | Permesso · scelta provvisoria |
+| R16 | Una nuova versione di una soglia la aggiungono il Titolare e l'Amministrazione. | Permesso · decisa dall'integratore il 30/12/2026 |
 | R17 | Una versione con data passata cambia i controlli da quel giorno in poi: per esempio lo stato dell'autoconsumo della campagna in corso. Le operazioni già registrate non si rifanno. | Calcolo |
 | R18 | Il valore di una versione si corregge solo finché non è in vigore, e solo con l'account principale, con «Correggi» nella tabella «Soglie di legge». Per una versione già in vigore il «Valore» non si cambia: «Già in vigore: per un valore nuovo crea una nuova versione.» Fonte e note si correggono sempre. | Permesso · cambiata il 29/12/2026 |
 | R19 | Non esistono due versioni della stessa soglia con la stessa data: «Esiste già una versione di questa soglia con la stessa data.» Una versione non si elimina. | Blocco |
@@ -133,9 +133,9 @@ La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'ammi
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Chi deve poter aggiungere una versione di una soglia di legge: l'Amministrazione o solo il Titolare? | Titolare | Oggi anche l'Amministrazione (R16): è una scelta provvisoria. |
+| D1 | Chi deve poter aggiungere una versione di una soglia di legge: l'Amministrazione o solo il Titolare? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 5 del piano di ripresa): il titolare può cambiarla. Oggi anche l'Amministrazione (R16). |
 | D2 | L'ufficio deve poter leggere le regole che applica (senza cambiarle)? | Titolare, Ufficio | Oggi non vede la pagina (R1). |
-| D3 | Il programma ora conserva per sempre la storia di chi ha cambiato regole e soglie (R6): va bene? | Titolare | Prima si cancellava dopo 30 giorni. |
+| D3 | Il programma ora conserva per sempre la storia di chi ha cambiato regole e soglie (R6): va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 38 del piano di ripresa): il titolare può cambiarla. Prima si cancellava dopo 30 giorni. |
 | D4 | Chi controlla le soglie di legge quando cambia una norma (voi, il commercialista, un consulente)? | Titolare, Amministrazione | Le soglie si aggiornano solo a mano (R16, R26). |
 | D5 | Fate autofatture per olio o olive di produttori agricoli esonerati? Chi vi dà le percentuali di compensazione da inserire, e con quale fonte? | Amministrazione | Finché un amministratore non le inserisce con «Imposta il valore», le autofatture restano bloccate (R24, R27). |
 

@@ -5,7 +5,7 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione]
 revisori: [Amministrazione, Ufficio, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -84,9 +84,9 @@ Un DDT emesso non si modifica: se è sbagliato si annulla e se ne emette un altr
 | R34 | Annullando un DDT i suoi lotti tornano da restituire e le richieste che aveva chiuso si riaprono; le confezioni vendute tornano nel magazzino; il registro SIAN si aggiorna. | Automatico |
 | R35 | Un DDT citato da una fattura elettronica non annullata, anche in bozza, non si annulla: «Il DDT è in una fattura elettronica: elimina la bozza o stornala con una nota di credito, poi annulla il DDT.» Si annulla dopo aver eliminato la bozza, dopo l'annullamento della fattura scartata dallo SdI o quando la sua nota di credito è consegnata o messa a disposizione. | Blocco · cambiata il 29/12/2026 |
 | R36 | Una consegna il cui ritiro di sfuso è in un DDT emesso non si annulla: «Il ritiro è nel DDT … del …: annulla prima il DDT in Confezionamento, poi la consegna.» | Blocco · cambiata il 29/12/2026 |
-| R37 | Le restituzioni immediate di olio senza deposito non hanno DDT, e la causale proposta parla sempre di «conto deposito». | Automatico · scelta provvisoria |
+| R37 | Le restituzioni immediate di olio senza deposito non hanno DDT, e la causale proposta parla sempre di «conto deposito». | Automatico · decisa dall'integratore il 30/12/2026 |
 | R38 | Il DDT di vendita del confezionato contiene solo lotti del frantoio, etichettati, entro la giacenza del magazzino; causale «Vendita olio confezionato», destinatario «Destinatario (acquirente)». | Blocco |
-| R39 | Un lotto del frantoio «in attesa di classificazione» non va in un DDT di vendita: «Il lotto … è in attesa di classificazione: non si vende né si regala finché non è classificato.» Neppure un lotto diventato lampante con la classificazione ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21): «Il lotto … è olio lampante: non si vende né si regala.» In tutti e due i casi il numero del DDT non si consuma. Dal «Magazzino» la «Vendita con DDT» non è offerta per questi lotti ([UC-PRO-04](UC-PRO-04-magazzino-confezionato.md) R18, R40). | Blocco · scelta provvisoria · cambiata il 30/12/2026 |
+| R39 | Un lotto del frantoio «in attesa di classificazione» non va in un DDT di vendita: «Il lotto … è in attesa di classificazione: non si vende né si regala finché non è classificato.» Neppure un lotto diventato lampante con la classificazione ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21): «Il lotto … è olio lampante: non si vende né si regala.» In tutti e due i casi il numero del DDT non si consuma. Dal «Magazzino» la «Vendita con DDT» non è offerta per questi lotti ([UC-PRO-04](UC-PRO-04-magazzino-confezionato.md) R18, R40). | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R40 | Emettono e stampano i DDT ufficio e amministratori; tablet della molitura, mulettista e sola lettura no. | Permesso |
 | R41 | Senza un numero di partenza (R42) il primo DDT dell'anno nel gestionale è il numero 1. Con il numero di partenza prende il successivo: dichiarato l'11, il primo è il 12/2027. | Calcolo · cambiata il 29/12/2026 |
 | R42 | Il numero di partenza dei DDT di un anno, cioè l'ultimo numero e la sua data emessi con un altro programma o a mano, lo dichiara solo un amministratore, con un motivo da 10 a 300 caratteri, in Impostazioni › «Dati del frantoio per la fattura elettronica» › «Riprendi la numerazione», scegliendo la serie «DDT · Documenti di trasporto». Si cambia solo finché quell'anno non ha DDT nel gestionale. | Permesso · cambiata il 29/12/2026 |
@@ -120,7 +120,7 @@ Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20
 |---|---|---|---|
 | D1 | Oggi avete numerazioni separate per i DDT di restituzione, di vendita e della sansa, o una sola? | Amministrazione, Titolare | Il programma ne usa una sola (R11), in attesa del commercialista. |
 | D2 | Bastano due copie (frantoio e cliente), più quella del vettore? | Ufficio | È il valore di oggi (R30). |
-| D3 | Volete un DDT anche quando l'olio torna al cliente subito, senza deposito? | Titolare | Oggi non si può (R37), è una scelta provvisoria. |
+| D3 | Volete un DDT anche quando l'olio torna al cliente subito, senza deposito? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 8 del piano di ripresa): il titolare può cambiarla. Oggi non si può (R37). |
 | D4 | L'olio sfuso restituito va descritto con la categoria (extra vergine, biologico…), come nelle vendite di sfuso? | Ufficio, Amministrazione | Oggi c'è solo la botte (R25). |
 | D5 | Il programma ora fa così (R35): un DDT citato da una fattura differita non si annulla finché la fattura non è eliminata (bozza) o stornata con una nota di credito. Va bene? | Amministrazione | Prima si annullava senza avviso, e la fattura citava un DDT annullato. |
 | D6 | Il programma ora fa così (R18, R19): il messaggio dice all'ufficio che i dati del frantoio li completa un amministratore, e l'ufficio non li vede. Va bene, o l'ufficio deve almeno vederli? | Titolare | Prima il messaggio diceva all'ufficio di completarli lui, in una parte delle Impostazioni che non vede. |

@@ -5,8 +5,8 @@ area: Clienti
 attori: [Titolare, Ufficio, Installatore]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-29
+versione: 6
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -80,7 +80,7 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 | R32 | Un'email scritta male non si importa: il cliente entra senza email e nel file degli avvisi resta «Email non valida omessa». | Avviso · cambiata il 29/12/2026 |
 | R33 | Una ditta individuale (partita IVA e codice fiscale di persona) tiene il nome com'è scritto e in più ha nome e cognome divisi come una persona. | Calcolo · cambiata il 29/12/2026 |
 | R34 | Senza codice fiscale, o se le sue lettere non corrispondono, il cognome è la prima parola con le sue particelle e il resto è nome e secondo nome; se le divisioni possibili sono più d'una, nel file degli avvisi resta «Nome da verificare: cognome '…', nome '…'». | Avviso · cambiata il 29/12/2026 |
-| R35 | Con la cooperativa già attiva nel gestionale, un cliente con «SOCIO» a 1 entra in anagrafica come non socio, e nel file degli avvisi resta «Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci.»: socio lo diventa solo con l'ammissione nel libro soci (vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md) R25). La prova a vuoto non lo dice: l'avviso nasce solo con l'import vero. | Avviso · scelta provvisoria · cambiata il 29/12/2026 |
+| R35 | Con la cooperativa già attiva nel gestionale, un cliente con «SOCIO» a 1 entra in anagrafica come non socio, e nel file degli avvisi resta «Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci.»: socio lo diventa solo con l'ammissione nel libro soci (vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md) R25). La prova a vuoto non lo dice: l'avviso nasce solo con l'import vero. | Avviso · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
 
 ## Esempio
 | Nel vecchio gestionale | Nome | Secondo nome | Cognome | Esito |
@@ -106,16 +106,16 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Il programma ora divide il nome come «Cognome Nome», senza girarlo e senza guardare le maiuscole (R4, R8): nel vostro vecchio gestionale i nomi sono scritti tutti così? | Ufficio | Un nome scritto «Nome Cognome» verrebbe diviso al contrario. |
+| D1 | Il programma ora divide il nome come «Cognome Nome», senza girarlo e senza guardare le maiuscole (R4, R8): nel vostro vecchio gestionale i nomi sono scritti tutti così? | Ufficio | Come si dividono i nomi è deciso dall'integratore il 30/12/2026 (piano di ripresa §4.3, n. 29): la prova a vuoto li mostra prima dell'import. Un nome scritto «Nome Cognome» verrebbe diviso al contrario. |
 | D2 | Il programma ora tiene le particelle con il cognome e, con due cognomi o un secondo nome, sceglie con il codice fiscale; senza codice fiscale lascia l'avviso «Nome da verificare» (R5, R6, R34). Va bene? | Ufficio | Per i clienti senza codice fiscale l'ufficio controlla i nomi dal file degli avvisi. |
 | D3 | Il programma ora importa l'email del vecchio archivio, se c'è, e tralascia quelle scritte male (R12, R32): va bene? | Ufficio | Senza email il cliente resta «Da completare» (R31). |
 | D4 | Ci sono clienti con telefoni stranieri o scritti con «+39»? | Ufficio | Oggi vengono scartati o importati senza numero (R14). |
 | D5 | Il campo «SOCIO» del vecchio gestionale è aggiornato? Tutti quelli segnati sono soci oggi? Userete la cooperativa del gestionale (libro soci)? | Titolare | Da subito decide il prezzo da socio (R21); con la cooperativa già attiva quei clienti entrano come non soci, da ammettere nel libro soci (R35). |
 | D6 | Che cosa vuol dire il campo «Conferitore» del vecchio gestionale, e che valori ha? | Ufficio | Oggi ogni valore diverso da «S» diventa «N» (R22). |
-| D7 | Preferite che un codice fiscale con il controllo sbagliato venga importato lo stesso (e poi corretto), invece di scartare il cliente o togliere il codice? | Ufficio, Titolare | Nella scheda il gestionale lo accetta e lo segnala (UC-CLI-01 R12); l'import invece lo scarta (R15). |
+| D7 | Preferite che un codice fiscale con il controllo sbagliato venga importato lo stesso (e poi corretto), invece di scartare il cliente o togliere il codice? | Ufficio, Titolare | Decisa dall'integratore il 30/12/2026 (piano di ripresa §4.3, n. 29): il titolare può cambiarla. Nella scheda il gestionale lo accetta e lo segnala (UC-CLI-01 R12); l'import invece lo scarta (R15). |
 | D8 | Ci sono omonimi veri, senza codice fiscale, che sono persone diverse? | Ufficio | Oggi il secondo viene scartato (R25). |
 | D9 | Il programma ora riconosce una ditta dalla forma societaria, dal codice fiscale di 11 cifre o dalla partita IVA senza codice fiscale di persona; una ditta individuale tiene il nome com'è scritto e ha anche nome e cognome divisi (R7, R33). Va bene? | Ufficio, Titolare | Una ditta senza forma societaria e senza partita IVA viene divisa come una persona (R9). |
-| D10 | Il programma ora fa così: se la cooperativa è già attiva quando si importano i clienti, chi era socio nel vecchio gestionale entra come non socio, con l'avviso «da registrare nel libro soci», e l'ufficio lo ammette poi nel libro soci (R35). Va bene, o preferite importare i clienti prima di accendere la cooperativa? | Titolare, Ufficio | È una scelta provvisoria. Prima quei clienti venivano scartati tutti, anche rilanciando gli scartati. Fino all'ammissione non hanno il prezzo da socio. |
+| D10 | Il programma ora fa così: se la cooperativa è già attiva quando si importano i clienti, chi era socio nel vecchio gestionale entra come non socio, con l'avviso «da registrare nel libro soci», e l'ufficio lo ammette poi nel libro soci (R35). Va bene, o preferite importare i clienti prima di accendere la cooperativa? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 73 del piano di ripresa): il titolare può cambiarla. Prima quei clienti venivano scartati tutti, anche rilanciando gli scartati. Fino all'ammissione non hanno il prezzo da socio. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

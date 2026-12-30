@@ -5,7 +5,7 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Molitura]
 revisori: [Ufficio, Molitura]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -49,7 +49,7 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 | R3 | La linea ha sistema di estrazione («Pressa idraulica», «Centrifuga a due fasi», «a tre fasi», «a due fasi e mezzo», «Percolamento» o «Non indicato»), «Attiva», «Potenzialità (t in 8 ore)», «Acque di vegetazione (m³/t)», «Sansa umida (kg/kg)», note. | Registro |
 | R4 | Una linea non si cancella: si disattiva. | Blocco |
 | R5 | «Sansa umida (kg/kg)» si salva ma non entra in nessun calcolo. | Registro |
-| R6 | Con più linee attive, la linea di una molitura la sceglie chi la avvia dalla «Coda», ufficio o tablet della molitura, con «Avvia molitura» o con «Avanza…». Una partita prenotata resta sulla linea della prenotazione, se è ancora attiva; con «Avanza…» la linea della molitura che si completa va alla prima delle altre partite avviate. Con una sola linea attiva vale quella; con più linee e «Non indicata» la molitura non ha una linea ([UC-QUA-02](UC-QUA-02-estratto-a-freddo.md) R6, R26). | Automatico · scelta provvisoria · cambiata il 30/12/2026 |
+| R6 | Con più linee attive, la linea di una molitura la sceglie chi la avvia dalla «Coda», ufficio o tablet della molitura, con «Avvia molitura» o con «Avanza…». Una partita prenotata resta sulla linea della prenotazione, se è ancora attiva; con «Avanza…» la linea della molitura che si completa va alla prima delle altre partite avviate. Con una sola linea attiva vale quella; con più linee e «Non indicata» la molitura non ha una linea ([UC-QUA-02](UC-QUA-02-estratto-a-freddo.md) R6, R26). | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R7 | Per ogni botte e proprietario l'olio è una fila di carichi: le uscite prendono sempre dal carico più vecchio. | Calcolo |
 | R8 | Il carico di una molitura ha come giorno di produzione il completamento ed è «in attesa» finché la sua riga T0A/T0B dice «in attesa di classificazione». | Calcolo |
 | R9 | Una classificazione da «in attesa» classifica i suoi kg partendo dal carico in attesa più vecchio. | Calcolo |
@@ -101,7 +101,7 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Quante linee avete, con che sistema di estrazione e che potenzialità? | Titolare | Decidono diciture «a freddo», acque e spandimento (R3). |
-| D2 | Il programma ora fa così (R1, R6): con più linee attive chi avvia la molitura dalla «Coda», ufficio o tablet, sceglie la linea, anche con «Avanza…». Va bene? Per la partita prenotata che resta sulla linea della prenotazione rispondete a [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) D9. | Molitura, Ufficio | La modifica ha risposto alla domanda precedente: ora anche il tablet sceglie la linea. La linea della partita prenotata è una scelta provvisoria, chiesta una volta sola in UC-MOL-04. |
+| D2 | Il programma ora fa così (R1, R6): con più linee attive chi avvia la molitura dalla «Coda», ufficio o tablet, sceglie la linea, anche con «Avanza…». Va bene? Per la partita prenotata che resta sulla linea della prenotazione rispondete a [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) D9. | Molitura, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 68 del piano di ripresa): il titolare può cambiarla. La modifica ha risposto alla domanda precedente: ora anche il tablet sceglie la linea. La linea della partita prenotata si chiede una volta sola, in UC-MOL-04. |
 | D3 | Il programma ora fa così (R18): se un cliente ha in botte olio classificato e olio in attesa, il cartello mostra tutte e due le categorie con i kg. Va bene? E le indicazioni facoltative, che seguono la categoria con più kg (R24), vanno stampate anche quando una parte è in attesa? | Titolare | La modifica ha risposto alla domanda precedente; le indicazioni valgono solo per extra vergine e vergine (R19). |
 | D4 | Chi stampa e appende i cartelli? Li stampate a ogni classificazione o travaso? | Molitura, Ufficio | Il cartello è «Da aggiornare» a ogni cambio di ciò che stampa (R21). |
 | D5 | Bastano 3 giorni di preavviso sulla scadenza della classificazione? | Amministrazione | Il preavviso è fisso (R13). |

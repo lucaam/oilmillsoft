@@ -5,8 +5,8 @@ area: Clienti
 attori: [Ufficio, Amministrazione]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-29
+versione: 6
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -72,7 +72,7 @@ Un amministratore **unisce** il doppione al cliente da tenere. Le pesate, le par
 | R23 | I dati dell'anagrafica che ha solo il doppione (per esempio codice fiscale, cellulare, PEC, CUAA, codice soggetto SIAN) non passano da soli: la finestra li elenca in «Dati solo nel doppione» con «copiali in questo cliente prima di unire, perché il doppione viene eliminato.». | Avviso |
 | R24 | Se il doppione si era opposto ai riepiloghi di pagamento, l'opposizione passa al cliente tenuto, con la sua data. | Automatico |
 | R25 | Consenso agli avvisi, lingua dei messaggi, «Socio» e gli altri dati restano quelli del cliente tenuto: quelli del doppione si perdono con lui. | Calcolo |
-| R26 | QR e PIN delle ricevute già stampate per il doppione continuano a funzionare: la scheda pubblica e l'area cliente mostrano il numero del cliente tenuto. | Automatico · scelta provvisoria |
+| R26 | QR e PIN delle ricevute già stampate per il doppione continuano a funzionare: la scheda pubblica e l'area cliente mostrano il numero del cliente tenuto. | Automatico · decisa dall'integratore il 30/12/2026 |
 | R27 | L'unione non si annulla, e senza rete non si fa. | Blocco |
 | R28 | Nel «Registro attività» resta chi ha unito, con i numeri dei due clienti e quante pesate, partite e crediti sono passati; mai nomi o altri dati personali. | Registro |
 | R29 | Come doppione si può scegliere qualunque cliente: il sistema non controlla che i due abbiano lo stesso nome o lo stesso codice fiscale. | Avviso |
@@ -102,14 +102,14 @@ Il cliente 456 è nato al volo dalla pesata, con il solo nome; il cliente 123 è
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Quante volte, in una campagna, vi capita di trovare lo stesso cliente registrato due volte? Come nasce di solito il doppione? | Ufficio | Serve per capire se il sistema deve anche cercare i doppioni da solo (R4). |
-| D2 | Il programma ora fa così: resta il numero del cliente dalla cui scheda parte l'unione, scelto dall'amministratore (R1). Va bene? | Ufficio, Titolare | Il numero è quello che il cliente conosce e che il mulettista indica sul muletto. |
-| D3 | Il programma ora fa così: dopo l'unione il doppione viene eliminato e non resta visibile come «unito al cliente n. …» (R19). Va bene? | Titolare | La proposta era di tenerlo segnato come unito. Documenti e registrazioni SIAN già emessi a suo nome bloccano l'unione (R20). |
+| D2 | Il programma ora fa così: resta il numero del cliente dalla cui scheda parte l'unione, scelto dall'amministratore (R1). Va bene? | Ufficio, Titolare | Decisa dall'integratore il 30/12/2026 (scelta 36 del piano di ripresa): il titolare può cambiarla. Il numero è quello che il cliente conosce e che il mulettista indica sul muletto. |
+| D3 | Il programma ora fa così: dopo l'unione il doppione viene eliminato e non resta visibile come «unito al cliente n. …» (R19). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 36 del piano di ripresa): il titolare può cambiarla. La proposta era di tenerlo segnato come unito. Documenti e registrazioni SIAN già emessi a suo nome bloccano l'unione (R20). |
 | D4 | Il programma ora fa così: un doppione con documenti fiscali, registrazioni SIAN, incassi, olio in botte o iscrizione al libro soci non si unisce (R20). Va bene, o vi servono unioni anche in questi casi? | Titolare, Amministrazione | In questi casi i due clienti restano entrambi. |
-| D5 | Il programma ora fa così: l'opposizione ai riepiloghi del doppione passa al cliente tenuto, mentre consenso agli avvisi e lingua restano quelli del cliente tenuto (R24, R25). Va bene? | Titolare | Unire non deve far ricevere messaggi a chi li aveva rifiutati. |
-| D6 | Il programma ora fa così: uniscono solo amministratori e titolare, non l'ufficio (R1). Va bene? | Titolare | L'unione non si annulla (R27). |
+| D5 | Il programma ora fa così: l'opposizione ai riepiloghi del doppione passa al cliente tenuto, mentre consenso agli avvisi e lingua restano quelli del cliente tenuto (R24, R25). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 36 del piano di ripresa): il titolare può cambiarla. Unire non deve far ricevere messaggi a chi li aveva rifiutati. |
+| D6 | Il programma ora fa così: uniscono solo amministratori e titolare, non l'ufficio (R1). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 36 del piano di ripresa): il titolare può cambiarla. L'unione non si annulla (R27). |
 | D7 | Preferite che il sistema impedisca i doppioni sul codice fiscale (blocco) o solo che avvisi? | Ufficio, Titolare | Ci sono casi veri di più schede con lo stesso codice (per esempio una ditta individuale e la persona). |
 | D8 | I dati che ha solo il doppione devono passare da soli al cliente tenuto, invece di copiarli a mano? | Ufficio | Oggi la finestra li elenca e chiede di copiarli prima (R23). |
-| D9 | Dopo l'unione, QR e PIN delle ricevute già stampate per il doppione continuano a funzionare e mostrano il cliente tenuto (R26), perché si tratta della stessa persona. Va bene, o volete che smettano di funzionare? | Titolare, Ufficio | È una scelta di chi ha fatto l'unione, da confermare. |
+| D9 | Dopo l'unione, QR e PIN delle ricevute già stampate per il doppione continuano a funzionare e mostrano il cliente tenuto (R26), perché si tratta della stessa persona. Va bene, o volete che smettano di funzionare? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 36 del piano di ripresa): il titolare può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

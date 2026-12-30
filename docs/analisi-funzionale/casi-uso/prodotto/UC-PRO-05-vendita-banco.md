@@ -5,7 +5,7 @@ area: Confezionamento, etichette e vendita
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Banco, Amministrazione, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -52,8 +52,8 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 | ID | Regola | Tipo |
 |---|---|---|
 | R1 | Al banco si vendono solo confezioni dei lotti del frantoio e sottoprodotti; i lotti dei clienti no. | Blocco |
-| R2 | Lo sfuso non si vende mai al consumatore: «Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).» | Blocco · scelta provvisoria |
-| R3 | Un lotto in attesa di classificazione non si vende mai, neppure con una conferma, e non compare tra i prodotti: «Il lotto … è in attesa di classificazione: non si vende finché non è classificato.» Un lotto diventato lampante neppure: «Il lotto … è olio lampante: non si vende al banco.» Quando l'olio della sua botte viene classificato extra vergine o vergine, il lotto prende la categoria e si vende ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21). | Blocco · scelta provvisoria · cambiata il 30/12/2026 |
+| R2 | Lo sfuso non si vende mai al consumatore: «Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).» | Blocco · decisa dall'integratore il 30/12/2026 |
+| R3 | Un lotto in attesa di classificazione non si vende mai, neppure con una conferma, e non compare tra i prodotti: «Il lotto … è in attesa di classificazione: non si vende finché non è classificato.» Un lotto diventato lampante neppure: «Il lotto … è olio lampante: non si vende al banco.» Quando l'olio della sua botte viene classificato extra vergine o vergine, il lotto prende la categoria e si vende ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21). | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R4 | Le confezioni di un lotto senza etichetta non si vendono: «Le confezioni del lotto non sono etichettate.» | Blocco |
 | R5 | L'articolo deve avere lo stesso formato e la stessa categoria del lotto. | Blocco |
 | R6 | I prodotti in vendita sono ordinati dal termine «da consumarsi preferibilmente entro» più vicino. | Calcolo |
@@ -128,15 +128,15 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Quale registratore telematico usate (marca e modello)? | Titolare | Oggi si copiano i dati a mano (R19); con il modello si può collegarlo. |
-| D2 | La S0 settimanale per lotto va bene, o preferite giornaliera o per vendita? | Amministrazione | È una scelta provvisoria (R26). |
+| D2 | La S0 settimanale per lotto va bene, o preferite giornaliera o per vendita? | Amministrazione | È una scelta provvisoria (R26). In pausa con l'ICQRF (piano di ripresa §8.1, n. 39). |
 | D3 | Il programma ora fa così (R11, R12): scelto un socio, il banco mostra e fa pagare i prezzi da socio. Va bene? Vendete a soci a prezzo da socio al banco? | Titolare, Banco | Prima l'elenco mostrava il prezzo da non socio e con un socio la vendita si bloccava. |
 | D4 | Il programma ora fa così (R16): il «Non riscosso» apre un punto in «Riconciliazione» che si chiude a mano dopo l'incasso, senza diventare un credito del cliente. Va bene, o deve diventare un credito? Chi segue quei soldi? | Banco, Titolare | Prima nessuno lo seguiva. |
 | D5 | Chi deve poter annullare una vendita e registrare un reso: solo gli amministratori o anche l'ufficio? | Titolare | Oggi solo gli amministratori (R30). |
 | D6 | Le confezioni rese tornano in vendita dopo un controllo, o si scartano? | Titolare | Oggi vanno in quarantena (R40); l'ICQRF non ha ancora risposto. |
 | D7 | Un reso su una vendita già fatturata deve chiedere prima la nota di credito, come l'annullo? | Amministrazione | Oggi l'annullo la chiede, il reso no (R34, R35). |
 | D8 | Il programma ora fa così (R45): uno scontrino registrato da Crediti › documenti fiscali, senza i pagamenti, conta nella chiusura su qualunque pagamento. Va bene? Ne registrate, per esempio per la molitura? | Amministrazione | Prima quei documenti facevano risultare sbagliata una chiusura giusta. |
-| D9 | Una vendita senza scontrino deve poter essere confermata, o va impedita? | Titolare | Oggi si conferma sempre e resta un punto aperto (R23). |
-| D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Titolare, Banco | Sono le scelte provvisorie 22 e 23. |
+| D9 | Una vendita senza scontrino deve poter essere confermata, o va impedita? | Titolare | Decisa dal titolare il 12/11/2026 (piano di ripresa §4.1): uno scontrino dimenticato si sistema con lo scontrino, e intanto resta un punto aperto (R23). Può sempre cambiarla. |
+| D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Titolare, Banco | Decisa dall'integratore il 30/12/2026 (scelte 22, 23 e 51 del piano di ripresa): il titolare può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

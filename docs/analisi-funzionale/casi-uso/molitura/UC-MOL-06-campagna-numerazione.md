@@ -5,8 +5,8 @@ area: Coda e molitura
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
+versione: 5
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -53,7 +53,7 @@ Niente: la prima campagna nasce con la prima operazione che ne ha bisogno.
 | R11 | Le ricevute di conferimento si numerano per campagna del giorno della pesata, alla prima stampa; per le olive comprate dal frantoio già alla validazione ([UC-CON-04](../conferimento/UC-CON-04-ricevuta-conferimento.md)). | Calcolo |
 | R12 | I numeri delle ricevute possono avere buchi (pesata eliminata); le ristampe tengono il numero. | Automatico |
 | R13 | I campioni delle analisi si numerano per campagna del giorno del prelievo, con un codice come «C26-0001» (C, anno di inizio della campagna, progressivo). | Calcolo |
-| R14 | I lotti del confezionato si numerano per anno solare del confezionamento, con il «Formato del lotto» «L{yy}-{nnnn}»: un lotto del gennaio 2027 è «L27-0001» anche se la campagna è la 2026/27. | Calcolo · configurabile · scelta provvisoria |
+| R14 | I lotti del confezionato si numerano per anno solare del confezionamento, con il «Formato del lotto» «L{yy}-{nnnn}»: un lotto del gennaio 2027 è «L27-0001» anche se la campagna è la 2026/27. | Calcolo · configurabile · decisa dall'integratore il 30/12/2026 |
 | R15 | Il «Formato del lotto» deve contenere l'anno e il progressivo e iniziare con L: «Il formato deve contenere l'anno ({yy} o {yyyy}).» | Blocco |
 | R16 | Un numero di lotto non si riusa, neanche dopo lo storno del confezionamento. | Automatico |
 | R17 | I DDT si numerano per anno solare della data del documento; un DDT non può avere una data precedente al DDT prima di lui nello stesso anno. | Blocco |
@@ -102,7 +102,7 @@ Niente: la prima campagna nasce con la prima operazione che ne ha bisogno.
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Olive pesate il 30 giugno e molite dal 1° luglio: la partita deve stare nella campagna nuova (come oggi) o in quella delle pesate, come la ricevuta? | Titolare, Amministrazione | R6 e R11 danno campagne diverse alla stessa consegna. |
-| D2 | Il lotto deve contenere l'anno solare (L27- a gennaio) o l'anno della campagna? | Titolare | Scelta provvisoria (R14). |
+| D2 | Il lotto deve contenere l'anno solare (L27- a gennaio) o l'anno della campagna? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 6 del piano di ripresa): il titolare può cambiarla. |
 | D3 | I buchi nei numeri delle partite e delle ricevute (partite tolte, pesate eliminate) vi creano problemi con i clienti o con i controlli? | Amministrazione, Ufficio | R7, R12. |
 | D4 | I contratti di acquisto vanno numerati per anno solare o per campagna? | Amministrazione | Oggi per anno solare (R19). |
 | D5 | Il primo anno con il gestionale continuerete le fatture e i DDT del programma di prima? Con quali serie, ultimo numero e data? Il programma ora ha la pagina per indicarlo (R27, R30): vi è chiara? | Amministrazione | Prima il sistema lo permetteva, ma senza una pagina. |

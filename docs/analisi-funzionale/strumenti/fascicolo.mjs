@@ -83,6 +83,7 @@ function typeCell(cell, ctx) {
   return parts.map((p, i) => {
     if (i === 0 && TYPES.includes(p)) return `<span class="tipo tipo-${p.toLowerCase()}">${esc(p)}</span>`
     if (/provvisoria/.test(p)) return `<span class="tag tag-provvisoria">${esc(p)}</span>`
+    if (/^decisa/.test(p)) return `<span class="tag tag-decisa">${esc(p)}</span>`
     if (/^cambiata/.test(p)) return `<span class="tag tag-cambiata">${esc(p)}</span>`
     if (/configurabile/.test(p)) return `<span class="tag">${esc(p)}</span>`
     return inline(p, ctx)
@@ -96,6 +97,7 @@ function table(lines, ctx) {
   const review = head[0] === 'ID' && ctx.review
   const typeCol = head.indexOf('Tipo')
   const whoCol = head.indexOf('Per chi')
+  const whyCol = head.findIndex((h) => h.startsWith('Perché'))
   let html = '<table><thead><tr>' + head.map((h) => `<th>${inline(h, ctx)}</th>`).join('')
   if (review) html += '<th class="risposta">La vostra risposta</th>'
   html += '</tr></thead><tbody>'
@@ -103,22 +105,34 @@ function table(lines, ctx) {
     const id = row[0]
     const key = `${ctx.ucId}/${id}`
     const forYou = whoCol >= 0 && ctx.role && new RegExp(`\\b${ctx.role}\\b`, 'i').test(row[whoCol] || '')
-    html += `<tr id="${esc(key)}"${forYou ? ' class="per-voi"' : ''}>`
+    const decided = whyCol >= 0 && isDecided(row[whyCol])
+    const classes = [forYou && 'per-voi', decided && 'decisa'].filter(Boolean).join(' ')
+    html += `<tr id="${esc(key)}"${classes ? ` class="${classes}"` : ''}>`
     row.forEach((cell, i) => {
       if (i === 0 && head[0] === 'ID') html += `<td class="id">${esc(cell)}</td>`
       else if (i === typeCol) html += `<td class="tipo-col">${typeCell(cell, ctx)}</td>`
       else html += `<td>${inline(cell, ctx)}</td>`
     })
-    if (review) html += `<td class="risposta">${controls(key, /^D\d/.test(id), ctx)}</td>`
+    if (review) html += `<td class="risposta">${controls(key, /^D\d/.test(id), ctx, decided)}</td>`
     html += '</tr>'
     if (review) ctx.items.push({ key, uc: ctx.ucId, id, text: row[1] || '' })
   }
   return html + '</tbody></table>'
 }
 
-function controls(key, question, ctx) {
+// A question already decided (on the owner's delegation): its «Perché» opens with this, and the
+// booklets and domande-aperte.md list it apart from the open ones.
+const DECIDED = /^Decisa (dall'integratore|dal titolare)\b/
+function isDecided(why) {
+  return DECIDED.test((why || '').trim())
+}
+
+function controls(key, question, ctx, decided = false) {
   const k = esc(key)
-  if (question) return `<textarea data-key="${k}" data-kind="risposta" rows="2" placeholder="La vostra risposta"></textarea>`
+  if (question) {
+    const hint = decided ? 'Solo se volete cambiarla' : 'La vostra risposta'
+    return `<textarea data-key="${k}" data-kind="risposta" rows="2" placeholder="${hint}"></textarea>`
+  }
   const opt = (value, label) =>
     `<label><input type="radio" name="${k}" data-key="${k}" value="${value}"> ${label}</label>`
   return `<div class="scelte">${opt('giusta', 'Giusta')}${opt('da-cambiare', 'Da cambiare')}${opt('non-so', 'Non so')}</div>` +
@@ -242,15 +256,22 @@ function renderBrief(title, role, docs) {
     const questions = tablesAfter(doc.user, 'Domande per il frantoio')
       .filter((q) => !role || new RegExp(`\\b${role}\\b`, 'i').test(q[2] || ''))
     if (!questions.length) continue
+    // the open questions first; the decided ones after, under their own heading
+    const open = questions.filter((q) => !isDecided(q[3]))
+    const decided = questions.filter((q) => isDecided(q[3]))
     let rows = ''
-    for (const [id, question, who, why] of questions) {
+    for (const [index, [id, question, , why]] of [...open, ...decided].entries()) {
+      const isDone = index >= open.length
+      if (isDone && index === open.length) {
+        rows += '<tr class="gruppo"><td colspan="3">Già decise su delega del titolare: scrivete solo se volete cambiarle</td></tr>'
+      }
       const key = `${ucId}/${id}`
       const refs = [...new Set(`${question} ${why || ''}`.match(/\b[RV]\d+\b/g) || [])]
       const cited = refs.map((r) => rules.has(r) ? `<li><strong>${r}</strong> ${inline(rules.get(r), ctx)}</li>`
         : variants.has(r) ? `<li><strong>${r}</strong> ${inline(variants.get(r), ctx)}</li>` : '').join('')
-      rows += `<tr id="${esc(key)}"><td class="id">${esc(id)}</td><td><p class="domanda">${inline(question, ctx)}</p>` +
+      rows += `<tr id="${esc(key)}"${isDone ? ' class="decisa"' : ''}><td class="id">${esc(id)}</td><td><p class="domanda">${inline(question, ctx)}</p>` +
         `<p class="perche">${inline(why || '', ctx)}</p>${cited ? `<ul class="citate">${cited}</ul>` : ''}</td>` +
-        `<td class="risposta">${controls(key, true, ctx)}</td></tr>`
+        `<td class="risposta">${controls(key, true, ctx, isDone)}</td></tr>`
       items.push({ key, uc: ucId, id, text: question })
     }
     const intro = section(doc.user, 'In breve')
@@ -397,7 +418,7 @@ function writeIndex(docs) {
     '- [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d\'uso che cambia.\n' +
     '- [Domande aperte](domande-aperte.md): tutte le domande dei casi d\'uso, per persona.\n' +
     '- [Sintesi delle differenze](sintesi-differenze.md): i probabili errori più importanti, in ordine di gravità.\n' +
-    '- [Scelte provvisorie](scelte-provvisorie.md): tutto ciò che il titolare deve ancora confermare, con la domanda collegata.\n' +
+    '- [Scelte provvisorie](scelte-provvisorie.md): le scelte ancora da confermare e quelle decise dall\'integratore su delega del titolare, con la domanda collegata.\n' +
     '- [Differenze trovate](differenze-trovate.md): per chi sviluppa, i probabili errori trovati durante l\'analisi.\n' +
     '- [Glossario](glossario.md) e [Attori](attori.md).\n'
   if (planned.size) out += `\n## Casi d'uso previsti e non ancora scritti\n${[...planned].map((id) => `- ${id}`).join('\n')}\n`
@@ -408,15 +429,17 @@ function writeIndex(docs) {
 // ── elenco delle scelte provvisorie ─────────────────────────────────────────────────────────────────────
 function writeProvisional(docs) {
   const rows = []
+  const decidedRows = []
   const settings = existsSync(join(ROOT, 'regole-configurabili.md')) ? load(join(ROOT, 'regole-configurabili.md')) : null
   for (const doc of docs) {
     const fix = (text) => rebaseLinks(text, dirname(doc.path))
     const rules = tablesAfter(doc.user, 'Regole')
     const questions = tablesAfter(doc.user, 'Domande per il frantoio')
     for (const [id, text, type] of rules) {
-      if (!/provvisoria/.test(type || '')) continue
+      const provisional = /provvisoria/.test(type || '')
+      if (!provisional && !/decisa dall'integratore/.test(type || '')) continue
       const linked = questions.filter((q) => new RegExp(`\\b${id}\\b`).test(`${q[1]} ${q[3] || ''}`)).map((q) => `${q[0]} (${q[2]})`)
-      rows.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${fix(text)} | ${linked.join(', ') || '—'} |`)
+      ;(provisional ? rows : decidedRows).push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${fix(text)} | ${linked.join(', ') || '—'} |`)
     }
   }
   const coming = []
@@ -427,37 +450,47 @@ function writeProvisional(docs) {
     }
   }
   const settingRows = []
+  const decidedSettings = []
   if (settings) {
     for (const line of settings.user.split('\n')) {
-      if (!/^\|\s*[A-Z]{3}\d+\s*\|/.test(line) || !/provvisoria/.test(line)) continue
+      if (!/^\|\s*[A-Z]{3}\d+\s*\|/.test(line)) continue
+      const provisional = /provvisoria/.test(line)
+      if (!provisional && !/decisa dall'integratore/.test(line)) continue
       const c = splitRow(line)
-      settingRows.push(`| ${c[0]} | ${c[1]} | ${c[2]} | ${c[5] || ''} |`)
+      ;(provisional ? settingRows : decidedSettings).push(`| ${c[0]} | ${c[1]} | ${c[2]} | ${c[5] || ''} |`)
     }
   }
   const out = '<!-- Generato da strumenti/fascicolo.mjs --riepiloghi: non modificare a mano, si riscrive. -->\n\n' +
-    '# Scelte provvisorie da confermare\n\n' +
+    '# Scelte provvisorie e scelte decise\n\n' +
     'Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto decidere prima di poterle chiedere al titolare: ' +
-    'gli sviluppatori (le scelte 1-28 di `piano-ripresa.md` §4), il parere di rilascio, o un pacchetto di correzioni. ' +
-    'Ciascuna ha una domanda nel fascicolo del titolare. Se la risposta è «va bene», la regola perde la dicitura «scelta provvisoria»; ' +
-    'altrimenti diventa una modifica (vedi [README](README.md#dalla-revisione-alla-modifica)).\n\n' +
-    `## Nei casi d'uso (${rows.length})\n\n| Regola | Che cosa fa oggi il programma | Domanda (per chi) |\n|---|---|---|\n${rows.join('\n')}\n\n` +
-    `## Nelle impostazioni (${settingRows.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${settingRows.join('\n')}\n\n` +
+    'gli sviluppatori (le scelte di `piano-ripresa.md` §4.2), il parere di rilascio, o un pacchetto di correzioni.\n\n' +
+    '- **Ancora provvisorie**: aspettano una domanda in pausa (consulenti, commercialista, collegamenti esterni) o un dato del frantoio ' +
+    '(`piano-ripresa.md` §8). Ciascuna ha una domanda nel fascicolo del titolare.\n' +
+    '- **Decise dall\'integratore il 30/12/2026**: il titolare ha chiesto di risolvere le domande aperte nel modo migliore, e le ha decise ' +
+    'l\'integratore (`piano-ripresa.md` §4.3). Il titolare può sempre cambiarle; la loro domanda resta nei fascicoli, tra le «già decise».\n\n' +
+    'Una scelta che non va bene diventa una modifica (vedi [README](README.md#dalla-revisione-alla-modifica)).\n\n' +
+    `## Ancora provvisorie nei casi d'uso (${rows.length})\n\n| Regola | Che cosa fa oggi il programma | Domanda (per chi) |\n|---|---|---|\n${rows.join('\n')}\n\n` +
+    `## Ancora provvisorie nelle impostazioni (${settingRows.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${settingRows.join('\n')}\n\n` +
+    `## Decise dall'integratore nei casi d'uso (${decidedRows.length})\n\n| Regola | Che cosa fa il programma | Domanda (per chi) |\n|---|---|---|\n${decidedRows.join('\n')}\n\n` +
+    `## Decise dall'integratore nelle impostazioni (${decidedSettings.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${decidedSettings.join('\n')}\n\n` +
     `## Nelle correzioni in arrivo (${coming.length})\n\nScelte già prese per correzioni non ancora nel rilascio: la regola si scriverà quando il codice entra.\n\n| Domanda | Testo | Per chi |\n|---|---|---|\n${coming.join('\n')}\n`
   writeFileSync(join(ROOT, 'scelte-provvisorie.md'), out)
-  console.log(`scelte-provvisorie.md: ${rows.length} regole, ${settingRows.length} impostazioni, ${coming.length} in arrivo`)
+  console.log(`scelte-provvisorie.md: provvisorie ${rows.length} regole e ${settingRows.length} impostazioni, ` +
+    `decise ${decidedRows.length} regole e ${decidedSettings.length} impostazioni, ${coming.length} in arrivo`)
 }
 
 function summaries(docs) {
   writeIndex(docs)
   writeProvisional(docs)
   const link = (doc) => `[${doc.meta.id}](${relative(ROOT, doc.path)})`
-  const byRole = new Map(ROLES.map((r) => [r, []]))
+  const byRole = new Map(ROLES.map((r) => [r, { open: [], decided: [] }]))
   const findings = []
   for (const doc of docs) {
     const fix = (text) => rebaseLinks(text, dirname(doc.path))
     for (const [id, question, who, why] of tablesAfter(doc.user, 'Domande per il frantoio')) {
       for (const role of ROLES) {
-        if (new RegExp(`\\b${role}\\b`, 'i').test(who || '')) byRole.get(role).push(`| ${link(doc)}/${id} | ${fix(question)} | ${fix(why)} |`)
+        if (!new RegExp(`\\b${role}\\b`, 'i').test(who || '')) continue
+        byRole.get(role)[isDecided(why) ? 'decided' : 'open'].push(`| ${link(doc)}/${id} | ${fix(question)} | ${fix(why)} |`)
       }
     }
     const tech = doc.body.slice(doc.body.indexOf(TECH_MARK) + TECH_MARK.length)
@@ -467,10 +500,15 @@ function summaries(docs) {
   }
   const head = '<!-- Generato da strumenti/fascicolo.mjs --riepiloghi: non modificare a mano, si riscrive. -->\n\n'
   let q = head + '# Domande aperte\n\nTutte le domande dei casi d\'uso, divise per la persona a cui le chiediamo. ' +
-    'Una domanda per più persone compare in ciascuna. Le risposte si danno nel fascicolo di revisione.\n'
-  for (const [role, rows] of byRole) {
-    if (!rows.length) continue
-    q += `\n## ${role} (${rows.length})\n\n| Domanda | Testo | Perché la chiediamo |\n|---|---|---|\n${rows.join('\n')}\n`
+    'Una domanda per più persone compare in ciascuna. Le risposte si danno nel fascicolo di revisione. ' +
+    'Per ogni persona vengono prima le domande aperte, poi quelle già decise dall\'integratore su delega del titolare, ' +
+    'che si riaprono solo se qualcuno vuole cambiarle.\n'
+  const tableOf = (rows) => `| Domanda | Testo | Perché la chiediamo |\n|---|---|---|\n${rows.join('\n')}\n`
+  for (const [role, { open, decided }] of byRole) {
+    if (!open.length && !decided.length) continue
+    q += `\n## ${role} (${open.length} aperte, ${decided.length} già decise)\n\n`
+    if (open.length) q += tableOf(open)
+    if (decided.length) q += `\n### ${role}: già decise (${decided.length})\n\n${tableOf(decided)}`
   }
   writeFileSync(join(ROOT, 'domande-aperte.md'), q)
   const f = head + '# Differenze trovate\n\nPer chi sviluppa: comportamenti del codice che non seguono la specifica o sembrano errori, ' +
@@ -478,7 +516,8 @@ function summaries(docs) {
     'Si correggono solo dopo la revisione del frantoio (vedi [README](README.md#dalla-revisione-alla-modifica)).\n\n' +
     `| Riferimento | Regola | Differenza | Proposta |\n|---|---|---|---|\n${findings.join('\n')}\n`
   writeFileSync(join(ROOT, 'differenze-trovate.md'), f)
-  console.log(`domande-aperte.md: ${[...byRole.values()].reduce((n, r) => n + r.length, 0)} righe; differenze-trovate.md: ${findings.length} differenze`)
+  const count = (kind) => [...byRole.values()].reduce((n, r) => n + r[kind].length, 0)
+  console.log(`domande-aperte.md: ${count('open')} righe aperte e ${count('decided')} già decise; differenze-trovate.md: ${findings.length} differenze`)
 }
 
 // ── main ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -542,13 +581,14 @@ function main() {
 const INTRO_FULL = `  <ol>
     <li>Leggete «In breve» e «Come si svolge».</li>
     <li>Per ogni regola scegliete <strong>Giusta</strong>, <strong>Da cambiare</strong> o <strong>Non so</strong>. Se è da cambiare, scrivete in due parole come funziona da voi.</li>
-    <li>Rispondete alle domande: quelle evidenziate sono per voi (ruolo: {{ROLE}}).</li>
+    <li>Rispondete alle domande: quelle evidenziate sono per voi (ruolo: {{ROLE}}). Quelle che iniziano con «Decisa dall'integratore» hanno già una risposta, data su delega del titolare: scrivete solo se volete cambiarla.</li>
     <li>Alla fine premete <strong>Scarica le risposte</strong> e consegnate il file. Le risposte restano salvate in questo browser anche se chiudete la pagina.</li>
   </ol>`
 const INTRO_BRIEF = `  <p>Questo è il <strong>primo giro</strong>: ci sono solo le domande per voi (ruolo: {{ROLE}}), con le regole a cui si riferiscono. Le regole complete le rivedrete dopo, nel fascicolo del vostro ruolo.</p>
   <ol>
     <li>Leggete la domanda e il perché la facciamo.</li>
     <li>Scrivete la risposta come la direste a voce. «Non so» o «chiedere a …» vanno benissimo.</li>
+    <li>In fondo a ogni caso d'uso ci sono le domande già decise su delega del titolare: scrivete solo se volete cambiarle.</li>
     <li>Potete fermarvi e riprendere quando volete: le risposte restano salvate in questo browser.</li>
     <li>Alla fine premete <strong>Scarica le risposte</strong> e consegnate il file.</li>
   </ol>`
@@ -593,6 +633,10 @@ tr.da-cambiare td.risposta{background:#fde8d8}
 .tag{display:inline-block;font-size:.75rem;border:1px solid var(--oliva);color:#5c5a2c;border-radius:1rem;padding:0 .4rem}
 .tag-provvisoria{border-color:var(--primario);color:var(--primario);font-weight:600}
 .tag-cambiata{border-color:#2f4a12;background:#dfeccd;color:#2f4a12;font-weight:600}
+.tag-decisa{border-color:#5f5a52;color:#4a463f;font-weight:600}
+tr.decisa td{background:#f7f5f0}
+tr.decisa p.domanda{font-weight:500}
+tr.gruppo td{background:var(--beige);font-weight:600;font-size:.92rem}
 code{background:var(--beige);padding:0 .25rem;border-radius:.2rem}
 p.domanda{margin:0 0 .3rem;font-weight:600}
 p.perche{margin:0 0 .3rem;color:#5a4632;font-size:.92rem}

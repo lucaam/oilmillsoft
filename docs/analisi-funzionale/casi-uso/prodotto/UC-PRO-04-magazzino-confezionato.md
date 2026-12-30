@@ -5,7 +5,7 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Banco]
 revisori: [Ufficio, Banco]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -57,10 +57,10 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 |---|---|---|
 | R1 | Nel magazzino ci sono solo i lotti dell'olio del frantoio. Un lotto di un cliente è rifiutato: «Il lotto … è di un cliente: non è nel magazzino del frantoio.» | Blocco |
 | R2 | Un lotto del frantoio segue le regole del confezionamento ([UC-PRO-01](UC-PRO-01-confezionamento.md)): numero del lotto, densità, categoria, TMC, origine; la botte deve avere abbastanza olio del frantoio. Per una botte che non è DOP/IGP il modulo offre l'«Origine dell'olio» senza le origini DOP/IGP, con proposta quella delle regole se non è DOP/IGP, altrimenti la prima delle altre; non registra il lotto finché le regole non sono lette («Origini del lotto non caricate: riprova per scegliere l'origine.»). Per una botte DOP/IGP l'origine la dà il programma ([UC-PRO-01](UC-PRO-01-confezionamento.md) R25, R26). | Blocco · cambiata il 29/12/2026 |
-| R3 | La TMC è proposta a 18 mesi dal giorno del confezionamento; si può cambiare o cancellare. | Calcolo · configurabile · scelta provvisoria |
-| R4 | Il modulo propone sempre «Etichettato (L)», anche se nelle regole del confezionamento la proposta è spenta. | Calcolo · scelta provvisoria |
+| R3 | La TMC è proposta a 18 mesi dal giorno del confezionamento; si può cambiare o cancellare. | Calcolo · configurabile · decisa dall'integratore il 30/12/2026 |
+| R4 | Il modulo propone sempre «Etichettato (L)», anche se nelle regole del confezionamento la proposta è spenta. | Calcolo · decisa dall'integratore il 30/12/2026 |
 | R5 | Un olio DOP/IGP non si confeziona senza etichetta (L1). | Blocco · scelta provvisoria |
-| R6 | Un lotto «In attesa di classificazione» si registra solo dopo «Conferma e registra». | Conferma · scelta provvisoria |
+| R6 | Un lotto «In attesa di classificazione» si registra solo dopo «Conferma e registra». | Conferma · decisa dall'integratore il 30/12/2026 |
 | R7 | Appena registrato il lotto, tutte le sue confezioni entrano in giacenza, per formato. | Automatico |
 | R8 | La giacenza si conta in confezioni per lotto e formato. Litri = confezioni × capacità, al centesimo. | Calcolo |
 | R9 | Disponibili = giacenza − resi in quarantena − confezioni già messe in una vendita al banco non ancora confermata. | Calcolo |
@@ -72,7 +72,7 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | R15 | La rottura resta senza codice SIAN: è da scegliere. | Automatico |
 | R16 | Un lotto L1 non esce verso altri (DDT, banco, omaggio, punto vendita) finché non è registrata l'etichettatura: «Le confezioni del lotto non sono etichettate: registra prima l'etichettatura.» Rottura e svuotamento sono ammessi. | Blocco |
 | R17 | Dalla riga di un lotto del frantoio il «Magazzino» offre il «Cartello del lotto» e «Etichettato il…» per un lotto L1 non ancora etichettato, e «Storna il lotto» per un lotto senza DDT emessi. Valgono le regole del confezionamento ([UC-PRO-01](UC-PRO-01-confezionamento.md) R38, R39, R48) e R34. Dopo l'etichettatura la riga mostra «Etichettato il …». | Automatico · cambiata il 29/12/2026 |
-| R18 | Un lotto «in attesa di classificazione» non si vende (né al banco né con DDT) e non si regala: «Il lotto … è in attesa di classificazione: non si vende né si regala finché non è classificato.» Esce come punto vendita aziendale, rottura e svuotamento, e rientra come reso. La riga del lotto è segnata «In attesa di classificazione» e il modulo dei movimenti non offre «Omaggio» né «Vendita con DDT». | Blocco · scelta provvisoria · cambiata il 29/12/2026 |
+| R18 | Un lotto «in attesa di classificazione» non si vende (né al banco né con DDT) e non si regala: «Il lotto … è in attesa di classificazione: non si vende né si regala finché non è classificato.» Esce come punto vendita aziendale, rottura e svuotamento, e rientra come reso. La riga del lotto è segnata «In attesa di classificazione» e il modulo dei movimenti non offre «Omaggio» né «Vendita con DDT». | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
 | R19 | Svuotamento: si sceglie la botte di arrivo; i litri tornano sfusi in quella botte. | Calcolo |
 | R20 | Svuotamento: kg = litri × densità del lotto al confezionamento; la categoria resta quella del lotto. Dal modulo non si possono scrivere. | Calcolo |
 | R21 | Lo svuotamento porta nella botte la provenienza del lotto (biologico, DOP/IGP). | Automatico |
@@ -94,7 +94,7 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | R37 | Stornare i movimenti è solo degli amministratori, all'inizio. | Permesso · configurabile |
 | R38 | Rimettere in vendita i resi è solo degli amministratori, all'inizio. | Permesso · configurabile |
 | R39 | Quando l'olio «in attesa» della botte viene classificato, anche i lotti del frantoio confezionati da quella botte prendono la nuova categoria ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21): da lì escono come gli altri lotti, salvo il lampante (R40). Lo storno della classificazione li riporta «in attesa». | Automatico · cambiata il 29/12/2026 |
-| R40 | Un lotto diventato lampante con la classificazione non si vende (né al banco né con DDT) e non si regala: «Il lotto … è olio lampante: non si vende né si regala.» Esce come punto vendita aziendale, rottura e svuotamento, e rientra come reso. La riga del lotto ne mostra la categoria, e il modulo dei movimenti non offre «Omaggio» né «Vendita con DDT». | Blocco · scelta provvisoria · cambiata il 30/12/2026 |
+| R40 | Un lotto diventato lampante con la classificazione non si vende (né al banco né con DDT) e non si regala: «Il lotto … è olio lampante: non si vende né si regala.» Esce come punto vendita aziendale, rottura e svuotamento, e rientra come reso. La riga del lotto ne mostra la categoria, e il modulo dei movimenti non offre «Omaggio» né «Vendita con DDT». | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 
 ## Esempio
 Lotto L26-0012: 20 bottiglie da 0,75 L dalla botte P1, con 13,74 kg di olio sfuso. Litri 15,00; densità 13,74 ÷ 15,00 = 0,9160.
@@ -136,17 +136,17 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Confezionate olio vostro? In quali formati, e lo etichettate subito (L) o dopo (L1)? | Titolare | Il modulo propone sempre L (R4) e un olio DOP non può essere L1 (R5). |
+| D1 | Confezionate olio vostro? In quali formati, e lo etichettate subito (L) o dopo (L1)? | Titolare | Il modulo propone sempre L (R4) e un olio DOP non può essere L1 (R5). Per l'olio DOP è un dato del frantoio (piano di ripresa §8.2, n. 12). |
 | D2 | Il programma ora fa così (R17): dalla riga di un lotto del frantoio si stampano il cartello, si registra l'etichettatura e si storna il lotto. Va bene? | Ufficio | Prima il magazzino non aveva questi comandi e un lotto L1 del frantoio non poteva più uscire verso altri (R16). |
-| D3 | Il programma ora fa così (R18, R40): l'olio confezionato «in attesa di classificazione», e quello diventato lampante con la classificazione, non si vende e non si regala, ma va al punto vendita aziendale. Va bene? Un lotto lampante deve poter andare al punto vendita aziendale? | Titolare | Prima uscivano come omaggio e con DDT senza controlli. Per il lampante è una scelta provvisoria, da verificare anche per il punto vendita. |
+| D3 | Il programma ora fa così (R18, R40): l'olio confezionato «in attesa di classificazione», e quello diventato lampante con la classificazione, non si vende e non si regala, ma va al punto vendita aziendale. Va bene? Un lotto lampante deve poter andare al punto vendita aziendale? | Titolare | Prima uscivano come omaggio e con DDT senza controlli. Che non si vendano e non si regalino è deciso dall'integratore il 30/12/2026 (scelte 22 e 51 del piano di ripresa); resta aperto se un lotto lampante possa andare al punto vendita aziendale. |
 | D4 | Che cosa fate di un reso che non si può rivendere (tappo rotto, bottiglia aperta)? | Titolare, Ufficio | Oggi esce dalla quarantena solo rimettendolo in vendita (R24, R27). |
 | D5 | Chi deve poter stornare i movimenti e rimettere in vendita i resi? | Titolare | Oggi solo gli amministratori (R37, R38). |
 | D6 | Avete un punto vendita aziendale separato dal banco? | Titolare | Il movimento «Punto vendita aziendale» esce dal magazzino come S9 (R14). |
 | D7 | Nello svuotamento in botte, pesate l'olio o va bene il calcolo dalla densità del lotto? | Ufficio | Oggi i kg sono calcolati e non si possono scrivere (R20). |
 | D8 | Vendete confezionato con DDT a negozi o ristoranti, più lotti nello stesso DDT? | Titolare | Dal magazzino si fa un lotto e un formato per DDT (R28). |
 | D9 | Registrate omaggi, rotture e lotti del frantoio sempre il giorno stesso? | Ufficio | Dal magazzino non si può indicare un giorno passato (R12), e la data va nel SIAN. |
-| D10 | La TMC proposta a 18 mesi va bene per il vostro olio confezionato? | Titolare | È una prassi, non un obbligo di legge (R3). |
-| D11 | Confezionate olio non ancora classificato? Basta una conferma, o va impedito? | Titolare | Oggi basta «Conferma e registra» (R6); il lotto non si vende finché l'olio della botte non è classificato (R18, R39), e solo allora ha l'etichetta completa ([UC-PRO-03](UC-PRO-03-etichette.md)). |
+| D10 | La TMC proposta a 18 mesi va bene per il vostro olio confezionato? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 26 del piano di ripresa): il titolare può cambiarla. È una prassi, non un obbligo di legge (R3). |
+| D11 | Confezionate olio non ancora classificato? Basta una conferma, o va impedito? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 10 del piano di ripresa): il titolare può cambiarla. Oggi basta «Conferma e registra» (R6); il lotto non si vende finché l'olio della botte non è classificato (R18, R39), e solo allora ha l'etichetta completa ([UC-PRO-03](UC-PRO-03-etichette.md)). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

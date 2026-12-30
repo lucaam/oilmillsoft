@@ -5,7 +5,7 @@ area: Registro SIAN
 attori: [Sistema, Amministrazione, Ufficio]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -58,7 +58,7 @@ Le bozze si trovano nella pagina «Registro SIAN», scheda «Da rivedere». L'am
 | R9 | Il documento di T0A e T0B è il DDT del cliente scritto nelle pesate della partita; se nessuna pesata ne ha uno, resta vuoto. | Automatico |
 | R10 | L'origine dell'olio conto terzi è sempre l'«Origine predefinita» (1, Italia), salvo l'olio DOP/IGP, che prende l'origine 13 «atto a divenire» con la denominazione. | Calcolo · configurabile |
 | R11 | La molenda di una T0A messa in una botte del frantoio crea un C4 («Carico olio da molenda») del frantoio in quella botte, con documento «Vedasi note». | Automatico |
-| R12 | La molenda va sempre in una botte del frantoio: senza botte la consegna non si registra. | Blocco · configurabile · scelta provvisoria |
+| R12 | La molenda va sempre in una botte del frantoio: senza botte la consegna non si registra. | Blocco · configurabile · decisa dall'integratore il 30/12/2026 |
 | R13 | Alla consegna di una T0B la molenda crea un T6 dal deposito del cliente e un C4 nella botte del frantoio. | Automatico |
 | R14 | Il T6 della molenda porta la nota «Scarico di olio dal conto terzi per acquisto diretto del frantoio (molenda)» e il testo «riferimento alla fattura d'acquisto: da indicare», che l'ufficio deve sostituire. | Automatico |
 | R15 | Il ritiro dell'olio sfuso in deposito crea un T6 del cliente; il documento è il DDT dello sfuso, se emesso. | Automatico |
@@ -69,8 +69,8 @@ Le bozze si trovano nella pagina «Registro SIAN», scheda «Da rivedere». L'am
 | R20 | Un DDT dell'olio confezionato di un cliente crea un T9 per ogni lotto, in litri, con numero e data del DDT. Per un lotto del frantoio crea invece una vendita S1, S2 o S3 in litri. | Automatico |
 | R21 | Una classificazione dell'olio crea T10, O0, T11 o O1 ([UC-SIA-03](UC-SIA-03-classificare-olio.md)); una certificazione DOP/IGP crea un C9. | Automatico |
 | R22 | Conto proprio: le olive assunte dal frantoio creano un A1, A2 o A3 secondo il paese del fornitore (Italia, Unione europea, fuori), un AP se sono del frantoio ([UC-PRP-01](../conto-proprio/UC-PRP-01-acquistare-olive.md)). | Automatico |
-| R23 | Conto proprio: si crea una riga A1 per ogni pesata. | Automatico · configurabile · scelta provvisoria |
-| R24 | Conto proprio: la molitura crea un B3 (olive e olio insieme), oppure B0 più B2 se così è impostato; l'olio DOP/IGP ha sempre B3 ([UC-PRP-02](../conto-proprio/UC-PRP-02-molitura-conto-proprio.md)). | Automatico · configurabile · scelta provvisoria |
+| R23 | Conto proprio: si crea una riga A1 per ogni pesata. | Automatico · configurabile · decisa dall'integratore il 30/12/2026 |
+| R24 | Conto proprio: la molitura crea un B3 (olive e olio insieme), oppure B0 più B2 se così è impostato; l'olio DOP/IGP ha sempre B3 ([UC-PRP-02](../conto-proprio/UC-PRP-02-molitura-conto-proprio.md)). | Automatico · configurabile · decisa dall'integratore il 30/12/2026 |
 | R25 | Conto proprio: l'olio sfuso comprato crea C0, C1 o C2; quello venduto S1, S2 o S3 (S5 a un deposito di terzi, S4 a un altro stabilimento); l'olio di un cliente comprato dal frantoio crea un T6 del cliente. | Automatico |
 | R26 | Cooperativa: il conferimento di un socio crea un A1 come un acquisto; un socio che usa il servizio di molitura ha T0A o T0B come un cliente ([UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md)). | Automatico |
 | R27 | Banco: l'olio confezionato del frantoio venduto al banco crea una S0 per lotto e per settimana, datata la domenica ([UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md)). | Calcolo · configurabile · scelta provvisoria |
@@ -126,9 +126,9 @@ La T0A porta tutti i 37,79 kg, molenda compresa (R3): il C4 registra poi che 3,8
 | D2 | Capita che l'olio «a restituzione immediata» resti in frantoio qualche giorno prima del ritiro? | Amministrazione, Titolare | La T0A nasce alla fine della molitura (R2, R6), anche se il cliente ritira dopo. Se succede spesso serve un'altra registrazione: è una domanda anche per l'ICQRF. |
 | D3 | Avete clienti conto terzi con olive raccolte fuori dall'Italia? | Titolare, Ufficio | Oggi l'olio conto terzi ha sempre l'origine 1, Italia (R10). |
 | D4 | Nelle pesate scrivete il numero del DDT con cui il cliente porta le olive? | Ufficio | È il documento che finisce nella T0A o T0B (R9); senza, ogni riga ha un avviso. |
-| D5 | Confermate che la molenda va sempre in una botte del frantoio? | Titolare | È un valore scelto dagli sviluppatori in attesa della vostra conferma (R12). |
-| D6 | Per il conto proprio preferite una riga A1 per ogni pesata o una riga al giorno per fornitore? E la molitura con B3 o con B0 più B2? | Titolare, Amministrazione | Sono scelte provvisorie (R23, R24). |
-| D7 | Per la vendita al banco va bene una S0 settimanale per lotto? | Titolare, Amministrazione | Scelta provvisoria (R27); si può avere anche giornaliera o per vendita. |
+| D5 | Confermate che la molenda va sempre in una botte del frantoio? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 3 del piano di ripresa): il titolare può cambiarla. |
+| D6 | Per il conto proprio preferite una riga A1 per ogni pesata o una riga al giorno per fornitore? E la molitura con B3 o con B0 più B2? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. |
+| D7 | Per la vendita al banco va bene una S0 settimanale per lotto? | Titolare, Amministrazione | Scelta provvisoria (R27); si può avere anche giornaliera o per vendita. In pausa con l'ICQRF (piano di ripresa §8.1, n. 39). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

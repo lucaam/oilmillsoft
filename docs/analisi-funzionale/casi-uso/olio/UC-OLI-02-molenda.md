@@ -5,8 +5,8 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
+versione: 4
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -55,7 +55,7 @@ Il cliente può pagare la molitura lasciando al frantoio una parte dell'olio: la
 | R9 | Se la molenda calcolata supera l'olio prodotto, la consegna è rifiutata finché l'ufficio non indica la molenda trattenuta: «La molenda calcolata supera l'olio prodotto: indica la molenda trattenuta con il motivo.» | Blocco |
 | R10 | «Modifica i kg della molenda»: un valore da 0 all'olio prodotto, con «Motivo della modifica» obbligatorio (al massimo 200 caratteri, nessun minimo). | Conferma |
 | R11 | Restano registrati sia la molenda calcolata sia quella applicata. Se il valore scritto è uguale al calcolato, il motivo non si conserva. | Registro |
-| R12 | Senza una botte del frantoio la consegna con molenda è rifiutata: «Le regole richiedono una botte del frantoio per la molenda.» Con l'impostazione spenta resta l'avviso da confermare «Molenda senza botte». | Blocco · configurabile · scelta provvisoria |
+| R12 | Senza una botte del frantoio la consegna con molenda è rifiutata: «Le regole richiedono una botte del frantoio per la molenda.» Con l'impostazione spenta resta l'avviso da confermare «Molenda senza botte». | Blocco · configurabile · decisa dall'integratore il 30/12/2026 |
 | R13 | La botte della molenda non può essere ritirata (fuori uso). | Blocco |
 | R14 | Botte della molenda con olio di altri clienti: avviso. Con «Botti con più proprietari» su «Blocca» è rifiutata, a meno che il frantoio abbia già olio in quella botte. | Avviso · configurabile |
 | R15 | Botte della molenda con olio di provenienza diversa (biologico, DOP/IGP): conferma, oppure solo avviso secondo le regole. | Conferma · configurabile |
@@ -109,8 +109,8 @@ Il cliente può pagare la molitura lasciando al frantoio una parte dell'olio: la
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Quale modo di molenda usate (percentuale, kg per quintale, a valore) e con quali valori? | Titolare | Senza un modo nel listino non si paga in olio (R2). |
-| D2 | La molenda va sempre in una botte del frantoio, o a volte il frantoio la porta via subito? | Titolare, Ufficio | Oggi senza botte la consegna è rifiutata (R12): è una scelta provvisoria. |
-| D3 | Il programma ora fa così: con la molenda a percentuale o a quintale l'olio paga sempre e solo la molitura e l'integrazione al minimo, e le righe non si cambiano (R7); i servizi (lavaggio, latte…) si pagano sempre in denaro. Va bene? | Titolare, Amministrazione | Prima togliendo la riga della molitura il cliente dava la stessa molenda e pagava la molitura anche in denaro, e aggiungendo un servizio quel servizio non lo pagava nessuno. |
+| D2 | La molenda va sempre in una botte del frantoio, o a volte il frantoio la porta via subito? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 3 del piano di ripresa): il titolare può cambiarla. Oggi senza botte la consegna è rifiutata (R12). |
+| D3 | Il programma ora fa così: con la molenda a percentuale o a quintale l'olio paga sempre e solo la molitura e l'integrazione al minimo, e le righe non si cambiano (R7); i servizi (lavaggio, latte…) si pagano sempre in denaro. Va bene? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 41 del piano di ripresa): il titolare può cambiarla. Prima togliendo la riga della molitura il cliente dava la stessa molenda e pagava la molitura anche in denaro, e aggiungendo un servizio quel servizio non lo pagava nessuno. |
 | D4 | La molenda di un listino già usato deve potersi cambiare a metà campagna? | Titolare | Oggi si può (R25), mentre i prezzi dello stesso listino sono bloccati. |
 | D5 | Una molenda di un cliente senza fascicolo, anche di pochi kg, deve chiedere un motivo? | Titolare, Amministrazione | Oggi lo chiede sempre, qualunque sia la quantità (R17). |
 | D6 | Il motivo di una molenda modificata deve avere una lunghezza minima, come gli altri motivi (10 caratteri)? | Amministrazione | Oggi basta un carattere (R10). |

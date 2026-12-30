@@ -5,7 +5,7 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Amministrazione, Titolare, Molitura]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-30
 codice: a6df55d4
 ---
@@ -54,7 +54,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 | R9 | Senza fascicolo valido, se la destinazione è «Vendita del produttore», «Venduto al frantoio» o «Mista» lo stato è «Fascicolo richiesto» per qualsiasi quantità. | Calcolo |
 | R10 | Senza fascicolo valido e con altra destinazione: «Fascicolo richiesto» oltre la soglia; «Vicino alla soglia» dal «Preavviso» (0,80 × 350 = 280 kg) in su; altrimenti «In regola». Esattamente 350 kg non supera la soglia. | Calcolo · configurabile |
 | R11 | La destinazione del gruppo è la più impegnativa tra quelle dei suoi clienti; se i clienti dicono cose diverse compare «Profili del CUAA incoerenti». | Calcolo |
-| R12 | Un cliente senza profilo nella campagna, con fascicolo «Presente» o «Verificato» nella campagna precedente, risulta «Da riconfermare» e conta come fascicolo valido. Vale per una sola campagna. | Calcolo · scelta provvisoria |
+| R12 | Un cliente senza profilo nella campagna, con fascicolo «Presente» o «Verificato» nella campagna precedente, risulta «Da riconfermare» e conta come fascicolo valido. Vale per una sola campagna. | Calcolo · decisa dall'integratore il 30/12/2026 |
 | R13 | «Da riconfermare» lo assegna solo il sistema: l'ufficio lo conferma con «Presente» o «Verificato», oppure indica «Assente». | Blocco |
 | R14 | Il controllo che ferma qualcosa è uno solo, all'avvio della molitura (dalla coda alla molitura): pesate, coda e profilo mostrano solo segnali. Fa eccezione la molenda (R19). | Automatico |
 | R15 | All'avvio con «Fascicolo richiesto»: «Avvisa e lascia partire»; «Chiedi un motivo, che va nell'audit» (iniziale); «Blocca»: «Molitura bloccata», «Le regole del frantoio non consentono la molitura senza fascicolo: l'ufficio deve aggiornare il profilo del cliente.» | Conferma · configurabile |
@@ -105,7 +105,7 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Un fascicolo presente l'anno scorso può valere finché l'ufficio non lo riconferma? | Titolare, Amministrazione | Oggi vale come presente, con un segnale (R12): è una scelta provvisoria. |
+| D1 | Un fascicolo presente l'anno scorso può valere finché l'ufficio non lo riconferma? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 4 del piano di ripresa): il titolare può cambiarla. Oggi vale come presente, con un segnale (R12). |
 | D2 | All'avvio della molitura senza fascicolo volete un motivo, un semplice avviso o il blocco? | Titolare | Oggi un motivo (R15). |
 | D3 | La resa di ripiego del 20 % è prudente per le vostre olive? | Titolare | Si usa per chi non ha storico (R4): una resa bassa sottostima l'olio previsto. |
 | D4 | Le partite ancora aperte di una campagna precedente devono contare nella previsione di quella nuova? | Amministrazione | Oggi contano sempre (R3). |

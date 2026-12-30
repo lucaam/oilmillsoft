@@ -5,7 +5,7 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Molitura, Amministrazione]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -78,7 +78,7 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 | R14 | «Data della consegna» vuota vuol dire adesso. La data non può essere futura, né prima della fine della molitura, né più vecchia di un anno. Lo stesso giorno della molitura, l'ora non va mai prima della fine della molitura. | Blocco |
 | R15 | Una consegna o un ritiro datati oltre il termine SIAN (6 giorni; 7 con «Frantoio in zona senza banda larga») sono una registrazione tardiva: serve un motivo da 10 a 200 caratteri e resta l'avviso «Registrazione tardiva». | Conferma · configurabile |
 | R16 | Con l'olio in deposito la consegna registra un ritiro dalla botte (T6 nel SIAN) e, con la molenda, lo scarico della molenda (T6) e il carico nella botte del frantoio (C4). Sono bozze da rivedere (vedi [UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)). | Automatico |
-| R17 | Alla restituzione immediata il sistema non prepara un DDT. | Automatico · scelta provvisoria |
+| R17 | Alla restituzione immediata il sistema non prepara un DDT. | Automatico · decisa dall'integratore il 30/12/2026 |
 | R18 | Una partita con consegna non torna «Pronta» con «Annulla ritiro»: «La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.» | Blocco |
 | R19 | «Annulla consegna» è rifiutato se al credito della consegna sono imputati incassi, anche acconti («Alla partita sono imputati 50,00 € di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.»), se il frantoio ha già usato l'olio della molenda (giacenza insufficiente) o se una fattura elettronica comprende gli addebiti. | Blocco · cambiata il 29/12/2026 |
 | R20 | «Annulla consegna» non cancella i movimenti delle botti: aggiunge movimenti opposti con il motivo «Annullamento consegna», riapre gli addebiti se li aveva chiusi la consegna (R22) e riporta la partita «Pronta». La registrazione della consegna invece si elimina: i suoi dati restano solo nel «Registro attività». | Automatico · cambiata il 29/12/2026 |
@@ -140,9 +140,9 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 |---|---|---|---|
 | D1 | Quando il cliente porta via l'olio, l'ufficio registra sempre la «Consegna», o capita che si usi solo «Segna ritirata»? | Ufficio, Molitura | Con «Segna ritirata» l'olio in deposito resta nella botte a nome del cliente e la partita risulta ritirata (R23). |
 | D2 | Un punto di riconciliazione aperto deve bloccare tutte le consegne del cliente o solo quella della partita a cui si riferisce? | Titolare, Amministrazione | Oggi blocca tutte le partite del cliente (R6), mentre il messaggio parla di «questa partita». |
-| D3 | Il programma ora fa così: annullando una consegna, gli addebiti chiusi a mano prima della consegna restano chiusi e li riapre solo un amministratore (R22). Va bene? | Amministrazione | Prima si riaprivano sempre. Per le consegne registrate prima di questa modifica il sistema non sa chi aveva chiuso gli addebiti e non li riapre. |
+| D3 | Il programma ora fa così: annullando una consegna, gli addebiti chiusi a mano prima della consegna restano chiusi e li riapre solo un amministratore (R22). Va bene? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 40 del piano di ripresa): il titolare può cambiarla. Prima si riaprivano sempre. Per le consegne registrate prima di questa modifica il sistema non sa chi aveva chiuso gli addebiti e non li riapre. |
 | D4 | Una consegna o un ritiro registrati fino a un anno dopo, con un motivo, vanno bene, o volete un limite più stretto? | Titolare, Amministrazione | Oggi il limite è un anno (R14, R15). |
-| D5 | Per le restituzioni immediate vi serve un DDT? | Titolare, Ufficio | Oggi non si prepara (R17): è una scelta provvisoria. |
+| D5 | Per le restituzioni immediate vi serve un DDT? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 8 del piano di ripresa): il titolare può cambiarla. Oggi non si prepara (R17). |
 | D6 | I ritiri dal deposito li pesate in kg o li misurate in litri? | Ufficio | I litri si convertono con 0,916 kg/L (R29): i kg sono l'unità del SIAN. |
 | D7 | «Annulla consegna» deve poterlo fare tutto l'ufficio, o solo l'Amministrazione? | Titolare | Oggi lo fa tutto l'ufficio (R4). |
 | D8 | Va bene che, per annullare una consegna con un acconto imputato, si debba prima togliere l'imputazione? | Ufficio, Amministrazione | Gli acconti ora si imputano da soli alla consegna (R37); il messaggio di rifiuto ora dice di togliere le imputazioni dal conto del cliente (R19). |

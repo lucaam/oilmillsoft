@@ -5,7 +5,7 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Ufficio, Pesatore]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -98,12 +98,12 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Serve ancora lo sblocco del nome con la data di nascita, ora che c'è il PIN? | Titolare | Mostra il nome completo a chi conosce la data di nascita (R18) e consuma gli stessi tentativi del PIN (R19). |
-| D2 | Il programma ora fa così: la TV mostra un QR della partita, diverso da quello della ricevuta, che apre una pagina senza PIN e senza area cliente (R17); chi è davanti alla TV non può più bloccare il PIN di un cliente. Va bene? Volete che quella pagina inviti a usare il QR della ricevuta per l'area cliente? | Titolare | Prima il QR della TV era quello della ricevuta della prima pesata (R17, R19). |
+| D2 | Il programma ora fa così: la TV mostra un QR della partita, diverso da quello della ricevuta, che apre una pagina senza PIN e senza area cliente (R17); chi è davanti alla TV non può più bloccare il PIN di un cliente. Va bene? Volete che quella pagina inviti a usare il QR della ricevuta per l'area cliente? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 43 del piano di ripresa): il titolare può cambiarla. Prima il QR della TV era quello della ricevuta della prima pesata (R17, R19). |
 | D3 | Il programma ora scrive «Cassoni» sia sulla ricevuta sia nelle pagine delle pesate (R13). È la parola che usate? Usate contenitori diversi? | Pesatore, Ufficio | Prima la ricevuta diceva «Cassette» e la pagina «cassoni». |
 | D4 | Stampate la ricevuta prima della validazione? | Ufficio, Pesatore | È permesso e la ricevuta lo dice (R3), ma i pesi possono ancora cambiare. |
 | D5 | Quale formato usate di solito, e su quale stampante? | Pesatore, Ufficio | R4. |
 | D6 | 30 giorni dopo il ritiro e 60 giorni per una pesata mai in coda sono durate giuste per il QR? | Titolare | R24. |
-| D7 | Il programma ora fa così: dopo un cambio di cliente su una pesata con la ricevuta già stampata, la pagina avvisa che il QR stampato non funziona più e propone «Ristampa la copia per il cliente» (R29). Va bene? | Ufficio | Prima il QR e il PIN stampati smettevano di funzionare senza che nessuno lo sapesse (R28). |
+| D7 | Il programma ora fa così: dopo un cambio di cliente su una pesata con la ricevuta già stampata, la pagina avvisa che il QR stampato non funziona più e propone «Ristampa la copia per il cliente» (R29). Va bene? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 43 del piano di ripresa): il titolare può cambiarla. Prima il QR e il PIN stampati smettevano di funzionare senza che nessuno lo sapesse (R28). |
 | D8 | Il programma ora fa così: con la partita in molitura la scheda del QR della ricevuta dice da che ora è in molitura e la fine prevista, «A momenti» se l'ora è già passata (R16). Va bene? | Titolare, Ufficio | Prima mostrava come «Inizio stimato» un orario già passato. |
 
 <!-- tecnico -->

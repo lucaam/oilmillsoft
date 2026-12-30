@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -122,11 +122,11 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Il programma ora fa così: alla consegna l'acconto si imputa da solo al credito della partita (R12), ma non al credito provvisorio di un ritiro senza consegna (R31), né se porterebbe i contanti della partita alla soglia (R32). Va bene? | Ufficio, Amministrazione | Prima restava acconto finché qualcuno non premeva «Imputa acconto», e intanto il credito risultava aperto, anche scaduto. |
+| D1 | Il programma ora fa così: alla consegna l'acconto si imputa da solo al credito della partita (R12), ma non al credito provvisorio di un ritiro senza consegna (R31), né se porterebbe i contanti della partita alla soglia (R32). Va bene? | Ufficio, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 42 del piano di ripresa): il titolare può cambiarla. Prima restava acconto finché qualcuno non premeva «Imputa acconto», e intanto il credito risultava aperto, anche scaduto. |
 | D2 | Il metodo proposto deve restare «Contanti»? | Ufficio | È il valore che compare aprendo il modulo (R9). |
 | D3 | Va bene che un incasso si possa registrare con una data passata qualsiasi? | Amministrazione | Oggi non c'è un limite all'indietro (R7). |
 | D4 | La finestra di 7 giorni per i contanti frazionati va bene? Deve guardare anche i giorni dopo l'incasso? | Titolare | Oggi guarda 7 giorni prima e 7 dopo (R16), anche al banco e per i sottoprodotti (R38). |
-| D5 | Il tablet deve poter ritirare una partita con saldo aperto? | Titolare | Oggi sì, con solo un avviso all'ufficio (R22). |
+| D5 | Il tablet deve poter ritirare una partita con saldo aperto? | Titolare | Decisa dal titolare a novembre 2026 (piano di ripresa §4.1): il ritiro con saldo aperto è solo un avviso, anche dal tablet (R22). Può sempre cambiarla. |
 | D6 | Il programma ora fa così: con «Imputa acconto» si sceglie la partita e l'importo (R13), e con «Togli l'imputazione» si toglie un'imputazione sbagliata senza stornare l'incasso (R33). Vi basta? | Ufficio | Prima «Imputa acconto» sceglieva da solo i crediti più vecchi e non si annullava. |
 | D7 | Il programma ora fa così: il pagamento di una vendita di olio sfuso si registra come acconto e si imputa alla vendita con «Imputa acconto» (R35, R36). Vi basta? | Ufficio, Amministrazione | Prima nessuna pagina imputava un incasso a una vendita di sfuso. |
 

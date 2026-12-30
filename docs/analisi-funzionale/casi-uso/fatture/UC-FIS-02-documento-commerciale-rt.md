@@ -5,7 +5,7 @@ area: Fatture elettroniche e registratore telematico
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Amministrazione, Banco]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -86,7 +86,7 @@ Così il gestionale sa quali partite, incassi e vendite al banco sono certificat
 | R31 | Un documento commerciale si può registrare anche da Crediti › documenti fiscali, con regole diverse: numero libero, matricola facoltativa, senza ripartizione dei pagamenti. | Automatico |
 | R32 | Fattura chiesta per una vendita al banco: il sistema avvisa «Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.» | Avviso |
 | R33 | Possono registrare documenti di vendita l'ufficio, gli amministratori e il titolare; tablet della molitura, mulettista e sola lettura no. | Permesso |
-| R34 | Da Crediti › «Documenti fiscali» il documento di una vendita al banco, qualunque sia lo stato della vendita, non si annulla con un annullamento fiscale: la riga offre «Annulla dal banco», che apre le vendite del banco del giorno della vendita, e il programma rifiuta l'annullamento fiscale («Il documento è della vendita al banco n. …: l'annullamento fiscale si registra dal Banco.»). Con «Storna» un amministratore lo annulla solo come «Errore di inserimento» («Solo per un documento registrato male: lo scontrino stampato resta valido e la vendita torna «Da emettere»…»): la vendita resta confermata, con merce e S0, il banco offre di nuovo «Registra documento» e in «Riconciliazione» si apre subito «Vendita senza documento commerciale» ([UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md) R24). | Blocco · scelta provvisoria · cambiata il 30/12/2026 |
+| R34 | Da Crediti › «Documenti fiscali» il documento di una vendita al banco, qualunque sia lo stato della vendita, non si annulla con un annullamento fiscale: la riga offre «Annulla dal banco», che apre le vendite del banco del giorno della vendita, e il programma rifiuta l'annullamento fiscale («Il documento è della vendita al banco n. …: l'annullamento fiscale si registra dal Banco.»). Con «Storna» un amministratore lo annulla solo come «Errore di inserimento» («Solo per un documento registrato male: lo scontrino stampato resta valido e la vendita torna «Da emettere»…»): la vendita resta confermata, con merce e S0, il banco offre di nuovo «Registra documento» e in «Riconciliazione» si apre subito «Vendita senza documento commerciale» ([UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md) R24). | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 
 ## Esempio
 Documento di vendita 0042-0017 del 12/12, matricola 99MEX012345 (esempio), totale 50,00 €: 30,00 € in contanti e 20,00 € con il POS. È collegato a un incasso POS di 15,00 €: si apre «Pagamento elettronico RT diverso dal POS» per 5,00 €.
@@ -116,13 +116,13 @@ Reso parziale 0043-0002 del 13/12 di 20,00 €: resta valido per 30,00 €. Un s
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Quale registratore telematico usate (marca e modello) e come si collega (rete, USB)? | Titolare | Oggi i dati si copiano a mano (R1): con il modello si può valutare il collegamento diretto. |
+| D1 | Quale registratore telematico usate (marca e modello) e come si collega (rete, USB)? | Titolare | Oggi i dati si copiano a mano (R1): con il modello si può valutare il collegamento diretto. In pausa (piano di ripresa §8.1, n. 61). |
 | D2 | Alla molitura dei privati date lo scontrino o la fattura? | Ufficio, Amministrazione | Il gestionale permette entrambi (V5). |
 | D3 | Vi capita di annullare uno scontrino dopo averne reso una parte? | Banco, Amministrazione | Oggi l'annullo vuole comunque l'importo intero (R18). |
-| D4 | Il programma ora fa così (R19): annulli e resi degli scontrini del banco si registrano solo dal banco. Va bene? | Banco, Amministrazione | Prima si potevano registrare anche da «Documento commerciale RT», senza aggiornare merce e vendita. |
+| D4 | Il programma ora fa così (R19): annulli e resi degli scontrini del banco si registrano solo dal banco. Va bene? | Banco, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 49 del piano di ripresa): il titolare può cambiarla. Prima si potevano registrare anche da «Documento commerciale RT», senza aggiornare merce e vendita. |
 | D5 | Registrate scontrini anche da Crediti › documenti fiscali? | Ufficio | Esistono due modi con controlli diversi (R31). |
 | D6 | Quando il cliente chiede la fattura dopo lo scontrino, come la gestite oggi nei corrispettivi? | Amministrazione | Il doppio conteggio è da verificare (R32), anche con il commercialista. |
-| D7 | Il programma ora fa così (R34): dai «Documenti fiscali» il documento di una vendita al banco si storna solo per un errore di inserimento, e la vendita torna «Da emettere»; l'annullo fiscale si fa solo dal banco. Va bene, o anche l'errore di inserimento va corretto solo dal banco? | Amministrazione, Titolare | È una scelta provvisoria. Prima un amministratore annullava il documento senza effetti su merce e S0. |
+| D7 | Il programma ora fa così (R34): dai «Documenti fiscali» il documento di una vendita al banco si storna solo per un errore di inserimento, e la vendita torna «Da emettere»; l'annullo fiscale si fa solo dal banco. Va bene, o anche l'errore di inserimento va corretto solo dal banco? | Amministrazione, Titolare | Decisa dall'integratore il 30/12/2026 (scelta 49 del piano di ripresa): il titolare può cambiarla. Prima un amministratore annullava il documento senza effetti su merce e S0. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

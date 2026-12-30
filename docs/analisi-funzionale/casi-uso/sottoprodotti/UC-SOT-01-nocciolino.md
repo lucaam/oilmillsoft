@@ -5,7 +5,7 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 4
+versione: 5
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -80,7 +80,7 @@ Il nocciolino si vende come sottoprodotto solo se rispetta le condizioni di legg
 | R29 | Dalla pagina «Nuova vendita» si vende un solo articolo per volta. | Blocco |
 | R30 | Solo un amministratore storna una vendita, con un motivo di almeno 3 caratteri. I sacchi tornano in giacenza; il documento fiscale resta e, se non certifica altro, apre un punto in «Riconciliazione». | Permesso |
 | R31 | Il nocciolino non entra mai nel registro SIAN. Il «Riepilogo» mostra sacchi, kg e importi venduti per mese o per giorno (vendite non stornate), per una eventuale registrazione a mano. | Automatico |
-| R32 | Su un listino già usato da addebiti chiusi molitura e servizi non si cambiano più, ma il prezzo del nocciolino sì: la voce «Sottoprodotto» si aggiunge, si cambia e si toglie anche lì. La pagina lo dice: «Sottoprodotti e prodotti finiti restano modificabili.» | Blocco · scelta provvisoria · cambiata il 29/12/2026 |
+| R32 | Su un listino già usato da addebiti chiusi molitura e servizi non si cambiano più, ma il prezzo del nocciolino sì: la voce «Sottoprodotto» si aggiunge, si cambia e si toglie anche lì. La pagina lo dice: «Sottoprodotti e prodotti finiti restano modificabili.» | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
 
 ## Esempio
 Listino con prezzi IVA inclusa. Voce «NOC20»: 4,00 € a sacco per i non soci, 3,50 € per i soci, aliquota 22 % (solo un esempio: l'aliquota vera la indica il commercialista). Sacco da 20 kg.
@@ -120,13 +120,13 @@ Con 50 sacchi prodotti e la prima vendita, la giacenza passa da 50 a 40 sacchi (
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Vendete il nocciolino anche a privati di passaggio, senza nome? Basta il documento commerciale? | Titolare, Ufficio | Oggi si può vendere senza cliente, sempre con il documento commerciale (V1, R26). |
+| D1 | Vendete il nocciolino anche a privati di passaggio, senza nome? Basta il documento commerciale? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (piano di ripresa §4.3, n. 18): il titolare può cambiarla. Oggi si può vendere senza cliente, sempre con il documento commerciale (V1, R26). |
 | D2 | Vendete solo sacchi da 20 kg? Avete altri formati o vendete anche sfuso? | Ufficio | Ogni formato è un articolo a sé e si vende solo a sacchi interi (R4, R9). |
 | D3 | Va bene registrare a mano i sacchi prodotti, o volete che siano legati alle moliture o alla sansa? | Titolare | Oggi la produzione non ha legami con le moliture (R9). |
-| D4 | Il commercialista vi ha indicato l'aliquota IVA del nocciolino? Va bene che ogni voce del listino abbia la sua, senza un'aliquota di partenza? | Amministrazione | È la scelta provvisoria 9 (R17). |
+| D4 | Il commercialista vi ha indicato l'aliquota IVA del nocciolino? Va bene che ogni voce del listino abbia la sua, senza un'aliquota di partenza? | Amministrazione | È la scelta provvisoria 9 (R17). In pausa con il commercialista (piano di ripresa §8.1, n. 45). |
 | D5 | Prima della verifica dell'art. 184-bis, il nocciolino si deve poter vendere con una conferma, con un solo avviso o mai? | Titolare | Oggi basta la conferma dell'ufficio (R23). |
 | D6 | Vi capita di vendere a credito, o di vendere più articoli nella stessa vendita? | Ufficio | Oggi la vendita si paga subito (R20) e dalla pagina ha un solo articolo (R29). |
-| D7 | Il programma ora fa così (R32): il prezzo del nocciolino si aggiunge o si cambia anche su un listino già in uso, senza crearne uno nuovo. Va bene? | Amministrazione | È la scelta provvisoria 28. |
+| D7 | Il programma ora fa così (R32): il prezzo del nocciolino si aggiunge o si cambia anche su un listino già in uso, senza crearne uno nuovo. Va bene? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 28 del piano di ripresa): il titolare può cambiarla. |
 | D8 | Lo storno di una vendita deve restare solo agli amministratori? | Titolare | Oggi l'ufficio non può stornare (R30). |
 
 <!-- tecnico -->

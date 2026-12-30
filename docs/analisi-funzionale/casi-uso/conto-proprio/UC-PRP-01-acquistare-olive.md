@@ -5,7 +5,7 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare, Pesatore]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 9
+versione: 10
 aggiornato: 2026-12-30
 codice: 7181a8d7
 ---
@@ -64,7 +64,7 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | R3 | Una pesata conto proprio **senza cliente** si valida e diventa «Olive proprie» (AP). Il sistema non chiede conferma. | Automatico |
 | R4 | Alla validazione nasce l'assunzione: kg = netto della pesata, consegna = data e ora della pesata. La ricevuta di pesata prende il suo numero in quel momento. | Automatico |
 | R5 | Il contratto si trova da solo: quello di olive del fornitore, non annullato, iniziato entro il giorno della consegna e non ancora finito quel giorno (se più d'uno, l'ultimo iniziato). Un contratto sotto i 12 mesi senza motivo della deroga finisce 12 mesi dopo l'inizio, anche se la fine scritta è prima (R31). Lo stesso vale quando si corregge la data di una pesata. | Automatico · cambiata il 29/12/2026 |
-| R6 | Senza contratto compare «Nessun contratto scritto con il fornitore per questa consegna (D.Lgs. 198/2021 art. 3).» e va confermato con un motivo prima di valorizzare. | Conferma · configurabile · scelta provvisoria |
+| R6 | Senza contratto compare «Nessun contratto scritto con il fornitore per questa consegna (D.Lgs. 198/2021 art. 3).» e va confermato con un motivo prima di valorizzare. | Conferma · configurabile · decisa dall'integratore il 30/12/2026 |
 | R7 | Con la regola «Blocco» la pesata senza contratto non si valida. | Blocco · configurabile |
 | R8 | Con la regola «Avviso» il contratto mancante si segnala soltanto. | Avviso · configurabile |
 | R9 | Un contratto non firmato, o firmato dopo la consegna: «Il contratto non era firmato alla consegna». | Avviso |
@@ -93,7 +93,7 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | R32 | Un contratto si annulla, con motivo, solo se nessuna assunzione, acquisto o vendita lo usa. | Blocco |
 | R33 | Storno dell'assunzione (motivo da 10 a 200 caratteri): rifiutato se è in una partita in coda, se è già molita, pagata, con il prezzo approvato o in una fattura o autofattura. Lo stesso vale per l'invalidazione della sua pesata, che mostra gli stessi messaggi di «Assunzioni». Con il prezzo approvato il messaggio dice all'ufficio «Il prezzo dell'assunzione è approvato: un amministratore ne revoca l'approvazione, poi si storna.» e ad amministratori e titolare «Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.» | Blocco · cambiata il 30/12/2026 |
 | R34 | Correggere una pesata validata (pesi, data, provenienza, documento) riallinea l'assunzione e ricalcola gli avvisi; è rifiutato se l'assunzione è approvata, pagata o fatturata. | Automatico |
-| R35 | Riga SIAN: A1 per un fornitore italiano, A2 dell'Unione Europea, A3 extra UE; AP per le olive proprie. Una riga per pesata. | Automatico · configurabile · scelta provvisoria |
+| R35 | Riga SIAN: A1 per un fornitore italiano, A2 dell'Unione Europea, A3 extra UE; AP per le olive proprie. Una riga per pesata. | Automatico · configurabile · decisa dall'integratore il 30/12/2026 |
 | R36 | Documento della riga A1: il DDT del fornitore se è sulla pesata, altrimenti il numero della ricevuta di pesata («da 12 a 14» nella riga giornaliera). | Automatico |
 | R37 | Olive DOP/IGP: l'ora di presa in carico va nelle note della riga A1. | Automatico |
 | R38 | Un'assunzione collegata a un'autofattura viva o a un documento del fornitore non annullato non si revoca né si storna: «L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma.» | Blocco · cambiata il 29/12/2026 |
@@ -101,7 +101,7 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | R40 | Nella pagina del contratto si indica la «Cultivar» del contratto, che resta scritta e non cambia il prezzo. Tra i prezzi, la maggiorazione «Cultivar» chiede la cultivar che paga e si aggiunge solo alle pesate di quella cultivar; senza la cultivar: «Scegli la cultivar della maggiorazione.» | Calcolo · cambiata il 29/12/2026 |
 | R41 | «Valorizza» e «Approva il prezzo» ci sono solo per le olive acquistate. Un conferimento del socio mostra «Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa.», le olive proprie «Le olive proprie non si valorizzano né si pagano.». Anche chiesta in altro modo, la valorizzazione è rifiutata: «Si valorizzano e si pagano solo le olive acquistate.» | Blocco · cambiata il 30/12/2026 |
 | R42 | «Revoca l'approvazione» compare su ogni assunzione approvata, di qualunque tipo: anche su un conferimento del socio o su olive proprie approvati prima della regola di R41. Non compare se l'assunzione è pagata o se è in un'autofattura o in un documento del fornitore non annullato (R29, R38). | Blocco · cambiata il 30/12/2026 |
-| R43 | Revocata l'approvazione, un conferimento del socio torna «Da valorizzare», senza importo, e lo valorizza il piano di liquidazione. Stessa scelta di [UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md) D8 (R29 di quel caso d'uso). Lo stesso vale per le olive proprie approvate prima di R41: tornano «Da valorizzare», senza importo, e restano così perché non si valorizzano. Un acquisto torna invece «Valorizzata», con il suo importo. | Automatico · scelta provvisoria · cambiata il 30/12/2026 |
+| R43 | Revocata l'approvazione, un conferimento del socio torna «Da valorizzare», senza importo, e lo valorizza il piano di liquidazione. Stessa scelta di [UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md) D8 (R29 di quel caso d'uso). Lo stesso vale per le olive proprie approvate prima di R41: tornano «Da valorizzare», senza importo, e restano così perché non si valorizzano. Un acquisto torna invece «Valorizzata», con il suo importo. | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R44 | Nella scheda dell'assunzione e nella colonna «Partita» dell'elenco (da «Colonne»), la partita si indica con il suo numero nella campagna, per esempio «n. 8», oppure «Non in partita»; la colonna si ordina per campagna e numero. | Registro · cambiata il 30/12/2026 |
 | R45 | Le olive di un'assunzione si mostrano al grammo, con tre decimali, per esempio «1250,000 kg»: in «Assunzioni» come in «Partite conto proprio» ([UC-PRP-02](UC-PRP-02-molitura-conto-proprio.md) R30). | Calcolo |
 
@@ -140,16 +140,16 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Comprate olive? Da chi (olivicoltori, commercianti, società) e con quale prezzo: a kg, a resa, a qualità? | Titolare | Decide quali modi del prezzo servono davvero (R17). |
-| D2 | Fate firmare un contratto scritto prima della consegna? Senza contratto basta una conferma con motivo, o volete il blocco? | Titolare | Oggi è una conferma (R6), scelta provvisoria. |
+| D2 | Fate firmare un contratto scritto prima della consegna? Senza contratto basta una conferma con motivo, o volete il blocco? | Titolare | Oggi è una conferma (R6): che basti la conferma è deciso dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa). |
 | D3 | Avete oliveti condotti dal frantoio? Una pesata conto proprio senza cliente diventa «Olive proprie» senza conferma: va bene? | Titolare, Ufficio | Una pesata della bilancia a cui si dimentica il fornitore finisce come AP (R3). |
-| D4 | Preferite una riga A1 per pesata o una al giorno per fornitore? | Amministrazione | Oggi una per pesata (R35). |
+| D4 | Preferite una riga A1 per pesata o una al giorno per fornitore? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. Oggi una per pesata (R35). |
 | D5 | Per il prezzo a resa usate la resa della partita, del laboratorio o una resa pattuita? | Titolare | R24. |
 | D6 | Senza contratto il termine di pagamento parte dal giorno in cui l'ufficio valorizza, non dalla consegna. È giusto? | Amministrazione | R27: se si valorizza tardi, la scadenza si sposta. |
 | D7 | Il programma ora fa così: un contratto di 4 mesi senza motivo della deroga copre le consegne fino a 12 mesi dal suo inizio, anche dopo la fine scritta (R5, R31). Va bene? | Titolare, Amministrazione | Prima, dopo la fine scritta, le consegne risultavano senza contratto. |
 | D8 | L'ufficio riesce a registrare l'ora d'acquisto dei commercianti a ogni consegna? | Ufficio | Senza, ogni consegna del commerciante ha un avviso (R13). |
 | D9 | Il programma ora fa così: un'assunzione con il prezzo approvato non si storna e la sua pesata non si invalida finché un amministratore non revoca l'approvazione (R33). Va bene? | Ufficio, Amministrazione | Prima l'invalidazione della pesata annullava anche un'assunzione approvata e non pagata. |
 | D10 | Un'autofattura già inviata allo SdI e accettata non si annulla nel programma, quindi l'assunzione che contiene non si storna più (R38). Come correggete un'autofattura sbagliata? | Amministrazione | Il programma non prepara note di credito per le autofatture. |
-| D11 | Stessa scelta di [UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md) D8 (che cosa lascia la revoca dell'approvazione; qui R43): rispondete lì. | Titolare, Amministrazione | Una sola domanda per scelta, per non avere risposte diverse sulla stessa cosa. |
+| D11 | Stessa scelta di [UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md) D8 (che cosa lascia la revoca dell'approvazione; qui R43): rispondete lì. | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 con la domanda a cui rimanda: il titolare può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 4
-aggiornato: 2026-12-29
-codice: 1c1ff7ee
+versione: 6
+aggiornato: 2026-12-30
+codice: 66da5a92
 ---
 
 # Regole configurabili
@@ -67,7 +67,7 @@ Regole amministrative › «Conformità», riquadro «Conformità e olio». Nell
 | AUT6 | «Resa di ripiego» | 20 % | da più di 0 a 60 % | La resa usata quando mancano sia lo storico sia la resa manuale | UC-OLI-04 |
 | AUT7 | «Chi corregge» | «Amministratori» | «Amministratori», «Ufficio» | Chi può correggere l'olio misurato di una molitura già completata | UC-MOL-05 |
 | AUT8 | «Seconda conferma oltre lo scostamento» | 2 % | vuoto (mai), da 0 (sempre) a 100 % | Oltre questa differenza tra l'olio registrato e quello corretto, la correzione vale solo dopo la conferma di un secondo utente | UC-MOL-05 |
-| AUT9 | «Blocco della modifica libera» | «Al completamento della molitura» · scelta provvisoria (n. 2) | «Alla consegna», «Al completamento della molitura» | Da quando l'olio di una molitura non si cambia più liberamente, ma solo con la correzione formale (motivo, storico, seconda conferma) | UC-MOL-04, UC-MOL-05 |
+| AUT9 | «Blocco della modifica libera» | «Al completamento della molitura» · decisa dall'integratore il 30/12/2026 (n. 2) | «Alla consegna», «Al completamento della molitura» | Da quando l'olio di una molitura non si cambia più liberamente, ma solo con la correzione formale (motivo, storico, seconda conferma) | UC-MOL-04, UC-MOL-05 |
 | AUT10 | «Pesate di fine campagna precedente» | 30 giorni | da 0 (nessuna) a 120 giorni | Le pesate validate e non ancora in partita degli ultimi giorni della campagna precedente contano nella previsione della campagna nuova | UC-OLI-04 |
 
 ## Giacenze e destinazione dell'olio (GIA)
@@ -78,7 +78,7 @@ Regole amministrative › «Giacenze». Il tablet della molitura legge solo GIA1
 | GIA1 | «Destinazione predefinita» | «Restituzione immediata (T0A)» | «Restituzione immediata (T0A)», «In deposito (T0B)» | La scelta proposta quando si completa la molitura: olio consegnato subito o messo in una botte. L'operatore può cambiarla | UC-MOL-04, UC-OLI-01, UC-OLI-03 |
 | GIA2 | «Botti con più proprietari» | «Avvisa» | «Avvisa», «Blocca» | Che cosa succede quando in una botte con l'olio di un cliente si carica l'olio di un altro | UC-OLI-03, UC-OLI-02 |
 | GIA3 | «Possono rettificare» | «Solo gli amministratori» | «Solo gli amministratori», «Anche l'ufficio» | Chi registra perdite e giacenze iniziali e storna i movimenti di botti e sottoprodotti, e chi storna un confezionamento senza DDT | UC-OLI-03, UC-SOT-01, UC-SOT-02, UC-SOT-03, UC-PRO-01 |
-| GIA4 | «La molenda va sempre in una botte del frantoio» | Sì · scelta provvisoria (n. 3) | Sì, No | Acceso: la consegna con molenda si registra solo se l'olio della molenda va in una botte del frantoio. Spento: senza botte resta solo un avviso | UC-OLI-02, UC-OLI-01 |
+| GIA4 | «La molenda va sempre in una botte del frantoio» | Sì · decisa dall'integratore il 30/12/2026 (n. 3) | Sì, No | Acceso: la consegna con molenda si registra solo se l'olio della molenda va in una botte del frantoio. Spento: senza botte resta solo un avviso | UC-OLI-02, UC-OLI-01 |
 | GIA5 | «Botti con olio di provenienza diversa (BIO, DOP/IGP)» | «Chiedi conferma» | «Chiedi conferma», «Avvisa soltanto» | Che cosa succede quando in una botte si carica olio di provenienza diversa da quello che contiene (biologico, DOP/IGP, convenzionale) | UC-OLI-03 |
 | GIA6 | «Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)» | No (termine di 6 giorni) | Sì, No | Acceso: il termine per registrare le operazioni al SIAN passa da 6 a 7 giorni | UC-SIA-05, UC-SIA-01 |
 
@@ -117,13 +117,13 @@ Regole amministrative › «Confezionamento».
 
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
-| CNF1 | «Formato del lotto» | «L{yy}-{nnnn}», per esempio L26-0001 per il primo lotto del 2026 · scelta provvisoria (n. 6) | inizia con L; contiene l'anno ({yy} o {yyyy}) e una volta il progressivo ({n}…{nnnn}); solo lettere maiuscole, cifre, - e /; il lotto non supera 20 caratteri | Come si scrive il lotto di ogni confezionamento. Il progressivo riparte ogni anno solare | UC-PRO-01, UC-QUA-03 |
+| CNF1 | «Formato del lotto» | «L{yy}-{nnnn}», per esempio L26-0001 per il primo lotto del 2026 · decisa dall'integratore il 30/12/2026 (n. 6) | inizia con L; contiene l'anno ({yy} o {yyyy}) e una volta il progressivo ({n}…{nnnn}); solo lettere maiuscole, cifre, - e /; il lotto non supera 20 caratteri | Come si scrive il lotto di ogni confezionamento. Il progressivo riparte ogni anno solare | UC-PRO-01, UC-QUA-03 |
 | CNF2 | «Limite ordinario» | 5 litri | da più di 0 a 1000 litri | Fino a quanti litri una confezione conta come confezionato | UC-PRO-01 |
 | CNF3 | «Limite per la ristorazione» | 25 litri | non meno del limite ordinario, fino a 1000 litri | Lo stesso limite per i formati destinati alla ristorazione | UC-PRO-01 |
 | CNF4 | «Densità minima» | 0,9000 kg/L | più di 0, quattro decimali | Sotto questa densità (kg scaricati diviso litri ottenuti) il confezionamento mostra un avviso | UC-PRO-01 |
 | CNF5 | «Densità massima» | 0,9300 kg/L | sopra la densità minima | Sopra questa densità lo stesso avviso | UC-PRO-01 |
 | CNF6 | «Chiudi la richiesta al DDT che azzera l'ultimo lotto» | Sì | Sì, No | Acceso: la richiesta di confezionamento si chiude da sola quando un DDT restituisce tutto l'ultimo lotto | UC-PRO-01, UC-PRO-02 |
-| CNF7 | «Proponi le confezioni etichettate (TL)» | Sì · scelta provvisoria (n. 7) | Sì, No | Acceso: un nuovo confezionamento è proposto etichettato. Spento: senza etichetta, con il cartello del lotto, mai per i lotti DOP/IGP | UC-PRO-01, UC-PRO-03 |
+| CNF7 | «Proponi le confezioni etichettate (TL)» | Sì · decisa dall'integratore il 30/12/2026 (n. 7) | Sì, No | Acceso: un nuovo confezionamento è proposto etichettato. Spento: senza etichetta, con il cartello del lotto, mai per i lotti DOP/IGP | UC-PRO-01, UC-PRO-03 |
 
 ## Registro SIAN (SIA)
 Regole amministrative › «Registro SIAN». Nessuna registrazione parte senza la conferma dell'amministrazione.
@@ -227,12 +227,12 @@ Regole amministrative › «Conto proprio».
 
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
-| PRP1 | «Partite conto proprio» | «Un solo fornitore per partita» · scelta provvisoria (n. 21) | «Un solo fornitore per partita», «Cumulative» | Una partita del frantoio raccoglie le olive di un solo fornitore (la resa è sua) o di più fornitori (niente prezzi a resa o a qualità) | UC-PRP-02, UC-MOL-01 |
-| PRP2 | «Codici della molitura conto proprio» | «B3 (olive e olio insieme)» · scelta provvisoria (n. 21) | «B3 (olive e olio insieme)», «B0 poi B1 o B2» | Con quali operazioni SIAN si registra la molitura delle olive del frantoio. Per l'olio DOP/IGP sempre B3 | UC-PRP-02, UC-SIA-01 |
-| PRP3 | «Righe A1» | «Un A1 per pesata» · scelta provvisoria (n. 21) | «Un A1 per pesata», «Un A1 al giorno per fornitore» | Quante righe SIAN nascono dagli acquisti di olive | UC-PRP-01, UC-SIA-01 |
-| PRP4 | «Consegna senza contratto scritto» | «Conferma con motivo» · scelta provvisoria (n. 21) | «Avviso», «Conferma con motivo», «Blocco» | Che cosa succede alla convalida di olive comprate senza contratto scritto | UC-PRP-01 |
+| PRP1 | «Partite conto proprio» | «Un solo fornitore per partita» · decisa dall'integratore il 30/12/2026 (n. 21) | «Un solo fornitore per partita», «Cumulative» | Una partita del frantoio raccoglie le olive di un solo fornitore (la resa è sua) o di più fornitori (niente prezzi a resa o a qualità) | UC-PRP-02, UC-MOL-01 |
+| PRP2 | «Codici della molitura conto proprio» | «B3 (olive e olio insieme)» · decisa dall'integratore il 30/12/2026 (n. 21) | «B3 (olive e olio insieme)», «B0 poi B1 o B2» | Con quali operazioni SIAN si registra la molitura delle olive del frantoio. Per l'olio DOP/IGP sempre B3 | UC-PRP-02, UC-SIA-01 |
+| PRP3 | «Righe A1» | «Un A1 per pesata» · decisa dall'integratore il 30/12/2026 (n. 21) | «Un A1 per pesata», «Un A1 al giorno per fornitore» | Quante righe SIAN nascono dagli acquisti di olive | UC-PRP-01, UC-SIA-01 |
+| PRP4 | «Consegna senza contratto scritto» | «Conferma con motivo» · decisa dall'integratore il 30/12/2026 (n. 21) | «Avviso», «Conferma con motivo», «Blocco» | Che cosa succede alla convalida di olive comprate senza contratto scritto | UC-PRP-01 |
 | PRP5 | «Olive deperibili» | Sì | Sì, No | Sì: i fornitori si pagano entro 30 giorni; No: entro 60 (da verificare) | UC-PRP-05 |
-| PRP6 | «Vendita di olio in attesa di classificazione» | «Blocco» · scelta provvisoria (n. 22) | solo «Blocco» | L'olio in attesa di classificazione non si vende sfuso | UC-PRP-04 |
+| PRP6 | «Vendita di olio in attesa di classificazione» | «Blocco» · decisa dall'integratore il 30/12/2026 (n. 22) | solo «Blocco» | L'olio in attesa di classificazione non si vende sfuso | UC-PRP-04 |
 | PRP7 | «Fattura della vendita di sfuso» | «Chiedi» | «Chiedi», «Fattura immediata (TD01)», «Fattura differita (TD24)» | La fattura proposta per una vendita di olio sfuso: chiedere ogni volta, immediata entro 12 giorni o differita con i DDT del mese | UC-PRP-04, UC-FIS-01 |
 | PRP8 | «Autofattura differita mensile» | No | solo No | Non si può accendere: il programma rifiuta «Sì» finché non saprà preparare le autofatture mensili per i fornitori esonerati (dal 29/12/2026, commit 5b5361aa; vedi N2) | UC-PRP-05 |
 | PRP9 | «ALI-COMP nelle fatture» | No | Sì, No | Acceso: le righe delle fatture riportano la dicitura del regime speciale (da verificare) | UC-FIS-01, UC-PRP-05 |
@@ -262,8 +262,8 @@ Regole amministrative › «Prenotazioni».
 
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
-| PRE1 | «Prenotazione online» | «Spenta» · scelta provvisoria (n. 25) | «Spenta», «Accesa» (solo dopo aver pubblicato l'informativa sulla privacy della prenotazione) | Accesa: la pagina pubblica accetta richieste negli orari dei calendari | UC-CON-05 |
-| PRE2 | «Conferma» | «Codice al contatto» · scelta provvisoria (n. 25) | «Codice al contatto», «Ufficio», «Automatica» | Come si conferma una prenotazione. Senza un canale SMS o email attivo il codice non parte e conferma l'ufficio | UC-CON-05 |
+| PRE1 | «Prenotazione online» | «Spenta» · decisa dall'integratore il 30/12/2026 (n. 25) | «Spenta», «Accesa» (solo dopo aver pubblicato l'informativa sulla privacy della prenotazione) | Accesa: la pagina pubblica accetta richieste negli orari dei calendari | UC-CON-05 |
+| PRE2 | «Conferma» | «Codice al contatto» · decisa dall'integratore il 30/12/2026 (n. 25) | «Codice al contatto», «Ufficio», «Automatica» | Come si conferma una prenotazione. Senza un canale SMS o email attivo il codice non parte e conferma l'ufficio | UC-CON-05 |
 | PRE3 | «Quota della capienza offerta alle prenotazioni» | 0,80 (80 %) | da 0,01 a 1,00 | La parte della capienza di una linea prenotabile online; il resto resta a chi arriva senza prenotare | UC-CON-05 |
 | PRE4 | «Finestra prenotabile (giorni)» | 14 giorni | da 1 a 365 giorni | Quanti giorni avanti si può prenotare | UC-CON-05 |
 | PRE5 | «Preavviso minimo (ore)» | 12 ore | da 0 a 720 ore | Quante ore prima dell'orario si chiude la prenotazione online | UC-CON-05 |
@@ -278,7 +278,7 @@ Regole amministrative › «Etichette». Nessun testo di legge è precaricato.
 
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
-| ETI1 | «TMC proposta» | 18 mesi dal confezionamento · scelta provvisoria (n. 26) | da 1 a 120 mesi | Il termine minimo di conservazione proposto in etichetta (prassi, non un limite di legge) | UC-PRO-03, UC-PRO-01 |
+| ETI1 | «TMC proposta» | 18 mesi dal confezionamento · decisa dall'integratore il 30/12/2026 (n. 26) | da 1 a 120 mesi | Il termine minimo di conservazione proposto in etichetta (prassi, non un limite di legge) | UC-PRO-03, UC-PRO-01 |
 | ETI2 | «Avviso oltre» | 24 mesi | non meno della TMC proposta, fino a 120 mesi | Una TMC più lunga dà un avviso, mai un blocco | UC-PRO-03, UC-PRO-01 |
 | ETI3 | «Lotti conto terzi» | «Solo lotto, campagna e TMC» | «Solo lotto, campagna e TMC», «Etichetta completa» | Che cosa stampa l'etichetta di un lotto di olio di un cliente | UC-PRO-03 |
 | ETI4 | «Altezza minima delle cifre della quantità» | vuoto: nessun controllo | da 0,50 a 20,00 mm | Sotto questa altezza delle cifre della quantità, un avviso | UC-PRO-03 |
@@ -325,8 +325,8 @@ Impostazioni › «Molitura e tempi attesi». Solo Titolare e Amministrazione.
 | MOL7 | «Kg moliti al giorno» | 0 | da 0 in su | Oggi nessuna pagina lo usa (vedi N4) | UC-CTR-01 |
 | MOL8 | «Densità dell'olio» | 0,9160 kg/L | da 0,8500 a 0,9500 | Converte in kg i litri registrati da ora in poi; le moliture già registrate tengono la loro densità | UC-MOL-04, UC-OLI-03, UC-SIA-01 |
 | MOL9 | «Resa attesa» | vuoto: nessun avviso | da 0 a 100 % | Sotto questa resa la partita mostra «Resa sotto l'attesa»; nel conto proprio una resa lontana più di 5 punti dà un'informazione | UC-MOL-04, UC-PRP-02 |
-| MOL10 | «Resa minima prevista» | 8 % · scelta provvisoria (parere di rilascio) | da 0 a 100 %, vuoto = nessun limite | Sotto questa resa la registrazione dell'olio avvisa, senza bloccarla | UC-MOL-04 |
-| MOL11 | «Resa massima prevista» | 30 % · scelta provvisoria (parere di rilascio) | da 0 a 100 %, vuoto = nessun limite | Sopra questa resa la registrazione dell'olio avvisa, senza bloccarla | UC-MOL-04 |
+| MOL10 | «Resa minima prevista» | 8 % · decisa dall'integratore il 30/12/2026 (n. 30) | da 0 a 100 %, vuoto = nessun limite | Sotto questa resa la registrazione dell'olio avvisa, senza bloccarla | UC-MOL-04 |
+| MOL11 | «Resa massima prevista» | 30 % · decisa dall'integratore il 30/12/2026 (n. 30) | da 0 a 100 %, vuoto = nessun limite | Sopra questa resa la registrazione dell'olio avvisa, senza bloccarla | UC-MOL-04 |
 
 ## Prezzi di riserva della molitura (PRZ)
 Impostazioni › «Prezzi». I prezzi veri della molitura sono nel listino ([UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)).
@@ -345,7 +345,7 @@ Impostazioni › «Coda, archivio e storico».
 | ARC2 | «Archivio: criterio» | «Ultimi N giorni» | «Ultimi N giorni», «Ultime N partite» | Quali partite chiuse mostra l'archivio della coda | UC-MOL-02 |
 | ARC3 | «Giorni di archivio da mostrare» (o «Partite archiviate da mostrare») | 30 | da 0 in su | Quanti giorni, o quante partite, mostra l'archivio | UC-MOL-02 |
 | ARC4 | «Conservazione degli eventi tecnici» | 400 giorni (un'installazione che aveva 30 giorni passa a 400) | 0 (conserva tutto) o un numero di giorni | Ogni notte alle 3:15 il sistema **cancella** le sole voci **tecniche** del «Registro attività» più vecchie di questi giorni: i movimenti della coda, i link pubblici e il portale del cliente, le singole prenotazioni online, le richieste dell'avviso «olio pronto», il riepilogo giornaliero all'ufficio. Tutte le altre voci non si cancellano mai (vedi N1) | UC-CTR-03 |
-| ARC5 | «Pesate successive dello stesso cliente» | «Nella partita dello stesso giorno, da sole» · scelta provvisoria (parere di rilascio §1) | «Nella partita dello stesso giorno, da sole», «Chiedi all'operatore (l'accodamento automatico crea una partita nuova)», «Sempre in una partita nuova» | «Stesso giorno»: «Inserisci in coda» propone di aggiungere la pesata alla partita dello stesso cliente già in coda, e l'accodamento automatico la aggiunge solo se la partita ha una pesata dello stesso giorno. «Chiedi»: la pagina chiede sempre. «Mai»: ogni pesata fa una partita nuova. | UC-MOL-01, UC-CON-02 |
+| ARC5 | «Pesate successive dello stesso cliente» | «Nella partita dello stesso giorno, da sole» · decisa dall'integratore il 30/12/2026 (n. 29) | «Nella partita dello stesso giorno, da sole», «Chiedi all'operatore (l'accodamento automatico crea una partita nuova)», «Sempre in una partita nuova» | «Stesso giorno»: «Inserisci in coda» propone di aggiungere la pesata alla partita dello stesso cliente già in coda, e l'accodamento automatico la aggiunge solo se la partita ha una pesata dello stesso giorno. «Chiedi»: la pagina chiede sempre. «Mai»: ogni pesata fa una partita nuova. | UC-MOL-01, UC-CON-02 |
 
 ## Vista pubblica della coda (CDA)
 Impostazioni › «Vista pubblica».
@@ -417,7 +417,7 @@ Configurazione › «Impostazioni SSO / OAuth» e «Regole di accesso SSO». Sol
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
 | ACC1 | «Abilita l'accesso SSO / OAuth» | No | Sì, No | Acceso: si entra anche con l'account di un servizio esterno | UC-ACC-01 |
-| ACC2 | «Issuer del provider (URL)» | vuoto | un indirizzo internet sicuro | Il servizio esterno che riconosce le persone | UC-ACC-01 |
+| ACC2 | «Issuer del provider (URL)» | vuoto | un indirizzo internet sicuro e semplice: senza parametri, frammento, credenziali o spazi | Il servizio esterno che riconosce le persone; la sua configurazione si legge solo a quell'indirizzo | UC-ACC-01 |
 | ACC3 | «Client ID» | vuoto | testo | Il nome con cui il gestionale è registrato presso il servizio esterno | UC-ACC-01 |
 | ACC4 | «URL di callback» | vuoto: l'indirizzo in uso | un indirizzo internet | L'indirizzo a cui il servizio esterno rimanda dopo l'accesso | UC-ACC-01 |
 | ACC5 | «Pagina dopo l'accesso» | la pagina iniziale | una pagina del gestionale | Dove arriva la persona dopo l'accesso | UC-ACC-01 |

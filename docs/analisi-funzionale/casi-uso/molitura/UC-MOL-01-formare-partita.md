@@ -5,7 +5,7 @@ area: Coda e molitura
 attori: [Ufficio, Molitura, Mulettista]
 revisori: [Ufficio, Molitura, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -128,13 +128,13 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Il programma ora fa così: con l'accodamento automatico le pesate dello stesso giorno e della stessa provenienza entrano da sole nella partita del cliente in coda (R10, R22); con «Accoda» nella «Coda» e con «Inserisci in coda» dalla pagina «Pesate» si sceglie «Aggiungi alla partita n. N», anche di un altro giorno, o «Crea una partita nuova», con la partita dello stesso giorno già proposta (R27, R30). Va bene? Vi serve anche un'azione per aggiungere pesate dalla card di una partita in coda? | Ufficio, Molitura, Titolare | Prima le pesate validate dopo l'accodamento formavano sempre una seconda partita; poi solo la pagina «Pesate» faceva scegliere. |
-| D2 | Usate o volete usare l'accodamento automatico? Il programma ora mette nella stessa partita le pesate dello stesso cliente e dello stesso giorno (R9). Va bene? | Titolare, Ufficio | Prima creava una partita per ogni pesata. |
+| D1 | Il programma ora fa così: con l'accodamento automatico le pesate dello stesso giorno e della stessa provenienza entrano da sole nella partita del cliente in coda (R10, R22); con «Accoda» nella «Coda» e con «Inserisci in coda» dalla pagina «Pesate» si sceglie «Aggiungi alla partita n. N», anche di un altro giorno, o «Crea una partita nuova», con la partita dello stesso giorno già proposta (R27, R30). Va bene? Vi serve anche un'azione per aggiungere pesate dalla card di una partita in coda? | Ufficio, Molitura, Titolare | Decisa dall'integratore il 30/12/2026 (scelta 29 del piano di ripresa): il titolare può cambiarla. Prima le pesate validate dopo l'accodamento formavano sempre una seconda partita; poi solo la pagina «Pesate» faceva scegliere. |
+| D2 | Usate o volete usare l'accodamento automatico? Il programma ora mette nella stessa partita le pesate dello stesso cliente e dello stesso giorno (R9). Va bene? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 29 del piano di ripresa): il titolare può cambiarla. Prima creava una partita per ogni pesata. |
 | D3 | 4 giorni dalla prima validazione è la scadenza giusta? Volete un avviso a qualcuno quando una partita scade? | Titolare | Oggi la scadenza è solo un'etichetta sulla card (R14). |
 | D4 | In quali casi scrivete una partita a mano, senza pesate? | Ufficio | Non ha provenienza (R15) e la sua scadenza dipende da pesate che non ne fanno parte (R16). |
 | D5 | Il mulettista deve poter mettere in coda le pesate? Il tablet della molitura deve poter scrivere partite a mano e toglierle dalla coda? | Titolare | Oggi possono (R17). |
 | D6 | Quando usate «Togli dalla coda» su una pesata, vi aspettate che esca tutta la partita o solo quella pesata? | Ufficio | Oggi esce tutta la partita (R20). |
-| D7 | Una partita scritta a mano, con i soli kg, deve poter ricevere le pesate del cliente registrate dopo? | Ufficio | Oggi non le riceve (R24): le pesate fanno una partita nuova. |
+| D7 | Una partita scritta a mano, con i soli kg, deve poter ricevere le pesate del cliente registrate dopo? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 29 del piano di ripresa): il titolare può cambiarla. Oggi non le riceve (R24): le pesate fanno una partita nuova. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

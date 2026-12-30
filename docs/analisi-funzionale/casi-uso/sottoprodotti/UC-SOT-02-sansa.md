@@ -5,7 +5,7 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -132,12 +132,12 @@ Percentuale dichiarata 40,00 %.
 | D2 | Il programma ora fa così (R9, R40): chi tiene la sansa di una singola partita si sceglie nella scheda «Sansa», e la sansa già prodotta passa al nuovo proprietario. Va bene? Di chi è di solito la sansa del conto terzi, e quali clienti la tengono? | Titolare | La regola generale la lascia al frantoio (R7). |
 | D3 | Capita che un cliente si porti via la sansa giorni dopo, magari dopo la fine della campagna? | Ufficio | Oggi la pagina propone solo le partite della campagna in corso (R20). |
 | D4 | Dove va di solito la sansa: sansificio, biogas, altri stabilimenti, terreni? | Titolare | Per controllare i codici proposti (R13). |
-| D5 | Finché l'ICQRF non risponde, va bene che la sansa del cliente nasca senza codice e la scelga l'amministratore? | Amministrazione | È la scelta provvisoria 17 (R21). |
+| D5 | Finché l'ICQRF non risponde, va bene che la sansa del cliente nasca senza codice e la scelga l'amministratore? | Amministrazione | È la scelta provvisoria 17 (R21). In pausa con l'ICQRF (piano di ripresa §8.1, n. 36). |
 | D6 | Pesate la sansa in uscita sulla bilancia? Volete collegare la pesata all'uscita? | Pesatore, Ufficio | Oggi i kg si scrivono a mano (R17). |
 | D7 | La ricevuta di conferimento deve dire al cliente a chi resta la sansa? | Titolare | La specifica lo prevedeva, la ricevuta oggi non lo dice. |
 | D8 | Il programma ora fa così (R36): con il valore della sansa indicato, l'elenco delle partite segnala quando la sansa lasciata al frantoio supera il 5 % del corrispettivo. Va bene? Volete indicare il valore della sansa? | Titolare, Amministrazione | Senza il valore l'avviso non compare. |
-| D9 | Il programma ora fa così (R38, R39): elenca le moliture della campagna in corso rimaste senza sansa, e chi può rettificare la registra con la percentuale di oggi alla data della molitura. Va bene? Vi servono anche quelle delle campagne passate? | Amministrazione | Le moliture delle campagne passate non compaiono nell'elenco (R38). |
-| D10 | La giacenza iniziale di sansa e acque va lasciata solo a chi può rettificare, o anche all'ufficio? | Titolare | Oggi tutte e due le registra solo chi può rettificare, all'inizio solo gli amministratori (R23 e UC-SOT-03 R26). |
+| D9 | Il programma ora fa così (R38, R39): elenca le moliture della campagna in corso rimaste senza sansa, e chi può rettificare la registra con la percentuale di oggi alla data della molitura. Va bene? Vi servono anche quelle delle campagne passate? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 60 del piano di ripresa): il titolare può cambiarla. Le moliture delle campagne passate non compaiono nell'elenco (R38). |
+| D10 | La giacenza iniziale di sansa e acque va lasciata solo a chi può rettificare, o anche all'ufficio? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 60 del piano di ripresa): il titolare può cambiarla. Oggi tutte e due le registra solo chi può rettificare, all'inizio solo gli amministratori (R23 e UC-SOT-03 R26). |
 | D11 | Il programma ora fa così (R20, R41): l'elenco delle partite si sfoglia per pagine e si cerca per numero di partita o di cliente, e il ritiro del cliente propone tutte le partite della campagna. Va bene? Vi basta cercare il numero intero? | Ufficio | Prima mostravano al massimo le 100 partite più recenti, e l'elenco non si cercava. |
 
 <!-- tecnico -->
