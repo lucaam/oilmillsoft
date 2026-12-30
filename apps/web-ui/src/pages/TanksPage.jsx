@@ -31,6 +31,22 @@ const OPERATIONS = Object.freeze([
   { kind: 'opening', subject: 'tanks-new-opening', capability: 'stock.adjust', Icon: IconCirclePlus },
 ])
 
+// A tank's owners: at most three named, the others counted; all of them in the tooltip and in
+// the tank's detail (a tank with dozens of owners would fill the row)
+const OWNERS_SHOWN = 3
+function OwnersCell({ owners, text }) {
+  const { t } = useTranslation()
+  const names = (owners || []).map((owner) => ownerLabel(owner, t))
+  if (names.length === 0) return '—'
+  if (names.length <= OWNERS_SHOWN) return text
+  const shown = t('tanks.owners_more', { names: names.slice(0, OWNERS_SHOWN).join(', '), count: names.length - OWNERS_SHOWN })
+  return (
+    <Tooltip label={text} multiline maw={360}>
+      <Text component="span" size="sm" tabIndex={0} data-test-subj="tanks-owners-more">{shown}</Text>
+    </Tooltip>
+  )
+}
+
 // Tanks and their stock: the tanks with their fill, free litres, kilos, owners and warnings; a
 // tank's drawer with the stock of each owner, its movements and their reversal; the stock
 // operations, each in its drawer; the latest movements of every tank, with chips by kind.
@@ -211,7 +227,7 @@ export default function TanksPage({ user }) {
       id: 'capacity_kg', field: 'capacity_kg_number', name: t('sian.tanks.capacity_kg'), dataType: 'number', align: 'right',
       render: (_value, tank) => <TankCapacityKgCell tank={tank} user={user} onSaved={() => load()} />,
     },
-    { id: 'owners', field: 'owners_text', name: t('tanks.owners'), render: (value) => value || '—' },
+    { id: 'owners', field: 'owners_text', name: t('tanks.owners'), render: (value, tank) => <OwnersCell owners={tank.owners} text={value} /> },
     {
       field: 'status_key',
       name: t('tanks.status'),

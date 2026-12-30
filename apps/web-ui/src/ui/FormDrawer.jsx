@@ -60,7 +60,10 @@ export default function FormDrawer({
   return (
     // the column layout goes on the content through `styles`: a style prop on Drawer.Content also
     // lands on its inner wrapper, which then opens on the left at the width of the content
-    <Drawer.Root opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width} styles={{ content: { display: 'flex', flexDirection: 'column' } }}>
+    // the panel never scrolls itself (overflow hidden): its body does, as the containing block of
+    // what is placed absolutely inside it (the tables' hidden captions), which would otherwise
+    // stretch the panel and slide body and footer up under the wheel
+    <Drawer.Root opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width} styles={{ content: { display: 'flex', flexDirection: 'column', overflow: 'hidden' } }}>
       <Drawer.Overlay />
       {/* the subject on the visible panel: the root has no box of its own */}
       <Drawer.Content data-test-subj={testSubj}>
@@ -71,7 +74,7 @@ export default function FormDrawer({
           </Box>
           <Drawer.CloseButton aria-label={t('ui.close')} data-test-subj="drawer-close" />
         </Drawer.Header>
-        <Drawer.Body style={{ flex: 1, overflowY: 'auto' }} pt="md">
+        <Drawer.Body style={{ flex: 1, minHeight: 0, overflowY: 'auto', position: 'relative', overscrollBehavior: 'contain' }} pt="md">
           {onSubmit
             ? <form id={formId} onSubmit={submit} noValidate>{body}</form>
             : body}

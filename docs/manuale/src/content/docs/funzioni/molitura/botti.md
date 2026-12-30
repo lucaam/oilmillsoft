@@ -46,7 +46,7 @@ predefinita solo gli amministratori, oppure anche l'ufficio.
 | **Kg** | Kg contenuti. |
 | **Liberi / capacità** | Litri liberi sulla capacità in litri. |
 | **Capacità (kg)** | La capacità in kg dell'anagrafica SIAN dei recipienti, facoltativa. Si cambia con la matita. |
-| **Proprietari** | Numero cliente di chi ha olio nella botte, oppure **Frantoio**. |
+| **Proprietari** | Numero cliente di chi ha olio nella botte, oppure **Frantoio**. Oltre i tre proprietari, **… e altri N**: passa con il mouse sopra la cella per leggerli tutti, oppure apri i dettagli. |
 | **Stato** | Stato della botte e avvisi (vedi sotto). |
 
 Nella colonna **Stato** possono comparire:
@@ -75,8 +75,8 @@ Scegli **Dettagli** sulla riga della botte. La finestra mostra:
   **Posizione**, **Note**;
 - **Avvisi della botte**, se ce ne sono;
 - **Proprietari**: kg e litri di ogni proprietario;
-- **Movimenti**, dal più recente, 50 alla volta (**Carica altri movimenti**), con il pulsante
-  **Storna** sui movimenti che si stornano da qui;
+- **Movimenti**, dal più recente, 10 per pagina, con il pulsante **Storna** sui movimenti che si
+  stornano da qui;
 - **Classificazioni SIAN**: il collegamento alle classificazioni dell'olio della botte nel
   [Registro SIAN](/manuale/funzioni/sian/registro/);
 - **Ritira la botte** o **Rimetti in uso**, per gli amministratori.

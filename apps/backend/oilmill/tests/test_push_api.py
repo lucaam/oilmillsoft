@@ -239,7 +239,7 @@ def _production(snippet, **env):
         "OILMILL_VAPID_PUBLIC_KEY": "vapid-public", "OILMILL_VAPID_PRIVATE_KEY": "vapid-private", **env,
     }
     code = "import django\ndjango.setup()\n" + textwrap.dedent(snippet)
-    result = subprocess.run([sys.executable, "-c", code], cwd=django_settings.BASE_DIR, env=environment,
+    result = subprocess.run([sys.executable, "-c", code], cwd=django_settings.BASE_DIR, env=environment,  # noqa: S603
                             capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout.strip().splitlines()[-1])

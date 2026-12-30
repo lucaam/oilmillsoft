@@ -24,7 +24,7 @@ COPY oilmill_sim /app/oilmill_sim
 # The forklift simulator runs as root in compose: it appends to the log the daemon tails,
 # in a folder the containers created as root.
 RUN chmod -R a+rX /app && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin sim
-USER sim
+USER 10001
 
 ENTRYPOINT ["python", "-m", "oilmill_sim"]
 CMD ["--help"]
