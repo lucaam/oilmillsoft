@@ -16,7 +16,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date, parse_datetime
@@ -1271,29 +1271,48 @@ def reissue_link(booking_id, *, actor):
 # --- check-in and the queue -------------------------------------------------------------------
 
 
-def _slot_order_position(ticket, booking):
-    """With ``slot_order`` the partita goes before the first waiting one that arrived after its slot began or holds a
-    later slot; None: at the end."""
+def _slot_order_next(ticket, booking):
+    """With ``slot_order`` the first waiting partita that arrived after the slot began or holds a later slot, which the
+    booked one goes before; None: it stays where it is."""
     slot_start = booking.slot.starts_at
     waiting = (QueueTicket.objects.filter(status__in=WAITING).exclude(pk=ticket.pk)
                .select_related("booking__slot").order_by("position", "id"))
     for other in waiting:
         later = (other.booking.slot.starts_at > slot_start) if other.booking_id else other.created_at > slot_start
         if later:
-            return max(0, other.position - 1)
+            return other
     return None
 
 
+def _make_room(position, *, exclude):
+    """The waiting partite from ``position`` on, one place later: ``[[id, position before], ...]`` by id."""
+    # under the queue's capacity lock, which every writer of the positions holds: the booked partita takes the place
+    # of the first one, never the same position as the one before it (the advance orders by position)
+    rows = list(QueueTicket.objects.select_for_update(of=("self",)).filter(status__in=WAITING, position__gte=position)
+                .exclude(pk=exclude).order_by("id").values_list("id", "position"))
+    QueueTicket.objects.filter(pk__in=[pk for pk, _before in rows]).update(position=F("position") + 1)
+    return [[pk, before] for pk, before in rows]
+
+
+def restore_positions(shifted):
+    """The undo of ``_make_room``: each partita still waiting one place later goes back to its position."""
+    for pk, before in shifted or []:
+        QueueTicket.objects.filter(pk=pk, status__in=WAITING, position=before + 1).update(position=before)
+
+
 def _convert(booking, ticket, *, actor, policy=None, now=None):
-    """Link the partita to the checked-in booking (both locked by the caller)."""
+    """Link the partita to the checked-in booking (both locked by the caller, under the queue's capacity lock); with
+    ``slot_order`` it takes the place of the first partita after its slot, ``ticket.position_shifts`` the ones moved."""
     policy = policy or _policy()
     now = now or timezone.now()
     fields = ["booking", "updated_at"]
     ticket.booking = booking
+    ticket.position_shifts = []
     if policy.booking_queue_priority == AdminPolicy.BOOKING_PRIORITY_SLOT and ticket.status in WAITING:
-        position = _slot_order_position(ticket, booking)
-        if position is not None and position < ticket.position:
-            ticket.position = position
+        other = _slot_order_next(ticket, booking)
+        if other is not None and other.position < ticket.position:
+            ticket.position_shifts = _make_room(other.position, exclude=ticket.pk)
+            ticket.position = other.position
             fields.append("position")
     ticket.save(update_fields=fields)
     booking.status = B.STATUS_CONVERTED
@@ -1304,7 +1323,8 @@ def _convert(booking, ticket, *, actor, policy=None, now=None):
     booking.save(update_fields=["status", "converted_at", "contact_name", "contact_phone", "contact_email", "phone_hmac",
                                 "email_hmac", "updated_at"])
     audit("booking.converted", {**_booking_ids(booking), "ticket_id": ticket.id, "queue_number": ticket.queue_number,
-                                "queue_priority": policy.booking_queue_priority, "position": ticket.position},
+                                "queue_priority": policy.booking_queue_priority, "position": ticket.position,
+                                **({"shifted_positions": ticket.position_shifts} if ticket.position_shifts else {})},
           actor=actor, target=booking)
     publish(booking, actor=actor)
     return ticket
