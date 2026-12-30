@@ -1,6 +1,7 @@
 """SSO on authlib (services.sso) against a fake provider: no network (sso_fake_provider)."""
 
 import json
+import logging
 import time
 from datetime import timedelta
 from io import StringIO
@@ -343,6 +344,59 @@ def test_an_incomplete_configuration_never_reaches_the_provider(client, provider
     _configure(oidc_client_secret="")
     assert client.get(LOGIN)["Location"] == "/?sso_error=not_configured"
     assert provider.requests == []
+
+
+@pytest.fixture
+def sso_log(caplog):
+    caplog.set_level(logging.INFO, logger="oilmill.services.sso")
+    return caplog
+
+
+def test_the_error_named_by_the_callback_cannot_forge_a_log_line(client, provider, sso_log):
+    _, state = provider.authorize(start(client))
+    forged = "access_denied\n2026-12-30 10:00:00 ERROR oilmill forged"
+    assert_refused(client.get(CALLBACK, {"error": forged, "state": state}), "provider_error")
+    messages = [record.getMessage() for record in sso_log.records]
+    assert any("access_denied" in message for message in messages)
+    assert not any("\n" in message for message in messages)
+
+
+@pytest.mark.parametrize(
+    "provider_url",
+    [
+        pytest.param(f"{fake.ISSUER}?next=/admin", id="query"),
+        pytest.param(f"{fake.ISSUER}/admin#", id="fragment"),
+        pytest.param(f"{fake.ISSUER}/x\n2026-12-30 ERROR forged", id="line-break"),
+    ],
+)
+def test_discovery_goes_only_to_an_issuer_without_query_fragment_or_control_characters(client, provider, provider_url, sso_log):
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    response = client.post(DISCOVER, json.dumps({"provider_url": provider_url}), content_type="application/json")
+    assert (response.status_code, response.json()["code"]) == (400, "not_configured")
+    assert provider.requests == []
+    assert not any("\n" in record.getMessage() for record in sso_log.records)
+
+
+def test_discovery_never_follows_a_redirect(client, settings, monkeypatch):
+    """Without the fake provider, which answers Session.send: requests' own redirect handling runs."""
+    settings.OIDC_ENABLED, settings.OIDC_BACKCHANNEL_URL = True, ""
+    _configure()
+    discovery_url = f"{fake.ISSUER}/.well-known/openid-configuration"
+    sent = []
+
+    def adapter_send(adapter, request, **kwargs):
+        sent.append(request.url)
+        response = requests.Response()
+        response.url, response.request, response._content = request.url, request, b""
+        response.status_code = 302 if request.url == discovery_url else 404
+        response.headers["Location"] = "https://internal.example.test/metadata"
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", adapter_send)
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    response = client.post(DISCOVER, json.dumps({"provider_url": fake.ISSUER}), content_type="application/json")
+    assert (response.status_code, response.json()["code"]) == (400, "provider_error")
+    assert sent == [discovery_url]
 
 
 # ── userinfo and the back-channel ───────────────────────────────────────────────────────

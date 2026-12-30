@@ -238,12 +238,28 @@ def _cache_key(kind, issuer, base):
     return f"sso:{kind}:" + hashlib.sha256(f"{issuer}|{base}".encode()).hexdigest()
 
 
+def _plain_issuer(issuer) -> bool:
+    """An issuer as OIDC Discovery §3 has it: an http(s) URL with a host, optionally a port and a
+    path, and nothing else (no query, fragment, credentials, space or control character). The
+    discovery request goes to the issuer, so it can never name another resource."""
+    if not issuer or any(char in "?# " for char in issuer) or not issuer.isprintable():
+        return False
+    try:
+        validate_http_url(issuer)
+    except ValidationError:
+        return False
+    return True
+
+
 def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
     """The provider's discovery document, checked and with the back-channel applied.
 
+    The issuer must be a plain one (``_plain_issuer``) and the request is never redirected.
     The advertised issuer must be the configured one (OIDC Discovery §4.3): a document
     served for another issuer is refused, and so are plain http endpoints with debug off
     (``transport_error``). Cached for a few minutes."""
+    if not _plain_issuer(issuer):
+        raise SSOError("not_configured")
     if transport_error(issuer):
         logger.error("SSO refused: %s", INSECURE_PROVIDER_MESSAGE)
         raise SSOError("insecure_provider")
@@ -255,15 +271,19 @@ def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
             return cached
     try:
         response = requests.get(
-            _rewrite(issuer + DISCOVERY_SUFFIX, issuer, base), timeout=_timeout(), headers={"Accept": "application/json"}
+            _rewrite(issuer + DISCOVERY_SUFFIX, issuer, base), timeout=_timeout(), headers={"Accept": "application/json"},
+            allow_redirects=False,
         )
         response.raise_for_status()
+        if response.is_redirect:
+            logger.warning("SSO discovery for %r answered a redirect, not followed", issuer)
+            raise SSOError("provider_error")
         document = response.json()
     except requests.RequestException as exc:
-        logger.warning("SSO discovery failed for %s (%s)", issuer, exc.__class__.__name__)
+        logger.warning("SSO discovery failed for %r (%s)", issuer, exc.__class__.__name__)
         raise SSOError("provider_unreachable") from exc
     except ValueError as exc:
-        logger.warning("SSO discovery for %s is not JSON", issuer)
+        logger.warning("SSO discovery for %r is not JSON", issuer)
         raise SSOError("provider_error") from exc
     if not isinstance(document, dict):
         raise SSOError("provider_error")
@@ -272,7 +292,7 @@ def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
         logger.warning("SSO discovery: the provider names issuer %r, %r is configured", advertised, issuer)
         raise SSOError("not_configured")
     if not all(isinstance(document.get(name), str) and document.get(name) for name in ("authorization_endpoint", "token_endpoint", "jwks_uri")):
-        logger.warning("SSO discovery for %s lacks an endpoint", issuer)
+        logger.warning("SSO discovery for %r lacks an endpoint", issuer)
         raise SSOError("provider_error")
     advertised_algorithms = document.get("id_token_signing_alg_values_supported")
     algorithms = [name for name in (advertised_algorithms if isinstance(advertised_algorithms, list) else []) if name in ASYMMETRIC_ALGORITHMS]
@@ -290,7 +310,7 @@ def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
     # an https issuer may still advertise http endpoints: the keys and tokens travel there
     for name in ("authorization_endpoint", "token_endpoint", "jwks_uri", "userinfo_endpoint"):
         if transport_error(metadata[name]):
-            logger.error("SSO refused: %s (%s of %s)", INSECURE_PROVIDER_MESSAGE, name, issuer)
+            logger.error("SSO refused: %s (%s of %r)", INSECURE_PROVIDER_MESSAGE, name, issuer)
             raise SSOError("insecure_provider")
     cache.set(key, metadata, METADATA_CACHE_SECONDS)
     return metadata
@@ -368,7 +388,7 @@ def complete_login(request, config) -> LoginOutcome:
     if request.GET.get("error"):
         # cancelled or refused at the provider: the state is spent all the same
         client.framework.clear_state_data(request.session, state)
-        logger.info("SSO: the provider answered %s", str(request.GET.get("error"))[:64])
+        logger.info("SSO: the provider answered %r", str(request.GET.get("error"))[:64])
         raise SSOError("provider_error")
     if not _state_is_fresh(request, state):
         client.framework.clear_state_data(request.session, state)
@@ -702,12 +722,6 @@ def record_refusal(request, error, config):
 def discover(provider_url, request, config) -> dict:
     """The admin page's discovery: what the provider supports, and the settings to save."""
     issuer = issuer_of(provider_url if isinstance(provider_url, str) else "")
-    try:
-        validate_http_url(issuer)
-    except ValidationError:
-        raise SSOError("not_configured") from None
-    if not issuer:
-        raise SSOError("not_configured")
     # the back-channel serves the configured issuer only (development)
     metadata = provider_metadata(issuer, use_backchannel=issuer == issuer_of(config.oidc_provider_url), refresh=True)
     claims = metadata["claims_supported"]
