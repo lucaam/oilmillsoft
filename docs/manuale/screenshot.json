@@ -1280,9 +1280,6 @@
     "attendi": "data-table-stale",
     "azioni": [
       {
-        "click": "shell-sidebar-toggle"
-      },
-      {
         "attendi": "selfuse-table"
       }
     ]

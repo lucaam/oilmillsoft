@@ -332,3 +332,12 @@ export const downloadFile = (path, fallbackName) => downloadApiFile(path, fallba
 
 export const loadCodes = (signal) => apiFetch(paths.codes, { signal }).then((data) => data?.results ?? [])
 export const loadPolicy = (signal) => apiFetch(paths.policy, { signal })
+
+// A source key in words, for where the line's own source is not at hand: «Molitura #5 · T0A» for
+// batch:5:T0A; an unknown kind keeps the key as it is.
+export function sourceKeyText(t, key) {
+  const [kind, id, ...rest] = String(key ?? '').split(':')
+  if (!kind || !i18n.exists(`sian.source_kinds.${kind}`)) return String(key ?? '')
+  const tail = rest.filter(Boolean).join(' · ')
+  return [t(`sian.source_kinds.${kind}`) + (id ? ` #${id}` : ''), tail].filter(Boolean).join(' · ')
+}

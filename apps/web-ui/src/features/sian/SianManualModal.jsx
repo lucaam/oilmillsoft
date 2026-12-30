@@ -9,7 +9,7 @@ import { CustomerPicker, DateField, DecimalInput, ErrorAlert } from '../../ui'
 import {
   CHANGE_CODES, CLASSIFICATION_TARGETS, CLASSIFY_CODES, MANUAL_CODES, NOTES_MAX, ORIGIN_CODES, PENDING, REASON_MAX, REASON_MIN,
   THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, parseDecimalInput, paths, reasonState, sianErrorText, tankText,
-  useIdempotentSend, withOrigin,
+  sourceKeyText, useIdempotentSend, withOrigin,
 } from './sianApi'
 
 const ORIGIN_SPECIFIC_MAX = 60
@@ -63,7 +63,7 @@ const emptyForm = (policy, date) => ({
 // POST /sian/operations/manual/ (policy sian_confirm_roles, Idempotency-Key); `onDone(line)` after
 // the 201.
 export default function SianManualModal({
-  sourceKey = '', operationDate = '', editableKey = false, allowWithoutFact = false, initialMode = 'fact', policy = null, onDone, onCancel,
+  sourceKey = '', sourceLabel = '', operationDate = '', editableKey = false, allowWithoutFact = false, initialMode = 'fact', policy = null, onDone, onCancel,
 }) {
   const { t } = useTranslation()
   const today = millToday()
@@ -145,9 +145,13 @@ export default function SianManualModal({
             ))}
           </Group>
         )}
-        {!withoutFact && (
+        {/* the fact in words (the key goes with the request); typed only from the register */}
+        {!withoutFact && !editableKey && (
+          <TextInput label={t('sian.manual.source_key')} value={sourceLabel || sourceKeyText(t, key)} readOnly data-test-subj="sian-manual-source" />
+        )}
+        {!withoutFact && editableKey && (
           <TextInput label={t('sian.manual.source_key')} description={t('sian.manual.source_key_help')} error={fieldError('source_key')}
-            value={key} readOnly={!editableKey} onChange={(event) => setKey(event.currentTarget.value)} data-test-subj="sian-manual-source-key" />
+            value={key} onChange={(event) => setKey(event.currentTarget.value)} data-test-subj="sian-manual-source-key" />
         )}
         {withoutFact && (
           <>

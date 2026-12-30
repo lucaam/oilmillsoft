@@ -661,7 +661,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
         </ReasonModal>
       )}
       {modal === 'manual' && line && (
-        <SianManualModal sourceKey={line.source_key} operationDate={line.operation_date} policy={policy}
+        <SianManualModal sourceKey={line.source_key} sourceLabel={sourceText(line.source)} operationDate={line.operation_date} policy={policy}
           onCancel={() => setModal(null)}
           onDone={(saved) => { setModal(null); setActionNotice(t('sian.manual.done')); onChanged?.(); if (saved?.id && saved.id !== line.id) onOpenOperation?.(saved.id); else load() }} />
       )}

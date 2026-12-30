@@ -411,8 +411,10 @@ describe('the SIAN in the reconciliation', () => {
     expect(row).toHaveTextContent('olio 48,5 kg, nel SIAN 48 kg')
     fireEvent.click(within(row).getByTestId('recon-action-record_manual_sian'))
     const modal = await screen.findByTestId('sian-manual-modal')
-    expect(within(modal).getByTestId('sian-manual-source-key')).toHaveValue('batch:5:T0A')
-    expect(within(modal).getByTestId('sian-manual-source-key')).toHaveAttribute('readonly')
+    // the fact in words, read-only; the key goes with the request
+    expect(within(modal).getByTestId('sian-manual-source')).toHaveValue('Molitura #5 · T0A')
+    expect(within(modal).getByTestId('sian-manual-source')).toHaveAttribute('readonly')
+    expect(within(modal).queryByTestId('sian-manual-source-key')).toBeNull()
     fireEvent.change(within(modal).getByTestId('sian-manual-number'), { target: { value: '2026/000777' } })
     fireEvent.change(within(modal).getByTestId('sian-manual-date'), { target: { value: '2026-11-24' } })
     fireEvent.change(within(modal).getByTestId('sian-manual-reason'), { target: { value: 'Rettifica inserita a mano sul portale' } })

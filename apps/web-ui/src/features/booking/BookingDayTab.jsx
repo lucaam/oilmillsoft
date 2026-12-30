@@ -131,8 +131,9 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
                   style={open ? { cursor: 'pointer' } : undefined}
                 >
                   <Stack gap={4}>
-                    <Group gap="xs" align="center" justify="space-between" wrap="nowrap">
-                      <Text size="sm"><strong>{label}</strong>{!lineId && lines.length > 1 ? ` · ${lineName(slot.line_id)}` : ''}</Text>
+                    {/* the slot and its line read whole («06:00-08:00 · Linea 2»): the state goes under them when the card is narrow */}
+                    <Group gap="xs" align="center" justify="space-between" wrap="wrap">
+                      <Text size="sm"><strong>{label}</strong>{!lineId && lines.length > 1 ? `\u00a0·\u00a0${keepPair(lineName(slot.line_id))}` : ''}</Text>
                       {slot.closed
                         ? <StatusBadge>{t('booking.day.closed')}</StatusBadge>
                         : <StatusBadge tone={AVAILABILITY_TONES[slot.availability]}>{t(`booking.availability.${slot.availability}`)}</StatusBadge>}

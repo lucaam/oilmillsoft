@@ -110,7 +110,9 @@ mostri con **Colonne**. La scelta delle colonne resta su questo dispositivo, ele
 
 La tabella occupa la larghezza della pagina e manda a capo i testi lunghi; numeri, importi e date
 restano su una riga. Se la tabella non ci sta, per esempio su uno schermo stretto o in un pannello,
-scorre di lato: le azioni della riga restano visibili sul bordo destro.
+scorre di lato: le azioni della riga restano visibili sul bordo destro. Finché altre colonne
+passano sotto le azioni, una linea con un'ombra le separa: quando scorri la tabella fino in fondo,
+linea e ombra spariscono.
 
 Sul telefono, e in modalità touch sugli schermi sotto i 992 px, l'elenco diventa una pila di
 schede: ogni riga è una scheda, con il titolo in alto, gli stati e poi le altre colonne con il loro
