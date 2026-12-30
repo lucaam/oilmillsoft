@@ -392,7 +392,11 @@ describe('StockTab: the lots of the mill', () => {
     expect(within(row).queryByTestId('data-table-row-menu')).toBeNull() // the office does not reverse (stock_adjustment_roles: admins)
   })
 
-  it('marks a lot awaiting classification, never sold nor given away', async () => {
+  // the kinds the movement form offers, by the test ids of its options
+  const offeredKinds = (flyout) => within(within(flyout).getByTestId('fg-movement-kind')).getAllByRole('option')
+    .map((option) => option.getAttribute('data-test-subj'))
+
+  it('marks a lot awaiting classification, never sold, given away nor sent to the company shop', async () => {
     const PENDING = { ...LOT, category: 'pending' }
     serve({
       'GET /finished-goods/lots/': page([PENDING, { ...LOT, id: 12, lot_code: 'L26-0013' }]), 'GET /storage-tanks/': page([]),
@@ -404,27 +408,36 @@ describe('StockTab: the lots of the mill', () => {
     expect(within(screen.getByTestId('fg-lot-row-L26-0013')).queryByTestId('fg-lot-unclassified')).toBeNull()
     fireEvent.click(within(row).getByTestId('fg-lot-move'))
     const flyout = await screen.findByTestId('fg-movement-flyout')
-    const kind = within(flyout).getByTestId('fg-movement-kind')
-    expect(within(kind).getAllByRole('option').map((option) => option.value)).toEqual(['shop_transfer', 'emptying', 'breakage', 'return'])
-    expect(kind).toHaveValue('shop_transfer')
+    expect(offeredKinds(flyout)).toEqual(['fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return'])
+    expect(within(flyout).getByTestId('fg-movement-kind')).toHaveValue('emptying')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'breakage' } })
     fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '4' } })
+    fireEvent.change(within(flyout).getByTestId('fg-movement-reason'), { target: { value: 'Bottiglie cadute dal bancale' } })
     fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
     await waitFor(() => expect(writes('POST', '/finished-goods/movements/')).toHaveLength(1))
-    expect(writes('POST', '/finished-goods/movements/')[0].body).toMatchObject({ run_id: 11, kind: 'shop_transfer', units: 4 })
+    expect(writes('POST', '/finished-goods/movements/')[0].body).toMatchObject({ run_id: 11, kind: 'breakage', units: 4 })
   })
 
-  it('never offers a gift or a sale with a DDT of a lot reclassified lampante', async () => {
+  it('never offers the company shop, a gift or a sale with a DDT of a lot reclassified lampante', async () => {
     serve({ 'GET /finished-goods/lots/': page([{ ...LOT, category: 'lampante' }]), 'GET /storage-tanks/': page([]) })
     wrap(<StockTab user={office} />)
     fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
-    const kind = within(await screen.findByTestId('fg-movement-flyout')).getByTestId('fg-movement-kind')
-    expect(within(kind).getAllByRole('option').map((option) => option.value)).toEqual(['shop_transfer', 'emptying', 'breakage', 'return'])
+    expect(offeredKinds(await screen.findByTestId('fg-movement-flyout')))
+      .toEqual(['fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return'])
+  })
+
+  it('offers every movement of a classified lot', async () => {
+    serve({ 'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]) })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    expect(offeredKinds(await screen.findByTestId('fg-movement-flyout'))).toEqual(['fg-movement-kind-gift', 'fg-movement-kind-shop_transfer',
+      'fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return', 'fg-movement-kind-sale'])
   })
 
   it('says which lot the server refuses to sell while awaiting classification', async () => {
     serve({
       'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
-      'POST /finished-goods/movements/': [409, { detail: 'Il lotto L26-0012 è in attesa di classificazione: non si vende.', code: 'category_unclassified_sale',
+      'POST /finished-goods/movements/': [409, { detail: 'Il lotto L26-0012 è in attesa di classificazione: non si vende, non si regala e non va al punto vendita.', code: 'category_unclassified_sale',
         run_id: 11, lot_code: 'L26-0012', category: 'pending', index: 0 }],
     })
     wrap(<StockTab user={office} />)
@@ -433,7 +446,7 @@ describe('StockTab: the lots of the mill', () => {
     fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '2' } })
     fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
     expect(await within(flyout).findByTestId('fg-movement-error'))
-      .toHaveTextContent('Il lotto L26-0012 è in attesa di classificazione: non si vende né si regala finché non è classificato.')
+      .toHaveTextContent('Il lotto L26-0012 è in attesa di classificazione: non si vende, non si regala e non va al punto vendita.')
   })
 
   it('tells the warnings of the DDT of a sale', async () => {

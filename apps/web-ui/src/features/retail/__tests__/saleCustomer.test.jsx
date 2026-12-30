@@ -69,14 +69,14 @@ describe('a lot still to classify', () => {
   it('is refused by the server with its own words', async () => {
     await i18n.changeLanguage('it')
     const error = new ApiError('Il lotto è in attesa di classificazione.', 409, { code: 'category_unclassified_sale', lot_code: 'L26-0005' })
-    expect(retailErrorText(i18n.t, error, 'retail.sale.draft_failed')).toBe('Il lotto L26-0005 è in attesa di classificazione: non si vende finché non è classificato.')
+    expect(retailErrorText(i18n.t, error, 'retail.sale.draft_failed')).toBe('Il lotto L26-0005 è in attesa di classificazione: non si vende, non si regala e non va al punto vendita.')
   })
 
   it('names a lot reclassified lampante by its own code', async () => {
     await i18n.changeLanguage('it')
-    const lampante = new ApiError('Il lotto L26-0006 è olio lampante: non si vende né si regala.', 409, { code: 'category_lampante_sale', run_id: 13, lot_code: 'L26-0006', category: 'lampante' })
-    expect(retailErrorText(i18n.t, lampante, 'retail.sale.draft_failed')).toBe('Il lotto L26-0006 è olio lampante: non si vende al banco.')
-    expect(retailErrorText(i18n.getFixedT('en'), lampante, 'retail.sale.draft_failed')).toBe('Lot L26-0006 is lampante oil: it is not sold at the counter.')
+    const lampante = new ApiError('Il lotto L26-0006 è olio lampante: non si vende, non si regala e non va al punto vendita.', 409, { code: 'category_lampante_sale', run_id: 13, lot_code: 'L26-0006', category: 'lampante' })
+    expect(retailErrorText(i18n.t, lampante, 'retail.sale.draft_failed')).toBe('Il lotto L26-0006 è olio lampante: non si vende, non si regala e non va al punto vendita.')
+    expect(retailErrorText(i18n.getFixedT('en'), lampante, 'retail.sale.draft_failed')).toBe('Lot L26-0006 is lampante oil: it is not sold, given away or sent to a company shop.')
   })
 
   it('keeps the category refusal for any other category, whatever it says', async () => {

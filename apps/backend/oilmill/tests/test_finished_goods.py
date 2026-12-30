@@ -10,7 +10,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.utils import timezone
@@ -24,8 +24,10 @@ from oilmill.models import (
     SianOperation,
     TankMovement,
 )
-from oilmill.services import bottling, delivery_notes, finished_goods, stock
+from oilmill.services import bottling, bulk_oil, delivery_notes, finished_goods, stock
+from oilmill.services.purchases import PurchaseError
 from oilmill.services.sian import sources
+from oilmill.tests import own_account_helpers as own
 from oilmill.tests.bottling_helpers import ROLES, STAFF, criteria_lot, ddt, login, post
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill.tests.label_helpers import (
@@ -42,6 +44,8 @@ from oilmill.tests.label_helpers import (
     tank,
     three_quarter,
 )
+from oilmill.tests.lock_helpers import interleave
+from oilmill.tests.retail_helpers import reseed
 
 pytestmark = pytest.mark.django_db
 FGM = FinishedGoodsMovement
@@ -187,10 +191,10 @@ def test_a_lot_reclassified_lampante_never_leaves_to_a_third_party_either(office
     buyer = CustomerFactory(full_name="Bottega degli Ulivi", country_code="IT")
     sold = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 2}]})
     assert (sold.status_code, sold.json().get("code"), sold.json().get("category")) == (409, "category_lampante_sale", "lampante")
-    for kind in ("gift", "retail_sale"):
+    for kind in ("gift", "retail_sale", "shop_transfer"):
         refused = _refused(lambda kind=kind: finished_goods.record_movement(run, fmt, kind=kind, units=1, occurred_at=None,
                                                                             actor=office_user()), 409, "category_lampante_sale")
-        assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "lampante"}
+        assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "lampante", "kind": kind}
     _move(run, fmt, "breakage", 1, reason="Bottiglia caduta dal bancale")
     assert _stock(run, fmt) == 19
 
@@ -202,19 +206,141 @@ def test_the_oil_in_attesa_di_classificazione_never_leaves_to_a_third_party(offi
     sold = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 2}]})
     assert sold.status_code == 409, sold.content
     assert (sold.json()["code"], sold.json()["run_id"], sold.json()["category"]) == ("category_unclassified_sale", run.id, "pending")
-    for kind in ("gift", "retail_sale"):
+    for kind in ("gift", "retail_sale", "shop_transfer"):
         refused = _refused(lambda kind=kind: finished_goods.record_movement(run, fmt, kind=kind, units=1, occurred_at=None,
                                                                             actor=office_user()), 409, "category_unclassified_sale")
-        assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "pending"}
+        assert refused.extra == {"run_id": run.id, "lot_code": run.lot_code, "category": "pending", "kind": kind}
     # what stays with the mill or goes back into a tank is no sale
-    _move(run, fmt, "shop_transfer", 2)
     _move(run, fmt, "breakage", 1, reason="Bottiglia caduta dal bancale")
-    assert _stock(run, fmt) == 17
-    assert not FGM.objects.filter(kind__in=["wholesale", "gift", "retail_sale"]).exists()
+    assert _stock(run, fmt) == 19
+    assert not FGM.objects.filter(kind__in=["wholesale", "gift", "retail_sale", "shop_transfer"]).exists()
     # the refused DDT took no number: the next sale is the first DDT of the year
     classified, _warnings, other = mill_lot()
     made = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": classified.id, "format_id": other.id, "units": 1}]})
     assert made.status_code == 201 and made.json()["note"]["number"] == 1
+
+
+# --- the mill's own shop (S9): a classified lot only ------------------------------------------------
+
+
+def _unsellable_lot(category, *, units=20):
+    """A lot of the mill "in attesa" (bottled with the confirmation) or reclassified lampante with its tank."""
+    run, _warnings, fmt = _pending_lot(units=units, kg="13.74")
+    if category != "pending":
+        BottlingRun.objects.filter(pk=run.pk).update(category=category)
+    return BottlingRun.objects.get(pk=run.pk), fmt
+
+
+def _old_shop_transfer(run, fmt, units):
+    """An S9 of the lot written before the shop was refused to it (no check ran)."""
+    return FGM.objects.create(run=run, format=fmt, units=units, liters=D("0.75") * units, kind=FGM.KIND_SHOP_TRANSFER,
+                              direction=FGM.DIRECTION_OUT, occurred_at=timezone.now())
+
+
+@pytest.mark.parametrize(("category", "code", "detail"), [
+    ("pending", "category_unclassified_sale", "è in attesa di classificazione: non si vende, non si regala e non va al punto vendita."),
+    ("lampante", "category_lampante_sale", "è olio lampante: non si vende, non si regala e non va al punto vendita."),
+])
+def test_a_lot_in_attesa_or_lampante_never_goes_to_the_mills_shop(office, category, code, detail):
+    run, fmt = _unsellable_lot(category)
+    answer = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "shop_transfer", "units": 5})
+    assert answer.status_code == 409, answer.content
+    body = answer.json()
+    assert {key: body.get(key) for key in ("code", "run_id", "lot_code", "category", "kind")} == {
+        "code": code, "run_id": run.id, "lot_code": run.lot_code, "category": category, "kind": "shop_transfer"}
+    assert body["detail"] == f"Il lotto {run.lot_code} {detail}"
+    assert list(FGM.objects.filter(run=run).values_list("kind", flat=True)) == ["production"]
+    assert not SianOperation.objects.filter(source_key__startswith="fg_movement:").exists()
+    assert not AuditEvent.objects.filter(event_type="finished_goods.movement_recorded", payload__kind="shop_transfer").exists()
+    assert _stock(run, fmt) == 20
+
+
+@pytest.mark.parametrize("category", ["evo", "virgin"])
+def test_a_classified_lot_goes_to_the_mills_shop_with_an_s9_in_litres(office, category):
+    run, _warnings, fmt = mill_lot(mill_oil(category=category), units=20, kg="13.74", category=category)
+    answer = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "shop_transfer", "units": 5})
+    assert answer.status_code == 201, answer.content
+    s9 = SianOperation.objects.get(source_key=sources.fg_movement_key(answer.json()["movement"]["id"]))
+    assert (s9.code.code, s9.status, s9.oil_liters, s9.bottling_run_id, s9.category) == ("S9", "draft", D("3.75"), run.id, category)
+    assert _stock(run, fmt) == 15
+
+
+@pytest.mark.parametrize("category", ["pending", "lampante"])
+def test_a_lot_in_attesa_or_lampante_is_still_emptied_broken_and_takes_its_shop_returns_back(office, category):
+    run, fmt = _unsellable_lot(category)
+    _old_shop_transfer(run, fmt, 4)
+    empty = tank()
+    emptied = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "emptying", "units": 2, "tank_id": empty.id,
+                                       "reason": "Svuotamento del lotto non vendibile"})
+    assert emptied.status_code == 201, emptied.content
+    x = SianOperation.objects.get(source_key=sources.fg_movement_key(emptied.json()["movement"]["id"]))
+    assert (x.code.code, x.oil_liters, x.category, x.category_end, x.tank_id) == ("X", D("1.50"), category, category, empty.id)
+    broken = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "breakage", "units": 1,
+                                      "reason": "Bottiglia caduta dal bancale"})
+    assert broken.status_code == 201, broken.content
+    back = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "return", "units": 4,
+                                    "reason": "Confezioni rientrate dal punto vendita"})
+    assert back.status_code == 201, back.content
+    assert (back.json()["movement"]["kind"], back.json()["movement"]["quarantine"]) == ("return", True)
+    assert finished_goods.quarantine_by_format(run.id) == {fmt.id: 4}
+    assert _stock(run, fmt) == 13  # 20 less the old S9 (4), the emptying (2), the breakage (1)
+
+
+def test_the_reversal_of_an_old_shop_transfer_of_a_lot_in_attesa_is_never_blocked_by_its_category():
+    run, fmt = _unsellable_lot("pending")
+    old = _old_shop_transfer(run, fmt, 4)
+    admin = login(Client(), R.ROLE_ADMIN)
+    answer = post(admin, f"{MOVEMENTS}{old.id}/reverse/", {"reason": "Trasferimento al punto vendita non dovuto"})
+    assert answer.status_code == 200, answer.content
+    assert (answer.json()["movement"]["kind"], answer.json()["movement"]["reversed"]) == ("shop_transfer", True)
+    assert _stock(run, fmt) == 20
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_shop_transfer_reads_the_lots_category_under_the_lots_lock(monkeypatch):
+    """The lot turns lampante while the S9's form is open: the S9 waits at the lot's lock and reads it lampante."""
+    reseed()
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    opened = BottlingRun.objects.get(pk=run.pk)  # the lot as the form read it: extra vergine
+
+    def declassify():
+        with transaction.atomic():
+            finished_goods.lock_runs(run.id)
+            BottlingRun.objects.filter(pk=run.pk).update(category="lampante")
+
+    lots = ((finished_goods, "lock_runs"),)
+    shop = ("shop", lambda: finished_goods.record_movement(opened, fmt, kind="shop_transfer", units=5, occurred_at=None,
+                                                           actor=office_user()), lots)
+    result = interleave(monkeypatch, ("declassify", declassify, lots), shop, refusals=(finished_goods.FinishedGoodsError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result
+    assert result["outcomes"] == {"declassify": "ok", "shop": "category_lampante_sale"}
+    assert not FGM.objects.filter(run_id=run.id, kind="shop_transfer").exists()
+    connection.close()
+
+
+def test_a_lampante_lot_emptied_into_its_own_tank_is_sold_in_bulk_to_an_oil_company_only(monkeypatch):
+    own.setup(monkeypatch)
+    run, fmt = _unsellable_lot("lampante")
+    only_lampante = tank()
+    _move(run, fmt, "emptying", 20, tank_id=only_lampante.id, reason="Svuotamento del lotto lampante per la raffineria")
+    assert stock.balance(only_lampante, owner=None) == D("13.74")
+
+    def sell(buyer):
+        return bulk_oil.record_bulk_sale({"buyer_id": buyer.id, "lines": [{"tank_id": only_lampante.id, "kg": "10.00",
+                                                                           "unit_price": "3.5000", "vat_rate": "4.00"}]},
+                                         actor=own.office())
+
+    private = own.supplier("IT", regime="private", vat_number="01234567897")
+    with pytest.raises(PurchaseError) as refused:
+        sell(private)
+    assert (refused.value.status, refused.value.code) == (409, "bulk_to_consumer_forbidden")
+    refinery = own.buyer("IT")
+    sale, _warnings = sell(refinery)
+    s1 = SianOperation.objects.get(source_key=sources.sale_key(sale.lines.get().id))
+    assert (s1.code.code, s1.oil_kg, s1.oil_liters, s1.category, s1.origin_code_end, s1.customer_id) == (
+        "S1", D("10.00"), None, "lampante", "", refinery.id)
+    assert stock.balance(only_lampante, owner=None) == D("3.74")
 
 
 def test_a_return_waits_in_quarantine_and_never_exceeds_what_left():

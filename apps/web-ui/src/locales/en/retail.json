@@ -268,8 +268,8 @@
       "product_unverified": "The by-product is not verified (art. 184-bis).",
       "sale_invoiced": "The sale has an e-invoice: delete it (a draft) or reverse it with a credit note first.",
       "bulk_to_consumer_forbidden": "Bulk oil is not sold to the final consumer (Reg. EU 2022/2104 art. 4).",
-      "category_unclassified_sale": "Lot {{lot_code}} is awaiting classification: it is not sold until it is classified.",
-      "category_lampante_sale": "Lot {{lot_code}} is lampante oil: it is not sold at the counter."
+      "category_unclassified_sale": "Lot {{lot_code}} is awaiting classification: it is not sold, given away or sent to a company shop.",
+      "category_lampante_sale": "Lot {{lot_code}} is lampante oil: it is not sold, given away or sent to a company shop."
     },
     "warnings": {
       "RETAIL_WITHOUT_RT_DOCUMENT": "Sale without a commercial document: record it as soon as it is issued.",

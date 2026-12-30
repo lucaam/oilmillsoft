@@ -396,9 +396,9 @@
       "invalid_logo": "The logo is a readable PNG or JPEG image.",
       "file_required": "Choose the logo's image.",
       "invalid_lot_data": "Invalid values.",
-      "category_unclassified_sale": "Lot {{lot}} is awaiting classification: it is neither sold nor given away until it is classified.",
+      "category_unclassified_sale": "Lot {{lot}} is awaiting classification: it is not sold, given away or sent to a company shop.",
       "lot_has_prints": "Lot {{lot}} already has printed labels: its best-before date no longer changes.",
-      "category_lampante_sale": "Lot {{lot}} is lampante oil: it is neither sold nor given away."
+      "category_lampante_sale": "Lot {{lot}} is lampante oil: it is not sold, given away or sent to a company shop."
     },
     "warnings": {
       "label_text_unverified": "Texts to be verified: {{texts}}.",

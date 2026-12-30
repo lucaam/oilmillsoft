@@ -202,6 +202,37 @@ test('WH-E-3: a lot of the mill produces its stock, and a movement out lowers it
   })
 })
 
+test('a lot awaiting classification is only emptied, broken or taken back; a classified one has every movement', async ({ page }) => {
+  // guida SIAN v6 §7.7 p. 56: the oil "in attesa" is not on sale nor where it is sold (the company shop, S9)
+  const lots = await withAdmin(async (b) => {
+    const format = await b.format('BOT075')
+    const unclassifiedTank = await b.createTank()
+    await ok(await b.client.post('/stock/opening-balances/', {
+      tank_id: unclassifiedTank.id, customer_id: null, kg: '200.00', category: 'pending', reason: 'Giacenza di avvio del frantoio per il collaudo',
+    }), 'opening balance of the mill in attesa')
+    const pending = await ok(await b.client.post('/finished-goods/lots/', { tank_id: unclassifiedTank.id, bulk_kg: '13.74', category: 'pending',
+      acknowledge: ['tl_unclassified'], lines: [{ format_id: format.id, units: 20 }] }), 'lot in attesa')
+    const classified = await ok(await b.client.post('/finished-goods/lots/', { tank_id: (await millOil(b, '200.00')).id, bulk_kg: '13.74',
+      category: 'evo', lines: [{ format_id: format.id, units: 20 }] }), 'lot of extra vergine')
+    return { pending: pending.lot_code, classified: classified.lot_code }
+  })
+  await loginAs(page, 'office')
+  await page.goto('/products?tab=stock')
+  const offered = async (lot) => {
+    await page.locator(`[data-test-subj="fg-lot-row-${lot}"] [data-test-subj="fg-lot-move"]`).click()
+    const move = page.locator('[data-test-subj="fg-movement-flyout"]')
+    await expect(move).toBeVisible()
+    const kinds = await move.locator('[data-test-subj="fg-movement-kind"] option').evaluateAll((options) => options.map((option) => option.getAttribute('data-test-subj')))
+    await move.locator('[data-test-subj="fg-movement-cancel"]').click()
+    await expect(move).toHaveCount(0)
+    return kinds
+  }
+  await expect(page.locator(`[data-test-subj="fg-lot-row-${lots.pending}"] [data-test-subj="fg-lot-unclassified"]`)).toBeVisible()
+  expect(await offered(lots.pending)).toEqual(['fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return'])
+  expect(await offered(lots.classified)).toEqual(['fg-movement-kind-gift', 'fg-movement-kind-shop_transfer', 'fg-movement-kind-emptying',
+    'fg-movement-kind-breakage', 'fg-movement-kind-return', 'fg-movement-kind-sale'])
+})
+
 // a 1×1 PNG: the EU organic logo of the test (the archive checks the bytes are a PNG)
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
