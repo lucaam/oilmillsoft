@@ -325,6 +325,8 @@
       "milling": "Milling",
       "milling_help": "The completed millings without recorded water; the measure takes the milling's end date. An estimate is measured from its row.",
       "millings_failed": "The millings could not be read.",
+      "age_state_warning": "Warning:",
+      "age_state_over": "Over the limit:",
       "age_days_one": "{{count}} day (since {{since}})",
       "age_days_other": "{{count}} days (since {{since}})"
     },
