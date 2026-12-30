@@ -4,7 +4,7 @@
 
 Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una domanda per più persone compare in ciascuna. Le risposte si danno nel fascicolo di revisione.
 
-## Titolare (364)
+## Titolare (365)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -304,6 +304,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D4 | Anche la temperatura dell'acqua di processo deve restare sotto i 27 °C? | Oggi contano tutte le letture (scelta provvisoria 16, R4). |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D5 | Il programma ora fa così (R6, R9, R26): con più linee attive chi avvia la molitura dalla «Coda», ufficio o tablet, sceglie la linea, e «Avanza…» la chiede quando decide qualcosa; una molitura con «Non indicata» non è idonea e non accetta letture a mano. Va bene così? Per la partita prenotata che con «Avanza…» resta sulla linea della prenotazione rispondete a [UC-MOL-04](casi-uso/molitura/UC-MOL-04-registrare-molitura.md) D9. | La modifica ha risposto alla domanda precedente: ora anche il tablet sceglie la linea. La linea della partita prenotata è una scelta provvisoria, chiesta una volta sola in UC-MOL-04. |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D6 | Dopo un cambio della dichiarazione o della linea, volete che le moliture si ricalcolino da sole? | Oggi serve «Ricalcola» su ognuna (R16). |
+| [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D7 | Il programma farà così (R27): una molitura avviata senza linea prende la linea della prima lettura a mano che la indica, e poi non la cambia più; le sonde non la assegnano. Va bene, o la linea deve sceglierla solo chi avvia la molitura? | È una scelta provvisoria; la pagina chiederà la linea della lettura con le correzioni del programma ancora in corso. |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D1 | Quante linee avete, con che sistema di estrazione e che potenzialità? | Decidono diciture «a freddo», acque e spandimento (R3). |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D3 | Il programma ora fa così (R18): se un cliente ha in botte olio classificato e olio in attesa, il cartello mostra tutte e due le categorie con i kg. Va bene? E le indicazioni facoltative, che seguono la categoria con più kg (R24), vanno stampate anche quando una parte è in attesa? | La modifica ha risposto alla domanda precedente; le indicazioni valgono solo per extra vergine e vergine (R19). |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D6 | Sul cartello basta il numero del cliente? | Oggi il nome non compare mai (R16). |
@@ -733,7 +734,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-CTR-01](casi-uso/controllo/UC-CTR-01-dashboard.md)/D5 | Se la bilancia o il muletto smettono di comunicare, chi deve saperlo e come? | Oggi si vede solo sulla dashboard (R9). |
 | [UC-MOL-03](casi-uso/molitura/UC-MOL-03-coda-pubblica.md)/D6 | Il programma ora fa così: la «Vista tablet» mostra solo codice, nome e comune, senza contatti né dati fiscali (R22, R23). Vi basta per trovare il cliente? | Prima conteneva codici fiscali e telefoni, nascosti ma da mostrare con un clic. |
 
-## Molitura (38)
+## Molitura (39)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -772,6 +773,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D3 | Avete sonde in gramola o nel decanter? Chi legge le temperature a mano, e dove le scrive? | Oggi a mano scrive solo l'ufficio, non il tablet (R8). |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D4 | Anche la temperatura dell'acqua di processo deve restare sotto i 27 °C? | Oggi contano tutte le letture (scelta provvisoria 16, R4). |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D5 | Il programma ora fa così (R6, R9, R26): con più linee attive chi avvia la molitura dalla «Coda», ufficio o tablet, sceglie la linea, e «Avanza…» la chiede quando decide qualcosa; una molitura con «Non indicata» non è idonea e non accetta letture a mano. Va bene così? Per la partita prenotata che con «Avanza…» resta sulla linea della prenotazione rispondete a [UC-MOL-04](casi-uso/molitura/UC-MOL-04-registrare-molitura.md) D9. | La modifica ha risposto alla domanda precedente: ora anche il tablet sceglie la linea. La linea della partita prenotata è una scelta provvisoria, chiesta una volta sola in UC-MOL-04. |
+| [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D7 | Il programma farà così (R27): una molitura avviata senza linea prende la linea della prima lettura a mano che la indica, e poi non la cambia più; le sonde non la assegnano. Va bene, o la linea deve sceglierla solo chi avvia la molitura? | È una scelta provvisoria; la pagina chiederà la linea della lettura con le correzioni del programma ancora in corso. |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D2 | Il programma ora fa così (R1, R6): con più linee attive chi avvia la molitura dalla «Coda», ufficio o tablet, sceglie la linea, anche con «Avanza…». Va bene? Per la partita prenotata che resta sulla linea della prenotazione rispondete a [UC-MOL-04](casi-uso/molitura/UC-MOL-04-registrare-molitura.md) D9. | La modifica ha risposto alla domanda precedente: ora anche il tablet sceglie la linea. La linea della partita prenotata è una scelta provvisoria, chiesta una volta sola in UC-MOL-04. |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D4 | Chi stampa e appende i cartelli? Li stampate a ogni classificazione o travaso? | Il cartello è «Da aggiornare» a ogni cambio di ciò che stampa (R21). |
 | [UC-SOT-03](casi-uso/sottoprodotti/UC-SOT-03-acque-vegetazione.md)/D2 | Misurate le acque di ogni molitura (contalitri, livello della vasca) o basta la stima? | La misura prevale sulla stima (R8). |

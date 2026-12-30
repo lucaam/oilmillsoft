@@ -4,7 +4,7 @@
 
 Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto decidere prima di poterle chiedere al titolare: gli sviluppatori (le scelte 1-28 di `piano-ripresa.md` §4), il parere di rilascio, o un pacchetto di correzioni. Ciascuna ha una domanda nel fascicolo del titolare. Se la risposta è «va bene», la regola perde la dicitura «scelta provvisoria»; altrimenti diventa una modifica (vedi [README](README.md#dalla-revisione-alla-modifica)).
 
-## Nei casi d'uso (111)
+## Nei casi d'uso (112)
 
 | Regola | Che cosa fa oggi il programma | Domanda (per chi) |
 |---|---|---|
@@ -94,6 +94,7 @@ Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto dec
 | [UC-QUA-01](casi-uso/qualita/UC-QUA-01-analisi-classificazione.md)/R36 | Un campione di partita, se nella botte c'era altro olio o sono arrivati altri carichi, chiede una conferma con un motivo; con «Blocca» è rifiutato. | D4 (Titolare), D5 (Titolare) |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/R4 | I punti di misura sono «Pasta in gramola», «Ingresso decanter», «Pressa», «Acqua di processo». Se «Punti di misura che contano» è vuoto, contano tutte le letture, acqua di processo compresa. | D4 (Titolare, Molitura) |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/R26 | Con «Avanza…» nella «Coda», una partita prenotata su una linea ancora attiva entra in molitura sulla linea della prenotazione. La linea che la molitura completata libera va alla prima delle altre partite avviate, se una partita prenotata non l'ha già presa; le successive, e la molitura completata che non ha una linea, prendono la «Linea» scelta in «Avanza…». Una partita prenotata su una linea disattivata conta tra le altre. Con più linee attive «Avanza…» la chiede, anche al tablet, quando decide qualcosa; con «Non indicata: nessuna linea registrata» quelle partite restano senza linea. | D5 (Titolare, Molitura) |
+| [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/R27 | Quando una lettura a mano indica la linea di una molitura che non ne ha, la molitura prende quella linea, una volta sola, e da lì la valutazione «a freddo» usa quella linea. Una lettura successiva su un'altra linea non la sposta; le letture delle sonde non la assegnano. Oggi la pagina non chiede la linea della lettura (R9): la regola vale quando la chiederà. | D7 (Titolare, Molitura) |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/R6 | Con più linee attive, la linea di una molitura la sceglie chi la avvia dalla «Coda», ufficio o tablet della molitura, con «Avvia molitura» o con «Avanza…». Una partita prenotata resta sulla linea della prenotazione, se è ancora attiva; con «Avanza…» la linea della molitura che si completa va alla prima delle altre partite avviate. Con una sola linea attiva vale quella; con più linee e «Non indicata» la molitura non ha una linea ([UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md) R6, R26). | D2 (Molitura, Ufficio) |
 | [UC-SIA-01](casi-uso/sian/UC-SIA-01-bozze-dagli-eventi.md)/R12 | La molenda va sempre in una botte del frantoio: senza botte la consegna non si registra. | D5 (Titolare) |
 | [UC-SIA-01](casi-uso/sian/UC-SIA-01-bozze-dagli-eventi.md)/R23 | Conto proprio: si crea una riga A1 per ogni pesata. | D6 (Titolare, Amministrazione) |
