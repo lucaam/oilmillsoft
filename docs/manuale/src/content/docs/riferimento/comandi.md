@@ -44,7 +44,7 @@ I sorgenti sono in `apps/backend/oilmill/management/commands/`.
 
 Senza `OILMILL_OIDC_ISSUER` non fa nulla e stampa `OILMILL_OIDC_ISSUER not set: SSO settings unchanged`
 (o l'elenco delle variabili impostate senza issuer). Con l'issuer, le variabili descrivono tutta
-la configurazione: quelle non impostate prendono il default.
+la configurazione: quelle non impostate prendono il valore predefinito.
 
 - Esito: `SSO configured for <issuer>: <campi cambiati>` oppure `SSO settings for <issuer> unchanged`.
   Ogni cambio scrive l'evento di audit `sso.configured`, con i nomi dei campi e mai i valori.
@@ -145,7 +145,7 @@ docker compose exec backend python manage.py purge_regulatory_audit --older-than
 docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10 --yes
 ```
 
-| Opzione | Default | Effetto |
+| Opzione | Predefinito | Effetto |
 |---|---|---|
 | `--older-than-years N` | nessuno: obbligatoria | Quanti anni solari interi tenere prima dell'anno in corso: si cancellano gli eventi fino al 31/12 dell'anno in corso − N − 1. Con 10 nel 2026, gli eventi fino al 31/12/2015. Sotto 10 il comando si ferma con `--older-than-years must be at least 10.` |
 | `--yes` | spento | Cancella gli eventi. Senza, li conta e non cancella nulla. |
@@ -176,7 +176,7 @@ docker compose exec backend python manage.py weighing_duplicates
 docker compose exec backend python manage.py weighing_duplicates --resolve
 ```
 
-| Opzione | Default | Effetto |
+| Opzione | Predefinito | Effetto |
 |---|---|---|
 | `--resolve` | spento | Cancella le copie sicure: non validate e non in una partita (per lo stesso riferimento, anche con peso, ora e cliente uguali alla pesata tenuta). Ogni cancellazione scrive `weighing.duplicate_removed` nell'audit. |
 | `--scale-window` | `60` | Secondi massimi tra due pesate uguali della bilancia per considerarle ripetizioni. |
@@ -206,7 +206,7 @@ Comandi standard di Django usati in queste pagine.
 OILMILL_BACKUP_PASSPHRASE_FILE=<file della passphrase> scripts/backup.sh [cartella]
 ```
 
-| Parametro | Default | Effetto |
+| Parametro | Predefinito | Effetto |
 |---|---|---|
 | `cartella` | `./backups` | Dove scrivere l'archivio, relativa alla cartella da cui lanci lo script; creata se manca. |
 | `OILMILL_BACKUP_PASSPHRASE_FILE` | nessuno: obbligatoria | File con la passphrase di gpg. |
@@ -232,7 +232,7 @@ OILMILL_BACKUP_PASSPHRASE_FILE=<file della passphrase> scripts/restore.sh <archi
 
 - Senza `--yes` come secondo argomento scrive `This replaces the data of the target stack. Re-run with --yes to confirm.`,
   esce con codice 2 e non tocca nulla.
-- `OILMILL_ENV_FILE` (default `.env`) sceglie lo stack di destinazione. Lo script scrive progetto,
+- `OILMILL_ENV_FILE` (valore predefinito `.env`) sceglie lo stack di destinazione. Lo script scrive progetto,
   file di compose, file d'ambiente e lo stato degli invii in uscita
   (`outgoing e-mails, SMS and pushes of this stack: ON` oppure `off`).
 - Avvisa con `WARNING:` se il commit del backup è diverso da quello del checkout, o se la
@@ -258,7 +258,7 @@ python3 scripts/migrate_customers.py <customers.jsonl> [opzioni]
 
 Richiede il pacchetto Python `requests`.
 
-| Opzione | Default | Effetto |
+| Opzione | Predefinito | Effetto |
 |---|---|---|
 | `input` (posizionale) | | Il file `customers.jsonl` prodotto da `services/ingestion`. |
 | `--backend-url` | `http://localhost:8010/api/v1` | Indirizzo dell'API. In produzione: `https://<server>/api/v1` (in HTTP semplice `http://<server>/api/v1`). |
@@ -282,7 +282,7 @@ successivo). Il comando è `python -m ingestion.main <modo>`; senza modo parte `
 
 Legge file del vecchio gestionale e scrive `customers.jsonl`, `weighings.jsonl` e `issues.jsonl`.
 
-| Opzione | Default | Effetto |
+| Opzione | Predefinito | Effetto |
 |---|---|---|
 | `--accdb` | | File Access `.accdb` con l'anagrafica clienti (serve `mdb-export`, oppure `pyodbc` con il driver ODBC MDBTools). |
 | `--accdb-table` | `TB1` | Tabella dei clienti nel file Access. |
@@ -297,10 +297,10 @@ Solo `customers.jsonl` ha uno strumento che lo invia al backend (`migrate_custom
 ### daemon
 
 Il modo del servizio `forklift-daemon`, che nell'immagine gira come utente con uid 1000. Le
-opzioni hanno un default da variabile d'ambiente, impostata dal compose
+opzioni prendono il valore predefinito da una variabile d'ambiente, impostata dal compose
 ([Variabili d'ambiente](/manuale/riferimento/variabili/#fissate-dal-compose)).
 
-| Opzione | Variabile | Default |
+| Opzione | Variabile | Predefinito |
 |---|---|---|
 | `--forklift-log` | `FORKLIFT_LOG_PATH` | `/data/forklift/extrim.log` |
 | `--backend-url` | `BACKEND_URL` | `http://backend:8010` |

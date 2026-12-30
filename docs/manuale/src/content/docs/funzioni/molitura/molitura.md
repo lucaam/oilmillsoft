@@ -33,8 +33,8 @@ La registrano il personale d'ufficio e il **Tablet** in sala, dalle card della c
 | Cambiare le regole della correzione | Sì | Sì | No | No | No | No |
 
 La correzione dell'olio segue la regola **Chi corregge** delle
-[Regole amministrative](/manuale/amministrazione/regole-amministrative/): di default solo gli
-amministratori, oppure anche l'ufficio. Chi chiede una correzione non può confermarla.
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/): per impostazione
+predefinita solo gli amministratori, oppure anche l'ufficio. Chi chiede una correzione non può confermarla.
 
 ## Cosa registra la molitura
 
@@ -60,7 +60,7 @@ avviso.
 1. Nella corsia **In molitura**, sulla card della partita, scegli **Completa…**. Si apre
    **Completa la partita n. N**, con il cliente e i kg di olive.
 2. Scegli l'unità in cui hai misurato l'olio: **L** o **kg**. Il dispositivo ricorda la scelta per
-   le volte successive (di default i litri).
+   le volte successive (la prima volta propone i litri).
 3. Scrivi la quantità in **Litri di olio** (o **Kg di olio**). Sotto il campo compaiono l'altra unità e
    la resa sulle olive della partita.
 4. In **Destinazione dell'olio** scegli **Restituzione immediata** oppure **In deposito**. Con
@@ -79,7 +79,7 @@ per esempio la botte contiene olio di altri proprietari, oppure la resa è fuori
 
 Se non scegli la destinazione, il campo mostra quella che il programma applicherà: la destinazione
 precedente della molitura (se era stata riaperta), altrimenti la **Destinazione predefinita** delle
-regole delle giacenze (di default **Restituzione immediata**).
+regole delle giacenze (il valore predefinito è **Restituzione immediata**).
 
 Senza rete la partita si completa lo stesso: l'operazione parte quando la rete torna e la card mostra
 **Olio in attesa di invio: …** con la quantità. Vedi
@@ -157,7 +157,7 @@ Con **In deposito** la botte segue la nuova quantità: il programma registra la 
 **Correzione dell'olio**. Se la resa è fuori dalle rese previste compare **Olio della partita n. N
 salvato, con avvisi**, con lo stesso testo del completamento. Dopo il salvataggio puoi tornare al
 valore di prima con **Annulla** (**Ripristina l'olio della partita n. N**), se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
-**Al completamento della molitura** (il default) la prima misura su una partita in **Pronte**
+**Al completamento della molitura** (il valore predefinito) la prima misura su una partita in **Pronte**
 blocca subito l'olio: l'annullamento viene rifiutato e il valore si cambia solo con **Correggi
 olio**.
 
@@ -217,7 +217,7 @@ correzioni non si cancellano: una correzione sbagliata si corregge con un'altra 
 | Cambio di destinazione | La bozza diventa T0A o T0B | Carico stornato o caricato | |
 | Molitura riaperta | Le righe della partita non ancora inviate si eliminano | Il carico T0B si storna («Molitura riaperta») | L'idoneità «a freddo» torna **Non valutata** |
 
-Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (per default gli amministratori) la rivede e la conferma prima dell'invio. Vedi
+Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (per impostazione predefinita gli amministratori) la rivede e la conferma prima dell'invio. Vedi
 [Registro SIAN](/manuale/funzioni/sian/registro/). La sansa e le acque prodotte dalla molitura sono in
 [Sansa e acque di vegetazione](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
 
@@ -256,8 +256,8 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
 La regola **Blocco della modifica libera** (Regole amministrative, scheda **Conformità**) decide da
 quando l'olio si cambia solo con la correzione formale:
 
-- **Al completamento della molitura** (default): appena la molitura è completata con l'olio. È il
-  default proposto, da confermare con il titolare.
+- **Al completamento della molitura** (predefinito): appena la molitura è completata con l'olio. È il
+  valore proposto, da confermare con il titolare.
 - **Alla consegna**: l'olio si modifica dalla coda fino alla consegna.
 
 In ogni caso l'olio è bloccato quando:
@@ -289,8 +289,8 @@ La conversione della correzione usa la densità della molitura, non quella attua
 
 La seconda conferma (quattro occhi) serve quando vale una di queste condizioni:
 
-- lo scostamento della correzione supera la soglia **Seconda conferma oltre lo scostamento**: di
-  default 2 %; vuoto = mai; 0 = sempre;
+- lo scostamento della correzione supera la soglia **Seconda conferma oltre lo scostamento**: il
+  valore predefinito è 2 %; vuoto = mai; 0 = sempre;
 - lo scostamento rispetto all'olio misurato al completamento (**Cumulato**) supera la stessa soglia:
   più correzioni piccole non sommano una correzione grande senza un secondo utente;
 - la correzione porta il totale del produttore sopra o sotto la soglia del fascicolo aziendale, per
@@ -332,7 +332,7 @@ Le regole sulle botti sono descritte in [Botti](/manuale/funzioni/molitura/botti
 Nella scheda **Conformità** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/),
 riquadro **Correzione dell'olio**, gli amministratori impostano:
 
-| Campo | Valori | Default |
+| Campo | Valori | Predefinito |
 |---|---|---|
 | **Chi corregge** | **Amministratori**, **Ufficio** | **Amministratori** |
 | **Seconda conferma oltre lo scostamento** | una percentuale; vuoto = mai; 0 = sempre | 2 % |

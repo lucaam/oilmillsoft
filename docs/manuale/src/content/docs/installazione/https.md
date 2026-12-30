@@ -9,7 +9,7 @@ Il titolare ha scelto HTTPS anche sulla rete del frantoio (decisione del 2026-12
 `docs/specs/pwa-notifiche.md`). Lo fa Caddy, un server che si mette davanti a nginx (servizio
 `web`): ottiene e rinnova il certificato e rimanda l'HTTP su HTTPS. I file sono in `infra/https/`;
 l'override `infra/https/compose.yml` entra nello stack da `COMPOSE_FILE` nel `.env`, e
-`.env.example` lo include per default.
+`.env.example` lo include nel suo `COMPOSE_FILE`.
 
 Senza HTTPS il programma funziona, ma il browser considera la pagina un contesto non sicuro:
 niente app installabile, niente notifiche del desktop né push, e una pagina ricaricata senza rete
@@ -37,7 +37,7 @@ niente da installare. `internal` va bene quando non c'è un dominio e i disposit
 - Il server ha un IP fisso nella LAN, per esempio `192.168.1.10`.
 - Scegli il nome che i dispositivi apriranno, per esempio `frantoio.example.it`. Con `internal`
   può essere anche un nome della LAN o un IP.
-- Le porte 443 e `OILMILL_HTTP_PORT` (default 80) del server sono libere: con l'override le
+- Le porte 443 e `OILMILL_HTTP_PORT` (valore predefinito 80) del server sono libere: con l'override le
   prende Caddy e il servizio `web` non è più pubblicato.
 - Fai un backup: vedi [Backup e ripristino](/manuale/installazione/backup-e-ripristino/).
 
@@ -78,7 +78,7 @@ l'IP del client dal penultimo indirizzo di `X-Forwarded-For`, quello aggiunto da
 ## Modalità `acme_dns`: dominio e Let's Encrypt
 
 1. Registra un dominio o un sottodominio e affidane il DNS a un provider che ha un modulo per
-   Caddy. Il default è Cloudflare: il suo token deve avere il permesso **Zone › DNS › Edit**
+   Caddy. Il valore predefinito è Cloudflare: il suo token deve avere il permesso **Zone › DNS › Edit**
    sulla zona.
 2. Crea un record A dal nome scelto all'IP della LAN del server, per esempio
    `frantoio.example.it → 192.168.1.10`.

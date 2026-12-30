@@ -102,7 +102,7 @@ Gli amministratori le impostano nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**.
 Ogni modifica resta nel Registro attività.
 
-| Regola | Default | Effetto |
+| Regola | Predefinito | Effetto |
 |---|---|---|
 | **Chi conferma** | **Amministratori** | Chi conferma, ritira, scarta, rettifica ed esporta le registrazioni. **Amministratori e ufficio** lo estende al ruolo Ufficio |
 | **Quattro occhi su ogni riga: un secondo utente conferma** | Spenta | Ogni riga confermata attende la conferma di un secondo utente |

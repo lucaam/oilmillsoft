@@ -64,7 +64,7 @@ Lo script:
    passa la verifica non viene tenuto e lo script esce con errore;
 5. scrive `backup written and verified: /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg (...)`;
 6. cancella dalla cartella i backup `oilmill-*.tar.gpg` più vecchi di `OILMILL_BACKUP_KEEP_DAYS`
-   giorni (default 30; `0` li tiene tutti), con una riga `removed (older than 30 days): ...` per
+   giorni (valore predefinito 30; `0` li tiene tutti), con una riga `removed (older than 30 days): ...` per
    ognuno.
 
 Senza argomento lo script scrive nella cartella `backups` della cartella da cui lo lanci. Il
@@ -151,8 +151,8 @@ segreti della produzione: cancellalo a prova finita, se non lo riusi il mese dop
 ## Ripristinare
 
 :::danger
-Il ripristino sostituisce il database e i caricamenti dello stack del file d'ambiente (default
-`.env`). Tutto quello che è stato registrato dopo il backup va perso.
+Il ripristino sostituisce il database e i caricamenti dello stack del file d'ambiente (valore
+predefinito `.env`). Tutto quello che è stato registrato dopo il backup va perso.
 :::
 
 ### Sullo stesso stack

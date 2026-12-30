@@ -228,7 +228,7 @@ Una dicitura non sostenuta dai dati sarebbe una dichiarazione falsa: il programm
 
 - La TMC si stampa come "Da consumarsi preferibilmente entro il gg/mm/aaaa", oppure "entro fine mm/aaaa", secondo il **Formato della TMC** della stampa (L. 9/2013 art. 7 c. 1).
 - La TMC la stabilisce il confezionatore sotto la propria responsabilità (art. 7 c. 3). Per i lotti del frantoio il programma propone la data di confezionamento più 18 mesi: è una prassi, non un limite di legge. Per i lotti dei clienti il campo parte vuoto.
-- Oltre i mesi di avviso delle regole (24 di default) la stampa segnala "TMC a ... mesi". La legge non fissa un massimo, quindi non blocca.
+- Oltre i mesi di avviso delle regole (il valore predefinito è 24) la stampa segnala "TMC a ... mesi". La legge non fissa un massimo, quindi non blocca.
 - La TMC deve seguire il giorno del confezionamento: una TMC precedente o dello stesso giorno è rifiutata.
 - La TMC di un lotto si aggiunge o si cambia in **TMC del lotto** fino alla prima stampa del lotto: le etichette stampate la riportano, quindi dopo resta quella.
 - Prima della TMC si stampa "Campagna di raccolta 2026/2027", solo se il lotto ha la campagna (art. 7 c. 3).
@@ -265,8 +265,8 @@ Etichetta ambientale e chiusura antirabbocco sono dati del formato: si compilano
 ### Le regole del pannello Etichette
 
 Nella scheda **Etichette** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/) gli amministratori impostano:
-- **TMC proposta**: mesi dalla data di confezionamento, da 1 a 120 (18 di default);
-- **Avviso oltre**: mesi oltre i quali la TMC dà l'avviso, mai meno della TMC proposta (24 di default);
+- **TMC proposta**: mesi dalla data di confezionamento, da 1 a 120 (il valore predefinito è 18);
+- **Avviso oltre**: mesi oltre i quali la TMC dà l'avviso, mai meno della TMC proposta (il valore predefinito è 24);
 - **Lotti conto terzi**: **Solo lotto, campagna e TMC** o **Etichetta completa**;
 - **Altezza minima delle cifre della quantità**: da 0,50 a 20,00 mm. Vuoto: nessun controllo.
 

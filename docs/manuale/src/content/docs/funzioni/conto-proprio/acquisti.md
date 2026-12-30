@@ -58,7 +58,7 @@ La pagina è del personale d'ufficio. **Tablet**, **Mulettista** e **Visualizzat
 | Vedere e pagare le liquidazioni dei soci | sì | sì | no |
 | Cambiare le regole del conto proprio | sì | sì | no |
 
-Lo storno di un pagamento segue la regola **Chi storna un pagamento a un fornitore**: di default **Amministratori**; con **Ufficio e amministratori** lo può fare anche l'ufficio.
+Lo storno di un pagamento segue la regola **Chi storna un pagamento a un fornitore**: il valore predefinito è **Amministratori**; con **Ufficio e amministratori** lo può fare anche l'ufficio.
 
 Le liquidazioni dei soci (acconti, saldi, ristorni) sono dati economici dei soci: le vedono e le pagano solo gli amministratori. L'ufficio non vede nemmeno i pagamenti che le saldano.
 
@@ -77,7 +77,7 @@ Olive e olio sono del frantoio: le funzioni pensate per il cliente non si applic
 
 Le regole stanno in **Regole amministrative**, scheda **Conto proprio**: la pagina è degli amministratori, che le leggono e le cambiano. Vedi [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
-| Regola | Default | Cosa decide |
+| Regola | Predefinito | Cosa decide |
 |---|---|---|
 | **Partite conto proprio** | **Un solo fornitore per partita** | Con un solo fornitore la resa del prezzo è quella del fornitore. Con **Cumulative** una partita raccoglie più fornitori, ma i prezzi a resa o a qualità non si possono calcolare |
 | **Codici della molitura conto proprio** | **B3 (olive e olio insieme)** | In alternativa **B0 poi B1 o B2**. L'olio DOP/IGP usa sempre il B3 (guida SIAN v6 p. 64) |

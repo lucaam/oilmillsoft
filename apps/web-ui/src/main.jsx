@@ -31,6 +31,7 @@ import { captureInstallPrompt } from './pwa/install'
 import { captureLaunchNotification } from './pwa/launch'
 import { unsubscribePush } from './pwa/push'
 import { registerPwa } from './pwa/register'
+import { reloadOnStaleChunk } from './pwa/repair'
 import { useTranslation } from 'react-i18next'
 import { chooseLanguage } from './i18n'
 
@@ -245,7 +246,8 @@ function AppRoot() {
 }
 
 // before React: the install prompt fires once and early, and the router would drop the query
-// of a window opened by a notification
+// of a window opened by a notification; the first lazy page can already be a stale chunk
+reloadOnStaleChunk()
 captureInstallPrompt()
 captureLaunchNotification()
 createRoot(document.getElementById('root')).render(<AppRoot />)

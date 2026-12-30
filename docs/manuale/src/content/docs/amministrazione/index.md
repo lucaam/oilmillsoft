@@ -48,14 +48,14 @@ Il tecnico ha installato il server e creato il primo superuser con il codice del
 4. SSO, solo se il frantoio usa un provider di identità: in [Configurazione](/manuale/amministrazione/configurazione/#impostazioni-sso).
 5. Dati del frantoio: ragione sociale, sede, partita IVA e dati della fattura elettronica in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt). Senza, DDT e fatture elettroniche non partono. Se arrivi da un altro programma, prima del primo DDT o della prima fattura dell'anno indica l'ultimo numero già usato: vedi [Riprendere la numerazione da un altro programma](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma).
 6. Pesate e molitura: tara per cassone, peso massimo per cassone, moliture contemporanee, tempi attesi, densità dell'olio, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/).
-7. Conservazione dei movimenti: gli eventi normativi del registro delle attività non si cancellano mai da soli; il tecnico può cancellare a mano solo quelli di almeno 10 anni solari interi prima, se lo decidi tu. Decidi con il consulente per quanti giorni tenere quelli tecnici, cioè coda, link pubblici, prenotazioni e richieste di invio degli avvisi (default 400, 0 = sempre): vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
+7. Conservazione dei movimenti: gli eventi normativi del registro delle attività non si cancellano mai da soli; il tecnico può cancellare a mano solo quelli di almeno 10 anni solari interi prima, se lo decidi tu. Decidi con il consulente per quanti giorni tenere quelli tecnici, cioè coda, link pubblici, prenotazioni e richieste di invio degli avvisi (il valore predefinito è 400, 0 = sempre): vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 8. Utenti: un account per persona, con il ruolo giusto. Tieni almeno due superuser, o uno con una password conservata al sicuro: vedi [Utenti e ruoli](/manuale/amministrazione/utenti/).
 9. Regole amministrative: passa le schede una per una. In particolare:
    - i [ruoli configurabili](/manuale/amministrazione/regole-amministrative/#i-ruoli-configurabili): chi corregge l'olio, chi rettifica, chi conferma il SIAN, chi chiude la riconciliazione, chi storna;
    - **Registro SIAN**: codice dello stabilimento, CUAA del frantoio, inizio del registro;
    - **Sottoprodotti**: percentuale di sansa dichiarata al SIAN;
    - **Spandimento**: la regione, se si spandono acque di vegetazione;
-   - **Cooperativa** e **Prenotazioni**, spente di default: accendile solo se servono.
+   - **Cooperativa** e **Prenotazioni**, spente per impostazione predefinita: accendile solo se servono.
 10. Soglie normative: controlla quelle segnate "da verificare" con il consulente: vedi [Soglie normative](/manuale/amministrazione/soglie-normative/).
 11. Listino: almeno un listino in vigore con la voce di molitura, altrimenti valgono i prezzi di riserva delle impostazioni: vedi [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/).
 12. Modelli di notifica: rileggi i testi di olio pronto e riepilogo di pagamento: vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).

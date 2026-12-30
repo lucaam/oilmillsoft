@@ -120,7 +120,7 @@ La fattura non nasce da sola: emettila dalle fatture elettroniche, o per un acqu
 ### Emettere e stampare il DDT
 
 1. Nella riga della vendita premi **Emetti DDT**.
-2. Controlla la **Data del DDT**: di default è oggi. Una data passata chiede il **Motivo della data passata**.
+2. Controlla la **Data del DDT**: il programma propone oggi. Una data passata chiede il **Motivo della data passata**.
 3. Scegli **Trasporto a cura del** e, con un vettore, compila **Vettore**.
 4. Indica il **Numero di colli** e, se servono, le note.
 5. Premi **Emetti DDT**.
@@ -181,7 +181,7 @@ I movimenti delle botti si stornano e le righe del registro seguono. Il programm
 - **DOP/IGP da un Paese terzo**: il codice C2 non è ammesso per l'olio DOP/IGP (guida SIAN v6 §11.2): l'acquisto è rifiutato.
 - **Origine della botte** (guida SIAN v6 p. 56): l'olio introdotto in una botte prende la designazione della miscela di destinazione. Per questo un'origine diversa da quella della botte chiede una conferma e la riga C riporta l'origine proposta.
 - **Categoria dichiarata**: se è diversa dall'ultima analisi del frantoio sulla stessa botte, compare l'avviso "La categoria dichiarata (…) è diversa dall'ultima analisi della botte (…)."
-- **Aliquota IVA**: ogni riga venduta con un prezzo ha la sua aliquota esplicita; il programma non usa un'aliquota di default. L'aliquota dell'olio venduto sfuso è una domanda aperta al commercialista.
+- **Aliquota IVA**: ogni riga venduta con un prezzo ha la sua aliquota esplicita; il programma non usa un'aliquota predefinita. L'aliquota dell'olio venduto sfuso è una domanda aperta al commercialista.
 - **Triangolazione** (guida SIAN v6 p. 83): l'acquirente è il committente, il destinatario riceve la merce. Se il codice S1, S2 o S3 vada scelto sul paese dell'acquirente o del destinatario è una domanda aperta all'ICQRF.
 - **Giacenza**: non si vende né si compra dal cliente più olio di quello in giacenza: "Quantità oltre la giacenza disponibile (…)."
 - **Incassi delle vendite**: si imputano solo alle vendite vere e proprie, non stornate e con un importo; un trasferimento in **Altra sede** o un **Deposito presso terzi** non si incassa. L'imputazione non supera il residuo della vendita, IVA inclusa, né la parte non imputata dell'incasso: "Al massimo …: quanto resta dell'incasso e del residuo della vendita." I contanti imputati alla stessa vendita restano sotto il limite di legge: oltre, "Contanti non ammessi da … in su: usa il POS o il bonifico." Se il programma non riesce a leggere le vendite del cliente, la finestra lo dice ("Impossibile leggere le vendite di sfuso del cliente: si imputa solo alle partite.") e propone solo le partite.

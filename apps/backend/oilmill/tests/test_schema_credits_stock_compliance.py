@@ -76,7 +76,7 @@ POLICY_DEFAULTS = {
     },
     "notifications": {
         "reminder_min_interval_days": 7, "reminder_requires_consent": False, "push_staff_events": False,
-        "staff_digest_enabled": True,
+        "staff_digest_enabled": True, "push_enabled": True,  # 0152: the general switch of the web push
     },
 }
 

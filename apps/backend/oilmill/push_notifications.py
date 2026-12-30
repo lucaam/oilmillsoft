@@ -17,6 +17,10 @@ among their preferences; the actor is left out.
   ``services.staff_alerts.publish`` while ``AdminPolicy.push_staff_events`` is on.
 - ``send_test_push(user, endpoint)``: the test push of the user's devices, from the request.
 
+Nothing is pushed while ``push_active`` is false: no VAPID keys, the outbound switch off, or the
+administrator's general switch ``AdminPolicy.push_enabled`` off (read by ``push_policy_enabled``
+only). ``push_staff_events`` counts only while the general switch is on.
+
 The events are sent by Celery tasks after the commit (``queue_push_event``, ``queue_staff_push``):
 a broker down is logged, never an error for the caller. Every ``webpush`` call has a timeout, a
 TTL, an ``Urgency`` and a ``Topic`` (RFC 8030), and only an endpoint that passes
@@ -42,7 +46,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
-from .models import PushSubscription
+from .models import AdminPolicy, PushSubscription
 from .notification_prefs import STAFF_TYPES, types_for
 from .permissions import CAPABILITIES, STAFF, user_role
 
@@ -118,14 +122,37 @@ def push_configured() -> bool:
     return bool(settings.OUTBOUND_MESSAGES_ENABLED and vapid_public_key() and _vapid()[0])
 
 
+def push_policy_enabled() -> bool:
+    """``AdminPolicy.push_enabled``, the administrator's general switch: the one place it is read.
+    Read without creating the row and in a savepoint, so a failed read never dooms the caller's
+    transaction. No row yet, or a failed read: on, the field's default (the switch only ever
+    silences the push when an administrator turned it off)."""
+    try:
+        with transaction.atomic():
+            enabled = AdminPolicy.objects.filter(pk=1).values_list("push_enabled", flat=True).first()
+    except Exception:
+        logger.exception("Push: cannot read the policy's general switch")
+        return True
+    return enabled is not False
+
+
+def push_active() -> bool:
+    """The server pushes: ``push_configured`` and the policy's general switch on
+    (``push_policy_enabled``). Off, ``push_state`` is off for everybody, no event is sent and the
+    test push is ``push_not_configured``; the subscriptions are still accepted and kept, as without
+    the keys, and receive again once the switch is back on."""
+    return push_configured() and push_policy_enabled()
+
+
 def push_state(user) -> dict:
     """``{public_key, enabled, push_events}`` for ``user``: off (no key, no events) without both
-    VAPID keys, with the outbound switch off or for a role that receives no push.
+    VAPID keys, with the outbound switch or the policy's general switch off (``push_active``), or
+    for a role that receives no push.
     ``push_events``: what the server may push to this role, whatever the user's preferences (the
     app leaves those notifications of the socket to the push): the operational events of its
     types, and the office events for the STAFF while ``AdminPolicy.push_staff_events`` is on."""
     role = user_role(user)
-    if not (push_configured() and role in CAPABILITIES["notifications.push"]):
+    if not (role in CAPABILITIES["notifications.push"] and push_active()):
         return {"public_key": "", "enabled": False, "push_events": []}
     from .services.staff_alerts import push_staff_events_enabled  # here: staff_alerts pushes through this module
 
@@ -457,7 +484,7 @@ def operations_message(payload):
 def send_push_event(payload) -> int:
     """An operational event as a push to its recipients (module docstring). The number sent."""
     message = operations_message(payload)
-    if message is None or not push_configured():
+    if message is None or not push_active():
         return 0
     event = payload["event"]
     subscriptions = recipients(event, exclude_user_id=_actor_id(payload))
@@ -481,7 +508,7 @@ def send_staff_push(payload) -> int:
     """An office event as a push to the STAFF who chose it (module docstring). The number sent."""
     event = payload.get("event")
     title, body = staff_push_text(payload)
-    if not title or not push_configured():
+    if not title or not push_active():
         return 0
     data = {key: payload[key] for key in STAFF_PUSH_DATA_KEYS if key in payload}
     subscriptions = recipients(event, exclude_user_id=_actor_id(payload))
@@ -495,9 +522,9 @@ def send_staff_push(payload) -> int:
 
 def send_test_push(user, endpoint=None) -> dict:
     """The test push to ``user``'s ``TEST_PUSH_DEVICES`` most recent subscriptions (only
-    ``endpoint``'s when given), now: ``{sent, failed}``. ``PushError`` 409 without the VAPID keys,
-    404 without a subscription."""
-    if not push_configured():
+    ``endpoint``'s when given), now: ``{sent, failed}``. ``PushError`` 409 while the server does not
+    push (``push_active``: no VAPID keys, or the general switch off), 404 without a subscription."""
+    if not push_active():
         raise PushError(409, NOT_CONFIGURED, "Le notifiche push non sono configurate su questo server.")
     subscriptions = PushSubscription.objects.filter(user=user)
     if endpoint is not None:

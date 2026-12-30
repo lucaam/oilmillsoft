@@ -34,7 +34,7 @@ Vedi la [panoramica dell'amministrazione](/manuale/amministrazione/).
 
 ## Le operazioni che puoi affidare all'ufficio
 
-Alcune operazioni sono degli amministratori per default, ma nelle
+Per impostazione predefinita alcune operazioni sono degli amministratori, ma nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/) puoi estenderle a
 tutto il personale d'ufficio:
 

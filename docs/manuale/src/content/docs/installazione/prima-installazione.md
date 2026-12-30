@@ -42,7 +42,7 @@ Tutti i comandi del manuale sono nella forma `docker compose …`, senza `-f`, `
 `--profile`, e si lanciano dalla radice del repository. Compose legge il `.env` della cartella in
 cui lo lanci, e lì trova:
 
-- `COMPOSE_FILE`, i file di compose separati da `:`. Con HTTPS, il default di `.env.example`,
+- `COMPOSE_FILE`, i file di compose separati da `:`. Con HTTPS, il valore di `.env.example`,
   vale `docker-compose.prod.yml:infra/https/compose.yml`; in HTTP semplice solo
   `docker-compose.prod.yml`;
 - `COMPOSE_PROFILES`, i dispositivi: `scale` per il lettore della bilancia, `forklift` per il

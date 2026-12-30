@@ -9,13 +9,15 @@ import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ErrorAlert, notify } from '../../ui'
 
 // The `notifications` section of the administrative rules: the minimum interval between two
-// reminders, the consent they need, the push of the office's events and the morning digest.
+// reminders, the consent they need, the general switch of the web push, the push of the office's
+// events (only while the general switch is on) and the morning digest.
 // Read by the STAFF (GET /admin-policy/notifications/), saved by the ADMINS (PATCH, only the
 // changed fields); onSaved() after a save the server accepted. No undo: the audit
 // (policy.changed) keeps the previous values.
 const SWITCHES = Object.freeze([
   { field: 'reminder_requires_consent', subj: 'policy-notify-consent', key: 'consent' },
-  { field: 'push_staff_events', subj: 'policy-notify-push', key: 'push' },
+  { field: 'push_enabled', subj: 'policy-notify-push-enabled', key: 'push_enabled' },
+  { field: 'push_staff_events', subj: 'policy-notify-push', key: 'push', requires: 'push_enabled' },
   { field: 'staff_digest_enabled', subj: 'policy-notify-digest', key: 'digest' },
 ])
 const FIELDS = Object.freeze(['reminder_min_interval_days', ...SWITCHES.map((item) => item.field)])
@@ -24,6 +26,7 @@ const INTERVAL = Object.freeze({ min: 1, max: 365 })
 const formOf = (data) => ({
   reminder_min_interval_days: String(data?.reminder_min_interval_days ?? ''),
   reminder_requires_consent: Boolean(data?.reminder_requires_consent),
+  push_enabled: data?.push_enabled !== false, // on by default, as on the server
   push_staff_events: Boolean(data?.push_staff_events),
   staff_digest_enabled: Boolean(data?.staff_digest_enabled),
 })
@@ -142,7 +145,7 @@ function Policy({ canWrite, onSaved }) {
             maw={360}
             data-test-subj="policy-notify-interval"
           />
-          {SWITCHES.map(({ field, subj, key }) => (
+          {SWITCHES.map(({ field, subj, key, requires }) => (
             <Checkbox
               key={field}
               label={t(`staff_alerts.${key}_label`)}
@@ -150,7 +153,7 @@ function Policy({ canWrite, onSaved }) {
               error={errors[field] || null}
               checked={form[field]}
               onChange={(event) => set(field, event.currentTarget.checked)}
-              disabled={!canWrite}
+              disabled={!canWrite || (requires !== undefined && !form[requires])}
               data-test-subj={subj}
             />
           ))}

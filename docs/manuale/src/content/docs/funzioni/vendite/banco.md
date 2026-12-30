@@ -36,8 +36,8 @@ usa l'adattatore manuale: tu riporti a mano matricola, numero, data e importo de
 | Cambiare le regole del banco | sì | sì | no | no |
 
 "Secondo la regola": decide la regola **Chi annulla e registra i resi** delle
-[Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Banco**. Il default
-è **Amministratori**; il titolare può scegliere **Ufficio e amministratori**.
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Banco**. Il valore
+predefinito è **Amministratori**; il titolare può scegliere **Ufficio e amministratori**.
 
 ## Cosa serve per vendere
 
@@ -49,7 +49,7 @@ Il banco mostra in **Prodotti in vendita** solo ciò che si può vendere oggi:
 - una voce attiva del listino in vigore oggi per l'articolo (tipo **Prodotto finito**, vedi
   [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/#prodotto-finito)) o per il sottoprodotto
   (tipo **Sottoprodotto**), con la sua aliquota IVA. Una voce senza aliquota non compare: il
-  programma non usa mai un'aliquota di default.
+  programma non usa mai un'aliquota predefinita.
 
 Le confezioni disponibili sono già al netto di quelle impegnate dalle bozze aperte. I lotti sono in
 ordine di TMC, la più vicina per prima. Senza un listino in vigore il banco non ha prezzi e non vende.
@@ -197,7 +197,7 @@ la vendita deve avere il suo documento commerciale.
 5. Scrivi il **Motivo** e premi **Registra il reso**.
 
 L'importo del reso è il prezzo pagato per le confezioni rese, in proporzione; le ultime confezioni di
-una riga prendono il resto dell'importo. Il rimborso va per default sullo stesso mezzo dell'originale
+una riga prendono il resto dell'importo. Se non si indica altro, il rimborso va sullo stesso mezzo dell'originale
 (contanti, poi elettronico). Un reso parziale lascia valido il documento originale per la parte non
 resa; un reso che arriva all'intero importo lo annulla.
 
@@ -266,7 +266,7 @@ Ogni vendita confermata di olio confezionato entra nella S0 (vendita al consumat
 La sezione **S0 del registro SIAN** della scheda **Chiusura** mostra le righe con **Periodo**,
 **Lotto**, **Litri**, **Data dell'operazione**, **Scadenza** e **Stato**.
 
-Con il periodo di default, settimanale per lotto, una riga somma i litri venduti dal lunedì alla
+Con il periodo predefinito, settimanale per lotto, una riga somma i litri venduti dal lunedì alla
 domenica: la data dell'operazione è la domenica, la scadenza il sabato successivo. Le righe sono
 bozze del [registro SIAN](/manuale/funzioni/sian/registro/) e seguono la sua revisione e conferma.
 Una S0 datata a una domenica futura non si conferma.
@@ -294,7 +294,7 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - L'importo del documento deve essere quello della vendita: un importo diverso è rifiutato. Lo stesso
   documento (matricola, numero e data) non si registra due volte.
 - Una vendita confermata senza documento apre il punto "Vendita al banco senza documento
-  commerciale". Con la regola **Vendita senza documento del registratore** sul default **Punto di
+  commerciale". Con la regola **Vendita senza documento del registratore** sul valore predefinito **Punto di
   riconciliazione di severità alta** il punto ha severità alta; con **Solo un avviso** ha severità
   ordinaria. Lo scontrino dimenticato si sistema emettendolo sul registratore e registrandolo nel
   programma: è una decisione del titolare.
@@ -305,10 +305,10 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - **Non riscosso** non crea un credito del cliente: l'importo non compare in **Crediti aperti** e
   nessun riepilogo lo chiede. Una vendita confermata con una parte non riscossa apre invece il punto
   **Vendita al banco non riscossa** della
-  [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), di gravità **Avviso**
-  per default. Nella colonna **Oggetto** il punto riporta la vendita e l'importo non riscosso:
+  [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), di gravità predefinita
+  **Avviso**. Nella colonna **Oggetto** il punto riporta la vendita e l'importo non riscosso:
   "Vendita al banco n. … del …, non riscossi …". Il punto resta aperto finché non viene chiuso con
-  un motivo, da chi la regola **Chi chiude i punti** autorizza (per default gli amministratori):
+  un motivo, da chi la regola **Chi chiude i punti** autorizza (per impostazione predefinita gli amministratori):
   chiudilo quando hai incassato. Se annulli la vendita, il punto si risolve da solo.
 - Il contante è vietato da 5.000 € in su, anche con più pagamenti frazionati (D.Lgs. 231/2007 art.
   49). La soglia è quella in vigore nelle [soglie normative](/manuale/amministrazione/soglie-normative/):
@@ -374,7 +374,7 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   Nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento) il suo
   documento ha **Annulla dal banco**, e **Storna** solo per un documento registrato male: la vendita
   torna con il documento **Da emettere** e si registra di nuovo con **Registra documento**.
-- Il reso va in quarantena per default (regola **Il reso torna subito in vendita** spenta). Accesa, le
+- Per impostazione predefinita il reso va in quarantena (regola **Il reso torna subito in vendita** spenta). Accesa, le
   confezioni rese tornano subito vendibili.
 - Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale
   del reso (guida SIAN v6 §8.11.1 p. 68). Se il tipo di documento della C8 sia "documento
@@ -386,7 +386,7 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - Le vendite al consumatore si registrano con la S0 per totale settimanale per lotto (dal lunedì
   alla domenica), con la data della domenica e la registrazione entro il sabato successivo; in
   alternativa per giorno e lotto o per singola vendita (guida SIAN v6 §7.1 p. 53). Il programma usa
-  il totale settimanale di default.
+  il totale settimanale, se le regole non dicono altro.
 - Categoria, origine e biologico della S0 vengono dal lotto.
 - Una settimana a cavallo del 30/6, fine della campagna SIAN, forse va divisa al 30/6: è una domanda
   all'ICQRF.
@@ -408,7 +408,7 @@ server: senza rete i pulsanti non sono disponibili (vedi
 Le imposta un amministratore nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Banco**:
 
-| Regola | Default | Effetto |
+| Regola | Predefinito | Effetto |
 |---|---|---|
 | **Vendita senza documento del registratore** | **Punto di riconciliazione di severità alta** | La severità del punto aperto da una vendita confermata con il documento da emettere |
 | **Periodo della S0** | **Settimanale per lotto** | Oppure **Giornaliera per lotto** o **Per singola vendita** |

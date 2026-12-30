@@ -254,7 +254,7 @@ def save_cultivar(cultivar, *, name=None, is_active=None, actor):
             cultivar = Cultivar.objects.select_for_update().get(pk=cultivar.pk)
             # the deliveries, the reprints, the portal and the statistics read the name: it never changes under them
             if name is not None and name != cultivar.name and in_use(cultivar):
-                raise ProvenanceError("La cultivar è già usata da pesate registrate: creane una nuova e disattiva questa.",
+                raise ProvenanceError("La cultivar è già usata da pesate o contratti registrati: creane una nuova e disattiva questa.",
                                       409, code="cultivar_in_use")
         before = None if creating else _cultivar_snapshot(cultivar)
         if name is not None:

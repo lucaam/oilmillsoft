@@ -140,10 +140,11 @@ Sono le cose che il programma fa in un certo modo perché qualcuno ha dovuto dec
 | MOL11 | «Resa massima prevista» | 30 % · scelta provvisoria (parere di rilascio) | UC-MOL-04 |
 | ARC5 | «Pesate successive dello stesso cliente» | «Nella partita dello stesso giorno, da sole» · scelta provvisoria (parere di rilascio §1) | UC-MOL-01, UC-CON-02 |
 
-## Nelle correzioni in arrivo (0)
+## Nelle correzioni in arrivo (2)
 
 Scelte già prese per correzioni non ancora nel rilascio: la regola si scriverà quando il codice entra.
 
 | Domanda | Testo | Per chi |
 |---|---|---|
-
+| [UC-MOL-04](casi-uso/molitura/UC-MOL-04-registrare-molitura.md)/D9 | Oggi con «Avanza…» la prima partita avviata prende la linea della molitura appena completata, anche se è prenotata su un'altra linea (R33). Con la correzione in arrivo, una partita prenotata terrà la linea della sua prenotazione. Va bene? | Molitura, Titolare |
+| [UC-SIA-03](casi-uso/sian/UC-SIA-03-classificare-olio.md)/D10 | Con la correzione in arrivo, stornando una classificazione il programma avviserà per i lotti che la migrazione del 29/12 non ha potuto ricollegare alla classificazione, senza cambiarli da solo: restano con la categoria che hanno. Va bene, o vanno riportati «in attesa» anche loro? | Titolare, Amministrazione |

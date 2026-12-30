@@ -77,7 +77,7 @@ Premi **Mostra crediti e incassi** sulla riga per vedere i crediti e gli incassi
 gli stessi della scheda **Contabilità** del cliente, con le stesse azioni; mancano solo i termini di
 pagamento.
 
-Per restringere l'elenco usa **Stato** (**Con residuo**, il default, **Solo scaduti**, **Non
+Per restringere l'elenco usa **Stato** (**Con residuo**, la scelta predefinita, **Solo scaduti**, **Non
 scaduti**, **Tutti**), **Campagna**, **Soci**, **Tipo**, **Ritardo ≥ giorni**, **Residuo minimo**,
 **Senza documento fiscale** e **Cerca per numero o nome**. **Esporta CSV** scarica l'elenco filtrato
 in un file che Excel apre in colonne.
@@ -103,7 +103,7 @@ Puoi partire da tre punti:
 
 1. Nella finestra **Registra incasso** leggi il **Residuo del cliente**.
 2. Scegli il **Metodo**: **Contanti**, **POS**, **Bonifico**, **Assegno** o **Altro**.
-3. Controlla la **Data dell'incasso** (oggi per default; non nel futuro) e scrivi l'**Importo**, con
+3. Controlla la **Data dell'incasso** (il programma propone oggi; non nel futuro) e scrivi l'**Importo**, con
    al massimo due decimali.
 4. In **Riferimento** scrivi, se c'è, il CRO o TRN del bonifico, l'autorizzazione POS o il numero
    dell'assegno.
@@ -288,7 +288,7 @@ effettuata al pagamento, anche per un acconto: ogni incasso va documentato (DPR 
 3-4; dal 1/1/2027 TU IVA, D.Lgs. 10/2026, art. 24). La fattura va emessa entro 12 giorni, oppure
 come fattura differita entro il 15 del mese successivo per i servizi resi nello stesso mese allo
 stesso cliente (DPR 633/72 art. 21 c. 4). Per questo, con la regola **Documento fiscale
-dell'incasso** su **Obbligatorio** (il default), un incasso senza documento e senza motivo è
+dell'incasso** su **Obbligatorio** (il valore predefinito), un incasso senza documento e senza motivo è
 rifiutato. Con **Avviso** l'incasso si salva lo stesso. In entrambi i casi un incasso senza
 documento apre il punto "Incasso senza documento" in
 [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/): non è mai una categoria
@@ -313,10 +313,10 @@ conta dalla data della prima fattura collegata al credito, come approssimazione 
 della fattura. I giorni, nell'ordine:
 
 1. i **Giorni di pagamento** del cliente;
-2. per i soci, la regola **Scadenza dei soci**: per default **A fine campagna** (il 30/6), oppure
+2. per i soci, la regola **Scadenza dei soci**: **A fine campagna** (il 30/6, il valore predefinito), oppure
    dopo N giorni o come gli altri clienti;
-3. per le imprese i **Giorni per le imprese** (30 per default);
-4. per i privati i **Giorni per i privati** (0 per default: saldo al ritiro).
+3. per le imprese i **Giorni per le imprese** (il valore predefinito è 30);
+4. per i privati i **Giorni per i privati** (il valore predefinito è 0: saldo al ritiro).
 
 Tra imprese il termine di legge è di 30 giorni dal ricevimento della fattura; oltre i 60 giorni
 servono un patto espresso e una prova scritta, e gli interessi di mora decorrono dal giorno dopo la
@@ -332,7 +332,7 @@ all'incasso come acconto.
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), sezione **Crediti e
 incassi**:
 
-| Regola | Default | Cosa decide |
+| Regola | Predefinito | Cosa decide |
 |---|---|---|
 | **Giorni per le imprese** | 30 | la scadenza dei clienti con partita IVA |
 | **Giorni per i privati** | 0 | la scadenza dei privati (0: al ritiro) |

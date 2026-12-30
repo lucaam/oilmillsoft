@@ -190,6 +190,22 @@ def test_the_oil_ready_link_is_the_one_of_the_last_customer_copy(settings):
     assert notices.portal_url(ticket) == f"https://coda.frantoio.example/public/weighing?t={token}"
 
 
+def test_the_preview_warns_of_the_portal_link_without_the_public_address(client, settings):
+    settings.PUBLIC_BASE_URL = ""
+    _login(client, UserProfile.ROLE_ADMIN)
+    template = _template()
+    assert "{portal_url}" in template.body
+    url = f"/api/v1/notification-templates/{template.id}/preview/"
+
+    preview = _post(client, url, {}).json()
+
+    assert "{portal_url}" not in preview["body"] and "/public/weighing?t=" in preview["body"]
+    assert {"code": "public_base_url_missing"} in preview["warnings"]
+    assert {"code": "public_base_url_missing"} not in _post(client, url, {"body": "Olio pronto: {oil_kg} kg."}).json()["warnings"]
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"
+    assert {"code": "public_base_url_missing"} not in _post(client, url, {}).json()["warnings"]
+
+
 def test_a_new_template_needs_a_known_event_and_a_free_key(client):
     _login(client, UserProfile.ROLE_ADMIN)
     unknown = _post(client, "/api/v1/notification-templates/", {"event": "payment_due", "channel": "sms", "language": "it", "body": "x"})
@@ -198,7 +214,8 @@ def test_a_new_template_needs_a_known_event_and_a_free_key(client):
     assert taken.status_code == 400 and taken.json()["code"] == "template_exists"
 
 
-def test_the_preview_renders_a_real_partita_in_the_template_language(client):
+def test_the_preview_renders_a_real_partita_in_the_template_language(client, settings):
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"  # the link of the template: no warning
     _login(client, UserProfile.ROLE_ADMIN)
     ticket = _ready()
     PublicLink.for_weighing(ticket.weighings.first())

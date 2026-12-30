@@ -23,6 +23,7 @@ from .. import oil_categories as oc
 from ..errors import DomainError
 from ..models import (
     AdminPolicy,
+    AuditEvent,
     BottlingOrder,
     BottlingOrderLine,
     BottlingRun,
@@ -1232,6 +1233,19 @@ def restore_pending_lots(classification, *, actor):
     if restored:
         staff_alerts.publish(EVENT, actor=actor, run_ids=restored)
     return restored
+
+
+def lots_not_restored(classification) -> list:
+    """The live lots of the classification's tank and owner taken out of "in attesa" to its category since it was
+    recorded, with no link to it (reclassified before 0150): its reversal leaves them as they are. Their ids."""
+    reclassified = (AuditEvent.objects.filter(event_type="bottling.lot_reclassified", payload__tank_id=classification.tank_id,
+                                              payload__category_from=oc.PENDING, created_at__gte=classification.created_at)
+                    .values_list("payload__run_id", flat=True))
+    return list(BottlingRun.objects.filter(
+        pk__in=[pk for pk in reclassified if isinstance(pk, int)], tank_id=classification.tank_id,
+        owner_id=classification.owner_id, category=classification.category_to, reclassified_by__isnull=True,
+        reversed_at__isnull=True,
+    ).order_by("id").values_list("id", flat=True))
 
 
 # --- the sign of an unlabelled lot (TL1) ----------------------------------------------------------

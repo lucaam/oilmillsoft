@@ -1786,6 +1786,48 @@ def test_a_members_invoice_is_linked_once_and_to_a_payment_of_its_total():
     assert not SupplierPaymentAllocation.objects.filter(payment=second, member_document__isnull=False).exists()
 
 
+def test_a_members_document_names_its_live_payments_to_the_settlements_holders_and_its_queries_never_grow(
+        client, django_assert_max_num_queries):
+    policy(member_invoice_mode="member_issues")
+    joined = member(regime="ordinary")
+    contribution(joined, "1000.000")
+    plan()
+    settlement = advance(joined, "900.00")
+    payments, documents = [], []
+
+    def linked(number):
+        payment, _w = _pay(settlement, "100.00")
+        document, _w = purchases.record_purchase_document(
+            {"supplier_id": joined.customer_id, "number": number, "issued_on": TODAY.isoformat(), "taxable_amount": "100.00",
+             "vat_amount": "0.00", "total_amount": "100.00"}, actor=admin())
+        cooperative_settlement.link_member_invoice(settlement.id, {"document_id": document.id, "supplier_payment_id": payment.id},
+                                                   actor=admin())
+        payments.append(payment.id)
+        documents.append(document.id)
+
+    url = f"/api/v1/purchases/documents/?supplier_id={joined.customer_id}"
+    _login(client, "admin")
+    linked("1/2026")
+    with CaptureQueriesContext(connection) as one:
+        body = client.get(url).json()
+    budget = len(one)  # now: the next request empties the log of the queries (request_started)
+    assert [(row["id"], row["member_payment_ids"]) for row in body["results"]] == [(documents[0], [payments[0]])]
+    for number in ("2/2026", "3/2026", "4/2026"):
+        linked(number)
+    purchases.void_supplier_payment(payments[1], {"void_kind": "entry_error", "reason": "Errore"}, actor=admin())
+
+    with django_assert_max_num_queries(budget):
+        body = client.get(url).json()
+
+    assert {row["id"]: row["member_payment_ids"] for row in body["results"]} == {
+        documents[0]: [payments[0]], documents[1]: [], documents[2]: [payments[2]], documents[3]: [payments[3]]}
+    detail = client.get(f"/api/v1/purchases/documents/{documents[2]}/").json()
+    assert detail["member_payment_ids"] == [payments[2]]
+    # the payments of a member's settlement are the settlement's holders' (cooperative.settlement)
+    _login(client, "office")
+    assert {row["member_payment_ids"] == [] for row in client.get(url).json()["results"]} == {True}
+
+
 # --- the investor and the delivery a member's weighing will get ---------------------------------------
 
 

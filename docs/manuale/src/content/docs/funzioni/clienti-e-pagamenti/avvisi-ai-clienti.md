@@ -181,7 +181,7 @@ canali con il consenso. Per un avviso di servizio la base giuridica potrebbe ess
 non il consenso: è una domanda aperta al consulente privacy. Il consenso registra comunque la
 preferenza di contatto del cliente.
 
-**Consenso ai riepiloghi.** Per default i riepiloghi non chiedono il consenso: si basano
+**Consenso ai riepiloghi.** Con le regole predefinite i riepiloghi non chiedono il consenso: si basano
 sull'esecuzione del contratto (GDPR art. 6 par. 1 lett. b) o sul legittimo interesse (lett. f),
 con l'informativa dell'art. 13; per il recupero crediti il provvedimento del Garante del 30/11/2005
 richiede l'informativa, non il consenso. La base giuridica dei riepiloghi a chi non ha dato il
@@ -195,8 +195,8 @@ nessun riepilogo parte più, su nessun canale (vedi
 
 **Esattezza.** Un riepilogo è rifiutato se il cliente ha un incasso registrato nelle ultime 24 ore,
 e l'anteprima mostra sempre l'ultimo incasso (GDPR art. 5 par. 1 lett. d). Allo stesso cliente non
-parte un secondo riepilogo prima dell'**Intervallo minimo tra due riepiloghi allo stesso cliente**,
-7 giorni per default (da 1 a 365).
+parte un secondo riepilogo prima dell'**Intervallo minimo tra due riepiloghi allo stesso cliente**:
+il valore predefinito è 7 giorni, da 1 a 365.
 
 **Riservatezza.** Il riepilogo va solo al recapito del cliente, senza copie ad altri. L'oggetto non
 rivela il debito. Lo stato dei pagamenti non compare mai su TV, tablet o notifiche. Il registro

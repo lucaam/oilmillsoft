@@ -32,8 +32,8 @@ cancellano: un movimento sbagliato si storna con un motivo.
 | Cambiare le regole delle giacenze | Sì | Sì | No | No | No | No |
 
 Perdite, giacenze iniziali e storni seguono la regola **Possono rettificare** delle
-[Regole amministrative](/manuale/amministrazione/regole-amministrative/): di default solo gli
-amministratori, oppure anche l'ufficio.
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/): per impostazione
+predefinita solo gli amministratori, oppure anche l'ufficio.
 
 ## Cosa mostra la pagina
 
@@ -132,7 +132,7 @@ Il ritiro (T6) è l'olio che un cliente porta via dal suo deposito.
 1. Scegli **Ritiro**. Si apre **Ritiro dal deposito**.
 2. Scegli il **Cliente** e la **Botte**. Accanto a ogni botte compare l'olio del cliente.
 3. Scrivi la **Quantità** in kg. Sotto il campo compare **Disponibili …**.
-4. Controlla la **Data del ritiro** (di default oggi) e, se la conosci, l'**Ora del ritiro**. Senza ora,
+4. Controlla la **Data del ritiro** (il programma propone oggi) e, se la conosci, l'**Ora del ritiro**. Senza ora,
    un giorno passato è registrato alle 23:59.
 5. In **Riferimento del documento** scrivi, se c'è, il numero del DDT. Aggiungi le **Note**, senza dati
    personali.
@@ -289,12 +289,12 @@ Ogni riga nasce come bozza da rivedere: vedi [Registro SIAN](/manuale/funzioni/s
 Nella scheda **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
 gli amministratori impostano:
 
-| Campo | Valori | Default |
+| Campo | Valori | Predefinito |
 |---|---|---|
 | **Destinazione predefinita** | **Restituzione immediata (T0A)**, **In deposito (T0B)** | **Restituzione immediata (T0A)** |
 | **Botti con più proprietari** | **Avvisa**, **Blocca** | **Avvisa** |
 | **Botti con olio di provenienza diversa (BIO, DOP/IGP)** | **Chiedi conferma**, **Avvisa soltanto** | **Chiedi conferma** |
-| **La molenda va sempre in una botte del frantoio** | sì, no | sì (default proposto, da confermare con il titolare) |
+| **La molenda va sempre in una botte del frantoio** | sì, no | sì (valore proposto, da confermare con il titolare) |
 | **Possono rettificare** | **Solo gli amministratori**, **Anche l'ufficio** | **Solo gli amministratori** |
 | **Frantoio in zona senza banda larga (7 giorni)** | sì, no | no |
 

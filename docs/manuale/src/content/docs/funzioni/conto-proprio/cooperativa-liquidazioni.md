@@ -44,7 +44,7 @@ Ogni campagna ha un solo piano. Finché manca, la scheda mostra il modulo **Pian
    - **Certificazione**: **Nessuna**, **DOP** o **IGP**;
    - **Biologico**, se il comparto è dell'olio biologico;
    - **Metodo** e il suo prezzo (vedi la tabella sotto);
-   - **Griglia dei coefficienti**, per i metodi **Per qualità** e **A punti**: acidità massima = coefficiente, per fascia, per esempio «0.50=1.00; 0.80=0.95».
+   - **Griglia dei coefficienti**, per i metodi **Per qualità** e **A punti**: acidità massima = coefficiente, per fascia, con la virgola nei decimali, per esempio «0,50=1,00; 0,80=0,95». Le fasce si separano con il punto e virgola; il programma accetta anche il punto al posto della virgola.
 2. Per un altro comparto premi **Aggiungi un comparto**; per toglierne uno, **Togli il comparto**.
 3. Premi **Crea il piano**. Il piano è in **Bozza**.
 
@@ -55,7 +55,7 @@ Ogni campagna ha un solo piano. Finché manca, la scheda mostra il modulo **Pian
 | **Per qualità** | **€/kg di olio** | kg di olio come sopra × prezzo × coefficiente della griglia per l'acidità dell'ultima analisi della partita |
 | **A punti** | **€ per punto** | kg di olive × coefficiente della griglia (1 senza griglia) × prezzo |
 
-Esempio con **Per qualità**: comparto extra vergine a 8,0000 €/kg di olio, griglia «0.50=1.00; 0.80=0.95», socio con 2.000,000 kg di olive e resa del 17,50 %: 350,00 kg di olio. Con un'acidità di 0,30 il valore è 2.800,00 €; con 0,60 è 2.660,00 €.
+Esempio con **Per qualità**: comparto extra vergine a 8,0000 €/kg di olio, griglia «0,50=1,00; 0,80=0,95», socio con 2.000,000 kg di olive e resa del 17,50 %: 350,00 kg di olio. Con un'acidità di 0,30 il valore è 2.800,00 €; con 0,60 è 2.660,00 €.
 
 Due comparti non possono avere la stessa categoria, certificazione e biologico.
 
@@ -85,7 +85,7 @@ Il riquadro **Acconto a un socio** compare quando il piano della campagna è in 
 
 Il programma confronta gli acconti del socio con il valore stimato dal piano in bozza:
 
-- oltre il **Rapporto massimo degli acconti** (80 % di default) chiede una conferma: "Gli acconti (… € già dati + … €) superano … €, il limite sul valore stimato di … €.";
+- oltre il **Rapporto massimo degli acconti** (il valore predefinito è 80 %) chiede una conferma: "Gli acconti (… € già dati + … €) superano … €, il limite sul valore stimato di … €.";
 - se il piano non sa valutare nessun conferimento del socio chiede una conferma: **Nessuna stima del valore dei conferimenti: conferma l'acconto con un motivo.**;
 - se ne sa valutare solo una parte avvisa: "Stima parziale: il piano valuta … € sui conferimenti che sa liquidare."
 
@@ -160,7 +160,7 @@ Per ogni voce puoi scaricare il **Prospetto del socio** della campagna (PDF): co
 
 ## La fattura per conto del socio
 
-Con la regola **Fattura del conferimento** su **La cooperativa per conto del socio** (default), ogni pagamento di un acconto, di un saldo o di un ristorno dei conferimenti crea una bozza di fattura elettronica:
+Con la regola **Fattura del conferimento** su **La cooperativa per conto del socio** (valore predefinito), ogni pagamento di un acconto, di un saldo o di un ristorno dei conferimenti crea una bozza di fattura elettronica:
 
 - tipo TD01, emessa dalla cooperativa per conto del socio (cedente il socio, cessionario la cooperativa);
 - nella serie AS, unica per tutti i soci;
@@ -217,7 +217,7 @@ L'aliquota dipende dal regime IVA del socio, scritto nell'anagrafica del cliente
 
 La regola **IVA del prezzo deliberato** decide come si legge il prezzo del piano:
 
-- **Imponibile, IVA in aggiunta** (default): il valore è l'imponibile e al socio si paga valore × (1 + aliquota). Esempio con una percentuale di prova del 6,4 % (quella vera la indica il commercialista): saldo di 1.500,00 €, dovuto 1.596,00 €, fattura con imponibile 1.500,00 € e IVA 96,00 €.
+- **Imponibile, IVA in aggiunta** (valore predefinito): il valore è l'imponibile e al socio si paga valore × (1 + aliquota). Esempio con una percentuale di prova del 6,4 % (quella vera la indica il commercialista): saldo di 1.500,00 €, dovuto 1.596,00 €, fattura con imponibile 1.500,00 € e IVA 96,00 €.
 - **IVA compresa**: il dovuto è il valore e la fattura ne scorpora l'IVA.
 
 La finestra di pagamento lo ricorda, per esempio "Prezzo deliberato imponibile (da verificare): valore …, dovuto … con l'IVA al …".
@@ -242,7 +242,7 @@ Oggi la nota di credito di una fattura per conto del socio non è gestita: un pa
 - **Prezzo deliberato.** I prezzi li delibera l'organo della cooperativa: il programma li applica, non li calcola come dato contabile (specifica WH-C, §2.2 punto 4).
 - **Effettuazione e fattura per conto del socio.** Per l'art. 34 c. 7 del DPR 633/72 (dal 1/1/2027 art. 133 c. 6 del D.Lgs. 10/2026) i passaggi ai soci "si considerano effettuati all'atto del versamento del prezzo" e l'obbligo di fattura "può essere adempiuto dagli enti stessi per conto dei produttori agricoli conferenti", con copia al socio. Per questo ogni versamento, acconti compresi, è un'operazione e ha la sua fattura.
 - **Compensazione.** Al socio esonerato (art. 34 c. 6) e al socio in regime speciale verso una cooperativa in regime speciale (art. 34 c. 1) si applica la percentuale di compensazione. La percentuale delle olive non è precaricata: la indica il commercialista e un amministratore la inserisce nel riquadro **Soglie di legge**, dove compare come **Da impostare**. Senza, la fattura non nasce.
-- **Da verificare con il commercialista.** Prezzo netto o lordo (**IVA del prezzo deliberato**); regime IVA della cooperativa; serie AS unica o per socio ("Serie … unica per tutti i soci: da verificare con il commercialista."); TD01 o TD02 per gli acconti (il default è TD01); effettuazione per il socio ordinario ("Socio in regime ordinario: l'effettuazione al pagamento è da verificare (art. 34 c. 11)."); soci forfettari e senza partita IVA; gestione del saldo negativo.
+- **Da verificare con il commercialista.** Prezzo netto o lordo (**IVA del prezzo deliberato**); regime IVA della cooperativa; serie AS unica o per socio ("Serie … unica per tutti i soci: da verificare con il commercialista."); TD01 o TD02 per gli acconti (il valore predefinito è TD01); effettuazione per il socio ordinario ("Socio in regime ordinario: l'effettuazione al pagamento è da verificare (art. 34 c. 11)."); soci forfettari e senza partita IVA; gestione del saldo negativo.
 - **Termine della fattura.** La fattura per conto del socio va emessa entro 12 giorni dal versamento (soglia dei giorni di emissione, la stessa della fattura immediata).
 - **Contanti.** Un pagamento in contanti pari o superiore al limite di legge (5.000 €, D.Lgs. 231/2007 art. 49) è rifiutato: "Contanti non ammessi da … € in su."
 - **Termini di pagamento.** Quando una voce scade oltre 30 o 60 giorni dal primo conferimento del socio nella campagna compare "Pagamento oltre … giorni dal primo conferimento (D.Lgs. 198/2021, da verificare)." Il D.Lgs. 198/2021, art. 4 c. 1, non prevede eccezioni per le cooperative; se si applichi ai conferimenti liquidati a fine campagna è una domanda aperta. È solo un avviso.

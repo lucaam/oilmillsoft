@@ -54,7 +54,7 @@ può cambiare da solo e il daemon rileggerebbe il log dall'inizio.
    OILMILL_FORKLIFT_LOG_DIR=/srv/k54
    ```
    `OILMILL_FORKLIFT_LOG_DIR` è la cartella dell'host che contiene `extrim.log`. Un percorso
-   relativo (il default è `./data/forklift`) parte dalla radice del repository: usa un percorso
+   relativo (il valore predefinito è `./data/forklift`) parte dalla radice del repository: usa un percorso
    assoluto.
 2. Avvia il daemon:
    ```sh

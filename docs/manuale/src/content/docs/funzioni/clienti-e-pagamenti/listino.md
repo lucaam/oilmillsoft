@@ -151,7 +151,7 @@ calcola.
    |---|---|---|
    | **Non impostata** | il cliente non può pagare in olio | — |
    | **Percentuale dell'olio** | olio prodotto × **Percentuale dell'olio** | molitura e integrazione al minimo, fisse |
-   | **Importo convertito a un valore dell'olio** | importo delle righe pagate in olio ÷ **Valore dell'olio** (€/kg) | tutte per default, da scegliere alla consegna |
+   | **Importo convertito a un valore dell'olio** | importo delle righe pagate in olio ÷ **Valore dell'olio** (€/kg) | tutte, se alla consegna non ne scegli altre |
    | **Kg di olio per quintale di olive** | quintali di olive × **Molenda per quintale** | molitura e integrazione al minimo, fisse |
 
 3. Compila il campo del modo scelto: percentuale da 0 a 100, valore dell'olio in €/kg, kg per
@@ -190,7 +190,7 @@ un amministratore dai [ricavi](/manuale/funzioni/controllo/ricavi/).
 **IVA.** La pagina indica come si leggono i prezzi, con l'aliquota predefinita ("aliquota
 predefinita … %"):
 
-- **Prezzi IVA inclusa** (scelta di default): i prezzi sono gli importi che il cliente paga.
+- **Prezzi IVA inclusa** (scelta predefinita): i prezzi sono gli importi che il cliente paga.
 - **Prezzi IVA esclusa**: crediti, incassi e portale del cliente usano l'importo IVA inclusa,
   calcolato con l'aliquota di ogni voce.
 

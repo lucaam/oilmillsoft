@@ -243,8 +243,8 @@ describe('PaymentReminderAction', () => {
 
 describe('StaffAlertsPolicyPanel', () => {
   const POLICY = {
-    reminder_min_interval_days: 7, reminder_requires_consent: false, push_staff_events: false, staff_digest_enabled: true,
-    updated_at: null, updated_by_username: null,
+    reminder_min_interval_days: 7, reminder_requires_consent: false, push_enabled: true, push_staff_events: false,
+    staff_digest_enabled: true, updated_at: null, updated_by_username: null,
   }
 
   it('shows the policy read-only to the office', async () => {
@@ -273,6 +273,40 @@ describe('StaffAlertsPolicyPanel', () => {
     expect(screen.getByTestId('policy-notify-saved')).toHaveTextContent('Regole delle notifiche salvate')
     expect(screen.getByTestId('policy-notify-updated')).toHaveTextContent('e2e.admin')
     expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
+  })
+
+  it('saves the general push switch, which comes before the office events and locks them while off', async () => {
+    const calls = routes({
+      'GET /admin-policy/notifications/': POLICY,
+      'PATCH /admin-policy/notifications/': (body) => json({ ...POLICY, ...body, updated_at: '2026-12-29T08:00:00+01:00', updated_by_username: 'e2e.admin' }),
+    })
+    const onSaved = vi.fn()
+    wrap(<StaffAlertsPolicyPanel user={admin} onSaved={onSaved} />)
+    const general = await screen.findByTestId('policy-notify-push-enabled')
+    const office = screen.getByTestId('policy-notify-push')
+    expect(general.compareDocumentPosition(office) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByLabelText('Notifiche push')).toBe(general)
+    expect(screen.getByText('Spente: nessun dispositivo riceve notifiche push.')).toBeInTheDocument()
+    expect(general).toBeChecked()
+    expect(office).toBeEnabled()
+
+    fireEvent.click(general)
+    expect(general).not.toBeChecked()
+    expect(office).toBeDisabled()
+    fireEvent.click(screen.getByTestId('policy-notify-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ push_enabled: false })
+    expect(screen.getByTestId('policy-notify-push-enabled')).not.toBeChecked()
+    expect(screen.getByTestId('policy-notify-push')).toBeDisabled()
+  })
+
+  it('shows the office events locked when the server has the general push switch off', async () => {
+    routes({ 'GET /admin-policy/notifications/': { ...POLICY, push_enabled: false, push_staff_events: true } })
+    wrap(<StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-notify-push-enabled')).not.toBeChecked()
+    expect(screen.getByTestId('policy-notify-push')).toBeChecked() // the stored choice stays
+    expect(screen.getByTestId('policy-notify-push')).toBeDisabled()
+    expect(screen.getByTestId('policy-notify-digest')).toBeEnabled()
   })
 
   it('refuses an interval out of range before asking, and shows the server field errors', async () => {

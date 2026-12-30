@@ -47,6 +47,10 @@
       "text": "Ricevi gli avvisi di OilMill anche con l'app chiusa.",
       "enable": "Attiva",
       "dismiss": "Non ora"
+    },
+    "repair": {
+      "action": "Ripara l'app",
+      "hint": "Scarica di nuovo l'app sul dispositivo. Le operazioni in attesa restano."
     }
   }
 }

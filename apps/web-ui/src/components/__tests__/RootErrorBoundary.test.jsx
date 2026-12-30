@@ -1,10 +1,19 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import RootErrorBoundary from '../RootErrorBoundary'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const repair = vi.hoisted(() => ({ canRepair: vi.fn(async () => false), repairApp: vi.fn(async () => {}) }))
+vi.mock('../../pwa/repair', () => repair)
+
+const { default: RootErrorBoundary } = await import('../RootErrorBoundary')
 
 function Broken() {
   throw new Error('theme exploded')
 }
+
+beforeEach(() => {
+  repair.canRepair.mockReset().mockResolvedValue(false)
+  repair.repairApp.mockReset().mockResolvedValue(undefined)
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -38,5 +47,26 @@ describe('RootErrorBoundary', () => {
     render(<RootErrorBoundary><p>fine</p></RootErrorBoundary>)
     expect(screen.getByText('fine')).toBeInTheDocument()
     expect(screen.queryByTestId('root-error-boundary')).toBeNull()
+  })
+
+  it('offers to repair the app only when the browser keeps an app shell and the server answers', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<RootErrorBoundary><Broken /></RootErrorBoundary>)
+    await vi.waitFor(() => expect(repair.canRepair).toHaveBeenCalled())
+    // the answer of canRepair has been applied
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(screen.queryByTestId('root-error-repair')).toBeNull()
+  })
+
+  it('the repair button downloads the app again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    repair.canRepair.mockResolvedValue(true)
+    render(<RootErrorBoundary><Broken /></RootErrorBoundary>)
+    const button = await screen.findByTestId('root-error-repair')
+    expect(button).toHaveTextContent("Ripara l'app")
+    expect(screen.getByText(/Le operazioni in attesa restano/)).toBeInTheDocument()
+    fireEvent.click(button)
+    expect(repair.repairApp).toHaveBeenCalledTimes(1)
+    expect(button).toBeDisabled()
   })
 })

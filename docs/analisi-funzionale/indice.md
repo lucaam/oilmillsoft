@@ -98,7 +98,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 |---|---|---|---|---|---|
 | UC-SIA-01 | [Preparare le registrazioni SIAN dagli eventi](casi-uso/sian/UC-SIA-01-bozze-dagli-eventi.md) | Amministrazione | 40 | 7 | da revisionare |
 | UC-SIA-02 | [Rivedere, correggere e confermare le registrazioni](casi-uso/sian/UC-SIA-02-rivedere-confermare.md) | Amministrazione, Titolare | 46 | 11 | da revisionare |
-| UC-SIA-03 | [Classificare l'olio per il SIAN](casi-uso/sian/UC-SIA-03-classificare-olio.md) | Amministrazione, Titolare | 34 | 9 | da revisionare |
+| UC-SIA-03 | [Classificare l'olio per il SIAN](casi-uso/sian/UC-SIA-03-classificare-olio.md) | Amministrazione, Titolare | 34 | 10 | da revisionare |
 | UC-SIA-04 | [Inviare, registrare l'esito, rettificare e annullare](casi-uso/sian/UC-SIA-04-invio-esiti-rettifiche.md) | Amministrazione | 38 | 4 | da revisionare |
 | UC-SIA-05 | [Tenere sotto controllo le scadenze SIAN](casi-uso/sian/UC-SIA-05-scadenze.md) | Amministrazione, Titolare | 27 | 5 | da revisionare |
 | UC-SIA-06 | [Controlli delle registrazioni SIAN prima della conferma e dell'invio](casi-uso/sian/UC-SIA-06-controlli.md) | Amministrazione, Titolare | 34 | 4 | da revisionare |
@@ -136,7 +136,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 28 | 5 | da revisionare |
 | UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 17 | 4 | da revisionare |
 
-Totale: 72 casi d'uso, 2450 regole, 542 domande.
+Totale: 72 casi d'uso, 2450 regole, 543 domande.
 
 ## Documenti di supporto
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.

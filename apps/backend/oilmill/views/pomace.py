@@ -1,6 +1,7 @@
 """The pomace and vegetation water endpoints (summary, movements, exits, returns, opening balance,
 inventories, partite, containers, transfers) and the spreading's paths (views.spreading).
-Movements are reversed, never edited; the reversals and the opening balances follow ``stock_adjustment_roles``.
+Movements are reversed, never edited; the reversals and the opening balances follow ``stock_adjustment_roles``,
+but the measure of a milling's water is also reversed by who records it, until the milling is confirmed at the SIAN.
 """
 
 from django.db.models import OuterRef, Q, Subquery, Sum
@@ -46,6 +47,18 @@ class WaterOpeningBalance(ADJUST):
         if request.method in SAFE_METHODS or form_body(request).get("kind") != VWM.KIND_OPENING_BALANCE:
             return True
         return super().has_permission(request, view)
+
+
+class WaterReversal(ADJUST):
+    """``stock_adjustment_roles`` for a reversal of the water; the measure of a milling also for who records it
+    (``byproducts.pomace``), refused by the service once the milling is confirmed at the SIAN."""
+
+    def has_permission(self, request, view):
+        # kind and measured never change on a movement: read here, before the service's locks
+        return super().has_permission(request, view) or VWM.objects.filter(
+            pk=view.kwargs.get("pk"), kind=VWM.KIND_PRODUCTION, measured=True).exists()
+
+
 MOVEMENT_PROJECTION = ("id", "kind", "direction", "kg", "m3", "destination", "reverses_id", "container_id", "warnings")
 
 
@@ -534,6 +547,7 @@ def water_payload(movement):
         "reverses_id": movement.reverses_id,
         "reversed_by_id": reversal.id if reversal is not None else None,
         "reversible": reversible,
+        "milling_sian_confirmed": movement.milling_sian_confirmed,
         "reason": movement.reason,
         "created_by": username(movement.created_by),
         "created_at": iso(movement.created_at),
@@ -541,7 +555,8 @@ def water_payload(movement):
 
 
 def _water_queryset():
-    return VWM.objects.select_related("container", "ticket", "counterparty", "campaign", "created_by", "reversed_by")
+    return (VWM.objects.select_related("container", "ticket", "counterparty", "campaign", "created_by", "reversed_by")
+            .annotate(milling_sian_confirmed=vegetation_water.sian_settled(OuterRef("milling_batch_id"))))
 
 
 class WaterMovementsView(APIView):
@@ -572,7 +587,7 @@ class WaterTransfersView(APIView):
 
 
 class WaterReverseView(APIView):
-    permission_classes = [POMACE, ADJUST]
+    permission_classes = [POMACE, WaterReversal]
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
