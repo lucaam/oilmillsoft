@@ -37,7 +37,9 @@ describe('TicketCard and the refusals of the outbox', () => {
 
   it('names a start refused for its milling line (invalid_processing_line) as the line', () => {
     renderCard({ ticket: { ...refused('invalid_processing_line'), sync: { ...refused().sync, item: { ...refused().sync.item, lastError: { status: 400, code: 'invalid_processing_line' } } } } })
-    expect(screen.getByTestId('queue-card-error')).toHaveTextContent("Operazione non applicata: La linea scelta non esiste o non è più attiva: scegline un'altra")
+    expect(screen.getByTestId('queue-card-error')).toHaveTextContent("Operazione non applicata: La linea scelta non esiste o non è più attiva: scegline un'altra.")
+    // one full stop, not the reason's and the sentence's
+    expect(screen.getByTestId('queue-card-error')).not.toHaveTextContent('..')
   })
 
   it('hides the refusal the page is handling, and only that one', () => {

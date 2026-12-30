@@ -36,7 +36,9 @@ function moveLabel(t, ticket, move) {
 function syncProblem(t, sync) {
   const last = sync?.item?.lastError
   if (sync?.state === 'failed') {
-    return { kind: 'failed', message: t('queue.board.sync_failed', { reason: errorCodeMessage(last?.code) ?? (last?.status ? `HTTP ${last.status}` : t('queue.board.sync_unknown')) }) }
+    // the reason without its own full stop: the sentence ends with one
+    const reason = (errorCodeMessage(last?.code) ?? (last?.status ? `HTTP ${last.status}` : t('queue.board.sync_unknown'))).replace(/\.\s*$/, '')
+    return { kind: 'failed', message: t('queue.board.sync_failed', { reason }) }
   }
   if (sync?.state === 'pending' && last && (last.status >= 500 || last.status === 408 || last.status === 429)) {
     return { kind: 'retrying', message: t('queue.board.sync_retrying', { status: last.status }) }
