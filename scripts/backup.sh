@@ -43,6 +43,7 @@ trap 'rm -rf "$TMP" "$OUT.partial"' EXIT
 mkdir -p "$DEST"
 
 echo "backup of project '$PROJECT' ($COMPOSE_FILES)"
+# shellcheck disable=SC2016 # the variables are expanded by the shell of the postgres container
 compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$TMP/db.dump"
 compose exec -T postgres pg_restore --list < "$TMP/db.dump" > /dev/null || die "the database dump does not read back"
 compose run --rm --no-deps -T backend tar -C /app -cf - media > "$TMP/media.tar"

@@ -515,7 +515,14 @@ def record_reading(data, *, actor):
                 reading = R.objects.create(recorded_by=user_or_none(actor), **fields)
         except IntegrityError:
             raise QualityError(409, "duplicate_reading", "Lettura già registrata con questo riferimento.", field="source_ref") from None
-        audit("quality.reading_recorded", _reading_audit(reading), actor=actor, target=reading)
+        # a milling started without a line takes the one its first reading names (by hand, the operator chose it):
+        # its "a freddo" reads that line from now on
+        line_taken = False
+        if reading.milling_batch_id is not None and reading.line_id is not None:
+            line_taken = MillingBatch.objects.filter(pk=reading.milling_batch_id, line__isnull=True).update(
+                line_id=reading.line_id) > 0
+        audit("quality.reading_recorded", {**_reading_audit(reading), "milling_line_set": line_taken}, actor=actor,
+              target=reading)
         _after_reading(reading.milling_batch_id, actor=actor)
         publish(actor=actor, reading_id=reading.id, batch_id=reading.milling_batch_id, line_id=reading.line_id)
     return reading, warnings

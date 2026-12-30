@@ -1,0 +1,9 @@
+{
+  "name": "oilmillsoft-commitlint",
+  "private": true,
+  "description": "commitlint for the commit messages and the pull request titles (commitlint.config.mjs at the root, .github/workflows/pr-title.yml, the commit-msg hook of .pre-commit-config.yaml)",
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0"
+  }
+}

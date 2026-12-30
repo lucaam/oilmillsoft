@@ -1,0 +1,91 @@
+suite: worker, beat, migrations, redis
+templates:
+  - templates/worker.yaml
+  - templates/beat.yaml
+  - templates/migrate-job.yaml
+  - templates/redis.yaml
+set:
+  host: oilmillsoft.example.com
+tests:
+  - it: runs the worker with the prefork pool
+    template: templates/worker.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [celery, -A, config, worker, -l, info, --pool=prefork, --concurrency=2]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_NUM_PROXIES, value: "2"}
+
+  - it: keeps beat at one replica, never two at once
+    template: templates/beat.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+
+  - it: migrates in a hook Job before the new pods
+    template: templates/migrate-job.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [python, manage.py, migrate, --noinput]
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+      # the chart's ServiceAccount does not exist yet during a pre-install hook
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+
+  - it: can be left to another process
+    template: templates/migrate-job.yaml
+    set:
+      migrations.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: deploys Valkey as a broker that never evicts, with its password
+    template: templates/redis.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      redis.auth.existingSecret: valkey
+      redis.auth.key: password
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDISCLI_AUTH
+            valueFrom:
+              secretKeyRef:
+                name: valkey
+                key: password
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: noeviction
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: $(REDISCLI_AUTH)
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 999
+
+  - it: deploys no Valkey for an external Redis
+    template: templates/redis.yaml
+    set:
+      redis.url: redis://redis.infra:6379/0
+    asserts:
+      - hasDocuments:
+          count: 0

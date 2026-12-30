@@ -33,8 +33,12 @@ RUN npm run build
 FROM nginx:1.27-alpine AS prod
 # The image renders /etc/nginx/templates at start (envsubst): only the OILMILL_* variables, nginx's
 # own $variables stay. OILMILL_NUM_PROXIES: 1 = nginx faces the browsers (docker-compose.prod.yml).
+# OILMILL_BACKEND_UPSTREAM: the backend's host:port (the compose service; the Helm chart sets its own).
+# OILMILL_LISTEN_PORT: nginx's port (the Helm chart runs it as a non-root user, on 8080).
 ENV NGINX_ENVSUBST_FILTER=^OILMILL_ \
-    OILMILL_NUM_PROXIES=1
+    OILMILL_NUM_PROXIES=1 \
+    OILMILL_BACKEND_UPSTREAM=backend:8010 \
+    OILMILL_LISTEN_PORT=80
 COPY apps/web-ui/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY apps/web-ui/nginx/security-headers.conf apps/web-ui/nginx/proxy-headers.conf /etc/nginx/oilmill/
 COPY apps/web-ui/nginx/templates/ /etc/nginx/templates/
