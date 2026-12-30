@@ -1277,7 +1277,15 @@
     ]
   },
   "autoconsumo-elenco": {
-    "attendi": "data-table-stale"
+    "attendi": "data-table-stale",
+    "azioni": [
+      {
+        "click": "shell-sidebar-toggle"
+      },
+      {
+        "attendi": "selfuse-table"
+      }
+    ]
   },
   "sian-classifica": {
     "attendi": "sian-classify-open",
