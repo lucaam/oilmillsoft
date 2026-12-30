@@ -417,6 +417,26 @@ def test_the_migration_names_the_partita_in_the_queue_events_written_with_its_id
     assert "completed_queue_number" not in AuditEvent.objects.get(pk=advance.pk).payload
 
 
+@pytest.mark.parametrize("lines_count", [1, 2])
+def test_the_migration_gives_the_mill_s_only_line_to_the_millings_without_one(lines, lines_count):
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("oilmill.migrations.0159_milling_batch_only_line")
+    ProcessingLine.objects.all().delete() if not MillingBatch.objects.exists() else None
+    made = lines(lines_count)
+    ProcessingLine.objects.exclude(pk__in=[line.pk for line in made]).delete()
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_MILLING)
+    batch = MillingBatch.objects.create(ticket=ticket, started_at=timezone.now())  # recorded without a line
+
+    migration.forwards(django_apps, None)
+
+    batch.refresh_from_db()
+    # one line ever: it is the milling's; two: ambiguous, nothing changes
+    assert batch.line_id == (made[0].id if lines_count == 1 else None)
+
+
 def test_the_migration_names_a_removed_partita_from_another_of_its_events():
     import importlib
 
@@ -757,14 +777,20 @@ def lines():
     return lambda count: [ProcessingLineFactory() for _ in range(count)]
 
 
-def test_the_only_active_line_mills_every_partita_without_being_stored(tablet, lines):
+def test_the_only_active_line_is_stored_on_the_milling(tablet, lines):
+    from oilmill.tests.factories import ProcessingLineFactory
+
     [line] = lines(1)
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
 
     assert _status(tablet, ticket, "milling").status_code == 200
 
     batch = MillingBatch.objects.get(ticket=ticket)
-    assert (batch.line_id, ProcessingLine.for_batch(batch)) == (None, line)  # the line stays unsaid
+    assert batch.line_id == line.id
+    # a second line activated later leaves the milling on its own line
+    ProcessingLineFactory()
+    batch.refresh_from_db()
+    assert ProcessingLine.for_batch(batch) == line
 
 
 def test_a_partita_of_a_booking_mills_on_the_line_of_its_slot(tablet, lines):
