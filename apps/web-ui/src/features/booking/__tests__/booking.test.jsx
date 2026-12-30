@@ -218,7 +218,8 @@ describe('BookingsPage', () => {
     wrap(<BookingsPage user={office} />)
     const row = await screen.findByTestId('bookings-day-row-PR-7K3Q')
     expect(row.textContent).toContain('Linea\u00a01')
-    expect(screen.getByTestId('bookings-slot-09:00').textContent).toContain('09:00-10:00 · Linea\u00a01')
+    // the slot and its line never break at the separator: «06:00-08:00 ·» alone on a line
+    expect(screen.getByTestId('bookings-slot-09:00').textContent).toContain('09:00-10:00\u00a0·\u00a0Linea\u00a01')
   })
 
   it('says next to the title that the online booking is on, and how many requests wait', async () => {

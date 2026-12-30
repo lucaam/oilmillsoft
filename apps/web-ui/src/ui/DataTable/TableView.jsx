@@ -31,6 +31,23 @@ function useWide(container, table) {
   return wide
 }
 
+// While a table wider than its box is not scrolled to its end, the columns slide under the row
+// actions kept in view: they then show a line and a shadow on that side.
+function useCovered(container, wide) {
+  const [covered, setCovered] = useState(false)
+  useEffect(() => {
+    if (!container || !wide) {
+      setCovered(false)
+      return undefined
+    }
+    const measure = () => setCovered(container.scrollLeft + container.clientWidth < container.scrollWidth - 1)
+    container.addEventListener('scroll', measure, { passive: true })
+    measure()
+    return () => container.removeEventListener('scroll', measure)
+  }, [container, wide])
+  return covered
+}
+
 function SortHeader({ column, sort, onSort }) {
   const key = columnKey(column)
   const active = sort?.field === key
@@ -72,6 +89,7 @@ export default function TableView({
   const [container, setContainer] = useState(null)
   const [table, setTable] = useState(null)
   const wide = useWide(container, table)
+  const covered = useCovered(container, wide)
   const hasActions = actions?.length > 0
   // the primary action and the ⋯ share the last column, which stays in view when the table scrolls
   const hasEnd = Boolean(primaryAction) || hasActions
@@ -89,7 +107,7 @@ export default function TableView({
   }
 
   const head = (
-    <Table.Thead>
+    <Table.Thead className={classes.head}>
       <Table.Tr>
         {selection && (
           <Table.Th w={40}>
@@ -183,6 +201,8 @@ export default function TableView({
   return (
     <Table.ScrollContainer
       ref={setContainer}
+      className={covered ? classes.covered : undefined}
+      data-covered={covered || undefined}
       type="native"
       minWidth={0}
       style={wide ? { overflowX: 'auto', maxHeight: `calc(100dvh - ${HEADER_HEIGHT})` } : { overflowX: 'visible' }}

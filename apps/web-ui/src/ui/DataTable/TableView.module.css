@@ -4,15 +4,27 @@
 }
 
 /* The actions of a row stay at the end of a table that scrolls sideways, on the surface the
-   table sits on (the page, or a drawer, modal or panel), with a line where the rest slides
-   under them; a hovered or selected row colours them too. */
+   table sits on (the page, or a drawer, modal or panel); a hovered or selected row colours them
+   too. */
 .end {
   position: sticky;
   inset-inline-end: 0;
   z-index: 1;
   background-color: var(--app-page, var(--mantine-color-body));
   background-image: linear-gradient(var(--row-bg, transparent), var(--row-bg, transparent));
-  box-shadow: inset 1px 0 0 var(--table-border-color);
+}
+
+/* While columns slide under them (the table not scrolled to its end): a line and a shadow on that
+   side, so the hidden part reads as such. */
+.covered .end {
+  box-shadow: inset 1px 0 0 var(--table-border-color), -8px 0 8px -8px rgba(0, 0, 0, 0.3);
+}
+
+/* The header's cells paint the body's colour, 1 px over the next one: fractional widths left a
+   hairline of the page between two cells. */
+.head > tr > th:not(.end) {
+  background-color: var(--mantine-color-body);
+  box-shadow: 1px 0 0 var(--mantine-color-body);
 }
 
 :where(.mantine-Paper-root) .end,
