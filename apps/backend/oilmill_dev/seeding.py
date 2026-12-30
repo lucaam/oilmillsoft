@@ -322,10 +322,6 @@ def seed_e2e_price_list():
     return price_list
 
 
-def _local_today_at(hour, minute=0):
-    return timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
-
-
 # the fixtures of "today" span 4 hours of deliveries, given as minutes from the first one
 TODAY_SPAN_MINUTES = 240
 
@@ -459,13 +455,13 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
             validated_at=min(occurred_at + timedelta(minutes=5), seeded_at) if validated else None,
         )
 
-    now = timezone.now()
     ticket_specs = [
-        # queue number, weighing, status, batch (started minutes ago, completed minutes ago, liters)
+        # queue number, weighing, status, batch (started and completed in minutes of _seed_today_at, liters): after
+        # the weighing of the partita, one at a time on the mill's line; #2 started within the half hour before the seed
         (1, "W5", QueueTicket.STATUS_QUEUED, None),
-        (2, "W6", QueueTicket.STATUS_MILLING, (30, None, "0.00")),
-        (3, "W7", QueueTicket.STATUS_COMPLETED, (120, 60, "41.25")),
-        (4, "W8", QueueTicket.STATUS_COLLECTED, (240, 180, "29.70")),
+        (2, "W6", QueueTicket.STATUS_MILLING, (215, None, "0.00")),
+        (3, "W7", QueueTicket.STATUS_COMPLETED, (145, 175, "41.25")),
+        (4, "W8", QueueTicket.STATUS_COLLECTED, (180, 210, "29.70")),
         # queue_number=6: G4 lockout test fixture — not shared with other specs.
         (6, "WG4", QueueTicket.STATUS_QUEUED, None),
     ]
@@ -480,11 +476,11 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
             milling_due_date=milling_due_date([weighing]),  # the queue's own rule (0 days = none)
         )
         if batch_spec:
-            started_ago, completed_ago, liters = batch_spec
+            started, completed, liters = batch_spec
             batch = MillingBatch(
                 ticket=ticket,
-                started_at=now - timedelta(minutes=started_ago),
-                completed_at=(now - timedelta(minutes=completed_ago)) if completed_ago is not None else None,
+                started_at=_seed_today_at(started, seeded_at),
+                completed_at=_seed_today_at(completed, seeded_at) if completed is not None else None,
                 notes="Seed E2E",
             )
             # the oil in kilos too (F1): 41.25 L -> 37.79 kg at the default density
@@ -493,20 +489,22 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
             batches[weighing_key] = batch
 
     # A partita collected 3 days ago: inside the "active" scope (2-day window) it would appear
-    # on the board; at 3 days it only appears in the Archive tab (D9).
+    # on the board; at 3 days it only appears in the Archive tab (D9). Weighed, milled and collected
+    # in the three hours before (in UTC: exact hours on the nights the clock changes).
     archive_customer = customers["C0001"]
-    archive_date = timezone.localdate() - timedelta(days=3)
+    three_days_ago = seeded_at.astimezone(dt_timezone.utc) - timedelta(days=3)
+    archive_weighed_at = three_days_ago - timedelta(hours=3)
     w_archive_extra = Weighing.objects.create(
         customer=archive_customer,
         source="e2e",
         source_ref="e2e-W-arch",
-        occurred_at=_local_today_at(6) - timedelta(days=3, minutes=0),
+        occurred_at=archive_weighed_at,
         net_kg=Decimal("150.000"),
         tare_kg=Decimal("11.000"),
         movement_type=1,
         applied_price_per_kg=price_for(archive_customer),
         is_validated=True,
-        validated_at=_local_today_at(6) - timedelta(days=3) + timedelta(minutes=5),
+        validated_at=archive_weighed_at + timedelta(minutes=5),
     )
     archive_ticket = create_partita(
         archive_customer,
@@ -514,11 +512,10 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         queue_number=5,
         status=QueueTicket.STATUS_COLLECTED,
         milling_due_date=None,
-        # Use the campaign that contains the archive date, not necessarily the current one
+        # Use the campaign that contains the archive's weighing, not necessarily the current one
         # (important if the E2E run straddles a campaign boundary, e.g. around July 1).
-        campaign=Campaign.for_date(archive_date),
+        campaign=Campaign.for_date(timezone.localdate(archive_weighed_at)),
     )
-    three_days_ago = now - timedelta(days=3)
     archive_batch = MillingBatch(
         ticket=archive_ticket,
         started_at=three_days_ago - timedelta(hours=2),

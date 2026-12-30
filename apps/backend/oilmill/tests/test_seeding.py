@@ -155,12 +155,15 @@ TODAY_FIXTURES = ["e2e-W1", "e2e-W2", "e2e-W3", "e2e-W4", "e2e-W5", "e2e-WG4", "
                   "e2e-W9", "e2e-W10", "e2e-W11", "e2e-W12"]  # in the order of their deliveries
 
 
-@pytest.mark.parametrize(("day", "seeded_at", "fold"), [
+SEED_MOMENTS = [
     (None, "00:15", 0), (None, "00:00:30", 0), (None, "10:00", 0), (None, "23:59", 0),
     # the nights the clock changes: a day of 23 hours (March) and one of 25 (October, where 02:00-03:00
     # comes twice: fold=1 is the second time)
     ("2027-03-28", "04:30", 0), ("2027-03-28", "05:00", 0), ("2026-10-25", "03:00", 0), ("2026-10-25", "02:59:30", 1),
-])
+]
+
+
+@pytest.mark.parametrize(("day", "seeded_at", "fold"), SEED_MOMENTS)
 def test_the_fixtures_of_today_are_today_and_before_the_seed_at_any_hour(monkeypatch, day, seeded_at, fold):
     # fixed hours (06:00 onwards) were in the future after midnight: a weighing created by a test was
     # then the oldest of the day and fell off the first page (B2, E5)
@@ -187,6 +190,31 @@ def test_the_fixtures_of_today_are_today_and_before_the_seed_at_any_hour(monkeyp
         assert len(set(occurred)) == len(occurred)
     # a validation never lies in the future either
     assert all(w.validated_at <= moment for w in times.values() if w.validated_at)
+
+
+@pytest.mark.parametrize(("day", "seeded_at", "fold"), SEED_MOMENTS)
+def test_every_milling_of_the_seed_starts_after_the_last_weighing_of_its_partita(monkeypatch, day, seeded_at, fold):
+    date = datetime.fromisoformat(day).date() if day else timezone.localdate()
+    moment = timezone.make_aware(datetime.combine(date, time.fromisoformat(seeded_at)).replace(fold=fold))
+    seed = moment.astimezone(dt_timezone.utc)
+    monkeypatch.setattr(timezone, "now", lambda: seed)
+
+    seed_e2e(password="Secret123!")
+
+    batches = list(MillingBatch.objects.select_related("ticket").prefetch_related("ticket__weighings").order_by("id"))
+    assert sorted(batch.ticket.queue_number for batch in batches) == [2, 3, 4, 5]
+    # with room before the seed (four hours after midnight) every milling starts after its delivery
+    roomy = seed - timedelta(minutes=241) >= timezone.make_aware(datetime.combine(date, time(0, 0))).astimezone(dt_timezone.utc)
+    for batch in batches:
+        number = batch.ticket.queue_number
+        last = max(weighing.occurred_at for weighing in batch.ticket.weighings.all())
+        assert last <= batch.started_at <= seed, number
+        if roomy or number == 5:
+            assert last < batch.started_at, number
+        if batch.completed_at is not None:
+            assert batch.started_at <= batch.completed_at <= seed, number
+        if batch.ticket.status == QueueTicket.STATUS_COLLECTED:
+            assert batch.completed_at <= batch.ticket.updated_at, number  # picked up after the milling
 
 
 def test_seed_e2e_users_can_log_in_with_the_seed_password(client):
