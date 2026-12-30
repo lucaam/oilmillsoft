@@ -1302,9 +1302,11 @@ def test_the_milling_hooks_run_before_the_sian_draft(monkeypatch):
     queue.advance(actor=actor, oil_kg=D("50.00"))
     assert [(name, hook) for name, hook, *_ in calls] == [
         ("quality", "on_milling_completed"), ("pomace", "on_milling_completed"), ("sian", "on_milling_completed")]
-    # WG-Q: no reading, so not eligible to the "a freddo" (test_quality_cold.py); the line stays unsaid
+    # WG-Q: no reading, so not eligible to the "a freddo" (test_quality_cold.py); the mill's only active line is stored
+    from oilmill.models import ProcessingLine
+
     batch.refresh_from_db()
-    assert (batch.cold_status, batch.cold_max_c, batch.line_id) == ("not_eligible", None, None)
+    assert (batch.cold_status, batch.cold_max_c, batch.line_id) == ("not_eligible", None, ProcessingLine.for_batch(None).id)
     assert "no_readings" in batch.cold_reasons
     assert not PomaceMovement.objects.exists()
 
