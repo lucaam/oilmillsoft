@@ -76,3 +76,7 @@ Le immagini di produzione contengono solo il necessario: il backend senza dipend
 ## Contribuire
 
 Vedi [docs/development-guidelines.md](docs/development-guidelines.md) e [CLAUDE.md](CLAUDE.md), con le invarianti: quantità Decimal, date locali, lock, audit, dati personali, migrazioni, i18n e test.
+
+## Licenza
+
+Il codice e la documentazione sono distribuiti con la [PolyForm Noncommercial License 1.0.0](LICENSE.md): si possono leggere, usare, modificare e ridistribuire **solo per scopi non commerciali** (uso personale, studio, ricerca, enti senza scopo di lucro, come descritto nella licenza). L'uso commerciale non è concesso da questa licenza: per un accordo diverso contatta il titolare del repository su GitHub. Le dipendenze di terze parti restano sotto le loro licenze.
