@@ -49,11 +49,13 @@ Il registro copre tutte le aree. Tra gli eventi più utili:
 - fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione impostato** (anche per i DDT) e **Progressivo d'invio allo SdI impostato**. Le imposta un amministratore dalle **Impostazioni**: vedi [Riprendere la numerazione da un altro programma](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma);
 - amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, anche quelle delle pesate (**Impostazioni delle pesate modificate**), configurazione della bilancia (**Configurazione della bilancia modificata**), modelli di notifica, dispositivi attivati o disattivati;
 - file: archiviazione e scaricamento di documenti protetti;
-- cooperativa, solo per gli amministratori: ammissione, modifica e uscita dei soci, documenti dei soci, movimenti delle quote, impegni e conferimenti, piani di liquidazione, acconti, ristorni, fatture per conto dei soci.
+- cooperativa, solo per gli amministratori: ammissione, modifica e uscita dei soci, documenti dei soci, movimenti delle quote, impegni e conferimenti, piani di liquidazione, acconti, ristorni, fatture per conto dei soci, e l'attivazione o la disattivazione della loro serie (**Serie delle fatture dei soci attivata o disattivata**, con "Serie dei soci AS attivata" o "Serie dei soci AS disattivata").
 
-Gli eventi della coda indicano la partita con il suo numero nella campagna, anche i cambi di stato fatti da **Avanza…** (**Stato cambiato dall'avanzamento**): per esempio "Partita n. 12: In coda → In molitura". Con quel numero la trovi anche in **Cerca eventi**. Fanno eccezione:
-- gli annullamenti **Inserimento in coda annullato**, **Cambio di stato annullato**, **Rimozione annullata** e **Aggiunta di pesate annullata**: la descrizione, per esempio "Ripristinato ticket #…", riporta il numero interno della partita, che non è il suo numero in coda. Il numero in coda è nella descrizione dell'evento che hai annullato;
-- **Partita modificata**, che mostra solo il tipo di evento, e **Avanzamento della coda**, che dice quante partite ha avviato.
+Gli eventi della coda indicano la partita con il suo numero nella campagna, anche i cambi di stato fatti da **Avanza…** (**Stato cambiato dall'avanzamento**) e gli annullamenti: per esempio "Partita n. 12: In coda → In molitura" oppure, per un **Cambio di stato annullato**, "Partita n. 12 riportata a In coda". Con quel numero la trovi anche in **Cerca eventi**. Altre descrizioni:
+- **Partita modificata**: "Partita n. … modificata";
+- **Avanzamento della coda**: la partita completata e quante partite sono state avviate, per esempio "Avanzamento coda: completata la partita n. …, avviate … partite"; senza una partita completata, "Avanzamento coda: avviate … partite".
+
+Un evento vecchio di una partita poi rimossa può non avere il numero. In quel caso la descrizione dice "Partita rimossa" al posto del numero, per esempio "Partita rimossa: In coda → In molitura". Il registro non mostra mai, al posto del numero, il numero interno della partita.
 
 Sulla pagina compaiono gli ultimi 120 eventi che il tuo ruolo può vedere. Gli altri restano nel database: quelli normativi finché il tecnico non li cancella a mano, dopo almeno 10 anni; quelli tecnici fino alla scadenza della conservazione (vedi [Conservazione](#conservazione)).
 
@@ -87,7 +89,7 @@ Quando una pesata validata entra in una partita del cliente non ancora in molitu
 1. Trova l'evento **Pesate aggiunte a una partita**.
 2. Seleziona **Annulla** sulla riga. Compare "Evento annullato".
 
-Il programma toglie dalla partita solo le pesate di quell'evento. La partita tiene il suo numero, il suo posto in coda e le altre pesate, e i suoi kg diventano quelli delle pesate rimaste; le pesate tolte restano validate, fuori da ogni partita, e si possono accodare di nuovo. Nel registro compare **Aggiunta di pesate annullata**, con "Tolte dal ticket #N le N pesate aggiunte".
+Il programma toglie dalla partita solo le pesate di quell'evento. La partita tiene il suo numero, il suo posto in coda e le altre pesate, e i suoi kg diventano quelli delle pesate rimaste; le pesate tolte restano validate, fuori da ogni partita, e si possono accodare di nuovo. Nel registro compare **Aggiunta di pesate annullata**, con "Tolte dalla partita n. … le … pesate aggiunte".
 
 L'aggiunta si annulla finché la partita non è in molitura, i suoi addebiti non sono chiusi e le restano altre pesate oltre a quelle aggiunte. Subito dopo l'accodamento la annulli anche con il pulsante **Annulla** della barra in alto: vedi [Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione).
 
@@ -125,7 +127,7 @@ Gli eventi normativi si cancellano solo a mano, dal server, con il comando `purg
 - Il comando conta gli anni solari interi: con 10 anni, nel 2026 cancella gli eventi fino al 31 dicembre 2015, e quelli del 2016 restano.
 - Non accetta meno di 10 anni, il termine di conservazione delle scritture contabili (art. 2220 del Codice civile).
 - Prima dice quanti eventi cancellerebbe, senza toccarli; li cancella solo se il tecnico conferma.
-- La pulizia lascia nel registro l'evento **Eventi normativi scaduti eliminati**, con operatore "—".
+- La pulizia lascia nel registro l'evento **Eventi normativi oltre il termine di conservazione eliminati a mano**, con operatore "—" e la descrizione "Eliminati a mano … eventi normativi anteriori al … (oltre … anni)".
 
 ## Cosa non contiene
 

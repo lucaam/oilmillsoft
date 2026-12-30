@@ -163,14 +163,18 @@ denaro** è 8,00 €.
 
 1. Sulla scheda della partita ritirata premi **Annulla consegna**.
 2. Leggi la conferma **Annullare la consegna della partita n. N?**. Dice che cosa succede agli
-   addebiti:
+   addebiti e alla partita:
    - se li ha chiusi la consegna: «I movimenti di botte della consegna vengono stornati, gli
      addebiti riaperti e la partita torna "pronta".»;
    - se erano già chiusi prima della consegna: «I movimenti di botte della consegna vengono
      stornati e la partita torna "pronta"; gli addebiti, chiusi prima della consegna, restano
-     chiusi.»;
-   - se dopo la consegna un amministratore li ha già riaperti: «I movimenti di botte della
-     consegna vengono stornati e la partita torna "pronta"; gli addebiti sono già aperti.».
+     chiusi.».
+
+   Se la partita era stata segnata ritirata prima della consegna, la conferma dice invece che
+   resta ritirata: «I movimenti di botte della consegna vengono stornati e gli addebiti riaperti;
+   la partita, ritirata prima della consegna, resta ritirata.» oppure «I movimenti di botte della
+   consegna vengono stornati e la partita, ritirata prima della consegna, resta ritirata; gli
+   addebiti, chiusi prima della consegna, restano chiusi.».
 3. Premi **Annulla consegna**. Compare "Consegna della partita n. N annullata" e la partita torna
    **Completato**. Se era già ritirata prima della consegna, compare "Consegna della partita n. N
    annullata: la partita era già ritirata e resta ritirata". Sotto, il messaggio dice che cosa è

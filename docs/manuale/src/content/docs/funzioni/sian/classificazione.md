@@ -72,11 +72,12 @@ Se nella botte restano lotti del proprietario confezionati «in attesa» prima d
 messaggio diventa un avviso e aggiunge **Un lotto imbottigliato prima dell'ultimo carico della botte
 resta in attesa di classificazione.** oppure **N lotti imbottigliati prima dell'ultimo carico della
 botte restano in attesa di classificazione.** Quei lotti contengono un olio diverso da quello
-analizzato: la classificazione non dà loro la categoria. Lo stesso testo segue il rifiuto "Il
-proprietario non ha olio in questa botte in quella data." quando un lotto ha preso tutto l'olio del
-proprietario. In quel caso il numero conta tutti i lotti del proprietario confezionati «in attesa»
-da quella botte fino al giorno scelto, anche quelli confezionati dopo l'ultimo carico: nessuno
-prende la categoria.
+analizzato: la classificazione non dà loro la categoria. Quando un lotto ha preso tutto l'olio del
+proprietario, il rifiuto "Il proprietario non ha olio in questa botte in quella data." aggiunge
+"Il lotto imbottigliato con il suo olio resta in attesa di classificazione." oppure "I … lotti
+imbottigliati con il suo olio restano in attesa di classificazione.". Il numero conta tutti i lotti
+del proprietario confezionati «in attesa» da quella botte fino al giorno scelto, anche quelli
+confezionati dopo l'ultimo carico: nessuno prende la categoria.
 
 <!-- screenshot: sian-classifica | /sian_registry?tab=classifications | office | Il modulo Classifica l'olio con botte, proprietario e categoria -->
 

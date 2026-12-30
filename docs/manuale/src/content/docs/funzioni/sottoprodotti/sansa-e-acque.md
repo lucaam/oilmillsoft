@@ -328,23 +328,26 @@ molitura che ha la stima:
 2. Indica il **Volume (m³)** misurato.
 3. Premi **Salva**. Compare "Movimento registrato".
 
-La stima viene stornata e la misura prende la data della molitura, come dice la riga "La misura
+La stima viene stornata e la misura prende la data di fine molitura, come dice la riga "La misura
 vale per la molitura del ...". La riga della misura riporta **misurata**.
 
 Per una molitura senza stima né misura:
 
 1. Premi **Nuovo movimento**.
 2. In **Tipo** scegli **Misura di una molitura**.
-3. Scegli la **Molitura**. L'elenco mostra le moliture completate che non hanno ancora le loro
-   acque, al massimo le 50 avviate più di recente, con "Partita N", il giorno e, per il conto
-   terzi, il numero del cliente.
+3. Scegli la **Molitura**. Sotto il campo leggi "Le moliture completate senza acque registrate; la
+   misura prende la data di fine molitura. Una stima si misura dalla sua riga.". L'elenco mostra le
+   moliture completate che non hanno ancora le loro acque, né stimate né misurate, al massimo le 50
+   avviate più di recente, con "Partita N", il giorno e, per il conto terzi, il numero del cliente.
 4. Scegli il **Contenitore** in cui sono le acque.
 5. Indica il **Volume (m³)** e premi **Salva**. Compare "Movimento registrato".
 
-La misura prende la data della molitura: il modulo non chiede la data. La misura fatta dalla riga
-della stima sostituisce la stima, anche se la misura va in un altro contenitore: il programma la
-storna. La sostituzione è rifiutata se, senza la stima, quel contenitore resterebbe senz'acqua in
-un giorno successivo, perché quelle acque sono già uscite.
+La misura prende la data di fine molitura: il modulo non chiede la data. Una molitura che ha la
+stima non è nell'elenco: si misura con **Misura** sulla riga della stima, come sopra.
+
+La misura fatta dalla riga della stima sostituisce la stima, anche se la misura va in un altro
+contenitore: il programma la storna. La sostituzione è rifiutata se, senza la stima, quel
+contenitore resterebbe senz'acqua in un giorno successivo, perché quelle acque sono già uscite.
 
 Una misura già registrata non compare più tra le moliture da misurare. Per correggerla chiedi a un
 amministratore di stornarla (vedi [Stornare un movimento delle acque](#stornare-un-movimento-delle-acque)):

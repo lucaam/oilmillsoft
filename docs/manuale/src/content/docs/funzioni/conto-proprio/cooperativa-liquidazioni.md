@@ -30,6 +30,7 @@ Il percorso di una campagna:
 | Registrare e stornare un acconto | sì | sì | no |
 | Pagare un acconto, un saldo o un ristorno | sì | sì | no |
 | Creare la fattura per conto del socio di un pagamento, collegare la fattura emessa dal socio | sì | sì | no |
+| Attivare o disattivare la serie dei soci (AS), in **Impostazioni** | sì | sì | no |
 | Scaricare il prospetto del socio | sì | sì | no |
 | Stornare un pagamento a un socio (in **Acquisti**, scheda **Pagamenti**) | sì | sì | no |
 
@@ -173,14 +174,14 @@ Nessuna fattura nasce per un socio **Privato** ("Socio privato: nessuna fattura 
 
 ### Creare la fattura dopo il pagamento
 
-Un dato mancante non blocca mai un pagamento già fatto: il pagamento si registra e il programma avvisa "Pagamento registrato senza la fattura per conto del socio: … Creala dopo dalla liquidazione." Le cause tipiche: la percentuale di compensazione mancante, il regime IVA del socio non indicato, l'aliquota del socio ordinario non indicata, il socio forfettario. Se la serie dei soci è disattivata, la causa è «La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche.». Non ancora disponibile: attivare la serie AS da una pagina. Il server la lascia attivare e disattivare agli amministratori, con un motivo, ma la pagina **Fatture elettroniche** non ha ancora il comando (vedi [Data e serie predefinite](/manuale/funzioni/vendite/fatture-elettroniche/#data-e-serie-predefinite)). Chiedi all'assistenza di riattivarla, poi crea la fattura come qui sotto.
+Un dato mancante non blocca mai un pagamento già fatto: il pagamento si registra e il programma avvisa "Pagamento registrato senza la fattura per conto del socio: … Creala dopo dalla liquidazione." Le cause tipiche: la percentuale di compensazione mancante, il regime IVA del socio non indicato, l'aliquota del socio ordinario non indicata, il socio forfettario. Se la serie dei soci è disattivata, la causa è «La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche.» e sotto l'avviso compare il link **Apri la serie dei soci**.
 
-1. Completa il dato mancante: il regime IVA nell'anagrafica del cliente (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)), oppure la percentuale di compensazione (vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione)).
+1. Completa il dato mancante: il regime IVA nell'anagrafica del cliente (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)), oppure la percentuale di compensazione (vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione)). Per la serie dei soci premi **Apri la serie dei soci**: si apre **Impostazioni** alla sezione **Serie dei soci (AS)**, dove la attivi con un motivo (vedi [Attivare o disattivare la serie dei soci](/manuale/funzioni/vendite/fatture-elettroniche/#attivare-o-disattivare-la-serie-dei-soci)). Poi torna alla scheda **Liquidazioni**.
 2. Nella colonna **Fatture** premi **Crea la fattura del …** sul pagamento.
 3. Per un socio in regime ordinario indica l'**Aliquota del socio in regime ordinario**.
 4. Premi **Crea la bozza**. La nota ricorda: "La fattura totalizza il pagamento (…) e ne scorpora l'IVA."
 
-Se il dato manca ancora, la bozza è rifiutata con la causa, per esempio **Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).**
+Se il dato manca ancora, la bozza è rifiutata con la causa, per esempio **Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).** Con la serie dei soci ancora disattivata il rifiuto è «La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche.», con il link **Apri la serie dei soci**.
 
 ### Il socio che fattura da sé
 
