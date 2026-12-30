@@ -4,13 +4,14 @@ const path = require('path')
 // Users created by `manage.py ensure_superuser` and `manage.py seed_e2e` (see dev/e2e/run.sh).
 const ADMIN = { username: 'admin', password: 'admin123' }
 const E2E_PASSWORD = process.env.OILMILL_E2E_PASSWORD || 'E2ePassword123!'
-const SEED_USERS = {
-  admin: { username: 'e2e.admin', password: E2E_PASSWORD },
-  office: { username: 'e2e.office', password: E2E_PASSWORD },
-  tablet: { username: 'e2e.tablet', password: E2E_PASSWORD },
-  forklift: { username: 'e2e.forklift', password: E2E_PASSWORD },
-  viewer: { username: 'e2e.viewer', password: E2E_PASSWORD },
-}
+// The manual's seed (E2E_SEED=manuale) renames the accounts, so its screenshots show neutral usernames
+// (oilmill_dev/seeding_manuale.py, MANUAL_USERNAMES).
+const SEED_USERNAMES = process.env.E2E_SEED === 'manuale'
+  ? { admin: 'amministratore', office: 'ufficio', tablet: 'tablet', forklift: 'mulettista', viewer: 'consultazione' }
+  : { admin: 'e2e.admin', office: 'e2e.office', tablet: 'e2e.tablet', forklift: 'e2e.forklift', viewer: 'e2e.viewer' }
+const SEED_USERS = Object.fromEntries(
+  Object.entries(SEED_USERNAMES).map(([role, username]) => [role, { username, password: E2E_PASSWORD }]),
+)
 
 const AUTH_DIR = path.join(__dirname, '.auth')
 

@@ -14,6 +14,7 @@ from django.utils import timezone
 from oilmill.models import (
     AdminPolicy,
     AppConfiguration,
+    AuditEvent,
     Booking,
     BookingCalendar,
     BottlingRun,
@@ -488,8 +489,8 @@ def test_the_manual_profile_adds_the_data_of_the_screenshots_with_its_fixed_valu
         "retail": ["confirmed", "draft"],
         "sian_submissions": 1,
     }
-    # the E2E accounts stay, with their password (the captures sign in with their storage states)
-    login = client.post("/api/v1/auth/login/", {"username": "e2e.office", "password": "Secret123!"},
+    # the E2E accounts stay with their password, under the manual's usernames (the captures sign in with them)
+    login = client.post("/api/v1/auth/login/", {"username": "ufficio", "password": "Secret123!"},
                         content_type="application/json")
     assert login.status_code == 200
     client.logout()
@@ -543,10 +544,30 @@ def test_the_manual_profile_runs_twice_with_the_same_values(manuale):
 
     first = seed_e2e_manuale(password="Secret123!")
     counts = _manuale_counts(manuale)
+    accounts = sorted(User.objects.values_list("pk", "username", "email"))
     second = seed_e2e_manuale(password="Secret123!")
 
     assert second["manuale"] == first["manuale"]
     assert _manuale_counts(manuale) == counts
+    # the accounts of the first seed are found again, never seeded a second time under the E2E dataset's names
+    assert sorted(User.objects.values_list("pk", "username", "email")) == accounts
+    assert not User.objects.filter(username__startswith="e2e.").exists()
+
+
+def test_the_manual_profile_after_a_standard_seed_keeps_one_account_per_role(manuale):
+    """Manual, standard, manual on one database (a capture stack seeded again): the standard seed creates the E2E
+    accounts beside the manual's, and the next manual seed keeps one of each, under the manual's names."""
+    from oilmill_dev.seeding_manuale import MANUAL_USERNAMES
+
+    seed_e2e_manuale(password="Secret123!")
+    seed_e2e(password="Secret123!")
+    assert User.objects.filter(username__in=MANUAL_USERNAMES).count() == len(MANUAL_USERNAMES)
+
+    seed_e2e_manuale(password="Secret123!")
+
+    assert not User.objects.filter(username__startswith="e2e.").exists()
+    assert sorted(User.objects.filter(username__in=MANUAL_USERNAMES.values()).values_list("username", flat=True)) == sorted(
+        MANUAL_USERNAMES.values())
 
 
 def test_the_command_takes_the_manual_profile_and_prints_its_fixed_values(manuale, capsys):
@@ -574,11 +595,10 @@ def _sso_of_the_e2e_stack():
         oidc_provider_url=E2E_SSO[0], oidc_callback_url=E2E_SSO[1])
 
 
-def _names_on_screen():
+def _names_on_screen(usernames=("e2e.admin", "e2e.office", "e2e.viewer")):
     config = AppConfiguration.get_current()
     return {
-        "users": {user.username: user.get_full_name()
-                  for user in User.objects.filter(username__in=["e2e.admin", "e2e.office", "e2e.viewer"])},
+        "users": {user.username: user.get_full_name() for user in User.objects.filter(username__in=usernames)},
         "filler": Customer.objects.get(customer_number="C0006").full_name,
         "load": TankMovement.objects.get(milling_batch__ticket__weighings__source_ref="e2e-W7",
                                          movement_type=TankMovement.TYPE_LOAD).notes,
@@ -604,8 +624,8 @@ def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manu
 
     seed_e2e_manuale(password="Secret123!")
 
-    assert _names_on_screen() == {
-        "users": {"e2e.admin": "Amministratore", "e2e.office": "Ufficio", "e2e.viewer": "Consultazione"},
+    assert _names_on_screen(("amministratore", "ufficio", "consultazione")) == {
+        "users": {"amministratore": "Amministratore", "ufficio": "Ufficio", "consultazione": "Consultazione"},
         "filler": "Cliente Prova 06", "load": "Giacenza iniziale", "price_list": "Listino della campagna",
         "sso": ("https://sso.example.it/realms/frantoio", "https://frantoio.example.it/api/v1/auth/oidc/callback/"),
     }
@@ -614,8 +634,15 @@ def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manu
              *PriceList.objects.values_list("name", flat=True), *PriceList.objects.values_list("notes", flat=True),
              *MillingBatch.objects.values_list("notes", flat=True)]
     assert [text for text in texts if "E2E" in text or "seed" in text.lower()] == []
+    # no username of the E2E dataset: not the accounts', not the copies the activity log keeps of who did it
+    assert not User.objects.filter(username__startswith="e2e.").exists()
+    assert not User.objects.filter(email__startswith="e2e.").exists()
+    assert User.objects.get(username="utente.sso").email == "link@oilmill.test"  # the SSO accounts keep Dex's email
+    assert AuditEvent.objects.filter(actor_username__in=["amministratore", "ufficio"]).exists()
+    assert not AuditEvent.objects.filter(actor_username__startswith="e2e.").exists()
+    assert [event.payload for event in AuditEvent.objects.all() if "e2e." in json.dumps(event.payload)] == []
     # the named customers of the E2E dataset are recognisably invented, without a phone or an email
-    from oilmill_dev.seeding_manuale import FICTIONAL_CUSTOMERS
+    from oilmill_dev.seeding_manuale import FICTIONAL_CUSTOMERS, MANUAL_USERNAMES
 
     named = {row["customer_number"]: row for row in Customer.objects.filter(customer_number__in=FICTIONAL_CUSTOMERS)
              .values("customer_number", "full_name", "mobile", "phone", "email")}
@@ -623,8 +650,9 @@ def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manu
         number: (full, "", "", "") for number, (_first, _last, full) in FICTIONAL_CUSTOMERS.items()}
     assert not Customer.objects.filter(full_name__in=["Mario Rossi", "Anna Maria De Luca", "Giuseppe D'Angelo",
                                                       "Zoë Ünal", "Giovanna Quarti"]).exists()
-    # the accounts keep their usernames: the captures sign in with them
-    assert User.objects.filter(username__in=[username for username, _role in E2E_USERS]).count() == len(E2E_USERS)
+    # the E2E accounts under the manual's usernames, with their roles: the captures sign in with them
+    roles = {MANUAL_USERNAMES[name]: role for name, role in E2E_USERS}
+    assert dict(User.objects.filter(username__in=roles).values_list("username", "profile__role")) == roles
 
 
 def _next(month, day):

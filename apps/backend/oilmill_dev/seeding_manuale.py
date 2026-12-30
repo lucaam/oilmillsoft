@@ -1,7 +1,7 @@
 """The profile of the user manual's screenshots (``manage.py seed_e2e --manuale``): the E2E dataset plus the
 cooperative, the own account, the mill's lots and the counter, the by-products, two lines with their bookings,
 the previous campaign, fixed public links, e-invoices and SIAN drafts, all through the domain services. Names
-are invented (the E2E dataset's renamed, usernames apart), tax codes and VAT numbers valid in form only, the SSO
+are invented (the E2E dataset's renamed, usernames included), tax codes and VAT numbers valid in form only, the SSO
 provider an example. It turns global rules on (cooperative, bookings, two lines): never on the E2E suite's stack."""
 
 import hashlib
@@ -81,7 +81,12 @@ MESSAGES_NS = "http://www.fatturapa.gov.it/sdi/messaggi/v1.0"
 # a PDF of one empty page: the archive keeps it, nobody reads it
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
-# the names on screen of the E2E accounts (the captures sign in with their usernames)
+# the usernames on screen (activity log, "updated by", validated by): the E2E accounts take them before the profile
+# writes anything, so every copy of a username it stores has them; the captures sign in with them (tests/e2e/authHelper)
+MANUAL_USERNAMES = {"e2e.admin": "amministratore", "e2e.office": "ufficio", "e2e.tablet": "tablet",
+                    "e2e.forklift": "mulettista", "e2e.viewer": "consultazione", "e2e.link": "utente.sso",
+                    "e2e.unverified": "utente.sso.non.verificato"}
+# the names on screen of the E2E accounts
 ACCOUNT_NAMES = {"e2e.admin": "Amministratore", "e2e.office": "Ufficio", "e2e.tablet": "Tablet della coda",
                  "e2e.forklift": "Mulettista", "e2e.viewer": "Consultazione", "e2e.link": "Utente SSO",
                  "e2e.unverified": "Utente SSO non verificato"}
@@ -158,12 +163,38 @@ def _restart_ids():
             )
 
 
+def _rename_account(old, new):
+    """An account renamed, with the email ensure_user made from its username; another email (the SSO accounts')
+    stays. A username already taken fails the seed."""
+    user = User.objects.filter(username=old).first()
+    if user is None:
+        return
+    user.username = new
+    if user.email == f"{old}@example.com":
+        user.email = f"{new}@example.com"
+    user.save(update_fields=["username", "email"])
+
+
+def _accounts_back_to_e2e():
+    """The E2E dataset's usernames again, so it finds its accounts. When a standard seed created them meanwhile,
+    the accounts left under the manual's names go: they are development data, and two of each would show."""
+    for e2e, manual in MANUAL_USERNAMES.items():
+        if User.objects.filter(username=e2e).exists():
+            User.objects.filter(username=manual).delete()
+        else:
+            _rename_account(manual, e2e)
+
+
 @transaction.atomic
 def seed_e2e_manuale(password=DEFAULT_E2E_PASSWORD):
     # emptied first, so the ids restart before the E2E dataset takes the first ones
     wipe_operational_data()
+    _accounts_back_to_e2e()
     _restart_ids()
     summary = seed_e2e(password=password)
+    for e2e, manual in MANUAL_USERNAMES.items():
+        _rename_account(e2e, manual)
+    summary["users"] = [MANUAL_USERNAMES.get(username, username) for username in summary["users"]]
     summary["manuale"] = _Manuale().run()
     return summary
 
@@ -173,8 +204,8 @@ class _Manuale:
         self.now = timezone.now()
         self.today = timezone.localdate()
         self.campaign_start = Campaign.bounds_for(self.today)[1]
-        self.admin = User.objects.get(username="e2e.admin")
-        self.office = User.objects.get(username="e2e.office")
+        self.admin = User.objects.get(username=MANUAL_USERNAMES["e2e.admin"])
+        self.office = User.objects.get(username=MANUAL_USERNAMES["e2e.office"])
         self.customers = {}
         self.fixed = {}
 
@@ -211,7 +242,7 @@ class _Manuale:
     def neutral_names(self):
         """The E2E dataset's texts on screen renamed, last: the specs search for them on their own stack."""
         for username, name in ACCOUNT_NAMES.items():
-            User.objects.filter(username=username).update(first_name=name, last_name="")
+            User.objects.filter(username=MANUAL_USERNAMES[username]).update(first_name=name, last_name="")
         Customer.objects.filter(full_name__startswith="Cliente E2E ").update(
             last_name=Replace("last_name", Value("E2E "), Value("Prova ")),
             full_name=Replace("full_name", Value("Cliente E2E "), Value("Cliente Prova ")))
