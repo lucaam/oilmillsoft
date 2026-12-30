@@ -107,6 +107,8 @@ class Command(BaseCommand):
                 validate_http_url(url)
             except ValidationError:
                 raise CommandError(f"{name}: expected an http(s) URL.") from None
+        if not sso.plain_issuer(issuer):
+            raise CommandError("OILMILL_OIDC_ISSUER: expected the issuer, without query, fragment, credentials or spaces.")
         if sso.transport_error(issuer):
             raise CommandError(f"OILMILL_OIDC_ISSUER: {sso.INSECURE_PROVIDER_MESSAGE}")
         try:

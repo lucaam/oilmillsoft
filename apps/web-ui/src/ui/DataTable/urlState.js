@@ -39,13 +39,11 @@ export function readUrlState(search, tableId, { withText = false } = {}) {
   const state = {}
   if (withText && params.has(keys.text)) state.text = params.get(keys.text)
   if (params.has(keys.chips)) state.chips = decodeList(params.get(keys.chips))
-  const filters = {}
-  for (const [key, value] of params) {
-    if (key.startsWith(keys.filter) && key.length > keys.filter.length) {
-      const values = decodeList(value)
-      if (values.length) filters[key.slice(keys.filter.length)] = values
-    }
-  }
+  // fromEntries: a field named by the address is an own entry, never a write through a setter (__proto__)
+  const filters = Object.fromEntries([...params]
+    .filter(([key]) => key.startsWith(keys.filter) && key.length > keys.filter.length)
+    .map(([key, value]) => [key.slice(keys.filter.length), decodeList(value)])
+    .filter(([, values]) => values.length))
   if (Object.keys(filters).length) state.filters = filters
   const sort = parseSort(params.get(keys.sort))
   if (sort !== undefined) state.sort = sort

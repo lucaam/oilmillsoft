@@ -123,4 +123,11 @@ describe('list state in the address', () => {
     expect(urlSignature('?tanks.page=2&other=1', 'tanks')).toBe(urlSignature('?other=2&tanks.page=2', 'tanks'))
     expect(urlSignature('?tanksx.page=2', 'tanks')).toBe('')
   })
+
+  it('reads a filter named like a property of every object as an ordinary filter', () => {
+    const { filters } = readUrlState('?tanks.f.__proto__=a&tanks.f.toString=b&tanks.f.province=BA', 'tanks')
+    expect(Object.getPrototypeOf(filters)).toBe(Object.prototype)
+    expect(Object.keys(filters)).toEqual(['__proto__', 'toString', 'province'])
+    expect(filters.province).toEqual(['BA'])
+  })
 })

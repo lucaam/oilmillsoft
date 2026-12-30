@@ -12,11 +12,11 @@ ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 
 WORKDIR /app
 
-# runtime dependencies from pyproject.toml (stdlib + requests), as services/ingestion does
-COPY pyproject.toml /app/
-RUN python -c "import pathlib, tomllib; data = tomllib.loads(pathlib.Path('/app/pyproject.toml').read_text()); pathlib.Path('/tmp/requirements.txt').write_text('\\n'.join(data['project']['dependencies']) + '\\n')" \
-    && pip install -r /tmp/requirements.txt \
-    && rm /tmp/requirements.txt
+# The runtime dependencies (stdlib + requests), pinned and hash-checked as in services/ingestion.
+# requirements.lock: `uv pip compile pyproject.toml --generate-hashes --python-version=3.12
+# --output-file=requirements.lock` after a change of the dependencies in pyproject.toml.
+COPY requirements.lock /app/
+RUN pip install --require-hashes --no-deps -r /app/requirements.lock
 
 COPY oilmill_sim /app/oilmill_sim
 

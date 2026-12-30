@@ -33,9 +33,11 @@
     "enabled": true
   },
   "pip-compile": {
-    "description": "services/ingestion/requirements.lock, compiled with uv from its pyproject.toml (hashes)",
+    "description": "The hash-pinned requirements compiled with uv (the command is in each file's header): the ingestion image (requirements.lock) and the dev extras of the ingestion and simulators jobs (requirements-dev.lock) from their pyproject.toml, the simulators image, the tests of scripts/release from requirements.in",
     "managerFilePatterns": [
-      "/^services/ingestion/requirements\\.lock$/"
+      "/^services/ingestion/requirements(-dev)?\\.lock$/",
+      "/^dev/simulators/requirements(-dev)?\\.lock$/",
+      "/^scripts/release/requirements\\.lock$/"
     ]
   },
   "customManagers": [

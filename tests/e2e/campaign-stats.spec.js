@@ -87,7 +87,7 @@ test.describe('Statistiche di campagna', () => {
     await expect(delta).toBeVisible()
     const expected = body.campaigns[0].delta.weighed_kg
     if (expected === null) await expect(delta).toHaveText(/n\/a|n\.d\./)
-    else await expect(delta).toHaveText(/^[+-−]?[\d.,]+%$/)
+    else await expect(delta).toHaveText(/^[+\-−]?[\d.,]+%$/)
     await expect(subj(page, 'cstats-kpi-weighings')).toContainText(previous.label)
     await expect(subj(page, 'cstats-chart')).toBeVisible()
   })

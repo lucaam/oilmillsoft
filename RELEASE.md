@@ -104,7 +104,7 @@ Una release GitHub sbagliata si può segnare come pre-release o modificarne le n
 
 `renovate.json` configura l'app Renovate di GitHub (quella di Mend, come in `lucaam/social-media-reuploader`: nessun workflow self-hosted).
 
-- Gestori: npm (radice, `apps/web-ui`, `docs/manuale`), uv e PEP 621 (`apps/backend/pyproject.toml` e `uv.lock`), pip-compile (`services/ingestion/requirements.lock`), pip (`requirements-docs.txt` del sito della documentazione), Docker nei Dockerfile e nei compose, fissati per digest, GitHub Actions fissate per SHA, gli strumenti nei workflow (commenti `# renovate:`), Valkey nel chart (tag e digest), gli hook di pre-commit.
+- Gestori: npm (radice, `apps/web-ui`, `docs/manuale`), uv e PEP 621 (`apps/backend/pyproject.toml` e `uv.lock`), pip-compile (i lock con gli hash: `requirements.lock` e `requirements-dev.lock` di `services/ingestion` e di `dev/simulators`, `scripts/release/requirements.lock`), pip (`requirements-docs.txt` del sito della documentazione), Docker nei Dockerfile e nei compose, fissati per digest, GitHub Actions fissate per SHA, gli strumenti nei workflow (commenti `# renovate:`), Valkey nel chart (tag e digest), gli hook di pre-commit.
 - Tipi dei commit:
   - `fix(deps)` per quello che finisce nelle immagini e nel chart: le dipendenze runtime del backend, del bundle della web-ui e del manuale, il lock dell'ingestion, le immagini base dei Dockerfile, Valkey, la manutenzione dei lockfile. Fonderli rilascia una patch;
   - `chore(deps)` e `ci(deps)` per gli strumenti: nessun rilascio.
@@ -116,7 +116,7 @@ Una release GitHub sbagliata si può segnare come pre-release o modificarne le n
   - `ci(deps)`: `CI`.
   Al massimo qualche rilascio patch a settimana.
 - **Major**: una pull request per ecosistema (`npm major updates`, `python major updates`, `docker major updates`, `CI major updates`), mai fusa da Renovate, con il tipo `fix(deps)` (o `ci(deps)` per i workflow): può contenere una dipendenza delle immagini. Lo stesso per una nuova versione di Python, Node o Postgres in un'immagine (`language versions`), che per Renovate è un tag minor.
-- **Lock dell'ingestion.** pip-compile di Renovate rilancia il comando scritto in testa a `services/ingestion/requirements.lock` e vuole `--python-version=3.12`, con l'uguale: con lo spazio di oggi salta quel file e lo segnala nella dashboard.
+- **Lock di pip-compile.** pip-compile di Renovate rilancia il comando scritto in testa a ogni lock (ad esempio `services/ingestion/requirements.lock`). Ogni opzione con un argomento vuole l'uguale (`--extra=dev`, `--python-version=3.12`, `--output-file=requirements.lock`) e `-o` non è accettato: altrimenti salta quel file, che non compare tra le dipendenze rilevate della dashboard.
 
 ## Impostazioni una tantum
 

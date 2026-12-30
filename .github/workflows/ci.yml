@@ -329,17 +329,20 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      # The runtime dependencies of the image (requirements.lock, hash-checked), then the tools.
+      # Hash-checked: the tools (requirements-dev.lock, the dev extra), then the runtime
+      # dependencies of the image (requirements.lock) over them, so the tests run on what ships.
       - name: Install dependencies
         run: |
+          python -m pip install --require-hashes --no-deps -r requirements-dev.lock
           python -m pip install --require-hashes --no-deps -r requirements.lock
-          python -m pip install '.[dev]'
+          python -m pip check
 
       - name: ruff
         run: ruff check --no-cache .
 
+      # the package from the working directory (python -m), as in the image: no install step
       - name: pytest
-        run: pytest -q -p no:cacheprovider
+        run: python -m pytest -q -p no:cacheprovider
 
   simulators:
     # the generators against the real K54 parser, socket reader and CF/P.IVA checks
@@ -364,14 +367,20 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Hash-checked: the tools (requirements-dev.lock, the dev extra), then the image's
+      # requirements.lock over them. The tests find the package and the ingestion parser
+      # through tests/conftest.py.
       - name: Install dependencies
-        run: python -m pip install '.[dev]'
+        run: |
+          python -m pip install --require-hashes --no-deps -r requirements-dev.lock
+          python -m pip install --require-hashes --no-deps -r requirements.lock
+          python -m pip check
 
       - name: ruff
         run: ruff check --no-cache .
 
       - name: pytest
-        run: pytest -q -p no:cacheprovider
+        run: python -m pytest -q -p no:cacheprovider
 
   # --- Front end and documentation ---------------------------------------------------------
 
