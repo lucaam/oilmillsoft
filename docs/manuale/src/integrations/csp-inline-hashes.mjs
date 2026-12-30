@@ -2,13 +2,17 @@
 // dei suoi script e stili, non quelli degli script is:inline di Starlight (tema, ricerca, barra
 // laterale). A fine build questa integrazione calcola l'hash di ogni <script> e <style> inline
 // della pagina e aggiunge quelli che mancano, così nessun hash si scrive a mano e un aggiornamento
-// di Starlight non rompe il manuale in silenzio. Il build fallisce su una pagina senza la CSP.
+// di Starlight non rompe il manuale in silenzio. Una CSP nel <meta> vale solo per quello che viene
+// dopo: il meta va subito dopo <meta charset>, prima dello script del tema di Starlight. Il build
+// fallisce su una pagina senza la CSP o con uno script o uno stile prima di lei.
 import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const META = /(<meta http-equiv="content-security-policy" content=")([^"]*)(")/
+const META = /<meta http-equiv="content-security-policy" content="([^"]*)"\s*\/?>/
+const CHARSET = /<meta charset="[^"]*"\s*\/?>/
+const ACTIVE = /<script\b|<style\b|<link\b[^>]*rel="stylesheet"/
 const INLINE = { 'script-src': /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g, 'style-src': /<style[^>]*>([\s\S]*?)<\/style>/g }
 
 const hashOf = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`
@@ -16,7 +20,7 @@ const hashOf = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').di
 export function completeCsp(html) {
   const meta = html.match(META)
   if (!meta) return null
-  const directives = meta[2].split(';').map((part) => part.trim()).filter(Boolean)
+  const directives = meta[1].split(';').map((part) => part.trim()).filter(Boolean)
   for (const [name, pattern] of Object.entries(INLINE)) {
     const hashes = [...new Set([...html.matchAll(pattern)].map((match) => match[1]).filter((body) => body.trim()).map(hashOf))]
     const index = directives.findIndex((directive) => directive.split(/\s+/)[0] === name)
@@ -27,7 +31,18 @@ export function completeCsp(html) {
     const sources = directives[index].split(/\s+/)
     directives[index] = [...sources, ...hashes.filter((hash) => !sources.includes(hash))].join(' ')
   }
-  return html.replace(META, `$1${directives.join('; ')};$3`)
+  const tag = `<meta http-equiv="content-security-policy" content="${directives.join('; ')};">`
+  const rest = html.replace(META, '')
+  const charset = rest.match(CHARSET)
+  const at = charset ? charset.index + charset[0].length : rest.indexOf('>', rest.indexOf('<head')) + 1
+  return rest.slice(0, at) + tag + rest.slice(at)
+}
+
+// The CSP of the <meta> covers only what comes after it: nothing that runs or styles before it.
+export function activeBeforeCsp(html) {
+  const head = html.slice(html.indexOf('<head'), html.indexOf('</head>'))
+  const before = head.slice(0, head.search(META))
+  return ACTIVE.test(before)
 }
 
 async function* htmlFiles(dir) {
@@ -48,6 +63,7 @@ export default function cspInlineHashes() {
           const html = await readFile(file, 'utf8')
           const completed = completeCsp(html)
           if (completed === null) throw new Error(`Pagina senza CSP nel <meta>: ${file}`)
+          if (activeBeforeCsp(completed)) throw new Error(`Uno script o uno stile prima della CSP nel <head>: ${file}`)
           if (completed !== html) await writeFile(file, completed)
           pages += 1
         }
