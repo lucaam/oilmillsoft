@@ -11,7 +11,8 @@ table to ``customers.jsonl``; this script reads it and creates the customers wit
 - Parses address into street_type, street_name, street_number
 - Validates fiscal code, VAT, phone/mobile and e-mail
 - Duplicate detection by name (the fiscal data tell two namesakes apart)
-- Generates errors.json and warnings.json (they hold the customers' data: delete them after use)
+- Generates data/ingestion/errors.json and warnings.json (git ignores data/): the customer code and the
+  payload with CF, P.IVA, phones and e-mail masked, never the legacy row; delete them after use
 - Supports --force-invalid-phone and --force-invalid-fiscal
 - Retry from errors.json
 
@@ -19,7 +20,7 @@ Usage (the password is asked for at the prompt; OILMILL_MIGRATE_PASSWORD is for 
 runs only, never typed inline on the command line: it would stay in the shell history):
   python migrate_customers.py customers.jsonl --dry-run
   python migrate_customers.py customers.jsonl --backend-url http://localhost:8010/api/v1 --username ufficio
-  python migrate_customers.py customers.jsonl --username ufficio --retry-errors errors.json
+  python migrate_customers.py customers.jsonl --username ufficio --retry-errors data/ingestion/errors.json
   python migrate_customers.py customers.jsonl --username ufficio --force-invalid-phone --force-invalid-fiscal
 """
 
@@ -363,10 +364,10 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
         tc = str(tc).strip().upper().replace(" ", "")
         if not is_valid_codice_fiscale(tc):
             if force_fiscal:
-                warnings.append(f"Codice fiscale non valido omesso: '{tc}'")
+                warnings.append(f"Codice fiscale non valido omesso: '{mask_value(tc)}'")
                 tc = ""
             else:
-                errors.append(f"Codice fiscale non valido: '{tc}'")
+                errors.append(f"Codice fiscale non valido: '{mask_value(tc)}'")
         cleaned["tax_code"] = tc if tc else ""
     else:
         cleaned["tax_code"] = ""
@@ -377,10 +378,10 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
         vat = re.sub(r'[^\d]', '', str(vat))
         if not is_valid_partita_iva(vat):
             if force_fiscal:
-                warnings.append(f"Partita IVA non valida omessa: '{vat}'")
+                warnings.append(f"Partita IVA non valida omessa: '{mask_value(vat)}'")
                 vat = ""
             else:
-                errors.append(f"Partita IVA non valida: '{vat}'")
+                errors.append(f"Partita IVA non valida: '{mask_value(vat)}'")
         cleaned["vat_number"] = vat if vat else ""
     else:
         cleaned["vat_number"] = ""
@@ -393,16 +394,16 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
     if not phone_valid or not mobile_valid:
         if force_phone:
             if phone and not phone_valid:
-                warnings.append(f"Telefono non valido omesso: '{phone}'")
+                warnings.append(f"Telefono non valido omesso: '{mask_value(phone)}'")
                 phone = None
             if mobile and not mobile_valid:
-                warnings.append(f"Cellulare non valido omesso: '{mobile}'")
+                warnings.append(f"Cellulare non valido omesso: '{mask_value(mobile)}'")
                 mobile = None
         else:
             if not phone_valid:
-                errors.append(f"Telefono non valido: '{phone}'")
+                errors.append(f"Telefono non valido: '{mask_value(phone)}'")
             if not mobile_valid:
-                errors.append(f"Cellulare non valido: '{mobile}'")
+                errors.append(f"Cellulare non valido: '{mask_value(mobile)}'")
     cleaned["phone"] = phone if phone else ""
     cleaned["mobile"] = mobile if mobile else ""
 
@@ -483,7 +484,7 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
         cleaned[f] = str(val).strip()[:MAX_LENGTHS[f]] if val else ""
     email = (payload.get("email") or "").strip()
     if email and (len(email) > MAX_LENGTHS["email"] or not EMAIL_PATTERN.match(email)):
-        warnings.append(f"Email non valida omessa: '{email}'")
+        warnings.append(f"Email non valida omessa: '{mask_value(email)}'")
         email = ""
     cleaned["email"] = email
 
@@ -537,36 +538,33 @@ def create_customer(session, backend_url, payload, timeout=30):
     return response.json(), warning
 
 # ----------------------------------------------------------------------
-# Detailed error/warning entry builders
+# Detailed error/warning entry builders: the customer code finds the row, the payload is masked
+# (the files sit on the office's disk, next to a checkout of a public repository)
 # ----------------------------------------------------------------------
-def make_error_entry(line, customer_code, error_msg, stage, raw=None, payload=None, validation_errors=None, api_response=None):
+def make_error_entry(line, customer_code, error_msg, stage, payload=None, validation_errors=None, api_response=None):
     entry = {
         "line": line,
         "customer_code": customer_code,
         "error": error_msg,
         "stage": stage,
     }
-    if raw is not None:
-        entry["raw"] = raw
     if payload is not None:
-        entry["payload"] = payload
+        entry["payload"] = masked_payload(payload)
     if validation_errors:
         entry["validation_errors"] = validation_errors
     if api_response:
         entry["api_response"] = api_response
     return entry
 
-def make_warning_entry(line, customer_code, warning_msg, stage, raw=None, payload=None, details=None):
+def make_warning_entry(line, customer_code, warning_msg, stage, payload=None, details=None):
     entry = {
         "line": line,
         "customer_code": customer_code,
         "warning": warning_msg,
         "stage": stage,
     }
-    if raw is not None:
-        entry["raw"] = raw
     if payload is not None:
-        entry["payload"] = payload
+        entry["payload"] = masked_payload(payload)
     if details:
         entry["details"] = details
     return entry
@@ -595,12 +593,23 @@ def masked_payload(payload):
 # ----------------------------------------------------------------------
 # Main migration & retry
 # ----------------------------------------------------------------------
+# under data/, which the repository's .gitignore excludes at any depth
+DEFAULT_ERROR_FILE = os.path.join("data", "ingestion", "errors.json")
+DEFAULT_WARNING_FILE = os.path.join("data", "ingestion", "warnings.json")
+
+
+def write_report(path, entries):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as handle:
+        json.dump(entries, handle, indent=2, ensure_ascii=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Migrate customers from JSONL to backend API.")
     parser.add_argument('input', help="Input JSONL file")
     parser.add_argument('--backend-url', default="http://localhost:8010/api/v1")
-    parser.add_argument('--error-file', default="errors.json")
-    parser.add_argument('--warning-file', default="warnings.json")
+    parser.add_argument('--error-file', default=DEFAULT_ERROR_FILE)
+    parser.add_argument('--warning-file', default=DEFAULT_WARNING_FILE)
     parser.add_argument('--retry-errors', default=None)
     parser.add_argument('--username', help="Staff account (office, admin or superuser); not needed with --dry-run")
     parser.add_argument('--dry-run', action='store_true', help="Validate and print the payloads (CF, P.IVA and phones masked), send nothing")
@@ -666,10 +675,8 @@ def main():
                 data, code, None, seen_names, args, logger, errors, warnings
             )
 
-        with open(args.error_file, 'w', encoding='utf-8') as ef:
-            json.dump(errors, ef, indent=2, ensure_ascii=False)
-        with open(args.warning_file, 'w', encoding='utf-8') as wf:
-            json.dump(warnings, wf, indent=2, ensure_ascii=False)
+        write_report(args.error_file, errors)
+        write_report(args.warning_file, warnings)
         logger.info(f"Retry completato. Creati: {created}, Errori: {len(errors)}, Warnings: {len(warnings)}")
         return 0
 
@@ -707,10 +714,8 @@ def main():
                 data, customer_code, line_num, seen_names, args, logger, errors, warnings
             )
 
-    with open(args.error_file, 'w', encoding='utf-8') as ef:
-        json.dump(errors, ef, indent=2, ensure_ascii=False)
-    with open(args.warning_file, 'w', encoding='utf-8') as wf:
-        json.dump(warnings, wf, indent=2, ensure_ascii=False)
+    write_report(args.error_file, errors)
+    write_report(args.warning_file, warnings)
     logger.info(f"Migrazione completata. Creati: {created}, Errori: {len(errors)}, Warnings: {len(warnings)}")
     return 0
 
@@ -732,8 +737,7 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
             line=line_num,
             customer_code=customer_code,
             error_msg="Nome invalido o mancante",
-            stage="validation",
-            raw=raw
+            stage="validation"
         ))
         return 0
     full_name, first_name, middle_name, last_name, ambiguous = split
@@ -742,8 +746,7 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
             line=line_num,
             customer_code=customer_code,
             warning_msg=f"Nome da verificare: cognome '{last_name}', nome '{' '.join(filter(None, (first_name, middle_name)))}'",
-            stage="validation",
-            raw=raw
+            stage="validation"
         ))
 
     # Pulizia indirizzo e scomposizione
@@ -796,7 +799,6 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
             customer_code=customer_code,
             error_msg="Validazione fallita: " + "; ".join(field_errors),
             stage="validation",
-            raw=raw,
             payload=payload,
             validation_errors=field_errors
         ))
@@ -810,7 +812,6 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
                 customer_code=customer_code,
                 warning_msg=w,
                 stage="validation",
-                raw=raw,
                 payload=cleaned
             ))
 
@@ -833,7 +834,6 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
                     customer_code=customer_code,
                     error_msg=f"Duplicato nome '{full_name_clean}' con stessi dati fiscali. Precedente: {prev_code}",
                     stage="duplicate",
-                    raw=raw,
                     payload=cleaned
                 ))
                 return 0
@@ -845,7 +845,6 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
                 customer_code=customer_code,
                 error_msg=f"Duplicato nome senza dati fiscali, impossibile distinguere. Precedente: {prev_code}",
                 stage="duplicate",
-                raw=raw,
                 payload=cleaned
             ))
             return 0
@@ -855,7 +854,6 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
                 customer_code=customer_code,
                 warning_msg=f"Nome duplicato '{full_name_clean}' ma un cliente è senza dati fiscali. Precedente: {prev_code}. Creato comunque.",
                 stage="duplicate",
-                raw=raw,
                 payload=cleaned
             ))
     else:
@@ -871,7 +869,7 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
         _body, member_warning = create_customer(args.session, args.backend_url, cleaned)
         if member_warning:
             warnings.append(make_warning_entry(line=line_num, customer_code=customer_code, warning_msg=member_warning,
-                                               stage="member_book", raw=raw, payload=cleaned))
+                                               stage="member_book", payload=cleaned))
         logger.info(f"[OK] {cleaned['customer_number']}")
         return 1
     except requests.exceptions.RequestException as e:
@@ -887,7 +885,6 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
             customer_code=customer_code,
             error_msg=f"API request failed: {api_detail}",
             stage="api",
-            raw=raw,
             payload=cleaned,
             api_response=api_detail
         ))
@@ -899,7 +896,6 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
             customer_code=customer_code,
             error_msg=f"Unexpected error: {e}",
             stage="unexpected",
-            raw=raw,
             payload=cleaned
         ))
         return 0

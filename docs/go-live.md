@@ -55,9 +55,9 @@ Lo stack di produzione è `docker-compose.prod.yml`, con l'override HTTPS `infra
         --backend-url https://<host>/api/v1 --username <utente>
       # dopo aver corretto i dati: solo i clienti rifiutati
       python scripts/migrate_customers.py data/ingestion/customers.jsonl \
-        --backend-url https://<host>/api/v1 --username <utente> --retry-errors errors.json
+        --backend-url https://<host>/api/v1 --username <utente> --retry-errors data/ingestion/errors.json
       ```
-      I rifiuti finiscono in `errors.json`, gli avvisi in `warnings.json`. Contengono i dati dei clienti: cancellali a import finito. La prova a vuoto stampa i clienti con CF, P.IVA e telefoni mascherati (restano solo gli ultimi due caratteri). Inserisci la password al prompt: non scriverla nella riga di comando (`OILMILL_MIGRATE_PASSWORD='…' python …`), perché finirebbe nella cronologia della shell. `OILMILL_MIGRATE_PASSWORD` serve solo per esecuzioni non presidiate, impostata da un file d'ambiente non leggibile da altri.
+      I rifiuti finiscono in `data/ingestion/errors.json`, gli avvisi in `data/ingestion/warnings.json` (la cartella `data/` è esclusa da git). Per ogni cliente c'è il codice del vecchio gestionale, con cui ritrovarlo, e i dati con CF, P.IVA, telefoni ed e-mail mascherati; restano nomi e indirizzi: cancellali a import finito. La prova a vuoto stampa i clienti con CF, P.IVA e telefoni mascherati (restano solo gli ultimi due caratteri). Inserisci la password al prompt: non scriverla nella riga di comando (`OILMILL_MIGRATE_PASSWORD='…' python …`), perché finirebbe nella cronologia della shell. `OILMILL_MIGRATE_PASSWORD` serve solo per esecuzioni non presidiate, impostata da un file d'ambiente non leggibile da altri.
 
 ### 1.1 Configurazione iniziale
 Da fare dopo l'installazione, prima di aprire la campagna:

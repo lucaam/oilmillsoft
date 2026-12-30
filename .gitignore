@@ -237,8 +237,12 @@ tmp/
 .idea/
 
 .ignore/
+# the customer import's reports hold customers' data: data/ingestion/ by default (data/ below),
+# these where older versions of scripts/migrate_customers.py wrote them
 scripts/warnings.json
 scripts/errors.json
+/warnings.json
+/errors.json
 node_modules/
 data/
 !apps/backend/oilmill/data/
