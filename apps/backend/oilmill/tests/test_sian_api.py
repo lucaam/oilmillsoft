@@ -338,3 +338,12 @@ def test_a_line_of_no_fact_is_never_offered_the_manual_recording(status):
     of_a_fact = SimpleNamespace(status=status, action="insert", source_key=sources.movement_key(7))
     assert "manual" not in actions_of(without_fact, is_head=True)
     assert "manual" in actions_of(of_a_fact, is_head=True)
+
+
+def test_a_source_key_with_a_trailing_newline_is_not_valid():
+    from oilmill.services.sian import sources
+
+    key = sources.movement_key(7)
+    assert sources.valid_key(key)
+    assert not sources.valid_key(key + "\n")
+    assert not sources.valid_key(key + "\r\n")

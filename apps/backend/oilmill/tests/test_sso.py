@@ -407,6 +407,23 @@ def test_discovery_never_follows_a_redirect(client, settings, monkeypatch):
     assert sent == [discovery_url]
 
 
+def test_a_discovery_that_is_not_json_is_a_provider_error(client, settings, monkeypatch):
+    """requests' JSONDecodeError is also a RequestException: the order of the handlers decides the code."""
+    settings.OIDC_ENABLED, settings.OIDC_BACKCHANNEL_URL = True, ""
+    _configure()
+
+    def adapter_send(adapter, request, **kwargs):
+        response = requests.Response()
+        response.url, response.request, response._content = request.url, request, b"<html>not json</html>"
+        response.status_code = 200
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", adapter_send)
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    response = client.post(DISCOVER, json.dumps({"provider_url": fake.ISSUER}), content_type="application/json")
+    assert (response.status_code, response.json()["code"]) == (400, "provider_error")
+
+
 # ── userinfo and the back-channel ───────────────────────────────────────────────────────
 
 
