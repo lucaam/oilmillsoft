@@ -73,6 +73,17 @@ describe('buildPayload and customerToForm', () => {
     expect(Object.keys(form).sort()).toEqual([...FORM_FIELDS].sort())
     expect(form).toMatchObject({ email: '', birth_date: '', street_type: 'Via', is_member: true })
   })
+
+  it('opens a company saved with its name only in full_name with the name in «Cognome / Ragione sociale»', () => {
+    const company = { ...ROSSI, first_name: '', middle_name: '', last_name: '', full_name: 'Società Agricola Olivi del Sud S.r.l.', customer_type: 2 }
+    const form = customerToForm(company)
+    expect(form.last_name).toBe('Società Agricola Olivi del Sud S.r.l.')
+    expect(validateCustomer({ ...form, phone: '0801234567' }, t).last_name).toBeUndefined()
+    // saving keeps the name
+    expect(buildPayload(form).full_name).toBe('Società Agricola Olivi del Sud S.r.l.')
+    // a person keeps the names it has
+    expect(customerToForm(ROSSI).last_name).toBe(ROSSI.last_name)
+  })
 })
 
 describe('a field edited in its cell', () => {
