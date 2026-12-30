@@ -40,8 +40,10 @@ services:
       timeout: 5s
       retries: 3
       # the start runs every migration and first_run_setup: on an empty database under load that
-      # takes longer than 3 checks (it made the E2E stack "unhealthy"); failures here do not count
-      start_period: 180s
+      # takes minutes (180 s made the E2E stack "unhealthy"); failures here do not count, and the
+      # check runs every 5 s meanwhile, so the backend is healthy as soon as it answers
+      start_period: 600s
+      start_interval: 5s
     depends_on:
       postgres:
         condition: service_healthy
