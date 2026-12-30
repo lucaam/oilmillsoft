@@ -2,10 +2,11 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
     "Every merge to main is released by .github/workflows/release.yml according to its Conventional Commit type (RELEASE.md):",
-    "fix(deps) for what goes into the images and the chart (the backend's Python dependencies, the web-ui's and the manual's npm dependencies, the ingestion lock, the Dockerfile base images, Valkey) releases a patch;",
-    "chore(deps) / ci(deps) for the tooling release nothing.",
-    "Minor, patch, digest and pin updates and the lock file maintenance merge by themselves (squash, GitHub auto-merge) once the required checks of the main ruleset pass; they come as weekly pull requests, Monday between 0 and 5, so they make at most a few releases a week.",
-    "Major updates (and a new Python or Node in a base image) wait for a person: one pull request per ecosystem, never merged by Renovate."
+    "fix(deps) for what goes into the images and the chart (the backend's runtime Python dependencies, the ingestion lock, the web-ui bundle and the manual's npm dependencies, the base images of the three Dockerfiles, Valkey, the lock file maintenance) releases a patch;",
+    "chore(deps) / ci(deps) for the tooling (dev dependencies, requirements-docs.txt, pre-commit, compose and development images, the workflows) release nothing.",
+    "Every group holds updates of one commit type only, so the title of an automerged pull request never hides a shipped update behind chore.",
+    "Minor, patch and digest updates and the lock file maintenance merge by themselves (squash, GitHub auto-merge) once the required checks of the main ruleset pass; they come as weekly pull requests, Monday between 0 and 5.",
+    "Major updates (and a new Python, Node or Postgres in an image) wait for a person: one pull request per ecosystem, never merged by Renovate."
   ],
   "extends": [
     "config:recommended",
@@ -81,7 +82,7 @@
       "semanticCommitScope": "deps"
     },
     {
-      "description": "What goes into the images: fix(deps), merging it releases a patch with new images. First the backend's runtime dependencies (not its dev extra)",
+      "description": "What goes into the images and the chart: fix(deps), merging it releases a patch with new images. The backend's runtime dependencies (not its dev extra), the ingestion lock, the web-ui's bundle (its dependencies and the build tools: Vite and its plugins, Workbox, PostCSS), the manual's site, the base images of the three Dockerfiles, Valkey of the chart",
       "matchFileNames": [
         "apps/backend/pyproject.toml"
       ],
@@ -91,17 +92,12 @@
       "semanticCommitType": "fix"
     },
     {
-      "description": "The ingestion lock and the base images of the three Dockerfiles: fix(deps)",
       "matchFileNames": [
-        "services/ingestion/requirements.lock",
-        "apps/backend/Dockerfile",
-        "apps/web-ui/Dockerfile",
-        "services/ingestion/Dockerfile"
+        "services/ingestion/requirements.lock"
       ],
       "semanticCommitType": "fix"
     },
     {
-      "description": "The web-ui's bundle (its dependencies and the build tools: Vite, its plugins, Workbox, PostCSS) and the manual's site, served by the web image: fix(deps)",
       "matchFileNames": [
         "apps/web-ui/package.json"
       ],
@@ -131,8 +127,10 @@
       "semanticCommitType": "fix"
     },
     {
-      "description": "Valkey, the Redis of the chart: fix(deps), the chart of the release deploys it",
       "matchFileNames": [
+        "apps/backend/Dockerfile",
+        "apps/web-ui/Dockerfile",
+        "services/ingestion/Dockerfile",
         "charts/oilmillsoft/values.yaml"
       ],
       "semanticCommitType": "fix"
@@ -152,46 +150,7 @@
       "semanticCommitType": "ci"
     },
     {
-      "description": "Weekly group: the Python dependencies of the images (backend, ingestion)",
-      "matchDatasources": [
-        "pypi"
-      ],
-      "matchFileNames": [
-        "apps/backend/**",
-        "services/ingestion/**"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "groupName": "python dependencies",
-      "schedule": [
-        "* 0-5 * * 1"
-      ]
-    },
-    {
-      "description": "Weekly group: the npm dependencies of the web-ui and of the manual",
-      "matchDatasources": [
-        "npm"
-      ],
-      "matchFileNames": [
-        "apps/web-ui/**",
-        "docs/manuale/**"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "groupName": "npm dependencies",
-      "schedule": [
-        "* 0-5 * * 1"
-      ]
-    },
-    {
-      "description": "Weekly group: the Docker images (base images and their digests, Valkey, the compose files)",
-      "matchDatasources": [
-        "docker"
-      ],
+      "description": "Weekly group, chore(deps): every other non-major update outside the workflows (dev dependencies of the web-ui and of the backend, the build system, the root package.json with Playwright, requirements-docs.txt of the documentation site, the pre-commit hooks, the compose files and the development images)",
       "matchFileNames": [
         "!.github/workflows/**"
       ],
@@ -200,29 +159,122 @@
         "patch",
         "digest"
       ],
-      "groupName": "docker images",
+      "groupName": "dev tools",
+      "semanticCommitType": "chore",
       "schedule": [
         "* 0-5 * * 1"
       ]
     },
     {
-      "description": "Weekly group: the dev tools at the root (Playwright) and the pre-commit hooks",
+      "description": "Weekly groups, fix(deps): the shipped updates of each ecosystem (the same files as the fix(deps) rules above)",
       "matchFileNames": [
-        "package.json",
-        ".pre-commit-config.yaml"
+        "apps/backend/pyproject.toml"
+      ],
+      "matchDepTypes": [
+        "project.dependencies"
       ],
       "matchUpdateTypes": [
         "minor",
         "patch",
         "digest"
       ],
-      "groupName": "dev tools",
+      "groupName": "python runtime dependencies",
+      "semanticCommitType": "fix",
       "schedule": [
         "* 0-5 * * 1"
       ]
     },
     {
-      "description": "Weekly group: GitHub Actions and CI tools",
+      "matchFileNames": [
+        "services/ingestion/requirements.lock"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "python runtime dependencies",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "matchFileNames": [
+        "apps/web-ui/package.json"
+      ],
+      "matchDepTypes": [
+        "dependencies"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "npm runtime dependencies",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "matchFileNames": [
+        "apps/web-ui/package.json"
+      ],
+      "matchPackageNames": [
+        "vite",
+        "@vitejs/*",
+        "vite-plugin-pwa",
+        "workbox-*",
+        "postcss",
+        "postcss-*"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "npm runtime dependencies",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "matchFileNames": [
+        "docs/manuale/package.json"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "npm runtime dependencies",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "matchFileNames": [
+        "apps/backend/Dockerfile",
+        "apps/web-ui/Dockerfile",
+        "services/ingestion/Dockerfile",
+        "charts/oilmillsoft/values.yaml"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "image bases",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Weekly group, ci(deps): GitHub Actions and CI tools",
       "matchFileNames": [
         ".github/workflows/**"
       ],
@@ -232,12 +284,22 @@
         "digest"
       ],
       "groupName": "CI",
+      "semanticCommitType": "ci",
       "schedule": [
         "* 0-5 * * 1"
       ]
     },
     {
-      "description": "Non-major updates and the lock file maintenance merge by themselves (squash) once the required checks pass",
+      "description": "Pinning a dependency to the digest it already has changes no image: chore(deps), one pull request",
+      "matchUpdateTypes": [
+        "pin",
+        "pinDigest"
+      ],
+      "groupName": "pin dependencies",
+      "semanticCommitType": "chore"
+    },
+    {
+      "description": "Non-major updates, pins and the lock file maintenance merge by themselves (squash) once the required checks pass",
       "matchUpdateTypes": [
         "minor",
         "patch",
@@ -257,11 +319,12 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "Major updates: one pull request per ecosystem, reviewed by a person",
+      "description": "Major updates: one pull request per ecosystem, reviewed by a person. fix(deps) because each may hold a shipped dependency (a dev-only one then makes a harmless patch release)",
       "matchUpdateTypes": [
         "major"
       ],
-      "automerge": false
+      "automerge": false,
+      "semanticCommitType": "fix"
     },
     {
       "matchUpdateTypes": [
@@ -297,7 +360,8 @@
       "matchFileNames": [
         ".github/workflows/**"
       ],
-      "groupName": "CI major updates"
+      "groupName": "CI major updates",
+      "semanticCommitType": "ci"
     },
     {
       "description": "A new Python, Node or Postgres in an image is a 'minor' Docker tag for Renovate (3.12 to 3.13), but a new language or server version: one pull request, reviewed by a person",
@@ -314,6 +378,7 @@
       ],
       "automerge": false,
       "groupName": "language versions",
+      "semanticCommitType": "fix",
       "schedule": [
         "at any time"
       ]

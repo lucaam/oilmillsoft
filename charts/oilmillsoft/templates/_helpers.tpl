@@ -119,6 +119,23 @@ Usage: include "oilmillsoft.image" (list $ .Values.images.backend)
 {{- if and .Values.redis.enabled (not .Values.redis.url) (not .Values.redis.existingSecret) -}}true{{- end -}}
 {{- end -}}
 
+{{/* Secret of the internal Valkey's password (default: the application Secret). */}}
+{{- define "oilmillsoft.redisAuthSecretName" -}}
+{{- .Values.redis.auth.existingSecret | default (include "oilmillsoft.secretName" .) -}}
+{{- end -}}
+
+{{/* The media volume: the claim, or an emptyDir when persistence is off. */}}
+{{- define "oilmillsoft.mediaVolume" -}}
+- name: media
+  {{- if .Values.persistence.media.enabled }}
+  persistentVolumeClaim:
+    claimName: {{ include "oilmillsoft.mediaClaimName" . }}
+  {{- else }}
+  emptyDir:
+    sizeLimit: 64Mi
+  {{- end }}
+{{- end -}}
+
 {{/* Name of the media claim. */}}
 {{- define "oilmillsoft.mediaClaimName" -}}
 {{- .Values.persistence.media.existingClaim | default (include "oilmillsoft.componentName" (list . "media")) -}}
@@ -191,6 +208,8 @@ OILMILL_OIDC_CLIENT_SECRET: existingSecret
 OILMILL_SCALE_DEVICE_TOKEN: existingSecret
 OILMILL_FORKLIFT_DEVICE_TOKEN: existingSecret
 OILMILL_TEMPERATURE_DEVICE_TOKEN: existingSecret
+OILMILL_PLANT_DEVICE_TOKEN: existingSecret (the plant gateway is deferred, no token is issued)
+OILMILL_REDIS_PASSWORD: redis.auth
 OILMILL_SUPERUSER_USERNAME: development only (the first superuser comes from the login page)
 OILMILL_SUPERUSER_PASSWORD: development only (the first superuser comes from the login page)
 OILMILL_ALLOW_SEED_WIPE: development only
@@ -251,11 +270,11 @@ OILMILL_ALLOW_SEED_WIPE: development only
       key: {{ required "redis.existingSecretKey is required with redis.existingSecret" $redis.existingSecretKey }}
 {{- else if $redis.enabled }}
 {{- $address := printf "%s:6379/0" (include "oilmillsoft.componentName" (list . "redis")) }}
-{{- if $redis.auth.existingSecret }}
+{{- if $redis.auth.enabled }}
 - name: OILMILL_REDIS_PASSWORD
   valueFrom:
     secretKeyRef:
-      name: {{ $redis.auth.existingSecret }}
+      name: {{ include "oilmillsoft.redisAuthSecretName" . }}
       key: {{ $redis.auth.key }}
 - name: OILMILL_REDIS_URL
   value: "redis://:$(OILMILL_REDIS_PASSWORD)@{{ $address }}"

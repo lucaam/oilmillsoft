@@ -38,17 +38,17 @@ spec:
             - "yes"
             - --dir
             - /data
-            {{- if $redis.auth.existingSecret }}
+            {{- if $redis.auth.enabled }}
             - --requirepass
             - $(REDISCLI_AUTH)
             {{- end }}
-          {{- if $redis.auth.existingSecret }}
+          {{- if $redis.auth.enabled }}
           env:
             # read by valkey-cli too (the probe)
             - name: REDISCLI_AUTH
               valueFrom:
                 secretKeyRef:
-                  name: {{ $redis.auth.existingSecret }}
+                  name: {{ include "oilmillsoft.redisAuthSecretName" . }}
                   key: {{ $redis.auth.key }}
           {{- end }}
           ports:

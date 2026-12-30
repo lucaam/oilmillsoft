@@ -13,7 +13,7 @@ set:
   socketReader.enabled: true
   ingestion.enabled: true
   ingestion.logVolume:
-    nfs: {server: 192.0.2.10, path: /forklift}
+    persistentVolumeClaim: {claimName: forklift-log}
 tests:
   - it: every pod is non-root with the RuntimeDefault seccomp profile
     documentSelector:
@@ -48,6 +48,34 @@ tests:
           path: spec.template.spec.containers[0].resources.limits.cpu
       - exists:
           path: spec.template.spec.containers[0].resources.requests.memory
+
+  - it: so do the init containers of the web pod
+    template: templates/web.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext
+          value: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      - equal:
+          path: spec.template.spec.initContainers[1].securityContext
+          value: *restricted
+
+  - it: every volume is of a type that "restricted" admits (no hostPath, no nfs)
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes[?(@.hostPath)]
+      - notExists:
+          path: spec.template.spec.volumes[?(@.nfs)]
 
   - it: so does the migrations Job
     template: templates/migrate-job.yaml

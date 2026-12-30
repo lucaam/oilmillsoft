@@ -1,5 +1,6 @@
 # The UAT install of docs/deploy/kubernetes.md: CNPG Secret, the cluster's media claim, Valkey
-# with a password, Authentik SSO, push, pinned images.
+# with its password from the application Secret (the default), Authentik SSO, push, pinned
+# images.
 host: oilmillsoft.example.com
 existingSecret: oilmillsoft-secrets
 database:
@@ -14,10 +15,6 @@ images:
   ingestion:
     tag: 0.1.0
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000003
-redis:
-  auth:
-    existingSecret: oilmillsoft-secrets
-    key: OILMILL_REDIS_PASSWORD
 persistence:
   media:
     existingClaim: oilmillsoft-media

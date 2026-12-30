@@ -76,7 +76,7 @@ gh workflow run release.yml --ref main -f bump=patch
 gh workflow run release.yml --ref main -f tag=v0.1.0
 ```
 
-Immagini e chart ripubblicati si ricostruiscono dal commit del tag: hanno digest nuovi, di nuovo firmati e attestati, e i tag `X.Y.Z` si spostano su di loro.
+Immagini e chart ripubblicati si ricostruiscono dal commit del tag: hanno digest nuovi, di nuovo firmati e attestati, e i tag `X.Y.Z` si spostano su di loro. La sezione *Artifacts* della release GitHub resta quella della prima pubblicazione: i digest nuovi sono nel riepilogo del run (job *Publish*), e da lì vanno presi per il repository Flux.
 
 ### Più merge in un solo rilascio
 
@@ -104,13 +104,19 @@ Una release GitHub sbagliata si può segnare come pre-release o modificarne le n
 
 `renovate.json` configura l'app Renovate di GitHub (quella di Mend, come in `lucaam/social-media-reuploader`: nessun workflow self-hosted).
 
-- Gestori: npm (radice, `apps/web-ui`, `docs/manuale`), uv e PEP 621 (`apps/backend/pyproject.toml` e `uv.lock`), pip-compile (`services/ingestion/requirements.lock`), Docker nei Dockerfile e nei compose, fissati per digest, GitHub Actions fissate per SHA, gli strumenti nei workflow (commenti `# renovate:`), Valkey nel chart (tag e digest), gli hook di pre-commit.
+- Gestori: npm (radice, `apps/web-ui`, `docs/manuale`), uv e PEP 621 (`apps/backend/pyproject.toml` e `uv.lock`), pip-compile (`services/ingestion/requirements.lock`), pip (`requirements-docs.txt` del sito della documentazione), Docker nei Dockerfile e nei compose, fissati per digest, GitHub Actions fissate per SHA, gli strumenti nei workflow (commenti `# renovate:`), Valkey nel chart (tag e digest), gli hook di pre-commit.
 - Tipi dei commit:
   - `fix(deps)` per quello che finisce nelle immagini e nel chart: le dipendenze runtime del backend, del bundle della web-ui e del manuale, il lock dell'ingestion, le immagini base dei Dockerfile, Valkey, la manutenzione dei lockfile. Fonderli rilascia una patch;
   - `chore(deps)` e `ci(deps)` per gli strumenti: nessun rilascio.
+  Ogni gruppo contiene aggiornamenti di un solo tipo: il titolo di una pull request fusa da sola non nasconde mai un aggiornamento delle immagini dietro un `chore`.
 - **Automerge.** Minor, patch, digest, pin e la manutenzione settimanale dei lockfile si fondono da soli (squash, con l'auto-merge di GitHub) quando passano i controlli richiesti del ruleset di `main`. Le release nuove di npm e PyPI aspettano 3 giorni prima di poter essere fuse.
-- **Calendario**, come nei riferimenti: pull request raggruppate per ecosistema il lunedì tra le 0 e le 5 (Europe/Rome): `python dependencies`, `npm dependencies`, `docker images`, `dev tools`, `CI`, `lock file maintenance`. Al massimo qualche rilascio patch a settimana.
-- **Major**: una pull request per ecosistema (`npm major updates`, `python major updates`, `docker major updates`, `CI major updates`), mai fusa da Renovate. Lo stesso per una nuova versione di Python, Node o Postgres in un'immagine (`language versions`), che per Renovate è un tag minor.
+- **Calendario**, come nei riferimenti: pull request raggruppate il lunedì tra le 0 e le 5 (Europe/Rome):
+  - `fix(deps)`: `python runtime dependencies`, `npm runtime dependencies`, `image bases` (le immagini base dei tre Dockerfile e Valkey), `lock file maintenance`;
+  - `chore(deps)`: `dev tools` (dipendenze di sviluppo, Playwright, `requirements-docs.txt`, pre-commit, compose e immagini di sviluppo), `pin dependencies`;
+  - `ci(deps)`: `CI`.
+  Al massimo qualche rilascio patch a settimana.
+- **Major**: una pull request per ecosistema (`npm major updates`, `python major updates`, `docker major updates`, `CI major updates`), mai fusa da Renovate, con il tipo `fix(deps)` (o `ci(deps)` per i workflow): può contenere una dipendenza delle immagini. Lo stesso per una nuova versione di Python, Node o Postgres in un'immagine (`language versions`), che per Renovate è un tag minor.
+- **Lock dell'ingestion.** pip-compile di Renovate rilancia il comando scritto in testa a `services/ingestion/requirements.lock` e vuole `--python-version=3.12`, con l'uguale: con lo spazio di oggi salta quel file e lo segnala nella dashboard.
 
 ## Impostazioni una tantum
 

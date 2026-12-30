@@ -55,6 +55,7 @@ imagePullSecrets: []
 # the migrations: its keys are the variable names. Empty: a Secret named like the release
 # (fullname). Keys (docs/deploy/kubernetes.md):
 #   OILMILL_SECRET_KEY                 required, 50+ random characters
+#   OILMILL_REDIS_PASSWORD             required with the internal Valkey (redis.auth), URL-safe
 #   OILMILL_SECRET_KEY_FALLBACKS       optional, previous keys during a rotation (comma separated)
 #   OILMILL_VAPID_PUBLIC_KEY           optional, web push (both keys together:
 #   OILMILL_VAPID_PRIVATE_KEY            `manage.py generate_vapid_keys`)
@@ -96,11 +97,13 @@ redis:
     repository: docker.io/valkey/valkey
     tag: 9.2.2-alpine
     digest: sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
-  # Password of the internal Valkey from a Secret key (URL-safe characters only). Empty: no
-  # password, and any pod of the cluster can reach it.
+  # Password of the internal Valkey from a Secret key (URL-safe characters only): by default the
+  # key OILMILL_REDIS_PASSWORD of the application Secret (existingSecret). Off: no password, and
+  # any pod of the cluster can reach the broker and queue tasks.
   auth:
+    enabled: true
     existingSecret: ""
-    key: redis-password
+    key: OILMILL_REDIS_PASSWORD
   maxmemory: 256mb
   # Append-only file on a PVC: queued tasks survive a restart. Off: an emptyDir.
   persistence:
@@ -176,7 +179,8 @@ podLabels: {}
 # Pod Security "restricted": every container non-root, no privilege escalation, all capabilities
 # dropped, RuntimeDefault seccomp, a read-only root filesystem (the writable paths are emptyDirs
 # and the PVCs). The images' users: 1000 (backend, ingestion), 101 (nginx), 999 (Valkey). Every
-# pod uses the fsGroup 1000, so the shared media volume keeps one group.
+# pod asks for the fsGroup 1000, so a volume that honours it keeps one group for all the pods
+# (whether an NFS volume does depends on its storage class: the backend must be able to write).
 fsGroup: 1000
 containerSecurityContext:
   allowPrivilegeEscalation: false
@@ -310,8 +314,9 @@ web:
 # `manage.py migrate`. A failure stops the install or upgrade: the old pods keep running.
 migrations:
   enabled: true
-  # A first install applies every migration (a few minutes): the HelmRelease timeout must be
-  # longer than this.
+  # A first install applies every migration (a few minutes), after the retries while the database
+  # does not answer yet. The HelmRelease timeout must be longer than this (35m for 1800 s): Helm
+  # giving up first would let a retry delete the Job in the middle of a migration.
   activeDeadlineSeconds: 1800
   backoffLimit: 6
   # Kept a day for its logs; the next upgrade replaces it anyway.
@@ -326,6 +331,8 @@ migrations:
 # -- Uploads (MEDIA_ROOT, /app/media: the mill's logo), read by nginx on /media/. Backend, worker
 # and web mount the same volume, so it must be ReadWriteMany (NFS) unless they all run on one
 # node. The protected archive (certificates, invoices, FIR) is in the database, not here.
+# Disabled: an emptyDir per pod, so an uploaded logo is lost at the next restart and nginx
+# never serves it.
 persistence:
   media:
     enabled: true
@@ -376,9 +383,10 @@ socketReader:
 # -- Extrim K54 forklift log daemon (services/ingestion), from the ingestion image.
 ingestion:
   enabled: false
-  # Volume with the forklift's log folder, mounted read-only on /data/forklift (a volume source:
-  # nfs, persistentVolumeClaim, ...), e.g.
-  #   nfs: {server: 192.168.1.10, path: /export/forklift}
+  # Volume with the forklift's log folder, mounted read-only on /data/forklift (a volume source).
+  # Pod Security "restricted" admits only persistentVolumeClaim, csi, emptyDir, ... (not nfs or
+  # hostPath): a claim bound to an NFS PersistentVolume of the folder, e.g.
+  #   persistentVolumeClaim: {claimName: oilmillsoft-forklift-log}
   logVolume: {}
   logFile: extrim.log
   pollSeconds: null

@@ -170,17 +170,33 @@ tests:
             name: OILMILL_DATABASE_URL
             value: "postgresql://$(OILMILL_DB_USER):$(OILMILL_DB_PASSWORD)@$(OILMILL_DB_HOST):$(OILMILL_DB_PORT)/$(OILMILL_DB_NAME)?sslmode=require"
 
-  - it: uses the internal Valkey, with its password when set
+  - it: uses the internal Valkey with its password from the application Secret
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OILMILL_REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: oilmillsoft
+                key: OILMILL_REDIS_PASSWORD
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_REDIS_URL, value: "redis://:$(OILMILL_REDIS_PASSWORD)@oilmillsoft-redis:6379/0"}
+
+  - it: can run the internal Valkey without a password, only when asked
     documentSelector:
       path: kind
       value: Deployment
     set:
-      redis.auth.existingSecret: app
-      redis.auth.key: OILMILL_REDIS_PASSWORD
+      redis.auth.enabled: false
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OILMILL_REDIS_URL, value: "redis://:$(OILMILL_REDIS_PASSWORD)@oilmillsoft-redis:6379/0"}
+          content: {name: OILMILL_REDIS_URL, value: "redis://oilmillsoft-redis:6379/0"}
 
   - it: an external Redis URL overrides the internal one
     documentSelector:
@@ -227,6 +243,13 @@ tests:
       - failedTemplate:
           errorPattern: "env.OILMILL_SECRET_KEY is not allowed: existingSecret"
 
+  - it: refuses a device token in the env map
+    set:
+      env.OILMILL_PLANT_DEVICE_TOKEN: plain-text
+    asserts:
+      - failedTemplate:
+          errorPattern: "env.OILMILL_PLANT_DEVICE_TOKEN is not allowed"
+
   - it: refuses a variable the chart sets in the env map
     set:
       env.OILMILL_NUM_PROXIES: 1
@@ -271,6 +294,23 @@ tests:
             name: media
             persistentVolumeClaim:
               claimName: oilmillsoft-media
+
+  - it: keeps MEDIA_ROOT writable on a read-only root without the volume
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      persistence.media.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: media, mountPath: /app/media}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            emptyDir:
+              sizeLimit: 64Mi
 
   - it: exposes the backend only inside the cluster
     documentSelector:

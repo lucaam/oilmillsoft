@@ -1,5 +1,6 @@
 # The plant's devices: the scale reader (tcp_listen behind a LoadBalancer) and the forklift
-# daemon (log folder on NFS); external Redis from a Secret; the URL built from the keys.
+# daemon (log folder on a claim bound to an NFS PersistentVolume); external Redis from a Secret;
+# the URL built from the keys.
 host: oilmillsoft.example.com
 extraHosts: [frantoio.example.com]
 database:
@@ -19,7 +20,6 @@ socketReader:
 ingestion:
   enabled: true
   logVolume:
-    nfs:
-      server: 192.168.1.10
-      path: /export/forklift
+    persistentVolumeClaim:
+      claimName: oilmillsoft-forklift-log
   pollSeconds: 5

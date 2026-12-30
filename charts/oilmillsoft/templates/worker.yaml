@@ -55,16 +55,10 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- if .Values.persistence.media.enabled }}
             - name: media
               mountPath: /app/media
-            {{- end }}
       volumes:
         {{- include "oilmillsoft.tmpVolume" . | nindent 8 }}
-        {{- if .Values.persistence.media.enabled }}
-        - name: media
-          persistentVolumeClaim:
-            claimName: {{ include "oilmillsoft.mediaClaimName" . }}
-        {{- end }}
+        {{- include "oilmillsoft.mediaVolume" . | nindent 8 }}
       {{- include "oilmillsoft.scheduling" .Values.worker | nindent 6 }}
 {{- end }}

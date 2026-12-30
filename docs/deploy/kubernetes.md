@@ -2,7 +2,7 @@
 
 Questa guida serve a chi installa OilMillSoft nel cluster con Flux: la UAT su `oilmillsoft.${DOMAIN}`. Il chart è `oci://ghcr.io/lucaam/charts/oilmillsoft` (sorgente in `charts/oilmillsoft`); come si rilascia e come si torna indietro è in [RELEASE.md](../../RELEASE.md). L'installazione con docker compose su un server del frantoio resta quella di [go-live.md](../go-live.md).
 
-I manifest qui sotto seguono le convenzioni del repository Flux del cluster (`OCIRepository` in `flux-system`, `HelmRelease`, `HTTPRoute` su `traefik-gateway`/`websecure`, Postgres su CNPG, segreti SOPS, OIDC con Authentik). Il chart non crea l'HTTPRoute, il Cluster CNPG, il PVC dell'archivio né i Secret: li crea il repository Flux.
+I manifest qui sotto seguono le convenzioni del repository Flux del cluster (`OCIRepository` in `flux-system`, `HelmRelease`, `HTTPRoute` su `traefik-gateway`/`websecure`, Postgres su CNPG, segreti SOPS, OIDC con Authentik). Il chart non crea l'HTTPRoute, il Cluster CNPG né i Secret: li crea il repository Flux, insieme al PVC dell'archivio (il chart ne crea uno solo se `persistence.media.existingClaim` è vuoto).
 
 ## Cosa installa il chart
 
@@ -15,7 +15,7 @@ Con la release `oilmillsoft` nel namespace `oilmillsoft`:
 | Deployment | `oilmillsoft-worker` | Celery, pool prefork, `--concurrency=2` |
 | Deployment | `oilmillsoft-beat` | Celery beat, sempre una replica (`Recreate`) |
 | Job (hook Helm) | `oilmillsoft-migrate` | `manage.py migrate` prima di ogni installazione e aggiornamento |
-| Deployment + Service | `oilmillsoft-redis` | Valkey 9.2 interno (broker di Celery, channel layer, cache), con password |
+| Deployment + Service | `oilmillsoft-redis` | Valkey 9.2 interno (broker di Celery, channel layer, cache), con la password `OILMILL_REDIS_PASSWORD` del Secret dell'app |
 | ServiceAccount | `oilmillsoft` | nessun token montato |
 | facoltativi, spenti | `oilmillsoft-socket-reader`, `oilmillsoft-ingestion` | lettore della bilancia e daemon del muletto: servono la rete e le cartelle dell'impianto |
 
@@ -30,7 +30,7 @@ Con docker compose il backend esegue `migrate` a ogni avvio. Nel cluster le migr
 - se una migrazione fallisce, l'aggiornamento si ferma e i pod vecchi restano su: le migrazioni di OilMillSoft sono compatibili all'indietro (colonne nuove nullable o con `db_default`, data migration separate), quindi il codice vecchio gira anche sullo schema nuovo;
 - un avvio o un riavvio del backend non tocca lo schema.
 
-Il backend all'avvio esegue ancora `ensure_device_tokens`, `configure_sso` e `first_run_setup` (il codice per il primo superuser), poi daphne. Una prima installazione applica tutte le migrazioni, qualche minuto (2 minuti e mezzo su kind): il `timeout` dell'`HelmRelease` va alzato a 20 minuti. Il Job usa il ServiceAccount `default` del namespace, perché durante l'hook `pre-install` quello del chart non esiste ancora, e ritenta fino a 6 volte se il database non risponde ancora.
+Il backend all'avvio esegue ancora `ensure_device_tokens`, `configure_sso` e `first_run_setup` (il codice per il primo superuser), poi daphne. Una prima installazione applica tutte le migrazioni, qualche minuto (2 minuti e mezzo su kind). Il Job ritenta fino a 6 volte se il database non risponde ancora e si ferma comunque dopo 30 minuti (`migrations.activeDeadlineSeconds`): il `timeout` dell'`HelmRelease` va alzato a **35 minuti**, più di quel limite. Se Helm rinunciasse prima, un nuovo tentativo di Flux cancellerebbe il Job a metà di una migrazione. Il Job usa il ServiceAccount `default` del namespace, perché durante l'hook `pre-install` quello del chart non esiste ancora.
 
 ## Requisiti del cluster
 
@@ -40,7 +40,7 @@ Il backend all'avvio esegue ancora `ensure_device_tokens`, `configure_sso` e `fi
 - **Proxy: `OILMILL_NUM_PROXIES=2`** (Traefik più nginx), impostato dal chart (`numProxies: 2`) su web, backend, worker e beat.
 - **Uscita sulla 443** da backend e worker verso Authentik (`auth.${DOMAIN}`, con certificato valido: con il debug spento il provider deve essere HTTPS), verso i servizi push (`fcm.googleapis.com`, `*.push.services.mozilla.com`, `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`), verso `nominatim.openstreetmap.org` (i suggerimenti degli indirizzi, `OILMILL_ADDRESS_LOOKUP_ENABLED`) e verso il DNS. Oggi flannel non applica le NetworkPolicy; se un giorno ce ne sarà una di egress, va aperta per queste destinazioni.
 - **Immagini come `tag@digest`**: il conftest del cluster rifiuta le immagini senza digest. Il chart le rende come `repository:tag@digest` quando `images.*.digest` è impostato; Valkey è già fissato per digest nel chart.
-- **Storage**: il PVC dell'archivio lo crea il cluster (`nfs-flash`, `ReadWriteMany`): backend, worker e web lo montano insieme.
+- **Storage**: il PVC dell'archivio lo crea il cluster (`nfs-flash`, `ReadWriteMany`): backend, worker e web lo montano insieme. Tutti i pod chiedono l'`fsGroup` 1000; se lo storage non lo applica, la cartella del volume deve essere scrivibile dall'utente 1000 (il backend scrive il logo, nginx lo legge).
 
 ## Secret
 
@@ -55,7 +55,7 @@ Il chart lo carica tutto (`envFrom`) in backend, worker, beat e nel Job delle mi
 | Chiave | Obbligatoria | Come si genera |
 |---|---|---|
 | `OILMILL_SECRET_KEY` | sì | `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`. Firma sessioni, link pubblici, chiavi del portale e il codice di primo avvio: non cambiarla dopo aver caricato i dati (per ruotarla, la vecchia in `OILMILL_SECRET_KEY_FALLBACKS`) |
-| `OILMILL_REDIS_PASSWORD` | sì, con i values qui sotto | `python3 -c "import secrets; print(secrets.token_hex(32))"` (solo caratteri sicuri in un URL: finisce in `redis://`) |
+| `OILMILL_REDIS_PASSWORD` | sì, con il Valkey interno (il default: `redis.auth`) | `python3 -c "import secrets; print(secrets.token_hex(32))"` (solo caratteri sicuri in un URL: finisce in `redis://`). Senza, i pod restano in `CreateContainerConfigError` |
 | `OILMILL_OIDC_CLIENT_SECRET` | con l'SSO | il Client Secret del provider di Authentik |
 | `OILMILL_VAPID_PUBLIC_KEY`, `OILMILL_VAPID_PRIVATE_KEY` | per le notifiche push, **tutte e due** | `manage.py generate_vapid_keys` (vedi sotto) |
 | `OILMILL_SECRET_KEY_FALLBACKS` | no | le chiavi precedenti, separate da virgole, durante una rotazione |
@@ -157,8 +157,9 @@ metadata:
   namespace: oilmillsoft
 spec:
   interval: 10m
-  # The pre-install hook applies every migration of a new database (a few minutes).
-  timeout: 20m
+  # Longer than the migrations Job's limit (migrations.activeDeadlineSeconds, 30 minutes): the
+  # pre-install hook applies every migration of a new database.
+  timeout: 35m
   chartRef:
     kind: OCIRepository
     name: oilmillsoft
@@ -184,13 +185,10 @@ spec:
       ingestion:
         tag: "0.1.0"
         digest: sha256:<digest of oilmillsoft-ingestion>
+    # also the password of the internal Valkey (OILMILL_REDIS_PASSWORD)
     existingSecret: oilmillsoft-secrets
     database:
       existingSecret: oilmillsoft-db-app
-    redis:
-      auth:
-        existingSecret: oilmillsoft-secrets
-        key: OILMILL_REDIS_PASSWORD
     persistence:
       media:
         existingClaim: oilmillsoft-media
@@ -314,7 +312,7 @@ curl -s https://oilmillsoft.${DOMAIN}/healthz        # {"status": "ok", "databas
 .claude/skills/pwa/scripts/pwa-audit.sh "https://oilmillsoft.${DOMAIN}"   # 23 PASS
 ```
 
-Lo script della PWA controlla HTTPS e redirect, la cache di `index.html`, degli asset, di `sw.js` e del manifest, manifest e icone, il service worker con la sua denylist (`/api`, `/ws`, `/admin`, `/static`, `/media`, `/healthz`, `/manuale`): deve dare **23 PASS**. Il chart è già passato da qui su kind, via port-forward su `localhost` (senza i due controlli di HTTPS). Poi la prova sui dispositivi del titolare: installazione della PWA, una notifica di prova dal pannello delle notifiche (con `outboundMessages: true`), un accesso con Authentik per ruolo e uno senza gruppi, che deve essere rifiutato, e gli eventi `sso.*` nell'audit.
+Lo script della PWA controlla HTTPS e redirect, la cache di `index.html`, degli asset, di `sw.js` e del manifest, manifest e icone, il service worker con la sua denylist (`/api`, `/ws`, `/admin`, `/static`, `/media`, `/healthz`, `/manuale`): deve dare **23 PASS**. Il chart è già passato da qui su kind, via port-forward su `localhost` (senza i due controlli di HTTPS). Poi, da superuser, carica il logo del frantoio nelle impostazioni e controlla che compaia: il backend scrive sul volume dell'archivio e nginx lo serve da `/media/`. Infine la prova sui dispositivi del titolare: installazione della PWA, una notifica di prova dal pannello delle notifiche (con `outboundMessages: true`), un accesso con Authentik per ruolo e uno senza gruppi, che deve essere rifiutato, e gli eventi `sso.*` nell'audit.
 
 ## Limiti noti della UAT
 
@@ -328,7 +326,7 @@ Lo script della PWA controlla HTTPS e redirect, la cache di `index.html`, degli 
 Spenti di default: in UAT non servono.
 
 - **Bilancia** (`socketReader.enabled`): solo TCP. In modalità `tcp_listen` l'indicatore si collega al Service `oilmillsoft-socket-reader` sulla 9001: per raggiungerlo dalla LAN dell'impianto serve `socketReader.service.type: LoadBalancer` con `externalTrafficPolicy: Local`, così `socketReader.allowedIps` vede l'IP vero dell'indicatore. In `tcp_connect` il lettore si collega lui alla bilancia (indirizzo nelle impostazioni). La bilancia seriale richiede un device sul nodo: non è supportata dal chart. Il token è `OILMILL_SCALE_DEVICE_TOKEN` del Secret.
-- **Muletto** (`ingestion.enabled`): `ingestion.logVolume` è il volume con la cartella del log Extrim K54, montato in sola lettura (per esempio `nfs: {server: ..., path: ...}`; `hostPath` non è ammesso dal Pod Security restricted); `ingestion.logFile` il nome del file (`extrim.log`). Il token è `OILMILL_FORKLIFT_DEVICE_TOKEN`.
+- **Muletto** (`ingestion.enabled`): `ingestion.logVolume` è il volume con la cartella del log Extrim K54, montato in sola lettura; `ingestion.logFile` il nome del file (`extrim.log`). Il Pod Security restricted ammette solo alcuni tipi di volume (`persistentVolumeClaim`, `csi`, `emptyDir`, ...), non `nfs` né `hostPath`: crea un PersistentVolume NFS della cartella, un claim legato a lui, e usa `persistentVolumeClaim: {claimName: ...}`. Il token è `OILMILL_FORKLIFT_DEVICE_TOKEN`.
 
 ## Aggiornamenti
 

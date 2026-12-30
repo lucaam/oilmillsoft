@@ -1,5 +1,5 @@
-# Only the web front and the backend: no worker, beat, migrations Job or media volume; an
-# external Redis URL; plain HTTP; an Ingress.
+# Only the web front and the backend: no worker, beat, migrations Job or media volume (an
+# emptyDir); an external Redis URL; plain HTTP; an Ingress.
 host: oilmillsoft.lan
 tls: false
 numProxies: 1

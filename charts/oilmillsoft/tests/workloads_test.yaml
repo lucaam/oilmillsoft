@@ -58,8 +58,17 @@ tests:
       path: kind
       value: Deployment
     set:
-      redis.auth.existingSecret: app
+      redis.auth.existingSecret: valkey
+      redis.auth.key: password
     asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDISCLI_AUTH
+            valueFrom:
+              secretKeyRef:
+                name: valkey
+                key: password
       - equal:
           path: spec.template.spec.containers[0].image
           value: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
