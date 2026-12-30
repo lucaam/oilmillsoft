@@ -44,7 +44,7 @@ describe('describeAuditEvent', () => {
     expect(describeAuditEvent({ event_type: 'future.thing', payload: {} }, t)).toBe('future.thing')
   })
 
-  it('names the partita by its number, never its id, the id only when an event has no number', () => {
+  it('names the partita by its number, never its id', () => {
     const ref = { ticket_id: 345, queue_number: 12, campaign: '2026/2027' }
     const said = (event_type, payload) => describeAuditEvent({ event_type, payload }, t)
     expect(said('queue.undo.enqueued', ref)).toBe("Annullato l'inserimento in coda della partita n. 12")
@@ -60,9 +60,31 @@ describe('describeAuditEvent', () => {
       .toBe('Avanzamento coda: completata la partita n. 12, avviate 2 partite')
     expect(said('queue.advance', { completed_id: 345, completed_queue_number: 12, started_ids: [] })).toBe('Avanzamento coda: completata la partita n. 12')
     expect(said('queue.advance', { completed_id: null, completed_queue_number: null, started_ids: [346] })).toBe('Avanzamento coda: avviata 1 partita')
-    // an older event without the number (its partita no longer there): the id, the only reference left
-    expect(said('queue.undo.removed', { ticket_id: 345 })).toBe('Partita n. 345 ripristinata')
-    expect(said('queue.advance', { completed_id: 345, started_ids: [] })).toBe('Avanzamento coda: completata la partita n. 345')
+  })
+
+  it('says «partita rimossa» for an older event without the number, never its id as a number', () => {
+    const said = (event_type, payload, lng = 'it') => describeAuditEvent({ event_type, payload }, i18n.getFixedT(lng))
+    const gone = { ticket_id: 345 }
+    const cases = [
+      ['queue.undo.enqueued', gone, "Annullato l'inserimento in coda di una partita rimossa"],
+      ['queue.undo.removed', { ...gone, weighing_ids: [1] }, 'Partita rimossa: ripristinata'],
+      ['queue.undo.status_changed', { ...gone, current_status: 'queued' }, 'Partita rimossa: riportata a In coda'],
+      ['queue.undo.weighings_attached', { ...gone, weighing_ids: [31, 32] }, 'Tolte da una partita rimossa le 2 pesate aggiunte'],
+      ['queue.edited', { ...gone, fields: ['olives_kg'] }, 'Partita rimossa: modificata'],
+      ['queue.advanced', { ...gone, previous_status: 'queued', current_status: 'milling' }, 'Partita rimossa: In coda → In molitura'],
+      ['queue.status_changed', { ...gone, previous_status: 'queued', current_status: 'milling' }, 'Partita rimossa: In coda → In molitura'],
+      ['queue.enqueued', { ...gone, customer_number: 'C0051' }, 'Partita rimossa: inserita in coda (C0051)'],
+      ['queue.weighings_attached', { ...gone, customer_number: 'C0051', weighing_ids: [31] }, '1 pesata aggiunta a una partita rimossa (C0051)'],
+      ['queue.advance', { completed_id: 345, started_ids: [346, 347] }, 'Avanzamento coda: completata una partita rimossa, avviate 2 partite'],
+      ['queue.advance', { completed_id: 345, started_ids: [] }, 'Avanzamento coda: completata una partita rimossa'],
+    ]
+    for (const [type, payload, text] of cases) {
+      expect(said(type, payload), type).toBe(text)
+      expect(said(type, payload, 'en'), type).not.toMatch(/345|#|undefined|null/)
+    }
+    expect(said('queue.undo.removed', gone, 'en')).toBe('Removed partita: restored')
+    // the number, whenever the event has it
+    expect(said('queue.undo.removed', { ...gone, queue_number: 12 })).toBe('Partita n. 12 ripristinata')
   })
 
   it('says whether the members\' series was switched on or off, its type among the filter\'s', () => {

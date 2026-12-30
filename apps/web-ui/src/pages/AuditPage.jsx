@@ -135,8 +135,10 @@ const statusText = (t, status) => (QUEUE_STATUSES.includes(status) ? t(`audit.st
 export function describeAuditEvent(event, t) {
   const payload = event.payload || {}
   const number = payload.customer_number || ''
-  // the partita by its number; its id only on an event written without the number
-  const queue = payload.queue_number || payload.ticket_id || ''
+  // the partita by its number; an older event of a partita removed since has none, and says so
+  // (never its database id, which would read as a number)
+  const queue = payload.queue_number || null
+  const partita = (key) => (queue ? key : `${key}_removed`)
   switch (event.event_type) {
     case 'customer.created':
     case 'customer.updated':
@@ -153,26 +155,27 @@ export function describeAuditEvent(event, t) {
       return t('audit.events.weighing_edited', { id: payload.weighing_id ?? '', fields: (payload.fields || []).join(', ') })
     case 'queue.enqueued':
     case 'queue.removed':
-      return t(`audit.events.${typeKey(event.event_type)}`, { queue, number })
+      return t(partita(`audit.events.${typeKey(event.event_type)}`), { queue, number })
     case 'queue.status_changed':
     case 'queue.advanced':
-      return t('audit.events.queue_status_changed', { queue, from: statusText(t, payload.previous_status), to: statusText(t, payload.current_status) })
+      return t(partita('audit.events.queue_status_changed'), { queue, from: statusText(t, payload.previous_status), to: statusText(t, payload.current_status) })
     case 'queue.advance': {
       const count = payload.started_ids?.length || 0
-      const completed = payload.completed_queue_number || payload.completed_id
-      if (!completed) return t('audit.events.queue_advance', { count })
-      return t(count ? 'audit.events.queue_advance_completed' : 'audit.events.queue_advance_completed_only', { count, queue: completed })
+      if (!payload.completed_id && !payload.completed_queue_number) return t('audit.events.queue_advance', { count })
+      const completed = payload.completed_queue_number || null
+      const key = count ? 'audit.events.queue_advance_completed' : 'audit.events.queue_advance_completed_only'
+      return t(completed ? key : `${key}_removed`, { count, queue: completed })
     }
     case 'queue.undo.enqueued':
     case 'queue.undo.removed':
     case 'queue.edited':
-      return t(`audit.events.${typeKey(event.event_type)}`, { queue })
+      return t(partita(`audit.events.${typeKey(event.event_type)}`), { queue })
     case 'queue.undo.status_changed':
-      return t('audit.events.queue_undo_status_changed', { queue, status: statusText(t, payload.current_status) })
+      return t(partita('audit.events.queue_undo_status_changed'), { queue, status: statusText(t, payload.current_status) })
     case 'queue.weighings_attached':
-      return t('audit.events.queue_weighings_attached', { queue, number, count: payload.weighing_ids?.length || 0 })
+      return t(partita('audit.events.queue_weighings_attached'), { queue, number, count: payload.weighing_ids?.length || 0 })
     case 'queue.undo.weighings_attached':
-      return t('audit.events.queue_undo_weighings_attached', { queue, count: payload.weighing_ids?.length || 0 })
+      return t(partita('audit.events.queue_undo_weighings_attached'), { queue, count: payload.weighing_ids?.length || 0 })
     case 'user.created':
     case 'user.deleted':
     case 'user.password_reset':
