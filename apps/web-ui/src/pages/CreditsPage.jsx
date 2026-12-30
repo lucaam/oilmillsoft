@@ -13,7 +13,7 @@ import PaymentReminderAction from '../features/notifications/PaymentReminderActi
 import { apiFetch, onDataChanged } from '../lib/api'
 import { formatDate, formatEuro, millToday } from '../lib/format'
 import { useConnectivity } from '../offline/ConnectivityProvider'
-import { DataTable, DecimalInput, EmptyState, Page, StatusBadge, notify, useTabParam } from '../ui'
+import { DataTable, DecimalInput, EmptyState, ErrorAlert, Page, StatusBadge, notify, useTabParam } from '../ui'
 
 const TABS = ['credits', 'documents']
 const STATUSES = ['with_residual', 'overdue', 'not_overdue', 'all']
@@ -75,15 +75,22 @@ function Stat({ label, value, color, children, ...rest }) {
   )
 }
 
-function CashToday() {
-  const { t } = useTranslation()
-  const [summary, setSummary] = useState(null)
-  // a tile of the header: without the summary it shows "—", the list is unaffected
-  const load = useCallback(() => {
-    apiFetch(`/credits/cash-summary/?date=${millToday()}`).then(setSummary).catch(() => setSummary(null))
+// Today's cash by method, a tile of the header: { summary, error, reload }. A failed read leaves
+// the tile at "—" and the list unaffected; the page shows the error.
+function useCashToday() {
+  const [state, setState] = useState({ summary: null, error: null })
+  const reload = useCallback(() => {
+    apiFetch(`/credits/cash-summary/?date=${millToday()}`)
+      .then((summary) => setState({ summary, error: null }))
+      .catch((error) => setState({ summary: null, error }))
   }, [])
-  useEffect(() => { load() }, [load])
-  useEffect(() => onDataChanged(['payment.'], load), [load])
+  useEffect(() => { reload() }, [reload])
+  useEffect(() => onDataChanged(['payment.'], reload), [reload])
+  return { ...state, reload }
+}
+
+function CashToday({ summary }) {
+  const { t } = useTranslation()
   return (
     <Stat label={t('credits.page.today')} value={summary ? formatEuro(summary.total) : '—'} data-test-subj="credits-stat-today">
       {summary && summary.methods.length > 0 && (
@@ -105,6 +112,8 @@ function CreditsTab({ user }) {
   const [filters, setFilters] = useState(() => filtersFromParams(searchParams))
   const [search, setSearch] = useState('')
   const [campaigns, setCampaigns] = useState([])
+  const [campaignsError, setCampaignsError] = useState(null)
+  const cash = useCashToday()
   const [rows, setRows] = useState([])
   const [totals, setTotals] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -113,10 +122,19 @@ function CreditsTab({ user }) {
   const [selectedCredits, setSelectedCredits] = useState([])
   const [paying, setPaying] = useState(null)
 
-  useEffect(() => {
-    // without the campaigns the filter offers "all campaigns" only
-    apiFetch('/campaigns/').then((body) => setCampaigns(body?.results || [])).catch(() => setCampaigns([]))
+  // without the campaigns the filter offers "all campaigns" only, and the page says why
+  const loadCampaigns = useCallback(() => {
+    apiFetch('/campaigns/')
+      .then((body) => {
+        setCampaigns(body?.results || [])
+        setCampaignsError(null)
+      })
+      .catch((err) => {
+        setCampaigns([])
+        setCampaignsError(err)
+      })
   }, [])
+  useEffect(() => { loadCampaigns() }, [loadCampaigns])
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ status: filters.status })
@@ -257,8 +275,10 @@ function CreditsTab({ user }) {
         <Stat label={t('credits.page.total_residual')} value={formatEuro(totals?.residual)} data-test-subj="credits-stat-residual" />
         <Stat label={t('credits.page.total_overdue')} value={formatEuro(totals?.overdue)} color="red" data-test-subj="credits-stat-overdue" />
         <Stat label={t('credits.page.customers_overdue')} value={String(totals?.customers_overdue ?? '—')} data-test-subj="credits-stat-customers-overdue" />
-        <CashToday />
+        <CashToday summary={cash.summary} />
       </SimpleGrid>
+      <ErrorAlert error={cash.error} title={t('credits.page.cash_failed')} onRetry={cash.reload} data-test-subj="credits-cash-error" />
+      <ErrorAlert error={campaignsError} title={t('credits.page.campaigns_failed')} onRetry={loadCampaigns} data-test-subj="credits-campaigns-error" />
       {/* credits, payments and documents are gross */}
       <Text size="xs" c="dimmed" data-test-subj="credits-vat-note">{t('credits.amounts_vat_included')}</Text>
       <Group justify="flex-end" gap="sm">

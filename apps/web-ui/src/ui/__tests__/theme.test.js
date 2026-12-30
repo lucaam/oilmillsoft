@@ -141,10 +141,29 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
+  it('draw the filled progress bars of dark mode at 3:1 on their track (WCAG 1.4.11)', () => {
+    const track = dark['--app-progress-track']
+    for (const name of accents) {
+      expect(contrastRatio(theme.colors[name][theme.primaryShade.dark], track), name).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   it('label the filled elements of dark mode in dark text that reads on every fill', () => {
     for (const name of [...accents, 'gray']) {
       const fill = theme.colors[name][theme.primaryShade.dark]
       expect(contrastRatio(dark['--app-on-filled'], fill), name).toBeGreaterThanOrEqual(4.5)
     }
+  })
+})
+
+describe('the progress bars of dark mode', () => {
+  it('stand out at 3:1 from their track and the cards with the default palette, the shades the pages pick included', () => {
+    const theme = buildTheme()
+    const track = surfaceVariables(theme).dark['--app-progress-track']
+    // brand.5: the dashboard and the capacity of the queue; secondary.8: a partita milling
+    for (const fill of [theme.colors.brand[5], theme.colors.secondary[8], theme.colors.brand[theme.primaryShade.dark]]) {
+      expect(contrastRatio(fill, track), fill).toBeGreaterThanOrEqual(3)
+    }
+    expect(contrastRatio(theme.colors.brand[5], DARK[7])).toBeGreaterThanOrEqual(3)
   })
 })

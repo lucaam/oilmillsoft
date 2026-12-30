@@ -103,6 +103,8 @@
     "partita_number": "#{{number}}",
     "bulk_enqueued_one": "Batch in the queue: {{numbers}}",
     "bulk_enqueued_other": "Batches in the queue: {{numbers}}",
-    "bulk_enqueued_undo": "Each enqueue can be undone from the Activity log."
+    "bulk_enqueued_undo": "Each enqueue can be undone from the Activity log.",
+    "focus_not_found": "Weighing #{{id}} not found: it may have been deleted.",
+    "focus_failed": "Could not read weighing #{{id}}: try again from the notification."
   }
 }

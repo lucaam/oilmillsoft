@@ -228,7 +228,13 @@ test.describe('Portale cliente dal QR', () => {
       await expect(toast).toBeVisible({ timeout: 15_000 })
       await expect(toast).not.toContainText(locked.customer.customer_number) // ids only, never who
       await toast.click()
-      await expect(office).toHaveURL(/\/weighings$/)
+      await expect(office).toHaveURL(/\/weighings(\?|$)/)
+      // yesterday's weighing, which the list of today does not have: the page reads it by id and
+      // lists its customer's weighings over every period, the row highlighted
+      const lockedRow = office.locator(`[data-weighing-id="${locked.weighing.id}"]`)
+      await expect(lockedRow).toHaveAttribute('data-highlighted', 'true', { timeout: 15_000 })
+      await expect(office.locator('[data-test-subj="weighings-period-all"]')).toHaveAttribute('aria-pressed', 'true')
+      await expect(office.getByRole('textbox', { name: /Cerca per cliente o numero|Search by customer or number/ })).toHaveValue(locked.customer.customer_number)
       // at least this link (other specs lock and reissue links of their own meanwhile)
       expect((await staff.getJson('/staff-alerts/summary/')).locked_links).toBeGreaterThanOrEqual(1)
     } finally {

@@ -161,7 +161,7 @@ describe('the cultivars of the mill', () => {
       renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
       fireEvent.click(await screen.findByTestId('cultivar-delete-4'))
       fireEvent.click(screen.getByTestId('cultivar-delete-confirm-4'))
-      expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent('«Ogliarola» is already used by weighings or contracts: turn it off instead of deleting it.')
+      expect(await screen.findByTestId('cultivar-error-4')).toHaveTextContent('"Ogliarola" is already used by weighings or contracts: turn it off instead of deleting it.')
     } finally {
       await i18n.changeLanguage('it')
     }
