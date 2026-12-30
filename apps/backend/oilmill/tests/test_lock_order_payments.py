@@ -314,8 +314,8 @@ def test_a_byproduct_sale_racing_the_void_of_its_document_never_deadlocks(monkey
 
 # --- 4. the partita: a document's links against the queue that holds it ---------------------------
 
-# the first lock of a link: its partite, then their credits (before the fix the credits only, the
-# partita taken FOR KEY SHARE at the commit by the link that cites it); of the queue: the partita
+# the first lock of a link: its partite, then their credits (with the credits alone, the link that
+# cites the partita takes it FOR KEY SHARE at its commit); of the queue: the partita
 LINK_LOCKS = ((credits, "_locked_credits"),)
 
 
@@ -328,8 +328,8 @@ def _undo_pickup(ticket):
 def test_a_document_linked_to_a_partita_racing_the_undo_of_its_pickup_never_deadlocks(monkeypatch, first):
     """``link_credit`` holds the partita's credit and writes the link citing the partita (FOR KEY SHARE
     at its commit); the undo of the pickup holds the partita FOR UPDATE and then cancels its credit.
-    Before the fix they held one row each and waited for the other's: now the link takes the partita
-    first, the queue's own first lock, and the second one waits there."""
+    Holding one row each, they would wait for the other's: the link takes the partita first, the
+    queue's own first lock, and the second one waits there."""
     _reseed()
     customer = eh.company_customer()
     ticket, credit = collected_partita(customer)
@@ -381,10 +381,10 @@ def test_a_new_document_of_a_partita_racing_the_undo_of_its_pickup_never_deadloc
 @pytest.mark.parametrize("first", ["payment", "undo"])
 def test_a_payment_with_its_document_racing_the_undo_of_the_pickup_of_its_partita_never_deadlocks(monkeypatch, first):
     """A payment on the partita's credit with a new document writes the link citing the partita (and its
-    reconciliation items). Before the fix it held the credit and waited at its commit for the partita,
-    the undo of the pickup held the partita and waited for the credit. Now the payment takes the partita
-    after the customer and before the credit, where it waits for the undo in either order: the undo
-    cancels the credit, and the payment finds it no longer open."""
+    reconciliation items). Holding the credit, it would wait at its commit for the partita the undo of
+    the pickup holds, and the undo for the credit: the payment takes the partita after the customer and
+    before the credit, where it waits for the undo in either order. The undo cancels the credit, and the
+    payment finds it no longer open."""
     _reseed()
     customer = eh.company_customer()
     ticket, credit = collected_partita(customer)
