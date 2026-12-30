@@ -442,14 +442,14 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
     # office only (StaffReaderMixin): the badges and the credit of the partita's customer
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
-    # the booking the partita comes from (code and slot), null without one
+    # the booking the partita comes from (code, slot and its line), null without one
     booking = serializers.SerializerMethodField()
 
     def get_booking(self, obj):
         booking = obj.booking if obj.booking_id else None
         if booking is None:
             return None
-        return {"id": booking.id, "code": booking.code,
+        return {"id": booking.id, "code": booking.code, "line_id": booking.slot.line_id,
                 "slot_starts_at": serializers.DateTimeField().to_representation(booking.slot.starts_at)}
 
     def get_has_charges(self, obj):
