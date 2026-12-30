@@ -319,6 +319,7 @@
       "cooperative_advance_recorded": "Acconto al socio registrato",
       "cooperative_settlement_voided": "Acconto al socio stornato",
       "cooperative_member_invoice_linked": "Fattura del socio collegata",
+      "cooperative_member_series_changed": "Serie delle fatture dei soci attivata o disattivata",
       "cooperative_member_invoice_created": "Fattura per conto del socio creata dopo il pagamento",
       "cooperative_ristorno_created": "Ristorno registrato",
       "cooperative_ristorno_allocated": "Ristorno ripartito",

@@ -55,6 +55,7 @@
     "cooperative.member_exited",
     "cooperative.member_invoice_created",
     "cooperative.member_invoice_linked",
+    "cooperative.member_series_changed",
     "cooperative.member_updated",
     "cooperative.plan_approved",
     "cooperative.plan_computed",

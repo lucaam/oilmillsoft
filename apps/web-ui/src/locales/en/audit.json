@@ -319,6 +319,7 @@
       "cooperative_advance_recorded": "Advance to a member recorded",
       "cooperative_settlement_voided": "Advance to a member voided",
       "cooperative_member_invoice_linked": "Member's invoice linked",
+      "cooperative_member_series_changed": "Members' invoice series switched on or off",
       "cooperative_member_invoice_created": "Invoice on the member's behalf created after the payment",
       "cooperative_ristorno_created": "Ristorno recorded",
       "cooperative_ristorno_allocated": "Ristorno allocated",
