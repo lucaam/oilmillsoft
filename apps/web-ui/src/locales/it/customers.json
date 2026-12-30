@@ -243,7 +243,8 @@
       "merge_same_customer": "Scegli un cliente diverso da questo.",
       "address_lookup_busy": "Troppe ricerche di indirizzi: riprova tra un secondo.",
       "address_lookup_failed": "Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.",
-      "superuser_required": "Solo un superuser gestisce gli account superuser e il loro ruolo."
+      "superuser_required": "Solo un superuser gestisce gli account superuser e il loro ruolo.",
+      "address_lookup_unavailable": "Il servizio degli indirizzi non è disponibile ora: scrivi l'indirizzo a mano."
     },
     "relations": {
       "queue_tickets": "partite",

@@ -41,6 +41,7 @@ const KEEP_ALL = ({ options }) => options
 const CURRENT_COMMUNE = '__current'
 // the address search waits for the typing to pause: the server allows one search a second
 const ADDRESS_DELAY_MS = 1000
+const ADDRESS_LOOKUP_DOWN = new Set(['address_lookup_failed', 'address_lookup_unavailable'])
 const retryAfterMs = (error) => (Number(error.headers?.get?.('Retry-After')) || 1) * 1000
 const pause = (ms, signal) => new Promise((resolve, reject) => {
   const timer = setTimeout(resolve, ms)
@@ -176,7 +177,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
         if (error?.name === 'AbortError') return
         setAddressSuggestions([])
         if (error instanceof ApiError && error.code === 'address_lookup_busy') return // still busy: the next keystroke searches again
-        if (error instanceof ApiError && error.code === 'address_lookup_failed') {
+        // the service does not answer, or cannot be used now (503 address_lookup_unavailable): typed by hand
+        if (error instanceof ApiError && ADDRESS_LOOKUP_DOWN.has(error.code)) {
           setLookupError((previous) => ({ ...previous, address: customerErrorText(error, 'customers.form.lookup_failed') }))
           return
         }
