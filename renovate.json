@@ -392,6 +392,21 @@
         "docker.io/valkey/valkey"
       ],
       "enabled": false
+    },
+    {
+      "description": "The CI tests the versions production runs (CNPG Postgres 16, Valkey or Redis 7, Node 24 of the web image, Python 3.12): a new major there comes with the images, as a planned upgrade, never as a Renovate bump of the workflows",
+      "matchFileNames": [
+        ".github/workflows/**"
+      ],
+      "matchPackageNames": [
+        "postgres",
+        "redis",
+        "node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ]
 }
