@@ -335,7 +335,7 @@ Sopra le scelte leggi:
 - se la molitura che si completa non ha una linea e tutte le partite da avviare vanno sulla linea
   della loro prenotazione, "La linea va alla molitura completata.".
 
-<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (b6798dd8; services/queue.py:442-450, pages/queue/AdvanceDialog.jsx:56-63): la partita prenotata resta sulla linea della prenotazione, la linea liberata va alla prima avviata senza prenotazione. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 66): la partita prenotata resta sulla linea della prenotazione, la linea liberata va alla prima avviata senza prenotazione (b6798dd8; services/queue.py:442-450, pages/queue/AdvanceDialog.jsx:56-63). -->
 
 Se nel frattempo la linea scelta è stata disattivata, sotto **Linea** compare "La linea scelta non
 esiste o non è più attiva: scegline un'altra." e quella linea resta nell'elenco, ma non si può più

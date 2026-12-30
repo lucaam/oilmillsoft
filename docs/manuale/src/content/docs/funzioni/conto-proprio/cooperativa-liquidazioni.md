@@ -203,7 +203,7 @@ Una fattura del socio vale per un solo pagamento, e il suo totale deve essere l'
 - un documento collegato a un altro pagamento, per esempio di un'altra campagna o collegato nel frattempo da un altro utente: «Il documento è già collegato a un altro pagamento: scegline un altro.»;
 - un documento con un totale diverso dall'importo del pagamento: «Il totale del documento (… €) non è quello del pagamento (… €).».
 
-<!-- DA VERIFICARE: scelta provvisoria (services/cooperative_settlement.py:931-939): il totale del documento si confronta con la somma delle imputazioni del pagamento alla voce. Il modulo toglie i documenti collegati ai pagamenti non stornati delle liquidazioni della campagna aperta (SettlementsTab.jsx:111-113, :683); il server controlla ogni pagamento non stornato (cooperative_settlement.py:931-935). Da confermare con il titolare. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 68): il totale del documento si confronta con il versato, cioè la somma delle imputazioni del pagamento alla voce (services/cooperative_settlement.py:931-939). Il modulo toglie i documenti collegati ai pagamenti non stornati delle liquidazioni della campagna aperta (SettlementsTab.jsx:111-113, :683). -->
 
 ## IVA della fattura per conto del socio
 

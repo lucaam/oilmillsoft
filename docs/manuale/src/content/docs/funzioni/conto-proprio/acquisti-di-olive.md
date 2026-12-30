@@ -223,7 +223,7 @@ Solo gli amministratori revocano. **Revoca l'approvazione** compare su ogni assu
 
 Un **Acquisto** torna **Valorizzata**: si valorizza di nuovo, e **Storna** torna disponibile (vedi [Stornare un'assunzione](#stornare-unassunzione)). Le **Olive proprie** tornano invece **Da valorizzare** e perdono la valorizzazione, come un conferimento: non si valorizzano più, e **Storna** torna disponibile. Un **Conferimento del socio** torna **Da valorizzare** e perde la valorizzazione: lo liquida la cooperativa con il piano di liquidazione (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).
 
-<!-- DA VERIFICARE: scelta provvisoria del backend (39c5328c): un conferimento con l'approvazione revocata torna da valorizzare e lo prende il piano di liquidazione. Da confermare con il titolare. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 71): un conferimento con l'approvazione revocata torna da valorizzare e lo prende il piano di liquidazione (39c5328c). -->
 
 Il programma non revoca l'approvazione di un'assunzione:
 

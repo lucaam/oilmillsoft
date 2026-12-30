@@ -162,7 +162,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `stock.adjust` | Perdite, giacenze iniziali e storni di movimenti (anche di lotti, sottoprodotti, sansa, acque, spandimento, prodotto finito); la sansa delle moliture senza percentuale. La misura delle acque di una molitura la storna anche chi ha `byproducts.pomace`, finché la molitura non è in un'operazione SIAN confermata o inviata | Regola **Possono rettificare** |
 | `stock.admin` | Ritirare una botte, regole delle giacenze | amministratori |
 
-<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (e88818c8; views/pomace.py:52-59, services/vegetation_water.py:548-554): l'Ufficio storna la misura delle acque fino alla conferma SIAN della molitura. -->
+<!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 67): l'Ufficio storna la misura delle acque fino alla conferma SIAN della molitura (e88818c8; views/pomace.py:52-59, services/vegetation_water.py:548-554). -->
 
 ### Confezionamento e prodotto finito
 
