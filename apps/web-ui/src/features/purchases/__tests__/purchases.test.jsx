@@ -155,7 +155,7 @@ describe('purchases helpers', () => {
     expect(api.warningText({ code: 'contract_quantity_exceeded', max_kg: '1000.000', total_kg: '1250.000' }))
       .toBe('Quantità del contratto superata: 1250,00 kg su un massimo di 1000,00 kg.')
     expect(api.warningText({ code: 'supplier_payment_overdue', due_date: '2026-12-05', days_late: 1, late_interest_extra_points: '4.00' }))
-      .toBe('Scaduto il 05/12/26 da 1 giorni: interessi di mora maggiorati di 4.00 punti.')
+      .toBe('Scaduto il 05/12/26 da 1 giorni: interessi di mora maggiorati di 4,00 punti.')
     expect(api.warningText({ code: 'something_new' })).toBe('Avviso (something_new)')
     expect(api.confirmationCodes([{ code: 'origin_tank_mismatch', confirm: true }, { code: 'category_declared_unverified', severity: 'info' }]))
       .toEqual(['origin_tank_mismatch'])

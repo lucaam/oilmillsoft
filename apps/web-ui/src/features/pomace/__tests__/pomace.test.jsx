@@ -131,6 +131,14 @@ describe('PomaceTab', () => {
     expect(screen.queryByTestId('pomace-opening-new')).toBeNull() // stock.adjust: the administrators
   })
 
+  it('says the declared percentage and the last inventory\'s day as people write them', async () => {
+    server({ 'GET /pomace/summary/': summary({ last_inventory: { id: 4, counted_on: '2026-11-25', counted_kg: '900.00' } }), 'GET /pomace/movements/': { results: [], count: 0 } })
+    wrap(<PomaceTab user={office} />)
+    expect(await screen.findByTestId('pomace-percent')).toHaveTextContent('Percentuale dichiarata40,00 %')
+    expect(screen.getByText('25/11/26')).toBeInTheDocument()
+    expect(screen.queryByText('2026-11-25')).toBeNull()
+  })
+
   it('shows the movements with their code and SIAN draft, the DDT action and no reversal for the office', async () => {
     server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [movement()], count: 1 } })
     wrap(<PomaceTab user={office} />)

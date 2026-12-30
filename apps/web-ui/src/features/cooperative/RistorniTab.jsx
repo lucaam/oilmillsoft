@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Anchor, Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { onDataChanged } from '../../lib/api'
-import { FOUR_DIGIT_YEAR, formatDate, millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, formatNumber, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { allocateRistorno, approveRistorno, createRistorno, deleteRistorno, loadRistorni } from './cooperativeApi'
@@ -86,7 +86,7 @@ export default function RistorniTab({ campaign }) {
               <StatusBadge tone={ristorno.status === 'approved' ? 'success' : 'warning'}>{t(`cooperative.plan_statuses.${ristorno.status}`)}</StatusBadge>
             </Group>
             <Text size="sm">{t('cooperative.ristorni.summary', { total: euro(ristorno.total_amount), allocated: euro(ristorno.allocated),
-              basis: t(`cooperative.ristorni.basis_${ristorno.basis}`), capital: ristorno.capital_percent })}</Text>
+              basis: t(`cooperative.ristorni.basis_${ristorno.basis}`), capital: formatNumber(ristorno.capital_percent, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</Text>
             {ristorno.legal_note && <Text size="sm" data-test-subj={`cooperative-ristorno-note-${ristorno.id}`}>{t('cooperative.ristorni.legal_note', { reference: ristorno.legal_note })}</Text>}
             {ristorno.withholding_total && (
               <Text size="sm" data-test-subj={`cooperative-ristorno-withholding-${ristorno.id}`}>

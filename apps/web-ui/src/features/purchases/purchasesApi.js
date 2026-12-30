@@ -7,7 +7,7 @@ import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll, nextPagePath } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { euroText, kgText, percentText } from './purchasesModel'
-import { formatDate, readableDates } from '../../lib/format'
+import { formatDate, formatNumber, readableDates } from '../../lib/format'
 
 export const POLICY_SECTION = 'own_account'
 export const POLICY_PATH = '/admin-policy/own_account/'
@@ -212,6 +212,8 @@ export const voidPayment = (id, body, options) => post(paths.paymentVoid(id), bo
 const KG_FIELDS = ['max_kg', 'total_kg', 'available_kg', 'kg', 'required_kg']
 const AMOUNT_FIELDS = ['limit', 'amount', 'residual']
 const PERCENT_FIELDS = ['yield_percent', 'register_yield_percent', 'expected_yield_percent', 'tolerance_points']
+// numbers the texts follow with their unit («4,00 punti»): the language's separator only
+const POINT_FIELDS = ['late_interest_extra_points']
 const DAY_FIELDS = ['due_date', 'signed_on', 'since', 'delivered_on', 'not_before', 'td01_due', 'td24_due', 'previous_issued_on', 'valid_from',
   'conventional_end_date']
 
@@ -224,6 +226,7 @@ export function codeValues(data) {
     if (KG_FIELDS.includes(key)) values[key] = kgText(value)
     else if (AMOUNT_FIELDS.includes(key)) values[key] = euroText(value)
     else if (PERCENT_FIELDS.includes(key)) values[key] = percentText(value)
+    else if (POINT_FIELDS.includes(key)) values[key] = formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     else if (DAY_FIELDS.includes(key)) values[key] = formatDate(value)
     else values[key] = value
   }
