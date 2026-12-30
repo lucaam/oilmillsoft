@@ -139,7 +139,7 @@ services:
   # Read-only mounts, copied to /tmp: nothing is written into the sources.
   simulators-test:
     profiles: ["test"]
-    image: python:3.12-slim
+    image: python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}

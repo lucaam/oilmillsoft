@@ -75,7 +75,7 @@ services:
   # Works on a copy of the sources so nothing is written into the bind mount.
   ingestion-test:
     profiles: ["test"]
-    image: python:3.12-slim
+    image: python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
     volumes:
       - ./services/ingestion:/src:ro
     command: sh -c "cp -r /src /tmp/ingestion && cd /tmp/ingestion && pip install -q --disable-pip-version-check '.[dev]' && ruff check . && pytest -q"
