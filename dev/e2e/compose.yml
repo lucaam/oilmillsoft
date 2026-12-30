@@ -42,6 +42,11 @@ services:
 
   web-ui:
     ports: !reset []
+    environment:
+      # The E2E needs no hot reload: polling instead of one inotify watch per file, or Vite's
+      # watcher fails with EMFILE where fs.inotify.max_user_instances is low (128 by default)
+      # and the stack never gets ready.
+      CHOKIDAR_USEPOLLING: "true"
 
   sso:
     build:

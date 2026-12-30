@@ -55,6 +55,7 @@ fi
 PW_VERSION="$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")"
 PW_IMAGE="mcr.microsoft.com/playwright:v${PW_VERSION}-noble"
 
+# shellcheck disable=SC2329 # invoked by the EXIT trap below
 cleanup() {
   if [ "${KEEP_STACK:-0}" = "1" ]; then
     echo "KEEP_STACK=1: stack '$PROJECT' left running (stop with: ${COMPOSE[*]} down -v)"

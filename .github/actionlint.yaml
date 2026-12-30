@@ -1,0 +1,5 @@
+# actionlint (https://github.com/rhysd/actionlint/blob/main/docs/config.md): the hook of
+# .pre-commit-config.yaml, run by the "Lint" job of ci.yml. The workflows run on GitHub-hosted
+# runners only, and every `run:` script is checked by shellcheck.
+self-hosted-runner:
+  labels: []

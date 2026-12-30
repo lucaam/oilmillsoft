@@ -55,8 +55,8 @@ test.describe('Primo avvio reale (DB vuoto)', () => {
         data: { username: 'intruder', password: 'Frantoio-2026!', setup_code: SETUP_CODE },
       })
       expect(refused.status()).toBe(403)
-      const body = await refused.json()
-      expect(body.detail).toContain('solo quando non esistono utenti')
+      // the refusal's stable code (views/auth.py), not its wording, which the copy may change
+      expect((await refused.json()).code).toBe('bootstrap_closed')
     })
   })
 })

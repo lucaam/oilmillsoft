@@ -1,0 +1,41 @@
+# gitleaks (https://github.com/gitleaks/gitleaks): the "Secret scan (gitleaks)" job of ci.yml
+# scans every commit with this file, the gitleaks hook of .pre-commit-config.yaml the staged
+# changes. The default rules, plus allowlists for the test values that only look like keys:
+# each one is limited to the files where those values live and to their exact shape.
+title = "OilMillSoft"
+
+[extend]
+useDefault = true
+
+# The Idempotency-Key header of the API tests (HTTP_IDEMPOTENCY_KEY in Django's test client) is
+# a UUID the client chooses for a request, not a credential. Some tests keep it in a variable
+# first: `key = "<uuid>"`, then HTTP_IDEMPOTENCY_KEY=key.
+[[allowlists]]
+description = "Idempotency keys (UUIDs) of the backend tests"
+condition = "AND"
+paths = ['''^apps/backend/oilmill/tests/test_[a-z0-9_]+\.py$''']
+regexTarget = "line"
+regexes = [
+  '''HTTP_IDEMPOTENCY_KEY"?\s*[:=]\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"''',
+  '''^\s*key = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"$''',
+]
+
+# The device keys of the tests (Authorization: Device <key>) are made-up strings with a
+# sequential tail, e.g. "scale-key-0123456789abcdefghij": never a device's real key.
+[[allowlists]]
+description = "Placeholder device keys of the backend tests"
+condition = "AND"
+paths = ['''^apps/backend/oilmill/tests/test_[a-z0-9_]+\.py$''']
+regexes = ['''^[a-z]+-key-0123456789abcdef[a-z]*$''']
+
+# The VAPID pair of the isolated PWA E2E stack: generated once for that stack and committed on
+# purpose (see the file's header). Production reads its own pair from .env. Only these two
+# values, only in that file.
+[[allowlists]]
+description = "Test-only VAPID key pair of the PWA E2E stack"
+condition = "AND"
+paths = ['''^dev/e2e/pwa\.compose\.yml$''']
+regexes = [
+  '''^3I95MrI2UTUrY3wEBx3QEzrVb1nYdjL1QaB6v0CMlPc$''',
+  '''^BJu0cdQlvme1XCwvGihjL9XDHmYhwcGw1TdKSwm0DeFZfIoqi-OOkcMp0JsJIP57RWNpMkmooQ80X_4owalTmrk$''',
+]

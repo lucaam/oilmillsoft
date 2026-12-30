@@ -1,0 +1,83 @@
+# Hooks run locally (`pre-commit install --install-hooks -t pre-commit -t commit-msg`) and in CI:
+# the "Lint" job of .github/workflows/ci.yml runs every hook on every file, except
+#   - ruff-check: the Backend, Ingestion and Simulators jobs run it with their own versions;
+#   - gitleaks: here it checks the staged changes, the "Secret scan" job every commit;
+#   - zizmor: run on its own there, with a token for the online audits.
+# Every hook is pinned to a commit (`pre-commit autoupdate --freeze`, the tag in the comment).
+# Keep the ruff rev equal to the ruff of apps/backend/uv.lock.
+minimum_pre_commit_version: "4.0.0"
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      # Syntax only (--unsafe): Compose files use the `!reset` merge tag. Helm templates are
+      # not YAML.
+      - id: check-yaml
+        args: [--unsafe, --allow-multiple-documents]
+        exclude: ^charts/[^/]+/templates/
+      - id: check-json
+        # JSON with comments (TypeScript and editor configuration)
+        exclude: (^|/)(tsconfig[^/]*|jsconfig[^/]*|\.vscode/[^/]+)\.json$
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: f12be1ebaa5351c1fc76472de98db2c3446c8253 # frozen: v0.16.10
+    hooks:
+      # each project with its own configuration (pyproject.toml)
+      - id: ruff-check
+        files: ^(apps/backend|services/ingestion|dev/simulators)/
+
+  # The shell scripts of the stack and of the E2E runner (the skills' helper scripts are not
+  # part of the product).
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: 8dc88d495a00d8777322d609d3bbeb32fe16bfda # frozen: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        args: [-x]
+        exclude: ^\.claude/
+
+  # GitHub Actions: actionlint (shellcheck checks the `run:` scripts), the workflow JSON schema,
+  # a timeout-minutes on every job and zizmor (security audits: injections, permissions,
+  # credentials, pinning).
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: 805f85e558841bf4d852335e036b33d2b26be1cc # frozen: v1.7.12.25
+    hooks:
+      - id: actionlint
+        additional_dependencies: [shellcheck-py==0.12.0.1]
+
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 5cd68003238a7d47422b94d96a5fa492667cc92c # frozen: 0.40.0
+    hooks:
+      - id: check-github-workflows
+      - id: check-github-workflows-require-timeout
+      - id: check-renovate
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: a8821fe59d8acea05adef9c37bbe982230518200 # frozen: v1.34.0
+    hooks:
+      - id: zizmor
+        args: [--no-progress]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # commitlint.config.mjs on the message of each commit (needs Node.js): the commitlint of
+  # .github/commitlint/package-lock.json, as the "commitlint" check of pr-title.yml.
+  - repo: local
+    hooks:
+      - id: commitlint
+        name: commitlint (Conventional Commits)
+        entry: >-
+          sh -c '[ -x .github/commitlint/node_modules/.bin/commitlint ]
+          || npm ci --prefix .github/commitlint --ignore-scripts --no-audit --no-fund --silent;
+          .github/commitlint/node_modules/.bin/commitlint --edit "$1"' --
+        language: system
+        stages: [commit-msg]
