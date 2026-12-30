@@ -841,6 +841,12 @@ def live_self_invoice_lines(**target):
     return EInvoiceLine.objects.filter(**target, einvoice__in=live_invoices())
 
 
+def intake_invoiced(intake) -> bool:
+    """In a live self-invoice or a live fiscal document: its approval is not revoked any more (``intake_invoiced``)."""
+    return (live_self_invoice_lines(olive_intake=intake).exists()
+            or intake.document_links.filter(document__voided_at__isnull=True).exists())
+
+
 def _check_voidable(intake):
     ticket = intake.weighing.queue_ticket if intake.weighing.queue_ticket_id else None
     if ticket is not None:
@@ -1232,7 +1238,9 @@ def approve_intake(intake_id, *, actor):
 
 
 def revoke_approval(intake_id, data, *, actor):
-    """An approved valuation back to ``priced`` with a reason, never once paid or invoiced."""
+    """An approved valuation back to ``priced`` with a reason, never once paid or invoiced. A member's contribution
+    (valued before the rule that leaves it to the cooperative's settlement) goes back to ``open`` without its
+    valuation, so that a settlement plan takes it."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"))
     with transaction.atomic():
@@ -1241,12 +1249,21 @@ def revoke_approval(intake_id, data, *, actor):
             raise PurchaseError(409, "intake_not_approved", "La valorizzazione non è approvata.", intake_id=intake.id)
         if live_allocations(intake) > 0:
             raise PurchaseError(409, "intake_paid", "L'assunzione ha pagamenti: storna prima i pagamenti.", intake_id=intake.id)
-        if (live_self_invoice_lines(olive_intake=intake).exists()
-                or intake.document_links.filter(document__voided_at__isnull=True).exists()):
+        if intake_invoiced(intake):
             raise PurchaseError(409, "intake_invoiced", "L'assunzione è in una fattura o autofattura.", intake_id=intake.id)
-        intake.price_status, intake.approved_at, intake.approved_by = OI.PRICE_PRICED, None, None
-        intake.save(update_fields=["price_status", "approved_at", "approved_by"])
-        audit("purchase.intake_approval_revoked", {"intake_id": intake.id, "reason": reason}, actor=actor, target=intake)
+        before = intake_snapshot(intake)
+        intake.approved_at, intake.approved_by = None, None
+        if intake.kind == OI.KIND_CONTRIBUTION:
+            intake.price_status, intake.priced_at = OI.PRICE_OPEN, None
+            intake.price_mode, intake.yield_percent, intake.yield_basis = "", None, ""
+            intake.oil_kg, intake.analysis, intake.category = None, None, ""
+            intake.unit_price, intake.amount, intake.amount_fixed_on, intake.price_lines = None, None, None, []
+            intake.save()
+        else:
+            intake.price_status = OI.PRICE_PRICED
+            intake.save(update_fields=["price_status", "approved_at", "approved_by"])
+        audit("purchase.intake_approval_revoked", {"intake_id": intake.id, "reason": reason, "price_status": intake.price_status},
+              actor=actor, target=intake, before=before, after=intake_snapshot(intake))
         publish(actor, intake_id=intake.id)
     return intake
 
