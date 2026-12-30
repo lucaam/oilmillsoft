@@ -258,7 +258,7 @@ suggerimento degli indirizzi. Finché Redis non torna:
   `nominatim.openstreetmap.org` si conta in Redis, e senza il conteggio il backend non manda
   ricerche: risponde `503` con il codice `address_lookup_unavailable`, e nel log compare
   `Cache add failed: Redis unreachable, continuing without it`. Nella scheda cliente, sotto
-  **Cerca indirizzo**, l'ufficio legge "Il servizio degli indirizzi non è disponibile: scrivi
+  **Cerca indirizzo**, l'ufficio legge "Il servizio degli indirizzi non è disponibile ora: scrivi
   l'indirizzo a mano." e compila l'indirizzo nei suoi campi;
 - le pagine non si aggiornano da sole e gli avvisi ai clienti risultano non inviati: vedi
   [Tempo reale e schermi](#tempo-reale-e-schermi) e

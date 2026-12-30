@@ -333,15 +333,16 @@ un amministratore. Una pesata la cui partita è già in molitura non si annulla.
 Per una pesata del conto proprio l'annullamento storna anche l'assunzione di olive, con i suoi
 limiti, con gli stessi messaggi della pagina **Acquisti**:
 
-- con il prezzo approvato, "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi
-  stornala.";
+- con il prezzo approvato, "Il prezzo dell'assunzione è approvato: un amministratore ne revoca
+  l'approvazione, poi si storna."; gli amministratori leggono "Il prezzo dell'assunzione è
+  approvato: revoca prima l'approvazione, poi stornala.";
 - con dei pagamenti, "L'assunzione ha pagamenti: storna prima i pagamenti.";
 - per un conferimento in un piano di liquidazione approvato, "Il conferimento è in un piano di
   liquidazione approvato: non si storna più.";
 - per un conferimento di un socio con acconti nella campagna, "Il socio ha acconti nella campagna:
-  chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni)."; gli
-  amministratori leggono "Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci ›
-  Liquidazioni).".
+  chiedi a un amministratore di stornarli (Soci › Liquidazioni)."; gli amministratori leggono "Il
+  socio ha acconti nella campagna: storna prima gli acconti (Soci › Liquidazioni), e di un acconto
+  pagato prima i suoi pagamenti.".
 
 Vedi [Acquisti di olive](/manuale/funzioni/conto-proprio/acquisti-di-olive/#stornare-unassunzione).
 

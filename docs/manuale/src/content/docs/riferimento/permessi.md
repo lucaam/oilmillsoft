@@ -105,7 +105,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri, scegliere la linea all'avvio con più linee attive | ufficio e Tablet |
+| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri, scegliere la linea all'avvio e in **Avanza…**, con più linee attive | ufficio e Tablet |
 | `milling.destination` | Destinazione dell'olio a fine molitura (T0A o T0B, botte) | ufficio e Tablet |
 | `queue.notify_customer` | Avvisi email e SMS al cliente («olio pronto») | personale d'ufficio |
 | `booking.read` | Vedere calendari, slot e prenotazioni | ufficio e Tablet |
@@ -233,7 +233,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `supplier_payments.void` | Stornare un pagamento a un fornitore | Regola **Chi storna un pagamento a un fornitore**; se paga un socio, solo amministratori |
 | `own_account.policy` | Regole del conto proprio | amministratori |
 | `cooperative.members` | Libro soci, anche solo per vederlo | amministratori |
-| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS), i loro documenti fiscali e i pagamenti che liquidano un socio, anche nel **Registro attività**; attivare o disattivare la serie AS, con un motivo (non ancora da una pagina) | amministratori |
+| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS), i loro documenti fiscali e i pagamenti che liquidano un socio, anche nel **Registro attività**; attivare o disattivare la serie AS, con un motivo (**Impostazioni**, sezione **Serie dei soci (AS)**) | amministratori |
 | `cooperative.policy` | Regole della cooperativa | amministratori |
 
 ### Notifiche e amministrazione
@@ -282,7 +282,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
-- Nella pagina **Coda**, con più linee attive, la linea la scelgono all'avvio il personale d'ufficio e il Tablet. **Avanza…** avvia senza chiedere: la prima partita avviata prende la linea della molitura completata, se ne ha una; le altre quella della prenotazione, se c'è.
+- Nella pagina **Coda**, con più linee attive, la linea la scelgono il personale d'ufficio e il Tablet, all'avvio e in **Avanza…**. Con **Avanza…** la prima partita avviata va sulla linea liberata dalla molitura completata, se ne ha una; le altre sulla linea scelta, oppure, con **Non indicata: quella della prenotazione, se c'è**, su quella della loro prenotazione.
 - Una partita si rimuove dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.

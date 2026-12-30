@@ -208,7 +208,9 @@ All'avvio della molitura una partita prenotata va sulla linea dello slot: con pi
 finestra della linea propone **Quella della prenotazione** (vedi
 [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Con **Avanza…**
 la prima partita avviata va invece sulla linea che la molitura completata lascia libera, se quella
-molitura ne ha una (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#far-avanzare-la-coda)).
+molitura ne ha una. Con più linee attive le altre vanno sulla **Linea** scelta nella finestra, e
+sulla linea dello slot solo con **Non indicata: quella della prenotazione, se c'è** (vedi
+[Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
 
 ## Gli stati della prenotazione
 

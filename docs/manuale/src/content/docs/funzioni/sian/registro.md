@@ -173,8 +173,9 @@ Nella scheda **Tutte** i filtri stanno sopra la tabella: **Stato**, **Codice**, 
 I filtri restano nell'indirizzo della pagina.
 
 Dalla [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) il registro si
-apre già filtrato su una partita: il filtro compare come **Partita #...** e si toglie con
-**Togli il filtro**.
+apre già filtrato su una partita: il filtro compare come **Partita n. … (…)**, con il numero della
+partita e la campagna, per esempio "Partita n. 12 (2026/27)", e si toglie con **Togli il filtro**.
+Se il programma non trova più la partita, il filtro compare come "Partita (id …)".
 
 ## Rivedere e completare una bozza
 
@@ -260,11 +261,21 @@ Una categoria che le regole bloccano si salva solo con un'analisi che la dimostr
 cambiano mentre la riga è aperta, per esempio perché una viene stornata, il salvataggio è
 rifiutato e sotto il campo compare:
 
-- "Le analisi dell'olio non dimostrano questa categoria." se la riga ha analisi, ma nessuna
-  dimostra la categoria scelta. Il messaggio non dice quali parametri mancano: controllali
-  nell'analisi, in [Qualità](/manuale/funzioni/molitura/qualita/#registrare-il-rapporto-di-prova);
+- "Le analisi non dimostrano «…»: all'ultima mancano …." se la riga ha analisi, ma nessuna
+  dimostra la categoria scelta, e all'analisi prelevata per ultima mancano dei parametri che la
+  categoria limita. Il messaggio nomina la categoria e i parametri, per esempio "all'ultima mancano
+  K232, ΔK": completali nell'analisi, in
+  [Qualità](/manuale/funzioni/molitura/qualita/#registrare-il-rapporto-di-prova);
+- "Le analisi dell'olio non dimostrano questa categoria." negli altri casi in cui la riga ha
+  analisi ma nessuna dimostra la categoria scelta, per esempio con i valori fuori dai limiti;
 - "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi." se la
   riga non ha più analisi.
+
+Quando salvi una categoria che un'analisi dimostra, la riga tiene il riferimento a quell'analisi.
+Nel dettaglio della riga, dopo la **Categoria**, compare **Analisi della categoria** con il
+rapporto di prova: "Rapporto … del …", oppure "Analisi (id …)" se il programma non riesce a
+leggere il rapporto. **Apri le analisi** apre la scheda **Analisi** della pagina **Qualità**. Se il
+fatto cambia la categoria della riga, il riferimento all'analisi si toglie.
 
 ### Correggere un valore che viene dal fatto
 

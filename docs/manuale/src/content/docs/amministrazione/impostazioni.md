@@ -1,6 +1,6 @@
 ---
 title: Impostazioni del frantoio
-description: Nome, logo e colori, tara delle cassette, capienza, tempi e rese previste della molitura, prezzi di riserva, coda, partite e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio, numerazione da un altro programma.
+description: Nome, logo e colori, tara delle cassette, capienza, tempi e rese previste della molitura, prezzi di riserva, coda, partite e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio, numerazione da un altro programma, serie dei soci.
 sidebar:
   order: 3
 ---
@@ -174,11 +174,22 @@ In fondo al riquadro, **Numerazione da un altro programma** decide da dove conti
 
 Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, e si conferma con **Salva**. I passi completi e le regole sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma).
 
+### Serie dei soci (AS)
+
+Sotto la numerazione, la sezione **Serie dei soci (AS)** attiva o disattiva la serie in cui si numerano le fatture emesse per conto dei soci della cooperativa. La vedono solo gli amministratori, e solo se il programma ha la serie AS.
+
+1. Spunta **Serie attiva** per attivarla, oppure togli la spunta per disattivarla (serve la rete: senza, la casella è disattivata).
+2. Nella conferma leggi l'avviso: per l'attivazione "Una serie unica per tutti i soci va verificata con il commercialista.", per la disattivazione "Con la serie disattivata le fatture per conto dei soci non si creano.".
+3. Scrivi il **Motivo**, da 10 a 200 caratteri, e premi **Attiva la serie** oppure **Disattiva la serie**.
+
+Il link **Apri la serie dei soci**, nei rifiuti della serie disattivata della pagina **Soci**, porta qui (`/settings#einvoice-member-series`). I passi completi sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#attivare-o-disattivare-la-serie-dei-soci).
+
 ## Regole e controlli
 
 - Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
 - Il salvataggio di **Pesate e tara** scrive un evento con i campi cambiati e i valori prima e dopo. Nel registro compare come **Impostazioni delle pesate modificate**, senza i valori.
 - La numerazione da un altro programma scrive eventi propri: **Progressivo d'invio allo SdI impostato** e **Punto di partenza della numerazione impostato**, anche per i DDT.
+- L'attivazione e la disattivazione della serie dei soci scrivono **Serie delle fatture dei soci attivata o disattivata**, con il motivo. Come gli altri eventi della cooperativa, lo vedono solo gli amministratori.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
