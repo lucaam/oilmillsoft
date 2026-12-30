@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Ufficio, Amministrazione]
 revisori: [Titolare, Ufficio, Amministrazione]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-PAG-07 · Controllare i ricavi del giorno
@@ -30,7 +30,7 @@ Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un 
 1. Si apre «Ricavi di oggi»: sotto il titolo compare «Ricavi stimati — data», con il numero dei clienti e i kg del periodo.
 2. Si sceglie il «Periodo»: «Oggi», «Ieri», «Settimana», oppure «Dal» e «Al».
 3. In alto: «Totale stimato», «Olive pesate (validate)», «Clienti con prezzo», «Prezzo medio».
-4. La tabella ha una riga per cliente: «Totale kg», «Prezzo/kg» (o «Prezzi diversi»), «Importo». «Dettagli» mostra le pesate e le «Righe di partita».
+4. La tabella ha una riga per cliente: «Totale kg», «Prezzo/kg» (o «Prezzi diversi»), «Importo». «Dettagli» mostra le pesate, con l'«Ora pesata» per un solo giorno e la «Data e ora» per un periodo più lungo, e le «Righe di partita».
 5. Si può cercare un cliente e filtrare «Senza prezzo/kg» o «Con pesate»; «Esporta CSV» scarica la tabella.
 6. Un amministratore preme «Modifica prezzo», scrive il nuovo prezzo al kg, vede «Nuovo importo delle pesate» e preme «Applica il prezzo».
 
@@ -105,7 +105,7 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/analytics.py` (`validated_weighings`, `default_price` da `AppConfiguration`, `revenue_by_customer`, `_listed_price` con `PriceCatalog.on(price_day(weighing))` e `pricing.price_per_kg`, 7d3e33c, e il ripiego `default_price` solo se `_listed_price` è `None`, c00e98e7, `totals`, `reprice`); righe di partita da `services/pricing.revenue_partita_lines` e `PriceCatalog`.
 - Viste: `apps/backend/oilmill/views/settings_dashboard.py` (`todays_customer_charges` STAFF, `TodaysCustomerChargeDetailView` PATCH ADMINS, `_revenue_range` con `MAX_RANGE_DAYS = 366`, prezzo `PRICE_STEP` 4 decimali, 0…999999,9999).
-- UI: `apps/web-ui/src/pages/RevenueTodayPage.jsx` (titolo `nav.revenue_today` e descrizione `revenue_today.description`, c3fae6ec; `revenueRow`, `averageDecimal` non pesata, `exportCsv` con `decimalCell` sulle stringhe dell'API, 509b5bf6), `features/pricing/RevenuePartitaLines.jsx`; capability `revenue.reprice` (ADMINS).
+- UI: `apps/web-ui/src/pages/RevenueTodayPage.jsx` (titolo `nav.revenue_today` e descrizione `revenue_today.description`, c3fae6ec; `revenueRow`, `averageDecimal` non pesata, `exportCsv` con `decimalCell` sulle stringhe dell'API, 509b5bf6; nei dettagli `revenue_today.weighing_time` con `formatTime` per un giorno, `revenue_today.weighing_moment` con `formatDateTime` per più giorni, 01c71bd9), `features/pricing/RevenuePartitaLines.jsx`; capability `revenue.reprice` (ADMINS).
 - Test: `apps/backend/oilmill/tests/test_revenue_range.py`, `test_revenue_local_date.py`, `test_charges.py`; E2E `tests/e2e/revenue-today.spec.js`.
 - Specifiche: `docs/specs/fase-2-funzioni-competitor.md` F3 («Ricavi», AC LIST-4); `docs/specs/fase-2-pagamenti-e-limiti.md` AC-21.
 

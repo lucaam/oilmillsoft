@@ -7,7 +7,7 @@ revisori: [Ufficio]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-29
-codice: 57dd78b2
+codice: 8b5bf8ac
 ---
 
 # UC-COM-03 · Notifiche per l'ufficio

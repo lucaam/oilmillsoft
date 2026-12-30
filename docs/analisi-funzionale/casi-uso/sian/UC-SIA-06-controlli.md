@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-SIA-06 · Controlli delle registrazioni SIAN prima della conferma e dell'invio
@@ -122,5 +122,5 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 |---|---|---|---|
 | X1 | R20 | Il parere dell'ondata F (§5) dice che il segnaposto della fattura «non supera il controllo del documento»; ma per il T6 `document_required` è `warn` (`default_severity` `BY_CODE`), quindi il segnaposto si accetta e finisce nel file. | Da decidere con D1: far fallire come blocco il caso `invoice_reference_missing` anche per il T6. |
 | X2 | R30 | `deadline` è configurabile a `block`: in `confirm` un blocco esclude la riga prima di guardare `deadline_reason`, quindi una tardiva non si conferma più (resta solo la registrazione a mano). | Da decidere con D2: togliere `deadline` dai configurabili o mantenerlo sempre accettabile con motivo. |
-| X3 | R16 | `record_bulk_sale` (`services/bulk_oil.py:510`) non verifica che l'acquirente non sia un consumatore finale (scelta provvisoria 23, Reg. UE 2022/2104 art. 4): l'unica barriera è `subject_code` sulla S1 (codice soggetto SIAN e CUAA), che si può impostare anche come avviso. **Risolta in e7e6ac5 il 29/12/2026**: per la destinazione vendita `bulk_oil._trade_warnings` (`services/bulk_oil.py:429`) rifiuta con 409 `bulk_to_consumer_forbidden` un acquirente o un destinatario con `vat_regime` privato o senza partita IVA, prima di toccare la botte (R34); con partita IVA ma senza `sian_subject_code` né `Customer.is_oil_operator` (migrazione 0141) chiede la conferma `bulk_buyer_not_oil_operator` con motivo. S4 e S5 non sono controllati; `is_oil_operator` non ha ancora un campo in nessuna pagina. | Controllo alla vendita in UC-PRP-04; qui segnalarlo. |
+| X3 | R16 | `record_bulk_sale` (`services/bulk_oil.py:510`) non verifica che l'acquirente non sia un consumatore finale (scelta provvisoria 23, Reg. UE 2022/2104 art. 4): l'unica barriera è `subject_code` sulla S1 (codice soggetto SIAN e CUAA), che si può impostare anche come avviso. **Risolta in e7e6ac5 il 29/12/2026**: per la destinazione vendita `bulk_oil._trade_warnings` (`services/bulk_oil.py:429`) rifiuta con 409 `bulk_to_consumer_forbidden` un acquirente o un destinatario con `vat_regime` privato o senza partita IVA, prima di toccare la botte (R34); con partita IVA ma senza `sian_subject_code` né `Customer.is_oil_operator` (migrazione 0141) chiede la conferma `bulk_buyer_not_oil_operator` con motivo. S4 e S5 non sono controllati. `is_oil_operator` si imposta dalla scheda cliente, casella «Operatore dell'olio» (commit 40c599ee, già a 57dd78b2). | Controllo alla vendita in UC-PRP-04; qui segnalarlo. |
 | X4 | R25 | La densità del controllo è fissa (0,9000-0,9300), mentre il confezionamento usa `bottling_density_min/max` configurabili con gli stessi valori iniziali: cambiando quelle, i due controlli divergono. | Leggere l'intervallo dalla politica. |

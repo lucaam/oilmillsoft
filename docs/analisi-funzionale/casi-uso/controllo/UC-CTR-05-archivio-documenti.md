@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-CTR-05 · Archivio dei documenti
@@ -97,7 +97,7 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/archive.py` (`store`, `download`, `sniff`, `clean_filename`, `content_type_for`; `CONTENT_TYPES` con 9 estensioni, `_SIGNATURES`, `_SNIFF_ORDER`, `MAX_NAME=200`, `DEFAULT_MAX_BYTES=10 MiB`); limite da `PROTECTED_FILE_MAX_BYTES` (`OILMILL_PROTECTED_FILE_MAX_BYTES`, `config/settings.py`). Errori 400 `file_empty`, `file_too_large`, `invalid_kind`, `invalid_file`, `file_type_not_allowed` (con `allowed`), `file_content_mismatch`.
+- Servizio: `apps/backend/oilmill/services/archive.py` (`store`, `download`, `sniff`, `clean_filename`, `content_type_for`; `CONTENT_TYPES` con 9 estensioni, `_SIGNATURES`, `_SNIFF_ORDER`, `MAX_NAME=200`); limite `archive.max_bytes()` da `settings.PROTECTED_FILE_MAX_BYTES` (`OILMILL_PROTECTED_FILE_MAX_BYTES`, default 10 MiB in `config/settings.py:112`; da cd9bd8f7 senza il default ripetuto in `archive.py`). Errori 400 `file_empty`, `file_too_large`, `invalid_kind`, `invalid_file`, `file_type_not_allowed` (con `allowed`), `file_content_mismatch`.
 - Modello: `ProtectedFile` (`content` binario nel database, mai sotto `MEDIA_ROOT`; `KIND_CHOICES`: `quality_certificate`, `einvoice_xml`, `sdi_receipt`, `technical_report`, `fir`, `inventory_report`, `haccp_attachment`, `compliance_document`, `contract`, `member_document`, `purchase_document`, `label_asset`, `other`; `sha256`, `size_bytes`; `PROTECT` dalle righe che lo citano).
 - Download: `views/archive.py` (`file_response`: `Content-Disposition: attachment`, `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`; `ProtectedFileView` STAFF). Sottoclassi: `views/quality.AnalysisCertificateView`, `views/einvoicing.EInvoiceXmlView`, `TransmissionXmlView`, `ReceiptFileView`, `views/spreading.NoticeReportView`, `views/pomace.MovementFirView`, `InventoryReportView`, `WaterFirView`, `views/haccp.EntryAttachmentView`, `DocumentFileView`, `TrainingFileView` (`haccp.training`, ADMINS), `views/purchases.ContractFileView`, `DocumentFileView`, `views/cooperative.MemberDocumentView` (`cooperative.members`, ADMINS), `views/labels.ArticleLogoView`.
 - Chiamate a `archive.store`: `services/quality.py`, `services/einvoicing/issue.py`, `services/pomace.store_file`, `services/haccp.py`, `services/purchases.py`, `services/cooperative.py`, `services/labels.py` (`LOGO_EXTENSIONS`).
