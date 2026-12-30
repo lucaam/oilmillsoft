@@ -134,6 +134,18 @@ PREVIOUS_CAMPAIGN = (
 PREVIOUS_CUSTOMERS = ("C0006", "C0007", "C0008", "C0010", "C0011", "C0012")
 
 
+# The named customers of the E2E dataset (oilmill_dev.seeding), as the manual shows them: recognisably invented
+# (docs/manuale/STILE.md §9), C0004 a company.
+FICTIONAL_CUSTOMERS = {
+    "C0001": ("Cliente", "Prova 01", "Cliente Prova 01"),
+    "C0002": ("Cliente", "Prova 02", "Cliente Prova 02"),
+    "C0003": ("Cliente", "Prova 03", "Cliente Prova 03"),
+    "C0004": ("", "", "Società Agricola Prova S.r.l."),
+    "C0005": ("Cliente", "Prova 05", "Cliente Prova 05"),
+    "C0009": ("Cliente", "Prova 09", "Cliente Prova 09"),
+}
+
+
 def _restart_ids():
     """After the wipe the tables of ``STABLE_IDS`` are empty: their ids start again from 1."""
     with connection.cursor() as cursor:
@@ -202,6 +214,10 @@ class _Manuale:
         Customer.objects.filter(full_name__startswith="Cliente E2E ").update(
             last_name=Replace("last_name", Value("E2E "), Value("Prova ")),
             full_name=Replace("full_name", Value("Cliente E2E "), Value("Cliente Prova ")))
+        # the named customers of the E2E dataset look real in a public manual: invented names, no phone or email
+        for number, (first, last, full) in FICTIONAL_CUSTOMERS.items():
+            Customer.objects.filter(customer_number=number).update(first_name=first, middle_name="", last_name=last,
+                                                                   full_name=full, mobile="", phone="", email="")
         TankMovement.objects.filter(notes="Carico seed E2E").update(notes="Giacenza iniziale")
         PriceList.objects.filter(name=E2E_PRICE_LIST_NAME).update(name="Listino della campagna", notes="")
         MillingBatch.objects.filter(notes__startswith="Seed E2E").update(notes="")
