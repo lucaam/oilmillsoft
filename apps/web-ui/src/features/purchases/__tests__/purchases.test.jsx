@@ -429,6 +429,9 @@ describe('OwnPartiteTab', () => {
     // only the own partite of the queue
     expect(await screen.findByTestId('own-partita-row-40')).toBeInTheDocument()
     expect(screen.queryByTestId('own-partita-row-9')).toBeNull()
+    // the olives of a partita and of an intake to the gram, alike in both tables
+    expect(screen.getByTestId('own-partita-row-40')).toHaveTextContent('1250,000 kg')
+    expect(await screen.findByTestId('own-free-row-21')).toHaveTextContent('1250,000 kg')
     fireEvent.click(await screen.findByTestId('checkboxSelectRow-21'))
     fireEvent.click(screen.getByTestId('own-partita-create'))
     await waitFor(() => expect(writes).toHaveLength(1))

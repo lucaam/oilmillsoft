@@ -8,7 +8,7 @@ import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { attachToOwnPartita, createOwnPartita, errorText, loadIntakes, loadOwnTickets, paths } from './purchasesApi'
-import { intakeKgText, kgText, momentText, partyText } from './purchasesModel'
+import { intakeKgText, momentText, partyText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
@@ -44,7 +44,7 @@ export default function OwnPartiteTab({ user }) {
     }
     clear?.()
     const number = result.data?.queue_number
-    notify.success(t('purchases.partite.created', { number, kg: kgText(result.data?.olives_kg) }))
+    notify.success(t('purchases.partite.created', { number, kg: intakeKgText(result.data?.olives_kg) }))
     // the queue's undo of the enqueue, only after an ok answer
     if (result.data?.event_id) {
       undoStore.setLastAction({
@@ -67,7 +67,7 @@ export default function OwnPartiteTab({ user }) {
       return
     }
     clear?.()
-    notify.success(t('purchases.partite.attached', { number: result.data?.queue_number, kg: kgText(result.data?.olives_kg) }))
+    notify.success(t('purchases.partite.attached', { number: result.data?.queue_number, kg: intakeKgText(result.data?.olives_kg) }))
     free.reload()
     tickets.reload()
   }
@@ -75,7 +75,7 @@ export default function OwnPartiteTab({ user }) {
   const ownColumns = [
     { field: 'queue_number', name: t('purchases.partite.number'), render: (value) => `#${value ?? '—'}` },
     { field: 'status', name: t('purchases.partite.status'), render: (status) => t(`queue.status.${status}`, { defaultValue: status }) },
-    { field: 'olives_kg', name: t('purchases.partite.olives'), align: 'right', render: (value) => kgText(value) },
+    { field: 'olives_kg', name: t('purchases.partite.olives'), align: 'right', render: intakeKgText },
     { field: 'weighings', name: t('purchases.partite.weighings'), align: 'right', render: (weighings) => (weighings || []).length, sortable: (item) => (item.weighings || []).length },
     { field: 'batch', name: t('purchases.partite.tank'), sortable: false, render: (batch) => batch?.storage_tank?.code ?? '—' },
     { field: 'created_at', name: t('purchases.partite.created_at'), render: momentText },
@@ -139,7 +139,7 @@ export default function OwnPartiteTab({ user }) {
             <NativeSelect miw={220} label={t('purchases.partite.target')} value={target} onChange={(event) => setTarget(event.currentTarget.value)}
               data-test-subj="own-partita-target"
               data={[{ value: '', label: t('purchases.partite.choose_target') },
-                ...queued.map((ticket) => ({ value: String(ticket.id), label: `#${ticket.queue_number} · ${kgText(ticket.olives_kg)}` }))]} />
+                ...queued.map((ticket) => ({ value: String(ticket.id), label: `#${ticket.queue_number} · ${intakeKgText(ticket.olives_kg)}` }))]} />
           )}
         </Group>
         <ErrorAlert error={error} data-test-subj="own-partita-error" />
