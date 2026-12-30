@@ -417,6 +417,32 @@ def test_the_migration_names_the_partita_in_the_queue_events_written_with_its_id
     assert "completed_queue_number" not in AuditEvent.objects.get(pk=advance.pk).payload
 
 
+def test_the_migration_names_a_removed_partita_from_another_of_its_events():
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("oilmill.migrations.0158_audit_queue_removed_partita_number")
+    # partita 900001 is gone: its removal says its number and campaign, its start only the number
+    AuditEvent.objects.create(event_type="queue.removed", payload={"ticket_id": 900001, "queue_number": 7, "campaign": "2026/27"})
+    edited = AuditEvent.objects.create(event_type="queue.edited", payload={"ticket_id": 900001, "fields": ["olives_kg"]})
+    AuditEvent.objects.create(event_type="queue.status_changed", payload={"ticket_id": 900002, "queue_number": 8})
+    advanced = AuditEvent.objects.create(event_type="queue.advanced", payload={"ticket_id": 900002})
+    advance = AuditEvent.objects.create(event_type="queue.advance", payload={"completed_id": 900002, "started_ids": [900001],
+                                                                             "started_queue_numbers": [7]})
+    unknown = AuditEvent.objects.create(event_type="queue.edited", payload={"ticket_id": 900003, "fields": ["olives_kg"]})
+
+    migration.forward(django_apps, None)
+
+    assert AuditEvent.objects.get(pk=edited.pk).payload == {"ticket_id": 900001, "fields": ["olives_kg"], "queue_number": 7,
+                                                             "campaign": "2026/27"}
+    assert AuditEvent.objects.get(pk=advanced.pk).payload == {"ticket_id": 900002, "queue_number": 8}
+    assert AuditEvent.objects.get(pk=advance.pk).payload["completed_queue_number"] == 8
+    assert AuditEvent.objects.get(pk=unknown.pk).payload == {"ticket_id": 900003, "fields": ["olives_kg"]}  # «partita rimossa»
+    # backwards nothing goes: the keys are those the code writes since 0156
+    assert migration.Migration.operations[0].reversible
+
+
 def test_customer_and_kilos_of_a_manual_partita_are_fixed_before_milling_only(tablet):
     _capacity(2)
     created = _post(tablet, "/api/v1/queue-tickets/enqueue-customer/", {"customer_id": CustomerFactory().id, "olives_kg": "100"})
