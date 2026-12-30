@@ -8,12 +8,24 @@
 import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import starlightLinksValidator from 'starlight-links-validator'
+import cspInlineHashes from './src/integrations/csp-inline-hashes.mjs'
 
 export default defineConfig({
   base: process.env.MANUALE_BASE || '/manuale',
   trailingSlash: 'always',
   // Niente telemetria né richieste esterne in fase di build.
   telemetry: false,
+  // CSP nella pagina: gli script e gli elementi <style> inline passano solo con il loro hash,
+  // calcolato a ogni build da Astro e, per gli script is:inline di Starlight, da cspInlineHashes
+  // ('unsafe-inline' resta solo per gli attributi style di Starlight, come --depth della barra
+  // laterale). 'wasm-unsafe-eval' serve a Pagefind. Il browser applica anche la CSP dell'header
+  // di nginx: vale la più stretta.
+  security: {
+    csp: {
+      scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"] },
+      styleDirective: { resources: ["'self'", { resource: "'unsafe-inline'", kind: 'attribute' }] },
+    },
+  },
   integrations: [
     starlight({
       title: 'Manuale OilMillSoft',
@@ -47,5 +59,6 @@ export default defineConfig({
         { label: 'Riferimento', items: [{ autogenerate: { directory: 'riferimento' } }] },
       ],
     }),
+    cspInlineHashes(),
   ],
 })
