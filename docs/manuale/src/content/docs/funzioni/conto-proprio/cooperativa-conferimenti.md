@@ -63,7 +63,7 @@ Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni*
 
 Nel secondo caso un amministratore storna prima gli acconti del socio in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#stornare-un-acconto): di un acconto pagato storna prima i pagamenti (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#stornare-un-pagamento)). Poi storni il conferimento.
 
-Un conferimento con il prezzo **Approvata**, approvato con una versione precedente del programma, non ha **Storna**. Un amministratore lo apre in **Acquisti**, scheda **Assunzioni**, e preme **Revoca l'approvazione** con un motivo: si può finché il conferimento non ha pagamenti. Il conferimento torna **Valorizzata** e si storna (vedi [Revocare l'approvazione](/manuale/funzioni/conto-proprio/acquisti-di-olive/#revocare-lapprovazione)).
+Un conferimento con il prezzo **Approvata**, approvato con una versione precedente del programma, non ha **Storna**. Un amministratore lo apre in **Acquisti**, scheda **Assunzioni**, e preme **Revoca l'approvazione** con un motivo: si può finché il conferimento non ha pagamenti. Il conferimento torna **Da valorizzare** senza la sua valorizzazione, come ogni conferimento: lo prende il piano di liquidazione, oppure lo storni (vedi [Revocare l'approvazione](/manuale/funzioni/conto-proprio/acquisti-di-olive/#revocare-lapprovazione)).
 
 Anche l'invalidazione della pesata storna il conferimento, con gli stessi blocchi e gli stessi messaggi, secondo il ruolo. Controlla in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/) se il piano della campagna è approvato o se il socio ha acconti.
 
