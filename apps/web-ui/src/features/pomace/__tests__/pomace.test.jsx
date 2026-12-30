@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -691,6 +691,92 @@ describe('the vegetation water tab, its writes', () => {
     fireEvent.click(within(modal).getByTestId('vegwater-reverse-confirm'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/vegetation-water/movements/9/reverse/', body: { reason: 'Giacenza iniziale sbagliata' } })
+  })
+
+  // the measure of a milling: who records it reverses it until a SIAN line of the milling is confirmed
+  const measure = (fields = {}) => water({ id: 12, kind: 'production', m3: '2.350', signed_m3: '2.350', measured: true, milling_batch_id: 4,
+    ticket: { id: 3, queue_number: 12 }, reason: '', milling_sian_confirmed: false, ...fields })
+
+  it('the office reverses the measure of a milling until the SIAN confirms it, the administrator also after', async () => {
+    server(base({ 'GET /vegetation-water/movements/': { results: [water(), measure(), measure({ id: 13, milling_batch_id: 5, milling_sian_confirmed: true }),
+      measure({ id: 15, milling_batch_id: 6, measured: false, reversible: false })], count: 4 } }))
+    const { unmount } = wrap(<VegetationWaterTab user={office} />)
+    expect(await screen.findByTestId('vegwater-reverse-12')).toBeInTheDocument()
+    expect(screen.getByTestId('vegwater-movement-row-13')).toBeInTheDocument()
+    expect(screen.queryByTestId('vegwater-reverse-13')).toBeNull() // confirmed at the SIAN
+    expect(screen.queryByTestId('vegwater-reverse-9')).toBeNull() // an opening balance
+    expect(screen.queryByTestId('vegwater-reverse-15')).toBeNull() // an estimate is measured, not reversed
+    unmount()
+    wrap(<VegetationWaterTab user={admin} />)
+    expect(await screen.findByTestId('vegwater-reverse-13')).toBeInTheDocument()
+    expect(screen.getByTestId('vegwater-reverse-12')).toBeInTheDocument()
+    expect(screen.queryByTestId('vegwater-reverse-15')).toBeNull()
+  })
+
+  it('after the reversal of its measure the milling is offered again to be measured', async () => {
+    let reversed = false
+    const milling = { batch_id: 4, ticket_id: 3, queue_number: 12, customer_number: 'C0012', started_at: '2026-11-20T08:00:00+01:00',
+      completed_at: '2026-11-20T10:00:00+01:00' }
+    const calls = server(base({
+      'GET /vegetation-water/movements/': () => ({ results: reversed
+        ? [water({ id: 14, kind: 'reversal', reverses_id: 12, reversible: false }), measure({ reversed_by_id: 14, reversible: false })]
+        : [measure()], count: reversed ? 2 : 1 }),
+      'POST /vegetation-water/movements/12/reverse/': () => {
+        reversed = true
+        return [water({ id: 14, kind: 'reversal', reverses_id: 12, reversible: false }), 201]
+      },
+      // ?without_water_production=1: the server lists the milling again once its measure is reversed
+      'GET /quality/millings/': () => ({ count: reversed ? 1 : 0, results: reversed ? [milling] : [] }),
+    }))
+    wrap(<VegetationWaterTab user={office} />)
+    // the millings the form offers, once read (each opening reads them)
+    const millingOptions = async () => {
+      const reads = calls.filter((call) => call.path === '/quality/millings/').length
+      fireEvent.click(screen.getByTestId('vegwater-movement-new'))
+      const modal = await screen.findByTestId('vegwater-movement-modal')
+      fireEvent.change(within(modal).getByTestId('vegwater-movement-kind'), { target: { value: 'production' } })
+      const select = await within(modal).findByTestId('vegwater-movement-milling')
+      await waitFor(() => expect(calls.filter((call) => call.path === '/quality/millings/')).toHaveLength(reads + 1))
+      await act(async () => {})
+      const values = [...select.querySelectorAll('option')].map((option) => option.value)
+      fireEvent.click(within(modal).getByTestId('vegwater-movement-cancel'))
+      await waitFor(() => expect(screen.queryByTestId('vegwater-movement-modal')).toBeNull())
+      return values
+    }
+    await screen.findByTestId('vegwater-reverse-12')
+    expect(await millingOptions()).toEqual([''])
+    fireEvent.click(screen.getByTestId('vegwater-reverse-12'))
+    const modal = await screen.findByTestId('vegwater-reverse-modal')
+    fireEvent.change(within(modal).getByTestId('vegwater-reverse-reason'), { target: { value: 'Misura letta sulla vasca sbagliata' } })
+    fireEvent.click(within(modal).getByTestId('vegwater-reverse-confirm'))
+    await findToast('Movimento stornato')
+    expect(posts(calls)).toMatchObject([{ path: '/vegetation-water/movements/12/reverse/', body: { reason: 'Misura letta sulla vasca sbagliata' } }])
+    // the list reloads: the measure is reversed, no reversal is offered on it again
+    expect(await screen.findByTestId('vegwater-movement-row-14')).toBeInTheDocument()
+    expect(screen.queryByTestId('vegwater-reverse-12')).toBeNull()
+    expect(await millingOptions()).toEqual(['', '4'])
+  })
+
+  it('a measure confirmed at the SIAN meanwhile is refused with its own text, and the row loses the reversal', async () => {
+    let confirmed = false
+    const calls = server(base({
+      'GET /vegetation-water/movements/': () => ({ results: [measure({ milling_sian_confirmed: confirmed })], count: 1 }),
+      'POST /vegetation-water/movements/12/reverse/': () => {
+        confirmed = true
+        return [{ detail: 'La molitura è già confermata nel registro SIAN: lo storno spetta a chi può rettificare.', code: 'milling_sian_confirmed',
+          movement_id: 12, milling_batch_id: 4 }, 403]
+      },
+    }))
+    wrap(<VegetationWaterTab user={office} />)
+    fireEvent.click(await screen.findByTestId('vegwater-reverse-12'))
+    const modal = await screen.findByTestId('vegwater-reverse-modal')
+    fireEvent.change(within(modal).getByTestId('vegwater-reverse-reason'), { target: { value: 'Misura letta sulla vasca sbagliata' } })
+    fireEvent.click(within(modal).getByTestId('vegwater-reverse-confirm'))
+    expect(await within(modal).findByText("La molitura è già in un'operazione SIAN confermata: lo storno della misura spetta a un amministratore."))
+      .toBeInTheDocument()
+    expect(posts(calls)).toHaveLength(1)
+    await waitFor(() => expect(screen.queryByTestId('vegwater-reverse-12')).toBeNull())
+    expect(screen.getByTestId('vegwater-reverse-modal')).toBeInTheDocument()
   })
 })
 

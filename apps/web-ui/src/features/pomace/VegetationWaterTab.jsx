@@ -17,7 +17,8 @@ const EER = /^\d{6}\*?$/
 // The vegetation water in m³ (3 decimals): the containers with stock, volume and the age of the
 // oldest water (L. 574/1996 art. 6: the storage limit and the notice to the mayor), and the
 // movements: the estimate of each milling and its measure, the exits as waste with their FIR, the
-// losses and the opening balance with a reason, the transfers, the reversals (stock.adjust). The
+// losses and the opening balance with a reason, the transfers, the reversals (stock.adjust; the
+// measure of a milling also byproducts.pomace, until the milling is confirmed at the SIAN). The
 // physical stock never goes below zero (409 `stock_negative` with the day). Writes with
 // byproducts.pomace; the `pomace.` and `spreading.` events reload.
 export default function VegetationWaterTab({ user }) {
@@ -62,6 +63,8 @@ export default function VegetationWaterTab({ user }) {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
+      // the milling was confirmed at the SIAN meanwhile: its row loses the reversal
+      if (err instanceof ApiError && err.code === 'milling_sian_confirmed') load()
       throw errorText(err, 'pomace.reverse_failed')
     }
     done(t('pomace.reversed'))
@@ -166,7 +169,7 @@ export default function VegetationWaterTab({ user }) {
     },
     {
       name: t('pomace.reverse'),
-      available: (row) => canAdjust && row.reversible,
+      available: (row) => row.reversible && (canAdjust || (canWrite && row.kind === 'production' && row.measured && !row.milling_sian_confirmed)),
       render: (row) => (
         <OnlineOnly showReason={false}>
           <Button size="xs" variant="subtle" color="red" onClick={() => setDialog({ name: 'reverse', movement: row })} data-test-subj={`vegwater-reverse-${row.id}`}>
