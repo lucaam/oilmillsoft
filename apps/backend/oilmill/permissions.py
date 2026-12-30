@@ -38,7 +38,7 @@ def user_role(user):
         return None
     # Always read the profile from the database: ``user.profile`` may be a stale cached
     # instance (e.g. the one created by the post_save signal before the role was set).
-    from .views.common import _get_or_create_profile  # local import: avoid a cycle
+    from .services.profiles import _get_or_create_profile  # local import: avoid a cycle
 
     return _get_or_create_profile(user).role
 
