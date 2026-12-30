@@ -257,6 +257,7 @@
       "approve_failed": "Prezzo non approvato",
       "revoke": "Revoca l'approvazione",
       "revoke_title": "Revoca l'approvazione dell'assunzione #{{id}}",
+      "revoke_help_own_harvest": "Le olive proprie non si valorizzano qui: l'approvazione si toglie, la valorizzazione resta com'era. Non si revoca un'assunzione pagata o in un documento.",
       "revoke_help_contribution": "Il conferimento torna da valorizzare, senza la valorizzazione: lo prende il piano di liquidazione. Non si revoca un conferimento pagato o in un documento.",
       "revoke_help": "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.",
       "revoked": "Approvazione dell'assunzione #{{id}} revocata",

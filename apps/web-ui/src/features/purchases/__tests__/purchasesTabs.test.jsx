@@ -270,7 +270,38 @@ describe('the intakes that are not purchases', () => {
     expect(within(after).getByTestId('intake-void')).toBeInTheDocument()
   })
 
+  it('says what revoking the approval of own olives leaves: never «la valorizzazione torna modificabile»', async () => {
+    server([['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', page([intake({ kind: 'own_harvest', supplier: null, price_status: 'approved', unit_price: '0.8000', amount: '1000.00' })])]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    fireEvent.click(within(await screen.findByTestId('intake-flyout')).getByTestId('intake-revoke'))
+    const modal = await screen.findByTestId('intake-revoke-modal')
+    expect(modal).toHaveTextContent('Le olive proprie non si valorizzano qui')
+    expect(modal).not.toHaveTextContent('torna modificabile')
+  })
+
+  it('sorts the partita column as it reads: by campaign, then by the number in it', async () => {
+    window.localStorage.clear() // the columns shown are kept per table
+    const rows = [
+      intake({ id: 40, weighing_id: 140, queue_ticket_id: 40, queue_number: 10, campaign: '2026/27' }),
+      intake({ id: 50, weighing_id: 150, queue_ticket_id: 50, queue_number: 2, campaign: '2026/27' }),
+      intake({ id: 30, weighing_id: 130, queue_ticket_id: 99, queue_number: 7, campaign: '2025/26' }),
+    ]
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page(rows)]])
+    wrap(<IntakesTab user={admin} />)
+    const table = await screen.findByTestId('intake-table')
+    fireEvent.click(within(table).getByTestId('data-table-columns'))
+    fireEvent.click(screen.getByTestId('data-table-column-queue_ticket_id'))
+    fireEvent.click(await within(table).findByTestId('data-table-sort-queue_ticket_id'))
+    await waitFor(() => {
+      const order = within(table).getAllByText(/^n\. \d+$/).map((cell) => cell.textContent)
+      expect(order).toEqual(['n. 7', 'n. 2', 'n. 10'])
+    })
+  })
+
   it('names the partita by its number in the list too', async () => {
+    window.localStorage.clear() // the columns shown are kept per table
     server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([intake({ queue_ticket_id: 41, queue_number: 8 })])]])
     wrap(<IntakesTab user={admin} />)
     const table = await screen.findByTestId('intake-table')

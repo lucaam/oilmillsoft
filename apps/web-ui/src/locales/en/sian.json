@@ -459,7 +459,10 @@
       "date_bounds_day": "Only {{day}} (from the first weighing to the end of the milling).",
       "category_analysis": "Report {{report}} of {{date}}",
       "category_analysis_id": "Analysis (id {{id}})",
-      "category_analysis_open": "Open the analyses"
+      "category_analysis_open": "Open the analyses",
+      "source_key": "Source key",
+      "source_key_copy": "Copy",
+      "source_key_copied": "Copied"
     },
     "manual": {
       "title": "Recorded by hand on the portal",

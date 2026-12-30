@@ -459,7 +459,10 @@
       "date_bounds_day": "Solo il {{day}} (dalla prima pesata alla fine della molitura).",
       "category_analysis": "Rapporto {{report}} del {{date}}",
       "category_analysis_id": "Analisi (id {{id}})",
-      "category_analysis_open": "Apri le analisi"
+      "category_analysis_open": "Apri le analisi",
+      "source_key": "Chiave della sorgente",
+      "source_key_copy": "Copia",
+      "source_key_copied": "Copiata"
     },
     "manual": {
       "title": "Registrata a mano sul portale",
