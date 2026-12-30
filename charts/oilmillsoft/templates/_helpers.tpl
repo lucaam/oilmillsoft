@@ -188,7 +188,7 @@ OILMILL_USE_X_FORWARDED_HOST: set by the chart
 OILMILL_SECURE_PROXY_SSL_HEADER: tls
 OILMILL_SECURE_COOKIES: tls
 OILMILL_OUTBOUND_MESSAGES_ENABLED: outboundMessages
-OILMILL_VAPID_SUBJECT: push.vapidSubject
+OILMILL_VAPID_SUBJECT: push.vapidSubject or existingSecret
 OILMILL_OIDC_ENABLED: oidc.enabled
 OILMILL_OIDC_ISSUER: oidc.issuer
 OILMILL_OIDC_CLIENT_ID: oidc.clientId or existingSecret

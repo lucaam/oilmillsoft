@@ -59,6 +59,7 @@ imagePullSecrets: []
 #   OILMILL_SECRET_KEY_FALLBACKS       optional, previous keys during a rotation (comma separated)
 #   OILMILL_VAPID_PUBLIC_KEY           optional, web push (both keys together:
 #   OILMILL_VAPID_PRIVATE_KEY            `manage.py generate_vapid_keys`)
+#   OILMILL_VAPID_SUBJECT              optional, mailto:<address> instead of push.vapidSubject
 #   OILMILL_OIDC_CLIENT_SECRET         with oidc.enabled
 #   OILMILL_OIDC_CLIENT_ID             optional, instead of oidc.clientId
 #   OILMILL_SCALE_DEVICE_TOKEN         optional, the scale reader (also read by socketReader)
@@ -146,7 +147,10 @@ oidc:
   autoCreateUsers: true
 
 # -- Web push (VAPID): the keys come from existingSecret. The subject must be a real contact,
-# mailto:address (OILMILL_VAPID_SUBJECT).
+# mailto:address (OILMILL_VAPID_SUBJECT), checked here. Empty: the chart sets nothing, and the
+# subject can be OILMILL_VAPID_SUBJECT in existingSecret (an address kept out of a public
+# repository), not checked by the chart: write the mailto: prefix there (the push services refuse
+# a bare address; the app's check W002 only flags a missing subject or an example domain).
 push:
   vapidSubject: ""
 
