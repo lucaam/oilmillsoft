@@ -132,7 +132,11 @@ describe('cooperative helpers', () => {
     // a contribution that cannot be voided: its approved plan, or the member's advances (never a "rettifica")
     const settled = (data) => cooperativeErrorText(t, new ApiError('x', 409, { code: 'intake_settled', intake_id: 11, ...data }), 'cooperative.request_failed')
     expect(settled({ plan_ids: [4], settlement_ids: [] })).toBe('Il conferimento è in un piano di liquidazione approvato: non si storna più.')
-    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci › Liquidazioni).')
+    // any live advance holds it, paid or not: a paid one is voided after its payments
+    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: storna prima gli acconti (Soci › Liquidazioni), e di un acconto pagato prima i suoi pagamenti.')
+    // never the server's detail
+    expect(settled({ plan_ids: [], settlement_ids: [9], detail: 'Il socio ha acconti nella campagna: stornali prima, poi storna il conferimento.' })).toBe('Il socio ha acconti nella campagna: storna prima gli acconti (Soci › Liquidazioni), e di un acconto pagato prima i suoi pagamenti.')
+    expect(settled({ plan_ids: [4], settlement_ids: [], detail: 'Testo del server' })).toBe('Il conferimento è in un piano di liquidazione approvato: non si storna più.')
     // the member's own document of a payment
     expect(cooperativeErrorText(t, new ApiError('x', 409, { code: 'member_invoice_total_mismatch', document_id: 5, total_amount: '480.00', expected_amount: '500.00' }),
       'cooperative.request_failed').replace(/\s/g, ' ')).toBe('Il totale del documento (480,00 €) non è quello del pagamento (500,00 €).')

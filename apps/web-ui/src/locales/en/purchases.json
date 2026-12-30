@@ -701,9 +701,10 @@
       "intake_not_purchase": "Only the olives bought are valued and paid.",
       "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them.",
       "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
-      "intake_settled_advances": "The member has advances in the campaign: ask an administrator to void the unpaid ones (Members › Settlements).",
-      "intake_approved": "The intake's price is approved: revoke the approval first, then void it.",
-      "intake_settled_advances_admin": "The member has advances in the campaign: void the unpaid ones first (Members › Settlements)."
+      "intake_settled_advances": "The member has advances in the campaign: ask an administrator to void them (Members › Settlements).",
+      "intake_approved": "The intake's price is approved: an administrator revokes the approval, then it is voided.",
+      "intake_settled_advances_admin": "The member has advances in the campaign: void the advances first (Members › Settlements), and the payments of a paid advance before it.",
+      "intake_approved_admin": "The intake's price is approved: revoke the approval first, then void it."
     },
     "warnings": {
       "generic": "Warning ({{code}})",

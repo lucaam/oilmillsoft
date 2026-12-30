@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Modal, Radio, Stack } from '@mantine/core'
+import { lineLabel } from './queueModel'
 
 // The line of a milling that starts, with more than one active line. "default" names none: the
 // server then takes the line of the partita's booking slot, or leaves it empty.
@@ -24,7 +25,7 @@ export default function LineDialog({ ticket, lines, onConfirm, onClose }) {
               <Radio
                 key={line.id}
                 value={String(line.id)}
-                label={line.name && line.name !== line.code ? `${line.code} · ${line.name}` : line.code}
+                label={lineLabel(line)}
                 wrapperProps={{ 'data-test-subj': `queue-line-option-${line.id}` }}
               />
             ))}

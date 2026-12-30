@@ -400,6 +400,8 @@ test.describe.serial('Registro SIAN', () => {
     await row.locator('[data-test-subj="recon-action-open_sian_line"]').click()
     await expect(page).toHaveURL(new RegExp(`/sian_registry\\?tab=all&ticket_id=${ticket.id}`))
     await expect(page.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(/Annullata|Cancelled/)
+    // the address carries the partita's id; the filter names it by its number and campaign
+    await expect(page.locator('[data-test-subj="sian-filter-ticket"]')).toHaveText(new RegExp(`^Partita (n\\. |#)${ticket.queue_number} \\([^)]+\\)$`))
 
     await page.goto('/reconciliation?tab=items')
     await row.locator('[data-test-subj="recon-action-record_manual_sian"]').click()

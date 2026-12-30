@@ -138,7 +138,9 @@
       "on_line": "linea {{line}}",
       "end_soon": "fine a momenti",
       "enqueue_choice_title": "In quale partita vanno le pesate di {{customer}}?",
-      "enqueue_choose": "Scegli dove accodare le pesate."
+      "enqueue_choose": "Scegli dove accodare le pesate.",
+      "advance_line_freed": "La prima partita avviata va sulla linea liberata, {{line}}; le altre su quella scelta.",
+      "advance_line_default": "Non indicata: quella della prenotazione, se c'è"
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",

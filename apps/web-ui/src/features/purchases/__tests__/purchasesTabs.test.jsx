@@ -209,19 +209,23 @@ describe('the intakes that are not purchases', () => {
     const settled = (data) => errorText(new ApiError('x', 409, { code: 'intake_settled', intake_id: 11, detail: 'x', ...data }), 'purchases.intakes.void_failed')
     expect(settled({ plan_ids: [4], settlement_ids: [] })).toBe('Il conferimento è in un piano di liquidazione approvato: non si storna più.')
     // the members' settlements are the administrators': the office asks one
-    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).')
+    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: chiedi a un amministratore di stornarli (Soci › Liquidazioni).')
     // an administrator settles the members: the text says to void them
     const advances = new ApiError('x', 409, { code: 'intake_settled', intake_id: 11, detail: 'x', plan_ids: [], settlement_ids: [9] })
     expect(errorText(advances, 'purchases.intakes.void_failed', { user: { role: 'admin' } }))
-      .toBe('Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci › Liquidazioni).')
+      .toBe('Il socio ha acconti nella campagna: storna prima gli acconti (Soci › Liquidazioni), e di un acconto pagato prima i suoi pagamenti.')
     expect(errorText(advances, 'purchases.intakes.void_failed', { user: { role: 'office' } })).toMatch(/chiedi a un amministratore/)
   })
 
-  it('says to revoke the approval of a priced intake before voiding it (409 intake_approved)', async () => {
+  it('says to revoke the approval of a priced intake before voiding it (409 intake_approved), to who can', async () => {
     const { ApiError } = await import('../../../lib/api')
     const { errorText } = await import('../purchasesApi')
-    expect(errorText(new ApiError('x', 409, { code: 'intake_approved', intake_id: 11, detail: "Revoca prima l'approvazione del prezzo." }), 'purchases.intakes.void_failed'))
-      .toBe("Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.")
+    const approved = new ApiError('x', 409, { code: 'intake_approved', intake_id: 11, detail: "Revoca prima l'approvazione del prezzo." })
+    // the approval is the administrators' (purchases.prices): the office is told who revokes it
+    expect(errorText(approved, 'purchases.intakes.void_failed', { user: { role: 'admin' } })).toBe("Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.")
+    expect(errorText(approved, 'purchases.intakes.void_failed', { user: { role: 'office' } }))
+      .toBe("Il prezzo dell'assunzione è approvato: un amministratore ne revoca l'approvazione, poi si storna.")
+    expect(errorText(approved, 'purchases.intakes.void_failed')).toMatch(/un amministratore ne revoca/)
   })
 
   it('offers no revocation of an approval on an intake that is not a purchase (old data)', async () => {

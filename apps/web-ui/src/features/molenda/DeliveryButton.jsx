@@ -14,24 +14,22 @@ import { kgText } from '../stock/stockFormat'
 import DeliveryModal, { deliveryErrorText } from './DeliveryModal'
 
 // What the undo does with the charges, as the server decides it: it reopens those the delivery
-// closed (charges_closed_by_delivery) while they are still closed (charges_closed_at); without the
-// field the text promises nothing.
-function undoConfirmKey(ticket, settlement) {
+// closed (charges_closed_by_delivery), those closed before it stay closed (while delivered, the
+// charges are never open: 409 has_delivery); without the field the text promises nothing. A
+// partita picked up before its delivery stays collected (status_after_undo), else it is "pronta".
+function undoConfirmKey(settlement) {
   const closedHere = settlement.charges_closed_by_delivery
-  if (typeof closedHere !== 'boolean') return 'molenda.undo_confirm'
-  if (!ticket.charges_closed_at) return 'molenda.undo_confirm_open'
-  return closedHere ? 'molenda.undo_confirm_reopen' : 'molenda.undo_confirm_keep'
+  let key = 'molenda.undo_confirm'
+  if (typeof closedHere === 'boolean') key = closedHere ? 'molenda.undo_confirm_reopen' : 'molenda.undo_confirm_keep'
+  return settlement.status_after_undo === 'collected' ? `${key}_collected` : key
 }
 
-// The charges after the undo, from its answer (charges_reopened): reopened, or still closed when
-// they were closed before the delivery. Closed by the delivery and not reopened, they were already
-// open (reopened since, on a ticket older than the server's): nothing to say. Where the answer says
-// whether they are closed now (charges_closed), that wins over this device's ticket.
-function undoneChargesKey(ticket, settlement, answer) {
+// The charges after the undo, from its answer: reopened (charges_reopened), or still closed as
+// before the delivery; where the answer says whether they are closed now (charges_closed), that wins.
+function undoneChargesKey(answer) {
   if (answer?.charges_reopened === true) return 'molenda.undone_charges_reopened'
   if (answer?.charges_reopened !== false) return null
-  const closedNow = typeof answer.charges_closed === 'boolean' ? answer.charges_closed : Boolean(ticket.charges_closed_at)
-  return settlement?.charges_closed_by_delivery === false && closedNow ? 'molenda.undone_charges_kept' : null
+  return answer.charges_closed === false ? null : 'molenda.undone_charges_kept'
 }
 
 // What refuses an undo, named: the payments allocated to the delivery's credit (an advance is
@@ -78,7 +76,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
       const answer = await apiFetch(`/queue-tickets/${ticket.id}/delivery/undo/`, { method: 'POST' })
       // a partita collected before its delivery stays collected
       const key = answer?.status === 'collected' ? 'molenda.undone_collected' : 'molenda.undone'
-      const charges = undoneChargesKey(ticket, settlement, answer)
+      const charges = undoneChargesKey(answer)
       addToast({ title: t(key, { number }), text: charges ? t(charges) : undefined, color: 'success' })
       onChanged?.()
     } catch (failure) {
@@ -133,7 +131,7 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
             }}
             onClose={() => setConfirming(false)}
           >
-            {t(undoConfirmKey(ticket, settlement), { number })}
+            {t(undoConfirmKey(settlement), { number })}
           </ConfirmModal>
         )}
       </Group>

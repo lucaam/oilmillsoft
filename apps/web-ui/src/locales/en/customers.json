@@ -243,7 +243,8 @@
       "merge_same_customer": "Choose a customer other than this one.",
       "address_lookup_busy": "Too many address searches: try again in a second.",
       "address_lookup_failed": "The address service does not answer: type the address by hand.",
-      "superuser_required": "Only a superuser manages superuser accounts and their role."
+      "superuser_required": "Only a superuser manages superuser accounts and their role.",
+      "address_lookup_unavailable": "The address service is not available now: type the address by hand."
     },
     "relations": {
       "queue_tickets": "partite",

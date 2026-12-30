@@ -637,7 +637,8 @@
       "use_source_action_void_retail_sale": "Il documento è della vendita al banco n. {{retail_sale_id}}: annulla la vendita dal Banco, che registra anche il documento di annullo.",
       "use_source_action_retail_return": "Il documento è della vendita al banco n. {{retail_sale_id}}: registra il reso dal Banco, che registra anche il documento di reso.",
       "member_series_reserved": "La serie dei soci numera solo le fatture per conto dei soci: scegli un'altra serie.",
-      "replaces_kind_mismatch": "Una fattura si sostituisce con un documento dello stesso tipo, mai con una nota di credito."
+      "replaces_kind_mismatch": "Una fattura si sostituisce con un documento dello stesso tipo, mai con una nota di credito.",
+      "series_not_editable": "Da qui si attiva solo la serie dei soci (AS)."
     },
     "link": {
       "open": "Apri la fattura elettronica"
@@ -671,6 +672,22 @@
       "start_locked": "La serie {{series}} ha già documenti nel {{year}}: il punto di partenza non si cambia più.",
       "start_saved": "Numerazione della serie {{series}} nel {{year}} salvata.",
       "reason_given": "Motivo: {{reason}}"
+    },
+    "member_series": {
+      "title": "Serie dei soci (AS)",
+      "active": "Serie attiva",
+      "help": "Le fatture emesse per conto dei soci si numerano solo in questa serie.",
+      "on_title": "Attivare la serie dei soci (AS)?",
+      "off_title": "Disattivare la serie dei soci (AS)?",
+      "on_description": "Una serie unica per tutti i soci va verificata con il commercialista.",
+      "off_description": "Con la serie disattivata le fatture per conto dei soci non si creano.",
+      "on_confirm": "Attiva la serie",
+      "off_confirm": "Disattiva la serie",
+      "activated": "Serie dei soci (AS) attivata",
+      "deactivated": "Serie dei soci (AS) disattivata",
+      "save_failed": "Modifica della serie dei soci non riuscita.",
+      "load_failed": "Impossibile leggere la serie dei soci.",
+      "open": "Apri la serie dei soci"
     }
   }
 }

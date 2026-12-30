@@ -104,8 +104,10 @@
     },
     "undo_confirm_reopen": "I movimenti di botte della consegna vengono stornati, gli addebiti riaperti e la partita torna \"pronta\".",
     "undo_confirm_keep": "I movimenti di botte della consegna vengono stornati e la partita torna \"pronta\"; gli addebiti, chiusi prima della consegna, restano chiusi.",
-    "undo_confirm_open": "I movimenti di botte della consegna vengono stornati e la partita torna \"pronta\"; gli addebiti sono già aperti.",
     "undone_charges_reopened": "Gli addebiti chiusi dalla consegna sono di nuovo aperti.",
-    "undone_charges_kept": "Gli addebiti, chiusi prima della consegna, restano chiusi."
+    "undone_charges_kept": "Gli addebiti, chiusi prima della consegna, restano chiusi.",
+    "undo_confirm_collected": "I movimenti di botte della consegna vengono stornati e gli addebiti chiusi da questa consegna tornano aperti; la partita, ritirata prima della consegna, resta ritirata.",
+    "undo_confirm_reopen_collected": "I movimenti di botte della consegna vengono stornati e gli addebiti riaperti; la partita, ritirata prima della consegna, resta ritirata.",
+    "undo_confirm_keep_collected": "I movimenti di botte della consegna vengono stornati e la partita, ritirata prima della consegna, resta ritirata; gli addebiti, chiusi prima della consegna, restano chiusi."
   }
 }

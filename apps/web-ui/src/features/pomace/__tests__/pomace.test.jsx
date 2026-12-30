@@ -1341,6 +1341,10 @@ describe('the measure of a milling without an estimate', () => {
     await waitFor(() => expect([...milling.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '4', '6']))
     expect(milling).toHaveTextContent('Partita 12')
     expect(calls.some((call) => call.url.endsWith('/quality/millings/?without_water_production=1&page_size=50'))).toBe(true)
+    // the millings listed have no estimate (the server's without_production): none to replace here
+    expect(within(modal).getByText("Le moliture completate senza acque registrate; la misura prende la data di fine molitura. Una stima si misura dalla sua riga."))
+      .toBeInTheDocument()
+    expect(modal).not.toHaveTextContent('sostituisce la stima')
     expect(within(modal).queryByTestId('vegwater-movement-date')).toBeNull()
     fireEvent.change(within(modal).getByTestId('vegwater-movement-m3'), { target: { value: '2,5' } })
     expect(within(modal).getByTestId('vegwater-movement-save')).toBeDisabled() // the milling first

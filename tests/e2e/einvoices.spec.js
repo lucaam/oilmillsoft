@@ -748,4 +748,54 @@ test.describe('Fatturazione elettronica', () => {
       })
     })
   })
+
+  test("l'amministratore spegne e riaccende la serie dei soci (AS), ogni volta con un motivo, e il registro attività lo dice", async ({ page }) => {
+    const admin = await apiAs('admin')
+    const seriesOf = async () => (await (await admin.get('/api/v1/einvoices/series/')).json()).find((row) => row.code === 'AS')
+    const before = await seriesOf()
+    expect(before, "the members' series of migration 0122").toBeTruthy()
+    const reason = `Collaudo E2E della serie dei soci ${Date.now()}`
+    try {
+      await loginAs(page, 'admin')
+      await page.goto('/settings')
+      const section = page.locator('[data-test-subj="settings-einvoice-member-series"]')
+      const box = section.locator('[data-test-subj="settings-einvoice-member-series-active"]')
+      await expect(box).toBeChecked({ checked: before.is_active })
+      for (const on of [!before.is_active, before.is_active]) {
+        await test.step(on ? 'Switched on, with its reason' : 'Switched off, with its reason', async () => {
+          await dismissToasts(page)
+          await box.click()
+          const modal = page.locator('[data-test-subj="settings-einvoice-member-series-change-modal"]')
+          await expect(modal).toContainText(on ? /Attivare|Switch on/ : /Disattivare|Switch off/)
+          // nothing changes before the reason
+          await expect(box).toBeChecked({ checked: !on })
+          await modal.locator('[data-test-subj="settings-einvoice-member-series-change-reason"]').fill(reason)
+          const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/api/v1/einvoices/series/AS/'))
+          await modal.locator('[data-test-subj="settings-einvoice-member-series-change-confirm"]').click()
+          const response = await saved
+          expect(response.status()).toBe(200)
+          expect(response.request().postDataJSON()).toEqual({ is_active: on, reason })
+          expect(await response.json()).toMatchObject({ code: 'AS', is_active: on, member_settlement: true })
+          await expect(modal).toHaveCount(0)
+          await expect(box).toBeChecked({ checked: on })
+          expect((await seriesOf()).is_active).toBe(on)
+        })
+      }
+
+      await test.step('The activity log names the change, with its reason, under its own type', async () => {
+        const events = await (await admin.get('/api/v1/audit-events/?event_type=cooperative.member_series_changed&limit=2')).json()
+        expect(events.map((event) => [event.payload.is_active, event.payload.reason])).toEqual([[before.is_active, reason], [!before.is_active, reason]])
+        await page.goto('/audit?audit.f.event_type=cooperative.member_series_changed')
+        const row = page.locator(`[data-test-subj="audit-row-${events[0].id}"]`)
+        await expect(row).toContainText(before.is_active ? /Serie dei soci AS attivata|Members' series AS switched on/ : /Serie dei soci AS disattivata|Members' series AS switched off/)
+        await expect(row.locator('[data-test-subj="audit-event-reason"]')).toContainText(reason)
+      })
+    } finally {
+      const now = await seriesOf()
+      if (now && now.is_active !== before.is_active) {
+        await admin.patch('/api/v1/einvoices/series/AS/', { is_active: before.is_active, reason: 'Ripristino dopo il collaudo E2E' })
+      }
+      await admin.dispose()
+    }
+  })
 })

@@ -476,7 +476,7 @@
       "member_invoice_in_use": "The document is linked to another payment already: choose another one.",
       "member_invoice_total_mismatch": "The document's total ({{total_amount}}) is not the payment's ({{expected_amount}}).",
       "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
-      "intake_settled_advances": "The member has advances in the campaign: void the unpaid ones first (Members › Settlements)."
+      "intake_settled_advances": "The member has advances in the campaign: void the advances first (Members › Settlements), and the payments of a paid advance before it."
     },
     "warnings": {
       "share_value_out_of_statute": "The member's capital {{subscribed}} is outside the statute's values.",

@@ -276,7 +276,8 @@
       },
       "pomace_kg": "Sansa (kg)",
       "principal_customer": "Committente",
-      "measured": "Olio misurato"
+      "measured": "Olio misurato",
+      "category_analysis": "Analisi della categoria"
     },
     "filters": {
       "status": "Stato",
@@ -291,10 +292,11 @@
       "due_any": "Qualsiasi",
       "due_overdue": "Scadute",
       "due_soon": "In scadenza",
-      "ticket": "Partita #{{id}}",
+      "ticket": "Partita (id {{id}})",
       "customer_id": "Cliente #{{id}}",
       "submission": "Invio #{{id}}",
-      "clear": "Togli il filtro"
+      "clear": "Togli il filtro",
+      "ticket_number": "Partita n. {{number}} ({{campaign}})"
     },
     "empty": {
       "drafts": "Nessuna bozza da rivedere",
@@ -454,7 +456,10 @@
       "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla.",
       "category_milled_help": "Senza analisi l'olio molito resta in attesa di classificazione.",
       "category_classify": "Classifica l'olio della botte",
-      "date_bounds_day": "Solo il {{day}} (dalla prima pesata alla fine della molitura)."
+      "date_bounds_day": "Solo il {{day}} (dalla prima pesata alla fine della molitura).",
+      "category_analysis": "Rapporto {{report}} del {{date}}",
+      "category_analysis_id": "Analisi (id {{id}})",
+      "category_analysis_open": "Apri le analisi"
     },
     "manual": {
       "title": "Registrata a mano sul portale",
@@ -713,7 +718,9 @@
       "certification_exceeds_stock": "I kg superano l'olio del frantoio nella botte ({{available_kg}} kg).",
       "certification_in_use": "Un lotto è stato confezionato come certificato: storna prima il lotto.",
       "already_voided": "La certificazione è già annullata.",
-      "category_requires_classification": "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi."
+      "category_requires_classification": "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
+      "analysis_does_not_support_category": "Le analisi dell'olio non dimostrano questa categoria: scegline un'altra o registra un'analisi che la dimostri.",
+      "analysis_does_not_support_category_missing": "Le analisi non dimostrano «{{category}}»: all'ultima mancano {{parameters}}."
     },
     "conventional": "Convenzionale",
     "tanks_load_failed": "Caricamento delle botti non riuscito.",
@@ -764,7 +771,9 @@
       "reverse_failed": "Storno non riuscito.",
       "from_tank": "Classificazioni SIAN",
       "pending_lots_left_one": "Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione.",
-      "pending_lots_left_other": "{{count}} lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione."
+      "pending_lots_left_other": "{{count}} lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione.",
+      "pending_lots_no_stock_one": "Il lotto imbottigliato con il suo olio resta in attesa di classificazione.",
+      "pending_lots_no_stock_other": "I {{count}} lotti imbottigliati con il suo olio restano in attesa di classificazione."
     },
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
     "principal_customer_number": "Cliente {{number}} (triangolazione)",

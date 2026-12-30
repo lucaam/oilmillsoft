@@ -276,7 +276,8 @@
       },
       "pomace_kg": "Pomace (kg)",
       "principal_customer": "Principal",
-      "measured": "Oil measured"
+      "measured": "Oil measured",
+      "category_analysis": "Analysis of the category"
     },
     "filters": {
       "status": "Status",
@@ -291,10 +292,11 @@
       "due_any": "Any",
       "due_overdue": "Overdue",
       "due_soon": "Due soon",
-      "ticket": "Partita #{{id}}",
+      "ticket": "Partita (id {{id}})",
       "customer_id": "Customer #{{id}}",
       "submission": "Submission #{{id}}",
-      "clear": "Remove the filter"
+      "clear": "Remove the filter",
+      "ticket_number": "Partita #{{number}} ({{campaign}})"
     },
     "empty": {
       "drafts": "No draft to review",
@@ -454,7 +456,10 @@
       "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled.",
       "category_milled_help": "Without an analysis the milled oil stays awaiting classification.",
       "category_classify": "Classify the tank's oil",
-      "date_bounds_day": "Only {{day}} (from the first weighing to the end of the milling)."
+      "date_bounds_day": "Only {{day}} (from the first weighing to the end of the milling).",
+      "category_analysis": "Report {{report}} of {{date}}",
+      "category_analysis_id": "Analysis (id {{id}})",
+      "category_analysis_open": "Open the analyses"
     },
     "manual": {
       "title": "Recorded by hand on the portal",
@@ -713,7 +718,9 @@
       "certification_exceeds_stock": "The kg exceed the mill's oil in the tank ({{available_kg}} kg).",
       "certification_in_use": "A lot was bottled as certified: reverse the lot first.",
       "already_voided": "The certification is already voided.",
-      "category_requires_classification": "Without an analysis the milled oil stays awaiting classification: record the classification with its analysis."
+      "category_requires_classification": "Without an analysis the milled oil stays awaiting classification: record the classification with its analysis.",
+      "analysis_does_not_support_category": "The oil's analyses do not prove this category: choose another or record an analysis that proves it.",
+      "analysis_does_not_support_category_missing": "The analyses do not prove “{{category}}”: the latest lacks {{parameters}}."
     },
     "conventional": "Conventional",
     "tanks_load_failed": "Loading the tanks failed.",
@@ -764,7 +771,9 @@
       "reverse_failed": "The reversal failed.",
       "from_tank": "SIAN classifications",
       "pending_lots_left_one": "A lot bottled before the tank's last load stays awaiting classification.",
-      "pending_lots_left_other": "{{count}} lots bottled before the tank's last load stay awaiting classification."
+      "pending_lots_left_other": "{{count}} lots bottled before the tank's last load stay awaiting classification.",
+      "pending_lots_no_stock_one": "The lot bottled with their oil stays awaiting classification.",
+      "pending_lots_no_stock_other": "The {{count}} lots bottled with their oil stay awaiting classification."
     },
     "principal_customer_id": "Customer no. {{id}} (triangulation)",
     "principal_customer_number": "Customer {{number}} (triangulation)",

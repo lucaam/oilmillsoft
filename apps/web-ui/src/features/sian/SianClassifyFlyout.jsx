@@ -118,7 +118,7 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
       const field = errorField(err)
       setErrorOn(field === 'customer_id' ? 'owner' : field ?? (err?.code === 'no_stock' ? 'owner' : null))
       const text = isQualityRefusal(err) ? qualityErrorText(err, 'sian.classifications.failed') : sianErrorText(err, 'sian.classifications.failed')
-      const left = err?.code === 'no_stock' ? pendingLotsLeft(t, err.data?.pending_lots_not_reclassified) : null
+      const left = err?.code === 'no_stock' ? pendingLotsLeft(t, err.data?.pending_lots_not_reclassified, { noStock: true }) : null
       setError(left ? `${text} ${left}` : text)
     } finally {
       setBusy(false)

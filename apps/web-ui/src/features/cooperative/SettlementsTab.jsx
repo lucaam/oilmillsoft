@@ -7,6 +7,7 @@ import { downloadApiFile } from '../../lib/download'
 import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatPercent, formatPricePerKg, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
+import { MemberSeriesLink } from '../einvoicing/MemberSeries'
 import useWrite from '../purchases/useWrite'
 import { loadDocuments } from '../purchases/purchasesApi'
 import { centsOf } from '../purchases/purchasesModel'
@@ -37,6 +38,8 @@ const NEW_POOL = Object.freeze({ category: '', is_organic: false, certification:
 const NOTE_CODES = Object.freeze(['negative_balance', 'MEMBER_INVOICE_MISSING', 'member_payment_terms_198', 'member_vat_rate_pending'])
 // the payment's warnings worth a toast of their own (the draft not made, a ristorno of the services)
 const PAYMENT_WARNINGS = Object.freeze(['member_invoice_not_created', 'ristorno_service_credit_note', 'cooperative_vat_regime_unknown'])
+// the members' series is off: the invoice on a member's behalf waits for it (409, or a payment's warning)
+const SERIES_MISSING = 'member_series_missing'
 const STATE_TONES = Object.freeze({ open: 'info', due_soon: 'warning', overdue: 'danger', settled: 'success', debit: 'warning' })
 const VOID_REASON_MIN = 3
 
@@ -594,7 +597,9 @@ function PayModal({ settlement, invoiceMode, onClose, onSaved }) {
     const warnings = result.data?.result_warnings ?? []
     const draft = warnings.find((warning) => warning.code === 'member_invoice_draft')
     notify.success(draft ? t('cooperative.settlements.paid_with_draft', { id: draft.einvoice_id }) : t('cooperative.settlements.paid_ok'))
-    for (const warning of warnings.filter((item) => PAYMENT_WARNINGS.includes(item.code))) notify.warning(cooperativeWarningText(t, warning))
+    for (const warning of warnings.filter((item) => PAYMENT_WARNINGS.includes(item.code))) {
+      notify.warning(cooperativeWarningText(t, warning), warning.reason === SERIES_MISSING ? <MemberSeriesLink data-test-subj="cooperative-pay-member-series" /> : null)
+    }
     onSaved()
   }
   return (
@@ -638,16 +643,19 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
   const write = useWrite()
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
+  const [seriesMissing, setSeriesMissing] = useState(false)
   const rate = value.trim() === '' ? '' : decimalValue(value, 2, { max: 100 })
   const save = async () => {
     if (rate === null) return
     setError('')
+    setSeriesMissing(false)
     const body = rate ? { member_vat_rate: rate } : {}
     const path = paymentInvoicePath(payment.supplier_payment_id)
     const result = await write.run(path, body, (idempotencyKey) => createPaymentInvoice(payment.supplier_payment_id, body, { idempotencyKey }))
     if (result.skipped) return
     if (!result.ok) {
       setError(cooperativeErrorText(t, result.error, 'cooperative.settlements.invoice_failed'))
+      setSeriesMissing(result.error?.code === SERIES_MISSING)
       return
     }
     notify.success(t('cooperative.settlements.paid_with_draft', { id: result.data?.einvoice_id }))
@@ -662,7 +670,9 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
           <DecimalInput label={t('cooperative.settlements.vat_rate')} description={t('cooperative.settlements.vat_rate_help')} unit="%" error={rate === null}
             value={value} onChange={setValue} data-test-subj="cooperative-payment-invoice-rate" />
         )}
-        <ErrorAlert error={error} data-test-subj="cooperative-payment-invoice-error" />
+        <ErrorAlert error={error} data-test-subj="cooperative-payment-invoice-error">
+          {seriesMissing && <MemberSeriesLink data-test-subj="cooperative-payment-invoice-member-series" />}
+        </ErrorAlert>
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="cooperative-payment-invoice-cancel">{t('cooperative.cancel')}</Button>
           <OnlineOnly>
