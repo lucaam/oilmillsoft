@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Molitura, Titolare]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # UC-PRP-02 · Molire le olive del frantoio
@@ -77,6 +77,7 @@ Una partita del frantoio non ha addebiti di molitura, consegna, molenda, crediti
 | R27 | L'annullamento della creazione rimette in coda solo pesate con un'assunzione attiva e, con la regola per fornitore, di un solo fornitore. | Blocco |
 | R28 | Una denominazione DOP/IGP scritta con maiuscole o spazi diversi, per esempio «Terra di Bari» e «terra di  BARI», è la stessa denominazione: le pesate stanno nella stessa partita del frantoio, come nelle partite dei clienti (R5). | Automatico · cambiata il 29/12/2026 |
 | R29 | Per classificare l'olio del frantoio di una botte valgono anche le analisi dei campioni delle sue partite molite in quella botte, come per l'olio di un cliente valgono quelle delle sue partite ([UC-SIA-03](../sian/UC-SIA-03-classificare-olio.md)). | Calcolo · cambiata il 29/12/2026 |
+| R30 | In «Partite conto proprio» le olive si mostrano al grammo, con tre decimali, sia nelle partite sia nelle «Assunzioni non in partita»: per esempio «1250,000 kg». Così anche nella scelta della «Partita in coda» e nei messaggi «Partita n. 14 creata (1250,000 kg)» e «Olive aggiunte alla partita n. 14 (…)». | Calcolo · cambiata il 30/12/2026 |
 
 ## Esempio
 Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del frantoio di 1.250 kg, molita con 225 kg di olio nella botte P1.
@@ -119,7 +120,7 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 - Prezzo: `services/weighings.validate` non fissa `applied_price_per_kg` per `own`; ricavi `services/analytics.py` filtrano `ACCOUNT_THIRD_PARTY`.
 - SIAN: `services/sian/sources.py` `own_batch_spec` (B3, B0+B2; `batch:<id>:B1` mai), `own_ticket_origin`, `taking_over_note`; controllo `olive_stock_non_negative` (B3 senza A1, P-04).
 - Analisi dell'olio del frantoio: da 2bfabc12 `services/quality.analyses` con `owner=mill` comprende i campioni delle partite `account=own`, e `_subject_matches` li accetta per la classificazione dell'olio del frantoio nella botte della molitura (prima `analysis_subject_mismatch`).
-- UI: `features/purchases/OwnPartiteTab.jsx` (l'annullamento è quello della coda, `queue.enqueued` con `event_id`, descrizione `purchases.partite.undo`, da 01c71bd9 «Annulla l'inserimento della partita n. …»; da 5882bcf7 la creazione passa da `withUndo` di `lib/undoStore.js`, che toglie l'annullamento precedente mentre la richiesta è in corso e lo rimette se è rifiutata), `OwnDestinationField.jsx` (montato da `features/stock/MillingDestinationField.jsx`, capability `milling.destination`).
+- UI: `features/purchases/OwnPartiteTab.jsx` (da 9f29a0ae le olive delle partite, della scelta `own-partita-target` e dei messaggi `purchases.partite.created` e `attached` passano da `intakeKgText`, tre decimali come le assunzioni libere, prima `kgText` con due, R30; l'annullamento è quello della coda, `queue.enqueued` con `event_id`, descrizione `purchases.partite.undo`, da 01c71bd9 «Annulla l'inserimento della partita n. …»; da 5882bcf7 la creazione passa da `withUndo` di `lib/undoStore.js`, che toglie l'annullamento precedente mentre la richiesta è in corso e lo rimette se è rifiutata), `OwnDestinationField.jsx` (montato da `features/stock/MillingDestinationField.jsx`, capability `milling.destination`).
 - Test: `test_own_partita.py`, `test_purchases.py` (P-03, P-04, P-05, `test_the_milling_of_an_own_partita_needs_a_tank_of_the_mill`), `test_own_account_edits_bulk_sales.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` H0-1, H0-4, §1.2 punto 5; deviazioni accettate in `revisione-dominio-ondata-h.md` («B2 più O0 al posto di B1», `tank_reserved_mismatch` solo avviso). Scelta provvisoria 21. Domanda esterna Q-H-ICQRF-3 (B3 per partita o B0 giornaliero).
 

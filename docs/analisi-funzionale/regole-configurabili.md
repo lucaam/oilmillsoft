@@ -2,7 +2,7 @@
 titolo: Regole configurabili
 versione: 4
 aggiornato: 2026-12-29
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # Regole configurabili

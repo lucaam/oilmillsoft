@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # UC-SOT-02 · Tenere il registro della sansa
@@ -147,7 +147,7 @@ Percentuale dichiarata 40,00 %.
 - Viste: `apps/backend/oilmill/views/pomace.py` (`pomace/summary/`, `pomace/exits/`, `pomace/customer-returns/`, `pomace/opening-balance/` con `[POMACE, ADJUST]` alla riga 207, `pomace/missing-productions/` con `[POMACE, ADJUST_WRITES]` alla riga 410 (GET STAFF, paginato; POST `{milling_batch_id, reason}` `stock_adjustment_roles`), `pomace/movements/{id}/reverse/`, `.../ddt/`, `pomace/inventories/`, `pomace/partite/` (`PartiteView`, riga 372: campagna corrente, paginato, `?search=` uguale al numero di coda o di cliente, cf66917d, usato dalla pagina da 7aad5b3b), `pomace/partite/{ticket_id}/` PATCH `customer_keeps_pomace` (`PartitaView`, riga 395), `partita_payload` con `value_warning` (riga 348). `pomace/movements/` accetta `?spreadable=1` (aa2e0058, vedi UC-SOT-04). Permessi `capability("byproducts.pomace")` (STAFF) e `policy_roles("stock_adjustment_roles")`.
 - Codici: 400 `counterparty_required`, `invalid_milling`, 409 `milling_other_campaign` (tradotto in `pomace.errors.milling_other_campaign` da 7aad5b3b; la pagina non propone moliture di altre campagne), `fir_required`, `invalid_eer_code`, `kg_weighing_mismatch`; 409 `pomace_percent_missing`, `pomace_not_customer`, `partita_not_milled`, `pomace_already_moved`, `production_exists`, `production_empty`, `use_source_action`, `delivery_note_issued`, `movement_in_event`, `ddt_not_applicable`, `movement_in_ddt`, `ddt_before_exit`, `ddt_date_before_previous`, `mill_data_missing`, `recipient_data_missing`; avvisi `pomace_theoretical_negative`, `pomace_value_over_5pct`.
 - Impostazioni: `AdminPolicy.sian_pomace_percent` (null), `pomace_ownership_default` (`mill`), `pomace_value_per_tonne` (null); `QueueTicket.customer_keeps_pomace`.
-- UI: `apps/web-ui/src/features/pomace/PomaceTab.jsx` (982ab80f: «Scarica il FIR», «Scarica il verbale»), `PomaceExitFlyout.jsx` (non invia `weighing_id` né `owner_id`), `PomaceForms.jsx` (riga 101: `fetchAll` di `partite?customer_keeps=true`, a93e944d), `PomacePolicyPanel.jsx`, `PomaceMissing.jsx` (d2344754: elenco e «Registra la sansa» con `stock.adjust`), `PomacePartite.jsx` (e7aa648e: elenco e PATCH con `byproducts.pomace`; a93e944d ed ec0b74c7: `fetchPage` alla riga 39 con il pager della `DataTable`, una lettura per volta; 7aad5b3b: la ricerca della `DataTable` (`pomace-partite-search`, riga 143) diventa `?search=`; d5c38425: `pomace.warnings.pomace_value_over_5pct` accanto al proprietario).
+- UI: `apps/web-ui/src/features/pomace/PomaceTab.jsx` (982ab80f: «Scarica il FIR», «Scarica il verbale»; dal commit 5b20c4ce il riepilogo scrive la «Percentuale dichiarata» con `formatNumber` a due decimali, «40,00 %», e l'«Ultimo inventario» con `formatDate`, «25/11/26», non più come li dà il server, test `pomace.test.jsx`), `PomaceExitFlyout.jsx` (non invia `weighing_id` né `owner_id`), `PomaceForms.jsx` (riga 101: `fetchAll` di `partite?customer_keeps=true`, a93e944d), `PomacePolicyPanel.jsx`, `PomaceMissing.jsx` (d2344754: elenco e «Registra la sansa» con `stock.adjust`), `PomacePartite.jsx` (e7aa648e: elenco e PATCH con `byproducts.pomace`; a93e944d ed ec0b74c7: `fetchPage` alla riga 39 con il pager della `DataTable`, una lettura per volta; 7aad5b3b: la ricerca della `DataTable` (`pomace-partite-search`, riga 143) diventa `?search=`; d5c38425: `pomace.warnings.pomace_value_over_5pct` accanto al proprietario).
 - Test: `apps/backend/oilmill/tests/test_pomace.py`; E2E `tests/e2e/pomace.spec.js` (WGS-1…3, WGS-6).
 - Specifiche: `docs/specs/parere-ondata-g.md` §2.2, §2.4-§2.7 (S-01…S-06, S-15, S-16). Domande esterne: Q-ICQRF-6…10 (codici TG, rifiuto, recipiente), commercialista (aliquota e DDT della sansa, soglia del 5 %).
 

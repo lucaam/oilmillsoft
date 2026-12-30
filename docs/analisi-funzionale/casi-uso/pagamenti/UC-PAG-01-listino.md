@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: dfd3a4e5
+codice: 1c1ff7ee
 ---
 
 # UC-PAG-01 · Gestire il listino

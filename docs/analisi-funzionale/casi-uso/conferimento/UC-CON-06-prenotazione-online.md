@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Cliente, Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # UC-CON-06 · Prenotare la molitura dalla pagina pubblica
@@ -80,7 +80,7 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | R31 | Per una prenotazione trattenuta il messaggio di conferma parte subito, con la risposta alla richiesta; quando poi l'ufficio la conferma non parte un secondo messaggio. | Automatico · cambiata il 29/12/2026 |
 | R32 | Una prenotazione trattenuta senza arrivo diventa «Assente» come una confermata, 2 ore dopo la fine dello slot, e conta come assenza del recapito. | Automatico · cambiata il 29/12/2026 |
 | R33 | Una prenotazione trattenuta offre all'ufficio «Conferma», «Registra arrivo» e «Annulla prenotazione»; il tablet della molitura vede «Registra arrivo». Se la persona arriva prima che l'ufficio l'abbia confermata, l'arrivo si registra come per una confermata. | Permesso · scelta provvisoria |
-| R34 | Se la linea ha «Kg minimi» o «Kg massimi», sotto i kg stimati la pagina li dice, per esempio «Da 100 kg a 5000 kg.»; un limite che manca si legge «—». Fuori dai limiti la richiesta è rifiutata, come in [UC-CON-05](UC-CON-05-prenotare-molitura.md) R8. | Automatico |
+| R34 | Se la linea ha «Kg minimi» o «Kg massimi», sotto i kg stimati la pagina li dice con una frase per caso: «Da 100 a 5000 kg.» con tutti e due, «Fino a 5000 kg.» con il solo massimo, «Almeno 100 kg.» con il solo minimo; senza limiti non dice niente. Fuori dai limiti la richiesta è rifiutata, come in [UC-CON-05](UC-CON-05-prenotare-molitura.md) R8. | Automatico · cambiata il 30/12/2026 |
 
 ## Esempio
 Oggi è lunedì 9/11 alle 18:00; preavviso 12 ore, finestra 14 giorni; il calendario apre alle 8:00. Gli slot prima delle 6:00 di martedì sono troppo vicini: il primo prenotabile è martedì 10/11 alle 8:00. L'ultimo giorno prenotabile è lunedì 23/11.
@@ -129,7 +129,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 - Limiti: `config/settings.py` (`public_booking` 10/hour per IP del client, `PublicBookingRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:54`; il limite per recapito risponde con lo stesso `Throttled` e `Retry-After` di un'ora, `views/booking.py:415-419`; la pagina dice l'attesa con `lib/api.throttledMessage`, `offline.throttled.*`, 94efb140, e `booking.errors.throttled` solo senza `Retry-After`; `public_booking_read` 120/min, `public_unlock` 10/min, `BOOKING_VERIFICATIONS_PER_DAY=300`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY=6`); controllo dell'informativa in `services/policy_sections._booking_checks`.
 - Politica: sezione `booking` di `AdminPolicy` (default in `models.py`), vincolo `admin_policy_booking_limits`.
 - Conservazione del registro (ce8cc93b): gli eventi `booking.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `booking_calendar.*`, `booking_closure.*` e `privacy_notice.published` sono regolatori, mai cancellati.
-- UI: `apps/web-ui/src/features/booking/PublicBookingPage.jsx` (limiti di kg della linea con `booking.public.kg_limits` e `kgLimit` = `formatKg(value, 3)` da 2a4e97d4, prima i decimali dell'API «100.000»; rifiuto `services/booking.check_kg`, 400 `kg_out_of_range`), `PublicBookingManagePage.jsx`, `PrivacyNoticesTab.jsx`, `BookingPolicyPanel.jsx`.
+- UI: `apps/web-ui/src/features/booking/PublicBookingPage.jsx` (limiti di kg della linea: da 2a4e97d4 senza i decimali dell'API «100.000»; da a110b7fa `kgLimits` con `formatNumber(…, { maximumFractionDigits: 3 })` sceglie `booking.public.kg_limits_range`, `kg_limits_max` o `kg_limits_min`, e niente senza limiti, al posto di `kg_limits` con «—» per il limite mancante; test in `features/booking/__tests__/booking.test.jsx`, E2E `tests/e2e/bookings.spec.js` PR-3 con il solo massimo, ddfc34d8; rifiuto `services/booking.check_kg`, 400 `kg_out_of_range`), `PublicBookingManagePage.jsx`, `PrivacyNoticesTab.jsx`, `BookingPolicyPanel.jsx`.
 - Test: `apps/backend/oilmill/tests/test_booking.py` (`test_a_held_booking_gets_the_confirmation_and_the_reminder_of_any_other_contact_once`, `test_a_held_booking_nobody_arrives_for_becomes_absent`), `test_booking.py`; E2E `tests/e2e/bookings.spec.js`.
 - Specifica: `docs/specs/parere-ondata-h.md` §3; decisione 25 in `docs/piano-ripresa.md` §4. Domande per il consulente privacy (base giuridica dei messaggi, testo dell'informativa, 90 giorni, conteggio delle assenze via HMAC) in `parere-ondata-h.md` §3.6 e `piano-ripresa.md` §7.
 
@@ -142,4 +142,4 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 | X4 | R12 | `booking_info` non manda la modalità di conferma: la pagina promette il codice ogni volta che un canale è attivo, anche con «Ufficio» o «Automatica», o con un recapito che quel canale non raggiunge (solo email con il solo SMS attivo). | Mandare la modalità effettiva e scegliere il testo da quella. |
 | X5 | R29 | `purge_retention` svuota anche gli HMAC delle prenotazioni `no_show`: `_history` non le conta più, anche se la campagna non è finita. La specifica §3.2 punto 9 non lo dice. | Conservare gli HMAC delle assenze fino a fine campagna, o accettarlo; D7 e consulente privacy. |
 | X6 | R4 | `PrivacyNoticeListView` usa `booking.manage` (STAFF): l'ufficio pubblica nuove versioni dell'informativa, che la specifica attribuisce al titolare con il consulente. | Spostare la pubblicazione su ADMINS (`booking.policy`); D6. |
-| X7 | R34 | Con un solo limite di kg sulla linea la frase sotto i kg stimati dice «Da — a 5000 kg.» o «Da 100 kg a —.» (`booking.public.kg_limits` con `kgLimit` che dà «—», `features/booking/PublicBookingPage.jsx:22` e `:190`): si legge male. | Una frase per caso: «Fino a 5000 kg.», «Almeno 100 kg.», «Da 100 kg a 5000 kg.». |
+| X7 | R34 | Con un solo limite di kg sulla linea la frase sotto i kg stimati dice «Da — a 5000 kg.» o «Da 100 kg a —.» (`booking.public.kg_limits` con `kgLimit` che dà «—», `features/booking/PublicBookingPage.jsx:22` e `:190`): si legge male. **Risolta in a110b7fa il 30/12/2026**, come dice la Proposta: «Fino a 5000 kg.», «Almeno 100 kg.» e, con i due limiti, «Da 100 a 5000 kg.» (con «kg» una volta sola); senza limiti nessuna frase (R34). | Una frase per caso: «Fino a 5000 kg.», «Almeno 100 kg.», «Da 100 kg a 5000 kg.». |

@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # UC-SIA-04 · Inviare, registrare l'esito, rettificare e annullare
@@ -83,6 +83,7 @@ Le registrazioni confermate partono verso il SIAN in un file. Oggi il gestionale
 | R37 | Quando il file non nasce, il messaggio «Alcune righe non superano i controlli dell'esportazione.» elenca ogni riga esclusa (codice, soggetto, data e partita) con «Apri», e sotto ciascuna i controlli non superati con la loro spiegazione. | Blocco |
 | R38 | Per «Correzioni dell'olio della partita» la spiegazione è «Si conferma o si annulla dalla partita nella coda.», con «Apri la coda»; lo stesso nei controlli della riga ([UC-SIA-06](UC-SIA-06-controlli.md)). | Avviso |
 | R39 | In «Invii ed esiti» ogni invio nomina il suo formato come le regole del Registro SIAN, per esempio «CSV per la revisione e l'inserimento a mano», con sotto la versione («Versione 0») e il segno «Provvisorio» se non è il tracciato ufficiale. Un formato che il programma non conosce si legge «Formato non riconosciuto». | Registro |
+| R40 | «Registrata a mano sul portale» su un fatto chiede la «Sorgente», cioè la chiave con cui il gestionale nomina il fatto, per esempio «batch:12:T0A». Aperta dal dettaglio della riga o dalla «Riconciliazione» la «Sorgente» è già scritta e non si cambia; da «Registra a mano» › «Su un fatto del gestionale» nella pagina si scrive a mano. Senza, la registrazione non parte: «Indica sorgente, numero SIAN, una data non futura e un motivo da 10 a 300 caratteri.» | Blocco |
 
 ## Esempio
 Il 20/11/2026 l'amministratore genera l'invio n. 7 con 3 righe e lo segna caricato il 21/11. Il SIAN acquisisce la T0A del cliente n. 123 (numero 2026/555) e respinge un T6 per la data. Il T6 torna come revisione 1 in bozza, «Respinta dal SIAN: data non valida».
@@ -115,6 +116,7 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 | D2 | Se generate un file per errore, che cosa volete poter fare? | Amministrazione | Oggi non si ritira (R10): l'unica via è segnarlo caricato e importare un esito. |
 | D3 | La registrazione a mano deve chiedere anche lei i controlli o la seconda conferma? | Titolare | Oggi una sola persona la registra senza controlli (R32). |
 | D4 | Per una rettifica fatta a mano, il sistema deve impedire l'invio se nulla è cambiato? | Amministrazione | Oggi parte lo stesso (R27). |
+| D5 | Vi capita di segnare come registrata a mano un'operazione che nel gestionale ha già il suo fatto (una molitura, un movimento di botte) partendo dalla pagina, e non dalla sua riga? | Amministrazione | Dalla pagina oggi bisogna scrivere la chiave interna del fatto (R40). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -136,3 +138,4 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 | X6 | R27 | `review.rettifica` crea la revisione senza confrontare il payload con l'ultima inviata; l'annullamento automatico (R25) scatta solo quando il fatto cambia. | Rifiutare all'export una `update` con payload uguale all'originale, da decidere con D4. |
 | X7 | R24 | La specifica pacchetti §9.3 diceva annullamento con `oil_kg` 0; il codice segue il parere dell'ondata F (decisione 5): le quantità dell'originale. | Nessuna sul codice; correggere la specifica pacchetti. |
 | X8 | R35 | `export_checks` (`services/sian/checks.py:793`) controlla solo `source_unchanged`, `original_registered`, `stock_non_negative` ed `establishment_code`: `pending_correction` (riga 703) vale solo per la conferma. Una riga confermata prima della correzione esce con l'olio non corretto. Trovata dal verificatore indipendente il 28/12/2026. **Risolta in 79f4f14 il 29/12/2026**: `export_checks` esegue anche `pending_correction`, che blocca il file con la severità iniziale «Blocco» (R35). | Aggiungere `pending_correction` ai controlli dell'esportazione. |
+| X9 | R40 | Trovata rileggendo f971ec16 il 30/12/2026, che toglie la chiave interna del fatto (`source_key`) dal dettaglio della riga ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R50): la finestra «Registrata a mano sul portale» la mostra ancora nel campo «Sorgente» (`SianManualModal.jsx:149-150`; `sian.manual.source_key` e `source_key_help`, «La chiave del fatto (per esempio batch:12:T0A).», `locales/it/sian.json:467-468`), in sola lettura quando la apre il dettaglio della riga (`SianOperationFlyout.jsx:664`) o la «Riconciliazione» (`reconciliationSian.jsx:105-106`, `details.source_key` di `services/reconciliation_sian.py:78`, `:92`). Da «Registra a mano» della pagina (`SianRegistryPage.jsx:208-211`, `editableKey`), in «Su un fatto del gestionale», chi registra deve scriverla a mano, senza un elenco da cui sceglierla. | Mostrare la sorgente a parole, come `sourceText` del dettaglio della riga, e tenere la chiave solo nella richiesta; dalla pagina far scegliere il fatto da un elenco, o lasciare la registrazione su un fatto solo alla riga. Da decidere con D5. |
