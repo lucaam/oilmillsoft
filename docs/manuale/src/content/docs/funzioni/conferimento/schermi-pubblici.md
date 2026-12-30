@@ -171,7 +171,7 @@ La pagina mostra:
 - **Numero in coda**, cioè il numero della partita;
 - **Netto** e **Tara**;
 - il **Cliente** mascherato, oppure **Non associato**;
-- in **Dettagli**: **Data e ora**, **Fonte** e **Codice cliente**. Mentre la partita è in coda,
+- in **Dettagli**: **Data e ora** e **Codice cliente**. Mentre la partita è in coda,
   anche **Inizio stimato** e **Fine prevista**. Mentre è in molitura, **In molitura** con l'ora in
   cui la molitura è partita («dalle …») e **Fine prevista**;
 - **Mostra il nome del cliente**, per lo sblocco del nome;
