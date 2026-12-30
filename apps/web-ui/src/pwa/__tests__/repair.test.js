@@ -132,8 +132,17 @@ describe('canRepair', () => {
     vi.stubGlobal('fetch', fetch)
     stubBrowser({ registrations: [registration()] })
     expect(await canRepair()).toBe(true)
-    expect(fetch.mock.calls[0][0]).toBe('https://frantoio.lan/sw.js')
+    expect(fetch.mock.calls[0][0]).toMatch(/^https:\/\/frantoio\.lan\/sw\.js\?repair-probe=\d+$/)
     expect(fetch.mock.calls[0][1].method).toBe('HEAD')
+  })
+
+  it('asks the server each time, with a query no cache has seen', async () => {
+    const fetch = vi.fn(async () => script())
+    vi.stubGlobal('fetch', fetch)
+    stubBrowser({ registrations: [registration()] })
+    await canRepair({ now: 1000 })
+    await canRepair({ now: 2000 })
+    expect(fetch.mock.calls.map(([url]) => new URL(url).search)).toEqual(['?repair-probe=1000', '?repair-probe=2000'])
   })
 
   it('is false when /sw.js comes back as a page (the SPA fallback or a proxy in between)', async () => {
