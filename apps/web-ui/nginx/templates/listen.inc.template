@@ -1,0 +1,4 @@
+# Rendered at every start into /etc/nginx/conf.d/listen.inc (not a *.conf: nginx.conf does not load
+# it), included by the server of default.conf. OILMILL_LISTEN_PORT: 80 in the image
+# (docker-compose.prod.yml); the Helm chart sets 8080, because its nginx runs as a non-root user.
+listen ${OILMILL_LISTEN_PORT};
