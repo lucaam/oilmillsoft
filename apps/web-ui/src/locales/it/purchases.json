@@ -697,7 +697,7 @@
       "invalid_decimal": "Numero non valido.",
       "invalid_date": "Data non valida.",
       "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
-      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
+      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla pagina Soci (amministratori).",
       "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate.",
       "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende.",
       "intake_settled_plan": "Il conferimento è in un piano di liquidazione approvato: non si storna più.",
@@ -734,7 +734,7 @@
       "MEMBER_INVOICE_MISSING": "Manca la fattura del socio per il pagamento del {{paid_on}}.",
       "member_payment_terms_198": "Pagamento oltre {{terms_days}} giorni dal primo conferimento (da verificare).",
       "negative_balance": "Saldo a debito del socio.",
-      "member_invoice_not_created": "Pagamento registrato senza la fattura per conto del socio: creala dalla Cooperativa.",
+      "member_invoice_not_created": "Pagamento registrato senza la fattura per conto del socio: creala dalla pagina Soci.",
       "member_invoice_draft": "Bozza di fattura per conto del socio n. {{einvoice_id}}.",
       "member_series_unverified": "Serie unica per i soci: da verificare con il commercialista.",
       "member_invoice_expected": "Il socio emette la propria fattura.",
@@ -745,7 +745,8 @@
       "ristorno_service_credit_note": "Ristorno dei servizi: nota di variazione TD04 a mano (da verificare).",
       "ristorno_vat_unverified": "Trattamento IVA del ristorno da verificare.",
       "investor_contribution": "Conferimento di un socio sovventore: da verificare.",
-      "bulk_buyer_not_oil_operator": "L'acquirente non risulta un operatore dell'olio: conferma che lo rivende o lo confeziona."
+      "bulk_buyer_not_oil_operator": "L'acquirente non risulta un operatore dell'olio: conferma che lo rivende o lo confeziona.",
+      "member_invoice_not_created_member_series_missing": "Pagamento registrato senza la fattura per conto del socio: la serie dei soci (AS) non è attiva. Un amministratore la attiva in Impostazioni, «Serie dei soci (AS)»; poi la fattura si crea dalla pagina Soci."
     },
     "tanks": {
       "reserved_third_party": "riservata all'olio dei clienti",

@@ -472,7 +472,7 @@
       "contribution_priced_as_purchase": "Member no. {{member_number}}: contribution #{{intake_id}} is already priced as a purchase ({{state}}).",
       "allowed": "Allowed: {{values}}.",
       "member_settlement_admins_only": "The members' settlements are the administrators'.",
-      "member_series_missing": "The members' series (AS) is not active: it must be activated among the e-invoice series.",
+      "member_series_missing": "The members' series (AS) is not active: an administrator switches it on in Settings, “Members' series (AS)”.",
       "member_invoice_in_use": "The document is linked to another payment already: choose another one.",
       "member_invoice_total_mismatch": "The document's total ({{total_amount}}) is not the payment's ({{expected_amount}}).",
       "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",

@@ -111,7 +111,8 @@ describe('the payment of a settlement', () => {
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
     fireEvent.click(await screen.findByTestId('cooperative-settlement-pay-15'))
     fireEvent.click(within(await screen.findByTestId('cooperative-pay-modal')).getByTestId('cooperative-pay-save'))
-    const toast = await findToast('Pagamento registrato senza la fattura per conto del socio: La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche. Creala dopo dalla liquidazione.', 'yellow')
+    const toast = await findToast('Pagamento registrato senza la fattura per conto del socio: La serie dei soci (AS) non è attiva: un amministratore la attiva in '
+      + 'Impostazioni, «Serie dei soci (AS)». Creala dopo dalla liquidazione.', 'yellow')
     // the way to the switch, from the toast (outside the router: a plain link)
     expect(within(toast).getByTestId('cooperative-pay-member-series')).toHaveAttribute('href', '/settings#einvoice-member-series')
     fireEvent.click(await screen.findByTestId('cooperative-payment-invoice-31'))
@@ -119,7 +120,7 @@ describe('the payment of a settlement', () => {
     fireEvent.click(within(modal).getByTestId('cooperative-payment-invoice-save'))
     await waitFor(() => expect(writes).toHaveLength(2))
     const error = await within(modal).findByTestId('cooperative-payment-invoice-error')
-    expect(error).toHaveTextContent('La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche.')
+    expect(error).toHaveTextContent('La serie dei soci (AS) non è attiva: un amministratore la attiva in Impostazioni, «Serie dei soci (AS)».')
     expect(within(error).getByRole('link', { name: 'Apri la serie dei soci' })).toHaveAttribute('href', '/settings#einvoice-member-series')
   })
 

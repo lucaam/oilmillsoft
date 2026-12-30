@@ -92,6 +92,38 @@ describe('the payables of the members', () => {
     expect(writes[0].body.allocations[0]).not.toHaveProperty('oil_purchase_id')
     expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
   })
+
+  it('says why the invoice on the member\'s behalf was not created, with the way to the members\' series for who can turn it on', async () => {
+    const pay = async (user, reason) => {
+      server([
+        [/^POST \/supplier-payments\/$/, [{ id: 6, amount: '1064.00', result_warnings: [{ code: 'member_invoice_not_created', severity: 'warning', reason,
+          supplier_payment_id: 6, ...(reason === 'member_series_missing' ? { series: 'AS' } : {}) }] }, 201]],
+        ['/supplier-payments/payables/', { count: 1, results: [SETTLEMENT] }],
+        ['/supplier-payments/', page([])],
+      ])
+      const { unmount } = wrap(<PaymentsTab user={user} />)
+      fireEvent.click(await screen.findByTestId('payment-new'))
+      const flyout = await screen.findByTestId('payment-flyout')
+      fireEvent.click(within(flyout).getByTestId('payment-supplier'))
+      fireEvent.change(within(flyout).getByTestId('payment-amount'), { target: { value: '1064' } })
+      fireEvent.click(within(flyout).getByTestId('payment-save'))
+      const row = await screen.findByTestId('payment-warnings-member_invoice_not_created')
+      const shown = { text: row.textContent, link: within(row).queryByTestId('payment-warnings-member-series')?.getAttribute('href') ?? null }
+      unmount()
+      vi.unstubAllGlobals()
+      return shown
+    }
+    expect(await pay(admin, 'member_series_missing')).toEqual({
+      text: 'Pagamento registrato senza la fattura per conto del socio: la serie dei soci (AS) non è attiva. Un amministratore la attiva in '
+        + 'Impostazioni, «Serie dei soci (AS)»; poi la fattura si crea dalla pagina Soci. Apri la serie dei soci',
+      link: '/settings#einvoice-member-series',
+    })
+    // the office cannot turn it on: the text, no link
+    expect((await pay({ id: 3, role: 'office' }, 'member_series_missing')).link).toBeNull()
+    // another reason: the page where the invoice is created, no link
+    expect(await pay(admin, 'compensation_rate_missing')).toEqual({
+      text: 'Pagamento registrato senza la fattura per conto del socio: creala dalla pagina Soci.', link: null })
+  })
 })
 
 describe('the refusal of a member settlement to the office', () => {
@@ -100,7 +132,7 @@ describe('the refusal of a member settlement to the office', () => {
     const { errorText } = await import('../purchasesApi')
     const { cooperativeErrorText } = await import('../../cooperative/cooperativeModel')
     expect(errorText(new ApiError('x', 403, { code: 'member_settlement_admins_only', detail: 'Non consentito.' }), 'purchases.payments.failed'))
-      .toBe('Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).')
+      .toBe('Le liquidazioni dei soci si pagano dalla pagina Soci (amministratori).')
     expect(errorText(new ApiError('Permessi insufficienti.', 403, { code: 'permission_denied', detail: 'Permessi insufficienti.' }), 'purchases.payments.failed'))
       .toBe('Permessi insufficienti.')
     expect(cooperativeErrorText(t, new ApiError('x', 403, { code: 'member_settlement_admins_only', detail: 'Non consentito.' }), 'cooperative.request_failed'))
