@@ -1,0 +1,70 @@
+suite: oidc
+templates:
+  - templates/backend.yaml
+set:
+  host: oilmillsoft.example.com
+tests:
+  - it: is off by default, with the kill switch only
+    documentSelector: &deployment
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_ENABLED, value: "false"}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_SCOPES, value: openid email profile}
+
+  - it: configures Authentik with the callback on the host and the role map as JSON
+    documentSelector: *deployment
+    set:
+      oidc.enabled: true
+      oidc.issuer: https://auth.example.com/application/o/oilmillsoft/
+      oidc.clientId: oilmillsoft
+      oidc.roleMap:
+        superuser: [oilmill-superuser]
+        office: [oilmill-office]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_ENABLED, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_ISSUER, value: https://auth.example.com/application/o/oilmillsoft/}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_CALLBACK_URL, value: https://oilmillsoft.example.com/api/v1/auth/oidc/callback/}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_SCOPES, value: openid email profile}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_ROLE_MAP, value: '{"office":["oilmill-office"],"superuser":["oilmill-superuser"]}'}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_OIDC_CLIENT_SECRET}
+          any: true
+
+  - it: requires the issuer
+    set:
+      oidc.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "oidc.issuer is required"
+
+  - it: never gives admin as the default role
+    set:
+      oidc.enabled: true
+      oidc.issuer: https://auth.example.com/application/o/oilmillsoft/
+      oidc.defaultRole: admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "oidc.defaultRole is empty"
+
+  - it: wants a mailto subject for the push
+    set:
+      push.vapidSubject: frantoio@example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mailto"

@@ -1,0 +1,134 @@
+"""The release workflows keep the invariants that RELEASE.md promises.
+
+release.yml publishes; release-dry-run.yml rehearses it on pull requests. Their copies (the guard
+of the jobs that push, the build tools, the build inputs) are kept in step by these tests, not by
+the comments. Run with ``python -m pytest scripts/release`` (pytest and PyYAML).
+"""
+
+from pathlib import Path
+
+import pytest
+
+yaml = pytest.importorskip("yaml")
+
+WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+GUARD = "No release in the way"
+COMPONENTS = ["backend", "web", "ingestion"]
+PLATFORMS = ["linux/amd64", "linux/arm64"]
+
+
+def load(name):
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+RELEASE = load("release.yml")
+DRY_RUN = load("release-dry-run.yml")
+
+
+def step(job, name):
+    found = [s for s in job["steps"] if s.get("name", "").startswith(name)]
+    assert len(found) == 1, f"one step '{name}' expected in {job.get('name')}"
+    return found[0]
+
+
+def pushing_jobs():
+    return {
+        name: job
+        for name, job in RELEASE["jobs"].items()
+        if "write" in (job.get("permissions") or {}).get("packages", "")
+        or (job.get("permissions") or {}).get("contents") == "write"
+    }
+
+
+def test_every_job_that_pushes_opens_with_the_same_guard():
+    jobs = pushing_jobs()
+
+    assert set(jobs) == {"image", "index", "publish"}
+    guards = [job["steps"][0] for job in jobs.values()]
+    assert all(guard["name"] == GUARD for guard in guards)
+    assert all(guard == guards[0] for guard in guards)
+
+
+def test_only_publish_creates_tags_and_releases():
+    writers = [
+        name
+        for name, job in RELEASE["jobs"].items()
+        if (job.get("permissions") or {}).get("contents") == "write"
+    ]
+
+    assert writers == ["publish"]
+    assert RELEASE["permissions"] == {}
+    assert DRY_RUN["permissions"] == {}
+    for job in DRY_RUN["jobs"].values():
+        assert "write" not in str(job.get("permissions", {}))
+
+
+def test_publish_tags_the_images_before_the_chart_and_the_release_last():
+    names = [s["name"] for s in RELEASE["jobs"]["publish"]["steps"]]
+
+    assert names.index("Tag the images") < names.index("Push the chart to GHCR (OCI)")
+    assert names.index("Sign the OCI chart (keyless)") < names.index("Create the tag and the release")
+    assert names[-1] == "Create the tag and the release"
+
+
+def test_the_dry_run_uses_the_build_tools_of_the_release():
+    for key in ("BUILDKIT_IMAGE", "SBOM_GENERATOR", "HELM_VERSION", "PYTHON_VERSION", "CHART_PATH"):
+        assert DRY_RUN["env"][key] == RELEASE["env"][key], key
+
+
+def test_every_component_is_built_natively_for_both_platforms():
+    for workflow, job in ((RELEASE, "image"), (DRY_RUN, "images")):
+        matrix = workflow["jobs"][job]["strategy"]["matrix"]
+        assert matrix["component"] == COMPONENTS
+        assert matrix["platform"] == PLATFORMS
+        runners = {i["platform"]: i["runner"] for i in matrix["include"] if "runner" in i}
+        assert runners == {"linux/amd64": "ubuntu-24.04", "linux/arm64": "ubuntu-24.04-arm"}
+        builds = {i["component"]: (i["context"], i["file"], i["target"]) for i in matrix["include"] if "component" in i}
+        assert builds == {
+            "backend": ("apps/backend", "apps/backend/Dockerfile", ""),
+            "web": (".", "apps/web-ui/Dockerfile", "prod"),
+            "ingestion": ("services/ingestion", "services/ingestion/Dockerfile", ""),
+        }
+
+
+def test_the_dry_run_builds_with_the_inputs_of_the_release():
+    release = step(RELEASE["jobs"]["image"], "Build and push by digest")["with"]
+    dry_run = step(DRY_RUN["jobs"]["images"], "Build and push by digest")["with"]
+
+    for key in ("context", "file", "target", "platforms", "tags", "outputs", "provenance", "attests"):
+        assert key in release and key in dry_run, key
+    for key in ("context", "file", "target", "platforms", "outputs", "provenance", "attests", "no-cache"):
+        assert dry_run[key] == release[key], key
+    assert release["no-cache"] is True
+    assert release["provenance"] == "mode=max"
+
+
+def test_both_smoke_test_the_pushed_image():
+    for workflow, job in ((RELEASE, "image"), (DRY_RUN, "images")):
+        run = step(workflow["jobs"][job], "Smoke test the pushed image")["run"]
+        assert 'scripts/release/smoke-test-image.sh "$COMPONENT" "$IMAGE@$DIGEST" "$PLATFORM"' in run
+
+
+def test_the_index_has_both_platforms_and_is_signed():
+    steps = RELEASE["jobs"]["index"]["steps"]
+    names = [s["name"] for s in steps]
+
+    assert RELEASE["jobs"]["index"]["strategy"]["matrix"]["component"] == COMPONENTS
+    assert '"linux/amd64 linux/arm64"' in step(RELEASE["jobs"]["index"], "Push the index by digest")["run"]
+    assert names.index("Attest the build provenance") < names.index("Sign the image (keyless)")
+
+
+def test_the_chart_is_checked_against_every_image_of_its_release():
+    for workflow, job, step_name in (
+        (RELEASE, "chart", "Package the chart"),
+        (DRY_RUN, "plan", "Package and push the chart"),
+    ):
+        run = step(workflow["jobs"][job], step_name)["run"]
+        assert "for component in backend web ingestion; do" in run
+        assert "ingestion.enabled=true" in run
+
+
+def test_the_release_needs_the_gate():
+    assert RELEASE["jobs"]["gate"]["uses"] == "./.github/workflows/ci.yml"
+    assert RELEASE["jobs"]["version"]["needs"] == "gate"
+    assert set(RELEASE["jobs"]["publish"]["needs"]) == {"version", "index", "chart"}

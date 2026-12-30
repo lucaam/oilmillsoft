@@ -1,0 +1,20 @@
+apiVersion: v2
+name: oilmillsoft
+description: OilMillSoft, the management software of an olive oil mill (Django backend, Celery worker and beat, nginx web front with the manuals)
+type: application
+# Placeholders, never bumped by hand: the release workflow packages the chart
+# with the release version (helm package --version X.Y.Z --app-version X.Y.Z)
+# and publishes it to oci://ghcr.io/lucaam/charts/oilmillsoft, next to the
+# images ghcr.io/lucaam/oilmillsoft-{backend,web,ingestion}:X.Y.Z.
+# Installing from a checkout is for development only (set the image tags).
+version: 0.0.0
+appVersion: "0.0.0"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/lucaam/oilmillsoft
+sources:
+  - https://github.com/lucaam/oilmillsoft
+keywords:
+  - olive-oil
+  - mill
+  - django
+  - sian

@@ -1,0 +1,50 @@
+name: PR title
+
+# Pull requests are squash-merged: their title becomes the commit on main, and that commit
+# decides what the release publishes (feat: minor, fix: patch, !: major). The title is linted
+# with the commitlint configuration of the local commits (commitlint.config.mjs).
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # bash -eo pipefail
+    shell: bash
+
+jobs:
+  # Required status check "commitlint": keep the name.
+  commitlint:
+    name: commitlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: .github/commitlint/package-lock.json
+
+      # A small npm project of its own (.github/commitlint), so the title check never installs
+      # the workspace; locked, no install scripts.
+      - name: Install commitlint (.github/commitlint/package-lock.json)
+        run: npm ci --prefix .github/commitlint --ignore-scripts --no-audit --no-fund
+
+      - name: Lint the title (Conventional Commits)
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | .github/commitlint/node_modules/.bin/commitlint --verbose

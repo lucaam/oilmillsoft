@@ -1,0 +1,7 @@
+# Rendered at every start by the nginx image (envsubst of /etc/nginx/templates, OILMILL_* only) into
+# /etc/nginx/conf.d, before default.conf. OILMILL_BACKEND_UPSTREAM is the backend's host:port: the
+# image's default, backend:8010, is the service of docker-compose.prod.yml; the Helm chart
+# (charts/oilmillsoft) sets the name of its backend Service. nginx resolves the name once, at start.
+upstream oilmill_backend {
+    server ${OILMILL_BACKEND_UPSTREAM};
+}
