@@ -16,7 +16,6 @@ const link = {
     customer_masked: 'Ma*** Ro***',
     customer_number: 'C0007',
     occurred_at: '2026-11-12T08:05:00Z',
-    source: 'scale_device',
   },
   prediction: null,
 }
@@ -39,7 +38,8 @@ describe('PublicWeighingPage', () => {
     expect(await screen.findByText('492,125 kg')).toBeInTheDocument()
     expect(screen.getByText('7,875 kg')).toBeInTheDocument()
     expect(screen.getByText('Ma*** Ro***')).toBeInTheDocument()
-    expect(screen.getByText('Bilancia')).toBeInTheDocument()
+    // the public payload has no source: the page names none
+    expect(screen.queryByText('Fonte')).toBeNull()
     expect(screen.getByText('12/11/26, 09:05')).toBeInTheDocument()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/public/links/token-abc/')
   })

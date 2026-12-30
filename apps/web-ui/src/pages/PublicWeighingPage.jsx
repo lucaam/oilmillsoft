@@ -6,7 +6,6 @@ import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatKg, formatTime } from '../lib/format'
 import CustomerPortal from '../features/portal/CustomerPortal'
 import { DetailList, ErrorAlert } from '../ui'
-import { sourceKey } from './weighings/weighingModel'
 
 const QUEUE_STATUSES = ['queued', 'milling', 'completed', 'collected']
 
@@ -66,11 +65,9 @@ export default function PublicWeighingPage() {
   if (weighing.queue_status) {
     status = QUEUE_STATUSES.includes(weighing.queue_status) ? t(`public_weighing.status_${weighing.queue_status}`) : weighing.queue_status
   }
-  const source = sourceKey(weighing.source) ? t(`public_weighing.source_${sourceKey(weighing.source)}`) : '—'
 
   const details = [
     { title: t('public_weighing.occurred_at'), description: formatDateTime(weighing.occurred_at) },
-    { title: t('public_weighing.source'), description: source },
     { title: t('public_queue.customer_code'), description: weighing.customer_number || '—' },
     ...(prediction?.estimated_start_at ? [milling
       ? { title: t('public_queue.status_milling'), description: t('public_queue.milling_since', { time: formatTime(prediction.estimated_start_at) }) }

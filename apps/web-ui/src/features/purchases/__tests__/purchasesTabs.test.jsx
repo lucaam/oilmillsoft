@@ -267,6 +267,15 @@ describe('the intakes that are not purchases', () => {
     expect(within(after).getByTestId('intake-void')).toBeInTheDocument()
   })
 
+  it('names the partita of an intake by its number, never by its internal id', async () => {
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([intake({ queue_ticket_id: 41, queue_number: 8 })])]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    const flyout = await screen.findByTestId('intake-flyout')
+    expect(flyout).toHaveTextContent('n. 8')
+    expect(flyout).not.toHaveTextContent('#41')
+  })
+
   it('offers no revocation of an approval once the intake is paid, nor to the office', async () => {
     const paid = intake({ price_status: 'approved', unit_price: '0.8000', amount: '1000.00',
       payable: { kind: 'intake', id: 11, state: 'open', due_date: '2026-12-26', paid: '200.00', residual: '800.00', warnings: [] } })

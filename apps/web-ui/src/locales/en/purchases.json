@@ -212,6 +212,7 @@
       "weighing_id": "Weighing no.",
       "weighing_required": "Give the weighing's number.",
       "receipt": "receipt no. {{number}}",
+      "partita_number": "#{{number}}",
       "partita": "Partita",
       "free": "Not in a partita",
       "contract": "Contract",

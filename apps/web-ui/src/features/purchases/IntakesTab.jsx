@@ -42,6 +42,12 @@ export function PayableBadge({ payable }) {
 // it (with a reason), the contract and the trader's time before the approval; the valuation
 // (purchases.write), its lines and amount; the approval and its revocation (purchases.prices); the
 // void with a reason; the payable.
+// «n. 8»; «—» for a partita whose number the payload lacks; free when there is none
+const partitaText = (t, intake) => {
+  if (intake.queue_number != null) return t('purchases.intakes.partita_number', { number: intake.queue_number })
+  return intake.queue_ticket_id ? '—' : t('purchases.intakes.free')
+}
+
 function IntakeFlyout({ intake, user, onClose, onChanged }) {
   const { t } = useTranslation()
   const write = useWrite()
@@ -148,7 +154,8 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
     { title: t('purchases.intakes.received_at'), description: momentText(intake.received_at) },
     { title: t('purchases.intakes.kg'), description: <span data-test-subj="intake-kg">{intakeKgText(intake.kg)}</span> },
     { title: t('purchases.intakes.weighing'), description: `#${intake.weighing_id}${intake.receipt_number ? ` · ${t('purchases.intakes.receipt', { number: intake.receipt_number })}` : ''}` },
-    { title: t('purchases.intakes.partita'), description: intake.queue_ticket_id ? `#${intake.queue_ticket_id}` : t('purchases.intakes.free') },
+    // the partita by its number in the campaign, never its internal id
+    { title: t('purchases.intakes.partita'), description: partitaText(t, intake) },
     { title: t('purchases.intakes.contract'), description: intake.contract_number ?? t('purchases.intakes.no_contract') },
   ]
   if (intake.supplier?.is_olive_trader) details.push({ title: t('purchases.intakes.trader_time'), description: momentText(intake.trader_acquired_at) })
