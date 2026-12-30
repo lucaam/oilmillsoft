@@ -168,10 +168,11 @@ Una scelta che non va bene diventa una modifica (vedi [README](README.md#dalla-r
 | MOL11 | «Resa massima prevista» | 30 % · decisa dall'integratore il 30/12/2026 (n. 30) | UC-MOL-04 |
 | ARC5 | «Pesate successive dello stesso cliente» | «Nella partita dello stesso giorno, da sole» · decisa dall'integratore il 30/12/2026 (n. 29) | UC-MOL-01, UC-CON-02 |
 
-## Nelle correzioni in arrivo (0)
+## Nelle correzioni in arrivo (2)
 
 Scelte già prese per correzioni non ancora nel rilascio: la regola si scriverà quando il codice entra.
 
 | Domanda | Testo | Per chi |
 |---|---|---|
-
+| [UC-PRO-04](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md)/D3 | Il programma ora fa così (R18, R40): l'olio confezionato «in attesa di classificazione», e quello diventato lampante con la classificazione, non si vende e non si regala, ma va al punto vendita aziendale. Va bene? Un lotto lampante deve poter andare al punto vendita aziendale? | Titolare |
+| [UC-SIA-03](casi-uso/sian/UC-SIA-03-classificare-olio.md)/D4 | Il programma ora non vende l'olio «in attesa» in nessun modo, nemmeno con un DDT o come omaggio (R18), ma lo lascia passare a un punto vendita (R28); confezionarlo chiede solo una conferma (R19). Va bene? | Titolare |

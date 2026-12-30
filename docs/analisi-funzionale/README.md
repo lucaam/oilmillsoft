@@ -113,7 +113,7 @@ Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate ne
 
 **Decisioni del 30/12/2026.** Il titolare ha chiesto di risolvere le domande aperte nel modo migliore, e le ha decise l'integratore ([piano-ripresa §4.3](../piano-ripresa.md)). Nei casi d'uso:
 - 88 regole e 15 impostazioni passano da «scelta provvisoria» a «decisa dall'integratore il 30/12/2026»;
-- 117 domande cominciano con «Decisa dall'integratore…», e 5 con «Decisa dal titolare…», per quello che aveva già deciso lui (§4.1); una domanda decisa solo in parte resta aperta, e dice quale parte è decisa;
+- 122 domande cominciano con «Decisa dall'integratore…», e 5 con «Decisa dal titolare…», per quello che aveva già deciso lui (§4.1); una domanda decisa solo in parte resta aperta, e dice quale parte è decisa; due decisioni chiedono di cambiare il programma («correzione in arrivo»);
 - restano provvisorie 25 regole e 11 impostazioni, che aspettano una domanda in pausa o un dato del frantoio (§8): la loro domanda dice dove aspetta.
 
 Le domande già decise restano nei fascicoli, in fondo a ogni caso d'uso, e si riaprono solo se qualcuno vuole cambiarle.

@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Banco]
 revisori: [Ufficio, Banco]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
-codice: 1c1ff7ee
+codice: d5ed325d
 ---
 
 # UC-PRO-04 · Gestire il magazzino del confezionato
@@ -138,7 +138,7 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 |---|---|---|---|
 | D1 | Confezionate olio vostro? In quali formati, e lo etichettate subito (L) o dopo (L1)? | Titolare | Il modulo propone sempre L (R4) e un olio DOP non può essere L1 (R5). Per l'olio DOP è un dato del frantoio (piano di ripresa §8.2, n. 12). |
 | D2 | Il programma ora fa così (R17): dalla riga di un lotto del frantoio si stampano il cartello, si registra l'etichettatura e si storna il lotto. Va bene? | Ufficio | Prima il magazzino non aveva questi comandi e un lotto L1 del frantoio non poteva più uscire verso altri (R16). |
-| D3 | Il programma ora fa così (R18, R40): l'olio confezionato «in attesa di classificazione», e quello diventato lampante con la classificazione, non si vende e non si regala, ma va al punto vendita aziendale. Va bene? Un lotto lampante deve poter andare al punto vendita aziendale? | Titolare | Prima uscivano come omaggio e con DDT senza controlli. Che non si vendano e non si regalino è deciso dall'integratore il 30/12/2026 (scelte 22 e 51 del piano di ripresa); resta aperto se un lotto lampante possa andare al punto vendita aziendale. |
+| D3 | Il programma ora fa così (R18, R40): l'olio confezionato «in attesa di classificazione», e quello diventato lampante con la classificazione, non si vende e non si regala, ma va al punto vendita aziendale. Va bene? Un lotto lampante deve poter andare al punto vendita aziendale? | Titolare | Decisa dall'integratore il 30/12/2026: un lotto lampante o «in attesa» non esce verso il punto vendita aziendale, perché da lì si vende al consumatore, come al banco (scelte 22 e 51 del piano di ripresa); il titolare può cambiarla. Oggi il programma lo lascia uscire (R18, R40): correzione in arrivo. Prima uscivano come omaggio e con DDT senza controlli. |
 | D4 | Che cosa fate di un reso che non si può rivendere (tappo rotto, bottiglia aperta)? | Titolare, Ufficio | Oggi esce dalla quarantena solo rimettendolo in vendita (R24, R27). |
 | D5 | Chi deve poter stornare i movimenti e rimettere in vendita i resi? | Titolare | Oggi solo gli amministratori (R37, R38). |
 | D6 | Avete un punto vendita aziendale separato dal banco? | Titolare | Il movimento «Punto vendita aziendale» esce dal magazzino come S9 (R14). |
@@ -169,3 +169,4 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 | X5 | R20 | Il servizio accetta `kg` e `category_end` dello svuotamento (X, guida §8.11.6), ma il modulo non li mostra: valgono sempre la densità e la categoria del lotto. | Mostrare kg e categoria finale; D7. |
 | X6 | R12 | Il servizio accetta `occurred_at` (mai futuro, mai prima del lotto, un giorno passato alle 23:59), `performed_at` del lotto con il motivo oltre il termine SIAN e `issued_on` del DDT, ma `MillLotFlyout`, `MovementFlyout` e la vendita non li mandano: tutto è datato ora. | Aggiungere la data, come nel RunFlyout dei clienti; D9. |
 | X7 | R40 | La pagina non conosce il lampante: `labelsModel.unclassified` guarda solo `pending` (`apps/web-ui/src/features/labels/labelsModel.js:30`), quindi per un lotto lampante il `MovementFlyout` offre «Omaggio» e «Vendita con DDT» (`StockTab.jsx:264`) che il server rifiuta con `category_lampante_sale`, e quel codice non ha traduzione in `labels.errors` né in `retail.errors` (in inglese si legge il testo italiano del server). Nato con 9cf4f37c. **Risolta in 761acfa0 e 6840129a il 30/12/2026**: `labelsModel.notForSale` toglie «Omaggio» e «Vendita con DDT» anche per il lampante (`StockTab.jsx:270`; R40, V8) e `category_lampante_sale` ha la sua traduzione in `labels.errors`, `retail.errors` e `bottling.errors`, in it ed en. | Togliere `SALE_KINDS` anche per il lampante e tradurre `category_lampante_sale` in it ed en. |
+| X8 | R18, R40 | Decisione del 30/12/2026 (D3): un lotto lampante o «in attesa» non esce verso il punto vendita aziendale. Oggi `finished_goods.record_movement` chiama `require_classified` (`services/finished_goods.py:185-196`) solo per `SALE_KINDS` (:29, :286-287), che non contiene `KIND_SHOP_TRANSFER` (S9): il lotto esce verso il punto vendita aziendale. | Chiedere un lotto classificato e non lampante anche per S9 (`require_classified`), con un test per «in attesa» e uno per lampante, e non offrire più «Punto vendita aziendale» per questi lotti nel modulo dei movimenti; poi riscrivere UC-PRO-04 R18 e R40 e UC-SIA-03 R28. Correzione in corso, con un parere di esperto-frantoio sulla base normativa. |
