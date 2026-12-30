@@ -1,0 +1,34 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "oilmillsoft.componentName" (list . "web") }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "web") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range concat (list (include "oilmillsoft.host" $)) $.Values.extraHosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          # Every path to nginx, /api/ and /ws/ included.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "oilmillsoft.componentName" (list $ "web") }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}

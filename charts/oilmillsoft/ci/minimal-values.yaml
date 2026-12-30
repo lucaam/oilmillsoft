@@ -1,0 +1,21 @@
+# Only the web front and the backend: no worker, beat, migrations Job or media volume (an
+# emptyDir); an external Redis URL; plain HTTP; an Ingress.
+host: oilmillsoft.lan
+tls: false
+numProxies: 1
+redis:
+  url: redis://redis.infra.svc:6379/2
+worker:
+  enabled: false
+beat:
+  enabled: false
+migrations:
+  enabled: false
+persistence:
+  media:
+    enabled: false
+serviceAccount:
+  create: false
+ingress:
+  enabled: true
+  className: traefik
