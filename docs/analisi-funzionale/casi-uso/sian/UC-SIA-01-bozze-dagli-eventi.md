@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Sistema, Amministrazione, Ufficio]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 4
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-SIA-01 · Preparare le registrazioni SIAN dagli eventi
@@ -99,7 +99,7 @@ Il cliente n. 123 conferisce 333,50 kg di olive. La molitura finisce il 10/11/20
 La T0A porta tutti i 37,79 kg, molenda compresa (R3): il C4 registra poi che 3,80 kg sono diventati del frantoio.
 
 ## Che cosa resta registrato
-- Nel «Registro SIAN» ogni bozza con la «Sorgente» (la molitura, il movimento di botte, il lotto, il DDT…) e il link per aprirla.
+- Nel «Registro SIAN» ogni bozza con la «Sorgente» (la molitura, il movimento di botte, il lotto, il DDT…) e il link per aprirla; per il lotto di un cliente il link apre la sua richiesta di confezionamento.
 - Nel «Registro attività»: la creazione, l'aggiornamento, l'annullamento e la cancellazione di ogni bozza, con chi ha causato il fatto e il motivo; ogni «Ricrea bozze» con i conteggi.
 
 ## Impostazioni che cambiano il comportamento
@@ -135,7 +135,7 @@ La T0A porta tutti i 37,79 kg, molenda compresa (R3): il C4 registra poi che 3,8
 - Hook: `apps/backend/oilmill/services/sian_hooks.py` (tabella degli hook e delle chiavi). Tutti chiamano `services/sian/register.sync_keys` dentro la transazione del chiamante.
 - Fatti e codici: `services/sian/sources.py`, docstring con la tabella completa chiave → codice; `spec_for(source_key)`. T0A/T0B: `batch_spec` (`olives_kg=ticket.olives_kg`, `oil_kg=batch_oil_kg`, `category=oil_categories.DEFAULT`, documento da `_customer_document`, origine da `_provenance` con `sian_default_origin_code`). Molenda: `movement_spec` (`MOLENDA_T6_NOTE`, `INVOICE_PLACEHOLDER`), `settlement_spec` (C4 senza botte, solo con `molenda_tank_required=False`). Conto proprio: `own_batch_spec`, `intake_spec`, `intake_day_spec`, `purchase_load_spec`, `sold_to_mill_spec`, `sale_spec`. Banco: `retail_spec`. Prodotto finito: `fg_movement_spec` (`FG_CODES`). Sansa: `pomace_spec`, `pomace_inventory_spec`.
 - Partita ritirata senza olio (commit eb1d519): `services/compliance.oil_edit_allowed` dà `oil_locked` per una partita `collected` solo se `_has_oil(batch)`; la prima misura (`queue.record_oil`) carica la botte T0B (`stock.on_oil_recorded` anche da `collected`) e chiama `sian_hooks.on_oil_recorded`. Test `test_oil_kg.py::test_a_partita_picked_up_without_oil_still_gets_its_first_measure_and_its_sian_draft`.
-- Sorgente nella UI (commit 1b354f2): `SianOperationFlyout.sourcePath` apre `/products?tab=stock` («Prodotto finito» › «Magazzino») per i lotti del frantoio (L, L1, L2) e per i DDT (`source.kind === 'ddt'`, le vendite S1-S3), `/bottling` per i lotti dei clienti (TL, TL1, TL2). Dal commit 3c2492f5 `bodies.source_body` di un lotto ha anche `order_id` (la richiesta di confezionamento, None per un lotto del frantoio), ma `sourcePath` non lo usa: il pulsante apre la pagina «Confezionamento», non la richiesta.
+- Sorgente nella UI (commit 1b354f2): `SianOperationFlyout.sourcePath` apre `/products?tab=stock` («Prodotto finito» › «Magazzino») per i lotti del frantoio (L, L1, L2) e per i DDT (`source.kind === 'ddt'`, le vendite S1-S3), `/bottling` per i lotti dei clienti (TL, TL1, TL2). Dal commit 3c2492f5 `bodies.source_body` di un lotto ha anche `order_id` (la richiesta di confezionamento, None per un lotto del frantoio); dal commit 80f923be `sourcePath` lo usa: per un lotto con la richiesta «Apri» porta a `/bottling?order=<id>`, che `BottlingPage` apre sulla richiesta (`pages/BottlingPage.jsx:17`).
 - Vita delle righe: `services/sian/register.py` (`sync`, `_present`, `_gone`, `apply_spec`: campi derivati vs campi dell'ufficio; `drop_unsent_for_ticket` alla riapertura; `rebuild` e `_fact_keys`). Destinazione: `services/stock.on_milling_completed`, `change_destination`; default `AdminPolicy.default_milling_destination="t0a"`.
 - Vista e permessi: `POST /api/v1/sian/operations/rebuild/` `{since?, ticket_id?}` → 202 (`SianRebuildView`, ADMINS); capability `sian.rebuild`. Blocco della coda: `services/queue.py` codice `sian_line_sent`.
 - Codici seminati con `verified=False`: migrazioni `0082_adm4_seed_operation_codes`, `0085`, `0091` (sansa), `0111` (conto proprio), `0133`.

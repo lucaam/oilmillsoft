@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 6
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-PAG-06 · Riconciliare molitura, incassi, documenti e SIAN
@@ -26,8 +26,8 @@ Un punto si chiude **da solo** quando la causa sparisce (si collega il documento
 - Le bozze SIAN delle moliture ([UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)).
 
 ## Come si svolge
-1. Si apre «Riconciliazione». La scheda «Per partita» mostra le partite con molitura completata nella campagna scelta: «Olive», «Olio», «SIAN», «Dovuto», «Incassato», «Certificato», «Da certificare», «Molenda», «Ritardo (gg)», «Punti aperti».
-2. La scheda «Punti aperti» elenca i punti con «Punto», «Oggetto», «Da» (giorni), «Stato» e le «Azioni» permesse.
+1. Si apre «Riconciliazione». La scheda «Per partita» mostra le partite con molitura completata nella campagna scelta: «Olio», «SIAN», «Dovuto», «Incassato», «Certificato» (con quanto manca), «Punti aperti». «Molitura», «Olive», «Da certificare» (con la «Molenda») e «Ritardo (gg)» si aggiungono con «Colonne»; la scelta resta sul dispositivo.
+2. La scheda «Punti aperti» elenca i punti con «Punto», «Oggetto», «Da» (giorni) e le «Azioni» permesse; «Stato» si aggiunge con «Colonne».
 3. Si risolve un punto con l'azione proposta: «Collega documento», «Registra documento», «Documento della partita», «Crea bozza SIAN», «Apri riga SIAN», «Conferma documento», «Storna incasso»…
 4. Un punto che non richiede azioni si chiude con «Chiudi» e un motivo; l'«Incasso senza documento» non ha «Chiudi».
 5. Un amministratore può premere «Ricalcola ora»; «Esporta CSV» scarica la vista per partita.
@@ -51,7 +51,7 @@ Un punto si chiude **da solo** quando la causa sparisce (si collega il documento
 | R7 | «Molitura senza registrazione SIAN» si apre per una molitura completata con olio che non ha nessuna riga SIAN non annullata; non riguarda le moliture prima dell'inizio del registro. | Automatico |
 | R8 | Basta una bozza SIAN, anche non confermata, perché «Molitura senza registrazione SIAN» non si apra. | Calcolo |
 | R9 | «SIAN diverso dall'olio misurato» si apre quando, dopo un invio, i kg registrati al SIAN sono diversi dai kg della molitura. | Automatico |
-| R10 | La pagina mostra anche i punti di altre attività (vendite senza documento, acque stoccate oltre 30 giorni, registratore e banco): sono descritti nei loro casi d'uso. Tra questi la «Vendita al banco non riscossa», che compare anche nel filtro per punto e nelle regole della riconciliazione, con l'oggetto «Vendita al banco n. 31 del 2026-11-18, non riscossi 5,00 €»; «Apri le vendite del banco» apre le vendite del giorno della vendita. | Automatico · cambiata il 29/12/2026 |
+| R10 | La pagina mostra anche i punti di altre attività (vendite senza documento, acque stoccate oltre 30 giorni, registratore e banco): sono descritti nei loro casi d'uso. Tra questi la «Vendita al banco non riscossa», che compare anche nel filtro per punto e nelle regole della riconciliazione, con l'oggetto «Vendita al banco n. 31 del 18/11/26, non riscossi 5,00 €»; «Apri le vendite del banco» apre le vendite del giorno della vendita. | Automatico · cambiata il 30/12/2026 |
 | R11 | Nessun punto confronta il SIAN con gli scontrini o i documenti fiscali, e nessuna regola blocca il SIAN per i documenti o viceversa. | Automatico |
 | R12 | Un punto si risolve da solo quando la sua causa sparisce; se la causa torna dopo, si apre un punto nuovo. | Automatico |
 | R13 | I punti si ricalcolano a ogni operazione collegata e ogni mattina alle 6:45, per la campagna corrente e la precedente. | Automatico |
@@ -125,7 +125,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 - Altri rilevatori: `services/byproducts.detect_items`, `services/spreading.detect_items` (`customer_id: None`), `services/retail` (`RETAIL_WITHOUT_RT_DOCUMENT`, `RT_DAILY_TOTAL_MISMATCH`; `RETAIL_NOT_COLLECTED` da `detect_sale_items` per `amount_not_collected > 0`, azioni `open_retail_sale` e `close`, tra i `RETAIL_CODES`, aca2b5b5).
 - Viste: `apps/backend/oilmill/views/reconciliation.py` (`PartiteView`, `PartiteExportView` con `EXPORT_MAX_ROWS = 5000`, `ItemsView`, `ItemCloseView` con `policy_roles("reconciliation_close_roles")`, `ScanView` ADMINS). Politica in `views/credits.py` (`_validate_policy`: `reconciliation_item_policies` accetta ogni codice di `CODES`).
 - Blocco alla consegna: `services/molenda.record` (409 `reconciliation_open`). Promemoria: `services/staff_alerts.daily_digest` (07:30, `reconciliation.digest`).
-- UI: `apps/web-ui/src/pages/ReconciliationPage.jsx`, `features/credits/CreditsPolicyPanel.jsx` (elenca tutti gli `item_codes`); capability `reconciliation.read`, `reconciliation.close` (politica), `reconciliation.scan`. Una lettura non riuscita delle partite, dei punti o del documento di un punto è un errore con «Riprova», non una lista vuota (c3216bc8, d69d8088): chiude il punto aperto di piano-ripresa §6. Le due liste passano da `fetchPage` (pagina oltre la fine → prima pagina); 409 `item_not_closable` ha il testo `reconciliation.errors.item_not_closable` («storna l'incasso», 25bbad6f) e ricarica la lista; il `DocumentFlyout` elenca `retail_sales` (3414a520). `RETAIL_NOT_COLLECTED` (6b910a9b, 98a64e27): testo in `reconciliation.codes`, codice in `RECON_CODES` (`creditsApi.js:24`), oggetto `reconciliation.subject.retail_sale_not_collected` con `details.amount` (`ReconciliationPage.jsx:415-416`), aiuto della chiusura `reconciliation.close_helps.RETAIL_NOT_COLLECTED`; `open_retail_sale` apre `/retail?tab=sales&date=<sold_on>` (`ReconciliationPage.jsx:464`).
+- UI: `apps/web-ui/src/pages/ReconciliationPage.jsx`, `features/credits/CreditsPolicyPanel.jsx` (elenca tutti gli `item_codes`); capability `reconciliation.read`, `reconciliation.close` (politica), `reconciliation.scan`. Una lettura non riuscita delle partite, dei punti o del documento di un punto è un errore con «Riprova», non una lista vuota (c3216bc8, d69d8088): chiude il punto aperto di piano-ripresa §6. Le due liste passano da `fetchPage` (pagina oltre la fine → prima pagina); 409 `item_not_closable` ha il testo `reconciliation.errors.item_not_closable` («storna l'incasso», 25bbad6f) e ricarica la lista; il `DocumentFlyout` elenca `retail_sales` (3414a520). `RETAIL_NOT_COLLECTED` (6b910a9b, 98a64e27): testo in `reconciliation.codes`, codice in `RECON_CODES` (`creditsApi.js:24`), oggetto `reconciliation.subject.retail_sale_not_collected` con `details.amount` (`ReconciliationPage.jsx:413-414`), aiuto della chiusura `reconciliation.close_helps.RETAIL_NOT_COLLECTED`; `open_retail_sale` apre `/retail?tab=sales&date=<sold_on>` (`ReconciliationPage.jsx:462`). Date degli oggetti, degli incassi e delle vendite con `formatDate` (e1c817bb). Le due liste hanno `tableId` (`reconciliation-partite`, `reconciliation-items`) e partono senza `milling_date`, `olives_kg`, `amount_to_certify`, `certification_delay_days` e, nei punti, `status` (`defaultHidden`, 61de9950).
 - Test: `apps/backend/oilmill/tests/test_reconciliation.py`, `test_sian_reconciliation.py`; E2E `tests/e2e/reconciliation.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3 (tabella dei codici, gravità solo `block`/`warning`: il codice aggiunge `high`, revisione C6); decisione del titolare in `docs/piano-ripresa.md` §4 «Amministrazione e SIAN».
 

@@ -5,9 +5,9 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-COM-02 · Avvisare il cliente
@@ -42,7 +42,7 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 **Avvisare tutti i pronti**
 1. Nella «Coda» l'ufficio preme «Avvisa i pronti».
 2. La finestra dice quante partite pronte non hanno ancora un avviso, e lascia scegliere email, SMS o tutti e due.
-3. Alla conferma compare il riepilogo: «12 partite: 9 avvisi in invio, 3 saltati», con i motivi.
+3. Alla conferma compare il riepilogo: «12 partite · avvisi in invio: 9, saltati: 3», con i motivi.
 
 **Scrivere i testi**
 1. Amministrazione o titolare aprono «Modelli di notifica» e scelgono un modello (evento, canale, lingua).

@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Molitura, Titolare]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-PRP-02 · Molire le olive del frantoio
@@ -29,7 +29,7 @@ Una partita del frantoio non ha addebiti di molitura, consegna, molenda, crediti
 ## Come si svolge
 1. L'ufficio apre «Acquisti» › «Partite conto proprio». In basso c'è l'elenco «Assunzioni non in partita».
 2. Seleziona le assunzioni da molire insieme e preme «Crea partita conto proprio». Oppure sceglie una «Partita in coda» del frantoio e preme «Aggiungi alla partita».
-3. La partita entra subito in coda, senza cliente. La creazione si può annullare dalla coda.
+3. La partita entra subito in coda, senza cliente («Partita n. 14 creata (…)»). Subito dopo la creazione si annulla con «Annulla l'inserimento della partita n. 14», più tardi dal «Registro attività» ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)). Mentre la creazione è in corso, «Annulla» dell'operazione precedente non c'è; se il sistema rifiuta la partita, torna.
 4. La molitura procede come per le altre partite ([UC-MOL-02](../molitura/UC-MOL-02-gestire-coda.md), [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md)).
 5. Al completamento l'operatore sceglie la «Botte del frantoio» e scrive l'olio prodotto.
 6. Il sistema carica l'olio nella botte come olio del frantoio e prepara la bozza B3.
@@ -119,7 +119,7 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 - Prezzo: `services/weighings.validate` non fissa `applied_price_per_kg` per `own`; ricavi `services/analytics.py` filtrano `ACCOUNT_THIRD_PARTY`.
 - SIAN: `services/sian/sources.py` `own_batch_spec` (B3, B0+B2; `batch:<id>:B1` mai), `own_ticket_origin`, `taking_over_note`; controllo `olive_stock_non_negative` (B3 senza A1, P-04).
 - Analisi dell'olio del frantoio: da 2bfabc12 `services/quality.analyses` con `owner=mill` comprende i campioni delle partite `account=own`, e `_subject_matches` li accetta per la classificazione dell'olio del frantoio nella botte della molitura (prima `analysis_subject_mismatch`).
-- UI: `features/purchases/OwnPartiteTab.jsx`, `OwnDestinationField.jsx` (montato da `features/stock/MillingDestinationField.jsx`, capability `milling.destination`).
+- UI: `features/purchases/OwnPartiteTab.jsx` (l'annullamento è quello della coda, `queue.enqueued` con `event_id`, descrizione `purchases.partite.undo`, da 01c71bd9 «Annulla l'inserimento della partita n. …»; da 5882bcf7 la creazione passa da `withUndo` di `lib/undoStore.js`, che toglie l'annullamento precedente mentre la richiesta è in corso e lo rimette se è rifiutata), `OwnDestinationField.jsx` (montato da `features/stock/MillingDestinationField.jsx`, capability `milling.destination`).
 - Test: `test_own_partita.py`, `test_purchases.py` (P-03, P-04, P-05, `test_the_milling_of_an_own_partita_needs_a_tank_of_the_mill`), `test_own_account_edits_bulk_sales.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` H0-1, H0-4, §1.2 punto 5; deviazioni accettate in `revisione-dominio-ondata-h.md` («B2 più O0 al posto di B1», `tank_reserved_mismatch` solo avviso). Scelta provvisoria 21. Domanda esterna Q-H-ICQRF-3 (B3 per partita o B0 giornaliero).
 

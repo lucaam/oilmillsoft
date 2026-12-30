@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Ufficio, Pesatore, Mulettista, Molitura]
 revisori: [Ufficio, Pesatore, Molitura]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 5
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-ACC-03 · Lavorare senza rete
@@ -70,7 +70,7 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | R16 | I dati dei clienti scritti senza rete restano sul dispositivo al massimo 24 ore, poi vengono cancellati. Restano solo numero e codice dell'operazione. | Automatico |
 | R17 | All'uscita le operazioni con dati dei clienti vengono sempre cancellate, anche scegliendo «Esci e conserva». | Automatico |
 | R18 | Modificando senza rete un cliente si invia solo ciò che è cambiato. Due modifiche dello stesso cliente ancora in attesa diventano una sola. | Calcolo |
-| R19 | Nell'elenco delle operazioni in attesa compaiono solo numeri e codici (partita #12, pesata P-182, cliente C0012), mai nomi. | Automatico |
+| R19 | Nell'elenco delle operazioni in attesa compaiono solo numeri e codici (partita n. 12, pesata P-182, cliente C0012), mai nomi. | Automatico |
 | R20 | Senza rete si vedono gli ultimi dati letti dal dispositivo, con l'avviso «Dati del 10:42, non aggiornati.». I dati salvati sul dispositivo valgono al massimo 24 ore. | Automatico |
 | R21 | Senza rete i nomi dei clienti si vedono per intero solo se erano già comparsi nella stessa sessione senza ricaricare la pagina; altrimenti compaiono abbreviati (per esempio «M*** R***») e il cliente si cerca per numero. | Automatico |
 | R22 | Delle pesate, senza rete si vedono solo le ultime 50 lette, senza prezzo. | Automatico |
@@ -86,7 +86,7 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | R32 | Accodando senza rete una pesata, la partita la sceglie il server quando l'operazione arriva: con «Secondo le Impostazioni» segue «Pesate successive dello stesso cliente» (vedi [UC-ACC-04](UC-ACC-04-dati-frantoio.md) R43), con «Crea una partita nuova» la pesata va sempre in una partita nuova. Le partite già in coda del cliente non si possono scegliere senza rete. | Calcolo |
 
 ## Esempio
-Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore completa la partita #11 con 52,4 litri. Alle 10:06 l'ufficio, che ha la rete, completa la stessa partita con 50,0 litri. Alle 10:20 la rete torna:
+Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore completa la partita n. 11 con 52,4 litri. Alle 10:06 l'ufficio, che ha la rete, completa la stessa partita con 50,0 litri. Alle 10:20 la rete torna:
 - l'operazione del tablet diventa «Da risolvere»: «Ora sul server: Pronta»;
 - «Tieni la versione del server» lascia 50,0 litri;
 - «Applica la mia» propone «52,4 L al posto di 50,0 L», ma con l'impostazione iniziale (olio bloccato al completamento) il server la rifiuta: l'olio si cambia solo con la correzione formale ([UC-MOL-05](../molitura/UC-MOL-05-correggere-olio.md)). Vedi D4.

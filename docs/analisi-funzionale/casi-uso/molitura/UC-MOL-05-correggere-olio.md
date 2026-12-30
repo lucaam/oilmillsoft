@@ -7,7 +7,7 @@ revisori: [Amministrazione, Titolare]
 stato: da revisionare
 versione: 3
 aggiornato: 2026-12-29
-codice: 57dd78b2
+codice: 8b5bf8ac
 ---
 
 # UC-MOL-05 · Correggere l'olio dopo la molitura

@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare]
 stato: da revisionare
-versione: 2
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 3
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-QUA-04 · Tenere i registri HACCP
@@ -116,7 +116,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/haccp.py` (`REGISTERS`, `spec_for`, `clean_values`, `registers_overview`, `update_register`, `record_entry`, `_storage_outcome`, `nc_proposal`, `void_entry`, `open_non_conformity`, `update_non_conformity`, `close_non_conformity`, `verify_non_conformity`, `forward_traceability`, `record_document` con `KIND_REQUIRED`, `void_document`, `document_status`, `document_alerts`, `retention_report`, `temperature_readings`). `VOID_REASON_MIN=3`, `REASON_MAX=300`, `MAX_FREQUENCY_DAYS=3650`, `FUTURE_TOLERANCE` 5 minuti.
-- Registri seminati da `migrations/0095_g0_seed_haccp_registers.py` (`verified=False`); soglie della sala `0102_wgh_haccp_storage_thresholds.py`; versioni e sostituzioni `0104_wg_fix_quality_haccp.py`. Digest: `services/staff_alerts.py` (`haccp.document_expired`, `haccp.document_expiring`). Archivio: `services/archive.py` (`DEFAULT_MAX_BYTES` 10 MB).
+- Registri seminati da `migrations/0095_g0_seed_haccp_registers.py` (`verified=False`); soglie della sala `0102_wgh_haccp_storage_thresholds.py`; versioni e sostituzioni `0104_wg_fix_quality_haccp.py`. Digest: `services/staff_alerts.py` (`haccp.document_expired`, `haccp.document_expiring`). Archivio: `services/archive.py`, limite `settings.PROTECTED_FILE_MAX_BYTES` (10 MB, variabile `OILMILL_PROTECTED_FILE_MAX_BYTES`; dal commit cd9bd8f7 senza la costante `DEFAULT_MAX_BYTES`).
 - Viste: `apps/backend/oilmill/views/haccp.py` (`haccp/registers/`, `haccp/entries/`, `.../void/`, `.../attachment/`, `haccp/non-conformities/`, `.../close/`, `.../verify/`, `haccp/documents/`, `haccp/training/` (paginati come le altre liste, con `warning_days` e `training` nella pagina; la UI li legge 25 alla volta e propone di sostituire tutti i documenti in vigore del tipo: commit b49cdf9 e cb082c4), `haccp/temperatures/`, `haccp/retention/`, `admin-policy/haccp/`). Capability `haccp.write` (STAFF), `haccp.policy`, `haccp.training` (ADMINS).
 - Codici: 400 `future_date`, `area_required`, `invalid_values`, `outcome_required`, `register_uses_documents`, `register_uses_non_conformities`, `corrective_action_required`, `invalid_validity`, `personal_document`, `person_name_required`; 409 `register_inactive`, `non_conformity_closed`, `entry_already_linked`, `already_closed`, `not_closed`, `already_verified`, `already_superseded`, `confirmation_required` (`obligation_deactivated`). Avvisi `ko_without_nc`, `temperature_out_of_range`, `register_stale`.
 - Impostazioni: `AdminPolicy.haccp_retention_years` (5), `haccp_expiry_warning_days` (30), `haccp_storage_min_celsius`/`max` (null).
