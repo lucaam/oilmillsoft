@@ -515,7 +515,7 @@
       {
         "fill": [
           "data-table-search",
-          "C0003"
+          "C0006"
         ]
       },
       {
@@ -673,58 +673,10 @@
     ]
   },
   "purchases-assunzioni": {
-    "attendi": "data-table-count",
+    "attendi": "intake-row-9",
     "azioni": [
       {
-        "click": "shell-nav-item-weighings"
-      },
-      {
-        "attendi": "weighing-row-e2e-W3"
-      },
-      {
-        "click": "data-table-chip-validated"
-      },
-      {
-        "fill": [
-          "data-table-search",
-          "e2e-W3"
-        ]
-      },
-      {
-        "attendi": "data-table-no-results"
-      },
-      {
-        "click": "data-table-chip-validated"
-      },
-      {
-        "click": "weighing-open-details"
-      },
-      {
-        "click": "weighing-account-own"
-      },
-      {
-        "click": "weighing-account-save"
-      },
-      {
-        "attendi": "weighing-own-badge"
-      },
-      {
-        "click": "toast-close"
-      },
-      {
-        "click": "weighing-detail-validate"
-      },
-      {
-        "attendi": "weighing-account-locked"
-      },
-      {
-        "click": "weighing-detail-close"
-      },
-      {
-        "click": "shell-nav-item-purchases"
-      },
-      {
-        "attendi": "intake-price-status"
+        "attendi": "data-table-count"
       }
     ]
   },
