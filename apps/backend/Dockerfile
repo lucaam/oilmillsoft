@@ -26,9 +26,10 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock /app/
 
-# Pinned, hash-checked install from uv.lock (--locked fails if the lock is stale).
-RUN if [ "$INSTALL_DEV" = "true" ]; then extra="--extra dev"; else extra=""; fi \
-    && uv export --locked --format requirements-txt --no-emit-project $extra -o /tmp/requirements.txt \
+# Pinned, hash-checked install from uv.lock (--locked fails if the lock is stale). The dev extra
+# goes in the positional parameters, which "$@" expands without word splitting.
+RUN if [ "$INSTALL_DEV" = "true" ]; then set -- --extra dev; fi \
+    && uv export --locked --format requirements-txt --no-emit-project "$@" -o /tmp/requirements.txt \
     && pip install --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
@@ -42,7 +43,8 @@ RUN chmod -R a+rX /app \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
     && mkdir -p /app/media /app/staticfiles /var/lib/oilmill \
     && chown -R app:app /app/media /app/staticfiles /var/lib/oilmill
-USER app
+# by its uid ("app"), which Kubernetes' runAsNonRoot can check
+USER 1000
 
 EXPOSE 8010
 

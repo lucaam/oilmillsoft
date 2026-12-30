@@ -289,7 +289,7 @@ def _build_config(remote: dict) -> dict:
         # mapping (docker-compose.prod.yml publishes OILMILL_SCALE_PORT on 9001): SCALE_LISTEN_PORT
         # wins over the settings page, which a compose file cannot follow.
         "listen_port":              int(os.getenv("SCALE_LISTEN_PORT") or _get("scale_port", "SCALE_PORT", 9001)),
-        "listen_host":              _get("listen_host",              "SCALE_LISTEN_HOST",  "0.0.0.0"),
+        "listen_host":              _get("listen_host",              "SCALE_LISTEN_HOST",  "0.0.0.0"),  # noqa: S104
         "serial_port":              _get("serial_port",              "SCALE_SERIAL_PORT",  ""),
         "baudrate":                 int(_get("baudrate",             "SCALE_BAUDRATE",     9600)),
         "parity":                   _get("parity",                   "SCALE_PARITY",       "N"),
@@ -355,7 +355,9 @@ class ScaleReader:
             logger.error(f"Unknown transport_mode: {mode!r}")
 
     def _tcp_listen(self) -> None:
-        host = self._cfg.get("listen_host", "0.0.0.0")
+        # Every interface of the container, where the published port arrives: the reader accepts
+        # only the peers of SCALE_ALLOWED_IPS (below).
+        host = self._cfg.get("listen_host", "0.0.0.0")  # noqa: S104
         port = self._cfg.get("listen_port") or self._cfg["scale_port"]
         if port != self._cfg["scale_port"]:
             logger.warning(

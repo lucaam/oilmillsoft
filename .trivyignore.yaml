@@ -1,0 +1,50 @@
+# Trivy (the "Trivy" job of .github/workflows/code-scanning.yml, --ignorefile): the findings
+# reviewed and accepted, each limited to its paths and with its reason (statement). A
+# vulnerability without a fix gets an expiry date (expired_at) and comes back on that day.
+# https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
+
+misconfigurations:
+  - id: DS-0026
+    paths:
+      - apps/backend/Dockerfile
+      - apps/web-ui/Dockerfile
+    statement: >-
+      No HEALTHCHECK in the image: the checks are where it runs, the healthcheck of
+      docker-compose.prod.yml and the probes of the Helm chart (Kubernetes ignores HEALTHCHECK).
+
+  - id: KSV-0011
+    paths:
+      - "charts/oilmillsoft/templates/*.yaml"
+    statement: >-
+      CPU requests without CPU limits, by design: a limit throttles daphne and Celery on a node with
+      idle cores. Every container has a memory limit (values.yaml); an installation can add a CPU
+      limit through the resources values.
+
+  - id: KSV-0020
+    paths:
+      - "charts/oilmillsoft/templates/*.yaml"
+    statement: >-
+      The UIDs are those of the images (1000 backend and ingestion, 101 nginx, 999 Valkey), the
+      media volume is shared through fsGroup 1000. Pods run under Pod Security "restricted":
+      non-root, no privilege escalation, every capability dropped.
+
+  - id: KSV-0021
+    paths:
+      - "charts/oilmillsoft/templates/*.yaml"
+    statement: >-
+      The GIDs are those of the images (1000, 101, 999), see KSV-0020.
+
+  - id: KSV-0110
+    paths:
+      - "charts/oilmillsoft/templates/*.yaml"
+    statement: >-
+      Helm templates leave metadata.namespace out: the namespace is the release's (helm install
+      --namespace, Flux targetNamespace).
+
+  - id: KSV-0125
+    paths:
+      - "charts/oilmillsoft/templates/*.yaml"
+    statement: >-
+      The images come from ghcr.io/lucaam (signed with cosign by release.yml) and docker.io/valkey,
+      which Trivy's default list of trusted registries does not know. Which registries a cluster
+      trusts is its admission policy's choice, not the chart's.

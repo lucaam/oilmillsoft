@@ -113,7 +113,7 @@ def generated(einvoice, actor=None):
 
 def xml_of(einvoice):
     einvoice.refresh_from_db()
-    return ET.fromstring(bytes(einvoice.xml_file.content))
+    return ET.fromstring(bytes(einvoice.xml_file.content))  # noqa: S314 (the XML the backend wrote)
 
 
 def find(root, path):

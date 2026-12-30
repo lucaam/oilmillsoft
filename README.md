@@ -1,5 +1,7 @@
 # OilMillSoft
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lucaam/oilmillsoft/badge)](https://scorecard.dev/viewer/?uri=github.com/lucaam/oilmillsoft)
+
 Gestionale on-prem per frantoio oleario: pesate, coda delle partite e molitura, clienti e soci, stoccaggio dell'olio, ricavi, schermi pubblici della coda per i clienti.
 
 - **Conferimento.** Pesate dalla bilancia (lettore TCP o seriale), dal muletto Extrim K54 (daemon dei log) e a mano, con tara delle cassette e validazione.

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, List, Progress, Stack, Text, Title } from '@mantine/core'
 import { IconAlertTriangle, IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, describeError, nextPagePath } from '../../lib/api'
+import { apiFetch, describeError, fetchPage } from '../../lib/api'
 import { formatDate, formatDateTime, formatPercent, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DetailList, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
@@ -12,7 +12,8 @@ import TankQualificationBadge, { originLabel } from './TankQualificationBadge'
 import ReverseMovementModal from './ReverseMovementModal'
 import { kgText, litersText, ownerKey, ownerLabel, signedText, stockErrorText, tankLabel, warningText } from './stockFormat'
 
-const PAGE_SIZE = 50
+// the movements by pages of the server: a drawer shows few rows at a time
+const PAGE_SIZE = 10
 
 // The fill of a tank in percent, 0 to 100, from `fill_percent` (or the older
 // `fill_percentage`), strings or numbers.
@@ -28,7 +29,9 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
   const { t } = useTranslation()
   const offline = useOnlineOnly()
   const [movements, setMovements] = useState([])
-  const [next, setNext] = useState(null)
+  const [count, setCount] = useState(0)
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reversing, setReversing] = useState(null)
@@ -38,16 +41,16 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
   const canReverse = can(user, 'stock.adjust')
   const retired = Boolean(tank.retired_at)
 
-  const load = useCallback(async (more = null) => {
+  const load = useCallback(async () => {
     controller.current?.abort()
     const request = new AbortController()
     controller.current = request
     setLoading(true)
     try {
-      const data = await apiFetch(more ?? `/tank-movements/?tank=${tank.id}&page_size=${PAGE_SIZE}`, { signal: request.signal })
-      const rows = Array.isArray(data) ? data : data?.results || []
-      setMovements((previous) => (more ? [...previous, ...rows] : rows))
-      setNext(Array.isArray(data) ? null : nextPagePath(data?.next))
+      const data = await fetchPage(`/tank-movements/?tank=${tank.id}`, { page: page + 1, pageSize, signal: request.signal })
+      setMovements(data.results)
+      setCount(data.count)
+      if (data.page !== page + 1) setPage(data.page - 1) // past the last page: the first
       setError(null)
     } catch (failure) {
       if (failure?.name === 'AbortError' || request.signal.aborted) return
@@ -55,7 +58,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
     } finally {
       if (!request.signal.aborted) setLoading(false)
     }
-  }, [tank.id, t])
+  }, [tank.id, page, pageSize, t])
 
   useEffect(() => {
     load()
@@ -83,7 +86,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
   ]
 
   const movementColumns = [
-    { field: 'moved_at', name: t('tanks.date'), render: (value) => formatDateTime(value) },
+    { field: 'moved_at', name: t('tanks.date'), dataType: 'date', render: (value) => formatDateTime(value) },
     {
       field: 'kind',
       name: t('tanks.type'),
@@ -222,13 +225,12 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
           caption={t('tanks.movements')}
           rowProps={(movement) => ({ 'data-test-subj': `tanks-movement-row-${movement.id}` })}
           noItemsMessage={error ? t('tanks.movements_load_failed') : t('tanks.no_movements')}
+          pagination={{
+            total: count, pageIndex: page, pageSize, testSubj: 'tanks-movements-pager',
+            onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) },
+          }}
         />
       </Box>
-      {next && (
-        <Group>
-          <Button variant="subtle" onClick={() => load(next)} loading={loading} data-test-subj="tanks-movements-more">{t('tanks.more_movements')}</Button>
-        </Group>
-      )}
       {retireAsked && (
         <ConfirmModal
           title={t(retired ? 'tanks.unretire_title' : 'tanks.retire_title', { tank: label })}

@@ -35,46 +35,47 @@ staticClients:
       - http://127.0.0.1:5176/api/v1/auth/oidc/callback/
       - http://web-ui:5176/api/v1/auth/oidc/callback/
 
-# Every user has the password "oilmill-sso-dev" (bcrypt, cost 10). The groups are mapped to
+# Every user has the password "oilmill-sso-dev" (bcrypt, cost 10: a documented test value, hence
+# the nosemgrep of each hash). The groups are mapped to
 # roles by OILMILL_OIDC_ROLE_MAP (dev/sso/compose.yml, dev/e2e/compose.yml).
 staticPasswords:
   - email: superuser@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: superuser
     preferredUsername: sso.superuser
     name: SSO Superuser
     userID: 0b3c7a52-7a4e-4f4b-9a01-000000000001
     groups: [oilmill-superuser]
   - email: admin@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: admin
     preferredUsername: sso.admin
     name: SSO Admin
     userID: 0b3c7a52-7a4e-4f4b-9a01-000000000002
     groups: [oilmill-admin]
   - email: office@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: office
     preferredUsername: sso.office
     name: SSO Ufficio
     userID: 0b3c7a52-7a4e-4f4b-9a01-000000000003
     groups: [oilmill-office]
   - email: tablet@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: tablet
     preferredUsername: sso.tablet
     name: SSO Tablet
     userID: 0b3c7a52-7a4e-4f4b-9a01-000000000004
     groups: [oilmill-tablet]
   - email: forklift@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: forklift
     preferredUsername: sso.forklift
     name: SSO Mulettista
     userID: 0b3c7a52-7a4e-4f4b-9a01-000000000005
     groups: [oilmill-forklift]
   - email: viewer@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: viewer
     preferredUsername: sso.viewer
     name: SSO Lettore
@@ -82,7 +83,7 @@ staticPasswords:
     groups: [oilmill-viewer]
   # a group that no role is mapped to: refused (no default role is configured)
   - email: nogroup@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: nogroup
     preferredUsername: sso.nogroup
     name: SSO Senza Ruolo
@@ -90,7 +91,7 @@ staticPasswords:
     groups: [oilmill-guests]
   # verified email of the local account "e2e.link" (seed_e2e): linked after its password
   - email: link@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: link
     preferredUsername: sso.link
     name: SSO Collegamento
@@ -98,7 +99,7 @@ staticPasswords:
     groups: [oilmill-office]
   # unverified email of the local account "e2e.unverified" (seed_e2e): never linked
   - email: unverified@oilmill.test
-    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
     username: unverified
     preferredUsername: sso.unverified
     name: SSO Non Verificato

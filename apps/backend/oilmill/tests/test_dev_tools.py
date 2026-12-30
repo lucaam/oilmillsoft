@@ -47,7 +47,7 @@ def _start(**env):
         "PYTHONDONTWRITEBYTECODE": "1",
         **env,
     })
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 (the tests' interpreter on the test's code)
         [sys.executable, "-c", PROBE], cwd=BACKEND_DIR, env=environment, capture_output=True, text=True, timeout=120,
     )
 

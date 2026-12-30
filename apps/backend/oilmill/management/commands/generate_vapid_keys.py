@@ -18,7 +18,8 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
-        key = ec.generate_private_key(ec.SECP256R1())
+        # P-256, the only curve of VAPID (RFC 8292) and of the Web Push keys (RFC 8291)
+        key = ec.generate_private_key(ec.SECP256R1())  # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
         public = key.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
         private = key.private_numbers().private_value.to_bytes(32, "big")
         self.stdout.write(f"OILMILL_VAPID_PUBLIC_KEY={_base64url(public)}")

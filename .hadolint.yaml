@@ -1,0 +1,7 @@
+# Hadolint (the "Hadolint (Dockerfiles)" job of .github/workflows/code-scanning.yml). A false
+# positive on one instruction: `# hadolint ignore=<rule>` on the line above it, with the reason.
+ignored:
+  # Pin versions in apt-get install: the Debian package versions of a base image change with its
+  # point releases and the old ones leave the mirrors, so a pinned version breaks the build. The
+  # base images are pinned (Renovate) and the packages are a few fonts.
+  - DL3008

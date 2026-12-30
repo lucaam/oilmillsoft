@@ -2127,7 +2127,7 @@ class ScaleConfiguration(models.Model):
     )
     scale_port = models.PositiveIntegerField(default=9001)
     listen_host = models.CharField(
-        max_length=255, default="0.0.0.0", blank=True,
+        max_length=255, default="0.0.0.0", blank=True,  # noqa: S104 (the container's interfaces: see socket_reader_service)
         help_text="Interfaccia di ascolto (modalità TCP Server)"
     )
 
