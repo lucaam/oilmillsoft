@@ -117,6 +117,43 @@ test.describe('Botti e serbatoi', () => {
     expect(await s.ownerKg(tank, customer)).toBe('0.00')
   })
 
+  // the hidden captions of the drawer's tables once stretched the panel past the window: the
+  // whole panel scrolled and its footer rose to the middle, with blank space under it
+  test('J4: il dettaglio di una botte con molti movimenti scorre nel corpo, il piede resta in fondo', async ({ page }) => {
+    const s = stockApi(page)
+    const tank = await s.createTank({ capacity: '1000' })
+    for (let i = 0; i < 12; i += 1) await s.openingBalance({ tank, customer: await s.customer(), kg: '3.50' })
+
+    await page.goto('/tanks')
+    await searchTanks(page, tank.code)
+    await page.locator(`[data-test-subj="tanks-row-${tank.code}"] [data-test-subj="tanks-detail-open"]`).click()
+    const detail = page.locator(`[data-test-subj="tanks-detail-${tank.code}"]`)
+    // the server's pages, ten movements each: 12 make two
+    await expect(detail.locator('[data-test-subj="tanks-movements-pager-2"]')).toBeVisible()
+    await expect(detail.locator('[data-test-subj="tanks-movements-more"]')).toHaveCount(0)
+    // the date and time on one line
+    await expect(detail.locator('[data-test-subj^="tanks-movement-row-"] td').first()).toHaveCSS('white-space', 'nowrap')
+
+    const layout = () => detail.evaluate((content) => {
+      const body = content.querySelector('.mantine-Drawer-body')
+      return {
+        bodyOverflows: body.scrollHeight > body.clientHeight,
+        bodyScrollTop: body.scrollTop,
+        contentScrolls: content.scrollHeight > content.clientHeight + 1,
+        contentScrollTop: content.scrollTop,
+        footerGap: Math.round(window.innerHeight - content.lastElementChild.getBoundingClientRect().bottom),
+      }
+    })
+    expect(await layout()).toMatchObject({ bodyOverflows: true, contentScrolls: false, footerGap: 0 })
+    await detail.locator('.mantine-Drawer-body').hover()
+    for (let i = 0; i < 10; i += 1) await page.mouse.wheel(0, 600)
+    await expect.poll(async () => (await layout()).bodyScrollTop).toBeGreaterThan(0)
+    expect(await layout()).toMatchObject({ contentScrollTop: 0, footerGap: 0 })
+    await detail.locator('[data-test-subj="tanks-movements-pager-2"]').click()
+    await expect(detail.locator('[data-test-subj^="tanks-movement-row-"]')).toHaveCount(2)
+    expect(await layout()).toMatchObject({ contentScrollTop: 0, footerGap: 0 })
+  })
+
   test("E7: l'annullamento della creazione di una botte la toglie dal server", async ({ page }) => {
     const code = `U${Date.now().toString().slice(-6)}`
     let tankId = null
