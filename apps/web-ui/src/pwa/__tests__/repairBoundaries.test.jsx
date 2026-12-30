@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ErrorBoundary from '../../components/ErrorBoundary'
 import RootErrorBoundary from '../../components/RootErrorBoundary'
 import { renderUi } from '../../test/renderUi'
-import { CHUNK_RELOAD_KEY, reloadOnStaleChunk, resetRepairForTests } from '../repair'
+import { CHUNK_RELOAD_KEY, currentBuild, reloadOnStaleChunk, resetRepairForTests } from '../repair'
 
 // What Vite's preload helper does around a dynamic import that fails.
 function vitePreload(load) {
@@ -47,7 +47,7 @@ afterEach(() => {
 
 describe('a page that does not load', () => {
   it('right after the automatic reload, goes past the page boundary to the root one, which offers the repair', async () => {
-    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, currentBuild()) // this build already reloaded once
     const Page = lazy(() => vitePreload(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module'))))
     renderUi(tree(Page), { router: false })
     expect(await screen.findByTestId('root-error-repair')).toBeInTheDocument()

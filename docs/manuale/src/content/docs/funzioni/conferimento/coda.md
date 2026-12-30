@@ -226,6 +226,8 @@ coda.
 
 <!-- screenshot: queue-scelta-linea | /queue | office | La finestra Su quale linea va la partita, all'avvio della molitura -->
 
+![La finestra Su quale linea va la partita, all'avvio della molitura](../../../../assets/screenshot/queue-scelta-linea.png)
+
 La linea serve alle menzioni «a freddo» e alle stime di sansa e acque di vegetazione: vedi
 [Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione). Con una sola linea attiva la
 finestra non si apre e la molitura va su quella linea. Per la linea con **Avanza…** vedi
@@ -293,7 +295,8 @@ programma assegna le linee così:
 
 - la molitura che si completa senza una linea prende la linea scelta, e la libera;
 - una partita prenotata va sulla linea dello slot della sua prenotazione, anche se la molitura
-  completata libera un'altra linea;
+  completata libera un'altra linea. Se nel frattempo quella linea è stata disattivata, la partita
+  va come una senza prenotazione;
 - la linea liberata dalla molitura completata va alla prima partita avviata senza prenotazione, se
   nessuna partita prenotata avviata prima di lei è andata su quella linea;
 - le altre partite senza prenotazione vanno sulla linea scelta.

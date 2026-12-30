@@ -13,6 +13,8 @@ Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Libro soci** o 
 
 <!-- screenshot: cooperative-libro-soci | /cooperative?tab=members | admin | Il libro soci con numero, stato e capitale dei soci -->
 
+![Il libro soci con numero, stato e capitale dei soci](../../../../assets/screenshot/cooperative-libro-soci.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio |

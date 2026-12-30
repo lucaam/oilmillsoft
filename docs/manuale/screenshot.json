@@ -1712,17 +1712,6 @@
   },
   "bookings-giorno": {
     "attendi": "bookings-day-slots",
-    "azioni": [
-      {
-        "attendi": "bookings-day-empty"
-      },
-      {
-        "click": "bookings-day-next"
-      },
-      {
-        "attendi": "bookings-day-slots"
-      }
-    ],
     "pagina_intera": true
   },
   "public-booking": {
@@ -1731,7 +1720,7 @@
       {
         "fill": [
           "public-booking-day",
-          "2026-12-30"
+          "2026-12-31"
         ]
       },
       {
@@ -1806,6 +1795,9 @@
     "attendi": "cooperative-contributions-table",
     "azioni": [
       {
+        "click": "shell-sidebar-toggle"
+      },
+      {
         "attendi": "cooperative-prevalence"
       },
       {
@@ -1817,6 +1809,9 @@
   "cooperative-liquidazioni": {
     "attendi": "cooperative-plan",
     "azioni": [
+      {
+        "click": "shell-sidebar-toggle"
+      },
       {
         "attendi": "cooperative-plan-member-1"
       },
@@ -1898,9 +1893,13 @@
     "attendi": "payables-table",
     "azioni": [
       {
+        "click": "shell-sidebar-toggle"
+      },
+      {
         "attendi": "payment-row-2"
       }
-    ]
+    ],
+    "pagina_intera": true
   },
   "purchases-vendita-sfuso": {
     "attendi": "bulk-sale-row-1",

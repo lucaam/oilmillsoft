@@ -60,6 +60,8 @@ La vendita ha due fasi: la bozza impegna la merce, il documento del registratore
 
 <!-- screenshot: retail-vendita | /retail?tab=sale | office | La vendita veloce: prodotti in vendita, righe, pagamento e bozza -->
 
+![La vendita veloce: prodotti in vendita, righe, pagamento e bozza](../../../../assets/screenshot/retail-vendita.png)
+
 1. Apri la scheda **Vendita**.
 2. In **Prodotti in vendita** cerca l'articolo per nome, formato o lotto e premi **Aggiungi**. Ogni
    pressione aggiunge una confezione; puoi anche scrivere il numero in **Pezzi**.
@@ -130,6 +132,8 @@ Il punto di riconciliazione si chiude da solo. La data del documento non può pr
 ## Consultare le vendite del giorno
 
 <!-- screenshot: retail-vendite | /retail?tab=sales | admin | Le vendite di un giorno con documento, pagamento, stato e azioni -->
+
+![Le vendite di un giorno con documento, pagamento, stato e azioni](../../../../assets/screenshot/retail-vendite.png)
 
 Nella scheda **Vendite** scegli il **Giorno** e, se serve, lo **Stato**: **Bozza**, **Confermata**,
 **Annullata**, **Scartata**. Ogni riga mostra le confezioni (e quelle rese), il **Totale**, il

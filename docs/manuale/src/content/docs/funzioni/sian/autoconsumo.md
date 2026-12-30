@@ -190,6 +190,8 @@ si verifica al conferimento (vedi [Acquisti](/manuale/funzioni/conto-proprio/acq
 
 <!-- screenshot: autoconsumo-avvio | /queue | tablet | La richiesta del motivo all'avvio della molitura senza fascicolo -->
 
+![La richiesta del motivo all'avvio della molitura senza fascicolo](../../../../assets/screenshot/autoconsumo-avvio.png)
+
 ## La molenda di un produttore senza fascicolo
 
 Con la [molenda](/manuale/riferimento/glossario/) l'olio non è più "esclusivamente" per autoconsumo, e il C4 della molenda è
