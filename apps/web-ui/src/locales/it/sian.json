@@ -291,10 +291,11 @@
       "due_any": "Qualsiasi",
       "due_overdue": "Scadute",
       "due_soon": "In scadenza",
-      "ticket": "Partita #{{id}}",
+      "ticket": "Partita (id {{id}})",
       "customer_id": "Cliente #{{id}}",
       "submission": "Invio #{{id}}",
-      "clear": "Togli il filtro"
+      "clear": "Togli il filtro",
+      "ticket_number": "Partita n. {{number}} ({{campaign}})"
     },
     "empty": {
       "drafts": "Nessuna bozza da rivedere",

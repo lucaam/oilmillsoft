@@ -229,6 +229,8 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
   const ticket = params.get('ticket_id')
   const customer = params.get('customer_id')
   const submission = params.get('submission_id')
+  // the partita of the address by its number and campaign, as the list's answer names it (null: unknown)
+  const scoped = ticket && data?.ticket && String(data.ticket.id) === ticket ? data.ticket : null
 
   const scopeBadge = (testSubj, label, key) => (
     <Badge size="lg" variant="light" data-test-subj={testSubj}
@@ -262,7 +264,9 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
 
       {(ticket || submission || (customer && tab !== 'all')) && (
         <Group gap="xs" wrap="wrap">
-          {ticket && scopeBadge('sian-filter-ticket', t('sian.filters.ticket', { id: ticket }), 'ticket_id')}
+          {ticket && scopeBadge('sian-filter-ticket', scoped
+            ? t('sian.filters.ticket_number', { number: scoped.queue_number, campaign: scoped.campaign })
+            : t('sian.filters.ticket', { id: ticket }), 'ticket_id')}
           {customer && tab !== 'all' && scopeBadge('sian-filter-customer-badge', t('sian.filters.customer_id', { id: customer }), 'customer_id')}
           {submission && tab === 'all' && scopeBadge('sian-filter-submission', t('sian.filters.submission', { id: submission }), 'submission_id')}
         </Group>

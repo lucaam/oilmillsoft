@@ -291,10 +291,11 @@
       "due_any": "Any",
       "due_overdue": "Overdue",
       "due_soon": "Due soon",
-      "ticket": "Partita #{{id}}",
+      "ticket": "Partita (id {{id}})",
       "customer_id": "Customer #{{id}}",
       "submission": "Submission #{{id}}",
-      "clear": "Remove the filter"
+      "clear": "Remove the filter",
+      "ticket_number": "Partita #{{number}} ({{campaign}})"
     },
     "empty": {
       "drafts": "No draft to review",

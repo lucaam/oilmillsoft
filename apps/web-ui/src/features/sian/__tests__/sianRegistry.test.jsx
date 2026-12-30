@@ -636,7 +636,8 @@ describe('SianRegistryPage: tabs, filters and the header actions', () => {
     const { reads } = server([[/^GET \/sian\/operations\/\?/, page([line()])], ...COMMON])
     renderPage(admin, '/sian_registry?tab=all&ticket_id=40')
     await screen.findByTestId('sian-op-row-11')
-    expect(screen.getByTestId('sian-filter-ticket')).toHaveTextContent('Partita #40')
+    // an answer without the partita (the server knows none): its id, said as such
+    expect(screen.getByTestId('sian-filter-ticket')).toHaveTextContent('Partita (id 40)')
     expect(readsOf(reads, '/sian/operations/?').at(-1)).toMatchObject({ ticket_id: '40', ordering: 'due_date,operation_date' })
     fireEvent.change(screen.getByTestId('sian-filter-status'), { target: { value: 'confirmed' } })
     await waitFor(() => expect(readsOf(reads, '/sian/operations/?').at(-1)).toMatchObject({ status: 'confirmed', ticket_id: '40' }))
@@ -650,6 +651,21 @@ describe('SianRegistryPage: tabs, filters and the header actions', () => {
     await waitFor(() => expect(screen.queryByTestId('sian-filter-ticket')).toBeNull())
     expect(screen.getByTestId('where')).not.toHaveTextContent('ticket_id')
     expect(readsOf(reads, '/sian/operations/?').at(-1)).not.toHaveProperty('ticket_id')
+  })
+
+  it('names the partita of the address by its number and campaign, never by its id', async () => {
+    const scoped = (ticket) => ({ ...page([line()]), ticket })
+    server([[/^GET \/sian\/operations\/\?/, scoped({ id: 40, queue_number: 12, campaign: '2026/2027' })], ...COMMON])
+    const { unmount } = renderPage(admin, '/sian_registry?tab=drafts&ticket_id=40')
+    await screen.findByTestId('sian-op-row-11')
+    await waitFor(() => expect(screen.getByTestId('sian-filter-ticket')).toHaveTextContent('Partita n. 12 (2026/2027)'))
+    expect(screen.getByTestId('sian-filter-ticket')).not.toHaveTextContent('40')
+    unmount()
+    // an id the server does not know (ticket null): the id, never a number made up
+    server([[/^GET \/sian\/operations\/\?/, scoped(null)], ...COMMON])
+    renderPage(admin, '/sian_registry?tab=drafts&ticket_id=41')
+    await screen.findByTestId('sian-op-row-11')
+    expect(screen.getByTestId('sian-filter-ticket')).toHaveTextContent('Partita (id 41)')
   })
 
   it('shows the customer of the address on a tab of lines, and asks for its lines only', async () => {
