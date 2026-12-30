@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Molitura, Ufficio]
 revisori: [Molitura, Ufficio, Titolare]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
-codice: 1c1ff7ee
+codice: 7181a8d7
 ---
 
 # UC-MOL-02 · Gestire la coda di molitura
@@ -74,7 +74,7 @@ In alternativa, «Avanza…» completa la partita in molitura da più tempo e av
 | R25 | Dalla pagina «Registro attività» l'ufficio può annullare anche operazioni della coda più vecchie, alle stesse condizioni (R23). | Permesso |
 | R26 | Le partite ritirate restano sulla bacheca per 2 giorni dall'ultima modifica, poi passano nell'«Archivio», che è solo da consultare. Le partite pronte restano sulla bacheca finché non sono ritirate. | Automatico · cambiata il 29/12/2026 |
 | R27 | L'«Archivio» mostra le partite degli ultimi N giorni oppure le ultime N partite, secondo «Archivio: criterio». | Automatico · configurabile |
-| R28 | La bacheca si aggiorna da sola in tempo reale; se il collegamento in tempo reale manca, ogni 30 secondi («Aggiornamento ogni 30 s»). | Automatico |
+| R28 | La bacheca si aggiorna da sola in tempo reale; se il collegamento in tempo reale manca, ogni 30 secondi («Aggiornamento ogni 30 s»). Una partita appena spostata resta nella nuova corsia finché la bacheca non si rilegge dopo la risposta, al massimo per 15 secondi, anche se nel frattempo arriva una lettura partita prima dello spostamento. | Automatico · cambiata il 30/12/2026 |
 | R29 | Gestiscono la coda ufficio, amministratori, titolare e tablet della molitura. Mulettista e sola lettura non vedono la pagina. | Permesso |
 | R30 | Gli avvisi «olio pronto» li manda solo l'ufficio, da una partita pronta o ritirata («Avvisa il cliente via email», «Avvisa il cliente via SMS») o per tutte insieme («Avvisa i pronti»). Mai in automatico (vedi [UC-COM-02](../comunicazione/UC-COM-02-avvisi-cliente.md)). | Permesso |
 | R31 | Un'operazione fatta senza rete si accetta fino a 48 ore dopo il fatto e con al massimo 2 minuti di anticipo sull'ora del server. | Blocco |

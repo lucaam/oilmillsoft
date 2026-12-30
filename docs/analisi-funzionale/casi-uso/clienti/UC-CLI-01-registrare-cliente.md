@@ -5,9 +5,9 @@ area: Clienti
 attori: [Ufficio, Mulettista]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
-codice: 1c1ff7ee
+codice: 7181a8d7
 ---
 
 # UC-CLI-01 · Registrare un cliente
@@ -48,7 +48,7 @@ Il cliente si registra in due modi: dalla pagina «Clienti» con la scheda compl
 |---|---|---|
 | V1 | Cliente straniero | Si sceglie il «Paese»: codice fiscale e partita IVA diventano liberi (solo lettere e cifre, al massimo 20), città e provincia si scrivono a mano. |
 | V2 | Ditta o società con partita IVA | Il nome non è obbligatorio: in «Cognome / Ragione sociale» si scrive la ragione sociale. |
-| V3 | Correzione veloce di un campo | Su un computer con il mouse si correggono direttamente nell'elenco cognome, nome, codice fiscale, partita IVA, via, civico, CAP, telefono, cellulare ed email. Su tablet e telefono si apre sempre la scheda. |
+| V3 | Correzione veloce di un campo | Su un computer con il mouse si correggono direttamente nell'elenco cognome, nome, codice fiscale, partita IVA, via, civico, CAP, telefono, cellulare ed email. Per una ditta la colonna «Cognome / Ragione sociale» mostra la ragione sociale e la ordina con quella, ma non si corregge nell'elenco: si cambia nella scheda, che si apre con la ragione sociale già scritta anche per una ditta salvata solo con quella. Su tablet e telefono si apre sempre la scheda. |
 | V4 | Ufficio senza rete | Il cliente si salva sul dispositivo e si invia al ritorno della rete; il numero arriva dopo (vedi [UC-ACC-03](../accesso/UC-ACC-03-lavorare-senza-rete.md)). |
 | V5 | Due persone modificano lo stesso cliente | Le modifiche a campi diversi si uniscono; sullo stesso campo si sceglie quale tenere (vedi [UC-ACC-03](../accesso/UC-ACC-03-lavorare-senza-rete.md)). |
 | V6 | Cliente inserito per errore | Si elimina con «Elimina», solo con la rete e solo se non ha niente collegato (vedi [UC-CLI-02](UC-CLI-02-unire-clienti.md)). |
