@@ -32,16 +32,16 @@ Gli altri documenti di riferimento:
 ## 1. Stato al 30/12/2026
 
 ### Branch
-- `release/produzione`, `main` e `dev` sono allo stesso commit, **solo su questo PC**. L'ultimo commit verificato è `e6775296`. Al momento della scrittura i tre branch sono a `97dcaca4`, cioè `e6775296` più la linea della prenotazione letta dall'interfaccia (`booking.line_id`, una riga del serializer e il suo test).
-- **Il remoto GitHub è fermo a `013ca35`** (25/11). Mancano 1.211 commit: il lavoro dal 25/11 a oggi. Il push richiede l'OK del titolare. Finché non arriva, un `git clone` su un altro PC non porta questo lavoro (vedi §2).
+- `release/produzione`, `main` e `dev` sono allo stesso commit, **solo su questo PC**. L'ultimo commit verificato è `1c1ff7ee` (30/12): checkpoint 9 dell'interfaccia, i manuali e le ultime correzioni del backend.
+- **Il remoto GitHub è fermo a `013ca35`** (25/11). Mancano 1.267 commit: il lavoro dal 25/11 a oggi. Il push richiede l'OK del titolare. Finché non arriva, un `git clone` su un altro PC non porta questo lavoro (vedi §2).
 
 | Branch | Contenuto | Stato |
 |---|---|---|
 | `main`, `dev` | tutto il lavoro verificato | uguali a `release/produzione` |
-| `release/produzione` | integrazione del lavoro di dicembre | `97dcaca4` (verificato fino a `e6775296`) |
-| `docs/manuale-screenshot` | manuale: il giro unico dei 99 screenshot, della sessione del manuale | in corso |
-| `refactor/web-ui-int` | interfaccia, verso il checkpoint 9: la partita prenotata tiene la linea della prenotazione solo se la linea è attiva (`fa5e57db`); poi l'E2E del collegamento della fattura del socio | in corso |
-| `docs/piano-ripresa-2026-12-30` | questo aggiornamento | da fondere |
+| `release/produzione` | integrazione del lavoro di dicembre | `1c1ff7ee`, verificato |
+| `docs/manuale-screenshot` | manuale: i 99 screenshot (fusi in `99339c56`); 14 da rifare sulle pagine cambiate nel checkpoint 9 | in corso |
+| `refactor/web-ui-int` | interfaccia: checkpoint 9 (`25eeb220`, con i due spec resi indipendenti `4c6e65e8`) | fuso in `1c1ff7ee` |
+| `docs/piano-ripresa-2026-12-30` | il piano al 30/12 | fuso |
 | `feat/pwa-e2e`, `tmp/pwa-e2e-base` | branch temporanei della PWA | superati da `feat/pwa-e2e-release`, già in `main` |
 | tutti gli altri (`fase-*`, `refactor/be-*`, `refactor/web-ui-ckpt*`, `refactor/slop-finale`, `feat/*`, `fix/*`, `docs/*`…) | storici dei pacchetti | già contenuti in `main` |
 
@@ -96,11 +96,11 @@ La storia è stata riscritta e pubblicata con un force push il 25/11: l'autore d
 
 | Controllo | Esito | Commit |
 |---|---|---|
-| Backend: ruff, `makemigrations --check`, pytest su Postgres | 4048 passati, 2 saltati (i test con gli XSD ufficiali di FatturaPA 1.2.3 e 1.2.4, che non sono nel repository) | `b2c6aedc`; dopo sono arrivati solo il testo della serie dei soci, gli avvisi nel ripristino di uno storno, la partita prenotata su una linea disattivata e `booking.line_id`, con test mirati |
+| Backend: ruff, `makemigrations --check`, pytest su Postgres | 4050 passati, 2 saltati (i test con gli XSD ufficiali di FatturaPA 1.2.3 e 1.2.4, che non sono nel repository) | `5879a10e`; dopo sono arrivati solo spec E2E e manuale |
 | Ingestion | 41 passati | branch dei seguiti; da allora `services/ingestion` non è cambiato |
-| Interfaccia: lint, vitest, build | 0 errori, 2421 passati, OK | checkpoint 8 (`1dc16017`) con la correzione della PWA `bf887410` |
-| E2E chromium, tablet, phone | 332 su 332 | `44b00ca9` |
-| E2E della PWA (build di produzione dietro Caddy) | 33 su 33 | integrazione finale, prima della promozione a `e6775296` |
+| Interfaccia: lint, vitest, build | 0 errori, 2448 passati, OK | checkpoint 9 (`25eeb220`) |
+| E2E chromium, tablet, phone | 337 su 337 | `1c1ff7ee` |
+| E2E della PWA (build di produzione dietro Caddy) | 33 su 33 | `5879a10e` |
 
 Il test instabile del mulettista (`roles-and-shell`) è corretto (`7acb0412`) e passa.
 
@@ -389,17 +389,17 @@ Vengono dall'ultima pulizia del backend, dalle correzioni dell'analisi, dai segu
 72. Prenotazione trattenuta per le assenze: l'ufficio ha «Conferma», «Registra arrivo» e «Annulla prenotazione», il tablet «Registra arrivo». L'arrivo si registra anche prima della conferma dell'ufficio. Annullando l'unione di due partite, la prenotazione resta agganciata. (seguiti e agente dei seguiti delle acque)
 73. Import dal vecchio gestionale con la cooperativa accesa: un cliente segnato socio (SOCIO=1) entra come non socio, con un avviso; socio lo diventa con l'ammissione nel libro soci. (seguiti)
 74. Fattura del socio collegata a un pagamento: il totale si confronta con quanto il pagamento ha versato per quella liquidazione, e un documento già collegato a un altro pagamento è rifiutato. Gli id dei pagamenti ai soci li vede solo chi gestisce le liquidazioni. (seguiti e agente dei seguiti delle acque)
+75. Conferimento del socio con l'approvazione revocata: torna «da valorizzare», senza la valorizzazione, così lo prende il piano di liquidazione; un acquisto torna «valorizzato» come prima. Il payload dell'assunzione dice se è già fatturata (`invoiced`), e la pagina nasconde la revoca. (integratore, `f831e61f`)
 
 ## 5. Prossimo lavoro
 
 ### Per chiudere il rilascio (in corso)
-1. **Screenshot del manuale**: il giro unico dei 99 screenshot, sulla release con la palette nuova (`docs/manuale-screenshot`, sessione del manuale).
-2. **Checkpoint 9 dell'interfaccia** (`refactor/web-ui-int`): la partita prenotata tiene la linea della prenotazione solo se la linea è attiva, con `booking.line_id` già nella release; l'E2E del collegamento della fattura del socio.
-3. **Analisi e manuale allineati al commit finale**: l'analisi funzionale descrive ancora `8b5bf8ac`, e due delle sue scelte «in arrivo» (la linea della partita prenotata, l'avviso dei lotti non ricollegati) sono già nel codice. Poi `verificatore-manuale` contro il commit finale.
-4. **Verifica finale**, se dopo `e6775296` arriva altro codice: suite del backend, controlli dell'interfaccia, E2E di tutti i progetti, E2E della PWA da solo.
-5. **Push con l'OK del titolare** (domanda 62).
-6. **Prova della PWA su dispositivi veri**: Android, iPhone o iPad dalla schermata Home, Edge (domanda 64).
-7. **Resoconto finale** al titolare con le domande del §8.
+1. **Screenshot del manuale**: i 14 da rifare sulle pagine cambiate nel checkpoint 9 (`docs/manuale-screenshot`, sessione del manuale). I 99 del giro unico sono già in release.
+2. **Analisi allineata al commit finale** (`1c1ff7ee`): l'analisi descrive `e6775296`; i punti del checkpoint 9 (linea spenta, codici dei lotti, prenotazione pubblica, revoca delle assunzioni) vanno chiusi.
+3. **Verifica finale** solo se dopo `1c1ff7ee` arriva altro codice.
+4. **Push con l'OK del titolare** (domanda 62).
+5. **Prova della PWA su dispositivi veri**: Android, iPhone o iPad dalla schermata Home, Edge (domanda 64).
+6. **Resoconto finale** al titolare con le domande del §8.
 
 ### Dopo il rilascio
 - **Risposte del titolare e dei consulenti** (§8). Le risposte ai fascicoli vanno in `docs/analisi-funzionale/revisioni/`. Ogni regola da cambiare si riscrive e si corregge nel codice nello stesso commit, citando il suo ID (per esempio `UC-CON-01/R11`).
@@ -506,7 +506,7 @@ Qui ci sono le domande che decidono una scelta provvisoria o il rilascio, senza 
 - **Oggi**: che cosa fa il programma adesso, con il numero della scelta del §4.2;
 - **Cosa cambierebbe**: la parte del programma da modificare se la risposta è diversa.
 
-Le domande 66-70 sono del 30/12; le altre tengono il numero del 29/12, anche quando una non serve più.
+Le domande 66-71 sono del 30/12; le altre tengono il numero del 29/12, anche quando una non serve più.
 
 Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell'analisi funzionale: [domande-aperte.md](analisi-funzionale/domande-aperte.md). Alcune domande sono per un consulente: il titolare le inoltra.
 
@@ -604,6 +604,7 @@ Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell
 | 59 | Bozze SIAN: badge a ogni correzione (tolleranza 0,00); extra vergine e vergine solo con un'analisi, anche per C4 e T0A; lampante con il solo motivo; committente dal codice soggetto SIAN o dal CUAA. Con «Lampante senza analisi» a «Blocca», basta un'analisi qualsiasi? Con «Chiedi una conferma», la bozza deve rifiutare almeno la categoria che un'analisi smentisce? Un'analisi senza un parametro chimico deve lasciare l'olio «in attesa» nella bozza? | Amministrazione, Titolare | così (55-57, 70) | bozze e file SIAN |
 | 60 | Superata il 29/12: le tre scelte della PWA le ha decise la sessione PWA su delega del titolare (§4.1) | — | interruttore generale acceso, installazione senza banner, «Ripara l'app» | — |
 | 70 | La palette nuova va bene? Le catture prima e dopo (22 schermate ciascuna) sono in `~/oilmillsoft-notes/ux/2026-12-29-palette/`, fuori dal repository. | Titolare | superfici neutre e colori del frantoio come accenti, con i valori della scelta 66 | tema dell'interfaccia (`apps/web-ui/src/ui/theme.js`) e palette nelle Impostazioni |
+| 71 | Un conferimento del socio approvato con le regole vecchie, a cui si revoca l'approvazione, torna «da valorizzare» senza la valorizzazione e lo prende il piano: va bene, o va lasciato «valorizzato» e stornato a mano? | Titolare, Amministrazione | torna da valorizzare (75) | revoca dell'approvazione delle assunzioni, piano di liquidazione |
 
 ### 8.4 Infrastruttura
 | N. | Domanda | Per chi | Oggi | Cosa cambierebbe |
