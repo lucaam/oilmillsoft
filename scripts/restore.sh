@@ -85,12 +85,15 @@ restart() {
   [ -z "$RUNNING" ] || compose up -d $RUNNING
 }
 
+# shellcheck disable=SC2016 # the variables are expanded by the shell of the postgres container
 compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --if-exists "${POSTGRES_DB}_restore" && createdb -U "$POSTGRES_USER" "${POSTGRES_DB}_restore"'
+# shellcheck disable=SC2016 # the variables are expanded by the shell of the postgres container
 if ! compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "${POSTGRES_DB}_restore" --no-owner --exit-on-error --single-transaction' < "$TMP/db.dump"; then
   compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --if-exists "${POSTGRES_DB}_restore"' || true
   restart
   die "the restore failed: the current data is untouched"
 fi
+# shellcheck disable=SC2016 # the variables are expanded by the shell of the postgres container
 compose exec -T postgres sh -c 'psql -q -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -v db="$POSTGRES_DB" -v new="${POSTGRES_DB}_restore" -v old="${POSTGRES_DB}_before_restore"' << 'SQL'
 DROP DATABASE IF EXISTS :"old";
 SELECT count(pg_terminate_backend(pid)) AS closed FROM pg_stat_activity WHERE datname IN (:'db', :'new') AND pid <> pg_backend_pid() \gset
