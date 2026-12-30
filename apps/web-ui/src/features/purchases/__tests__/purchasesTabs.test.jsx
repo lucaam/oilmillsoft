@@ -228,14 +228,73 @@ describe('the intakes that are not purchases', () => {
     expect(errorText(approved, 'purchases.intakes.void_failed')).toMatch(/un amministratore ne revoca/)
   })
 
-  it('offers no revocation of an approval on an intake that is not a purchase (old data)', async () => {
-    server([['/purchases/contracts/', page([])],
-      ['/purchases/intakes/', page([intake({ kind: 'contribution', supplier: SUPPLIER, price_status: 'approved', unit_price: '0.8000', amount: '1000.00' })])]])
+  it('revokes the approval of a contribution approved when contributions were still valued here (old data), then reads the list again', async () => {
+    const approved = intake({ kind: 'contribution', supplier: SUPPLIER, price_status: 'approved', unit_price: '0.8000', amount: '1000.00' })
+    let current = approved
+    const { writes, reads } = server([['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', () => page([current])],
+      [/^POST \/purchases\/intakes\/11\/revoke-approval\/$/, () => {
+        current = { ...approved, price_status: 'priced' }
+        return current
+      }]])
     wrap(<IntakesTab user={admin} />)
     fireEvent.click(await screen.findByTestId('intake-open-11'))
     const flyout = await screen.findByTestId('intake-flyout')
     expect(within(flyout).getByTestId('intake-not-valued')).toBeInTheDocument()
-    expect(within(flyout).queryByTestId('intake-revoke')).toBeNull()
+    // a contribution is not valued nor approved here: only the way out of the old approval
+    expect(within(flyout).queryByTestId('intake-approve')).toBeNull()
+    expect(within(flyout).queryByTestId('intake-void')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('intake-revoke'))
+    const modal = await screen.findByTestId('intake-revoke-modal')
+    // the reason has the server's limits: a short one sends nothing
+    fireEvent.change(within(modal).getByTestId('intake-revoke-reason'), { target: { value: 'Errore' } })
+    fireEvent.click(within(modal).getByTestId('intake-revoke-confirm'))
+    expect(writes).toEqual([])
+    fireEvent.change(within(modal).getByTestId('intake-revoke-reason'), { target: { value: REASON } })
+    const listReads = reads.filter((read) => read.startsWith('/purchases/intakes/')).length
+    fireEvent.click(within(modal).getByTestId('intake-revoke-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/purchases/intakes/11/revoke-approval/', body: { reason: REASON } }]))
+    await findToast("Approvazione dell'assunzione #11 revocata", 'green')
+    await waitFor(() => expect(screen.queryByTestId('intake-revoke-modal')).toBeNull())
+    await waitFor(() => expect(reads.filter((read) => read.startsWith('/purchases/intakes/')).length).toBeGreaterThan(listReads))
+    const after = await screen.findByTestId('intake-flyout')
+    await waitFor(() => expect(within(after).getByTestId('intake-price-status')).toHaveAttribute('data-status', 'priced'))
+    expect(within(after).queryByTestId('intake-revoke')).toBeNull()
+    // priced again, it can be voided
+    expect(within(after).getByTestId('intake-void')).toBeInTheDocument()
+  })
+
+  it('offers no revocation of an approval once the intake is paid, nor to the office', async () => {
+    const paid = intake({ price_status: 'approved', unit_price: '0.8000', amount: '1000.00',
+      payable: { kind: 'intake', id: 11, state: 'open', due_date: '2026-12-26', paid: '200.00', residual: '800.00', warnings: [] } })
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([paid])]])
+    const { unmount } = wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    expect(within(await screen.findByTestId('intake-flyout')).queryByTestId('intake-revoke')).toBeNull()
+    unmount()
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([{ ...paid, payable: { ...paid.payable, paid: '0.00', residual: '1000.00' } }])]])
+    const second = wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    expect(within(await screen.findByTestId('intake-flyout')).getByTestId('intake-revoke')).toBeInTheDocument()
+    second.unmount()
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([{ ...paid, payable: { ...paid.payable, paid: '0.00' } }])]])
+    wrap(<IntakesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    expect(within(await screen.findByTestId('intake-flyout')).queryByTestId('intake-revoke')).toBeNull()
+  })
+
+  it('says a failed revocation without a code in its own words', async () => {
+    server([['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', page([intake({ price_status: 'approved', unit_price: '0.8000', amount: '1000.00' })])],
+      [/^POST \/purchases\/intakes\/11\/revoke-approval\/$/, () => Promise.reject(new TypeError('Failed to fetch'))]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    fireEvent.click(within(await screen.findByTestId('intake-flyout')).getByTestId('intake-revoke'))
+    const modal = await screen.findByTestId('intake-revoke-modal')
+    fireEvent.change(within(modal).getByTestId('intake-revoke-reason'), { target: { value: REASON } })
+    fireEvent.click(within(modal).getByTestId('intake-revoke-confirm'))
+    expect(await within(modal).findByTestId('intake-revoke-error')).toHaveTextContent('Approvazione non revocata')
+    expect(modal).not.toHaveTextContent('purchases.intakes')
   })
 
   it('values and approves the olives bought, and names the refusal of any other', async () => {

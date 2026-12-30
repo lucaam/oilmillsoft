@@ -10,7 +10,7 @@ import {
   INTAKE_KINDS, INTAKE_YIELD_BASES, PRICE_STATUSES, REASON_MAX, REASON_MIN, errorText,
   intakeAction, loadContracts, loadIntakes, paths, recordIntake, updateIntake, warningText,
 } from './purchasesApi'
-import { decimalInput, euroText, intakeKgText, kgText, momentInput, momentText, partyText, percentText, priceText } from './purchasesModel'
+import { centsOf, decimalInput, euroText, intakeKgText, kgText, momentInput, momentText, partyText, percentText, priceText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 import { formatDate } from '../../lib/format'
@@ -48,6 +48,9 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
   const canWrite = can(user, 'purchases.write') && !intake.voided_at
   const canApprove = can(user, 'purchases.prices') && !intake.voided_at
   const approved = intake.price_status === 'approved'
+  // the server revokes an approval until the intake is paid or invoiced (it names the latter); also a
+  // contribution approved when contributions were still valued here, else it stays blocked
+  const revocable = approved && !(centsOf(intake.payable?.paid) > 0)
   // only the olives bought are valued and paid here: a member's contribution is the cooperative's
   // settlement (valued here too it would be paid twice), the own harvest has no supplier
   const purchase = intake.kind === 'purchase'
@@ -175,7 +178,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
             <Button variant="light" color="red" disabled={write.busy} onClick={() => setModal('void')} data-test-subj="intake-void">{t('purchases.common.void')}</Button>
           </OnlineOnly>
         )}
-        {canApprove && purchase && approved && (
+        {canApprove && revocable && (
           <OnlineOnly>
             <Button variant="light" color="yellow" disabled={write.busy} onClick={() => setModal('revoke')} data-test-subj="intake-revoke">{t('purchases.intakes.revoke')}</Button>
           </OnlineOnly>
@@ -299,7 +302,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
       {modal === 'revoke' && (
         <ReasonModal testSubj="intake-revoke" title={t('purchases.intakes.revoke_title', { id: intake.id })} description={t('purchases.intakes.revoke_help')}
           label={t('purchases.common.reason')} confirmLabel={t('purchases.intakes.revoke')} minLength={REASON_MIN} maxLength={REASON_MAX}
-          onClose={() => setModal(null)} onConfirm={actWithReason('revoke-approval', 'purchases.intakes.revoked', 'purchases.intakes.revoke_failed')} />
+          onClose={() => setModal(null)} onConfirm={actWithReason('revoke-approval', 'purchases.intakes.revoked', 'purchases.intakes.revoke_approval_failed')} />
       )}
     </FormDrawer>
   )

@@ -443,3 +443,49 @@ test('WHP-6: a contract shorter than twelve months asks the legal length, then k
   await expect(flyout).toHaveCount(0)
   await expect(page.locator(`[data-test-subj="contract-row-${contract.id}"]`)).toContainText(contract.number_text)
 })
+
+test('WHP-7: an administrator revokes the approval of an intake with a reason: it is valued again and can be voided', async ({ page }) => {
+  const { intake } = await withAdmin(async (client) => {
+    const seller = await supplier(client)
+    await ok(await client.post('/purchases/contracts/', {
+      counterparty_id: seller.id, subject: 'olives', price_mode: 'per_kg_olives', start_date: millDay(-30), end_date: millDay(340),
+      signed_on: millDay(-30), prices: [{ unit_price: '0.8000' }],
+    }), 'the olive contract')
+    const { intake: recorded } = await ownIntake(client, seller, 400)
+    await ok(await client.post(`/purchases/intakes/${recorded.id}/price/`, {}), 'value the intake')
+    const approved = await ok(await client.post(`/purchases/intakes/${recorded.id}/approve/`, {}), 'approve the valuation')
+    expect(approved.price_status).toBe('approved')
+    return { intake: approved }
+  })
+
+  // the approval is the administrators': the office does not see the revocation
+  await loginAs(page, 'office')
+  await page.goto('/purchases?tab=intakes')
+  await page.locator(`[data-test-subj="intake-open-${intake.id}"]`).click()
+  await expect(page.locator('[data-test-subj="intake-flyout"] [data-test-subj="intake-price-status"]')).toHaveAttribute('data-status', 'approved')
+  await expect(page.locator('[data-test-subj="intake-flyout"] [data-test-subj="intake-revoke"]')).toHaveCount(0)
+
+  await loginAs(page, 'admin')
+  await page.goto('/purchases?tab=intakes')
+  await page.locator(`[data-test-subj="intake-open-${intake.id}"]`).click()
+  const flyout = page.locator('[data-test-subj="intake-flyout"]')
+  await expect(flyout.locator('[data-test-subj="intake-void"]')).toHaveCount(0)
+  await flyout.locator('[data-test-subj="intake-revoke"]').click()
+  const modal = page.locator('[data-test-subj="intake-revoke-modal"]')
+  await modal.locator('[data-test-subj="intake-revoke-reason"]').fill('Prezzo concordato di nuovo con il fornitore')
+  const revoked = page.waitForResponse((response) => response.url().endsWith(`/api/v1/purchases/intakes/${intake.id}/revoke-approval/`))
+  await modal.locator('[data-test-subj="intake-revoke-confirm"]').click()
+  const answer = await revoked
+  expect(answer.status(), await answer.text()).toBe(200)
+  expect((await answer.json()).price_status).toBe('priced')
+  await expect(modal).toHaveCount(0)
+  await expect(page.locator('[data-test-subj="toast"][data-toast-color="green"]').filter({ hasText: `#${intake.id}` })).toBeVisible()
+  await expect(flyout.locator('[data-test-subj="intake-price-status"]')).toHaveAttribute('data-status', 'priced')
+  await expect(flyout.locator('[data-test-subj="intake-revoke"]')).toHaveCount(0)
+  await expect(flyout.locator('[data-test-subj="intake-approve"]')).toBeVisible()
+  await expect(flyout.locator('[data-test-subj="intake-void"]')).toBeVisible()
+
+  const events = await api(page).getJson('/audit-events/?event_type=purchase.intake_approval_revoked&limit=50')
+  expect(events.find((event) => event.payload?.intake_id === intake.id)?.payload)
+    .toMatchObject({ intake_id: intake.id, reason: 'Prezzo concordato di nuovo con il fornitore' })
+})
