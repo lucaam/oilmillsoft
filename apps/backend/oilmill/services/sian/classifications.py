@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ... import oil_categories
-from ...models import Customer, OilClassification, SianOperation
+from ...models import BottlingRun, Customer, OilClassification, SianOperation
 from .. import quality
 from ..audit import record as audit
 from ..common import iso, text, user_or_none
@@ -145,20 +145,22 @@ def reverse(pk, *, reason, actor):
         item = OilClassification.objects.select_for_update(of=("self",)).select_related("owner").get(pk=pk)
         if item.reversed_at is not None:
             raise SianError(409, "already_reversed", "La classificazione è già stornata.", classification_id=item.id)
+        from .. import bottling
+
+        # the lots it reclassified with no link to it stay as they are: the administrator reviews them, from the
+        # warning and from the reversal's event (the lots it is linked to are not among them)
+        left = list(BottlingRun.objects.filter(pk__in=bottling.lots_not_restored(item)).order_by("id").values("id", "lot_code"))
         before = audit_data(item)
         item.reversed_at = timezone.now()
         item.reversed_by = user_or_none(actor)
         item.reverse_reason = reason
         item.save(update_fields=["reversed_at", "reversed_by", "reverse_reason"])
-        audit("sian.classification_reversed", {**audit_data(item), "reason": reason}, actor=actor, target=item, before=before,
-              after={**audit_data(item), "reversed": True})
-        from .. import bottling
-
+        audit("sian.classification_reversed", {**audit_data(item), "reason": reason, "lots_not_restored": left}, actor=actor,
+              target=item, before=before, after={**audit_data(item), "reversed": True})
         # the lots it reclassified back "in attesa", before the SIAN rows: their open TL lines follow them
         bottling.restore_pending_lots(item, actor=actor)
-        # those reclassified with no link to it stay as they are: the administrator reviews them
-        left = bottling.lots_not_restored(item)
-        item.quality_warnings = [{"code": "lots_not_restored", "severity": "warning", "run_ids": left}] if left else []
+        item.quality_warnings = ([{"code": "lots_not_restored", "severity": "warning", "run_ids": [lot["id"] for lot in left],
+                                   "lots": left}] if left else [])
         _sync(item, actor=actor, reason=f"Classificazione stornata: {reason}"[:300])
     return item
 

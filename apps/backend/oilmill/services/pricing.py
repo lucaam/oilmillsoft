@@ -232,7 +232,7 @@ ARTICLE_ITEMS = {
     PriceListItem.KIND_BY_PRODUCT: ("by_product", {
         "not_allowed": {"code": "by_product_not_allowed", "detail": "Solo una voce di tipo sottoprodotto indica un articolo."},
         "required": {"code": "by_product_required", "detail": "Indica l'articolo del sottoprodotto."},
-        "vat": {"code": "vat_rate_required", "detail": "Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio."},
+        "vat": {"code": "vat_rate_required", "detail": "Una voce di sottoprodotto ha la sua aliquota IVA: quella predefinita è dell'olio."},
         "unit": {"code": "by_product_unit", "detail": "Un sottoprodotto si prezza a pezzo (sacco)."},
         "automatic": {"code": "by_product_not_automatic", "detail": "Un sottoprodotto non è una voce automatica della partita."},
         "exists": {"code": "by_product_item_exists", "detail": "Il listino ha già una voce attiva per questo articolo."},
@@ -240,7 +240,7 @@ ARTICLE_ITEMS = {
     PriceListItem.KIND_FINISHED_PRODUCT: ("product_article", {
         "not_allowed": {"code": "product_article_not_allowed", "detail": "Solo una voce di tipo prodotto finito indica un articolo."},
         "required": {"code": "product_article_required", "detail": "Indica l'articolo del prodotto finito."},
-        "vat": {"code": "vat_rate_required", "detail": "Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default."},
+        "vat": {"code": "vat_rate_required", "detail": "Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella predefinita."},
         "unit": {"code": "product_article_unit", "detail": "Un prodotto finito si prezza a pezzo (confezione)."},
         "automatic": {"code": "product_article_not_automatic", "detail": "Un prodotto finito non è una voce automatica della partita."},
         "exists": {"code": "product_article_item_exists", "detail": "Il listino ha già una voce attiva per questo articolo."},
