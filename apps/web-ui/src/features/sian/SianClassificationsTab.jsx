@@ -91,15 +91,20 @@ export default function SianClassificationsTab({ user, policy, params, setParams
 
   const reverse = async (reason) => {
     const item = reversing
+    let answer
     try {
-      await sender.send(`reverse-classification:${item.id}`, (idempotencyKey) => apiFetch(paths.classificationReverse(item.id), {
+      answer = await sender.send(`reverse-classification:${item.id}`, (idempotencyKey) => apiFetch(paths.classificationReverse(item.id), {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
       throw sianErrorText(err, 'sian.classifications.reverse_failed')
     }
     setReversing(null)
-    notify.success(t('sian.classifications.reverse_done', { id: item.id }))
+    const done = t('sian.classifications.reverse_done', { id: item.id })
+    // the lots reclassified with no link to it stay in its category: the administrator reviews them
+    const left = (answer?.warnings ?? []).find((warning) => warning?.code === 'lots_not_restored')?.run_ids
+    if (Array.isArray(left) && left.length > 0) notify.warning(done, t('sian.classifications.lots_not_restored', { count: left.length }))
+    else notify.success(done)
     load()
   }
 
