@@ -28,8 +28,10 @@ extraHosts: []
 tls: true
 # Reverse proxies in front of the backend that append the client IP to X-Forwarded-For, the
 # chart's nginx included: 2 = Traefik + nginx (OILMILL_NUM_PROXIES of backend, worker, beat and
-# nginx). With 2 nginx also forwards the proxy's X-Forwarded-Proto. Never more than the proxies
-# really in front: a client could choose its own rate-limit bucket.
+# nginx). One more for every trusted CDN in front: Cloudflare -> Traefik -> nginx -> backend = 3
+# (with 2 the client IP would be Cloudflare's edge, one rate-limit bucket for many clients). With
+# 2 or more nginx also forwards the proxy's X-Forwarded-Proto. Never more than the proxies really
+# in front: a client could choose its own rate-limit bucket.
 numProxies: 2
 
 # Images of the release: the tag defaults to the chart's appVersion (the image of the same

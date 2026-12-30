@@ -37,7 +37,7 @@ Il backend all'avvio esegue ancora `ensure_device_tokens`, `configure_sso` e `fi
 - **Traefik, pagine di errore.** Il cluster applica il middleware `errors` di Traefik per route (k8s-iannamo #558), non sull'entrypoint: la route di oilmillsoft non lo deve avere, perché le risposte 404, 500 e 503 dell'API sono JSON con un `code` che la UI traduce (per esempio `address_lookup_disabled`, `/healthz` in 503, gli oggetti non trovati). Un'installazione in un altro cluster con un middleware di errori globale deve escludere questa route.
 - **HTTPS fino al browser.** TLS termina su Traefik (e Cloudflare davanti): il chart imposta i cookie sicuri e si fida dell'`X-Forwarded-Proto` del proxy. Il redirect da HTTP a HTTPS lo fa già l'entrypoint `web`. Caddy (`infra/https`) nel cluster non serve.
 - **Tutto il traffico passa da nginx.** L'HTTPRoute manda tutti i percorsi dell'host al Service `oilmillsoft-web`: `/`, `/api/`, `/ws/`, `/admin/`, `/static/`, `/media/`, `/manuale/`, `/sw.js`, `/manifest.webmanifest`. Mai `/api/` o `/ws/` direttamente al backend: CSP, cache e header di sicurezza li mette nginx, e Traefik non deve cambiarli (HSTS su Traefik invece va bene).
-- **Proxy: `OILMILL_NUM_PROXIES=2`** (Traefik più nginx), impostato dal chart (`numProxies: 2`) su web, backend, worker e beat.
+- **Proxy: `numProxies`** (`OILMILL_NUM_PROXIES` di web, backend, worker e beat) conta i proxy davanti al backend che aggiungono un indirizzo a `X-Forwarded-For`, nginx del chart compreso: il default 2 è Traefik più nginx. Un proxy in più per ogni CDN fidata davanti: Cloudflare → Traefik → nginx → backend = **3**, come nella UAT. Con 2 dietro Cloudflare l'app leggerebbe l'IP del nodo edge di Cloudflare, uno solo per molti client, nel throttling e nell'audit. Mai più dei proxy davvero presenti: un client sceglierebbe il proprio IP scrivendolo nell'header.
 - **Uscita sulla 443** da backend e worker verso Authentik (`auth.${DOMAIN}`, con certificato valido: con il debug spento il provider deve essere HTTPS), verso i servizi push (`fcm.googleapis.com`, `*.push.services.mozilla.com`, `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`), verso `nominatim.openstreetmap.org` (i suggerimenti degli indirizzi, `OILMILL_ADDRESS_LOOKUP_ENABLED`) e verso il DNS. Oggi flannel non applica le NetworkPolicy; se un giorno ce ne sarà una di egress, va aperta per queste destinazioni.
 - **Immagini come `tag@digest`**: il conftest del cluster rifiuta le immagini senza digest. Il chart le rende come `repository:tag@digest` quando `images.*.digest` è impostato; Valkey è già fissato per digest nel chart.
 - **Storage**: il PVC dell'archivio lo crea il cluster (`nfs-flash`, `ReadWriteMany`): backend, worker e web lo montano insieme. Tutti i pod chiedono l'`fsGroup` 1000; se lo storage non lo applica, la cartella del volume deve essere scrivibile dall'utente 1000 (il backend scrive il logo, nginx lo legge).
@@ -183,6 +183,8 @@ spec:
   # oilmillsoft-backend, oilmillsoft-worker, oilmillsoft-beat, oilmillsoft-redis.
   values:
     host: "oilmillsoft.${DOMAIN}"
+    # Cloudflare, Traefik and nginx append to X-Forwarded-For: one proxy more than the default 2
+    numProxies: 3
     # tag@digest, from the "Artifacts" of the GitHub release (the same release as the chart).
     images:
       backend:
@@ -326,7 +328,7 @@ Lo script della PWA controlla HTTPS e redirect, la cache di `index.html`, degli 
 
 ## Limiti noti della UAT
 
-- **IP dei client.** Il Service di Traefik ha `externalTrafficPolicy: Local` e Traefik si fida degli intervalli IP di Cloudflare (k8s-iannamo #559): `X-Forwarded-For` porta l'IP reale e con `numProxies: 2` l'app lo legge, per il throttling e l'audit. In un cluster dove Traefik vede l'IP di un nodo (`externalTrafficPolicy: Cluster`), throttling e audit per IP vedrebbero un solo IP per tutti: lì va alzato `OILMILL_THROTTLE_LOGIN` (10 al minuto per IP). Non introdurre la fiducia in `CF-Connecting-IP`: dalla LAN si può falsificare.
+- **IP dei client.** Il Service di Traefik ha `externalTrafficPolicy: Local` e Traefik si fida degli intervalli IP di Cloudflare (k8s-iannamo #559): `X-Forwarded-For` arriva al backend come `client, edge di Cloudflare, pod di Traefik` e con `numProxies: 3` l'app legge il client, per il throttling e l'audit. In un cluster dove Traefik vede l'IP di un nodo (`externalTrafficPolicy: Cluster`), throttling e audit per IP vedrebbero un solo IP per tutti: lì va alzato `OILMILL_THROTTLE_LOGIN` (10 al minuto per IP). Non introdurre la fiducia in `CF-Connecting-IP`: dalla LAN si può falsificare.
 - **Upload**: Cloudflare accetta richieste fino a 100 MB e risposte entro 100 s; OilMillSoft resta sotto, con file fino a 10 MiB (`client_max_body_size 11m` di nginx, `OILMILL_PROTECTED_FILE_MAX_BYTES`). Un export molto lungo oltre i 100 s verrebbe interrotto da Cloudflare (errore 524).
 - **Nessuna metrica**: l'applicazione non espone `/metrics`, quindi il chart non ha un ServiceMonitor. Lo stato si vede da sonde, log e dashboard dell'app.
 
