@@ -220,8 +220,8 @@ def _line(ticket, line_id=None):
         if line is None:
             raise QueueError("La linea indicata non esiste o non è attiva.", 400, code="invalid_processing_line", field="line_id")
         return line
-    if ticket.booking_id is not None:
-        return ticket.booking.slot.line
+    if ticket.booking_id is not None and ticket.booking.slot.line.is_active:
+        return ticket.booking.slot.line  # a line switched off since the booking does not mill: as without a booking
     return None
 
 

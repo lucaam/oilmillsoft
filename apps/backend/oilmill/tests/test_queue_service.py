@@ -875,6 +875,30 @@ def test_the_advance_keeps_a_partita_booked_on_its_line_and_gives_the_freed_one_
         booked.id: booked_line.id, first.id: freed.id, second.id: tablet_line.id}
 
 
+def test_a_partita_booked_on_a_line_switched_off_since_takes_the_freed_one(tablet, lines):
+    from oilmill.models import Booking, BookingCalendar, BookingSlot
+
+    freed, booked_line, tablet_line = lines(3)
+    _capacity(3)
+    running = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    assert _post(tablet, f"/api/v1/queue-tickets/{running.id}/set-status/", {"status": "milling", "line_id": freed.id}).status_code == 200
+    starts = timezone.now() - timedelta(hours=1)
+    slot = BookingSlot.objects.create(calendar=BookingCalendar.objects.create(line=booked_line), line=booked_line,
+                                      starts_at=starts, ends_at=starts + timedelta(minutes=30))
+    booking = Booking.objects.create(code="PR-T003", token_hash="2" * 64, status=Booking.STATUS_CONVERTED,
+                                     source=Booking.SOURCE_OFFICE, confirmation_mode="manual", slot=slot, estimated_kg=Decimal("100"))
+    booked = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, booking=booking)
+    other = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    ProcessingLine.objects.filter(pk=booked_line.pk).update(is_active=False)  # switched off after the booking
+
+    advanced = _post(tablet, "/api/v1/queue-tickets/advance-queue/",
+                     {"expected_completed_id": running.id, "oil_kg": "40.00", "line_id": tablet_line.id})
+
+    assert advanced.status_code == 200, advanced.content
+    assert {ticket.id: MillingBatch.objects.get(ticket=ticket).line_id for ticket in (booked, other)} == {
+        booked.id: freed.id, other.id: tablet_line.id}
+
+
 @pytest.mark.parametrize("line_id", ["x", 999999, "inactive"])
 def test_an_advance_with_a_line_that_is_not_an_active_one_is_a_400_and_changes_nothing(tablet, lines, line_id):
     inactive = ProcessingLineFactory(is_active=False)
