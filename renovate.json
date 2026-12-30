@@ -1,0 +1,332 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Every merge to main is released by .github/workflows/release.yml according to its Conventional Commit type (RELEASE.md):",
+    "fix(deps) for what goes into the images and the chart (the backend's Python dependencies, the web-ui's and the manual's npm dependencies, the ingestion lock, the Dockerfile base images, Valkey) releases a patch;",
+    "chore(deps) / ci(deps) for the tooling release nothing.",
+    "Minor, patch, digest and pin updates and the lock file maintenance merge by themselves (squash, GitHub auto-merge) once the required checks of the main ruleset pass; they come as weekly pull requests, Monday between 0 and 5, so they make at most a few releases a week.",
+    "Major updates (and a new Python or Node in a base image) wait for a person: one pull request per ecosystem, never merged by Renovate."
+  ],
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
+  ],
+  "timezone": "Europe/Rome",
+  "platformAutomerge": true,
+  "automergeType": "pr",
+  "automergeStrategy": "squash",
+  "ignoreDeps": [
+    "ghcr.io/lucaam/oilmillsoft-backend",
+    "ghcr.io/lucaam/oilmillsoft-web",
+    "ghcr.io/lucaam/oilmillsoft-ingestion"
+  ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "* 0-5 * * 1"
+    ]
+  },
+  "pre-commit": {
+    "enabled": true
+  },
+  "pip-compile": {
+    "description": "services/ingestion/requirements.lock, compiled with uv from its pyproject.toml (hashes)",
+    "managerFilePatterns": [
+      "/^services/ingestion/requirements\\.lock$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tool versions in the workflows, after a `# renovate: datasource=... depName=...` comment",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s+[A-Z0-9_]+: [\"']?(?<currentValue>[^\"'\\s]+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Build images of the workflows pinned by digest (BuildKit, its SBOM generator), after a `# renovate: datasource=docker` comment",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=docker\\s+[A-Z0-9_]+: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Valkey of the Helm chart (redis.image): repository, tag and digest keys. The helm-values manager would update the tag and leave the old digest, which is the image actually pulled",
+      "managerFilePatterns": [
+        "/^charts/oilmillsoft/values\\.yaml$/"
+      ],
+      "matchStrings": [
+        "repository: (?<depName>docker\\.io/valkey/valkey)\\n\\s*tag: (?<currentValue>\\S+)\\n\\s*digest: (?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Tooling by default: chore(deps), no release",
+      "matchPackageNames": [
+        "*"
+      ],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "description": "What goes into the images: fix(deps), merging it releases a patch with new images. First the backend's runtime dependencies (not its dev extra)",
+      "matchFileNames": [
+        "apps/backend/pyproject.toml"
+      ],
+      "matchDepTypes": [
+        "project.dependencies"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "The ingestion lock and the base images of the three Dockerfiles: fix(deps)",
+      "matchFileNames": [
+        "services/ingestion/requirements.lock",
+        "apps/backend/Dockerfile",
+        "apps/web-ui/Dockerfile",
+        "services/ingestion/Dockerfile"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "The web-ui's bundle (its dependencies and the build tools: Vite, its plugins, Workbox, PostCSS) and the manual's site, served by the web image: fix(deps)",
+      "matchFileNames": [
+        "apps/web-ui/package.json"
+      ],
+      "matchDepTypes": [
+        "dependencies"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "matchFileNames": [
+        "apps/web-ui/package.json"
+      ],
+      "matchPackageNames": [
+        "vite",
+        "@vitejs/*",
+        "vite-plugin-pwa",
+        "workbox-*",
+        "postcss",
+        "postcss-*"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "matchFileNames": [
+        "docs/manuale/package.json"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Valkey, the Redis of the chart: fix(deps), the chart of the release deploys it",
+      "matchFileNames": [
+        "charts/oilmillsoft/values.yaml"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "The lock files are part of the images (uv.lock, package-lock.json, the manual's): their weekly maintenance is fix(deps)",
+      "matchUpdateTypes": [
+        "lockFileMaintenance"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "GitHub Actions and the tool versions of the workflows: ci(deps), no release",
+      "matchFileNames": [
+        ".github/workflows/**"
+      ],
+      "semanticCommitType": "ci"
+    },
+    {
+      "description": "Weekly group: the Python dependencies of the images (backend, ingestion)",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchFileNames": [
+        "apps/backend/**",
+        "services/ingestion/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "python dependencies",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Weekly group: the npm dependencies of the web-ui and of the manual",
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "apps/web-ui/**",
+        "docs/manuale/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "npm dependencies",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Weekly group: the Docker images (base images and their digests, Valkey, the compose files)",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchFileNames": [
+        "!.github/workflows/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "docker images",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Weekly group: the dev tools at the root (Playwright) and the pre-commit hooks",
+      "matchFileNames": [
+        "package.json",
+        ".pre-commit-config.yaml"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "dev tools",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Weekly group: GitHub Actions and CI tools",
+      "matchFileNames": [
+        ".github/workflows/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "CI",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Non-major updates and the lock file maintenance merge by themselves (squash) once the required checks pass",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest",
+        "lockFileMaintenance"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "New npm and PyPI releases wait 3 days before their pull request can merge (a compromised release is usually pulled by then)",
+      "matchDatasources": [
+        "npm",
+        "pypi"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Major updates: one pull request per ecosystem, reviewed by a person",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchDatasources": [
+        "npm"
+      ],
+      "groupName": "npm major updates"
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchDatasources": [
+        "pypi"
+      ],
+      "groupName": "python major updates"
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "groupName": "docker major updates"
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchFileNames": [
+        ".github/workflows/**"
+      ],
+      "groupName": "CI major updates"
+    },
+    {
+      "description": "A new Python, Node or Postgres in an image is a 'minor' Docker tag for Renovate (3.12 to 3.13), but a new language or server version: one pull request, reviewed by a person",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "python",
+        "node",
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "automerge": false,
+      "groupName": "language versions",
+      "schedule": [
+        "at any time"
+      ]
+    },
+    {
+      "description": "Valkey of values.yaml comes from the regex manager above (tag and digest), not from helm-values (tag only)",
+      "matchManagers": [
+        "helm-values"
+      ],
+      "matchPackageNames": [
+        "docker.io/valkey/valkey"
+      ],
+      "enabled": false
+    }
+  ]
+}

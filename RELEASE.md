@@ -1,0 +1,150 @@
+# Rilasci
+
+I rilasci sono **automatici**, come negli altri repository del titolare (`lucaam/ikea_scraper`, `lucaam/social-media-reuploader`). Ogni push su `main`, cioè ogni pull request fusa con *squash*, passa dal workflow *Release* (`.github/workflows/release.yml`), che dai Conventional Commits decide se e quale versione pubblicare. Niente pull request di bump, niente commit di versione, niente token personali: tutto usa `GITHUB_TOKEN`.
+
+Una sola versione per tutto il monorepo. Ogni rilascio `vX.Y.Z` pubblica:
+
+| Artefatto | Nome | Contenuto |
+|---|---|---|
+| immagine | `ghcr.io/lucaam/oilmillsoft-backend:X.Y.Z` | Django su daphne; con un altro comando anche il worker e il beat di Celery, il lettore della bilancia e le migrazioni |
+| immagine | `ghcr.io/lucaam/oilmillsoft-web:X.Y.Z` | nginx con la SPA e i manuali su `/manuale/` |
+| immagine | `ghcr.io/lucaam/oilmillsoft-ingestion:X.Y.Z` | il daemon dei log del muletto Extrim K54 |
+| chart Helm | `oci://ghcr.io/lucaam/charts/oilmillsoft`, versione `X.Y.Z` | installa le immagini della stessa versione (`charts/oilmillsoft`, guida in [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)) |
+| tag e release | `vX.Y.Z` su GitHub | note per tipo di modifica, digest degli artefatti, il `.tgz` del chart allegato |
+
+Le immagini sono per `linux/amd64` e `linux/arm64`, con i tag `X.Y.Z`, `X.Y`, `X` (da 1.0.0), `latest` e `sha-<commit>`. Immagini e chart sono firmati con cosign keyless e attestati (provenienza SLSA, SBOM SPDX nelle immagini). Nel cluster si installano sempre come `tag@digest`.
+
+## Come si calcola la versione
+
+Il tag `vX.Y.Z` è l'unico registro di un rilascio. Nel repository le versioni sono segnaposto (`Chart.yaml`: `0.0.0`) e il workflow inietta quella vera al momento della build: nelle etichette OCI delle immagini e nel chart con `helm package --version X.Y.Z --app-version X.Y.Z`.
+
+La versione successiva viene dai commit dopo l'ultimo tag `v*` raggiungibile da `main` (`scripts/release/version.py`, provato da `scripts/release/test_version.py`):
+
+| Commit su `main` (= titolo della pull request) | Rilascio |
+|---|---|
+| `feat: ...` | minor |
+| `fix: ...`, `perf: ...`, `revert: ...` o `Revert "..."`, `fix(deps): ...`, `build(deps): ...` | patch |
+| `tipo!: ...` o un footer `BREAKING CHANGE: ...` | major; **minor** finché la versione è `0.y.z` |
+| `chore`, `docs`, `ci`, `test`, `style`, `refactor`, `build` tranne `build(deps)` (anche `chore(deps)`, `ci(deps)`) | nessuno |
+
+Vince il livello più alto tra i commit dall'ultimo tag. Le pull request si fondono con squash, quindi conta il **titolo della pull request**. Un cambiamento incompatibile va nel titolo (`feat(chart)!: ...`).
+
+**Il primo rilascio è `0.1.0`.** Il repository non ha tag di rilascio: il primo piano legge tutti i commit dal primo, e la storia ha un `fix(queue)!:` di una versione mai rilasciata. Prima del primo rilascio un cambiamento incompatibile vale minor, quindi si parte da `0.1.0`, la versione della UAT. Le note del primo rilascio contano i commit e non li elencano. Per partire da `1.0.0` serve un'esecuzione manuale con `bump=major`.
+
+Anteprima in locale (servono i tag: `git fetch --tags`):
+
+```bash
+python3 scripts/release/version.py plan                   # prossima versione e note
+python3 scripts/release/version.py check-title "fix(queue): ..."
+python3 -m pytest scripts/release                          # i test del piano
+```
+
+## Il workflow
+
+```text
+gate (ci.yml) ──► version ──┬──► image (3 componenti × amd64, arm64) ──► index (3) ──┬──► publish
+                            └──► chart ───────────────────────────────────────────────┘
+```
+
+1. **gate**: `ci.yml` chiamato con `workflow_call`, cioè gli stessi controlli delle pull request. Senza il gate verde non si rilascia.
+2. **version**: calcola la versione e, una volta per tutti i job, tag, etichette e annotazioni OCI di ogni immagine. Senza commit rilasciabili il workflow si ferma qui: niente immagini di sviluppo, solo rilasci. Si ferma anche, senza pubblicare nulla, se il commit è già in un rilascio più recente o se un tag fuori dalla storia del commit è uguale o maggiore della versione successiva.
+3. **image**: una build per componente e piattaforma, ognuna sul runner nativo (`ubuntu-24.04` e `ubuntu-24.04-arm`, nessuna emulazione), **da zero**: nessuna cache di build, che altri run potrebbero aver scritto. BuildKit e il generatore di SBOM sono fissati per digest; provenance `mode=max`. Ogni immagine va su GHCR **solo per digest**, poi passa lo smoke test (`scripts/release/smoke-test-image.sh`: utente non root, root filesystem in sola lettura, comandi del chart presenti, nginx su 8080).
+4. **index**: per ogni componente l'indice delle due piattaforme, anche lui solo per digest, con l'attestazione di provenienza di GitHub e la firma cosign keyless.
+5. **chart** (in parallelo alle immagini): `helm package` con la versione, il controllo che il chart installi le immagini di quella versione, l'attestazione del `.tgz`.
+6. **publish**, l'unico job che rende pubblico qualcosa, e solo se tutti gli altri sono riusciti:
+   - i tag su ogni indice firmato (il workflow controlla che nominino proprio quel digest);
+   - il chart su `oci://ghcr.io/lucaam/charts/oilmillsoft`, attestato e firmato (dopo le immagini, così un chart pubblicato ha sempre le sue immagini);
+   - per ultimi il tag `vX.Y.Z` e la release GitHub, con le note per tipo, i riferimenti `tag@digest` degli artefatti e il `.tgz` allegato.
+
+Se qualcosa fallisce prima di *publish* restano solo digest senza tag, con le loro firme e attestazioni: nessun tag di immagine, nessun chart, nessun tag Git. Il tag si crea per ultimo, quindi dopo un fallimento *Re-run failed jobs* sullo stesso run pubblica di nuovo quella versione, oppure la rilascia il push successivo, con i suoi commit.
+
+Ogni job che pubblica (*image*, *index*, *publish*) comincia con la stessa guardia: legge i tag `v*` dall'API di GitHub e si ferma se la lettura fallisce, se il tag pianificato esiste già o se esiste un tag di rilascio più alto. I rilasci non girano mai in parallelo (`concurrency: release`, senza cancellare quello in corso). Ogni job ha solo i permessi che gli servono.
+
+### La prova prima del merge
+
+`.github/workflows/release-dry-run.yml` prova il rilascio di ogni pull request che tocca le immagini o il rilascio (`apps/`, `services/`, `docs/manuale/`, `charts/`, `scripts/release/`, i lockfile npm, i due workflow): il piano sul merge con `main` e i suoi test, il chart impacchettato e caricato come fa il rilascio, le tre immagini per le due piattaforme con gli stessi input di `release.yml`, lo smoke test, SBOM e provenance, tutto su un registry interno al job. Non pubblica e non firma nulla. Il controllo riassuntivo *Release dry run* passa anche quando la prova è saltata, quindi può essere un controllo richiesto.
+
+## Esecuzioni manuali
+
+*Actions → Release → Run workflow*, sempre su `main`:
+
+- `bump`: livello minimo (`patch`, `minor`, `major`), anche senza commit rilasciabili; `major` su `0.y.z` rilascia `1.0.0`;
+- `tag`: pubblica di nuovo immagini e chart di un tag esistente (per esempio `v0.1.0`), senza nuovo tag né release. Salta il gate (quel commit l'ha già passato), quindi il tag deve essere nella storia di `main`.
+
+```bash
+gh workflow run release.yml --ref main -f bump=patch
+gh workflow run release.yml --ref main -f tag=v0.1.0
+```
+
+Immagini e chart ripubblicati si ricostruiscono dal commit del tag: hanno digest nuovi, di nuovo firmati e attestati, e i tag `X.Y.Z` si spostano su di loro.
+
+### Più merge in un solo rilascio
+
+Ogni merge rilasciabile su `main` avvia un rilascio. Per mettere più pull request in una versione, aggiungi `[skip ci]` alla descrizione del commit di squash (il campo sotto il titolo) di tutte tranne l'ultima: GitHub non avvia workflow per quei push, e il rilascio dell'ultimo merge contiene tutti i commit dall'ultimo tag.
+
+```bash
+gh pr merge <numero> --squash --body "[skip ci]"   # tutte tranne l'ultima
+gh pr merge <numero> --squash                      # l'ultima: parte il rilascio
+```
+
+## Rollback
+
+Un rilascio non si cancella e non si sposta: i tag `v*` sono immutabili (ruleset *release tags*) e la guardia del workflow si fida di questo. Si torna indietro installando di nuovo la versione precedente, e si corregge in avanti con un `fix:`.
+
+1. **Nel cluster (Flux).** Nel repository Flux riporta alla versione precedente `spec.ref` dell'`OCIRepository` (tag e digest del chart) e, nei values dell'`HelmRelease`, `images.*.tag` e `images.*.digest`. Prendi i valori dalla release GitHub della versione precedente, sezione *Artifacts*. Flux esegue un `helm upgrade` con il chart vecchio. Con il chart vecchio si installano le sue immagini, e il Job delle migrazioni del chart vecchio non trova nulla da applicare.
+2. **Lo schema del database resta quello nuovo**: Django non annulla migrazioni che il codice vecchio non conosce. Le regole del progetto (colonne nuove nullable o con `db_default`, data migration separate) fanno sì che il codice della versione precedente giri sullo schema nuovo. Se una migrazione non lo permette:
+   - prima di tornare indietro, con le immagini ancora nuove, riporta indietro le migrazioni (sono reversibili): `kubectl -n oilmillsoft exec deploy/oilmillsoft-backend -- python manage.py migrate oilmill <ultima migrazione della versione precedente>`;
+   - oppure ripristina il database da un backup di CNPG.
+3. **Con Helm, senza Flux** (un'installazione di prova): `helm rollback oilmillsoft <revisione> -n oilmillsoft`. Con Flux sospendi prima la `HelmRelease` (`flux suspend helmrelease oilmillsoft -n oilmillsoft`), altrimenti al giro successivo Flux riapplica la versione del repository.
+4. **La correzione** arriva come un nuovo rilascio: una pull request `fix: ...` fusa su `main` rilascia la patch.
+
+Una release GitHub sbagliata si può segnare come pre-release o modificarne le note, ma il tag resta. Le immagini e il chart pubblicati non si cancellano: un cluster potrebbe usarli.
+
+## Dipendenze (Renovate)
+
+`renovate.json` configura l'app Renovate di GitHub (quella di Mend, come in `lucaam/social-media-reuploader`: nessun workflow self-hosted).
+
+- Gestori: npm (radice, `apps/web-ui`, `docs/manuale`), uv e PEP 621 (`apps/backend/pyproject.toml` e `uv.lock`), pip-compile (`services/ingestion/requirements.lock`), Docker nei Dockerfile e nei compose, fissati per digest, GitHub Actions fissate per SHA, gli strumenti nei workflow (commenti `# renovate:`), Valkey nel chart (tag e digest), gli hook di pre-commit.
+- Tipi dei commit:
+  - `fix(deps)` per quello che finisce nelle immagini e nel chart: le dipendenze runtime del backend, del bundle della web-ui e del manuale, il lock dell'ingestion, le immagini base dei Dockerfile, Valkey, la manutenzione dei lockfile. Fonderli rilascia una patch;
+  - `chore(deps)` e `ci(deps)` per gli strumenti: nessun rilascio.
+- **Automerge.** Minor, patch, digest, pin e la manutenzione settimanale dei lockfile si fondono da soli (squash, con l'auto-merge di GitHub) quando passano i controlli richiesti del ruleset di `main`. Le release nuove di npm e PyPI aspettano 3 giorni prima di poter essere fuse.
+- **Calendario**, come nei riferimenti: pull request raggruppate per ecosistema il lunedì tra le 0 e le 5 (Europe/Rome): `python dependencies`, `npm dependencies`, `docker images`, `dev tools`, `CI`, `lock file maintenance`. Al massimo qualche rilascio patch a settimana.
+- **Major**: una pull request per ecosistema (`npm major updates`, `python major updates`, `docker major updates`, `CI major updates`), mai fusa da Renovate. Lo stesso per una nuova versione di Python, Node o Postgres in un'immagine (`language versions`), che per Renovate è un tag minor.
+
+## Impostazioni una tantum
+
+1. **App Renovate.** Installala sul repository: *github.com/apps/renovate → Configure*, poi in *Repository access* aggiungi `lucaam/oilmillsoft` (se l'installazione dell'account è su repository selezionati). Senza l'app non succede nulla: i riferimenti non usano un workflow self-hosted. Il `renovate.json` c'è già, quindi niente pull request di onboarding.
+2. **Controlli richiesti.** L'automerge di Renovate si affida all'auto-merge di GitHub: senza controlli richiesti nel ruleset di `main`, una pull request di Renovate verrebbe fusa subito. Aggiungi al ruleset i job di `ci.yml` e *Release dry run* prima di attivare l'app.
+3. **Pacchetti GHCR** (dopo il primo rilascio): `oilmillsoft-backend`, `oilmillsoft-web`, `oilmillsoft-ingestion` e `charts/oilmillsoft` nascono privati. Rendili pubblici (*Package settings → Change visibility → Public*): Flux e il cluster li scaricano senza credenziali, e la verifica cosign ha bisogno delle firme. Ogni pacchetto deve avere questo repository in *Manage Actions access* con il ruolo *Write* (automatico per i pacchetti creati dal workflow).
+4. **Tag.** Il ruleset *release tags* (`refs/tags/v*`: niente aggiornamenti, cancellazioni o force push) c'è già. Facoltativo: *Settings → General → Releases → Enable release immutability* (compatibile con il workflow, che carica il `.tgz` su una bozza prima di pubblicarla).
+
+## Verifica di firme e provenienza
+
+Le firme sono keyless: l'identità è il workflow di rilascio di questo repository, su `main`.
+
+```bash
+for component in backend web ingestion; do
+  cosign verify "ghcr.io/lucaam/oilmillsoft-$component:0.1.0" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity-regexp '^https://github\.com/lucaam/oilmillsoft/\.github/workflows/release\.yml@refs/heads/main$'
+  gh attestation verify "oci://ghcr.io/lucaam/oilmillsoft-$component:0.1.0" --repo lucaam/oilmillsoft
+done
+cosign verify ghcr.io/lucaam/charts/oilmillsoft:0.1.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/lucaam/oilmillsoft/\.github/workflows/release\.yml@refs/heads/main$'
+gh attestation verify oilmillsoft-0.1.0.tgz --repo lucaam/oilmillsoft    # il .tgz allegato alla release
+```
+
+L'SBOM di un'immagine: `docker buildx imagetools inspect ghcr.io/lucaam/oilmillsoft-backend:0.1.0 --format '{{ json .SBOM }}'`. Flux verifica il chart da solo (`spec.verify` dell'`OCIRepository`, in [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)).
+
+## Problemi
+
+- *Nessun rilascio dopo il merge*: il titolo della pull request non era rilasciabile (`chore`, `docs`, ...: vedi il riepilogo del job *Version*), oppure il gate è fallito. Per forzarne uno: un'esecuzione manuale con `bump`.
+- *Image, Image index o Chart falliti*: non è stato pubblicato nulla, ci sono solo digest senza tag. *Re-run failed jobs* riprova con la stessa versione; altrimenti la ricalcola il push successivo.
+- *Publish fallito a metà*: i tag delle immagini (e forse il chart) possono essere già pubblici, il tag Git no. *Re-run failed jobs* rifà *publish* dall'inizio: ogni passo si può ripetere.
+- *`vX.Y.Z exists already`*, *`vA.B.C is a higher release than vX.Y.Z`* o *`... is already in the release vA.B.C`*: è stato rilanciato un run vecchio dopo un rilascio che contiene i suoi commit. Non c'è nulla da fare né da cancellare.
+- *`... already exists as a tag outside the history of ...`*: un tag `v*` uguale o maggiore della versione successiva non è nella storia del commit. Su un branch indietro rispetto a `main`, fai il rebase. Su `main` il tag è stato creato fuori dal workflow: se non ha una release pubblicata, fallo cancellare da chi amministra il ruleset e rilancia. **Mai cancellare il tag di una release pubblicata.**
+- *`cannot read the tags of ...`*: l'API di GitHub non ha risposto e la guardia si è fermata per prudenza. *Re-run failed jobs* più tardi.
+- *`denied: permission_denied` al push di un'immagine*: vedi il punto 3 delle impostazioni.
+- *Il gate non parte* (`workflow_call` mancante): `ci.yml` deve avere il trigger `workflow_call`.
