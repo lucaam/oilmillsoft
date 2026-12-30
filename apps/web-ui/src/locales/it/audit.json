@@ -340,7 +340,7 @@
       "bottling_lot_reclassified": "Lotto confezionato riclassificato",
       "settings_weighing_changed": "Impostazioni delle pesate modificate",
       "scale_config_changed": "Configurazione della bilancia modificata",
-      "audit_regulatory_purged": "Eventi normativi scaduti eliminati"
+      "audit_regulatory_purged": "Eventi normativi oltre il termine di conservazione eliminati a mano"
     },
     "subtitle": "Chi ha fatto cosa e quando; alcune azioni della coda si annullano da qui.",
     "refresh": "Aggiorna",
@@ -394,7 +394,9 @@
       "queue_edited_removed": "Partita rimossa: modificata",
       "queue_advance_completed_only_removed": "Avanzamento coda: completata una partita rimossa",
       "queue_advance_completed_removed_one": "Avanzamento coda: completata una partita rimossa, avviata {{count}} partita",
-      "queue_advance_completed_removed_other": "Avanzamento coda: completata una partita rimossa, avviate {{count}} partite"
+      "queue_advance_completed_removed_other": "Avanzamento coda: completata una partita rimossa, avviate {{count}} partite",
+      "regulatory_purged_one": "Eliminato a mano {{count}} evento normativo anteriore al {{before}} (oltre {{years}} anni)",
+      "regulatory_purged_other": "Eliminati a mano {{count}} eventi normativi anteriori al {{before}} (oltre {{years}} anni)"
     },
     "event": "Evento",
     "date": "Data",

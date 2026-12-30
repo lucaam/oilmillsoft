@@ -87,6 +87,14 @@ describe('describeAuditEvent', () => {
     expect(said('queue.undo.removed', { ...gone, queue_number: 12 })).toBe('Partita n. 12 ripristinata')
   })
 
+  it('says what a purge of the regulatory events did: deleted by hand, past their term, never "expired"', () => {
+    expect(describeAuditEvent({ event_type: 'audit.regulatory_purged', payload: { deleted: 42, older_than_years: 10, before: '2016-01-01' } }, t))
+      .toMatch(/^Eliminati a mano 42 eventi normativi anteriori al 01\/01\/(2016|16) \(oltre 10 anni\)$/)
+    expect(describeAuditEvent({ event_type: 'audit.regulatory_purged', payload: { deleted: 1, older_than_years: 12, before: '2014-01-01' } }, t))
+      .toMatch(/^Eliminato a mano 1 evento normativo anteriore al 01\/01\/(2014|14) \(oltre 12 anni\)$/)
+    expect(i18n.t('audit.types.audit_regulatory_purged', { lng: 'it' })).not.toMatch(/scadut/)
+  })
+
   it('says whether the members\' series was switched on or off, its type among the filter\'s', () => {
     expect(describeAuditEvent({ event_type: 'cooperative.member_series_changed', payload: { series: 'AS', is_active: true, reason: 'Verificata col commercialista' } }, t))
       .toBe('Serie dei soci AS attivata')

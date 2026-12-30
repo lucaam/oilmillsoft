@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Stack, Text } from '@mantine/core'
 import { IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
-import { formatDateTime, formatKg } from '../lib/format'
+import { formatDate, formatDateTime, formatKg } from '../lib/format'
 import { useOnlineOnly } from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, Page, notify } from '../ui'
 
@@ -183,6 +183,8 @@ export function describeAuditEvent(event, t) {
       return t('audit.events.user_role_changed', { username: payload.username || '', from: payload.previous_role || '?', to: payload.new_role || '?' })
     case 'revenue.repriced':
       return t('audit.events.revenue_repriced', { number, count: payload.weighing_ids?.length || 0 })
+    case 'audit.regulatory_purged':
+      return t('audit.events.regulatory_purged', { count: Number(payload.deleted) || 0, before: formatDate(payload.before), years: payload.older_than_years ?? '' })
     case 'cooperative.member_series_changed':
       return t(payload.is_active ? 'audit.events.member_series_on' : 'audit.events.member_series_off', { series: payload.series || 'AS' })
     default:
