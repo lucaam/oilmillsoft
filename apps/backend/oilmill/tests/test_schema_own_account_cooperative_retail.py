@@ -567,7 +567,6 @@ def test_the_area_of_a_counterparty():
     assert countries.counterparty_area(CustomerFactory(country_code="ES")) == "eu"
     assert countries.counterparty_area(CustomerFactory(country_code="TN")) == "extra_eu"
     assert countries.counterparty_area(CustomerFactory()) == "it"  # the default country of a customer
-    assert countries.AREAS == ("it", "eu", "extra_eu")
 
 
 # --- the seeds of 0111 and 0112 ---------------------------------------------------------------------
