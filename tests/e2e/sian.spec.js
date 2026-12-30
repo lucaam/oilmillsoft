@@ -406,7 +406,9 @@ test.describe.serial('Registro SIAN', () => {
     await page.goto('/reconciliation?tab=items')
     await row.locator('[data-test-subj="recon-action-record_manual_sian"]').click()
     const modal = page.locator('[data-test-subj="sian-manual-modal"]')
-    await expect(modal.locator('[data-test-subj="sian-manual-source-key"]')).toHaveValue(line.source_key)
+    // the fact in words, read-only («Molitura #24 · T0A»); the key goes with the request
+    const [, batchId, mode] = line.source_key.split(':')
+    await expect(modal.locator('[data-test-subj="sian-manual-source"]')).toHaveValue(new RegExp(`^(Molitura|Milling) #${batchId} · ${mode}$`))
     const number = `2026/MAN${String(Date.now()).slice(-6)}`
     await modal.locator('[data-test-subj="sian-manual-number"]').fill(number)
     await modal.locator('[data-test-subj="sian-manual-date"]').fill(millDay())
