@@ -6,6 +6,7 @@ import { can } from '../../capabilities'
 import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
+import { MemberSeriesLink } from '../einvoicing/MemberSeries'
 import { PayableBadge } from './IntakesTab'
 import { WarningsCallout } from './Warnings'
 import {
@@ -206,6 +207,9 @@ export default function PaymentsTab({ user }) {
   const [includeVoided, setIncludeVoided] = useState(false)
   const canWrite = can(user, 'supplier_payments.write')
   const canVoid = can(user, 'supplier_payments.void')
+  // the members' series off: the way to its switch, for who can turn it on
+  const seriesLink = (warning) => (warning.reason === 'member_series_missing' && can(user, 'cooperative.settlement')
+    ? <>{' '}<MemberSeriesLink data-test-subj="payment-warnings-member-series" /></> : null)
   const loadRows = useCallback((signal) => loadPayables({ include_settled: includeSettled }, { signal }), [includeSettled])
   const loadList = useCallback((signal) => loadPayments({ include_voided: includeVoided }, { signal }), [includeVoided])
   const payables = useList(loadRows)
@@ -265,7 +269,7 @@ export default function PaymentsTab({ user }) {
           </OnlineOnly>
         )}
       </Group>
-      <WarningsCallout warnings={warnings} testSubj="payment-warnings" />
+      <WarningsCallout warnings={warnings} testSubj="payment-warnings" extra={seriesLink} />
       <Stack gap="xs">
         <Group justify="space-between" align="center" wrap="wrap">
           <Title order={3} size="h5">{t('purchases.payables.title')}</Title>

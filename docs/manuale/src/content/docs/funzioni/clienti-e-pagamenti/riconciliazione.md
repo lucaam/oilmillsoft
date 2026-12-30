@@ -33,8 +33,8 @@ differenze, e l'ufficio le sistema. Dal menu, in **Amministrazione**, apri **Ric
 | Decidere chi chiude i punti e cosa blocca la consegna | sì | sì | — | — | — | — |
 
 "Regola" vuol dire che lo decide un amministratore nelle
-[Regole amministrative](/manuale/amministrazione/regole-amministrative/): per default solo gli
-amministratori. La chiusura dei punti segue **Chi chiude i punti** (sezione **Crediti e incassi**);
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/): per impostazione
+predefinita solo gli amministratori. La chiusura dei punti segue **Chi chiude i punti** (sezione **Crediti e incassi**);
 la registrazione a mano nel SIAN segue la regola di conferma del registro SIAN.
 
 ## La scheda Per partita
@@ -180,8 +180,8 @@ Entrate lo vede subito.
 **Molitura da certificare per intero.** La molenda è una permuta (DPR 633/72 artt. 11, 13 c. 2
 lett. d e 6 c. 3): l'importo da certificare è il totale della consegna, contanti più il valore
 dell'olio, non solo la parte in denaro. Il punto **Molitura non certificata** si apre dopo i giorni
-della regola **Giorni dopo la consegna prima di segnalare una molitura non certificata** (1 per
-default: dal giorno dopo, quando l'ufficio ha avuto la giornata per registrare i documenti; 0:
+della regola **Giorni dopo la consegna prima di segnalare una molitura non certificata** (il valore
+predefinito è 1: dal giorno dopo, quando l'ufficio ha avuto la giornata per registrare i documenti; 0:
 subito).
 
 **L'unico blocco: la consegna.** Per ogni tipo di punto un amministratore sceglie **Avviso** o
@@ -199,7 +199,7 @@ prima di «documento senza riscontro»**), per dare il tempo di collegare l'inca
 
 **Il non riscosso del banco non è un credito.** La parte **Non riscosso** di una vendita al banco
 non entra in **Crediti aperti**: la segue solo il suo punto, **Vendita al banco non riscossa**, di
-gravità **Avviso** per default. Nella colonna **Oggetto** compare la vendita con numero, giorno e
+gravità predefinita **Avviso**. Nella colonna **Oggetto** compare la vendita con numero, giorno e
 importo non riscosso: "Vendita al banco n. … del …, non riscossi …". Il programma non registra il
 pagamento successivo: il punto resta aperto finché non lo chiudi con un motivo. Il punto si filtra per
 tipo come gli altri, e nella sezione **Crediti e incassi** delle regole può anche bloccare la

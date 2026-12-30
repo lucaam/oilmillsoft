@@ -86,7 +86,7 @@ Il server dà alcune letture ridotte anche a ruoli che non vedono la pagina, per
 
 ## Azioni
 
-Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel server. Le azioni con «Regola» seguono un campo delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/#i-ruoli-configurabili): di default sono degli amministratori, e il titolare può allargarle al personale d'ufficio.
+Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel server. Le azioni con «Regola» seguono un campo delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/#i-ruoli-configurabili): per impostazione predefinita sono degli amministratori, e il titolare può allargarle al personale d'ufficio.
 
 ### Pesate e conferimento
 
@@ -295,7 +295,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Conferme del registro SIAN
 - Con **Quattro occhi su ogni riga: un secondo utente conferma** acceso, una conferma attende la conferma di un secondo utente diverso.
-- La rettifica di una riga già inviata chiede di default un secondo utente.
+- La rettifica di una riga già inviata chiede per impostazione predefinita un secondo utente.
 - Scaricare il file di invio segue la regola **Chi conferma**: non basta poter vedere il registro.
 
 ### Account degli utenti

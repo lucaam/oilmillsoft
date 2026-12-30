@@ -47,7 +47,7 @@ vedono.
 
 Lo storno di un confezionamento segue la regola **Possono rettificare** della scheda
 **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/):
-di default **Solo gli amministratori**; il titolare può scegliere **Anche l'ufficio**.
+il valore predefinito è **Solo gli amministratori**; il titolare può scegliere **Anche l'ufficio**.
 
 ## Registrare una richiesta
 
@@ -272,7 +272,7 @@ SdI, oppure dopo l'annullo di una fattura scartata.
 
 ## Chiudere una richiesta
 
-Con la regola **Chiudi la richiesta al DDT che azzera l'ultimo lotto** accesa (default), la
+Con la regola **Chiudi la richiesta al DDT che azzera l'ultimo lotto** accesa (valore predefinito), la
 richiesta si chiude da sola al DDT che restituisce le ultime confezioni.
 
 Altrimenti apri la richiesta e premi **Chiudi la richiesta**. Il programma la chiude solo se
@@ -316,14 +316,14 @@ attivo non compare nelle nuove richieste. **Elimina** c'è solo per i formati ma
 Gli amministratori impostano queste regole nella scheda **Confezionamento** delle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/):
 
-| Regola | Default | Cosa decide |
+| Regola | Predefinito | Cosa decide |
 |---|---|---|
 | **Formato del lotto** | `L{yy}-{nnnn}` | Come si scrive il lotto. "Prossimo lotto:" mostra l'anteprima |
 | **Limite ordinario** | 5 L | Fino a quanti litri un formato è confezionato |
 | **Limite per la ristorazione** | 25 L | Lo stesso, per i formati per la ristorazione |
 | **Densità minima** e **Densità massima** | 0,9000 e 0,9300 | Fuori da questo intervallo il confezionamento dà un avviso |
 | **Chiudi la richiesta al DDT che azzera l'ultimo lotto** | acceso | La chiusura automatica |
-| **Confezioni etichettate per default (TL)** | acceso | La proposta del pulsante **Confezioni etichettate (TL)** |
+| **Proponi le confezioni etichettate (TL)** | acceso | Come parte l'interruttore **Confezioni etichettate (TL)** nel confezionamento |
 
 Il DDT stampa come mittente i dati del frantoio: **Ragione sociale**, **Sede legale**,
 **Indirizzo dello stabilimento**, **Partita IVA** e **Codice fiscale**. Li inserisce un
@@ -412,18 +412,18 @@ partita IVA nessun DDT si emette.
   né DOP/IGP e compare "Botte con olio di provenienza mista: il lotto non è biologico né
   DOP/IGP.".
 - Un lotto di olio DOP/IGP si confeziona sempre con l'etichetta: TL1 e TL2 non si usano per gli
-  oli DOP/IGP (guida SIAN v6, §11.2, pp. 104-105). Il pulsante **Confezioni etichettate (TL)**
+  oli DOP/IGP (guida SIAN v6, §11.2, pp. 104-105). L'interruttore **Confezioni etichettate (TL)**
   resta acceso e bloccato.
 - L'origine di un lotto DOP/IGP è 13, "atto a divenire DOP/IGP", con la denominazione; diventa
   12, "DOP/IGP", se l'olio della botte è già certificato. Gli altri lotti hanno l'origine scelta in
-  **Origine dell'olio**, che parte dall'origine di default delle regole del registro SIAN (1,
+  **Origine dell'olio**, che parte dall'origine predefinita delle regole del registro SIAN (1,
   Italia). Le origini 12, 13 e 14 sono dei lotti DOP/IGP: per gli altri lotti il modulo non le offre,
-  nemmeno quando una di loro è il default delle regole. In quel caso propone la prima delle altre
+  nemmeno quando una di loro è l'origine predefinita delle regole. In quel caso propone la prima delle altre
   origini, e il lotto nasce con quella. Lo stesso vale per i lotti dell'olio del frantoio (vedi
   [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)).
 - Il programma non dà mai in silenzio un'origine DOP/IGP a un lotto di una botte senza
   certificazione. Se un amministratore cambia l'origine predefinita in una DOP/IGP mentre il
-  modulo è aperto, la registrazione è rifiutata con «Scegli l'origine del lotto: quella di default
+  modulo è aperto, la registrazione è rifiutata con «Scegli l'origine del lotto: quella predefinita
   delle regole (DOP/IGP) non vale per questa botte.», sotto **Origine dell'olio** o, se il campo
   non c'è, in cima al modulo. Controlla l'origine in **Origine dell'olio** e registra di nuovo:
   da quel momento il modulo invia sempre l'origine scelta.
@@ -440,8 +440,8 @@ partita IVA nessun DDT si emette.
 ### Etichetta (TL) o cartello (TL1)
 
 - Il TL è il confezionamento con l'etichetta; il TL1 il confezionamento senza etichetta; il TL2
-  l'etichettatura successiva di un lotto TL1 (guida SIAN v6, §8.13.9, p. 80). Il default è il
-  TL: lo decide la regola **Confezioni etichettate per default (TL)**.
+  l'etichettatura successiva di un lotto TL1 (guida SIAN v6, §8.13.9, p. 80). Il programma propone
+  il TL: lo decide la regola **Proponi le confezioni etichettate (TL)**.
 - Finché il confezionato senza etichetta resta in giacenza serve il cartello del lotto
   (guida SIAN v6, p. 81).
 - Nel registro il TL2 riporta i litri del lotto meno quelli già restituiti con DDT precedenti.

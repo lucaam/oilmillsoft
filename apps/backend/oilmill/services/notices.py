@@ -192,12 +192,13 @@ def render_text(text: str, values: dict) -> str:
     return (text or "").format(**{name: values.get(name, "") for name in PLACEHOLDERS})
 
 
-def warnings_for(channel: str, body: str, config=None) -> list:
-    """Non-blocking remarks on a template: an SMS longer than 480 characters, a channel that
-    is not configured in Administration."""
+def warnings_for(channel: str, body: str, config=None, *, rendered=None) -> list:
+    """Non-blocking remarks on a template: an SMS longer than 480 characters (once ``rendered``, if
+    given), a channel that is not configured in Administration, a portal link without the public address."""
     warnings = []
-    if channel == SMS and len(body or "") > SMS_WARNING_LENGTH:
-        warnings.append({"code": "sms_too_long", "length": len(body)})
+    text = body if rendered is None else rendered
+    if channel == SMS and len(text or "") > SMS_WARNING_LENGTH:
+        warnings.append({"code": "sms_too_long", "length": len(text)})
     if not channel_enabled(channel, config):
         warnings.append({"code": CHANNEL_DISABLED})
     if "{portal_url}" in (body or "") and not settings.PUBLIC_BASE_URL:

@@ -107,6 +107,20 @@ describe('NotificationTemplatesPage', () => {
       .toHaveTextContent(/^Olio pronto: https:\/\/\[indirizzo pubblico\]\/public\/weighing\?t=esempio$/)
   })
 
+  it('warns from the preview of a portal link without the public address', async () => {
+    answers['POST /notification-templates/2/preview/'] = () => json({ subject: '', body: 'Olio pronto: http://localhost:5173/public/weighing?t=esempio',
+      warnings: [{ code: 'public_base_url_missing' }] })
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    // the saved text has no link: no warning until the preview of the draft says so
+    expect(within(flyout).queryByTestId('notice-base-url-missing')).toBeNull()
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Olio pronto: {portal_url}' } })
+    fireEvent.click(within(flyout).getByTestId('notice-preview-run'))
+    expect(await within(flyout).findByTestId('notice-base-url-missing'))
+      .toHaveTextContent('Indirizzo pubblico non configurato: il link potrebbe non aprirsi dal telefono del cliente.')
+  })
+
   it('keeps the link of a real partita as the server writes it', async () => {
     answers['POST /notification-templates/2/preview/'] = () => json({ subject: '', body: 'Olio pronto: https://frantoio.example/public/weighing?t=Ab12', warnings: [] })
     renderPage()

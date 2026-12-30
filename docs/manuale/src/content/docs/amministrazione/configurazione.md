@@ -29,15 +29,27 @@ Ogni scheda ha il suo pulsante di salvataggio e salva solo i propri campi. Nessu
 
 ## Branding
 
-Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`. I colori valgono per tutta l'interfaccia. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`. I colori sono accenti: le pagine, la barra in alto e il menu restano su superfici neutre. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
 
-| Campo | Default | Note |
+| Campo | Predefinito | Note |
 |---|---|---|
 | **Nome del frantoio** | OilMill | |
 | **Logo del frantoio** | nessuno | PNG, JPEG, WebP o GIF, massimo 2 MB. SVG e altri formati sono rifiutati con "Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.". |
-| **Primario**, **Secondario**, **Sfondo**, **Evidenza**, **Testo** | vuoti | I colori, nel formato `#rrggbb`. Vuoto: il colore predefinito, che il campo mostra in grigio. Un altro formato è rifiutato con "Colore non valido: usa il formato #rrggbb.". |
+| **Primario**, **Secondario**, **Sfondo della pagina di accesso**, **Evidenza**, **Testo** | vuoti | I colori, nel formato `#rrggbb`. Vuoto: il colore predefinito, che il campo mostra in grigio. Un altro formato è rifiutato con "Colore non valido: usa il formato #rrggbb.". |
 
-Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. L'**Anteprima** mostra testo, pulsante ed etichetta con i colori scritti. Se il testo dei pulsanti si legge male sul colore primario, compare "Il testo dei pulsanti si legge male su questo primario (contrasto …:1, serve almeno 4,5:1): scegli un primario più scuro o più chiaro.". È un avviso: il salvataggio non è bloccato.
+Dove compare ciascun colore:
+
+| Colore | Dove |
+|---|---|
+| **Primario** | l'azione principale di ogni pagina, i link, la voce di menu attiva |
+| **Secondario** | la foglia del logo e le decorazioni |
+| **Sfondo della pagina di accesso** | il pannello della pagina di accesso |
+| **Evidenza** | il fondo della riga selezionata, molto schiarito |
+| **Testo** | il testo |
+
+Errori, avvisi, conferme e informazioni hanno colori propri, che il branding non cambia, e si riconoscono anche dall'icona e dal testo.
+
+Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. L'**Anteprima** mostra testo, pulsante ed etichetta con i colori scritti. Il programma tiene leggibili i pulsanti qualunque colore tu scelga: se il **Primario** non si legge sul bianco, l'anteprima dice "Per la leggibilità i pulsanti usano il primario scurito, #….". Se il **Primario** somiglia al colore di uno stato compare "Il primario somiglia al colore di …: un'azione si confonde con lo stato. Scegline uno di tinta diversa.". Sono avvisi: il salvataggio non è bloccato.
 
 Salva con **Salva branding**: compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
 
@@ -51,13 +63,13 @@ Collegamento del lettore della bilancia (EGT / Extrim). Le modifiche valgono dal
 
 | Modalità | Quando sceglierla |
 |---|---|
-| **Server TCP (push)** (default) | Il programma apre una porta e aspetta che la bilancia si colleghi. La modalità più comune: la bilancia va configurata per collegarsi all'IP del server. |
+| **Server TCP (push)** (predefinita) | Il programma apre una porta e aspetta che la bilancia si colleghi. La modalità più comune: la bilancia va configurata per collegarsi all'IP del server. |
 | **Client TCP (pull)** | Il programma si collega all'IP della bilancia. Utile quando la bilancia ha un IP fisso (WiFi o LAN) e accetta connessioni in entrata. |
 | **Porta seriale (RS-232)** | Cavo seriale o adattatore USB-seriale. Il dispositivo (`/dev/ttyUSB0` su Linux, `COM1` su Windows) deve essere accessibile dal container. |
 
 **Parametri di collegamento**, secondo la modalità:
 
-| Campo | Default | Modalità |
+| Campo | Predefinito | Modalità |
 |---|---|---|
 | **Interfaccia di ascolto** | 0.0.0.0 (tutte le interfacce di rete) | Server TCP |
 | **Porta TCP** | 9001 | Client TCP: la porta della bilancia. In Server TCP la bilancia si collega alla porta del server scelta dal tecnico, qualunque valore ci sia qui ([Bilancia](/manuale/installazione/bilancia/)) |
@@ -68,7 +80,7 @@ Collegamento del lettore della bilancia (EGT / Extrim). Le modifiche valgono dal
 | **Bit di dati** | 8 | Seriale |
 | **Bit di stop** | 1 | Seriale |
 
-**Lettura dei frame**: il formato (RALL, PID, READ) si riconosce dalla lunghezza e un carico fermo produce una sola pesata. **Solo frame stabili (stability = ST)**, acceso di default, scarta le letture instabili o in sovraccarico.
+**Lettura dei frame**: il formato (RALL, PID, READ) si riconosce dalla lunghezza e un carico fermo produce una sola pesata. **Solo frame stabili (stability = ST)**, acceso per impostazione predefinita, scarta le letture instabili o in sovraccarico.
 
 1. Imposta modalità e parametri.
 2. Seleziona **Salva configurazione bilancia**. Compare "Configurazione bilancia salvata".
@@ -82,13 +94,13 @@ Finché il lettore non riparte, usa la configurazione vecchia.
 
 ## Impostazioni SSO
 
-Provider OpenID Connect per l'accesso federato: le persone entrano con l'account dell'organizzazione invece che con la password del programma. L'SSO è spento di default. Come lo vive l'utente è in [Utenti e ruoli](/manuale/amministrazione/utenti/#accesso-con-sso); la registrazione presso il provider e le variabili sono in [SSO](/manuale/installazione/sso/).
+Provider OpenID Connect per l'accesso federato: le persone entrano con l'account dell'organizzazione invece che con la password del programma. L'SSO è spento per impostazione predefinita. Come lo vive l'utente è in [Utenti e ruoli](/manuale/amministrazione/utenti/#accesso-con-sso); la registrazione presso il provider e le variabili sono in [SSO](/manuale/installazione/sso/).
 
 Due riquadri possono comparire in cima alla scheda:
 - **SSO disattivato per questa installazione**: il tecnico ha spento l'SSO con `OILMILL_OIDC_ENABLED`. La configurazione resta salvata ma non viene usata, e l'interruttore è disattivato.
 - **Impostazioni gestite dall'ambiente**: le variabili `OILMILL_OIDC_*` riscrivono queste impostazioni a ogni avvio del programma. Le modifiche fatte qui durano fino al prossimo riavvio: cambiale con il tecnico.
 
-| Campo | Default | Note |
+| Campo | Predefinito | Note |
 |---|---|---|
 | **Abilita l'accesso SSO / OAuth** | spento | Acceso, la pagina di accesso mostra **Accedi con SSO**. |
 | **Issuer del provider (URL)** | vuoto | L'URL dell'issuer, cioè il valore di "iss" nei token. Con **Discovery** il programma legge dal provider endpoint, claim dei gruppi e scope: controlla i campi e salva. Il provider deve usare https. |
@@ -103,7 +115,7 @@ Due riquadri possono comparire in cima alla scheda:
 
 **Regole di accesso SSO**:
 
-| Campo | Default | Note |
+| Campo | Predefinito | Note |
 |---|---|---|
 | **Consenti l'accesso locale (utente e password) quando l'SSO è attivo** | acceso | Spento, entrano con la password solo i superuser (account di emergenza). |
 | **Crea automaticamente i nuovi utenti SSO (con il ruolo dei loro gruppi)** | acceso | Spento, chi non ha già un account viene rifiutato. |
@@ -122,7 +134,7 @@ I canali con cui l'ufficio manda gli avvisi ai clienti (olio pronto, riepiloghi 
 
 **Email (SMTP)**:
 
-| Campo | Default |
+| Campo | Predefinito |
 |---|---|
 | **Abilita email** | spento |
 | **Host** | vuoto |
@@ -134,7 +146,7 @@ I canali con cui l'ufficio manda gli avvisi ai clienti (olio pronto, riepiloghi 
 
 **SMS**, tramite un servizio raggiunto con un webhook:
 
-| Campo | Default |
+| Campo | Predefinito |
 |---|---|
 | **Abilita SMS** | spento |
 | **URL del webhook** | vuoto |

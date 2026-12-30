@@ -378,7 +378,7 @@ describe('enqueue contract (WP1)', () => {
 
   it('translates the refusals of a chosen partita or line and of the devices for a user who does not read Italian', async () => {
     const codes = ['invalid_target', 'partita_without_weighings', 'partita_other_campaign', 'no_weighings', 'source_not_allowed', 'source_ref_required',
-      'invalid_line', 'invalid_processing_line']
+      'invalid_processing_line']
     try {
       await i18n.changeLanguage('en')
       for (const code of codes) {

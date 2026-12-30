@@ -697,7 +697,7 @@
       "invalid_decimal": "Invalid number.",
       "invalid_date": "Invalid date.",
       "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
-      "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators).",
+      "member_settlement_admins_only": "The members' settlements are paid from the Members page (administrators).",
       "intake_not_purchase": "Only the olives bought are valued and paid.",
       "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them.",
       "intake_settled_plan": "The contribution is in an approved settlement plan: it can no longer be voided.",
@@ -734,7 +734,7 @@
       "MEMBER_INVOICE_MISSING": "The member's invoice of the payment of {{paid_on}} is missing.",
       "member_payment_terms_198": "Payment beyond {{terms_days}} days from the first contribution (to be verified).",
       "negative_balance": "Balance owed by the member.",
-      "member_invoice_not_created": "Payment recorded without the invoice on the member's behalf: create it from the Cooperative.",
+      "member_invoice_not_created": "Payment recorded without the invoice on the member's behalf: create it from the Members page.",
       "member_invoice_draft": "Draft invoice on the member's behalf no. {{einvoice_id}}.",
       "member_series_unverified": "One series for every member: to be verified with the accountant.",
       "member_invoice_expected": "The member issues its own invoice.",
@@ -745,7 +745,8 @@
       "ristorno_service_credit_note": "Ristorno of the services: a TD04 credit note by hand (to be verified).",
       "ristorno_vat_unverified": "VAT treatment of the ristorno to be verified.",
       "investor_contribution": "Contribution of an investor member: to be verified.",
-      "bulk_buyer_not_oil_operator": "The buyer is not an oil operator: confirm that it resells or bottles the oil."
+      "bulk_buyer_not_oil_operator": "The buyer is not an oil operator: confirm that it resells or bottles the oil.",
+      "member_invoice_not_created_member_series_missing": "Payment recorded without the invoice on the member's behalf: the members' series (AS) is not active. An administrator switches it on in Settings, “Members' series (AS)”; then the invoice is created from the Members page."
     },
     "tanks": {
       "reserved_third_party": "reserved for customers' oil",

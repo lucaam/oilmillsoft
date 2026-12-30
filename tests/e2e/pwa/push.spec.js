@@ -355,6 +355,142 @@ test.describe('Real event push', () => {
   })
 })
 
+// ─── The administrator's general switch ───────────────────────────────────────
+
+test.describe('General push switch', () => {
+  const POLICY_API = '/api/v1/admin-policy/notifications/'
+  // how long a push of a queued task would take to reach the sink (it arrives in about a second)
+  const QUIET_MS = 8_000
+
+  /** A partita created queued by the admin (the actor, never a recipient): its id. */
+  async function queuedTicket(request) {
+    const { withCapacity, customerByNumber } = require('../authHelper')
+    let id
+    await withCapacity(request, 5, async () => {
+      const customer = await customerByNumber(request, 'C0001')
+      const resp = await request.post('/api/v1/queue-tickets/enqueue-customer/', {
+        data: { customer_id: customer.id, olives_kg: '100.00' },
+        headers: await pwaHeaders(request),
+      })
+      expect(resp.ok(), `enqueue-customer: ${resp.status()}`).toBeTruthy()
+      const ticket = await resp.json()
+      expect(ticket.status, 'ticket status').toBe('queued')
+      id = ticket.id
+    }, PWA_ORIGIN)
+    return id
+  }
+
+  async function sinkEntries(request, endpointPath) {
+    const log = await (await request.get(`${PUSH_SINK}/log`)).json()
+    return log.filter((entry) => entry.path === endpointPath)
+  }
+
+  /** The admin's notifications panel of the administrative rules, after a reload. */
+  async function openPolicy(page) {
+    await page.goto('/admin_policies', { waitUntil: 'domcontentloaded' })
+    await page.getByTestId('admin-policies-tab-notifications').click()
+    const panel = page.getByTestId('admin-policies-panel-notifications')
+    await expect(panel.getByTestId('policy-notify-push-enabled')).toBeVisible()
+    return panel
+  }
+
+  async function savePolicy(page, panel) {
+    const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(POLICY_API))
+    await panel.getByTestId('policy-notify-save').click()
+    expect((await saved).status(), 'PATCH of the notifications policy').toBe(200)
+  }
+
+  test("the admin turns push off: an office device shows the reason and receives nothing, then it is back on", async ({ page, request, browser }) => {
+    const endpoint = uniqueEndpoint('switch')
+    const { p256dh, auth } = makeSubscriptionKeys()
+    const endpointPath = new URL(endpoint).pathname
+    const stored = await (await request.get(POLICY_API)).json()
+    expect(stored.push_enabled, 'the shared stack starts with push on').toBe(true)
+
+    const officeCtx = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      baseURL: PWA_ORIGIN,
+      serviceWorkers: 'allow',
+      storageState: `${AUTH_DIR}/pwa-office.json`,
+    })
+    await officeCtx.grantPermissions(['notifications'], { origin: PWA_ORIGIN })
+    const office = await officeCtx.newPage()
+    await office.addInitScript(() => {
+      try { window.localStorage.setItem('oilmill-push-prompt', 'answered') } catch { /**/ }
+    })
+    await office.addInitScript(PUSH_MANAGER_MOCK, { endpoint, p256dh, auth })
+    const tickets = []
+
+    try {
+      await test.step('the office turns push on on its device', async () => {
+        await office.goto('/settings', { waitUntil: 'domcontentloaded' })
+        await openPushCard(office)
+        await office.getByTestId('pwa-push-enable').click()
+        await expect(office.getByTestId('pwa-push-status')).toHaveAttribute('data-state', 'on', { timeout: 10_000 })
+      })
+
+      await test.step('the admin turns "Notifiche push" off in the administrative rules', async () => {
+        const panel = await openPolicy(page)
+        const general = panel.getByTestId('policy-notify-push-enabled')
+        await expect(general).toBeChecked()
+        await general.uncheck()
+        await expect(panel.getByTestId('policy-notify-push')).toBeDisabled()
+        await savePolicy(page, panel)
+        expect((await (await request.get(POLICY_API)).json()).push_enabled).toBe(false)
+      })
+
+      await test.step('the office device says the server has push off', async () => {
+        await office.reload({ waitUntil: 'domcontentloaded' })
+        await openPushCard(office)
+        await expect(office.getByTestId('pwa-push-status')).toHaveAttribute('data-state', 'server_disabled', { timeout: 10_000 })
+      })
+
+      await test.step('a partita entering the queue reaches no device', async () => {
+        tickets.push(await queuedTicket(request))
+        for (let waited = 0; waited < QUIET_MS; waited += 1_000) {
+          expect(await sinkEntries(request, endpointPath), 'no push with the switch off').toEqual([])
+          await office.waitForTimeout(1_000)
+        }
+        expect(await sinkEntries(request, endpointPath)).toEqual([])
+      })
+
+      await test.step('the admin turns it back on', async () => {
+        const panel = await openPolicy(page)
+        const general = panel.getByTestId('policy-notify-push-enabled')
+        await expect(general).not.toBeChecked()
+        await expect(panel.getByTestId('policy-notify-push')).toBeDisabled()
+        await general.check()
+        await expect(panel.getByTestId('policy-notify-push')).toBeEnabled()
+        await savePolicy(page, panel)
+      })
+
+      await test.step('the same device is on again and receives the next partita only', async () => {
+        await office.reload({ waitUntil: 'domcontentloaded' })
+        await openPushCard(office)
+        await expect(office.getByTestId('pwa-push-status')).toHaveAttribute('data-state', 'on', { timeout: 10_000 })
+        const ticket = await queuedTicket(request)
+        tickets.push(ticket)
+        const entries = await pollPushSink(request, endpointPath, { timeoutMs: 25_000 })
+        // RFC 8030 Topic: the event and the partita's id; the one created while off never left
+        const [silenced] = tickets
+        expect(entries.every((entry) => entry.topic.endsWith(`-${ticket}`)), entries.map((entry) => entry.topic).join()).toBe(true)
+        expect((await sinkEntries(request, endpointPath)).filter((entry) => entry.topic.endsWith(`-${silenced}`))).toEqual([])
+      })
+    } finally {
+      const now = await (await request.get(POLICY_API)).json()
+      if (now.push_enabled !== stored.push_enabled) {
+        const restored = await request.patch(POLICY_API, { data: { push_enabled: stored.push_enabled }, headers: await pwaHeaders(request) })
+        expect(restored.ok(), 'restore the general push switch').toBeTruthy()
+      }
+      const headers = await pwaHeaders(request)
+      for (const id of tickets) await request.delete(`/api/v1/queue-tickets/${id}/`, { headers }).catch(() => {})
+      const officeHeaders = await pwaHeaders(officeCtx.request)
+      await officeCtx.request.delete(PUSH_API, { data: { endpoint }, headers: officeHeaders }).catch(() => {})
+      await officeCtx.close()
+    }
+  })
+})
+
 // ─── CDP push delivery ────────────────────────────────────────────────────────
 
 test.describe('CDP push delivery', () => {

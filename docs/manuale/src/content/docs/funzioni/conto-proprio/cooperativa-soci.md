@@ -56,7 +56,7 @@ Nella scheda del socio (**Apri** dalla riga del libro) la sezione **Documenti** 
 2. Nel posto del documento scegli il file. Il programma lo archivia e mostra "Archiviato: <nome del file>".
 3. Per rileggerlo premi **Scarica**: il file si scarica, non si apre in una scheda del browser.
 
-Un nuovo file sostituisce quello già archiviato nello stesso posto. I file stanno nell'archivio protetto del programma, che accetta PDF, immagini PNG e JPEG, ZIP, P7M, XML, CSV e TXT, fino a 10 MB (il limite di default, configurabile dal tecnico).
+Un nuovo file sostituisce quello già archiviato nello stesso posto. I file stanno nell'archivio protetto del programma, che accetta PDF, immagini PNG e JPEG, ZIP, P7M, XML, CSV e TXT, fino a 10 MB (il limite predefinito, configurabile dal tecnico).
 
 ## Confermare la ritenuta sui ristorni
 

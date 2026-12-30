@@ -256,10 +256,13 @@ export function errorText(error, fallbackKey, { user = null } = {}) {
   return describeError(error, i18n.t(fallbackKey))
 }
 
-// The text of a warning ({code, severity, ...}): purchases.warnings.<code>, then the stock's; an
-// unknown code gets a generic text with its code (the list is open-ended, never dropped).
+// The text of a warning ({code, severity, ...}): purchases.warnings.<code>_<reason> when it says why,
+// purchases.warnings.<code>, then the stock's; an unknown code gets a generic text with its code (the
+// list is open-ended, never dropped).
 export function warningText(warning) {
   const code = String(warning?.code ?? '')
+  const reasoned = typeof warning?.reason === 'string' ? `purchases.warnings.${code}_${warning.reason}` : null
+  if (code && reasoned && i18n.exists(reasoned)) return i18n.t(reasoned, codeValues(warning))
   for (const namespace of ['purchases.warnings', 'stock.warnings']) {
     const key = `${namespace}.${code}`
     if (code && i18n.exists(key)) return i18n.t(key, codeValues(warning))

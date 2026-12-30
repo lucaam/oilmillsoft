@@ -1399,6 +1399,9 @@ class AdminPolicy(models.Model):
     reminder_min_interval_days = models.PositiveSmallIntegerField(default=7, db_default=7)
     # off: the reminders rest on the contract (to be confirmed with the privacy consultant)
     reminder_requires_consent = models.BooleanField(default=False, db_default=False)
+    # the general switch of the web push: off, no device receives any (push_notifications.push_active);
+    # push_staff_events counts only while it is on
+    push_enabled = models.BooleanField(default=True, db_default=True)
     push_staff_events = models.BooleanField(default=False, db_default=False)
     staff_digest_enabled = models.BooleanField(default=True, db_default=True)
 
@@ -1874,7 +1877,8 @@ class AdminPolicy(models.Model):
             "document_unmatched_grace_days", "price_list_vat_mode", "milling_certification_grace_days",
         ),
         "notifications": (
-            "reminder_min_interval_days", "reminder_requires_consent", "push_staff_events", "staff_digest_enabled",
+            "reminder_min_interval_days", "reminder_requires_consent", "push_enabled", "push_staff_events",
+            "staff_digest_enabled",
         ),
         "bottling": (
             "lot_format", "packaged_max_liters", "packaged_max_liters_catering", "bottling_density_min",

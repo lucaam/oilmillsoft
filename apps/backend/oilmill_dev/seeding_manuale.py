@@ -1,8 +1,8 @@
 """The profile of the user manual's screenshots (``manage.py seed_e2e --manuale``): the E2E dataset plus the
 cooperative, the own account, the mill's lots and the counter, the by-products, two lines with their bookings,
 the previous campaign, fixed public links, e-invoices and SIAN drafts, all through the domain services. Names
-are invented, tax codes and VAT numbers valid in form only. It turns global rules on (cooperative, bookings,
-two lines): never on the stack of the E2E suite."""
+are invented (the E2E dataset's renamed, usernames apart), tax codes and VAT numbers valid in form only, the SSO
+provider an example. It turns global rules on (cooperative, bookings, two lines): never on the E2E suite's stack."""
 
 import hashlib
 from datetime import datetime, time, timedelta
@@ -12,6 +12,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction
+from django.db.models import Value
+from django.db.models.functions import Replace
 from django.utils import timezone
 
 from oilmill.models import (
@@ -34,6 +36,7 @@ from oilmill.models import (
     QueueTicket,
     SianOperation,
     StorageTank,
+    TankMovement,
     Weighing,
 )
 from oilmill.services import (
@@ -61,7 +64,7 @@ from oilmill.services.partita import create_partita
 from oilmill.services.portal import display_tokens
 from oilmill.services.sian import review, submissions
 
-from .seeding import DEFAULT_E2E_PASSWORD, _seed_today_at, seed_e2e, wipe_operational_data
+from .seeding import DEFAULT_E2E_PASSWORD, E2E_PRICE_LIST_NAME, _seed_today_at, seed_e2e, wipe_operational_data
 
 User = get_user_model()
 D = Decimal
@@ -78,6 +81,14 @@ MESSAGES_NS = "http://www.fatturapa.gov.it/sdi/messaggi/v1.0"
 # a PDF of one empty page: the archive keeps it, nobody reads it
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
+# the names on screen of the E2E accounts (the captures sign in with their usernames)
+ACCOUNT_NAMES = {"e2e.admin": "Amministratore", "e2e.office": "Ufficio", "e2e.tablet": "Tablet della coda",
+                 "e2e.forklift": "Mulettista", "e2e.viewer": "Consultazione", "e2e.link": "Utente SSO",
+                 "e2e.unverified": "Utente SSO non verificato"}
+# the SSO page: an example provider in place of the E2E stack's Dex, until configure_sso writes it again at the
+# backend's next start
+SSO_EXAMPLE = {"oidc_provider_url": "https://sso.example.it/realms/frantoio",
+               "oidc_callback_url": "https://frantoio.example.it/api/v1/auth/oidc/callback/"}
 # the rows the routes of the manual name by id: their ids restart after the wipe, the same at every seed
 STABLE_IDS = (Weighing, QueueTicket, OliveIntake, EInvoice)
 
@@ -169,6 +180,7 @@ class _Manuale:
         self.previous_campaign()
         self.einvoices()
         self.sian_submission()
+        self.neutral_names()
         return {
             "line_choice_ticket": self.fixed["line_choice_ticket"],
             "public_partita_token": self.fixed["public_partita_token"],
@@ -182,6 +194,17 @@ class _Manuale:
             "discarded_invoice_id": self.fixed["discarded_invoice_id"],
             "previous_campaign": self.fixed["previous_campaign"],
         }
+
+    def neutral_names(self):
+        """The E2E dataset's texts on screen renamed, last: the specs search for them on their own stack."""
+        for username, name in ACCOUNT_NAMES.items():
+            User.objects.filter(username=username).update(first_name=name, last_name="")
+        Customer.objects.filter(full_name__startswith="Cliente E2E ").update(
+            last_name=Replace("last_name", Value("E2E "), Value("Prova ")),
+            full_name=Replace("full_name", Value("Cliente E2E "), Value("Cliente Prova ")))
+        TankMovement.objects.filter(notes="Carico seed E2E").update(notes="Giacenza iniziale")
+        PriceList.objects.filter(name=E2E_PRICE_LIST_NAME).update(name="Listino della campagna", notes="")
+        MillingBatch.objects.filter(notes__startswith="Seed E2E").update(notes="")
 
     # --- helpers ------------------------------------------------------------------------------------------
 
@@ -246,6 +269,7 @@ class _Manuale:
             "seat_country_code": "IT", "rea_office": "BA", "rea_number": "123456", "liquidation_status": "LN",
             # one milling of the E2E dataset and room for two more: the self-use start finds the capacity free
             "milling_capacity": 3,
+            **SSO_EXAMPLE,
         }
         for field, value in values.items():
             setattr(config, field, value)

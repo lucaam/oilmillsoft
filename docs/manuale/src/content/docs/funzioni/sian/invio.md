@@ -43,7 +43,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 
 "Secondo la regola": la regola **Chi conferma** delle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**
-(default **Amministratori**).
+(valore predefinito **Amministratori**).
 
 ## Generare il file
 
@@ -87,7 +87,8 @@ voce, ogni controllo non superato ha il suo nome, il messaggio del programma e i
 ## Caricare il file sul portale
 
 1. Nella scheda **Invii ed esiti** trova il file. Le colonne sono **File**, **Formato**,
-   **Righe**, **Impronta (sha256)**, **Stato** ed **Esito**.
+   **Righe**, **Impronta (sha256)**, **Stato** ed **Esito**. **Formato** mostra il nome del
+   formato, per esempio **CSV per la revisione e l'inserimento a mano**, con sotto "Versione …".
 2. Premi **Scarica**. Scarichi uno ZIP che contiene:
    - `LEGGIMI.txt`: il formato, lo stabilimento, la data di generazione e le impronte dei file;
    - `operazioni.csv`: una riga per registrazione, in ordine di data e di numero interno;
@@ -176,7 +177,7 @@ Trovi la revisione nella scheda **Da rivedere**. Rivedila e confermala.
    bozza."
 
 Nasce una nuova revisione in bozza. Completa documento e note, poi confermala. Con la regola
-**Quattro occhi sulle rettifiche di righe già inviate** (attiva di default) la conferma richiede
+**Quattro occhi sulle rettifiche di righe già inviate** (attiva per impostazione predefinita) la conferma richiede
 due utenti diversi.
 
 Per annullare una registrazione di un fatto che c'è ancora, storna il fatto alla sorgente:
@@ -236,8 +237,8 @@ salvata." e la riga si apre.
   confermata prima della correzione: **Genera file** risponde "Alcune righe non superano i controlli
   dell'esportazione." con **Correzioni dell'olio della partita** sulla riga. **Apri la coda** porta
   alla partita, dove un secondo utente conferma o respinge la correzione; poi genera il file (vedi
-  [Se l'esportazione è rifiutata](#se-lesportazione-è-rifiutata)). Il controllo è un blocco di
-  default (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/#controlli-configurabili)).
+  [Se l'esportazione è rifiutata](#se-lesportazione-è-rifiutata)). Il controllo è un blocco per
+  impostazione predefinita (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/#controlli-configurabili)).
 - **Un file generato non si ritira.** Non c'è un modo per annullare un file generato per errore e
   mai caricato: le sue righe restano **Esportata** e contano tra quelle in scadenza o tra le
   **Scadute** finché il file non è segnato **Caricato sul portale**. Genera il file solo quando

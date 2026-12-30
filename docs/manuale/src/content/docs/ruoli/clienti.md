@@ -37,7 +37,7 @@ aspetta il tempo indicato e riprova (vedi
 ## Gli avvisi
 
 Il cliente riceve per email o SMS gli avvisi del frantoio: l'avviso che l'olio è pronto, se ha
-dato il consenso, e i riepiloghi di un saldo da pagare, che per default partono anche senza
+dato il consenso, e i riepiloghi di un saldo da pagare, che per impostazione predefinita partono anche senza
 consenso (lo decide una regola del titolare). Vedi
 [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/).
 

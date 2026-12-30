@@ -245,6 +245,25 @@ def test_the_delivery_says_whether_its_undo_reopens_the_charges(office, listed, 
     assert (undone.status_code, undone.json().get("charges_reopened")) == (200, not closed_before)
 
 
+@pytest.mark.parametrize(("history", "closed"), [
+    ("closed_before_the_delivery", True),  # they stay closed
+    ("reopened_by_an_admin", False),  # a device may still show them closed: the delivery closes them, its undo reopens them
+])
+def test_the_undo_says_whether_the_charges_are_closed_after_it(office, listed, history, closed):
+    ticket, _batch = milled()
+    admin = login(Client(), R.ROLE_ADMIN).user
+    pricing.close(ticket, admin)
+    if history == "reopened_by_an_admin":
+        pricing.reopen(ticket, admin)
+    _deliver(office, ticket, acknowledge=["molenda_without_tank"])
+
+    undone = post(office, _url(ticket, "undo/"))
+
+    assert (undone.status_code, undone.json().get("charges_closed")) == (200, closed)
+    ticket.refresh_from_db()
+    assert (ticket.charges_closed_at is not None) is closed
+
+
 def test_p01_the_molenda_into_a_tank_is_kg_over_the_batch_density_within_the_capacity(office, listed):
     storage = tank(capacity_liters=D("4.00"))
     ticket, _batch = milled()

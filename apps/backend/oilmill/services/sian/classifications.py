@@ -156,6 +156,9 @@ def reverse(pk, *, reason, actor):
 
         # the lots it reclassified back "in attesa", before the SIAN rows: their open TL lines follow them
         bottling.restore_pending_lots(item, actor=actor)
+        # those reclassified with no link to it stay as they are: the administrator reviews them
+        left = bottling.lots_not_restored(item)
+        item.quality_warnings = [{"code": "lots_not_restored", "severity": "warning", "run_ids": left}] if left else []
         _sync(item, actor=actor, reason=f"Classificazione stornata: {reason}"[:300])
     return item
 

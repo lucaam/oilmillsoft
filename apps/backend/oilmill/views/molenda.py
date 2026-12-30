@@ -150,8 +150,9 @@ class DeliveryUndoView(APIView):
     def post(self, request, pk):
         get_object_or_404(QueueTicket, pk=pk)
         ticket, reversals, reopened = molenda.undo(pk, actor=request.user)
+        # the charges as they are now, not as a device last read them
         return Response({"ticket_id": ticket.id, "status": ticket.status, "reversals": _rows(reversals),
-                         "charges_reopened": reopened})
+                         "charges_reopened": reopened, "charges_closed": ticket.charges_closed_at is not None})
 
 
 urlpatterns = [

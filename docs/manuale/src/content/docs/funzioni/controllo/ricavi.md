@@ -119,7 +119,7 @@ Le olive che il frantoio compra per il conto proprio non sono ricavi di molitura
 
 **Prezzi.** Il prezzo di una pesata è quello applicato alla validazione, dal
 [listino](/manuale/funzioni/clienti-e-pagamenti/listino/) in vigore quel giorno. Gli importi sono
-quelli del listino: IVA inclusa se il listino è IVA inclusa, la scelta di default.
+quelli del listino: IVA inclusa se il listino è IVA inclusa, la scelta predefinita.
 
 **Stessi numeri altrove.** La [dashboard](/manuale/funzioni/controllo/dashboard/) e le
 [statistiche](/manuale/funzioni/controllo/statistiche/) contano i kg nello stesso modo; i **Ricavi**

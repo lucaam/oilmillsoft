@@ -207,6 +207,12 @@ def policy_role_set(field, policy=None) -> tuple:
     return POLICY_ROLE_GROUPS[policy_groups(policy)[field]]
 
 
+def has_policy_role(user, field) -> bool:
+    """Whether ``user`` is among the roles of the policy field ``field`` now, as ``policy_roles``: for a
+    refusal that depends on a row the service reads under its lock."""
+    return user_role(user) in policy_role_set(field)
+
+
 def policy_roles(field, *, read=()):
     """A permission whose roles come from the AdminPolicy: the field ``field`` (one of
     ``AdminPolicy.ROLE_FIELDS``) names ``admins`` or ``staff``, read at every request. ``read``: roles

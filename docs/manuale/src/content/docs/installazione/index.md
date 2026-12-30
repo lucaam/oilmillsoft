@@ -36,9 +36,9 @@ volumi `oilmill_<volume>`. Una copia di prova sullo stesso server prende un altr
 | `web` | `oilmill-web` (nginx 1.27) | L'interfaccia compilata e il manuale (`/manuale/`). Inoltra `/api/`, `/ws/`, `/admin/` e `/healthz` al backend e serve `/static/` e `/media/` dai volumi. Aggiunge gli header di sicurezza, con la Content-Security-Policy dell'interfaccia e, su `/api/`, quella che non lascia eseguire nulla (`default-src 'none'; frame-ancestors 'none'`). Scrive il log di accesso senza query string e con i token dei percorsi pubblici mascherati ([Log di accesso e token](/manuale/installazione/esercizio/#log-di-accesso-e-token)). Comprime le risposte (gzip), non lascia in cache `index.html` e tiene in cache per un anno i file di `/assets/`. Parte quando il backend è sano e riparte quando il backend viene ricreato. | nginx serve la pagina | `static`, `media` (sola lettura) |
 | `socket-reader` | `oilmill-backend` | Solo con il profilo `scale`. Legge la [bilancia](/manuale/installazione/bilancia/) via TCP o seriale. Parte quando il backend è sano. | nessuno: vale il "visto N min fa" della **Dashboard** | `scale_spool` |
 | `forklift-daemon` | `oilmill-ingestion` | Solo con il profilo `forklift`. Segue il log del [muletto Extrim K54](/manuale/installazione/muletto/). Parte quando il backend è sano. | nessuno, come la bilancia | `forklift_state`, più la cartella dell'host `OILMILL_FORKLIFT_LOG_DIR` in sola lettura |
-| `caddy` | `oilmill-caddy:prod` (Caddy 2.11.9) | Solo con l'override `infra/https/compose.yml`, incluso per default da `COMPOSE_FILE`. Termina HTTPS davanti a `web`, ottiene e rinnova il certificato, rimanda l'HTTP su HTTPS. Vedi [HTTPS](/manuale/installazione/https/). | nessuno | `caddy_data` (certificati e CA locale), `caddy_config` |
+| `caddy` | `oilmill-caddy:prod` (Caddy 2.11.9) | Solo con l'override `infra/https/compose.yml`, incluso nel valore predefinito di `COMPOSE_FILE`. Termina HTTPS davanti a `web`, ottiene e rinnova il certificato, rimanda l'HTTP su HTTPS. Vedi [HTTPS](/manuale/installazione/https/). | nessuno | `caddy_data` (certificati e CA locale), `caddy_config` |
 
-Le immagini costruite dal repository hanno il tag `OILMILL_IMAGE_TAG` (default `prod`):
+Le immagini costruite dal repository hanno il tag `OILMILL_IMAGE_TAG` (valore predefinito `prod`):
 `oilmill-backend:prod`, `oilmill-web:prod`, `oilmill-ingestion:prod`. L'immagine di Caddy ha
 sempre il tag `prod`.
 
@@ -48,7 +48,7 @@ della bilancia e daemon del muletto girano come utente non root, con uid 1000; i
 principale di nginx gira come root per aprire la porta 80, i suoi processi di lavoro no.
 
 Docker ruota i log dei container di `docker-compose.prod.yml`: al massimo `OILMILL_LOG_MAX_FILES`
-file (default 5) da `OILMILL_LOG_MAX_SIZE` (default `10m`) ciascuno. L'override HTTPS non imposta
+file (valore predefinito 5) da `OILMILL_LOG_MAX_SIZE` (valore predefinito `10m`) ciascuno. L'override HTTPS non imposta
 la rotazione per `caddy`.
 
 ## Cosa è esposto sulla rete
@@ -57,15 +57,15 @@ Il compose pubblica solo queste porte:
 
 | Porta sull'host | Servizio | Chi deve raggiungerla |
 |---|---|---|
-| 443 TCP e UDP, più `OILMILL_HTTP_PORT` (default 80) per il rimando su HTTPS, con l'override HTTPS | `caddy` | i browser della LAN: PC dell'ufficio, tablet, TV |
-| `OILMILL_HTTP_PORT` (default 80), TCP, senza l'override HTTPS | `web` | i browser della LAN |
-| `OILMILL_SCALE_PORT` (default 9001), TCP, solo con il profilo `scale` | `socket-reader` | solo l'indicatore della bilancia |
+| 443 TCP e UDP, più `OILMILL_HTTP_PORT` (valore predefinito 80) per il rimando su HTTPS, con l'override HTTPS | `caddy` | i browser della LAN: PC dell'ufficio, tablet, TV |
+| `OILMILL_HTTP_PORT` (valore predefinito 80), TCP, senza l'override HTTPS | `web` | i browser della LAN |
+| `OILMILL_SCALE_PORT` (valore predefinito 9001), TCP, solo con il profilo `scale` | `socket-reader` | solo l'indicatore della bilancia |
 
 Con l'override HTTPS `web` non pubblica nessuna porta. Postgres, Redis e il backend (porta 8010)
 restano sulla rete interna di Docker (`oilmill_default`).
 
 Tutto passa da nginx. `OILMILL_NUM_PROXIES` conta i proxy davanti al backend, nginx compreso, e
-vale per il backend e per nginx: `1` (default) con nginx esposto direttamente, `2` con Caddy
+vale per il backend e per nginx: `1` (valore predefinito) con nginx esposto direttamente, `2` con Caddy
 davanti, che l'override imposta da solo. Con `1` nginx manda al backend il proprio schema in
 `X-Forwarded-Proto`; con `2` inoltra quello ricevuto da Caddy.
 
@@ -100,7 +100,7 @@ server non le blocca da solo. Per la porta della bilancia la protezione vera è
 - **Server**: un indirizzo fisso o un nome DNS nella LAN. Lo stesso nome va usato dai browser e
   nel `.env` ([Configurazione](/manuale/installazione/configurazione/)).
 - **Bilancia**: l'indicatore EGT/Extrim si collega al server sulla porta `OILMILL_SCALE_PORT`
-  (default 9001), oppure il server si collega all'indicatore, oppure un cavo seriale arriva al
+  (valore predefinito 9001), oppure il server si collega all'indicatore, oppure un cavo seriale arriva al
   server. Ogni carico diventa una [pesata](/manuale/riferimento/glossario/).
 - **Muletto Extrim K54**: il suo log deve trovarsi in una cartella del server, che il daemon legge.
 - **Tablet e PC dell'ufficio**: un browser su `https://<nome>/` (in HTTP semplice
@@ -120,7 +120,7 @@ L'installazione è on-prem, ma alcune funzioni mandano dati fuori dal server. Di
 | Email e SMS ai clienti | il server SMTP e il servizio SMS configurati nell'interfaccia, solo con il consenso del cliente | `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` (spegne anche le notifiche push) |
 | Notifiche push | i servizi push di Google, Mozilla, Apple e Microsoft, con titolo e testo generici | chiavi VAPID vuote, oppure `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` |
 | Certificato HTTPS in modalità `acme_dns` | il nome del dominio verso Let's Encrypt e il provider DNS | modalità `internal` |
-| Accesso SSO | il provider SSO | `OILMILL_OIDC_ENABLED=false` (default) |
+| Accesso SSO | il provider SSO | `OILMILL_OIDC_ENABLED=false` (valore predefinito) |
 
 Durante il build delle immagini servono invece Docker Hub, `ghcr.io`, `pypi.org` e il registro
 npm ([Requisiti](/manuale/installazione/requisiti/)).

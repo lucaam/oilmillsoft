@@ -38,7 +38,8 @@ con **Nascondi navigazione** per avere più spazio.
 
 - Il nome del frantoio, con il suo logo se un amministratore l'ha caricato.
 - Lo stato della connessione: **Online**, **Offline**, **Server non raggiungibile**, oppure
-  quante operazioni sono in attesa di invio. Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
+  quante operazioni sono in attesa di invio. Sul telefono lo stato è un'icona, con lo stesso
+  significato. Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 - **Annulla**: annulla la tua ultima azione. Vedi sotto.
 - **Notifiche**: apre il **Centro notifiche**.
 - **Menu utente**: il tuo nome e il tuo ruolo, la **Lingua**, la **Modalità touch**, il

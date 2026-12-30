@@ -51,7 +51,7 @@ riga l'icona **Da verificare**, con la spiegazione "Da verificare con il consule
 scheda lo ricorda per tutti i registri con la riga "Registri e frequenze da verificare con il
 consulente HACCP."
 
-| Registro | Obbligo o buona prassi | Attivo di default | Come si tiene |
+| Registro | Obbligo o buona prassi | Attivo all'inizio | Come si tiene |
 |---|---|---|---|
 | Piano di autocontrollo e revisioni | Obbligo (Reg. CE 852/2004 art. 5) | Sì | Con i documenti |
 | Formazione del personale | Obbligo (all. II cap. XII); forma e durata regionali da verificare | Sì | Con gli attestati, solo amministratori |
@@ -167,7 +167,7 @@ conformità**; dopo, mostra il numero della non conformità ("NC ...").
 
 Le non conformità sono numerate per anno (per esempio 3/2026). La tabella mostra **Numero**,
 **Aperta il**, **Descrizione**, **Coinvolge** e **Stato** (**Aperta**, **Chiusa**, con
-**Verificata** dopo la verifica). Si filtrano per **Aperte** (default), **Chiuse** o **Tutte**;
+**Verificata** dopo la verifica). Si filtrano per **Aperte** (scelta predefinita), **Chiuse** o **Tutte**;
 **Apri** mostra la non conformità.
 
 ### Chiudere e verificare
@@ -196,7 +196,7 @@ stato: servono a un eventuale ritiro o richiamo (Reg. CE 178/2002 artt. 18 e 19)
 
 La scheda **Documenti** tiene i documenti dell'autocontrollo con la loro validità. Lo stato di
 ognuno è **Valido**, **Scade tra ... giorni**, **Scaduto**, **Senza scadenza**, **Annullato** o
-**Sostituito**. I documenti che scadono entro i giorni del promemoria (30 di default) arrivano
+**Sostituito**. I documenti che scadono entro i giorni del promemoria (il valore predefinito è 30) arrivano
 nelle notifiche dell'ufficio.
 
 ### Registrare un documento

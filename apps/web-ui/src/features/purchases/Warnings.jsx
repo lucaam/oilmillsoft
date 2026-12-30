@@ -4,8 +4,8 @@ import { Notice } from '../../ui'
 import { REASON_MAX, REASON_MIN, warningText } from './purchasesApi'
 
 // The warnings of an answer (`<testSubj>`, a row `<testSubj>-<code>` each): a warning when one of
-// them is more than informative.
-export function WarningsCallout({ warnings, title, testSubj }) {
+// them is more than informative. `extra(warning)`: what follows a row's text (a link to the remedy).
+export function WarningsCallout({ warnings, title, testSubj, extra }) {
   const { t } = useTranslation()
   const list = (warnings || []).filter((warning) => warning?.code)
   if (list.length === 0) return null
@@ -14,7 +14,10 @@ export function WarningsCallout({ warnings, title, testSubj }) {
     <Notice tone={serious ? 'warning' : 'info'} title={title ?? t('purchases.common.warnings')} data-test-subj={testSubj}>
       <List size="sm">
         {list.map((warning, index) => (
-          <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{warningText(warning)}</List.Item>
+          <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>
+            {warningText(warning)}
+            {extra?.(warning)}
+          </List.Item>
         ))}
       </List>
     </Notice>

@@ -139,8 +139,9 @@
       "end_soon": "ending any moment",
       "enqueue_choice_title": "Which batch do the weighings of {{customer}} go into?",
       "enqueue_choose": "Choose where to queue the weighings.",
-      "advance_line_freed": "The first batch started goes on the line freed, {{line}}; the others on the one chosen.",
-      "advance_line_default": "Not stated: the booking's, if any"
+      "advance_line_freed": "Booked batches stay on their booking's line; the line freed, {{line}}, goes to the first of the others if still free, the next ones to the one chosen.",
+      "advance_line_default": "Not stated: no line recorded",
+      "advance_line_completed": "The line goes to the completed milling."
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

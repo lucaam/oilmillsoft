@@ -550,7 +550,8 @@ def status_after_undo(settlement) -> str:
 
 
 def undo(ticket_id, *, actor):
-    """``(ticket, reversals, charges reopened)``: the partita back to the state it had before the delivery."""
+    """``(ticket, reversals, charges reopened)``: the partita back to the state it had before the delivery, the
+    ticket read again after the charges are reopened."""
     with transaction.atomic():
         ticket, _batch = _lock(ticket_id)
         require_third_party(ticket)

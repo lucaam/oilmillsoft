@@ -1311,8 +1311,8 @@ def _convert(booking, ticket, *, actor, policy=None, now=None):
 
 
 def on_partita_created(ticket, *, actor):
-    """Inside services.queue's enqueue: the customer's checked-in booking of today takes the partita; ``skip_locked``
-    leaves one being checked in to its check-in."""
+    """Inside services.queue's enqueue, or the join of deliveries to a partita without a booking: the customer's
+    checked-in booking of today takes the partita; ``skip_locked`` leaves one being checked in to its check-in."""
     if ticket.customer_id is None or ticket.booking_id is not None or ticket.account != QueueTicket.ACCOUNT_THIRD_PARTY:
         return None
     booking = (

@@ -148,3 +148,74 @@ test.describe('Offline shell', () => {
     })
   })
 })
+
+// Spec §4.3 and §10, "Ripara l'app": the precache of this device holds a broken copy of a page's
+// chunk (the customers page, replaced with an HTML answer). The main bundle stays good on
+// purpose: with a broken main bundle no JavaScript of the app runs, and no boundary can render.
+// The page is one this tab has not opened yet: Chromium keeps the scripts a page already loaded
+// in its memory cache, and a reload would take them from there instead of from the worker.
+const CUSTOMERS_READY = '[data-test-subj="customers-new"]'
+
+async function precacheEntry(page, pattern) {
+  return page.evaluate(async (source) => {
+    const name = (await caches.keys()).find((key) => key.includes('workbox-precache'))
+    const request = (await (await caches.open(name)).keys()).find((entry) => new RegExp(source).test(entry.url))
+    return request?.url ?? null
+  }, pattern.source)
+}
+
+test.describe('Repair the app', () => {
+  test('a broken chunk in the precache: one automatic reload, then "Ripara l\'app" downloads the app again', async ({ page }) => {
+    await test.step('the service worker controls the app', async () => {
+      await login(page)
+      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+      await waitForSwReady(page)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await waitForSwController(page)
+    })
+
+    const chunk = await test.step('break the customers page chunk in the precache', async () => {
+      const url = await precacheEntry(page, /\/assets\/CustomersPage-[^/]+\.js(\?|$)/)
+      expect(url, 'the customers page chunk is precached').not.toBeNull()
+      await page.evaluate(async (key) => {
+        const name = (await caches.keys()).find((cacheName) => cacheName.includes('workbox-precache'))
+        await (await caches.open(name)).put(key, new Response('<!doctype html><title>OilMill</title>', { headers: { 'Content-Type': 'text/html' } }))
+      }, url)
+      return url
+    })
+
+    await test.step('the page does not start, and the app offers the repair', async () => {
+      const documents = []
+      const onRequest = (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url())
+      }
+      page.on('request', onRequest)
+      await page.goto('/customers', { waitUntil: 'domcontentloaded' })
+      await expect(page.locator('[data-test-subj="root-error-boundary"]')).toBeVisible({ timeout: 20_000 })
+      await expect(page.locator('[data-test-subj="root-error-repair"]')).toBeVisible()
+      await expect(page.locator('[data-test-subj="error-boundary"]')).toHaveCount(0)
+      page.off('request', onRequest)
+      // ours, and the automatic reload at the first stale chunk: never a loop
+      expect(documents, 'one automatic reload').toHaveLength(2)
+    })
+
+    await test.step('the repair downloads the app again', async () => {
+      await page.locator('[data-test-subj="root-error-repair"]').click()
+      await expect(page.locator(CUSTOMERS_READY)).toBeVisible({ timeout: 20_000 })
+      await expect(page.locator('[data-test-subj="root-error-boundary"]')).toHaveCount(0)
+    })
+
+    await test.step('a fresh service worker controls the page, with a good copy of the chunk', async () => {
+      await waitForSwReady(page)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await waitForSwController(page)
+      await expect(page.locator(CUSTOMERS_READY)).toBeVisible()
+      const contentType = await page.evaluate(async (key) => {
+        const name = (await caches.keys()).find((cacheName) => cacheName.includes('workbox-precache'))
+        const response = await (await caches.open(name)).match(key)
+        return response?.headers.get('Content-Type') ?? null
+      }, chunk)
+      expect(contentType, 'the precache holds the JavaScript chunk again').toMatch(/javascript/)
+    })
+  })
+})

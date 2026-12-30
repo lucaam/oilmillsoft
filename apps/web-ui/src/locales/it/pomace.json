@@ -262,7 +262,8 @@
       "invalid_days": "Numero di giorni non valido: da 0 a 366.",
       "invalid_year_mode": "Anno di spandimento non valido.",
       "invalid_year_start": "Giorno e mese d'inizio dell'anno non validi.",
-      "milling_other_campaign": "La molitura è della campagna {{campaign}}: la sansa si registra solo per le moliture della campagna {{current_campaign}}."
+      "milling_other_campaign": "La molitura è della campagna {{campaign}}: la sansa si registra solo per le moliture della campagna {{current_campaign}}.",
+      "milling_sian_confirmed": "La molitura è già in un'operazione SIAN confermata: lo storno della misura spetta a un amministratore."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",

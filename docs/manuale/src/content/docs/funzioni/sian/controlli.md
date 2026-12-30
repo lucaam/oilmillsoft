@@ -65,11 +65,11 @@ Sono controlli di integrità: non si configurano.
 
 ## Controlli configurabili
 
-La gravità di default è nella tabella. Gli amministratori la cambiano in **Blocco** o **Avviso**
+La gravità predefinita è nella tabella. Gli amministratori la cambiano in **Blocco** o **Avviso**
 nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro
 SIAN**, sezione **Controlli**.
 
-| Controllo | Default | Cosa verifica |
+| Controllo | Predefinito | Cosa verifica |
 |---|---|---|
 | **Giacenza del registro non negativa** | Blocco | La giacenza del registro per botte, proprietario e categoria non scende sotto zero, applicando le righe in ordine di data. Vale anche per la sansa, giorno per giorno |
 | **Giacenza di olive non negativa** | Blocco | Le olive del frantoio nel registro non scendono sotto zero: un B3, B0, A9-A13 o A15 si conferma dopo, o insieme, ai carichi di olive (A1, A2, A3, AP) |

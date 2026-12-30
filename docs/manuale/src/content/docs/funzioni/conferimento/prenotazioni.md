@@ -237,7 +237,8 @@ installa il programma (vedi [Coda pubblica](/manuale/installazione/coda-pubblica
 2. Sceglie lo **Slot**. Di ogni slot vede solo **Disponibile**, **Pochi posti** o **Completo**, mai i
    kg o i nomi degli altri.
 3. Scrive le **Olive stimate (kg)** nei limiti della linea, la provenienza e la **Destinazione
-   dell'olio**. Con **Vendita** la pagina avvisa: «Se vendi l'olio, può servire il fascicolo
+   dell'olio**. Sotto il campo la pagina scrive i limiti: «Da … kg a … kg.», con «—» al posto del
+   limite che la linea non ha. Con **Vendita** la pagina avvisa: «Se vendi l'olio, può servire il fascicolo
    aziendale prima della molitura: portalo all'arrivo.»
 4. Scrive **Nome** e **Telefono** o **Email**. Codice fiscale e partita IVA non si chiedono: li
    raccoglie l'ufficio all'arrivo.
@@ -319,7 +320,7 @@ momento vale la scheda del cliente. Le prenotazioni mai diventate partita perdon
 dopo il periodo di **Conservazione**: restano stato e kg per le statistiche. Lo schermo pubblico
 della coda non mostra niente delle prenotazioni.
 
-**Limiti contro gli abusi.** La pagina pubblica accetta, per default e dallo stesso indirizzo di
+**Limiti contro gli abusi.** La pagina pubblica accetta, per impostazione predefinita e dallo stesso indirizzo di
 rete, 10 richieste di prenotazione o reinvii del codice all'ora, 10 verifiche o annullamenti al
 minuto e 120 letture al minuto. Un contatto con tre prenotazioni attive riceve la stessa risposta.
 Oltre, la pagina dice quanto aspettare: "Troppe richieste: riprova tra … minuti." (o secondi).

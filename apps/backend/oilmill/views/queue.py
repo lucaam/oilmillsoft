@@ -524,12 +524,12 @@ def _destination_from(data):
 
 
 def _line_id_from(data):
-    """``line_id`` of a start or a completion: None when absent, an id otherwise (_BadRequest ``invalid_line``)."""
+    """``line_id`` of a start or a completion: None when absent, an id otherwise (_BadRequest ``invalid_processing_line``)."""
     value = data.get("line_id")
     if value in (None, ""):
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise _BadRequest("La linea indicata non esiste o non è attiva.", "invalid_line", "line_id")
+        raise _BadRequest("La linea indicata non esiste o non è attiva.", "invalid_processing_line", "line_id")
     return value
 
 

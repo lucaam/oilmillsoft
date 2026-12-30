@@ -575,8 +575,8 @@ def test_the_policy_section_is_read_by_the_office_and_changed_by_the_admins(clie
     _login(client, R.ROLE_OFFICE)
     data = client.get("/api/v1/admin-policy/notifications/").json()
     assert {key: value for key, value in data.items() if key != "updated_at"} == {
-        "reminder_min_interval_days": 7, "reminder_requires_consent": False, "push_staff_events": False,
-        "staff_digest_enabled": True, "updated_by_username": None,
+        "reminder_min_interval_days": 7, "reminder_requires_consent": False, "push_enabled": True,
+        "push_staff_events": False, "staff_digest_enabled": True, "updated_by_username": None,
     }
     assert _patch(client, "/api/v1/admin-policy/notifications/", {"reminder_min_interval_days": 3}).status_code == 403
 

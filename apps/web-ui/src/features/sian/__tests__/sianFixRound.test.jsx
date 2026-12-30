@@ -341,6 +341,33 @@ describe('the classifications of the oil', () => {
     expect(write.headers['Idempotency-Key']).toBeTruthy()
   })
 
+  it('warns after a reversal of the lots it leaves in its category (lots_not_restored), with their number', async () => {
+    const reverseWith = async (warnings) => {
+      server([
+        [/^GET \/sian\/classifications\/\?/, page([CLASSIFICATION])],
+        [/^POST \/sian\/classifications\/31\/reverse\//, { ...CLASSIFICATION, reversed: true, reversed_by: 'e2e.admin', warnings }],
+        ...COMMON,
+      ])
+      const { unmount } = renderPage(admin, '/sian_registry?tab=classifications')
+      fireEvent.click(await screen.findByTestId('sian-classification-reverse-31'))
+      const modal = await screen.findByTestId('sian-classification-reverse-modal')
+      fireEvent.change(within(modal).getByTestId('sian-classification-reverse-reason'), { target: { value: 'Analisi del campione sbagliato' } })
+      fireEvent.click(within(modal).getByTestId('sian-classification-reverse-confirm'))
+      await waitFor(() => expect(screen.queryByTestId('sian-classification-reverse-modal')).toBeNull())
+      const toast = await findToast('Classificazione #31 stornata.')
+      const shown = { color: toast.getAttribute('data-toast-color'), text: toast.textContent }
+      unmount()
+      clearToasts()
+      vi.unstubAllGlobals()
+      return shown
+    }
+    expect(await reverseWith([{ code: 'lots_not_restored', severity: 'warning', run_ids: [21, 22] }])).toEqual({ color: 'yellow',
+      text: 'Classificazione #31 stornata.2 lotti della botte non tornano in attesa di classificazione: controllane la categoria.' })
+    expect((await reverseWith([{ code: 'lots_not_restored', severity: 'warning', run_ids: [21] }])).text)
+      .toContain('Un lotto della botte non torna in attesa di classificazione: controllane la categoria.')
+    expect(await reverseWith([])).toEqual({ color: 'green', text: 'Classificazione #31 stornata.' })
+  })
+
   it('builds the body of a classification: the mill as null, the starting category only when chosen', () => {
     const form = { tank_id: '4', owner: 'mill', customer_id: '', classified_on: '2026-11-25', category_to: 'virgin', category_from: '',
       analysis_ref: '  ', reason: ' Perdita dei requisiti dell\'extra vergine ' }

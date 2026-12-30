@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  CHUNK_RELOAD_GUARD_MS, CHUNK_RELOAD_KEY, canRepair, isChunkLoadFailure, reloadOnStaleChunk, repairApp,
+  resetRepairForTests,
+} from '../repair'
+
+let reload
+
+beforeEach(() => {
+  reload = vi.fn()
+  vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, origin: 'https://frantoio.lan', reload })
+})
+
+afterEach(() => {
+  resetRepairForTests()
+  window.sessionStorage.clear()
+  vi.useRealTimers()
+})
+
+// What Vite's preload helper does when a dynamic import fails.
+function preloadError(payload = new TypeError('Failed to fetch dynamically imported module')) {
+  const event = new Event('vite:preloadError', { cancelable: true })
+  event.payload = payload
+  window.dispatchEvent(event)
+  return event
+}
+
+describe('reloadOnStaleChunk', () => {
+  it('reloads at the first stale chunk, and lets the second one through to the boundaries', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-29T10:00:00Z'), toFake: ['Date'] })
+    reloadOnStaleChunk()
+
+    const first = preloadError()
+    expect(first.defaultPrevented).toBe(true)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(isChunkLoadFailure(first.payload)).toBe(false)
+
+    vi.setSystemTime(new Date('2026-12-29T10:00:02Z'))
+    const second = preloadError()
+    expect(second.defaultPrevented).toBe(false)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(isChunkLoadFailure(second.payload)).toBe(true)
+  })
+
+  it('the guard expires: a stale chunk later on reloads again', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-29T10:00:00Z'), toFake: ['Date'] })
+    reloadOnStaleChunk()
+    preloadError()
+    vi.setSystemTime(Date.now() + CHUNK_RELOAD_GUARD_MS)
+    expect(preloadError().defaultPrevented).toBe(true)
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps only a time in the session storage', () => {
+    reloadOnStaleChunk()
+    preloadError()
+    expect(Object.keys(window.sessionStorage)).toEqual([CHUNK_RELOAD_KEY])
+    expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toMatch(/^\d+$/)
+  })
+
+  it('without a session storage it never reloads (no way to stop a loop)', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
+    reloadOnStaleChunk()
+    expect(preloadError().defaultPrevented).toBe(false)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('an ordinary error is not a chunk failure', () => {
+    expect(isChunkLoadFailure(new Error('bug in the page'))).toBe(false)
+    expect(isChunkLoadFailure(null)).toBe(false)
+  })
+})
+
+// A browser with this origin's worker registrations and Cache Storage.
+function stubBrowser({ online = true, registrations = [], cacheNames = [] } = {}) {
+  const names = [...cacheNames]
+  const caches = {
+    keys: vi.fn(async () => [...names]),
+    delete: vi.fn(async (name) => {
+      const index = names.indexOf(name)
+      if (index >= 0) names.splice(index, 1)
+      return index >= 0
+    }),
+    names,
+  }
+  vi.stubGlobal('caches', caches)
+  vi.stubGlobal('navigator', { onLine: online, serviceWorker: { getRegistrations: vi.fn(async () => registrations) } })
+  return caches
+}
+
+const registration = () => ({ unregister: vi.fn(async () => true) })
+const PRECACHE = 'workbox-precache-v2-https://frantoio.lan/'
+
+describe('canRepair', () => {
+  it('is false offline: the precache is the only way the app starts', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    stubBrowser({ online: false, registrations: [registration()], cacheNames: [PRECACHE] })
+    expect(await canRepair()).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('is false without a service worker and without a precache: nothing to repair', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    stubBrowser({ cacheNames: ['oilmill-branding'] })
+    expect(await canRepair()).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('is true with a registration and the server answering /healthz on this origin', async () => {
+    const fetch = vi.fn(async () => new Response('{"status":"ok"}', { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    stubBrowser({ registrations: [registration()] })
+    expect(await canRepair()).toBe(true)
+    expect(fetch.mock.calls[0][0]).toBe('https://frantoio.lan/healthz')
+  })
+
+  it('is true with only a precache left (the worker already gone)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    stubBrowser({ cacheNames: [PRECACHE] })
+    expect(await canRepair()).toBe(true)
+  })
+
+  it('is false when the server does not answer, or answers with an error', async () => {
+    stubBrowser({ registrations: [registration()] })
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    expect(await canRepair()).toBe(false)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 502 })))
+    expect(await canRepair()).toBe(false)
+  })
+
+  it('gives up on a server that does not answer in time', async () => {
+    stubBrowser({ registrations: [registration()] })
+    vi.stubGlobal('fetch', vi.fn((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    })))
+    expect(await canRepair({ timeoutMs: 20 })).toBe(false)
+  })
+})
+
+describe('repairApp', () => {
+  it('deletes only the Workbox precache, unregisters the workers and reloads, leaving IndexedDB alone', async () => {
+    const first = registration()
+    const second = registration()
+    const caches = stubBrowser({ registrations: [first, second], cacheNames: [PRECACHE, 'oilmill-branding', 'oilmill-pages'] })
+    const deleteDatabase = vi.spyOn(globalThis.indexedDB, 'deleteDatabase')
+    const open = vi.spyOn(globalThis.indexedDB, 'open')
+
+    await repairApp()
+
+    expect(caches.delete).toHaveBeenCalledTimes(1)
+    expect(caches.names).toEqual(['oilmill-branding', 'oilmill-pages'])
+    expect(first.unregister).toHaveBeenCalled()
+    expect(second.unregister).toHaveBeenCalled()
+    expect(deleteDatabase).not.toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads even when the caches cannot be read', async () => {
+    stubBrowser({ registrations: [registration()] })
+    vi.stubGlobal('caches', { keys: vi.fn(async () => { throw new Error('SecurityError') }) })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await repairApp()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+})

@@ -262,7 +262,8 @@
       "invalid_days": "Invalid number of days: 0 to 366.",
       "invalid_year_mode": "Invalid spreading year.",
       "invalid_year_start": "Invalid start day and month of the year.",
-      "milling_other_campaign": "The milling is of campaign {{campaign}}: the pomace is recorded only for the millings of campaign {{current_campaign}}."
+      "milling_other_campaign": "The milling is of campaign {{campaign}}: the pomace is recorded only for the millings of campaign {{current_campaign}}.",
+      "milling_sian_confirmed": "The milling is already in a confirmed SIAN operation: an administrator must reverse the measure."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",

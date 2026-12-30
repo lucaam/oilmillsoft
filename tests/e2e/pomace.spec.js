@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test')
-const { loginAs } = require('./authHelper')
+const { apiAs, loginAs } = require('./authHelper')
+const { api } = require('./helpers/fase2')
 const { millDay, pomaceApi, pomaceKg, restoreRules, saveRules } = require('./helpers/pomace')
+const { sianApi } = require('./helpers/sian')
 
 // WG-S (docs/specs/parere-ondata-g.md §2; the orchestrator's decision: pomace, vegetation water and
 // spreading are tabs of the by-products page). WGS-1: the administrator sets the pomace percentage
@@ -16,8 +18,9 @@ const { millDay, pomaceApi, pomaceKg, restoreRules, saveRules } = require('./hel
 // ordinance that suspends the comune for the day (a spreading refused `spreading_suspended`, the
 // administrator revokes it: S-5) and a spreading with the declarations of the day (S-4) refused
 // by the rules (no plant cycle yet in the E2E stack: `limit_missing`; else the notice of a later
-// year: `notice_missing`, S-1). The rules and the mill's data are restored in afterAll. UI in
-// either language, patterns for both.
+// year: `notice_missing`, S-1). WGS-7: the office reverses its measure of a milling's water until
+// the milling's SIAN line is confirmed (403 milling_sian_confirmed), then the administrator. The
+// rules and the mill's data are restored in afterAll. UI in either language, patterns for both.
 
 const PDF = { name: 'documento.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 E2E\n%%EOF\n') }
 
@@ -416,5 +419,77 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       await expect(page.locator('body')).toContainText(/Non hai permesso|You do not have permission/i)
       await expect(page.locator('[data-test-subj="pomace-tab"], [data-test-subj="vegwater-tab"], [data-test-subj="spreading-tab"]')).toHaveCount(0)
     }
+  })
+
+  test('WGS-7: the office reverses its water measure until the SIAN confirms the milling, then the administrator', async ({ page }) => {
+    // two millings measured by the office: the SIAN line of the second one confirmed by the administrator
+    const admin = await apiAs('admin')
+    let open = null
+    let settled = null
+    try {
+      const adm4 = sianApi(admin.request)
+      open = (await adm4.milledT0A()).ticket
+      const second = await adm4.milledT0A()
+      settled = second.ticket
+      await adm4.confirm([second.line.id])
+    } finally {
+      await admin.dispose()
+    }
+    await loginAs(page, 'office')
+    const office = api(page)
+    const container = await office.post('/vegetation-water/containers/', { code: `M${Date.now() % 1000000}`, name: 'Vasca misure E2E', volume_m3: '50.000',
+      is_default: false, is_active: true })
+    expect(container.status()).toBe(201)
+    const containerId = (await container.json()).id
+    const measure = async (ticket) => {
+      const answer = await office.post('/vegetation-water/movements/', { container_id: containerId, kind: 'production', m3: '1.250', milling_batch_id: ticket.batch.id })
+      expect(answer.status(), await answer.text()).toBe(201)
+      return answer.json()
+    }
+    const openMeasure = await measure(open)
+    const settledMeasure = await measure(settled)
+    expect([openMeasure.milling_sian_confirmed, settledMeasure.milling_sian_confirmed]).toEqual([false, true])
+
+    await page.goto('/byproducts?tab=vegetation_water')
+    await test.step('The measure of the milling confirmed at the SIAN offers no reversal to the office', async () => {
+      await expect(page.locator(`[data-test-subj="vegwater-movement-row-${settledMeasure.id}"]`)).toBeVisible()
+      await expect(page.locator(`[data-test-subj="vegwater-reverse-${settledMeasure.id}"]`)).toHaveCount(0)
+      const refused = await office.post(`/vegetation-water/movements/${settledMeasure.id}/reverse/`, { reason: 'Misura letta sulla vasca sbagliata' })
+      expect(refused.status()).toBe(403)
+      expect(await refused.json()).toMatchObject({ code: 'milling_sian_confirmed', movement_id: settledMeasure.id, milling_batch_id: settled.batch.id })
+    })
+
+    await test.step('The office reverses the other measure with a reason', async () => {
+      const row = page.locator(`[data-test-subj="vegwater-movement-row-${openMeasure.id}"]`)
+      await row.locator(`[data-test-subj="vegwater-reverse-${openMeasure.id}"]`).click()
+      const modal = page.locator('[data-test-subj="vegwater-reverse-modal"]')
+      await modal.locator('[data-test-subj="vegwater-reverse-reason"]').fill('Misura letta sulla vasca sbagliata')
+      const reversed = page.waitForResponse((response) => response.request().method() === 'POST'
+        && response.url().endsWith(`/vegetation-water/movements/${openMeasure.id}/reverse/`))
+      await modal.locator('[data-test-subj="vegwater-reverse-confirm"]').click()
+      expect((await reversed).status()).toBe(201)
+      await expect(modal).toHaveCount(0)
+      await expect(row).toContainText(/Stornato|Reversed/)
+      await expect(row.locator(`[data-test-subj="vegwater-reverse-${openMeasure.id}"]`)).toHaveCount(0)
+    })
+
+    await test.step('Its milling is offered again to be measured, the other one is not', async () => {
+      await page.locator('[data-test-subj="vegwater-movement-new"]').click()
+      const modal = page.locator('[data-test-subj="vegwater-movement-modal"]')
+      await modal.locator('[data-test-subj="vegwater-movement-kind"]').selectOption('production')
+      const millings = modal.locator('[data-test-subj="vegwater-movement-milling"]')
+      await expect(millings.locator(`option[value="${open.batch.id}"]`)).toHaveCount(1)
+      await expect(millings.locator(`option[value="${settled.batch.id}"]`)).toHaveCount(0)
+      await modal.locator('[data-test-subj="vegwater-movement-cancel"]').click()
+      await expect(modal).toHaveCount(0)
+    })
+
+    await test.step('The administrator still reverses the confirmed one', async () => {
+      await loginAs(page, 'admin')
+      await page.goto('/byproducts?tab=vegetation_water')
+      await expect(page.locator(`[data-test-subj="vegwater-reverse-${settledMeasure.id}"]`)).toBeVisible()
+      const reversed = await api(page).post(`/vegetation-water/movements/${settledMeasure.id}/reverse/`, { reason: 'Misura letta sulla vasca sbagliata' })
+      expect(reversed.status()).toBe(201)
+    })
   })
 })

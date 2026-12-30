@@ -565,7 +565,7 @@ elettronico RT diverso dal POS**).
 | Dati del cliente incompleti: mancano ... | Completa l'anagrafica del cliente |
 | Il codice destinatario ha 7 caratteri, lettere maiuscole e cifre | Correggi il codice nella scheda **Fattura elettronica** del cliente |
 | Mancano dati fiscali del frantoio nelle impostazioni | Un amministratore completa i dati del frantoio |
-| Una voce non ha un'aliquota IVA propria | Solo la molitura usa l'aliquota di default: dai un'aliquota alla voce del listino o della vendita |
+| Una voce non ha un'aliquota IVA propria | Solo la molitura usa l'aliquota predefinita: dai un'aliquota alla voce del listino o della vendita |
 | Una voce ad aliquota zero richiede la natura IVA | Indica la natura (N1, N2.x, ...) |
 | La data non può essere futura | Correggi la data |
 | La data precede quella dell'ultima fattura della serie | Scegli una data da quel giorno in poi, o un'altra serie. Conta anche l'ultimo documento indicato per un altro programma |
@@ -611,7 +611,7 @@ Gli avvisi non bloccano la generazione:
 - **Molenda**: la molitura pagata in parte in olio si fattura per il totale, contanti più valore
   dell'olio; la causale indica la permuta (DPR 633/72 art. 11; dal 2027 TU IVA art. 30).
 - **Aliquota della molitura**: quella del bene prodotto, l'olio (DPR 633/72 art. 16 c. 3; dal 2027
-  TU IVA art. 34 c. 3). Il 4 % di default va confermato dal commercialista. Le altre voci (lavaggio,
+  TU IVA art. 34 c. 3). Il 4 % predefinito va confermato dal commercialista. Le altre voci (lavaggio,
   stoccaggio, contenitori, imbottigliamento) richiedono un'aliquota propria.
 - **Autofattura dell'esonerato**: DPR 633/72 art. 34 c. 6, dal 1/1/2027 TU IVA art. 133 c. 5. Serie
   AF con registrazione separata, copia al produttore.
@@ -620,7 +620,7 @@ Gli avvisi non bloccano la generazione:
   [Soglie normative](/manuale/amministrazione/soglie-normative/) e vanno riscontrate sulla guida AdE.
 - **Scarto**: si corregge e si reinvia con lo stesso numero e la stessa data entro 5 giorni (circ.
   13/E/2018, da riscontrare).
-- **Conservazione**: il programma conserva XML e ricevute per gli anni della regola (10 di default,
+- **Conservazione**: il programma conserva XML e ricevute per gli anni della regola (il valore predefinito è 10,
   art. 39 DPR 633/72 e art. 2220 c.c.) e lo indica nella fattura. Non fa la conservazione a norma:
   la fa l'intermediario, oppure il servizio dell'Agenzia delle Entrate con adesione.
 - **TU IVA**: dal 1/1/2027 il D.Lgs. 10/2026 sostituisce gli articoli del DPR 633/72; le diciture
@@ -641,7 +641,7 @@ Gli avvisi non bloccano la generazione:
 Nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/), sezione
 **Fatturazione elettronica**. La modificano gli amministratori; l'**Ufficio** la legge.
 
-| Campo | Default | Significato |
+| Campo | Predefinito | Significato |
 |---|---|---|
 | **Adattatore della fattura elettronica** | `manual_xml_v1` | Il file XML si scarica e si carica a mano sullo SdI |
 | **Adattatore del registratore telematico** | `manual` | L'operatore riporta i dati del documento stampato dall'RT |

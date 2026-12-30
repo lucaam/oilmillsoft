@@ -31,7 +31,7 @@ Ogni [partita](/manuale/riferimento/glossario/) riceve un numero progressivo nel
 | Statistiche | La campagna nuova diventa quella corrente; il confronto con la precedente si fa anche "alla stessa data". |
 | Incassi, vendite, sansa, acque | Ogni movimento appartiene alla campagna della sua data. |
 
-La cooperativa ha un suo esercizio sociale, che di default inizia anch'esso a luglio (**Mese di inizio dell'esercizio sociale**): vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+La cooperativa ha un suo esercizio sociale, che per impostazione predefinita inizia anch'esso a luglio (**Mese di inizio dell'esercizio sociale**): vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 ## Prima del 30 giugno
 
