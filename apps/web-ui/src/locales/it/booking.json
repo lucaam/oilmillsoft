@@ -329,7 +329,6 @@
       "window": "Prenotabile fino a {{days}} giorni avanti, con almeno {{hours}} ore di preavviso.",
       "no_slots": "Nessuno slot prenotabile in questo giorno.",
       "what": "Le olive",
-      "kg_limits": "Da {{min}} a {{max}}.",
       "fascicolo": "Se vendi l'olio, può servire il fascicolo aziendale prima della molitura: portalo all'arrivo.",
       "who": "Chi prenota",
       "who_help": "Il nome come vuoi che lo usiamo e un telefono o un'email per la prenotazione. Codice fiscale e partita IVA li chiede l'ufficio all'arrivo.",
@@ -338,7 +337,10 @@
       "privacy": "Informativa sulla privacy",
       "privacy_read": "Ho letto l'informativa sulla privacy (versione {{version}})",
       "submit": "Prenota",
-      "failed": "Prenotazione non inviata."
+      "failed": "Prenotazione non inviata.",
+      "kg_limits_range": "Da {{min}} a {{max}} kg.",
+      "kg_limits_max": "Fino a {{max}} kg.",
+      "kg_limits_min": "Almeno {{min}} kg."
     },
     "manage": {
       "title": "La tua prenotazione",

@@ -342,10 +342,26 @@ describe('public booking pages', () => {
     expect(await screen.findByTestId('public-booking-disabled')).toHaveTextContent('La prenotazione online non è attiva')
   })
 
-  it('says the kilos a line takes as people write them, never the API\'s decimals', async () => {
-    server([[/^GET \/public\/booking\/\?/, { ...INFO, lines: [{ ...INFO.lines[0], min_kg: '100.000', max_kg: '5000.000' }] }]])
+  it('says the kilos a line takes as people write them, never the API\'s decimals, with one limit or both', async () => {
+    for (const [limits, text] of [
+      [{ min_kg: '100.000', max_kg: '5000.000' }, 'Da 100 a 5000 kg.'],
+      [{ min_kg: null, max_kg: '5000.000' }, 'Fino a 5000 kg.'],
+      [{ min_kg: '100.500', max_kg: null }, 'Almeno 100,5 kg.'],
+    ]) {
+      server([[/^GET \/public\/booking\/\?/, { ...INFO, lines: [{ ...INFO.lines[0], ...limits }] }]])
+      const { unmount } = wrap(<PublicBookingPage />, '/public/booking')
+      expect(await screen.findByText(text)).toBeInTheDocument()
+      expect(screen.queryByText(/—/)).toBeNull()
+      unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('says no limit of kilos for a line without any', async () => {
+    server([[/^GET \/public\/booking\/\?/, INFO]])
     wrap(<PublicBookingPage />, '/public/booking')
-    expect(await screen.findByText('Da 100 kg a 5000 kg.')).toBeInTheDocument()
+    expect(await screen.findByTestId('public-booking-kg')).toBeInTheDocument()
+    expect(screen.queryByText(/^(Da|Fino a|Almeno) /)).toBeNull()
   })
 
   it('sends a request with the slot, the contact and the version of the information read, then opens the booking', async () => {
