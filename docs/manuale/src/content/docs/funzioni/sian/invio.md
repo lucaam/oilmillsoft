@@ -199,14 +199,21 @@ diventa **Acquisita**, con il badge **A mano**, e il registro resta allineato.
 
 1. Apri la riga del fatto: una bozza, una riga confermata o in attesa della seconda conferma.
 2. Premi **Registrata a mano**. Si apre **Registrata a mano sul portale**.
-3. Controlla la **Sorgente** (la chiave del fatto, per esempio `batch:12:T0A`).
+3. Controlla la **Sorgente**: è il fatto della riga scritto in parole, come nella **Sorgente** della
+   riga, per esempio «Molitura #24 (T0A) della partita 7 · 2026/27». Non si modifica.
 4. Scrivi il **Numero dell'operazione SIAN** (al massimo 40 caratteri) e la **Data
    dell'operazione** (non futura).
 5. Scrivi il **Motivo** e premi **Registra**.
 
 La stessa registrazione si fa dalla
 [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), sul punto della
-partita.
+partita. Lì la **Sorgente** dice il tipo e il numero del fatto, per esempio «Molitura #24 · T0A»,
+e non si modifica.
+
+Dalla pagina del registro, con **Registra a mano** e **Su un fatto del gestionale**, la
+**Sorgente** si scrive a mano: è la chiave del fatto, e l'aiuto del campo dice "Di solito si
+registra dalla riga del registro, che la indica già. Qui la chiave del fatto, per esempio
+batch:12:T0A.". Quando puoi, parti dalla riga del fatto.
 
 ### Senza un fatto del gestionale
 

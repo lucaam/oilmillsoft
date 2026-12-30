@@ -135,7 +135,9 @@ Ogni pesata può avere fino a 20 particelle: **Comune** (dall'elenco ISTAT), **S
 
 1. Premi **Aggiungi particella** e compila la riga.
 2. In **Particelle già usate dal cliente** il programma propone le particelle delle pesate
-   precedenti dello stesso cliente: toccane una per aggiungerla.
+   precedenti dello stesso cliente: toccane una per aggiungerla. Se non riesce a leggerle, sotto
+   le particelle compare "Le particelle già usate dal cliente non si leggono ora: inseriscile a
+   mano.": compila le righe a mano.
 3. Per togliere una riga usa **Togli la particella**.
 
 Le particelle non compaiono sulla ricevuta, sulla TV, sul portale del cliente né nelle notifiche.
@@ -288,6 +290,11 @@ la modifica passa all'ufficio o a un amministratore.
 riuscito a leggere la provenienza della pesata o l'elenco delle cultivar, per esempio per la rete.
 Finché la lettura non riesce il modulo non compare, così non scegli da un elenco delle cultivar
 vuoto. Premi **Riprova**.
+
+**"Le particelle già usate dal cliente non si leggono ora: inseriscile a mano."** Il programma non
+è riuscito a leggere le particelle delle pesate precedenti del cliente, per esempio per la rete. Il
+resto della finestra funziona: aggiungi le particelle con **Aggiungi particella** e salva. Alla
+prossima apertura della finestra il programma prova di nuovo a leggerle.
 
 **"«…» è già usata da pesate o contratti: disattivala invece di eliminarla."** Mentre l'elenco era
 aperto, la cultivar è finita sulla provenienza di una pesata o in un contratto d'acquisto. Togli la
