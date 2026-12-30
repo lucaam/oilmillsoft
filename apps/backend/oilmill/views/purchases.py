@@ -116,7 +116,9 @@ def intake_payload(intake, *, warnings=None, today=None):
         "contract_id": intake.contract_id,
         "contract_number": f"{intake.contract.number}/{intake.contract.year}" if intake.contract_id else None,
         "campaign": intake.campaign.label, "kg": kg_text(intake.kg), "received_at": iso(intake.received_at),
-        "queue_ticket_id": weighing.queue_ticket_id, "receipt_number": receipt.number if receipt else None,
+        "queue_ticket_id": weighing.queue_ticket_id,
+        "queue_number": weighing.queue_ticket.queue_number if weighing.queue_ticket_id else None,
+        "receipt_number": receipt.number if receipt else None,
         "is_organic": weighing.is_organic, "certification": weighing.certification,
         "trader_acquired_at": iso(weighing.trader_acquired_at),
         "price_status": intake.price_status, "price_mode": intake.price_mode or None, "yield_percent": text(intake.yield_percent),
@@ -137,7 +139,7 @@ def intake_payload(intake, *, warnings=None, today=None):
 
 
 def _intakes():
-    return OliveIntake.objects.select_related("weighing__receipt", "supplier", "contract", "campaign")
+    return OliveIntake.objects.select_related("weighing__receipt", "weighing__queue_ticket", "supplier", "contract", "campaign")
 
 
 def oil_purchase_payload(purchase, *, warnings=None):
