@@ -149,6 +149,9 @@ export default function QueuePage({ user }) {
   // handledRefusal), until the outbox list no longer has it (submit removed it already)
   const [startRefusal, setStartRefusal] = useState(null)
   const millingLines = useMillingLines(user)
+  // the lines the server refused since they were read (deactivated meanwhile): the advance offers
+  // them disabled
+  const [refusedLines, setRefusedLines] = useState(() => new Set())
   const joinMode = usePartitaJoinMode(can(user, 'queue.manage'))
   const [targetFor, setTargetFor] = useState(null) // a suggestion whose partita the operator chooses
   const [lineChoice, setLineChoice] = useState(null) // { ticket, resolve }
@@ -486,6 +489,7 @@ export default function QueuePage({ user }) {
       if (completed && DESTINATION_ERRORS.has(err?.code)) {
         setAdvance((previous) => (previous ? { ...previous, destinationError: message } : previous))
       } else if (lineId && LINE_REFUSALS.has(err?.code)) {
+        setRefusedLines((previous) => new Set(previous).add(lineId))
         setAdvance((previous) => (previous ? { ...previous, lineError: message } : previous))
       } else {
         setAdvanceError(message)
@@ -780,12 +784,14 @@ export default function QueuePage({ user }) {
         <AdvanceDialog
           preview={advance.preview}
           lines={millingLines}
+          refusedLines={refusedLines}
           user={user}
           operationsWaiting={operationsWaiting}
           busy={advanceBusy}
           error={advanceError}
           destinationError={advance.destinationError ?? null}
           lineError={advance.lineError ?? null}
+          onLineChange={() => setAdvance((previous) => (previous?.lineError ? { ...previous, lineError: null } : previous))}
           result={advance.result ?? null}
           onConfirm={confirmAdvance}
           onClose={() => setAdvance(null)}

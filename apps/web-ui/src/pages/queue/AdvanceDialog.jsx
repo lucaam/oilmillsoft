@@ -12,6 +12,8 @@ import MillingDestinationField from '../../features/stock/MillingDestinationFiel
 import { partitaOwnerText } from '../../features/purchases/purchasesModel'
 import { decimalText, isDecimalText, lineLabel } from './queueModel'
 
+const NO_REFUSED_LINES = new Set()
+
 const NO_DESTINATION = Object.freeze({ destination: null, tank_id: null })
 // "#11 (C0004)", "#12 (Conto proprio)" for an own partita
 const whoOf = (t) => (ticket) => `#${ticket.queue_number} (${partitaOwnerText(t, ticket)})`
@@ -36,6 +38,8 @@ export default function AdvanceDialog({
   error = null,
   destinationError = null,
   lineError = null,
+  refusedLines = NO_REFUSED_LINES,
+  onLineChange,
   result = null,
   onConfirm,
   onClose,
@@ -50,6 +54,8 @@ export default function AdvanceDialog({
   const nothing = !completed && started.length === 0 && !startsUnknown
   const freed = completed?.batch?.line ?? null
   const asksLine = lines.length > 1 && ((completed && !freed) || startsUnknown || started.length > (freed ? 1 : 0))
+  // a line the server refused stays in sight, disabled: the choice goes with it
+  const chosen = line === 'default' || lines.some((item) => String(item.id) === line && !refusedLines.has(item.id)) ? line : ''
 
   let summary
   if (nothing) summary = t('queue.board.advance_nothing')
@@ -66,9 +72,9 @@ export default function AdvanceDialog({
       setInvalid(t('queue.board.oil_invalid'))
       return
     }
-    if (asksLine && !line) return
+    if (asksLine && !chosen) return
     onConfirm?.(completed && value !== '' ? { value, unit: oil.unit } : null, completed ? destination : NO_DESTINATION,
-      asksLine && line !== 'default' ? Number(line) : null)
+      asksLine && chosen !== 'default' ? Number(chosen) : null)
   }
 
   if (result) {
@@ -157,14 +163,17 @@ export default function AdvanceDialog({
             label={t('queue.board.line_label')}
             description={freed ? t('queue.board.advance_line_freed', { line: freed.code }) : undefined}
             name="advance-line"
-            value={line}
-            onChange={setLine}
+            value={chosen}
+            onChange={(value) => {
+              setLine(value)
+              onLineChange?.()
+            }}
             error={lineError}
             data-test-subj="queue-advance-line"
           >
             <Stack gap="sm" mt="xs">
               {lines.map((item) => (
-                <Radio key={item.id} value={String(item.id)} label={lineLabel(item)} wrapperProps={{ 'data-test-subj': `queue-advance-line-option-${item.id}` }} />
+                <Radio key={item.id} value={String(item.id)} label={lineLabel(item)} disabled={refusedLines.has(item.id)} wrapperProps={{ 'data-test-subj': `queue-advance-line-option-${item.id}` }} />
               ))}
               <Radio value="default" label={t('queue.board.advance_line_default')} wrapperProps={{ 'data-test-subj': 'queue-advance-line-option-default' }} />
             </Stack>
@@ -173,7 +182,7 @@ export default function AdvanceDialog({
         <ErrorAlert error={error} data-test-subj="queue-advance-error" />
         <Group justify="flex-end" gap="sm">
           <Button variant="default" data-test-subj="queue-advance-cancel" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
-          <Button variant="filled" leftSection={<IconPlayerPlay size={18} />} data-test-subj="queue-advance-confirm" loading={busy} disabled={nothing || (asksLine && !line)} onClick={confirm}>
+          <Button variant="filled" leftSection={<IconPlayerPlay size={18} />} data-test-subj="queue-advance-confirm" loading={busy} disabled={nothing || (asksLine && !chosen)} onClick={confirm}>
             {t('queue.board.advance_confirm')}
           </Button>
         </Group>

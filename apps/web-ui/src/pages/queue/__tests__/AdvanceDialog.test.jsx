@@ -131,6 +131,16 @@ describe('AdvanceDialog', () => {
       expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null }, 2)
     })
 
+    it('asks the line for a completed milling without one, even when nothing starts', () => {
+      const onConfirm = vi.fn()
+      wrap(<AdvanceDialog preview={{ completed: MILLING, started: [] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line')).toBeInTheDocument()
+      expect(screen.getByTestId('queue-advance-confirm')).toBeDisabled()
+      fireEvent.click(radio('queue-advance-line-option-2'))
+      fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+      expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null }, 2)
+    })
+
     it('sends no line when the operator leaves it unstated', () => {
       const onConfirm = vi.fn()
       wrap(<AdvanceDialog preview={{ completed: null, started: [QUEUED] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
@@ -262,8 +272,12 @@ describe('QueuePage "Avanza…" with the destination', () => {
       expect(advanceRequests[0]).toEqual({ expected_completed_id: 13, line_id: 2 })
       expect(await within(dialog).findByText("La linea scelta non esiste o non è più attiva: scegline un'altra.")).toBeInTheDocument()
       expect(within(dialog).queryByTestId('queue-advance-error')).toBeNull()
-      // the operator picks another line: the next request carries it
+      // the refused line can no longer be picked, and the confirm waits for another choice
+      expect(within(within(dialog).getByTestId('queue-advance-line-option-2')).getByRole('radio')).toBeDisabled()
+      expect(within(dialog).getByTestId('queue-advance-confirm')).toBeDisabled()
+      // the operator picks another line: the error goes, the next request carries it
       fireEvent.click(within(within(dialog).getByTestId('queue-advance-line-option-1')).getByRole('radio'))
+      expect(within(dialog).queryByText("La linea scelta non esiste o non è più attiva: scegline un'altra.")).toBeNull()
       fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
       await waitFor(() => expect(advanceRequests).toHaveLength(2))
       expect(advanceRequests[1]).toEqual({ expected_completed_id: 13, line_id: 1 })
