@@ -31,15 +31,22 @@ const account = {
 // The server as the credits view answers: the status and the search filter the rows, the
 // totals are those of the rows that pass. Every request is recorded with its query.
 let requests
-function server({ rows = [rossi, bianchi], fail = false } = {}) {
+// `down`: the reads that fail while it says so ({ cash, campaigns }), read at every request.
+function server({ rows = [rossi, bianchi], fail = false, down = {} } = {}) {
   requests = []
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const [path, search = ''] = String(url).replace(/^.*\/api\/v1/, '').split('?')
     const query = new URLSearchParams(search)
     const method = init.method || 'GET'
     requests.push({ method, path, query })
-    if (method === 'GET' && path === '/campaigns/') return response({ results: [{ id: 1, label: '2026/27' }] })
-    if (method === 'GET' && path === '/credits/cash-summary/') return response({ total: '50.00', methods: [{ method: 'cash', count: 2, amount: '50.00' }], undocumented: '0.00' })
+    if (method === 'GET' && path === '/campaigns/') {
+      if (down.campaigns) return response({ detail: 'Campagne non raggiungibili' }, 500)
+      return response({ results: [{ id: 1, label: '2026/27' }] })
+    }
+    if (method === 'GET' && path === '/credits/cash-summary/') {
+      if (down.cash) return response({ detail: 'Riepilogo di cassa non disponibile' }, 503)
+      return response({ total: '50.00', methods: [{ method: 'cash', count: 2, amount: '50.00' }], undocumented: '0.00' })
+    }
     if (method === 'GET' && path === '/credits/') {
       if (fail) return response({ detail: 'Archivio dei crediti non raggiungibile' }, 500)
       const term = (query.get('q') || '').toLowerCase()
@@ -129,6 +136,30 @@ describe('CreditsPage', () => {
     renderPage()
     expect(await screen.findByTestId('credits-load-error')).toHaveTextContent('Archivio dei crediti non raggiungibile')
     expect(screen.queryByTestId('credits-empty')).toBeNull()
+  })
+
+  it("a failed read of today's cash or of the campaigns is an error with a retry, never an empty tile or filter", async () => {
+    const down = { cash: true, campaigns: true }
+    server({ down })
+    renderPage()
+    const cashError = await screen.findByTestId('credits-cash-error')
+    expect(cashError).toHaveTextContent("Impossibile leggere gli incassi di oggi.")
+    expect(cashError).toHaveTextContent('Riepilogo di cassa non disponibile')
+    expect(screen.getByTestId('credits-stat-today')).toHaveTextContent('—')
+    const campaignsError = await screen.findByTestId('credits-campaigns-error')
+    expect(campaignsError).toHaveTextContent('Impossibile leggere le campagne')
+    expect(campaignsError).toHaveTextContent('Campagne non raggiungibili')
+    expect(within(screen.getByTestId('credits-filter-campaign')).queryByRole('option', { name: '2026/27' })).toBeNull()
+    expect(await screen.findByTestId('credits-row-7')).toBeInTheDocument() // the list is read all the same
+
+    down.cash = false
+    down.campaigns = false
+    fireEvent.click(within(cashError).getByTestId('credits-cash-error-retry'))
+    fireEvent.click(within(campaignsError).getByTestId('credits-campaigns-error-retry'))
+    await waitFor(() => expect(screen.getByTestId('credits-stat-today')).toHaveTextContent('50,00 €'))
+    expect(screen.queryByTestId('credits-cash-error')).toBeNull()
+    await waitFor(() => expect(screen.queryByTestId('credits-campaigns-error')).toBeNull())
+    expect(within(screen.getByTestId('credits-filter-campaign')).getByRole('option', { name: '2026/27' })).toBeInTheDocument()
   })
 
   it('opens the payment of a row and the account of a customer', async () => {

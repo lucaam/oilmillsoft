@@ -326,7 +326,9 @@
       "expand": "Show credits and payments",
       "member": "Member",
       "empty": "No open credits",
-      "remind_selected": "Prepare the summary"
+      "remind_selected": "Prepare the summary",
+      "cash_failed": "Could not read today's payments.",
+      "campaigns_failed": "Could not read the campaigns: the filter shows \"All campaigns\" only."
     },
     "filters": {
       "status": "Status",
