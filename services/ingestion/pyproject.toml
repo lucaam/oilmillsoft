@@ -32,4 +32,9 @@ target-version = "py311"
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E9", "F", "B", "I"]
+# S: the security checks of bandit; B: bugbear
+select = ["E9", "F", "B", "I", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest's asserts
+"tests/**" = ["S101"]

@@ -28,7 +28,7 @@ def _run(snippet, **env_overrides):
         **env_overrides,
     }
     code = "import django\ndjango.setup()\n" + textwrap.dedent(snippet)
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 (the tests' interpreter on the test's code)
         [sys.executable, "-c", code], cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=120,
     )
     assert result.returncode == 0, result.stderr

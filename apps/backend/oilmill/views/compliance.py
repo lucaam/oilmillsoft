@@ -120,7 +120,8 @@ class SelfUseExportView(APIView):
         writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
         writer.writerow(CSV_HEADER)
         for position in positions:
-            writer.writerow([
+            # every text cell passes text_cell (oilmill.spreadsheet), the rest are numbers and choices
+            writer.writerow([  # nosemgrep: python.django.security.injection.csv-writer-injection.csv-writer-injection
                 _csv_text(position.customer_number),
                 _csv_text(position.display_name),
                 position.group_size,

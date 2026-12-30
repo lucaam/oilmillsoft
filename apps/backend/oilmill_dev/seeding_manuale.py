@@ -152,7 +152,8 @@ def _restart_ids():
         for model in STABLE_IDS:
             table = model._meta.db_table
             cursor.execute(
-                f"SELECT setval(pg_get_serial_sequence(%s, 'id'), COALESCE(MAX(id), 0) + 1, false) FROM {connection.ops.quote_name(table)}",
+                # a model's table, quoted
+                f"SELECT setval(pg_get_serial_sequence(%s, 'id'), COALESCE(MAX(id), 0) + 1, false) FROM {connection.ops.quote_name(table)}",  # noqa: S608
                 [table],
             )
 

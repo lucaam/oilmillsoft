@@ -879,7 +879,7 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
         if e.response is not None:
             try:
                 api_detail = json.dumps(e.response.json(), ensure_ascii=False)
-            except:
+            except ValueError:  # not a JSON body: the error's own text
                 pass
         logger.error(f"[FAIL] {cleaned['customer_number']}: {api_detail}")
         errors.append(make_error_entry(

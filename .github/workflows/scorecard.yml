@@ -1,0 +1,50 @@
+name: Scorecard
+
+# OpenSSF Scorecard (https://scorecard.dev): the supply-chain checks of the repository (pinned
+# actions, token permissions, branch protection, code review, SAST, dangerous workflows...). The
+# results go to code scanning and are published on api.scorecard.dev for the badge of README.md.
+# Publishing has its rules (https://github.com/ossf/scorecard-action#workflow-restrictions): no
+# env or defaults in the workflow or in the job, no write permission at the workflow level, only
+# the approved actions in the job (no run steps). Hence a workflow of its own, on the default
+# branch only: every push to main, weekly (the Maintained check) and on a branch protection change.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "37 4 * * 1"
+  branch_protection_rule:
+
+permissions: {}
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    name: OpenSSF Scorecard
+    if: github.event.repository.default_branch == github.ref_name
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload the results
+      id-token: write # sign the results published to api.scorecard.dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scorecard analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: results.sarif
+          category: scorecard

@@ -44,7 +44,25 @@ Scopo: fornire regole chiare per lo sviluppo dei modelli Django, dello schema DB
 - Regole dei test: locator per ruolo, etichetta o `data-test-subj`; asserzioni web-first; persistenza verificata dopo un reload o via API; nessun `waitForTimeout`; nelle viste pubbliche, verifica esplicita che non compaiano dati personali. I dettagli sono nella skill `.claude/skills/e2e` e nell'agente `e2e-playwright`.
 
 7) CI e controllo qualità
-- `.github/workflows/ci.yml`: backend (ruff, migrazioni, pytest su Postgres), ingestion, simulatori di sviluppo, web-ui (lint, vitest, build) a ogni push e PR; E2E di notte e su richiesta.
+- `.github/workflows/ci.yml`: backend (ruff, migrazioni, pytest su Postgres), ingestion, simulatori di sviluppo, web-ui (lint, vitest, build), manuale, sito della documentazione, chart Helm, stack di produzione, smoke E2E, lint dei workflow e scansione dei segreti, a ogni PR. Gli E2E completi girano di notte e su richiesta (`e2e.yml`).
+- Analisi statica, in `.github/workflows/code-scanning.yml`: gira a ogni PR, a ogni push su main e ogni settimana, con strumenti liberi e senza account.
+  - CodeQL su Python, JavaScript/TypeScript e workflow, con le query `security-extended` (`.github/codeql/codeql-config.yml`).
+  - Semgrep CE con i ruleset del registry (`.semgrepignore`).
+  - Trivy: vulnerabilità dei lock file e segreti; configurazione dei Dockerfile e del chart Helm (`.trivyignore.yaml`).
+  - Hadolint sui Dockerfile (`.hadolint.yaml`).
+  - Dependency review: la PR fallisce se aggiunge una dipendenza con una vulnerabilità almeno high o con licenza GPL o AGPL.
+  - OpenSSF Scorecard, solo su main (`scorecard.yml`): il punteggio è nel badge del README.
+- Nel codice: le regole `S` (bandit) e `B` (bugbear) di ruff nei tre progetti Python; in ESLint niente `eval`, URL `javascript:` o HTML scritto da stringhe.
+- Dove si leggono i risultati:
+  - nel repository, in **Security → Code scanning**, filtrando per strumento (`tool:Semgrep OSS`, `tool:Trivy`...) e per branch;
+  - nella PR, come annotazioni sulle righe e nei controlli "Code scanning results";
+  - da riga di comando: `gh api repos/lucaam/oilmillsoft/code-scanning/alerts`.
+- Un falso positivo si sopprime nel punto più vicino, sempre con il motivo:
+  - ruff: `# noqa: S105` sulla riga; `per-file-ignores` nel `pyproject.toml` solo per un tipo di file (i test);
+  - Semgrep: `nosemgrep: <id della regola>` in un commento sulla riga o su quella sopra; un percorso intero in `.semgrepignore`;
+  - Trivy: una voce di `.trivyignore.yaml` con `paths` e `statement`, più `expired_at` per una vulnerabilità ancora senza correzione;
+  - Hadolint: `# hadolint ignore=DL3008` sulla riga sopra l'istruzione; una regola per tutto il repository in `.hadolint.yaml`;
+  - CodeQL: "Dismiss alert" nell'avviso, con il motivo.
 - Prima del commit: skill `/verifica` e review dell'agente `revisore`.
 - Ogni PR che tocca modelli, migrazioni, API o comportamento della UI include test backend ed E2E dei flussi toccati. Le modifiche breaking richiedono approvazione esplicita.
 

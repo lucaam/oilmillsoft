@@ -17,8 +17,10 @@ def _load_with_mdb_export(db_path: str, table_name: str) -> tuple[list[CustomerR
     records: list[CustomerRecord] = []
     issues: list[ImportIssue] = []
 
-    process = subprocess.run(
-        ["mdb-export", db_path, table_name],
+    # mdb-export of mdbtools from the PATH, an argument list (no shell); the table name of the
+    # command line (--accdb-table)
+    process = subprocess.run(  # noqa: S603
+        ["mdb-export", db_path, table_name],  # noqa: S607
         capture_output=True,
         text=True,
         check=False,
@@ -90,7 +92,7 @@ def _load_with_pyodbc(db_path: str, table_name: str) -> tuple[list[CustomerRecor
         with pyodbc.connect(conn_str) as conn:
             cursor = conn.cursor()
             # every column, as mdb-export: the migration reads city, phones, birth date... from raw
-            cursor.execute(f"SELECT * FROM {table_name}")
+            cursor.execute(f"SELECT * FROM {table_name}")  # noqa: S608 (TABLE_NAME checked it above)
             columns = [column[0] for column in cursor.description]
             for index, values in enumerate(cursor.fetchall(), start=2):
                 row = {column: _odbc_text(value) for column, value in zip(columns, values, strict=True)}
