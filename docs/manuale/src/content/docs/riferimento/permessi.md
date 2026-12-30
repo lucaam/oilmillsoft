@@ -284,7 +284,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
-- Nella pagina **Coda**, con più linee attive, la linea la scelgono il personale d'ufficio e il Tablet, all'avvio e in **Avanza…**. Con **Avanza…** una partita prenotata resta sulla linea della sua prenotazione; la linea liberata dalla molitura completata va alla prima delle altre, se è ancora libera; le successive vanno sulla linea scelta, oppure restano senza linea con **Non indicata: nessuna linea registrata**.
+- Nella pagina **Coda**, con più linee attive, la linea la scelgono il personale d'ufficio e il Tablet, all'avvio e in **Avanza…**. Con **Avanza…** una partita prenotata resta sulla linea della sua prenotazione, se è ancora attiva; la linea liberata dalla molitura completata va alla prima delle altre, se è ancora libera; le successive vanno sulla linea scelta, oppure restano senza linea con **Non indicata: nessuna linea registrata**.
 - Una partita si rimuove dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.

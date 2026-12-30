@@ -90,7 +90,8 @@ danno 36: (15 + 36) ÷ (100 + 300) = 12,75 %. Non è la media delle due rese (15
 ### Il grafico
 
 **Andamento cumulato per giorno di campagna** sovrappone le campagne: sull'asse orizzontale i
-**Giorni dal 1° luglio**, sull'asse verticale il totale progressivo. In **Grandezza del grafico**
+**Giorni dal 1° luglio**, sull'asse verticale il totale progressivo, con l'unità scritta sopra il
+grafico, per esempio «kg conferiti (cumulati)». In **Grandezza del grafico**
 scegli **Conferiti**, **Moliti** o **Olio**.
 
 ### Le tabelle

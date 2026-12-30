@@ -207,14 +207,19 @@ torna **Arrivata**.
 
 Un cliente segnato **Assente** che arriva in ritardo si registra allo stesso modo.
 
-All'avvio della molitura una partita prenotata va sulla linea dello slot: con più linee attive la
-finestra della linea propone **Quella della prenotazione** (vedi
-[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Anche con
-**Avanza…** una partita prenotata va sulla linea dello slot, qualunque linea lasci libera la
-molitura completata e qualunque **Linea** sia scelta nella finestra. Se tutte le partite da avviare
-sono prenotate e la molitura che si completa, se c'è, ha già una linea, la finestra non chiede la
-linea (vedi
-[Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
+All'avvio della molitura una partita prenotata va sulla linea dello slot, se quella linea è ancora
+attiva: con più linee attive la finestra della linea propone **Quella della prenotazione**, già
+scelta (vedi
+[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Se la linea dello
+slot è stata disattivata dopo la prenotazione, la finestra non propone **Quella della
+prenotazione**: resta **Non indicata**, nessuna opzione è già scelta e sotto **Linea** compare "La
+linea della prenotazione non è più attiva: scegli la linea.".
+
+Anche con **Avanza…** una partita prenotata va sulla linea dello slot, se è ancora attiva,
+qualunque linea lasci libera la molitura completata e qualunque **Linea** sia scelta nella
+finestra. Su una linea disattivata va come una partita senza prenotazione. Quando la finestra chiede
+la linea è spiegato in
+[La linea delle partite avviate](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate).
 
 <!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (b6798dd8, services/queue.py:442-446): con Avanza… la partita prenotata resta sulla linea della prenotazione. -->
 
@@ -245,8 +250,9 @@ installa il programma (vedi [Coda pubblica](/manuale/installazione/coda-pubblica
 2. Sceglie lo **Slot**. Di ogni slot vede solo **Disponibile**, **Pochi posti** o **Completo**, mai i
    kg o i nomi degli altri.
 3. Scrive le **Olive stimate (kg)** nei limiti della linea, la provenienza e la **Destinazione
-   dell'olio**. Sotto il campo la pagina scrive i limiti: «Da … kg a … kg.», con «—» al posto del
-   limite che la linea non ha. Con **Vendita** la pagina avvisa: «Se vendi l'olio, può servire il fascicolo
+   dell'olio**. Sotto il campo la pagina scrive i limiti della linea: «Da … a … kg.» con il minimo
+   e il massimo, «Fino a … kg.» con il solo massimo, «Almeno … kg.» con il solo minimo. Per una
+   linea senza limiti non scrive nulla. Con **Vendita** la pagina avvisa: «Se vendi l'olio, può servire il fascicolo
    aziendale prima della molitura: portalo all'arrivo.»
 4. Scrive **Nome** e **Telefono** o **Email**. Codice fiscale e partita IVA non si chiedono: li
    raccoglie l'ufficio all'arrivo.

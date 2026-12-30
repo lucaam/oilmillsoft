@@ -284,6 +284,11 @@ link. **Rigenera link pubblico** e stampa una nuova copia cliente.
 **La provenienza si apre in sola lettura.** La pesata è validata o la sua partita è in molitura:
 la modifica passa all'ufficio o a un amministratore.
 
+**Impossibile caricare la provenienza** con **Riprova**, al posto del modulo. Il programma non è
+riuscito a leggere la provenienza della pesata o l'elenco delle cultivar, per esempio per la rete.
+Finché la lettura non riesce il modulo non compare, così non scegli da un elenco delle cultivar
+vuoto. Premi **Riprova**.
+
 **"«…» è già usata da pesate o contratti: disattivala invece di eliminarla."** Mentre l'elenco era
 aperto, la cultivar è finita sulla provenienza di una pesata o in un contratto d'acquisto. Togli la
 spunta da **Attiva: si può scegliere sulle pesate** invece di eliminarla.

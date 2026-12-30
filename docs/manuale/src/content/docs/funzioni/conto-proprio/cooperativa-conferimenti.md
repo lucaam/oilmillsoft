@@ -24,6 +24,7 @@ Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Conferimenti**,
 | Vedere il valore liquidato di ogni conferimento (**Liquidato**) | sì | sì | no |
 | Vedere la prevalenza mutualistica | sì | sì | no |
 | Vedere, registrare e modificare gli impegni di conferimento | sì | sì | no |
+| Revocare l'approvazione di un conferimento senza pagamenti (in **Acquisti**) | sì | sì | no |
 
 **Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina.
 
@@ -61,6 +62,8 @@ Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni*
 - il socio ha acconti non stornati nella campagna, pagati o no: "Il socio ha acconti nella campagna: chiedi a un amministratore di stornarli (Soci › Liquidazioni).". Gli amministratori leggono "Il socio ha acconti nella campagna: storna prima gli acconti (Soci › Liquidazioni), e di un acconto pagato prima i suoi pagamenti.".
 
 Nel secondo caso un amministratore storna prima gli acconti del socio in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#stornare-un-acconto): di un acconto pagato storna prima i pagamenti (vedi [Stornare un pagamento](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#stornare-un-pagamento)). Poi storni il conferimento.
+
+Un conferimento con il prezzo **Approvata**, approvato con una versione precedente del programma, non ha **Storna**. Un amministratore lo apre in **Acquisti**, scheda **Assunzioni**, e preme **Revoca l'approvazione** con un motivo: si può finché il conferimento non ha pagamenti. Il conferimento torna **Valorizzata** e si storna (vedi [Revocare l'approvazione](/manuale/funzioni/conto-proprio/acquisti-di-olive/#revocare-lapprovazione)).
 
 Anche l'invalidazione della pesata storna il conferimento, con gli stessi blocchi e gli stessi messaggi, secondo il ruolo. Controlla in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/) se il piano della campagna è approvato o se il socio ha acconti.
 
@@ -121,7 +124,7 @@ Il valore dei conferimenti c'è solo dopo l'approvazione del piano di liquidazio
 - **Registro SIAN.** Ogni conferimento è un A1 con il socio come controparte, poi il B3 della partita propria (guida rapida SIAN al registro olio v6, p. 63). Il servizio resta T0A/T0B.
 - **Fascicolo aziendale.** Per il conferimento il fascicolo del socio serve sempre: chi conferisce non produce olio per il proprio autoconsumo, quindi non vale l'esenzione dei 350 kg (L. 9/2013 art. 16). Senza fascicolo valido nella campagna il conferimento chiede una conferma con motivo; non blocca.
 - **Prevalenza.** La prevalenza delle cooperative agricole è negli artt. 2512-2513 del codice civile (prodotti conferiti dai soci oltre il 50 % per quantità o valore), che la specifica non ha riletto: il calcolo è solo informativo e non blocca nulla. Se e come contare produzione propria, servizi ed esercizio è una domanda al commercialista.
-- **Il conferimento si paga con la liquidazione.** Il piano di liquidazione conta tutti i conferimenti della campagna. In **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva: il dettaglio dice "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa." e offre solo la conferma degli avvisi e **Storna**. Il conferimento non diventa mai una scadenza del fornitore e non si paga dalla scheda **Pagamenti** di **Acquisti**. Così il socio non viene pagato due volte.
+- **Il conferimento si paga con la liquidazione.** Il piano di liquidazione conta tutti i conferimenti della campagna. In **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva: il dettaglio dice "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa." e offre solo la conferma degli avvisi e **Storna**; su un conferimento approvato con una versione precedente del programma, al posto di **Storna**, gli amministratori vedono **Revoca l'approvazione** (vedi [Stornare un conferimento](#stornare-un-conferimento)). Il conferimento non diventa mai una scadenza del fornitore e non si paga dalla scheda **Pagamenti** di **Acquisti**. Così il socio non viene pagato due volte.
 - **Impegni e termini.** Lo scostamento dall'impegno è solo un avviso. Il D.Lgs. 198/2021 (art. 4 lett. g) esclude dal divieto di rifiutare la conferma scritta i prodotti consegnati dal socio alla propria cooperativa, se lo statuto ha effetti analoghi; per i termini di pagamento non prevede eccezioni per le cooperative (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).
 
 ## Problemi frequenti

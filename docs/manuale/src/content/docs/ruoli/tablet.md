@@ -39,7 +39,9 @@ nel **Menu** delle viste a schermo intero, come la **Vista tablet**. Vedi
    nuova**. Vedi [Formare una partita](/manuale/funzioni/conferimento/coda/#dai-suggerimenti).
 4. Porta le partite **In molitura** quando entrano nelle macchine. Con più linee attive scegli in
    **Su quale linea va la partita n. N?** la linea della partita, oppure, per una partita
-   prenotata, **Quella della prenotazione**. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
+   prenotata, **Quella della prenotazione**, già scelta. Se la linea della prenotazione è stata
+   disattivata, la finestra dice "La linea della prenotazione non è più attiva: scegli la linea." e
+   aspetta la tua scelta. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
    passaggi sono nel menu della card. Con la capienza piena la corsia **In coda** mostra
    **Capienza piena N/M**. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura).
 5. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi

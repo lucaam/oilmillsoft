@@ -393,8 +393,9 @@ partita IVA nessun DDT si emette.
   se ci sono lotti che restano in attesa.
   Lo storno della classificazione riporta in attesa i lotti che quella classificazione aveva
   aggiornato, se non sono stornati e hanno ancora quella categoria. Un lotto della botte passato a
-  quella categoria senza il collegamento alla classificazione resta com'è, e lo storno lo segnala:
-  «Un lotto della botte non torna in attesa di classificazione: controllane la categoria.» (vedi
+  quella categoria senza il collegamento alla classificazione resta com'è, e lo storno lo segnala
+  con il codice del lotto: «Il lotto … non torna in attesa di classificazione: controllane la
+  categoria.» (vedi
   [Stornare una classificazione](/manuale/funzioni/sian/classificazione/#stornare-una-classificazione)).
   Negli altri casi, per cambiare la categoria storna il confezionamento, finché il lotto non è in un
   DDT emesso, e registralo di nuovo.

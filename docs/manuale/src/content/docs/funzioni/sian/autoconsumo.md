@@ -49,15 +49,15 @@ La tabella ha una riga per cliente della campagna:
 |---|---|
 | **Numero**, **Cliente** | Il cliente. Il badge **stesso CUAA** dice che altri clienti hanno lo stesso CUAA: i totali sono del produttore |
 | **Stato** | **Fascicolo richiesto**, **Vicino alla soglia**, **In regola** oppure **Fascicolo presente** |
-| **Caricato presso questo frantoio** | L'olio delle moliture completate nella campagna, in kg |
+| **Caricato qui** | L'olio delle moliture completate in questo frantoio nella campagna, in kg |
 | **Molito altrove** | L'olio dichiarato dal cliente per la campagna, molito in altri frantoi |
 | **Previsione** | L'olio atteso dalle olive già conferite e non ancora molite |
 | **Totale** | Caricato, molito altrove e previsione sommati, con la barra verso la soglia |
 | **Residuo** | La soglia meno il totale; negativo oltre la soglia |
-| **Destinazione dell'olio**, **Fascicolo aziendale** | I dati del profilo del cliente |
+| **Destinazione**, **Fascicolo** | La destinazione dell'olio e il fascicolo aziendale del profilo del cliente |
 | **Altri avvisi** | Gli altri codici di conformità (vedi sotto) |
 
-Le colonne **Molito altrove**, **Residuo** e **Destinazione dell'olio** sono nascoste: il
+Le colonne **Molito altrove**, **Residuo** e **Destinazione** sono nascoste: il
 **Totale** comprende comunque l'olio molito altrove. Per mostrarle premi **Colonne** e scegli quelle
 che ti servono.
 

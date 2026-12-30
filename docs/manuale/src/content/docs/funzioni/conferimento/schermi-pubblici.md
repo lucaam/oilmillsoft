@@ -165,8 +165,9 @@ stampata nessuna.
 
 La pagina mostra:
 
-- **Pesata** con il numero e lo **Stato**: **Da validare** o **Validata** finché la pesata non è in
-  coda, poi lo stato della partita (**In attesa**, **In molitura**, **Pronto**, **Ritirato**);
+- lo **Stato**: **Da validare** o **Validata** finché la pesata non è in coda, poi lo stato della
+  partita (**In attesa**, **In molitura**, **Pronto**, **Ritirato**). Il numero della pesata non
+  compare;
 - **Numero in coda**, cioè il numero della partita;
 - **Netto** e **Tara**;
 - il **Cliente** mascherato, oppure **Non associato**;
