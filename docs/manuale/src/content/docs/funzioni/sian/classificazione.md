@@ -74,7 +74,9 @@ resta in attesa di classificazione.** oppure **N lotti imbottigliati prima dell'
 botte restano in attesa di classificazione.** Quei lotti contengono un olio diverso da quello
 analizzato: la classificazione non dà loro la categoria. Lo stesso testo segue il rifiuto "Il
 proprietario non ha olio in questa botte in quella data." quando un lotto ha preso tutto l'olio del
-proprietario.
+proprietario. In quel caso il numero conta tutti i lotti del proprietario confezionati «in attesa»
+da quella botte fino al giorno scelto, anche quelli confezionati dopo l'ultimo carico: nessuno
+prende la categoria.
 
 <!-- screenshot: sian-classifica | /sian_registry?tab=classifications | office | Il modulo Classifica l'olio con botte, proprietario e categoria -->
 
@@ -92,7 +94,8 @@ La classificazione segue le regole della scheda **Qualità** delle Regole ammini
 - se mancano parametri chimici chiede una conferma con un motivo.
 
 Le prime due regole valgono anche per la categoria di una bozza T0A, T0B o C4: una categoria che la
-regola blocca non compare nella bozza, e l'olio resta in attesa di classificazione (vedi
+regola blocca compare nella bozza solo se un'analisi la dimostra, altrimenti l'olio resta in attesa
+di classificazione (vedi
 [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)). I dettagli sono in
 [Qualità](/manuale/funzioni/molitura/qualita/).
 

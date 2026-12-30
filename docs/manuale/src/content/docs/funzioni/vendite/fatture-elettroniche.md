@@ -293,6 +293,14 @@ fattura. In **Serie** di una bozza compare solo per le fatture per conto dei soc
 fatture e le autofatture il campo non la offre. All'**Ufficio** non compare nemmeno nel filtro
 **Serie** dell'elenco.
 
+La serie AS è attiva dall'installazione. Se è disattivata, il pagamento a un socio si registra
+senza la fattura per conto del socio, con la causa «La serie dei soci (AS) non è attiva: va
+attivata tra le serie delle fatture elettroniche.» (vedi
+[Creare la fattura dopo il pagamento](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#creare-la-fattura-dopo-il-pagamento)).
+Non ancora disponibile: attivare o disattivare la serie AS da questa pagina. Il server lo permette
+solo agli amministratori, con un motivo, e solo per la serie AS, ma la pagina non ha ancora il
+comando: per riattivarla chiedi all'assistenza.
+
 ## Correggere una bozza
 
 1. Apri la bozza dalla scheda **Bozze** con **Apri**.
@@ -330,8 +338,8 @@ dichiarato, e la sua data non può precedere la data dichiarata. Il punto di par
 imposta solo finché la serie non ha documenti in quell'anno; il progressivo dei file può solo
 aumentare. Il [Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di partenza della numerazione impostato** e **Progressivo d'invio allo SdI impostato**.
 
-Il file segue lo schema FatturaPA in vigore alla data della fattura: 1.2.3 fino al 10/1/2027, 1.2.4
-dall'11/1/2027.
+Il file segue lo schema FatturaPA in vigore il giorno in cui generi la fattura: 1.2.3 fino al
+10/1/2027, 1.2.4 dall'11/1/2027.
 
 :::caution
 La generazione non si annulla. Prima di premere **Genera la fattura** controlla cliente, righe,

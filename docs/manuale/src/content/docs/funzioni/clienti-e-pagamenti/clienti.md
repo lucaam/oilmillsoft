@@ -408,6 +408,12 @@ lettere. Per un paese estero il comune si scrive a mano in **Città**.
 sotto **Cerca indirizzo**: il servizio esterno che propone gli indirizzi non ha risposto. Compila
 **Tipo via**, **Nome via**, **Numero civico** e **Comune / Città** nei loro campi.
 
+**"Il servizio degli indirizzi non è disponibile: scrivi l'indirizzo a mano."** Il messaggio
+compare sotto **Cerca indirizzo** quando il server non riesce a contare le ricerche di indirizzi:
+senza quel conteggio non interroga il servizio esterno. Compila **Tipo via**, **Nome via**,
+**Numero civico** e **Comune / Città** nei loro campi, e avvisa il tecnico: la causa e il rimedio
+sono in [Risoluzione dei problemi](/manuale/installazione/risoluzione-problemi/#redis).
+
 **Cerca indirizzo non propone nulla.** Scrivi almeno 5 caratteri e smetti di scrivere per 1
 secondo. Il programma fa al massimo una ricerca di indirizzi al secondo per tutta
 l'installazione: se dopo il nuovo tentativo il servizio è ancora occupato, non compare nulla.

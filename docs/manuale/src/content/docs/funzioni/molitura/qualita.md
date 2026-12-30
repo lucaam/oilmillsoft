@@ -294,9 +294,11 @@ amministratore non lo indica, nessuna molitura è idonea alle menzioni «a fredd
 Con una sola linea attiva il programma attribuisce ogni molitura a quella linea. Con più linee
 attive il personale d'ufficio e il **Tablet** scelgono la linea all'avvio (**Su quale linea va la
 partita n. …?**, vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura));
-una partita prenotata prende la linea dello slot. Una molitura avviata con **Non indicata**, o con
-**Avanza…** senza prenotazione, non ha una linea: risulta **Non idonea** con **Linea non indicata** e
-la lettura a mano viene rifiutata con **Indica la linea.**
+una partita prenotata prende la linea dello slot. **Avanza…** dà alla prima partita che avvia la
+linea della molitura completata (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#far-avanzare-la-coda)).
+Una molitura avviata con **Non indicata**, o con **Avanza…** quando né la molitura completata né la
+prenotazione le danno una linea, non ha una linea: risulta **Non idonea** con **Linea non indicata**
+e la lettura a mano viene rifiutata con **Indica la linea.**
 :::
 
 Cambiare il sistema di estrazione o la potenzialità di una linea dopo la data della dichiarazione a
@@ -425,8 +427,8 @@ gli amministratori impostano:
 
 | Campo | Valori | Default |
 |---|---|---|
-| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria di una bozza SIAN di T0A, T0B o C4: con **Blocca** la bozza non offre l'extravergine e il vergine, e l'olio resta in attesa di classificazione (vedi [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)) |
-| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma**. Con **Blocca** anche la bozza SIAN di T0A, T0B o C4 non offre il lampante |
+| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria di una bozza SIAN di T0A, T0B o C4: con **Blocca** la bozza offre l'extravergine e il vergine solo se un'analisi della partita, della molitura o della botte li dimostra, con tutti i parametri presenti e nei limiti; altrimenti l'olio resta in attesa di classificazione (vedi [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)) |
+| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma**. Con **Blocca** anche la bozza SIAN di T0A, T0B o C4 offre il lampante solo se c'è un'analisi, qualunque sia il suo risultato |
 | **Campione della botte precedente a un carico** | **Blocca**, **Chiedi una conferma** | **Blocca** |
 | **Campione della partita in una botte con altri carichi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
 | **Parametro chimico mancante nell'analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
@@ -458,7 +460,8 @@ La linea non ha il sistema di estrazione. Un amministratore lo indica nella sche
 
 **Le moliture sono «Non idonea» con «Linea non indicata».**
 Ci sono più linee attive e la molitura è partita senza linea: con **Non indicata**, o con
-**Avanza…** senza prenotazione. Vedi l'avviso in [Linee di lavorazione](#linee-di-lavorazione).
+**Avanza…** quando né la molitura completata né la prenotazione le hanno dato una linea. Vedi
+l'avviso in [Linee di lavorazione](#linee-di-lavorazione).
 Non ancora disponibile: indicare la linea dopo l'avvio.
 
 **«Manca la «Dichiarazione a freddo»».**

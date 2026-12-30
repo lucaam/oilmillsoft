@@ -228,8 +228,8 @@ coda.
 
 La linea serve alle menzioni «a freddo» e alle stime di sansa e acque di vegetazione: vedi
 [Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione). Con una sola linea attiva la
-finestra non si apre e la molitura va su quella linea. **Avanza…** non chiede la linea: vale quella
-dello slot della prenotazione, se la partita ne ha una.
+finestra non si apre e la molitura va su quella linea. **Avanza…** non chiede la linea: vedi
+[Far avanzare la coda](#far-avanzare-la-coda).
 
 Con la capienza piena **Avvia molitura** è disattivato e la corsia **In coda** mostra **Capienza
 piena N/M**: completa prima una molitura in corso.
@@ -281,8 +281,15 @@ non avviate**, con il motivo. Gli avvisi della partita completata, per esempio u
 dalle rese previste, sono nel riepilogo con il numero della partita (vedi
 [Quantità, densità e resa](/manuale/funzioni/molitura/molitura/#quantità-densità-e-resa)). Se su
 questo dispositivo ci sono operazioni non ancora inviate, l'anteprima lo segnala: mostra lo stato
-del server. **Avanza…** non chiede la linea delle partite che avvia: vale quella della
-prenotazione, se c'è.
+del server.
+
+**Avanza…** non chiede la linea delle partite che avvia:
+
+- la prima partita avviata va sulla linea della molitura completata, se quella molitura ne ha una,
+  anche se la partita è prenotata su un'altra linea;
+- le altre partite, e la prima quando la molitura completata non ha una linea, vanno sulla linea
+  dello slot della prenotazione, se la partita ne ha una, altrimenti restano senza linea indicata
+  (con una sola linea attiva vale quella).
 
 ## Rimettere in coda, riaprire, annullare il ritiro
 

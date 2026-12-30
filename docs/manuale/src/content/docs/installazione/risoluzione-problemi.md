@@ -248,12 +248,18 @@ che `OILMILL_VAPID_PRIVATE_KEY` sia impostata, che `OILMILL_OUTBOUND_MESSAGES_EN
 ## Redis
 
 **Nel log del backend compare `Cache … failed: Redis unreachable, continuing without it` (o `Attempt counter unavailable`).**
-Il backend non raggiunge Redis e continua senza: nessuna richiesta fallisce per questo. Finché
-Redis non torna:
+Il backend non raggiunge Redis e continua senza: nessuna richiesta fallisce per questo, tranne il
+suggerimento degli indirizzi. Finché Redis non torna:
 
-- accesso, salvataggi e suggerimento degli indirizzi funzionano, ma i limiti dei tentativi di
-  accesso ([Account bloccati](/manuale/installazione/esercizio/#account-bloccati)) e delle
-  richieste non contano;
+- accesso e salvataggi funzionano, ma i limiti dei tentativi di accesso
+  ([Account bloccati](/manuale/installazione/esercizio/#account-bloccati)) e delle richieste non
+  contano;
+- il suggerimento degli indirizzi si ferma. Il limite di una ricerca al secondo verso
+  `nominatim.openstreetmap.org` si conta in Redis, e senza il conteggio il backend non manda
+  ricerche: risponde `503` con il codice `address_lookup_unavailable`, e nel log compare
+  `Cache add failed: Redis unreachable, continuing without it`. Nella scheda cliente, sotto
+  **Cerca indirizzo**, l'ufficio legge "Il servizio degli indirizzi non è disponibile: scrivi
+  l'indirizzo a mano." e compila l'indirizzo nei suoi campi;
 - le pagine non si aggiornano da sole e gli avvisi ai clienti risultano non inviati: vedi
   [Tempo reale e schermi](#tempo-reale-e-schermi) e
   [Avvisi ai clienti e notifiche](#avvisi-ai-clienti-e-notifiche);
