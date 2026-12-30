@@ -257,6 +257,7 @@
       "approve_failed": "Price not approved",
       "revoke": "Revoke the approval",
       "revoke_title": "Revoke the approval of intake #{{id}}",
+      "revoke_help_contribution": "The contribution goes back to be valued, without its valuation: the settlement plan takes it. A paid contribution, or one in a document, is not revoked.",
       "revoke_help": "The valuation becomes editable again. An intake that is paid, self-invoiced or in a supplier's document cannot be revoked.",
       "revoked": "Approval of intake #{{id}} revoked",
       "revoke_approval_failed": "Approval not revoked",

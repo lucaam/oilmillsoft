@@ -48,8 +48,10 @@ describe('SelfUsePage', () => {
     renderUi(<SelfUsePage user={{ role: 'office' }} />)
     await screen.findByTestId('selfuse-status-9')
     const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent.trim()).filter(Boolean)
-    expect(headers).toEqual(expect.arrayContaining(['Caricato qui', 'Previsione', 'Totale', 'Fascicolo']))
+    expect(headers).toEqual(expect.arrayContaining(['Caricato qui', 'Previsione', 'Totale']))
     expect(headers.every((text) => text.length <= 14)).toBe(true)
+    // the fascicolo's own column is hidden by default: the state names it where it matters
+    expect(headers).not.toContain('Fascicolo')
   })
 
   it('downloads the CSV of the server with the current filters', async () => {

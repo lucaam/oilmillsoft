@@ -249,6 +249,9 @@ describe('the intakes that are not purchases', () => {
     expect(within(flyout).queryByTestId('intake-void')).toBeNull()
     fireEvent.click(within(flyout).getByTestId('intake-revoke'))
     const modal = await screen.findByTestId('intake-revoke-modal')
+    // a contribution goes back to be valued, for the plan: not «la valorizzazione torna modificabile»
+    expect(modal).toHaveTextContent('Il conferimento torna da valorizzare')
+    expect(modal).not.toHaveTextContent('torna modificabile')
     // the reason has the server's limits: a short one sends nothing
     fireEvent.change(within(modal).getByTestId('intake-revoke-reason'), { target: { value: 'Errore' } })
     fireEvent.click(within(modal).getByTestId('intake-revoke-confirm'))
@@ -265,6 +268,16 @@ describe('the intakes that are not purchases', () => {
     expect(within(after).queryByTestId('intake-revoke')).toBeNull()
     // priced again, it can be voided
     expect(within(after).getByTestId('intake-void')).toBeInTheDocument()
+  })
+
+  it('names the partita by its number in the list too', async () => {
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([intake({ queue_ticket_id: 41, queue_number: 8 })])]])
+    wrap(<IntakesTab user={admin} />)
+    const table = await screen.findByTestId('intake-table')
+    fireEvent.click(within(table).getByTestId('data-table-columns'))
+    fireEvent.click(screen.getByTestId('data-table-column-queue_ticket_id'))
+    expect(await within(table).findByText('n. 8')).toBeInTheDocument()
+    expect(table).not.toHaveTextContent('#41')
   })
 
   it('names the partita of an intake by its number, never by its internal id', async () => {

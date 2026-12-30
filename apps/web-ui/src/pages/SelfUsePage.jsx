@@ -166,9 +166,12 @@ export default function SelfUsePage({ user }) {
       defaultHidden: true,
       render: (value) => t(`compliance.destination.${value}`),
     },
+    // hidden by default: the state names the fascicolo where it matters («Fascicolo presente»,
+    // «Fascicolo richiesto»), and the table fits the page with the sidebar open
     {
       field: 'fascicolo_status',
       name: t('compliance.selfuse.columns.fascicolo'),
+      defaultHidden: true,
       render: (value) => t(`compliance.fascicolo.${value}`),
     },
     // a computed column (no field): it does not sort
