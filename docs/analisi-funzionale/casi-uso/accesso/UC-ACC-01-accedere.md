@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione, Ufficio, Mulettista, Molitura]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
-codice: 1c1ff7ee
+versione: 5
+aggiornato: 2026-12-30
+codice: 66da5a92
 ---
 
 # UC-ACC-01 · Accedere al gestionale
@@ -85,6 +85,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R30 | Gli accessi con l'SSO, i collegamenti e i rifiuti restano nel «Registro attività». Gli accessi con password, le uscite e i tentativi sbagliati **non** restano registrati. | Registro |
 | R31 | La pagina di amministrazione tecnica conta gli errori insieme alla pagina di accesso e segue le stesse regole R4, R5, R9 e R26. | Blocco |
 | R32 | «Installa app» compare nel menu dell'utente e nel «Menu» delle viste a schermo intero, così anche il mulettista, che lavora nella «Vista tablet», può installare il gestionale. Compare solo dove il browser può installarlo (collegamento sicuro, app non ancora installata). L'app installata usa lo stesso accesso, la stessa sessione e le stesse regole della pagina nel browser. | Automatico · cambiata il 29/12/2026 |
+| R33 | In «Issuer del provider (URL)» il superuser scrive l'indirizzo del fornitore dell'account aziendale: un indirizzo semplice, con solo l'indirizzo del sito e il percorso, senza parametri, frammento, credenziali o spazi. Altrimenti il salvataggio è rifiutato: «Indica l'issuer del provider: un URL http(s) senza parametri, frammento o spazi.». Il gestionale legge la configurazione del fornitore solo a quell'indirizzo: se il fornitore la manda altrove, «Accedi con SSO» dice «L'SSO non è configurato: chiedi all'amministratore.»; se non risponde, «Il provider SSO non risponde: riprova tra poco.»; se risponde con qualcosa che non è la sua configurazione, «Il provider SSO non ha completato l'accesso: riprova.». | Blocco · cambiata il 30/12/2026 |
 
 ## Esempio
 Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 minuti.
@@ -110,6 +111,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 | Durata della sessione SSO (impostazione dell'installazione) | 12 ore dall'accesso | R21 |
 | Accesso SSO per l'installazione (impostazione dell'installazione) | spento | R20 |
 | «Abilita l'accesso SSO / OAuth» (Configurazione › Impostazioni SSO, solo superuser) | spento | R20 |
+| «Issuer del provider (URL)» (Configurazione › Impostazioni SSO) | vuoto | R33 |
 | «Mappa gruppi → ruoli» (Configurazione › Impostazioni SSO) | vuota | R22 |
 | «Ruolo di chi non è in nessun gruppo mappato» (Configurazione › Impostazioni SSO) | «Nessuno: accesso negato» | R23 |
 | «Crea automaticamente i nuovi utenti SSO (con il ruolo dei loro gruppi)» (Configurazione › Impostazioni SSO) | acceso | R24 |
@@ -139,6 +141,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 - Primo avvio: `bootstrap_first_user` (`POST /api/v1/auth/bootstrap-first-user/`, solo JSON come il login, 1a0330d5; lock su `AppConfiguration`), codice `services/accounts.first_run_setup_code` (HMAC di `SECRET_KEY`), comando `first_run_setup`; `people()` esclude gli utenti di servizio dei dispositivi.
 - Login dell'admin Django: `apps/backend/oilmill/admin_login.py` (`throttled_admin_login`, `PolicyAwareAdminAuthenticationForm`), montato su `/admin/login/` in `config/urls.py`. Politica solo SSO: `login_policy.py` (`sso_only_active`, `is_break_glass_account`, `spend_password_check_time`).
 - SSO: `services/sso.py` (PKCE, `STATE_TTL_SECONDS=600`, `PENDING_LINK_TTL_SECONDS=600`, `MAX_LINK_ATTEMPTS=5`, `ROLE_PRIORITY`, `role_for_groups`, `_apply_role`, `_finish_login` con `set_expiry` assoluto da `OILMILL_SSO_SESSION_HOURS=12`); viste `views/oidc_views.py` (404 con `OILMILL_OIDC_ENABLED=false`); campi `oidc_*` di `AppConfiguration` (`models.py`: `oidc_enabled=False`, `oidc_allow_local_login=True`, `oidc_auto_create_users=True`, `oidc_default_role=""`, `oidc_role_map={}`); PATCH dei campi `oidc_*` solo superuser in `views/settings_dashboard.AppSettingsView`; `manage.py configure_sso` dalle variabili `OILMILL_OIDC_*`. Audit `sso.login`, `sso.link`, `sso.refused`, `sso.unlinked` (`admin.SSOIdentityAdmin`).
+- Issuer e discovery (R33): `sso.plain_issuer` (57e7def1), controllato anche dal serializer delle impostazioni e da `manage.py configure_sso`; la richiesta della discovery non segue i redirect (`not_configured`, destinazione nel log); i valori che vengono dall'esterno vanno nel log con `%r`. Da e95aa83e una discovery che non è JSON è `provider_error`, non più `provider_unreachable`.
 - UI: `apps/web-ui/src/pages/LoginPage.jsx` (nome e logo con `components/BrandMark.jsx`, commit 523f52c7), `SSOLinkConfirmPage.jsx`, `hooks/useCurrentUser.js` (snapshot di sessione offline, 24 h), `offline/logoutGuard.js`, `main.jsx` (`landingPathFor`, evento `oilmill:auth-lost`); chiavi `login.*`, `sso_link.*`, `offline.logout.*`.
 - App installabile (V13, R32; commit 79a30bcb, a19e609e): `features/pwa/InstallMenuItem.jsx` nel menu dell'utente di `components/AppShell.jsx` e, dal commit f8ca98a2, `useInstallAction` nella tastiera del «Menu» di `components/FullscreenLayout.jsx` (`fullscreen-install`, con `InstallHelpModal` per iOS), `pwa/install.js` (`beforeinstallprompt`, iOS senza modalità standalone); chiavi `pwa.install.*`. L'apertura senza rete (V5) richiede il service worker di `src/sw/sw.js` (cd447986), che il browser registra solo con HTTPS (`docs/go-live.md` §2, «Offline con HTTPS»).
 - Test: `apps/backend/oilmill/tests/test_login_protection.py`, `test_first_run.py`, `test_sso.py`, `test_sso_kill_switch.py`, `test_permissions.py` (disattivazione con sessione aperta); E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `sso-login.spec.js`, `sso-link.spec.js`, `roles-and-shell.spec.js`.

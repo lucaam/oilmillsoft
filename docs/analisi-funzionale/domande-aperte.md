@@ -4,7 +4,7 @@
 
 Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una domanda per più persone compare in ciascuna. Le risposte si danno nel fascicolo di revisione.
 
-## Titolare (365)
+## Titolare (366)
 
 | Domanda | Testo | Perché la chiediamo |
 |---|---|---|
@@ -305,6 +305,7 @@ Tutte le domande dei casi d'uso, divise per la persona a cui le chiediamo. Una d
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D5 | Il programma ora fa così (R6, R9, R26): con più linee attive chi avvia la molitura dalla «Coda», ufficio o tablet, sceglie la linea, e «Avanza…» la chiede quando decide qualcosa; una molitura con «Non indicata» non è idonea finché una lettura a mano non ne indica la linea (R27, chiesta in D7). Va bene così? Per la partita prenotata che con «Avanza…» resta sulla linea della prenotazione rispondete a [UC-MOL-04](casi-uso/molitura/UC-MOL-04-registrare-molitura.md) D9. | La modifica ha risposto alla domanda precedente: ora anche il tablet sceglie la linea. La linea della partita prenotata è una scelta provvisoria, chiesta una volta sola in UC-MOL-04. |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D6 | Dopo un cambio della dichiarazione o della linea, volete che le moliture si ricalcolino da sole? | Oggi serve «Ricalcola» su ognuna (R16). |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D7 | Il programma ora fa così (R27, R9): una molitura avviata senza linea prende la linea della prima lettura a mano che la indica, e poi non la cambia più; le sonde non la assegnano. Va bene, o la linea deve sceglierla solo chi avvia la molitura? | È una scelta provvisoria. |
+| [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/D8 | Il programma ora fa così (R28): con una sola linea attiva la molitura la registra, e le moliture già registrate senza linea la prendono se il frantoio ha sempre avuto una sola linea. Va bene, o le moliture vecchie devono restare senza linea finché qualcuno non la indica? | È una scelta provvisoria: la linea registrata decide il «a freddo» e la stima delle acque. |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D1 | Quante linee avete, con che sistema di estrazione e che potenzialità? | Decidono diciture «a freddo», acque e spandimento (R3). |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D3 | Il programma ora fa così (R18): se un cliente ha in botte olio classificato e olio in attesa, il cartello mostra tutte e due le categorie con i kg. Va bene? E le indicazioni facoltative, che seguono la categoria con più kg (R24), vanno stampate anche quando una parte è in attesa? | La modifica ha risposto alla domanda precedente; le indicazioni valgono solo per extra vergine e vergine (R19). |
 | [UC-QUA-03](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md)/D6 | Sul cartello basta il numero del cliente? | Oggi il nome non compare mai (R16). |

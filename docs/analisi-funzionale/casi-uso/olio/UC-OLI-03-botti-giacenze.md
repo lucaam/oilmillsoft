@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Molitura, Amministrazione]
 revisori: [Ufficio, Molitura, Titolare]
 stato: da revisionare
-versione: 2
-aggiornato: 2026-12-29
-codice: 1c1ff7ee
+versione: 3
+aggiornato: 2026-12-30
+codice: 66da5a92
 ---
 
 # UC-OLI-03 · Gestire botti e giacenze
@@ -29,7 +29,7 @@ Ogni botte del frantoio contiene olio di uno o più proprietari: i clienti (olio
 1. **Nuova botte**: in «Botti e serbatoi» si preme «Nuova botte», si scrivono «Codice botte», «Codice SIAN del recipiente», «Nome», «Capacità» (litri), la capacità in kg per il SIAN, «Materiale», «Posizione», «Stato» e si preme «Salva botte».
 2. **Olio in deposito**: al completamento della molitura si sceglie «In deposito» e la botte; l'olio entra a nome del cliente.
 3. **Ritiro, travaso, perdita, giacenza iniziale**: dai pulsanti «Ritiro», «Travaso», «Perdita», «Giacenza iniziale» della pagina; si scelgono botte, proprietario, kg e motivo. Per la giacenza iniziale si indica anche la «Categoria nel registro».
-4. **Dettagli della botte**: giacenza per proprietario, movimenti con il saldo, avvisi; da qui «Storna» un movimento e «Ritira la botte» / «Rimetti in uso».
+4. **Dettagli della botte**: giacenza per proprietario, movimenti con il saldo, dieci per pagina, avvisi; nell'elenco ogni botte nomina al massimo tre proprietari, poi «e altri N», e tutti si vedono passandoci sopra o nei dettagli; da qui «Storna» un movimento e «Ritira la botte» / «Rimetti in uso».
 5. **Conto deposito del cliente**: nella scheda del cliente, l'estratto della campagna con saldo per botte e totali.
 
 ## Varianti

@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 4
-aggiornato: 2026-12-29
-codice: 1c1ff7ee
+versione: 5
+aggiornato: 2026-12-30
+codice: 66da5a92
 ---
 
 # Regole configurabili
@@ -417,7 +417,7 @@ Configurazione › «Impostazioni SSO / OAuth» e «Regole di accesso SSO». Sol
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
 | ACC1 | «Abilita l'accesso SSO / OAuth» | No | Sì, No | Acceso: si entra anche con l'account di un servizio esterno | UC-ACC-01 |
-| ACC2 | «Issuer del provider (URL)» | vuoto | un indirizzo internet sicuro | Il servizio esterno che riconosce le persone | UC-ACC-01 |
+| ACC2 | «Issuer del provider (URL)» | vuoto | un indirizzo internet sicuro e semplice: senza parametri, frammento, credenziali o spazi | Il servizio esterno che riconosce le persone; la sua configurazione si legge solo a quell'indirizzo | UC-ACC-01 |
 | ACC3 | «Client ID» | vuoto | testo | Il nome con cui il gestionale è registrato presso il servizio esterno | UC-ACC-01 |
 | ACC4 | «URL di callback» | vuoto: l'indirizzo in uso | un indirizzo internet | L'indirizzo a cui il servizio esterno rimanda dopo l'accesso | UC-ACC-01 |
 | ACC5 | «Pagina dopo l'accesso» | la pagina iniziale | una pagina del gestionale | Dove arriva la persona dopo l'accesso | UC-ACC-01 |

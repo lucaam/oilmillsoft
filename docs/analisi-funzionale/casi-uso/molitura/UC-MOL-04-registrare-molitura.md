@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Molitura, Ufficio]
 revisori: [Molitura, Ufficio, Titolare]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
-codice: 1c1ff7ee
+codice: 66da5a92
 ---
 
 # UC-MOL-04 · Registrare la molitura e l'olio prodotto
@@ -65,7 +65,7 @@ L'olio registrato è la base di molenda, consegna, giacenze, autoconsumo e regis
 | R18 | Una botte con olio di provenienza diversa (biologico, DOP/IGP): con «Chiedi conferma» il completamento è rifiutato e la conferma si dà solo cambiando la destinazione dal badge; con «Avvisa soltanto» passa con un avviso. | Conferma · configurabile |
 | R19 | In una botte con più clienti ogni kg ha il suo proprietario, e la giacenza di ciascuno non va mai sotto zero (vedi [UC-OLI-03](../olio/UC-OLI-03-botti-giacenze.md)). | Calcolo |
 | R20 | La destinazione si cambia dal badge della card solo mentre la partita è «Pronta», senza consegna e senza una correzione in attesa. | Blocco |
-| R21 | Con due o più linee attive, «Avvia molitura» chiede «Su quale linea va la partita n. N?», all'ufficio e al tablet della molitura: si sceglie una linea oppure l'ultima voce, «Quella della prenotazione» per una partita prenotata su una linea ancora attiva (già scelta) o «Non indicata» per le altre. Per una partita prenotata su una linea spenta dopo la prenotazione il dialogo dice «La linea della prenotazione non è più attiva: scegli la linea.», non ha niente di già scelto e l'ultima voce è «Non indicata» (R35). Le linee sono quelle attive al momento dell'avvio (R36). Senza una linea scelta, la molitura di una partita prenotata registra la linea dello slot, se è ancora attiva; le altre non registrano una linea: vale l'unica linea attiva, con due o più nessuna. Per «Avanza…» valgono R33 e R34. La card mostra la linea registrata («linea L1»). | Automatico · cambiata il 30/12/2026 |
+| R21 | Con due o più linee attive, «Avvia molitura» chiede «Su quale linea va la partita n. N?», all'ufficio e al tablet della molitura: si sceglie una linea oppure l'ultima voce, «Quella della prenotazione» per una partita prenotata su una linea ancora attiva (già scelta) o «Non indicata» per le altre. Per una partita prenotata su una linea spenta dopo la prenotazione il dialogo dice «La linea della prenotazione non è più attiva: scegli la linea.», non ha niente di già scelto e l'ultima voce è «Non indicata» (R35). Le linee sono quelle attive al momento dell'avvio (R36). Senza una linea scelta, la molitura di una partita prenotata registra la linea dello slot, se è ancora attiva; le altre registrano l'unica linea attiva del frantoio, e con due o più nessuna ([UC-QUA-02](../qualita/UC-QUA-02-estratto-a-freddo.md) R28). Per «Avanza…» valgono R33 e R34. La card mostra la linea registrata («linea L1»). | Automatico · cambiata il 30/12/2026 |
 | R22 | Con «Blocco della modifica libera» = «Al completamento della molitura», una partita completata con olio non accetta più «Modifica litri» né «Riapri molitura»: l'olio cambia solo con la correzione (vedi [UC-MOL-05](UC-MOL-05-correggere-olio.md)). | Blocco · configurabile · scelta provvisoria |
 | R23 | Con «Alla consegna», l'olio si modifica liberamente fino alla consegna, al ritiro o alla prima uscita dell'olio dalla botte. | Blocco · configurabile |
 | R24 | «Modifica litri» ricalcola i kg con la densità in vigore oggi, non con quella salvata sulla molitura. | Calcolo |

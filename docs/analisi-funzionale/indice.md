@@ -7,7 +7,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 ## Accesso, ruoli e funzionamento senza rete
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
-| UC-ACC-01 | [Accedere al gestionale](casi-uso/accesso/UC-ACC-01-accedere.md) | Titolare, Ufficio | 32 | 6 | da revisionare |
+| UC-ACC-01 | [Accedere al gestionale](casi-uso/accesso/UC-ACC-01-accedere.md) | Titolare, Ufficio | 33 | 6 | da revisionare |
 | UC-ACC-02 | [Gestire utenti e ruoli](casi-uso/accesso/UC-ACC-02-utenti-ruoli.md) | Titolare | 37 | 7 | da revisionare |
 | UC-ACC-03 | [Lavorare senza rete](casi-uso/accesso/UC-ACC-03-lavorare-senza-rete.md) | Ufficio, Pesatore, Molitura | 35 | 5 | da revisionare |
 | UC-ACC-04 | [Impostare i dati del frantoio](casi-uso/accesso/UC-ACC-04-dati-frantoio.md) | Titolare, Amministrazione | 59 | 9 | da revisionare |
@@ -89,7 +89,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-QUA-01 | [Campioni, analisi e classificazione dell'olio](casi-uso/qualita/UC-QUA-01-analisi-classificazione.md) | Titolare, Amministrazione | 44 | 8 | da revisionare |
-| UC-QUA-02 | [Dichiarare l'olio «estratto a freddo»](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md) | Titolare, Molitura | 27 | 7 | da revisionare |
+| UC-QUA-02 | [Dichiarare l'olio «estratto a freddo»](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md) | Titolare, Molitura | 28 | 8 | da revisionare |
 | UC-QUA-03 | [Lotti e cartello della botte](casi-uso/qualita/UC-QUA-03-lotti-cartello-botte.md) | Ufficio, Molitura | 24 | 6 | da revisionare |
 | UC-QUA-04 | [Tenere i registri HACCP](casi-uso/qualita/UC-QUA-04-haccp.md) | Titolare | 32 | 7 | da revisionare |
 
@@ -136,7 +136,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 28 | 5 | da revisionare |
 | UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 17 | 4 | da revisionare |
 
-Totale: 72 casi d'uso, 2488 regole, 554 domande.
+Totale: 72 casi d'uso, 2490 regole, 555 domande.
 
 ## Documenti di supporto
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.

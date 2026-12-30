@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 9
+versione: 10
 aggiornato: 2026-12-30
-codice: 7181a8d7
+codice: 66da5a92
 ---
 
 # UC-SIA-02 · Rivedere, correggere e confermare le registrazioni
@@ -95,7 +95,7 @@ Ogni registrazione SIAN nasce come bozza ([UC-SIA-01](UC-SIA-01-bozze-dagli-even
 | R47 | Se all'ultima analisi mancano dei valori della categoria scelta, il rifiuto di R39 li nomina, per esempio «Le analisi non dimostrano «Olio extra vergine di oliva»: all'ultima mancano Mediana del difetto (Md), Mediana del fruttato (Mf).». Senza valori mancanti resta «Le analisi dell'olio non dimostrano questa categoria.». | Blocco |
 | R48 | Sotto la data di T0A e T0B la pagina scrive i giorni ammessi (R10), per esempio «Dal 23/11/26 al 24/11/26 (dalla prima pesata alla fine della molitura).»; se la prima pesata e la fine della molitura sono lo stesso giorno, «Solo il 29/12/26 (dalla prima pesata alla fine della molitura).». | Avviso |
 | R49 | Aperto per una partita, per esempio dalla «Riconciliazione», il «Registro SIAN» mostra solo le sue righe e la nomina con numero e campagna: «Partita n. 12 (2026/2027)». Se il sistema non trova la partita, il filtro dice «Partita (id 40)», con il numero interno del gestionale. | Registro |
-| R50 | Il dettaglio di una riga la nomina con il codice e la sua descrizione, il soggetto e il numero della riga («#…»), e dice in «Sorgente», a parole, il fatto da cui nasce, per esempio «Molitura #6 (T0B) della partita 12 · 2026/2027», con «Apri» per andarci. Sotto, in piccolo, la «Chiave della sorgente», per esempio «batch:5:T0B», con «Copia»: è la chiave che chiede «Registra a mano» › «Su un fatto del gestionale» ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R40). Il titolo e la «Sorgente» non la mostrano. | Registro · cambiata il 30/12/2026 |
+| R50 | Il dettaglio di una riga la nomina con il codice e la sua descrizione, il soggetto e il numero della riga («#…»), e dice in «Sorgente», a parole, il fatto da cui nasce, per esempio «Molitura #6 (T0B) della partita 12 · 2026/2027», con «Apri» per andarci. Sotto, in piccolo, la «Chiave della sorgente», per esempio «batch:5:T0B», con «Copia»: è la chiave che chiede «Registra a mano» › «Su un fatto del gestionale» ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R40). Il titolo e la «Sorgente» non la mostrano, e una riga che non nasce da un fatto del gestionale non ha chiave da copiare ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R34). | Registro · cambiata il 30/12/2026 |
 
 ## Esempio
 Partita del cliente n. 123: prima pesata il 7/11/2026, molitura finita il 10/11/2026 con 41,25 litri (37,79 kg). La T0A è confermata.
