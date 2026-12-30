@@ -29,15 +29,27 @@ Ogni scheda ha il suo pulsante di salvataggio e salva solo i propri campi. Nessu
 
 ## Branding
 
-Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`. I colori valgono per tutta l'interfaccia. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`. I colori sono accenti: le pagine, la barra in alto e il menu restano su superfici neutre. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
 
 | Campo | Predefinito | Note |
 |---|---|---|
 | **Nome del frantoio** | OilMill | |
 | **Logo del frantoio** | nessuno | PNG, JPEG, WebP o GIF, massimo 2 MB. SVG e altri formati sono rifiutati con "Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.". |
-| **Primario**, **Secondario**, **Sfondo**, **Evidenza**, **Testo** | vuoti | I colori, nel formato `#rrggbb`. Vuoto: il colore predefinito, che il campo mostra in grigio. Un altro formato è rifiutato con "Colore non valido: usa il formato #rrggbb.". |
+| **Primario**, **Secondario**, **Sfondo della pagina di accesso**, **Evidenza**, **Testo** | vuoti | I colori, nel formato `#rrggbb`. Vuoto: il colore predefinito, che il campo mostra in grigio. Un altro formato è rifiutato con "Colore non valido: usa il formato #rrggbb.". |
 
-Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. L'**Anteprima** mostra testo, pulsante ed etichetta con i colori scritti. Se il testo dei pulsanti si legge male sul colore primario, compare "Il testo dei pulsanti si legge male su questo primario (contrasto …:1, serve almeno 4,5:1): scegli un primario più scuro o più chiaro.". È un avviso: il salvataggio non è bloccato.
+Dove compare ciascun colore:
+
+| Colore | Dove |
+|---|---|
+| **Primario** | l'azione principale di ogni pagina, i link, la voce di menu attiva |
+| **Secondario** | la foglia del logo e le decorazioni |
+| **Sfondo della pagina di accesso** | il pannello della pagina di accesso |
+| **Evidenza** | il fondo della riga selezionata, molto schiarito |
+| **Testo** | il testo |
+
+Errori, avvisi, conferme e informazioni hanno colori propri, che il branding non cambia, e si riconoscono anche dall'icona e dal testo.
+
+Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. L'**Anteprima** mostra testo, pulsante ed etichetta con i colori scritti. Il programma tiene leggibili i pulsanti qualunque colore tu scelga: se il **Primario** non si legge sul bianco, l'anteprima dice "Per la leggibilità i pulsanti usano il primario scurito, #….". Se il **Primario** somiglia al colore di uno stato compare "Il primario somiglia al colore di …: un'azione si confonde con lo stato. Scegline uno di tinta diversa.". Sono avvisi: il salvataggio non è bloccato.
 
 Salva con **Salva branding**: compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
 
