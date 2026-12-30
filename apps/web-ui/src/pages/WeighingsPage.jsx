@@ -208,23 +208,56 @@ export default function WeighingsPage({ user }) {
     return registerOutboxEditor('weighing.create_manual', (item) => setManual({ initialForm: formFromBody(item.request?.body), replaceOpId: item.id }))
   }, [perms.manage])
 
-  // a notification about a weighing: its row is highlighted and scrolled into view
+  // A notification about a weighing (focus target { type: 'weighing', id }): its row is
+  // highlighted and scrolled into view. One the list has not loaded (another day) is read by id,
+  // then the list shows every period, searched for its reference or its customer's number.
+  const focusId = focusTarget?.type === 'weighing' && focusTarget.id != null ? String(focusTarget.id) : null
+  const focusListed = focusId !== null && data.weighings.some((weighing) => String(weighing.id) === focusId)
+  const [focusSearch, setFocusSearch] = useState(null) // { id, text }
+  const focusSearched = focusSearch !== null && focusSearch.id === focusId
+  const searchedListLoaded = focusSearched && !data.loading && !data.error
+    && data.params?.period === 'all' && data.params?.search === focusSearch.text
+  const showAllPeriods = useRef(null)
+  showAllPeriods.current = () => setPeriod('all')
   useEffect(() => {
-    if (!focusTarget || focusTarget.type !== 'weighing') return undefined
-    const id = focusTarget.id
-    setHighlightedId(id)
+    if (!focusListed) return undefined
+    setHighlightedId(focusId)
     const scroll = window.setTimeout(() => {
-      document.querySelector(`[data-weighing-id="${id}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+      document.querySelector(`[data-weighing-id="${focusId}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
     }, 100)
     const timer = window.setTimeout(() => {
       setHighlightedId(null)
+      setFocusSearch(null)
       clearFocusTarget()
     }, 6000)
     return () => {
       window.clearTimeout(scroll)
       window.clearTimeout(timer)
     }
-  }, [focusTarget, clearFocusTarget])
+  }, [focusListed, focusId, clearFocusTarget])
+  useEffect(() => {
+    if (focusId === null || focusListed || focusSearched || data.loading) return undefined
+    const controller = new AbortController()
+    apiFetch(`/weighings/${focusId}/`, { signal: controller.signal })
+      .then((weighing) => {
+        setFocusSearch({ id: focusId, text: weighing?.source_ref || weighing?.customer?.customer_number || '' })
+        showAllPeriods.current()
+      })
+      .catch((error) => {
+        if (error?.name === 'AbortError') return
+        clearFocusTarget()
+        if (error?.status === 404) notify.warning(t('weighings_lifecycle.focus_not_found', { id: focusId }))
+        else setActionError(describeError(error, t('weighings_lifecycle.focus_failed', { id: focusId })))
+      })
+    return () => controller.abort()
+  }, [focusId, focusListed, focusSearched, data.loading, clearFocusTarget, t])
+  // the list searched for it came back without it (deleted meanwhile, past the rows read)
+  useEffect(() => {
+    if (!searchedListLoaded || focusListed) return
+    setFocusSearch(null)
+    clearFocusTarget()
+    notify.warning(t('weighings_lifecycle.focus_not_found', { id: focusId }))
+  }, [searchedListLoaded, focusListed, focusId, clearFocusTarget, t])
 
   // --- the rows: the server's weighings with what waits on this device ---
   const pending = useMemo(() => groupPendingOperations(outboxItems), [outboxItems])
@@ -853,6 +886,7 @@ export default function WeighingsPage({ user }) {
         urlState
         searchMode="server"
         onQueryChange={({ text }) => setSearch(text.trim())}
+        searchQuery={focusSearch?.text}
         searchProps={{ placeholder: t('weighings.search'), 'aria-label': t('weighings.search') }}
         toolbar={periodToolbar}
         quickFilters={quickFilters}
@@ -877,11 +911,15 @@ export default function WeighingsPage({ user }) {
             data-test-subj="weighings-empty"
           />
         )}
-        rowProps={(weighing) => ({
-          'data-weighing-id': weighing.id,
-          'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
-          style: highlightedId !== null && String(highlightedId) === String(weighing.id) ? HIGHLIGHT : undefined,
-        })}
+        rowProps={(weighing) => {
+          const highlighted = highlightedId !== null && String(highlightedId) === String(weighing.id)
+          return {
+            'data-weighing-id': weighing.id,
+            'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
+            'data-highlighted': highlighted || undefined,
+            style: highlighted ? HIGHLIGHT : undefined,
+          }
+        }}
       />
 
       {manual && perms.manage && (

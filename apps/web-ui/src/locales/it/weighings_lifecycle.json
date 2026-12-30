@@ -103,6 +103,8 @@
     "partita_number": "n. {{number}}",
     "bulk_enqueued_one": "Partita in coda: {{numbers}}",
     "bulk_enqueued_other": "Partite in coda: {{numbers}}",
-    "bulk_enqueued_undo": "Ogni inserimento in coda si annulla dal Registro attività."
+    "bulk_enqueued_undo": "Ogni inserimento in coda si annulla dal Registro attività.",
+    "focus_not_found": "Pesata #{{id}} non trovata: forse è stata eliminata.",
+    "focus_failed": "Impossibile leggere la pesata #{{id}}: riprova dalla notifica."
   }
 }

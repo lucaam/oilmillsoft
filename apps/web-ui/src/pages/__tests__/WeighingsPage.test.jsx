@@ -7,9 +7,38 @@ import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { bindReadCacheUser, saveSnapshot } from '../../offline/readCache'
 
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
-}))
+// The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
+const { focus } = vi.hoisted(() => {
+  const listeners = new Set()
+  let target = null
+  const set = (next) => {
+    target = next
+    listeners.forEach((listener) => listener())
+  }
+  return {
+    focus: {
+      get: () => target,
+      set,
+      clear: () => set(null),
+      reset: () => { target = null },
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      addToast: () => {},
+    },
+  }
+})
+vi.mock('../../notifications/NotificationProvider', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useNotificationContext: () => ({
+      addToast: focus.addToast,
+      focusTarget: useSyncExternalStore(focus.subscribe, focus.get),
+      clearFocusTarget: focus.clear,
+    }),
+  }
+})
 
 // The customer's document feature: no actions unless a test gives it some, to check where the
 // page mounts it.
@@ -57,6 +86,7 @@ afterEach(() => {
   cleanNotifications()
   undoStore.clearLastAction()
   customerDocument.current = null
+  focus.reset()
 })
 
 function Address() {
@@ -937,5 +967,87 @@ describe('WeighingsPage', () => {
     fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
     await waitFor(() => expect(toastTitles()).toContain('Pesi corretti'))
     expect(requests().filter((request) => request.method === 'PATCH').map((request) => request.headers['If-Match'])).toEqual(['"2"', '"5"'])
+  })
+})
+
+describe('WeighingsPage, the link of a notification', () => {
+  // a weighing of a past day, which the list of today does not have: C0041's, without a reference
+  const OLD = { ...WEIGHINGS[1], id: 77, version: 1, occurred_at: '2026-10-02T08:15:00+02:00', is_validated: true }
+  const target = { type: 'weighing', page: 'weighings', id: 77 }
+  // the server's list: C0041's weighings of every period when searched for, today's otherwise
+  const listing = (path) => {
+    const query = new URLSearchParams(path.split('?')[1])
+    const results = query.get('search') === 'C0041' && !query.has('occurred_after') ? [OLD, WEIGHINGS[1], WEIGHINGS[2]] : WEIGHINGS
+    return answer({ count: results.length, next: null, results })
+  }
+
+  it('highlights a listed weighing without reading it again', async () => {
+    focus.set({ ...target, id: 10 })
+    renderPage()
+    await waitFor(async () => expect(await row(10)).toHaveAttribute('data-highlighted', 'true'))
+    expect(screen.getByTestId('weighing-row-e2e-W9')).not.toHaveAttribute('data-highlighted')
+    expect(requests().some((request) => request.url.endsWith('/weighings/10/'))).toBe(false)
+    expect(screen.getByTestId('address')).not.toHaveTextContent('period=all')
+  })
+
+  it('reads by id a weighing the list has not loaded, then lists its customer over every period and highlights it', async () => {
+    routes['GET /weighings/77/'] = OLD
+    routes['GET /weighings/'] = listing
+    focus.set(target)
+    renderPage()
+    await row('e2e-W9') // today's list, without it
+    await waitFor(async () => expect(await row(77)).toHaveAttribute('data-highlighted', 'true'))
+    expect(requests().filter((request) => request.url.endsWith('/weighings/77/'))).toHaveLength(1)
+    expect(screen.getByTestId('address')).toHaveTextContent('period=all')
+    expect(screen.getByRole('textbox', { name: 'Cerca per cliente o numero' })).toHaveValue('C0041')
+    expect(screen.queryByTestId('weighing-row-e2e-W9')).not.toBeInTheDocument()
+    expect(focus.get()).toEqual(target) // cleared only once the highlight is over
+  })
+
+  it('searches a weighing by its reference when it has one', async () => {
+    const scaleReading = { ...OLD, source: 'scale_device', source_ref: 'S-77' }
+    routes['GET /weighings/77/'] = scaleReading
+    routes['GET /weighings/'] = (path) => {
+      const query = new URLSearchParams(path.split('?')[1])
+      const results = query.get('search') === 'S-77' && !query.has('occurred_after') ? [scaleReading] : WEIGHINGS
+      return answer({ count: results.length, next: null, results })
+    }
+    focus.set(target)
+    renderPage()
+    await waitFor(async () => expect(await row('S-77')).toHaveAttribute('data-highlighted', 'true'))
+    expect(screen.getByRole('textbox', { name: 'Cerca per cliente o numero' })).toHaveValue('S-77')
+  })
+
+  it('says a weighing that no longer exists was not found, and clears the link', async () => {
+    routes['GET /weighings/77/'] = () => answer({ detail: 'No Weighing matches the given query.' }, 404)
+    focus.set(target)
+    renderPage()
+    await waitFor(() => expect(toastTitles()).toContain('Pesata #77 non trovata: forse è stata eliminata.'))
+    expect(focus.get()).toBeNull()
+    expect(screen.getByTestId('address')).not.toHaveTextContent('period=all')
+  })
+
+  it('says it was not found when the list searched for it comes back without it', async () => {
+    routes['GET /weighings/77/'] = OLD
+    routes['GET /weighings/'] = (path) => {
+      const query = new URLSearchParams(path.split('?')[1])
+      const results = query.get('search') === 'C0041' ? [WEIGHINGS[1]] : WEIGHINGS
+      return answer({ count: results.length, next: null, results })
+    }
+    focus.set(target)
+    renderPage()
+    await waitFor(() => expect(toastTitles()).toContain('Pesata #77 non trovata: forse è stata eliminata.'))
+    expect(focus.get()).toBeNull()
+    expect(requests().filter((request) => request.url.endsWith('/weighings/77/'))).toHaveLength(1)
+    expect(screen.getByRole('textbox', { name: 'Cerca per cliente o numero' })).toHaveValue('C0041')
+  })
+
+  it('shows the failure of the read, never an empty result', async () => {
+    routes['GET /weighings/77/'] = () => answer({}, 500)
+    focus.set(target)
+    renderPage()
+    expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Impossibile leggere la pesata #77: riprova dalla notifica. (HTTP 500)')
+    expect(focus.get()).toBeNull()
+    expect(toastTitles()).not.toContain('Pesata #77 non trovata: forse è stata eliminata.')
   })
 })
