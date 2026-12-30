@@ -9,6 +9,12 @@
 // All data are created through the API in a beforeAll and cleaned up in afterAll (the policy
 // only: the customer and settlements are left in the E2E DB and do not affect other specs
 // since the prefix WHI is reserved for this file). The cooperative spec uses prefix WHC.
+//
+// Order independence: cooperative.spec.js approves the regular plan for the CURRENT campaign,
+// blocking new advances there (settlement_approved_immutable). This spec uses a PAST campaign
+// (the previous SIAN July–June year, 400 days ago) so the two specs never contend on the same
+// plan.  The UI's campaign dropdown (data-test-subj="cooperative-campaign") is used to view
+// settlements of that past campaign.
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { api } = require('./helpers/fase2')
@@ -18,6 +24,27 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 })
 
 const POLICY = '/api/v1/admin-policy/cooperative/'
 const DEFAULTS = { cooperative_mode: 'off', member_invoice_mode: 'cooperative_issues' }
+
+// A date 400 days in the past: always in the SIAN campaign prior to today's (Jul–Jun), so
+// it has no approved plan regardless of when this spec runs or what other specs do.
+function pastCampaignDate() {
+  return new Date(Date.now() - 400 * 24 * 60 * 60 * 1000)
+}
+function pastCampaignIso() {
+  return pastCampaignDate().toISOString()
+}
+function pastCampaignDay() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(pastCampaignDate())
+}
+// The SIAN campaign label (e.g. "2025/26") for the given date.  Jul–Jun year: start_year is
+// the year of July 1 that opens the season the date falls in.
+function campaignLabelFor(date) {
+  const local = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(date)
+  const [year, month] = local.split('-').map(Number)
+  const startYear = month >= 7 ? year : year - 1
+  const endYear = (startYear + 1) % 100
+  return `${startYear}/${String(endYear).padStart(2, '0')}`
+}
 
 async function setPolicy(changes) {
   const admin = await apiAs('admin')
@@ -49,24 +76,37 @@ test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)
       const customer = await f2.createCustomer('WHI')
       state.customer = customer
 
-      // 3. admit as member (require_mode() needs cooperative_mode=on)
+      // 3. admit as member with an admission_date in the past campaign so the weighing below
+      //    (also in the past campaign) passes member.active_on(occurred_at).
       const memberResp = await admin.post('/api/v1/cooperative/members/', {
         customer_id: customer.id,
         admission_resolution: 'Delibera E2E WH-I numero uno',
+        admission_date: pastCampaignDay(),
       })
       expect(memberResp.ok(), `admit member: ${memberResp.status()} ${await memberResp.text()}`).toBeTruthy()
       const member = await memberResp.json()
       state.memberId = member.id
       state.memberNumber = member.number
 
-      // 4. validated weighing → OliveIntake with kind=contribution (member_delivery_default=contribution)
-      // occurredAt must be today (or after admission_date) so member.active_on(day) is true
-      await f2.createValidatedWeighing({ customerId: customer.id, grossKg: 200, occurredAt: new Date().toISOString() })
+      // 4. validated weighing in the PAST campaign → OliveIntake kind=contribution.
+      //    occurred_at = 400 days ago triggers Campaign.for_date() and creates the past campaign.
+      await f2.createValidatedWeighing({ customerId: customer.id, grossKg: 200, occurredAt: pastCampaignIso() })
 
-      // 5. advance A: 50.00; without a plan the backend warns advance_without_estimate (confirm=True)
-      //    acknowledge+reason resolve the confirmation
+      // 5. find the past campaign ID by its label: the overview lists all campaigns after the
+      //    weighing above created the past one via Campaign.for_date().  Matching by label is
+      //    robust when the seeding has already created an intermediate campaign (near Jul 1).
+      const overviewResp = await admin.get('/api/v1/cooperative/overview/')
+      expect(overviewResp.ok(), `GET overview: ${overviewResp.status()}`).toBeTruthy()
+      const overview = await overviewResp.json()
+      const expectedLabel = campaignLabelFor(pastCampaignDate())
+      const pastCampaign = overview.campaigns.find((c) => c.label === expectedLabel)
+      expect(pastCampaign, `past campaign ${expectedLabel} in overview`).toBeTruthy()
+      state.pastCampaignId = pastCampaign.id
+
+      // 6. advance A: 50.00 in the past campaign (no plan there → advance_without_estimate)
       const advAResp = await admin.post('/api/v1/cooperative/advances/', {
         member_id: state.memberId,
+        campaign_id: state.pastCampaignId,
         amount: '50.00',
         acknowledge: ['advance_without_estimate'],
         reason: 'Acconto di liquidazione E2E WH-I acconto A',
@@ -75,9 +115,10 @@ test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)
       const advA = await advAResp.json()
       state.settlementAId = advA.id
 
-      // 6. advance B: 50.00 (same amount; a second advance without a plan needs the same acknowledge)
+      // 7. advance B: 50.00 in the same past campaign
       const advBResp = await admin.post('/api/v1/cooperative/advances/', {
         member_id: state.memberId,
+        campaign_id: state.pastCampaignId,
         amount: '50.00',
         acknowledge: ['advance_without_estimate'],
         reason: 'Acconto di liquidazione E2E WH-I acconto B',
@@ -86,7 +127,7 @@ test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)
       const advB = await advBResp.json()
       state.settlementBId = advB.id
 
-      // 7. pay advance A (default: the full residual = 50.00)
+      // 8. pay advance A (default: the full residual = 50.00)
       const payAResp = await admin.post(`/api/v1/cooperative/settlements/${state.settlementAId}/pay/`, { method: 'bank_transfer' })
       expect(payAResp.ok(), `pay advance A: ${payAResp.status()} ${await payAResp.text()}`).toBeTruthy()
       const paidA = await payAResp.json()
@@ -96,7 +137,7 @@ test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)
       // the payment amount: with vat_pending the payable = amount = 50.00
       state.paymentAAmount = paymentA.amount
 
-      // 8. pay advance B
+      // 9. pay advance B
       const payBResp = await admin.post(`/api/v1/cooperative/settlements/${state.settlementBId}/pay/`, { method: 'bank_transfer' })
       expect(payBResp.ok(), `pay advance B: ${payBResp.status()} ${await payBResp.text()}`).toBeTruthy()
       const paidB = await payBResp.json()
@@ -104,7 +145,7 @@ test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)
       expect(paymentB, 'payment B allocation').toBeTruthy()
       state.paymentBId = paymentB.supplier_payment_id
 
-      // 9. purchase document D1: total = paymentA amount (the backend checks total == payment amount)
+      // 10. purchase document D1: total = paymentA amount (the backend checks total == payment amount)
       const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date())
       const d1Resp = await admin.post('/api/v1/purchases/documents/', {
         supplier_id: customer.id,
@@ -119,7 +160,7 @@ test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)
       const d1 = await d1Resp.json()
       state.documentD1Id = d1.id
 
-      // 10. purchase document D2: same total (advance B was for the same amount)
+      // 11. purchase document D2: same total (advance B was for the same amount)
       const d2Resp = await admin.post('/api/v1/purchases/documents/', {
         supplier_id: customer.id,
         document_type: 'TD01',
@@ -141,9 +182,15 @@ test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)
   test("l'admin lega D1 al pagamento A; il modale di B offre solo D2", async ({ page }) => {
     expect(state.paymentAId, 'payment A from beforeAll').toBeTruthy()
     expect(state.documentD1Id, 'document D1 from beforeAll').toBeTruthy()
+    expect(state.pastCampaignId, 'past campaign id from beforeAll').toBeTruthy()
 
     await loginAs(page, 'admin')
     await page.goto('/cooperative?tab=settlements')
+
+    // The advances are in the past campaign; switch the campaign selector.
+    const campaignSelect = page.getByTestId('cooperative-campaign')
+    await expect(campaignSelect).toBeVisible()
+    await campaignSelect.selectOption(String(state.pastCampaignId))
 
     const table = page.getByTestId('cooperative-settlements-table')
     await expect(table).toBeVisible()

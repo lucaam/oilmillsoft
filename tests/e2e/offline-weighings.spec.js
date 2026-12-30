@@ -94,6 +94,9 @@ test.describe('Pesate offline', () => {
   test('I9: offline eliminazione, prezzo e rigenera QR sono disabilitati con "Non disponibile offline"', async ({ page, context }) => {
     const writes = []
     await page.goto(WEIGHINGS_PAGE)
+    // In a full run many specs create weighings; e2e-W5 is not on the first page (see
+    // weighings-price.spec.js header). Search by source_ref to bring it into view.
+    await page.locator('[data-test-subj="data-table-search"]').fill('e2e-W5')
     const line = row(page, 'e2e-W5')
     await expect(line).toHaveCount(1)
     await goOffline(context, page)
