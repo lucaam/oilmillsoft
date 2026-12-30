@@ -652,6 +652,32 @@ def test_a_check_in_whose_deliveries_would_join_a_partita_of_another_booking_get
         other.id, [earlier.id])
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize("partita_booked", [False, True])
+def test_an_arrived_booking_takes_the_queued_partita_its_later_delivery_joins_unless_another_booking_has_it(
+        office, partita_booked):
+    _enable()
+    customer = CustomerFactory()
+    calendar = _calendar()
+    hour = timezone.now().replace(minute=0, second=0, microsecond=0)
+    partita = QueueTicketFactory(customer=customer, weighings=[WeighingFactory(customer=customer)])
+    other = _row(calendar, hour - timedelta(hours=2), B.STATUS_CONVERTED, customer=customer) if partita_booked else None
+    QueueTicket.objects.filter(pk=partita.pk).update(booking=other)
+    arrived = _row(calendar, hour, B.STATUS_CHECKED_IN, customer=customer, checked_in_at=timezone.now())  # no delivery yet
+    delivery = WeighingFactory(customer=customer)
+
+    ticket, _event = queue_service.attach(partita.id, [delivery.id], actor=office)
+
+    arrived.refresh_from_db()
+    assert ticket.id == partita.id and delivery.id in set(partita.weighings.values_list("id", flat=True))
+    if partita_booked:  # one booking per partita: the arrived one waits for a partita of its own
+        assert (arrived.status, QueueTicket.objects.get(pk=partita.pk).booking_id) == (B.STATUS_CHECKED_IN, other.id)
+        assert not AuditEvent.objects.filter(event_type="booking.converted").exists()
+    else:
+        assert (arrived.status, QueueTicket.objects.get(pk=partita.pk).booking_id) == (B.STATUS_CONVERTED, arrived.id)
+        assert AuditEvent.objects.get(event_type="booking.converted").payload["ticket_id"] == partita.id
+
+
 # --- B-08: retention --------------------------------------------------------------------------
 
 

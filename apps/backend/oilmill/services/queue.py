@@ -679,10 +679,13 @@ def _join(ticket_id, weighings, *, actor, auto=False):
     ticket.refresh_from_db()
     ticket.milling_due_date = milling_due_date(list(ticket.weighings.all()))
     ticket.save(update_fields=["milling_due_date", "updated_at"])
+    # as at an enqueue: the customer's checked-in booking takes the partita, unless it has one
+    booking = booking_service.on_partita_created(ticket, actor=actor)
     event = audit(
         "queue.weighings_attached",
         {"ticket_id": ticket.id, "customer_number": customer_number_of(ticket), "queue_number": ticket.queue_number,
-         "weighing_ids": sorted(weighing.id for weighing in weighings), "auto_enqueue": auto},
+         "weighing_ids": sorted(weighing.id for weighing in weighings), "auto_enqueue": auto,
+         **({"booking_id": booking.id} if booking is not None else {})},
         actor=actor, target=ticket, before=before, after=_snapshot(ticket), undoable=True,
     )
     return ticket, event
