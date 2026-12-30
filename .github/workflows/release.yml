@@ -201,11 +201,13 @@ jobs:
             org.opencontainers.image.revision=${{ steps.plan.outputs.sha }}
             org.opencontainers.image.description=OilMillSoft backend: Django on daphne, Celery worker and beat, scale reader, migrations
             org.opencontainers.image.documentation=${{ env.DOCS_URL }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
           annotations: |
             org.opencontainers.image.title=oilmillsoft-backend
             org.opencontainers.image.revision=${{ steps.plan.outputs.sha }}
             org.opencontainers.image.description=OilMillSoft backend: Django on daphne, Celery worker and beat, scale reader, migrations
             org.opencontainers.image.documentation=${{ env.DOCS_URL }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
 
       - name: Image tags and OCI labels (web)
         id: meta-web
@@ -225,11 +227,13 @@ jobs:
             org.opencontainers.image.revision=${{ steps.plan.outputs.sha }}
             org.opencontainers.image.description=OilMillSoft web front: nginx with the single-page app and the manuals
             org.opencontainers.image.documentation=${{ env.DOCS_URL }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
           annotations: |
             org.opencontainers.image.title=oilmillsoft-web
             org.opencontainers.image.revision=${{ steps.plan.outputs.sha }}
             org.opencontainers.image.description=OilMillSoft web front: nginx with the single-page app and the manuals
             org.opencontainers.image.documentation=${{ env.DOCS_URL }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
 
       - name: Image tags and OCI labels (ingestion)
         id: meta-ingestion
@@ -249,11 +253,13 @@ jobs:
             org.opencontainers.image.revision=${{ steps.plan.outputs.sha }}
             org.opencontainers.image.description=OilMillSoft ingestion: the Extrim K54 forklift log daemon and the legacy import
             org.opencontainers.image.documentation=${{ env.DOCS_URL }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
           annotations: |
             org.opencontainers.image.title=oilmillsoft-ingestion
             org.opencontainers.image.revision=${{ steps.plan.outputs.sha }}
             org.opencontainers.image.description=OilMillSoft ingestion: the Extrim K54 forklift log daemon and the legacy import
             org.opencontainers.image.documentation=${{ env.DOCS_URL }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
 
       - name: Keep the release notes
         if: steps.plan.outputs.new == 'true'

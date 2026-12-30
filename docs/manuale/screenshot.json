@@ -179,7 +179,12 @@
     ]
   },
   "tv-coda": {
-    "attendi": "public-ready-item"
+    "attendi": "public-status-panel",
+    "azioni": [
+      {
+        "attendi": "public-ticket-list"
+      }
+    ]
   },
   "admin-sso": {
     "attendi": "branding-section",
@@ -290,6 +295,9 @@
       },
       {
         "attendi": "notice-status"
+      },
+      {
+        "hover": "notice-bulk-summary"
       }
     ]
   },
@@ -515,7 +523,7 @@
       {
         "fill": [
           "data-table-search",
-          "C0003"
+          "C0006"
         ]
       },
       {
@@ -594,13 +602,28 @@
     "attendi": "weighing-row-e2e-W12",
     "azioni": [
       {
+        "fill": [
+          "data-table-search",
+          "W2 C0001"
+        ]
+      },
+      {
+        "attendi": "weighing-row-e2e-W2"
+      },
+      {
         "click": "weighing-enqueue"
       },
       {
         "click": "toast-close"
       },
       {
-        "click": "data-table-page-2"
+        "fill": [
+          "data-table-search",
+          "C0001"
+        ]
+      },
+      {
+        "attendi": "weighing-row-e2e-W1"
       },
       {
         "click": "weighing-enqueue"
@@ -614,7 +637,13 @@
     "attendi": "weighing-row-e2e-W12",
     "azioni": [
       {
-        "click": "data-table-page-2"
+        "fill": [
+          "data-table-search",
+          "C0115"
+        ]
+      },
+      {
+        "attendi": "weighing-row-manuale-line-1"
       },
       {
         "click": "data-table-row-menu"
@@ -641,22 +670,25 @@
     "attendi": "tablet-customers-row-C0001"
   },
   "weighing-conto-proprio": {
-    "attendi": "weighing-row-e2e-W3",
+    "attendi": "data-table-chip-no_customer",
     "azioni": [
       {
-        "click": "data-table-chip-validated"
+        "click": "data-table-chip-no_customer"
       },
       {
         "fill": [
           "data-table-search",
-          "e2e-W3"
+          "C0002"
         ]
       },
       {
         "attendi": "data-table-no-results"
       },
       {
-        "click": "data-table-chip-validated"
+        "click": "data-table-chip-unvalidated"
+      },
+      {
+        "attendi": "weighing-row-e2e-W3"
       },
       {
         "click": "weighing-open-details"
@@ -673,58 +705,10 @@
     ]
   },
   "purchases-assunzioni": {
-    "attendi": "data-table-count",
+    "attendi": "intake-row-9",
     "azioni": [
       {
-        "click": "shell-nav-item-weighings"
-      },
-      {
-        "attendi": "weighing-row-e2e-W3"
-      },
-      {
-        "click": "data-table-chip-validated"
-      },
-      {
-        "fill": [
-          "data-table-search",
-          "e2e-W3"
-        ]
-      },
-      {
-        "attendi": "data-table-no-results"
-      },
-      {
-        "click": "data-table-chip-validated"
-      },
-      {
-        "click": "weighing-open-details"
-      },
-      {
-        "click": "weighing-account-own"
-      },
-      {
-        "click": "weighing-account-save"
-      },
-      {
-        "attendi": "weighing-own-badge"
-      },
-      {
-        "click": "toast-close"
-      },
-      {
-        "click": "weighing-detail-validate"
-      },
-      {
-        "attendi": "weighing-account-locked"
-      },
-      {
-        "click": "weighing-detail-close"
-      },
-      {
-        "click": "shell-nav-item-purchases"
-      },
-      {
-        "attendi": "intake-price-status"
+        "attendi": "data-table-count"
       }
     ]
   },
@@ -755,7 +739,48 @@
     ]
   },
   "cooperative-spenta": {
-    "attendi": "cooperative-off"
+    "attendi": "shell-nav-item-admin_policies",
+    "azioni": [
+      {
+        "click": "shell-nav-item-admin_policies"
+      },
+      {
+        "click": "admin-policies-tab-cooperative"
+      },
+      {
+        "attendi": "policy-cooperative-cooperative_mode"
+      },
+      {
+        "click": "policy-cooperative-share_nominal_value"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "click": "policy-cooperative-save"
+      },
+      {
+        "attendi": "policy-cooperative-saved"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "shell-nav-item-cooperative"
+      },
+      {
+        "attendi": "cooperative-off"
+      }
+    ]
   },
   "tanks-elenco": {
     "attendi": "tanks-row-T001"
@@ -817,8 +842,14 @@
     ]
   },
   "queue-correzione-olio": {
-    "attendi": "oilcorr-open",
+    "attendi": "queue-board",
     "azioni": [
+      {
+        "fill": [
+          "queue-search",
+          "C0005"
+        ]
+      },
       {
         "click": "oilcorr-open"
       },
@@ -926,7 +957,49 @@
     "attendi": "quality-milling-open-1",
     "azioni": [
       {
-        "click": "quality-milling-open-1"
+        "click": "shell-nav-item-queue"
+      },
+      {
+        "attendi": "queue-board"
+      },
+      {
+        "fill": [
+          "queue-search",
+          "C0115"
+        ]
+      },
+      {
+        "click": "queue-action-milling"
+      },
+      {
+        "attendi": "queue-line-dialog"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "click": "queue-line-confirm"
+      },
+      {
+        "attendi": "queue-action-completed"
+      },
+      {
+        "click": "shell-nav-item-quality"
+      },
+      {
+        "click": "quality-tab-millings"
+      },
+      {
+        "attendi": "quality-milling-open-22"
+      },
+      {
+        "click": "quality-milling-open-22"
       },
       {
         "attendi": "quality-reading-celsius"
@@ -1183,46 +1256,10 @@
     ]
   },
   "products-testi": {
-    "attendi": "label-text-new-category",
+    "attendi": "label-text-row-origin-1",
     "azioni": [
       {
-        "click": "label-text-new-category"
-      },
-      {
-        "attendi": "label-text-flyout"
-      },
-      {
-        "fill": [
-          "label-text-text",
-          "Olio extra vergine di oliva: olio d'oliva di categoria superiore ottenuto direttamente dalle olive e unicamente mediante procedimenti meccanici"
-        ]
-      },
-      {
-        "click": "label-text-save"
-      },
-      {
-        "click": "toast-close"
-      },
-      {
-        "click": "label-text-new-origin"
-      },
-      {
-        "attendi": "label-text-flyout"
-      },
-      {
-        "fill": [
-          "label-text-text",
-          "Prodotto in Italia da olive raccolte in Italia"
-        ]
-      },
-      {
-        "click": "label-text-save"
-      },
-      {
-        "attendi": "label-text-row-origin-1"
-      },
-      {
-        "click": "toast-close"
+        "attendi": "label-text-verified-category-evo"
       },
       {
         "attendi": "label-text-verified-origin-1"
@@ -1302,13 +1339,7 @@
     "attendi": "sian-rebuild",
     "azioni": [
       {
-        "click": "sian-rebuild"
-      },
-      {
-        "click": "sian-rebuild-confirm"
-      },
-      {
-        "click": "toast-close"
+        "attendi": "sian-operations-table"
       }
     ]
   },
@@ -1545,6 +1576,9 @@
       },
       {
         "click": "toast-close"
+      },
+      {
+        "hover": "data-table-count"
       }
     ]
   },
@@ -1841,6 +1875,45 @@
     "attendi": "data-table-chip-validated",
     "azioni": [
       {
+        "click": "shell-nav-item-admin_policies"
+      },
+      {
+        "click": "admin-policies-tab-cooperative"
+      },
+      {
+        "attendi": "policy-cooperative-cooperative_mode"
+      },
+      {
+        "click": "policy-cooperative-share_nominal_value"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "ArrowDown"
+      },
+      {
+        "click": "policy-cooperative-save"
+      },
+      {
+        "attendi": "policy-cooperative-saved"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "shell-nav-item-weighings"
+      },
+      {
+        "attendi": "data-table-chip-validated"
+      },
+      {
         "click": "data-table-chip-validated"
       },
       {
@@ -2010,6 +2083,9 @@
       },
       {
         "click": "toast-close"
+      },
+      {
+        "hover": "bulk-sale-suggestion"
       }
     ]
   },
