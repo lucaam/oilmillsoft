@@ -444,7 +444,10 @@
         "source": "Source"
       },
       "reading_save": "Record the reading",
-      "void_confirm": "Void the reading"
+      "void_confirm": "Void the reading",
+      "choose_line": "Choose the line",
+      "no_active_lines": "No active line: an administrator turns one on in the Lines tab.",
+      "lines_failed": "Loading the lines failed."
     },
     "registries": {
       "load_failed": "Loading laboratories and panels failed.",

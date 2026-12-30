@@ -321,6 +321,72 @@ describe('the millings tab', () => {
     await waitFor(() => expect(again.reads).toContain('/quality/millings/?page=1&page_size=50'))
   })
 
+  // two active lines and a milling without one: the server cannot tell the line of the probe
+  const LINES = [
+    { id: 1, code: 'L1', name: 'Linea tre fasi', extraction_system: 'centrifuge_3ph', is_active: true },
+    { id: 2, code: 'L2', name: 'Linea due fasi', extraction_system: 'centrifuge_2ph', is_active: true },
+  ]
+
+  it('asks the line of a reading when the milling has none and more than one line is active', async () => {
+    const { writes, reads } = server([
+      [/^GET \/quality\/millings\/\?/, page([{ ...MILLING, line: null }])],
+      [/^GET \/quality\/millings\/5\/$/, { ...DETAIL, line: null }],
+      [/^GET \/processing-lines\/\?active=true$/, LINES],
+      [/^POST \/quality\/temperature-readings\/$/, [{ reading: { id: 13 } }, 201]],
+    ])
+    wrap(<MillingsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('quality-milling-open-5'))
+    const flyout = await screen.findByTestId('quality-milling-flyout')
+    const line = await within(flyout).findByTestId('quality-reading-line')
+    await waitFor(() => expect([...line.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['Scegli la linea', 'L1 · Linea tre fasi', 'L2 · Linea due fasi']))
+    expect(line).toBeRequired()
+    expect(reads).toContain('/processing-lines/?active=true')
+    fireEvent.change(within(flyout).getByTestId('quality-reading-celsius'), { target: { value: '25,5' } })
+    expect(within(flyout).getByTestId('quality-reading-save')).toBeDisabled()
+    fireEvent.change(line, { target: { value: '2' } })
+    fireEvent.click(within(flyout).getByTestId('quality-reading-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ milling_batch_id: 5, line_id: 2, point: 'malaxer_paste', celsius: '25.5', measured_at: millToday() })
+    await expectToast('Lettura registrata.')
+  })
+
+  it('shows a refused line on the field, reading the milling again when it had a line before', async () => {
+    let detailReads = 0
+    const { writes } = server([
+      [/^GET \/quality\/millings\/\?/, page([MILLING])],
+      // a second line turned on meanwhile: the only active line is no longer the milling's
+      [/^GET \/quality\/millings\/5\/$/, () => (detailReads++ === 0 ? DETAIL : { ...DETAIL, line: null })],
+      [/^GET \/processing-lines\/\?active=true$/, LINES],
+      [/^POST \/quality\/temperature-readings\/$/, [{ detail: 'Indica la linea della lettura.', code: 'line_required', field: 'line_id' }, 400]],
+    ])
+    wrap(<MillingsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('quality-milling-open-5'))
+    const flyout = await screen.findByTestId('quality-milling-flyout')
+    await within(flyout).findByTestId('quality-reading-celsius-12')
+    expect(within(flyout).queryByTestId('quality-reading-line')).toBeNull()
+    fireEvent.change(within(flyout).getByTestId('quality-reading-celsius'), { target: { value: '25,5' } })
+    fireEvent.click(within(flyout).getByTestId('quality-reading-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).not.toHaveProperty('line_id')
+    const line = await within(flyout).findByTestId('quality-reading-line')
+    expect(line).toHaveAttribute('aria-invalid', 'true')
+    expect(within(flyout).getByText('Indica la linea della lettura.')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('quality-reading-error')).toBeNull()
+  })
+
+  it('shows a failed read of the lines as an error, never as no active line', async () => {
+    server([
+      [/^GET \/quality\/millings\/\?/, page([{ ...MILLING, line: null }])],
+      [/^GET \/quality\/millings\/5\/$/, { ...DETAIL, line: null }],
+      [/^GET \/processing-lines\/\?active=true$/, [{ detail: 'Errore' }, 503]],
+    ])
+    wrap(<MillingsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('quality-milling-open-5'))
+    const flyout = await screen.findByTestId('quality-milling-flyout')
+    expect(await within(flyout).findByTestId('quality-reading-lines-error')).toBeInTheDocument()
+    expect(within(flyout).queryByText(/Nessuna linea attiva/)).toBeNull()
+  })
+
   it('voids a reading with a reason', async () => {
     const { writes } = server([
       [/^GET \/quality\/millings\/\?/, page([MILLING])],
