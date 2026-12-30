@@ -139,7 +139,7 @@
       "end_soon": "fine a momenti",
       "enqueue_choice_title": "In quale partita vanno le pesate di {{customer}}?",
       "enqueue_choose": "Scegli dove accodare le pesate.",
-      "advance_line_freed": "Le partite prenotate restano sulla linea della prenotazione; la linea liberata, {{line}}, va alla prima delle altre se è ancora libera, le successive su quella scelta.",
+      "advance_line_freed": "Le partite prenotate restano sulla linea della prenotazione, se è attiva; la linea liberata, {{line}}, va alla prima delle altre se è ancora libera, le successive su quella scelta.",
       "advance_line_default": "Non indicata: nessuna linea registrata",
       "advance_line_completed": "La linea va alla molitura completata."
     },

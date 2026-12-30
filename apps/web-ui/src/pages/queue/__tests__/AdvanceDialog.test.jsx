@@ -152,7 +152,7 @@ describe('AdvanceDialog', () => {
 
     it('says the booked partite keep their line, the first other one takes the line freed if still free, the chosen one the rest', () => {
       wrap(<AdvanceDialog preview={{ completed: ON_L1, started: [QUEUED, QUEUED_2] }} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
-      expect(screen.getByTestId('queue-advance-line')).toHaveTextContent('Le partite prenotate restano sulla linea della prenotazione; la linea liberata, L1, '
+      expect(screen.getByTestId('queue-advance-line')).toHaveTextContent('Le partite prenotate restano sulla linea della prenotazione, se è attiva; la linea liberata, L1, '
         + 'va alla prima delle altre se è ancora libera, le successive su quella scelta.')
     })
 
