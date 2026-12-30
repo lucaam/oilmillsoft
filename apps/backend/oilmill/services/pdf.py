@@ -125,7 +125,7 @@ def mill_header(canvas, config, *, title, margin=None) -> float:
             canvas.drawImage(ImageReader(BytesIO(data)), margin, y - height * scale, width=width * scale,
                              height=height * scale, mask="auto")
             y -= height * scale + 2 * mm
-        except Exception:  # an image reportlab sizes but cannot draw: no logo
+        except Exception:  # noqa: S110 (an image reportlab sizes but cannot draw: no logo)
             pass
     for text, size in ((config.mill_name, HEADER_NAME_SIZE), (title, HEADER_TITLE_SIZE)):
         paragraph = _paragraph(text, paragraph_style(f"header_{size}", size=size, font=FONT_BOLD))

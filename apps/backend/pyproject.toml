@@ -53,4 +53,14 @@ line-length = 120
 extend-exclude = ["oilmill/migrations"]
 
 [tool.ruff.lint]
-select = ["E9", "F", "B", "I"]
+# S: the security checks of bandit; B: bugbear
+select = ["E9", "F", "B", "I", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest's asserts and the tests' made-up passwords and keys
+"oilmill/tests/**" = ["S101", "S105", "S106"]
+# the fixed SECRET_KEY of the test settings
+"config/settings_test.py" = ["S105"]
+# development and E2E tools, never in the production image: the E2E users' password, the seeded
+# random generator of the demo history
+"oilmill_dev/**" = ["S105", "S311"]
