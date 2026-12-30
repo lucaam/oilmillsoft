@@ -213,7 +213,21 @@ e non si modifica.
 Dalla pagina del registro, con **Registra a mano** e **Su un fatto del gestionale**, la
 **Sorgente** si scrive a mano: è la chiave del fatto, e l'aiuto del campo dice "Di solito si
 registra dalla riga del registro, che la indica già. Qui la chiave del fatto, per esempio
-batch:12:T0A.". Quando puoi, parti dalla riga del fatto.
+batch:12:T0A.". Quando puoi, parti dalla riga del fatto. Altrimenti copia la chiave dalla riga:
+
+1. Apri una riga del fatto nel registro. Sotto la **Sorgente** c'è la **Chiave della sorgente**,
+   per esempio batch:12:T0A.
+2. Premi **Copia** accanto alla chiave. Il pulsante diventa **Copiata**.
+3. Chiudi la riga e premi **Registra a mano** nella pagina del registro.
+4. In **Che cosa è stato registrato sul portale** scegli **Su un fatto del gestionale**.
+5. Incolla la chiave in **Sorgente**.
+6. Scrivi il **Numero dell'operazione SIAN**, la **Data dell'operazione** e il **Motivo**, poi
+   premi **Registra**.
+
+Una chiave che non corrisponde a nessun fatto è rifiutata con "Nessun fatto del gestionale
+corrisponde alla chiave.". La chiave di una riga registrata **Senza un fatto del gestionale** non
+vale qui: "Chiave della sorgente non valida.". Se l'ultima riga del fatto è già inviata, il
+programma risponde "La registrazione è già inviata.".
 
 ### Senza un fatto del gestionale
 

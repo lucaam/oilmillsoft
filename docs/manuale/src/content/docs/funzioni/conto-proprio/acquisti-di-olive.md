@@ -216,7 +216,8 @@ Solo gli amministratori revocano. **Revoca l'approvazione** compare su ogni assu
 1. Apri l'assunzione **Approvata**.
 2. Premi **Revoca l'approvazione**. Si apre **Revoca l'approvazione dell'assunzione #…**, che ricorda cosa succede:
    - su un **Conferimento del socio**: "Il conferimento torna da valorizzare, senza la valorizzazione: lo prende il piano di liquidazione. Non si revoca un conferimento pagato o in un documento.";
-   - su un **Acquisto** e sulle **Olive proprie**: "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.".
+   - sulle **Olive proprie**: "Le olive proprie tornano da valorizzare, senza la valorizzazione: si valorizzano solo gli acquisti. Non si revoca un'assunzione pagata o in un documento.";
+   - su un **Acquisto**: "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.".
 3. Scrivi il motivo, da 10 a 200 caratteri.
 4. Premi **Revoca l'approvazione**. Compare "Approvazione dell'assunzione #… revocata".
 

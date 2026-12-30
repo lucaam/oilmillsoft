@@ -226,13 +226,29 @@ ricalcola a ogni lettura registrata o stornata dopo il completamento.
 ### Registrare una lettura a mano
 
 1. Apri il **Dettaglio** della molitura.
-2. In **Nuova lettura** scegli il **Punto**: **Pasta in gramola**, **Ingresso decanter**, **Pressa**,
+2. Se la molitura non ha una linea e il frantoio ha più linee attive, in **Nuova lettura** compare
+   **Linea**: scegli la linea su cui è stata molita la partita. Finché non scegli, **Registra la
+   lettura** resta disattivato. Con una sola linea attiva il campo non compare e la lettura va su
+   quella linea.
+3. In **Nuova lettura** scegli il **Punto**: **Pasta in gramola**, **Ingresso decanter**, **Pressa**,
    **Acqua di processo**.
-3. Indica **Giorno** e **Ora** e i **°C**, con un decimale, tra −5 e 60.
-4. Premi **Registra la lettura**. Compare **Lettura registrata.**
+4. Indica **Giorno** e **Ora** e i **°C**, con un decimale, tra −5 e 60.
+5. Premi **Registra la lettura**. Compare **Lettura registrata.**
 
 Una lettura fuori dalla durata della molitura viene registrata con l'avviso **Lettura fuori dalla
 durata della molitura**. Le letture delle sonde compaiono con la fonte **Sonda**.
+
+Una molitura senza linea prende la linea della sua prima lettura a mano. Il **Dettaglio** la mostra
+in **Linea** e da quel momento l'idoneità «a freddo» usa quella linea; se la molitura è già
+completata, l'idoneità si ricalcola subito. La molitura prende la linea una volta sola: le letture
+successive non la cambiano e stornare la lettura non la toglie. Le letture delle sonde non danno
+la linea a una molitura che non ce l'ha.
+
+<!-- DA VERIFICARE: scelta provvisoria (#9, 94e7744e; services/quality_cold.py:518-523), da confermare con il titolare: la molitura senza linea prende la linea della prima lettura a mano, una volta sola; le letture delle sonde (ingest, quality_cold.py:570) non la impostano. -->
+
+La stima delle acque di vegetazione si fa solo al completamento. Una molitura completata senza
+linea non ha la stima, anche se prende la linea dopo: registra la misura delle sue acque (vedi
+[Le acque di una molitura](/manuale/funzioni/sottoprodotti/sansa-e-acque/#le-acque-di-una-molitura)).
 
 ### Stornare una lettura
 
@@ -300,8 +316,8 @@ della molitura completata, se è ancora libera; le successive sulla **Linea** sc
 Una molitura avviata con **Non indicata** non ha una linea. Con **Avanza…** e **Non indicata:
 nessuna linea registrata** restano senza linea la molitura completata che non ne aveva una e le
 partite avviate che non prendono né la linea della prenotazione né quella liberata. Una molitura
-senza linea risulta **Non idonea** con **Linea non indicata** e la lettura a mano viene rifiutata
-con **Indica la linea.**
+senza linea risulta **Non idonea** con **Linea non indicata** finché non riceve una linea con la
+prima lettura a mano (vedi [Registrare una lettura a mano](#registrare-una-lettura-a-mano)).
 :::
 
 Cambiare il sistema di estrazione o la potenzialità di una linea dopo la data della dichiarazione a
@@ -465,8 +481,19 @@ La linea non ha il sistema di estrazione. Un amministratore lo indica nella sche
 Ci sono più linee attive e la molitura è partita senza linea: con **Non indicata**, o con
 **Avanza…** e **Non indicata: nessuna linea registrata** quando né la prenotazione né la linea
 liberata dalla molitura completata le hanno dato una linea. Vedi l'avviso in
-[Linee di lavorazione](#linee-di-lavorazione).
-Non ancora disponibile: indicare la linea dopo l'avvio.
+[Linee di lavorazione](#linee-di-lavorazione). Apri il **Dettaglio** della molitura e registra una
+lettura a mano scegliendo la **Linea**: la molitura prende quella linea e, se è completata,
+l'idoneità si ricalcola (vedi [Registrare una lettura a mano](#registrare-una-lettura-a-mano)).
+
+**«Indica la linea della lettura.» sotto Linea.**
+La molitura non ha una linea sua. Quando hai aperto il dettaglio c'era una sola linea attiva, poi
+un amministratore ne ha creata o attivata un'altra. Il dettaglio si rilegge e compare **Linea**:
+scegli la linea e premi di nuovo **Registra la lettura**.
+
+**«Nessuna linea attiva: un amministratore la attiva nella scheda Linee.»**
+La molitura non ha una linea e nel frantoio non c'è nessuna linea attiva, quindi non c'è una linea
+da scegliere. Un amministratore attiva la linea nella scheda **Linee**, con **Modifica** e
+**Attiva**; poi riapri il dettaglio e registra la lettura.
 
 **«Manca la «Dichiarazione a freddo»».**
 Le regole della qualità non hanno la data di presentazione, oppure la dichiarazione è ritirata. Un

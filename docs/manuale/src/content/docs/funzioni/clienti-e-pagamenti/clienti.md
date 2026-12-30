@@ -48,6 +48,10 @@ dati della fattura elettronica, crediti e regime IVA li vede solo il personale d
 3. Restringi l'elenco con i filtri **Socio**, **Conferitore** e **Provincia**, o con uno dei filtri
    sulla qualità dei dati (vedi [Trovare i dati da correggere](#trovare-i-dati-da-correggere)).
 
+Per un'impresa, cioè un cliente con partita IVA o con un codice fiscale di 11 cifre, la colonna
+**Cognome / Ragione sociale** mostra la ragione sociale, e l'ordinamento per quella colonna segue
+la ragione sociale.
+
 Alcune colonne sono nascoste: **Ragione sociale**, **Codice fiscale**, **Partita IVA**,
 **Toponimo**, **Via**, **Civico**, **CAP**, **Provincia**, **Badge**, **Conferitore**, **Socio** e
 **Creato il**. Per mostrarle premi **Colonne** e scegli quelle che ti servono. Filtri, ordinamento e
@@ -115,7 +119,11 @@ completa.
 Su un computer con il mouse puoi anche correggere un singolo campo direttamente nella cella della
 tabella (cognome, nome, codice fiscale, partita IVA, via, civico, CAP, telefono, cellulare,
 email): conferma con il segno di spunta. Un valore che le regole rifiutano lascia la cella aperta
-con il motivo sotto.
+con il motivo sotto. La ragione sociale di un'impresa non si corregge nella cella: correggila con
+**Modifica**.
+
+Se un cliente ha solo il nome completo, senza cognome e nome separati, la scheda **Modifica
+cliente** si apre con quel nome in **Cognome / Ragione sociale**.
 
 Il programma invia solo i campi che hai cambiato. Se nel frattempo un altro ufficio ha cambiato lo
 stesso cliente, un campo toccato solo da te passa da solo; uno cambiato da entrambi apre la
