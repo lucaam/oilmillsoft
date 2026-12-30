@@ -129,6 +129,16 @@
       "semanticCommitType": "fix"
     },
     {
+      "description": "The overrides of the root package.json reach into the web-ui's build tools: glob under workbox-build lists the files of the service worker's precache, so it is part of the bundle like Workbox itself (fix(deps)). It is there because workbox-build 7.4.1 asks for glob 11, whose minimatch 10 has GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4; drop it once workbox-build depends on glob 14.0.8 or later",
+      "matchFileNames": [
+        "package.json"
+      ],
+      "matchDepTypes": [
+        "overrides"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
       "matchFileNames": [
         "apps/backend/Dockerfile",
         "apps/web-ui/Dockerfile",
@@ -245,6 +255,24 @@
     {
       "matchFileNames": [
         "docs/manuale/package.json"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "npm runtime dependencies",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "matchFileNames": [
+        "package.json"
+      ],
+      "matchDepTypes": [
+        "overrides"
       ],
       "matchUpdateTypes": [
         "minor",
