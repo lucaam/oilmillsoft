@@ -690,11 +690,6 @@ jobs:
         tests/e2e/weighings-flow.spec.js
         tests/e2e/queues.spec.js
         tests/e2e/public-access.spec.js
-      # Out of the smoke until the board keeps an answered move until it reads the server again
-      # (pages/queue/useQueueData.js): on the runners' slower backend the card shows its old lane
-      # for the length of that read, and "D2, E2" reads the API in that window. The nightly full
-      # suite still runs it.
-      SMOKE_SKIP: "D2, E2: due pesate di un cliente"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -724,7 +719,7 @@ jobs:
         run: |
           docker compose version
           read -ra specs <<< "$SMOKE_SPECS"
-          dev/e2e/run.sh "${specs[@]}" --grep-invert "$SMOKE_SKIP"
+          dev/e2e/run.sh "${specs[@]}"
 
       - name: Upload the report and the traces
         if: ${{ !cancelled() }}

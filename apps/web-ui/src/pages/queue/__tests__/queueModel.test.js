@@ -195,6 +195,16 @@ describe('operations waiting on this device', () => {
     expect(applyPending(queued, [], TRANSITIONS)).toBe(queued)
   })
 
+  it('shows a move already answered (settled) in its new state with its moves, and no waiting badge', () => {
+    const queued = ticket(5, 'queued')
+    const shown = applyPending(queued, [op('a', 'queue.set_status', { status: 'milling', expect_status: 'queued' }, 'settled')], TRANSITIONS)
+    expect(shown).toMatchObject({ status: 'milling', allowed_transitions: ['queued', 'completed'] })
+    expect(shown.sync).toBeUndefined()
+    // a settled move and a newer one still waiting: the waiting one gives the badge
+    const both = applyPending(queued, [op('a', 'queue.set_status', { status: 'milling' }, 'settled'), op('b', 'queue.set_status', { status: 'completed' })], TRANSITIONS)
+    expect(both).toMatchObject({ status: 'completed', sync: { state: 'pending', opId: 'b' } })
+  })
+
   it('keeps the server state of a conflict or a refusal, and carries the oil still waiting', () => {
     const milling = ticket(5, 'milling', { batch: { id: 41, version: 3 } })
     const conflict = applyPending(milling, [op('a', 'queue.set_status', { status: 'completed' }, 'conflict')], TRANSITIONS)
