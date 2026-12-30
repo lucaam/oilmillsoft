@@ -2,7 +2,7 @@
 #   OILMILL_DEV_HOST=192.168.1.10 docker compose -f docker-compose.yml -f dev/https/compose.yml up -d
 services:
   https:
-    image: caddy:2.11.9
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     environment:
       OILMILL_DEV_HOST: ${OILMILL_DEV_HOST:?OILMILL_DEV_HOST must be the LAN IP or name of this machine}
       OILMILL_DEV_UPSTREAM: ${OILMILL_DEV_UPSTREAM:-web-ui:5176}

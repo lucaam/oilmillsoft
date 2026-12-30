@@ -1,6 +1,6 @@
 # Build context: repository root (npm workspace with a single root package-lock.json).
 #   docker build -f apps/web-ui/Dockerfile --target dev .
-FROM node:24-slim AS deps
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/web-ui/package.json apps/web-ui/package.json
@@ -21,7 +21,7 @@ RUN npm run --workspace apps/web-ui build
 # The manuals (docs/manuale, a static Astro Starlight site): a standalone npm project with its
 # own lockfile, outside the workspace, so it never changes the build of the UI. Its build
 # fails on a broken internal link.
-FROM node:24-slim AS docs
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS docs
 WORKDIR /docs
 COPY docs/manuale/package.json docs/manuale/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -30,7 +30,7 @@ RUN npm run build
 
 # Production front end: the built bundle behind nginx, which also proxies the backend
 # (/api, /ws, /admin), serves the collected static files, the uploads and the manuals (/manuale/).
-FROM nginx:1.27-alpine AS prod
+FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 AS prod
 # The image renders /etc/nginx/templates at start (envsubst): only the OILMILL_* variables, nginx's
 # own $variables stay. OILMILL_NUM_PROXIES: 1 = nginx faces the browsers (docker-compose.prod.yml).
 # OILMILL_BACKEND_UPSTREAM: the backend's host:port (the compose service; the Helm chart sets its own).
