@@ -214,7 +214,8 @@ def _completion_warnings(result):
 
 
 def _line(ticket, line_id=None):
-    """The line a milling names: the one given, else its booking slot's; None leaves it to ``ProcessingLine.for_batch``."""
+    """The line a milling names: the one given, else its booking slot's, else the mill's only active line (stored,
+    so that a second line activated later does not leave the milling without one); None with more active lines."""
     if line_id is not None:
         line = ProcessingLine.objects.filter(pk=line_id, is_active=True).first()
         if line is None:
@@ -222,7 +223,7 @@ def _line(ticket, line_id=None):
         return line
     if ticket.booking_id is not None and ticket.booking.slot.line.is_active:
         return ticket.booking.slot.line  # a line switched off since the booking does not mill: as without a booking
-    return None
+    return ProcessingLine.for_batch(None)
 
 
 def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, position=None,
