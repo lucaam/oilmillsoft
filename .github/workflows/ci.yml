@@ -266,17 +266,6 @@ jobs:
           uv export --locked --format requirements-txt --no-emit-project --extra dev -o "$RUNNER_TEMP/requirements.txt"
           uv pip install --require-hashes -r "$RUNNER_TEMP/requirements.txt"
 
-      # Only for the CI's parallel run, not in uv.lock: pinned and hash-checked here.
-      - name: Install pytest-xdist and pytest-split
-        run: |
-          cat > "$RUNNER_TEMP/ci-plugins.txt" <<'EOF'
-          pytest-xdist==3.9.0 --hash=sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186
-          execnet==2.1.2 --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec
-          pytest-split==0.11.0 --hash=sha256:899d7c0f5730da91e2daf283860eb73b503259cb416851a65599368849c7f382
-          EOF
-          uv pip install --no-deps --require-hashes -r "$RUNNER_TEMP/ci-plugins.txt"
-          uv pip check
-
       - name: pytest (shard ${{ matrix.shard }}/4)
         run: |
           pytest -q -p no:cacheprovider --splits 4 --group "$SHARD" --splitting-algorithm least_duration \
