@@ -6,7 +6,9 @@ vi.mock('../../../notifications/NotificationProvider', () => import('../../../te
 
 import SianRegistryPage from '../../../pages/SianRegistryPage'
 import SianPolicyPanel from '../SianPolicyPanel'
-import { DATA_CHANGED_EVENT } from '../../../lib/api'
+import { ApiError, DATA_CHANGED_EVENT } from '../../../lib/api'
+import i18n from '../../../i18n'
+import { sianErrorText } from '../sianApi'
 import { renderUi } from '../../../test/renderUi'
 import { clearToasts, findToast } from '../../../test/toasts'
 
@@ -547,6 +549,79 @@ describe('SianRegistryPage: the category of a milling\'s oil', () => {
     fireEvent.click(within(flyout).getByTestId('sian-op-save'))
     expect(await within(flyout).findByText('Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.')).toBeInTheDocument()
     expect(within(flyout).queryByTestId('sian-op-saved')).toBeNull()
+  })
+})
+
+describe('SianRegistryPage: the analysis a milling\'s category rests on', () => {
+  const T0B = { ...T0A, id: 2, code: 'T0B', description: 'Carico in botte' }
+  const t0b = (fields = {}) => detail({ source_key: 'batch:5:T0B', code: T0B, tank: { id: 4, code: 'S1', name: 'Botte 1', sian_code: 'B001' },
+    source: { kind: 'batch', batch_id: 5, mode: 'T0B', ticket_id: 40 }, category_choices: ['evo', 'virgin', 'lampante', 'pending'], ...fields })
+  const save = async (flyout, category) => {
+    fireEvent.change(await within(flyout).findByTestId('sian-op-category'), { target: { value: category } })
+    fireEvent.change(within(flyout).getByTestId('sian-op-reason'), { target: { value: 'Olio limpido e profumato' } })
+    fireEvent.click(within(flyout).getByTestId('sian-op-save'))
+  }
+
+  it('names under the category the parameters the latest analysis misses (409 analysis_does_not_support_category)', async () => {
+    const { writes } = server([
+      [/^GET \/sian\/operations\/11\//, t0b({ category: 'virgin' })],
+      [/^PATCH \/sian\/operations\/11\//, [{ detail: "Le analisi dell'olio non dimostrano questa categoria.", code: 'analysis_does_not_support_category',
+        field: 'category', category: 'evo', analysis_ids: [7, 6], missing: ['k232', 'delta_k'] }, 409]],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    await save(flyout, 'evo')
+    await waitFor(() => expect(writes.filter((write) => write.method === 'PATCH')).toHaveLength(1))
+    expect(await within(flyout).findByText("Le analisi non dimostrano «Olio extra vergine di oliva»: all'ultima mancano K232, ΔK.")).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('sian-op-saved')).toBeNull()
+  })
+
+  it('keeps the server\'s text when the analyses miss no parameter, and its own in English', async () => {
+    const refusal = new ApiError('x', 409, { detail: "Le analisi dell'olio non dimostrano questa categoria.", code: 'analysis_does_not_support_category',
+      field: 'category', category: 'evo', analysis_ids: [7] })
+    expect(sianErrorText(refusal, 'sian.flyout.save_failed')).toBe("Le analisi dell'olio non dimostrano questa categoria.")
+    await i18n.changeLanguage('en')
+    try {
+      expect(sianErrorText(refusal, 'sian.flyout.save_failed')).toBe("The oil's analyses do not prove this category: choose another or record an analysis that proves it.")
+      expect(sianErrorText(new ApiError('x', 409, { ...refusal.data, missing: ['free_acidity'] }), 'sian.flyout.save_failed'))
+        .toBe('The analyses do not prove “Extra virgin olive oil”: the latest lacks Free acidity (%).')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
+  })
+
+  it('shows the analysis the category rests on, with the way to the analyses', async () => {
+    const { reads } = server([
+      [/^GET \/sian\/operations\/11\//, t0b({ category: 'evo', category_analysis_id: 7 })],
+      [/^GET \/quality\/analyses\/7\/$/, { id: 7, report_number: 'LAB-2026-118', report_date: '2026-11-20', sample: { id: 3, code: 'C-0012' } }],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const analysis = await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-category-analysis')
+    await waitFor(() => expect(analysis).toHaveTextContent(/Rapporto LAB-2026-118 del 20\/11\/26/))
+    expect(reads).toContain('/quality/analyses/7/')
+    fireEvent.click(within(analysis).getByTestId('sian-op-category-analysis-open'))
+    expect(screen.getByTestId('where')).toHaveTextContent('/quality?tab=analyses')
+  })
+
+  it('names the analysis by its id, said as such, while its report cannot be read; nothing without one', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b({ category: 'evo', category_analysis_id: 7 })],
+      [/^GET \/quality\/analyses\/7\/$/, [{ detail: 'Errore interno' }, 500]],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    const { unmount } = renderPage(office, '/sian_registry?operation=11')
+    const analysis = await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-category-analysis')
+    expect(analysis).toHaveTextContent('Analisi (id 7)')
+    unmount()
+    server([[/^GET \/sian\/operations\/11\//, t0b({ category: 'pending', category_analysis_id: null })], [/^GET \/sian\/operations\/\?/, page([line()])], ...COMMON])
+    renderPage(office, '/sian_registry?operation=11')
+    await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-category')
+    expect(screen.queryByTestId('sian-op-category-analysis')).toBeNull()
   })
 })
 

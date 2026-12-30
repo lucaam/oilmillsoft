@@ -27,6 +27,36 @@ const DECLASS_SIDES = ['src', 'dst', 'bio']
 const FORM_FIELDS = ['document_type', 'document_number', 'document_date', 'notes', 'category', 'category_end', 'code', 'operation_date',
   'cold_extraction', 'first_cold_pressing', ...DOP_FIELD_NAMES]
 
+const QUALITY_ANALYSES_PATH = '/quality?tab=analyses'
+
+// The analysis the category of a milling's oil rests on (category_analysis_id): its report, read
+// from the quality; its id, said as such, while the report is not known.
+function CategoryAnalysis({ id, onOpen }) {
+  const { t } = useTranslation()
+  const [analysis, setAnalysis] = useState(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    setAnalysis(null)
+    apiFetch(qualityPaths.analysis(id), { signal: controller.signal }).then(setAnalysis).catch((err) => {
+      // the id still names it, and the quality page lists it
+      if (err?.name !== 'AbortError') console.warn('[SianOperationFlyout] analysis not read', err)
+    })
+    return () => controller.abort()
+  }, [id])
+  return (
+    <Group gap="xs" wrap="wrap" data-test-subj="sian-op-category-analysis">
+      <span>
+        {analysis?.report_number
+          ? t('sian.flyout.category_analysis', { report: analysis.report_number, date: formatDate(analysis.report_date) })
+          : t('sian.flyout.category_analysis_id', { id })}
+      </span>
+      <Button variant="subtle" size="xs" leftSection={<IconExternalLink size={14} />} onClick={onOpen} data-test-subj="sian-op-category-analysis-open">
+        {t('sian.flyout.category_analysis_open')}
+      </Button>
+    </Group>
+  )
+}
+
 const formOf = (line) => ({
   document_type: line.document_type ?? '',
   document_number: line.document_number ?? '',
@@ -317,6 +347,10 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     ...(line.is_pomace ? [{ title: t('sian.fields.pomace_kg'), description: <span data-test-subj="sian-op-pomace-kg">{kgText(line.pomace_kg)}</span> }] : []),
     { title: t('sian.fields.oil_liters'), description: litersText(line.oil_liters) },
     { title: t('sian.fields.category'), description: <span data-test-subj="sian-op-category-value">{categoryText(line.category, policy, t)}</span> },
+    ...(line.category_analysis_id ? [{
+      title: t('sian.fields.category_analysis'),
+      description: <CategoryAnalysis id={line.category_analysis_id} onOpen={() => navigate(QUALITY_ANALYSES_PATH)} />,
+    }] : []),
     ...(line.category_end ? [{ title: t('sian.fields.category_end'), description: <span data-test-subj="sian-op-category-end-value">{categoryText(line.category_end, policy, t)}</span> }] : []),
     { title: t('sian.fields.origin'), description: originText(t, line) || '—' },
     // the values at the end of a transfer or a change

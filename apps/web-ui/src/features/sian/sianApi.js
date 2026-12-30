@@ -172,6 +172,14 @@ export function useIdempotentSend() {
 // otherwise describeError with the page's message for that action.
 export function sianErrorText(error, fallbackKey) {
   if (error instanceof ApiError && error.code) {
+    // the parameters the latest analysis misses for the category: named here, never in the detail
+    const missing = error.code === 'analysis_does_not_support_category' && Array.isArray(error.data?.missing) ? error.data.missing : []
+    if (missing.length > 0) {
+      return i18n.t('sian.errors.analysis_does_not_support_category_missing', {
+        category: categoryText(error.data.category),
+        parameters: missing.map((code) => i18n.t(`quality.parameters.${code}`, { defaultValue: code })).join(', '),
+      })
+    }
     const key = `sian.errors.${error.code}`
     if (i18n.exists(key)) {
       const detail = typeof error.data?.detail === 'string' ? error.data.detail.trim() : ''

@@ -276,7 +276,8 @@
       },
       "pomace_kg": "Pomace (kg)",
       "principal_customer": "Principal",
-      "measured": "Oil measured"
+      "measured": "Oil measured",
+      "category_analysis": "Analysis of the category"
     },
     "filters": {
       "status": "Status",
@@ -455,7 +456,10 @@
       "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled.",
       "category_milled_help": "Without an analysis the milled oil stays awaiting classification.",
       "category_classify": "Classify the tank's oil",
-      "date_bounds_day": "Only {{day}} (from the first weighing to the end of the milling)."
+      "date_bounds_day": "Only {{day}} (from the first weighing to the end of the milling).",
+      "category_analysis": "Report {{report}} of {{date}}",
+      "category_analysis_id": "Analysis (id {{id}})",
+      "category_analysis_open": "Open the analyses"
     },
     "manual": {
       "title": "Recorded by hand on the portal",
@@ -714,7 +718,9 @@
       "certification_exceeds_stock": "The kg exceed the mill's oil in the tank ({{available_kg}} kg).",
       "certification_in_use": "A lot was bottled as certified: reverse the lot first.",
       "already_voided": "The certification is already voided.",
-      "category_requires_classification": "Without an analysis the milled oil stays awaiting classification: record the classification with its analysis."
+      "category_requires_classification": "Without an analysis the milled oil stays awaiting classification: record the classification with its analysis.",
+      "analysis_does_not_support_category": "The oil's analyses do not prove this category: choose another or record an analysis that proves it.",
+      "analysis_does_not_support_category_missing": "The analyses do not prove “{{category}}”: the latest lacks {{parameters}}."
     },
     "conventional": "Conventional",
     "tanks_load_failed": "Loading the tanks failed.",
