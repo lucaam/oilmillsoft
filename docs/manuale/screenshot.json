@@ -108,7 +108,7 @@
     ]
   },
   "users-elenco": {
-    "attendi": "users-row-e2e.admin"
+    "attendi": "users-row-amministratore"
   },
   "dashboard": {
     "attendi": "dashboard-campaign-label",

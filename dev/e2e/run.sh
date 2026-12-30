@@ -131,6 +131,7 @@ docker run --rm \
   -e CI="${CI:-}" \
   -e "E2E_FRESH=${E2E_FRESH:-0}" \
   -e "E2E_PROJECTS=${E2E_PROJECTS:-}" \
+  -e "E2E_SEED=${E2E_SEED:-}" \
   ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} \
   -e PLAYWRIGHT_BASE_URL=http://web-ui:5176 \
   -v "$ROOT_DIR:/work" \
