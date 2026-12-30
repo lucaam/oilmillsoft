@@ -5,9 +5,9 @@ area: Cooperativa
 attori: [Ufficio, Pesatore, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
-codice: 1c1ff7ee
+codice: a6df55d4
 ---
 
 # UC-COO-02 · Conferimenti dei soci
@@ -80,7 +80,7 @@ Il sistema decide alla validazione della pesata, con la regola della cooperativa
 | R25 | Salvare di nuovo «Conto proprio» sulla pesata di un socio toglie la scelta del servizio: alla validazione decidono di nuovo l'impegno o la regola (R1, R2). | Automatico · cambiata il 29/12/2026 |
 | R26 | Prima della convalida, fuori da una partita, la pesata di un socio ha «Consegna del socio» con «Conferimento» e «Servizio» («Scelta per questa pesata, prima della convalida: il conto segue.»). «Servizio» rende la pesata conto terzi, «Conferimento» conto proprio; la scheda mostra poi «Scelta per questa pesata.», che vale prima dell'impegno e della regola. «Conferimento» chiede un socio attivo alla data (R8). | Automatico · cambiata il 29/12/2026 |
 | R27 | Quando si cambia il cliente di una pesata non ancora validata, la scelta «Conferimento» o «Servizio» fatta per il cliente di prima si toglie; se era «Conferimento», la pesata torna conto terzi. Alla validazione decidono l'impegno o la regola del nuovo cliente (R1, R2); per un nuovo cliente non socio la pesata resta conto terzi. | Automatico · scelta provvisoria · cambiata il 29/12/2026 |
-| R28 | Un conferimento approvato da «Assunzioni» prima della regola di R18 mostra «Revoca l'approvazione» ad amministratori e titolare, che scrivono un motivo. Non la mostra se il conferimento è in un'autofattura o in un documento del fornitore non annullato ([UC-PRP-01](../conto-proprio/UC-PRP-01-acquistare-olive.md) R42). | Permesso · cambiata il 30/12/2026 |
+| R28 | Un conferimento approvato da «Assunzioni» prima della regola di R18 mostra «Revoca l'approvazione» ad amministratori e titolare, che scrivono un motivo; la finestra dice «Il conferimento torna da valorizzare, senza la valorizzazione: lo prende il piano di liquidazione. Non si revoca un conferimento pagato o in un documento.» Non la mostra se il conferimento è in un'autofattura o in un documento del fornitore non annullato ([UC-PRP-01](../conto-proprio/UC-PRP-01-acquistare-olive.md) R42). | Permesso · cambiata il 30/12/2026 |
 | R29 | Revocata l'approvazione, il conferimento torna «Da valorizzare» e perde la valorizzazione fatta in «Assunzioni»: importo, prezzo, righe del prezzo e resa. Il piano di liquidazione lo prende come gli altri conferimenti e non resta più fermo (R24). | Automatico · scelta provvisoria · cambiata il 30/12/2026 |
 
 ## Esempio
