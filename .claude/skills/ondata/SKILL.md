@@ -45,7 +45,7 @@ Verifiche prima di consegnare:
   - frontend: npm run -w apps/web-ui lint && flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2 && npm run -w apps/web-ui build
     (--maxWorkers=2: siete più agenti sulla stessa macchina; eslint solo con npm run -w apps/web-ui lint, dalla root la config non si trova)
   - E2E toccati: flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<id>-e2e dev/e2e/run.sh <spec>
-Mai il progetto compose "oilmillsoft". Mai push, mai merge di altri branch nel tuo, mai rebase dei commit già consegnati.
+Mai il progetto compose "oilmillsoft". Mai push né PR (li fa la sessione principale, con il consenso del titolare), mai merge di altri branch nel tuo, mai rebase dei commit già consegnati.
 
 Commit: Conventional Commits. Identità del repo (Luca). Commit di struttura separati da quelli di comportamento.
 
@@ -115,13 +115,9 @@ Fai tu i merge del branch di integrazione e degli altri branch. Agli agenti ques
 - [ ] Verifica completa verde sul commit di chiusura, con i numeri (backend, vitest, E2E).
 - [ ] `docs/piano-ripresa.md` aggiornato: stato, tabella delle verifiche, migrazioni (ultima usata, prossima libera), decisioni prese "in attesa del titolare", domande aperte.
 - [ ] Report al titolare: cosa è entrato, cosa no e perché, decisioni da confermare.
-- [ ] `main` e `dev` avanzano in locale (fast-forward) al commit verificato: è una regola permanente del titolare (`docs/piano-ripresa.md` §3, "Un solo `main`"). Prima controlla con `git worktree list` che nessuno dei due sia in checkout altrove, e che il checkout principale sia pulito; poi:
-  ```bash
-  git -C <checkout-principale> merge --ff-only <sha>
-  git merge-base --is-ancestor dev <sha> && git branch -f dev <sha>
-  ```
-  Se non è un fast-forward, fermati.
-- [ ] **Mai push** senza un'autorizzazione esplicita per quel push.
+- [ ] **Su `main` si entra solo con una pull request** (dal 30/12/2026: ruleset con squash e storia lineare, controlli richiesti verdi). Il branch di integrazione parte da `origin/main`. Il risultato dell'ondata arriva su `main` con una PR il cui titolo, in Conventional Commits, decide la release. Regole e procedura nella skill `/flusso-pr`.
+- [ ] Il push del branch e l'apertura della PR richiedono l'autorizzazione del titolare. La guardia degli agenti li blocca: li fa la sessione principale. Il merge lo fa chi integra, dopo la review, mai chi ha aperto la PR.
+- [ ] Dopo il merge sul remoto: `git fetch origin`, e il `main` locale (e `dev`, se si usa ancora) si riallinea a `origin/main`, con un fast-forward se possibile. Mai il contrario: il `main` locale non si spinge sul remoto.
 
 ## Lezioni delle ondate passate
 - Il worktree dell'agente può nascere da un commit vecchio: per questo c'è `git checkout -b <branch> <int-sha>` nel brief.

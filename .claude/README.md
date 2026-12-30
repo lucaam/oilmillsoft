@@ -22,6 +22,9 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 | `revisore-sicurezza` | no | `contratto-api` | sicurezza e privacy del backend (OWASP API Top 10 sulle superfici del progetto), prima di un rilascio o su diff che toccano endpoint pubblici, auth, permessi o file |
 | `verificatore-manuale` | no | `verifica-manuale` | il manuale corrisponde al codice e a `STILE.md` |
 | `pwa-notifiche` | sì | `pwa` | PWA installabile, service worker, Web Push, HTTPS sulla LAN (specifica su `feat/pwa`) |
+| `ci-github-actions` | sì (`.github/workflows`, tranne `release.yml`) | `diagnosi-ci`, `flusso-pr` | CI rossa, workflow mancanti o da rivedere: SHA fissati, permessi minimi, cache, servizi, sharding di pytest, E2E notturni, actionlint e zizmor |
+| `release-helm` | sì (`release.yml`, `release-dry-run.yml`, `scripts/release`, `charts/oilmillsoft`) | `diagnosi-ci`, `flusso-pr` | versione dai titoli (`version.py`), immagini GHCR multi-arch firmate e attestate, chart OCI, dry run, formato Flux del cluster, rollback |
+| `renovate-deps` | sì (`renovate.json`) | `diagnosi-ci`, `flusso-pr` | configurazione di Renovate, automerge, triage delle PR di Renovate rosse e degli alert di sicurezza |
 | `redattore-manuale` | sì (solo `docs/manuale`) | `verifica-manuale` | scrivere pagine del manuale utente |
 
 ## Skill
@@ -40,6 +43,8 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 | `/screenshot-manuale` | screenshot del manuale dai commenti `<!-- screenshot: ... -->` | `elenco_screenshot.mjs` |
 | `/ondata` | orchestrazione di più agenti in parallelo e integrazione dei loro branch | `merge_locale.mjs` |
 | `/revisione` | revisione con più revisori e verifica avversa dei rilievi | — |
+| `/diagnosi-ci` | job rossi di GitHub Actions: job e step falliti, log dall'API, classe della causa, riproduzione in locale | `diagnosi_ci.sh` |
+| `/flusso-pr` | ruleset di `main`, tag `v*` immutabili, titoli Conventional Commits che decidono la release, attribuzioni, controlli | — |
 | `/pwa` | audit di installabilità della PWA su uno stack HTTPS (cache, manifest e icone, denylist del service worker, chiave VAPID) e controlli sul sorgente | `pwa-audit.sh` |
 | `/correggi-bug` | bug o test rosso: causa, test che fallisce prima, correzione, ciclo rosso → verde dimostrato, verifica | — |
 
@@ -90,6 +95,7 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 - Gli agenti che scrivono lavorano nel proprio ambito. Si fermano, invece di procedere, se devono toccare un file fuori ambito, cambiare un contratto, aggiungere una dipendenza o una migrazione non prevista.
 - Ogni agente chiude il report con uno stato: `FATTO`, `FATTO_CON_DUBBI`, `BLOCCATO` o `SERVE_CONTESTO`.
 - Commit con l'identità del repository; nessun push né PR senza l'autorizzazione esplicita del titolare.
+- **GitHub** (dal 30/12/2026, repository pubblico): su `main` si entra solo con una PR squash, a storia lineare e con i controlli richiesti verdi; i tag `v*` sono immutabili; il titolo della PR, in Conventional Commits, decide la release. Dettagli nella skill `/flusso-pr`. Niente segreti, dati personali o dump nel repository.
 
 ## Misure di partenza (`3d385a0`)
 Prese con gli script di `caccia-slop` e `contratto-api` al commit di partenza della riscrittura, per confrontare prima e dopo.
