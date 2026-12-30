@@ -233,7 +233,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `supplier_payments.void` | Stornare un pagamento a un fornitore | Regola **Chi storna un pagamento a un fornitore**; se paga un socio, solo amministratori |
 | `own_account.policy` | Regole del conto proprio | amministratori |
 | `cooperative.members` | Libro soci, anche solo per vederlo | amministratori |
-| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS), i loro documenti fiscali e i pagamenti che liquidano un socio, anche nel **Registro attività** | amministratori |
+| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS), i loro documenti fiscali e i pagamenti che liquidano un socio, anche nel **Registro attività**; attivare o disattivare la serie AS, con un motivo (non ancora da una pagina) | amministratori |
 | `cooperative.policy` | Regole della cooperativa | amministratori |
 
 ### Notifiche e amministrazione
@@ -282,7 +282,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
-- Nella pagina **Coda**, con più linee attive, la linea la scelgono all'avvio il personale d'ufficio e il Tablet. **Avanza…** avvia senza chiedere: vale la linea della prenotazione, se c'è.
+- Nella pagina **Coda**, con più linee attive, la linea la scelgono all'avvio il personale d'ufficio e il Tablet. **Avanza…** avvia senza chiedere: la prima partita avviata prende la linea della molitura completata, se ne ha una; le altre quella della prenotazione, se c'è.
 - Una partita si rimuove dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.

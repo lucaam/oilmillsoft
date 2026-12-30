@@ -83,6 +83,7 @@ Vedi [HTTPS](/manuale/installazione/https/).
 | `OILMILL_THROTTLE_LOGIN` | no | `10/min` | Tentativi di login per IP (API e admin di Django), anche con una sessione aperta. |
 | `OILMILL_LOGIN_MAX_FAILURES` | no | `10` | Password sbagliate per utente e IP in 15 minuti. |
 | `OILMILL_LOGIN_MAX_FAILURES_TOTAL` | no | `50` | Password sbagliate per utente da qualsiasi IP in 15 minuti; si azzera con `unlock_login`. |
+| `OILMILL_THROTTLE_PUBLIC_READ` | no | `120/min` | Letture anonime per IP senza un limite proprio: coda pubblica, link delle ricevute, nome e logo del frantoio, comuni ISTAT. Le sessioni e i dispositivi non contano. |
 | `OILMILL_THROTTLE_PUBLIC_UNLOCK` | no | `10/min` | Tentativi per IP sulle pagine pubbliche: sblocco del nome, PIN dell'area cliente, verifica del codice e annullamento di una prenotazione. |
 | `OILMILL_THROTTLE_SSO` | no | `30/min` | Avvii e ritorni dell'accesso SSO per IP. |
 | `OILMILL_LOGOUT_REDIRECT_URL` | no | `/` | Pagina dopo l'uscita dall'admin di Django. |
