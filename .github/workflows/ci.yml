@@ -176,7 +176,7 @@ jobs:
           activate-environment: true
           working-directory: apps/backend
           enable-cache: true
-          cache-dependency-glob: apps/backend/uv.lock
+          cache-dependency-glob: uv.lock
 
       # As apps/backend/Dockerfile: pinned and hash-checked from uv.lock (--locked fails on a
       # stale lock), the dev extra included.
@@ -252,7 +252,7 @@ jobs:
           activate-environment: true
           working-directory: apps/backend
           enable-cache: true
-          cache-dependency-glob: apps/backend/uv.lock
+          cache-dependency-glob: uv.lock
 
       # The PDF documents (reportlab) need DejaVu, as in apps/backend/Dockerfile.
       - name: Install the fonts of the PDF documents
