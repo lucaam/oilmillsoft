@@ -167,14 +167,23 @@ e solo con le chiavi VAPID nel `.env`. Cosa vedono gli utenti è in
    ```
    Il comando stampa le due righe `OILMILL_VAPID_PUBLIC_KEY=…` e `OILMILL_VAPID_PRIVATE_KEY=…`.
 2. Copiale nel `.env`. Servono tutte e due: con una sola le notifiche push restano spente.
-3. In `OILMILL_VAPID_SUBJECT` metti un contatto vero del frantoio, `mailto:<indirizzo>` o
-   `https://<dominio>`: il servizio push di Apple rifiuta i domini `example.*`.
+3. Lascia vuota `OILMILL_VAPID_SUBJECT`, il contatto dichiarato ai servizi push: vuota, il
+   contatto è l'indirizzo https del sito, senza percorso, preso da `OILMILL_PUBLIC_BASE_URL` o,
+   se manca, dalla prima origine https di `OILMILL_CSRF_TRUSTED_ORIGINS`. Non serve scrivere un
+   indirizzo email. Per un contatto diverso scrivi `mailto:<indirizzo>` o `https://<dominio>`:
+   vale al posto dell'indirizzo del sito.
 4. Riavvia backend e worker:
    ```sh
    docker compose up -d backend worker
    ```
-5. Controlla con `docker compose exec backend python manage.py check`. L'avviso `oilmill.W001`
-   vuol dire che c'è una chiave sola, `oilmill.W002` che il contatto è un dominio di esempio.
+5. Controlla con `docker compose exec backend python manage.py check`:
+   - `oilmill.W001`: c'è una chiave sola;
+   - `oilmill.W002`: il contatto è un dominio di esempio, che il servizio push di Apple rifiuta.
+     Succede quando il sito non ha un indirizzo https in quelle variabili, e il contatto resta
+     `mailto:admin@example.com`, o quando l'indirizzo è di esempio. Imposta
+     `OILMILL_PUBLIC_BASE_URL` con l'indirizzo https del sito;
+   - `oilmill.W003`: `OILMILL_VAPID_SUBJECT` non comincia con `mailto:` né con `https://`, e
+     tutti i servizi push la rifiutano. Correggila o lasciala vuota.
 
 Il worker deve poter uscire su internet verso i servizi push: `fcm.googleapis.com`,
 `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`. Il server consegna solo a
