@@ -79,9 +79,9 @@
    - Il DM si applica dal 1/7/2025.
 2. **Limite della TMC**: l'art. 7 della L. 9/2013 in vigore (dal 23/7/2016) fissa solo la dicitura e chi stabilisce la data. **Non c'è un termine massimo**: un limite di 18 mesi non ha fonte nel testo vigente e non va implementato come blocco.
 3. **Deduzione dei ristorni**: l'art. 12 DPR 601/1973 vale fino al 31/12/2026. Dal 1/1/2027 la regola è l'**art. 266 del TU imposte sui redditi (D.Lgs. 117/2026)**. Va aggiunta a `TaxLegalReference` (§2.3).
-4. **[fase-2-pagamenti-e-limiti.md](specs/fase-2-pagamenti-e-limiti.md) §1.3**: i termini di pagamento del D.Lgs. 198/2021 ora sono **verificati** (art. 4: 30 o 60 giorni, interessi maggiorati di 4 punti).
+4. **[fase-2-pagamenti-e-limiti.md](fase-2-pagamenti-e-limiti.md) §1.3**: i termini di pagamento del D.Lgs. 198/2021 ora sono **verificati** (art. 4: 30 o 60 giorni, interessi maggiorati di 4 punti).
 5. **L. 9/2013 art. 1** rinvia all'art. 4 del DM 10/11/2009 e all'art. 4 del Reg. 29/2012, abrogato dal Reg. 2022/2104: il rinvio va letto sul regolamento nuovo **(da verificare)**.
-6. **Punto aperto dell'ondata G "il confezionamento non memorizza il flag a freddo"** ([piano-ripresa.md](piano-ripresa.md) §6): è un prerequisito delle etichette, lo chiude WH-E (§4.2).
+6. **Punto aperto dell'ondata G "il confezionamento non memorizza il flag a freddo"** ([piano-ripresa.md](../piano-ripresa.md) §6): è un prerequisito delle etichette, lo chiude WH-E (§4.2).
 
 ---
 
