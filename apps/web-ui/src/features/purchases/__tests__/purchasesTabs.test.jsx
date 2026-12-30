@@ -280,6 +280,12 @@ describe('the intakes that are not purchases', () => {
     fireEvent.click(await screen.findByTestId('intake-open-11'))
     expect(within(await screen.findByTestId('intake-flyout')).getByTestId('intake-revoke')).toBeInTheDocument()
     second.unmount()
+    // invoiced (in a live self-invoice or document) and not paid yet: the server refuses it too
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([{ ...paid, invoiced: true, payable: { ...paid.payable, paid: '0.00' } }])]])
+    const third = wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    expect(within(await screen.findByTestId('intake-flyout')).queryByTestId('intake-revoke')).toBeNull()
+    third.unmount()
     server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([{ ...paid, payable: { ...paid.payable, paid: '0.00' } }])]])
     wrap(<IntakesTab user={office} />)
     fireEvent.click(await screen.findByTestId('intake-open-11'))

@@ -48,9 +48,9 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
   const canWrite = can(user, 'purchases.write') && !intake.voided_at
   const canApprove = can(user, 'purchases.prices') && !intake.voided_at
   const approved = intake.price_status === 'approved'
-  // the server revokes an approval until the intake is paid or invoiced (it names the latter); also a
-  // contribution approved when contributions were still valued here, else it stays blocked
-  const revocable = approved && !(centsOf(intake.payable?.paid) > 0)
+  // the server revokes an approval until the intake is paid or invoiced (in a live self-invoice or
+  // document: `invoiced`); a member's contribution so revoked goes back to open, for the settlement
+  const revocable = approved && !intake.invoiced && !(centsOf(intake.payable?.paid) > 0)
   // only the olives bought are valued and paid here: a member's contribution is the cooperative's
   // settlement (valued here too it would be paid twice), the own harvest has no supplier
   const purchase = intake.kind === 'purchase'
