@@ -177,6 +177,10 @@ describe('AdvanceDialog', () => {
       }
       // booked only, and no line freed
       expect(asked({ completed: null, started: [booked(QUEUED, 3)] })).toBe(false)
+      // booked on an active line keeps it; on a line switched off since, it mills as without a booking
+      const onLine = (item, id, lineId) => ({ ...booked(item, id), booking: { ...booked(item, id).booking, line_id: lineId } })
+      expect(asked({ completed: null, started: [onLine(QUEUED, 3, 1)] })).toBe(false)
+      expect(asked({ completed: null, started: [onLine(QUEUED, 3, 9)] })).toBe(true)
       // a line freed and a booked partita: the server may skip one the preview counts and start a
       // later one on the chosen line, so the dialog asks
       expect(asked({ completed: ON_L1, started: [booked(QUEUED, 3), booked(QUEUED_2, 4)] })).toBe(true)

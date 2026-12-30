@@ -53,13 +53,17 @@ export default function AdvanceDialog({
   const { completed, started, startsUnknown = false } = preview
   const nothing = !completed && started.length === 0 && !startsUnknown
   const freed = completed?.batch?.line ?? null
-  // a booking's slot always has its line; the freed one goes to the first without a booking, unless a
-  // booked one before it is on that line
-  const unbooked = started.filter((ticket) => !ticket.booking)
-  const takesFreed = freed && unbooked.length > 0 && !started[0].booking ? 1 : 0
+  // a booked partita keeps its booking's line while that line is active (one switched off since mills
+  // as without a booking); without the line or the active lines it is taken as kept. The freed line
+  // goes to the first without a booking line, unless a booked one before it is on that line
+  const activeLines = new Set(lines.map((item) => item.id))
+  const keepsBookingLine = (ticket) => Boolean(ticket.booking)
+    && (ticket.booking.line_id == null || lines.length === 0 || activeLines.has(ticket.booking.line_id))
+  const unbooked = started.filter((ticket) => !keepsBookingLine(ticket))
+  const takesFreed = freed && unbooked.length > 0 && !keepsBookingLine(started[0]) ? 1 : 0
   // with a line freed and a booked partita among those starting, the server may skip one the
   // preview counts (a compliance guard) and a later partita would take the chosen line: ask
-  const bookedWithFreed = Boolean(freed) && started.some((ticket) => ticket.booking)
+  const bookedWithFreed = Boolean(freed) && started.some(keepsBookingLine)
   const asksLine = lines.length > 1 && ((completed && !freed) || startsUnknown || unbooked.length > takesFreed || bookedWithFreed)
   let lineHelp
   if (freed) lineHelp = t('queue.board.advance_line_freed', { line: freed.code })
