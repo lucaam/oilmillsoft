@@ -195,6 +195,16 @@ def test_the_forklift_never_sets_a_price_and_the_office_does(client):
     assert weighing.applied_price_per_kg == Decimal("0.45")
 
 
+def test_the_forklift_deletes_no_weighing_and_a_validated_one_stays(client):
+    validated, pending = WeighingFactory(is_validated=True), WeighingFactory(is_validated=False)
+    client.force_login(UserFactory(role=UserProfile.ROLE_FORKLIFT))
+    for weighing in (validated, pending):
+        refused = client.delete(f"/api/v1/weighings/{weighing.id}/")
+        assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+    assert set(Weighing.objects.values_list("id", flat=True)) == {validated.id, pending.id}
+    assert not AuditEvent.objects.filter(event_type="weighing.deleted").exists()
+
+
 def test_migration_disables_users_whose_profile_was_disabled():
     migration = importlib.import_module("oilmill.migrations.0032_sync_user_is_active")
     disabled = UserFactory(role=UserProfile.ROLE_OFFICE)
