@@ -127,6 +127,8 @@ def intake_payload(intake, *, warnings=None, today=None):
         "warnings": intake.warnings, "acknowledged": intake.acknowledged,
         "pending_confirmations": purchases.pending_confirmations(intake), "confirmation_reason": intake.confirmation_reason,
         "sian_key": intake.sian_key, "payable": payable,
+        # in a live (self-)invoice: its approval is not revoked any more
+        "invoiced": intake.price_status == OliveIntake.PRICE_APPROVED and purchases.intake_invoiced(intake),
         "document_missing": missing, "voided_at": iso(intake.voided_at), "void_reason": intake.void_reason,
     }
     if warnings is not None:

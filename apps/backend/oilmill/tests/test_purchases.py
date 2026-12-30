@@ -696,7 +696,12 @@ def test_a_contribution_approved_as_a_purchase_is_revoked_and_never_self_invoice
     offered = [row["intake_id"] for row in drafts.candidates(seller, "purchase") if row["kind"] == "intake"]
     assert offered == [bought.id]
     purchases.revoke_approval(legacy.id, {"reason": "Conferimento approvato come acquisto"}, actor=admin)
-    assert OliveIntake.objects.get(pk=legacy.pk).price_status == OliveIntake.PRICE_PRICED
+    # back to "open" without its valuation: a settlement plan takes it, as the contributions never valued here
+    revoked = OliveIntake.objects.get(pk=legacy.pk)
+    assert (revoked.price_status, revoked.amount, revoked.approved_at, revoked.priced_at, revoked.price_lines) == (
+        OliveIntake.PRICE_OPEN, None, None, None, [])
+    event = AuditEvent.objects.filter(event_type="purchase.intake_approval_revoked").latest("id")
+    assert (event.payload["price_status"], event.before["amount"], event.after["amount"]) == ("open", "240.00", None)
 
 
 def test_an_own_partita_takes_one_dop_whatever_the_case_of_its_name():
@@ -806,9 +811,11 @@ def test_a_contribution_approved_before_is_never_a_payable_of_the_supplier():
         409, "intake_not_purchase", contribution.id)
 
 
-def test_the_approval_of_an_intake_in_a_document_of_the_supplier_is_not_revoked():
+def test_the_approval_of_an_intake_in_a_document_of_the_supplier_is_not_revoked(client):
     seller = supplier(regime="ordinary")
     intake = _approved(seller, kg="500.000")
+    client.force_login(office())
+    assert client.get(f"/api/v1/purchases/intakes/{intake.id}/").json()["invoiced"] is False
     purchases.record_purchase_document({"supplier_id": seller.id, "number": "FT-12", "issued_on": TODAY.isoformat(),
                                         "taxable_amount": "400.00", "vat_amount": "16.00", "total_amount": "416.00",
                                         "intake_ids": [intake.id]}, actor=office())
@@ -816,6 +823,8 @@ def test_the_approval_of_an_intake_in_a_document_of_the_supplier_is_not_revoked(
         purchases.revoke_approval(intake.id, {"reason": "Prezzo da rivedere con il fornitore"}, actor=UserFactory(role="admin"))
     assert (refused.value.status, refused.value.code, refused.value.extra["intake_id"]) == (409, "intake_invoiced", intake.id)
     assert OliveIntake.objects.get(pk=intake.pk).price_status == "approved"
+    # the page hides the revocation of an invoiced intake
+    assert client.get(f"/api/v1/purchases/intakes/{intake.id}/").json()["invoiced"] is True
 
 
 def test_p10_the_self_invoice_of_an_exempt_producer():
