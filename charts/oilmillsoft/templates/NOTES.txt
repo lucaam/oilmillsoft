@@ -1,0 +1,15 @@
+OilMillSoft {{ .Chart.AppVersion }} in the namespace {{ .Release.Namespace }}.
+
+The entry point is the Service {{ include "oilmillsoft.componentName" (list . "web") }} (port {{ .Values.web.service.port }}):
+route every path of {{ include "oilmillsoft.scheme" . }}://{{ include "oilmillsoft.host" . }}/ to it, /api/ and /ws/ included
+(docs/deploy/kubernetes.md). Never expose the backend Service directly.
+
+First superuser: while no account exists, the backend prints a setup code in its log.
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "oilmillsoft.componentName" (list . "backend") }} | grep -A3 "setup code"
+Open the site and create the superuser with it (or:
+  kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "oilmillsoft.componentName" (list . "backend") }} -- python manage.py createsuperuser).
+
+Secrets: {{ include "oilmillsoft.secretName" . }} (OILMILL_SECRET_KEY and the optional keys), database: {{ include "oilmillsoft.databaseSecretName" . }}.
+{{- if .Values.oidc.enabled }}
+SSO: check "SSO CONFIGURATION ERROR" in the backend's log after every change of the oidc values.
+{{- end }}

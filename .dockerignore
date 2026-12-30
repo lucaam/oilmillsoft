@@ -10,6 +10,7 @@ infra
 dev
 scripts
 .github
+charts
 data
 # docs: only the manuals (stage "docs" of apps/web-ui/Dockerfile, served on /manuale/)
 docs/*

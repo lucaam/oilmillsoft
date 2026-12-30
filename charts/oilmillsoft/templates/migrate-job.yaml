@@ -1,0 +1,57 @@
+{{- if .Values.migrations.enabled }}
+# Runs before the new pods: on install (the schema of a new database) and on every upgrade, while
+# the old pods keep running on the old code (the migrations of OilMillSoft are backward
+# compatible: new columns nullable or with a db_default, data migrations apart). A failure stops
+# the release; nothing else changes. Not part of the release's manifest: Helm hooks.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "oilmillsoft.componentName" (list . "migrate") }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.migrations.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      {{- include "oilmillsoft.podMetadata" (list . "migrate") | nindent 6 }}
+    spec:
+      restartPolicy: Never
+      # A pre-install hook runs before the chart's ServiceAccount exists: the namespace's default
+      # one (no token mounted), unless an existing account is named.
+      serviceAccountName: {{ ternary "default" (include "oilmillsoft.serviceAccountName" .) .Values.serviceAccount.create }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- include "oilmillsoft.podSecurityContext" (list . 1000 1000) | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "oilmillsoft.image" (list . .Values.images.backend) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: ["python", "manage.py", "migrate", "--noinput"]
+          envFrom:
+            {{- include "oilmillsoft.appEnvFrom" . | nindent 12 }}
+          env:
+            {{- include "oilmillsoft.appEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        {{- include "oilmillsoft.tmpVolume" . | nindent 8 }}
+      {{- include "oilmillsoft.scheduling" .Values.backend | nindent 6 }}
+{{- end }}
