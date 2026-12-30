@@ -774,8 +774,10 @@
       "pending_lots_left_other": "{{count}} lots bottled before the tank's last load stay awaiting classification.",
       "pending_lots_no_stock_one": "The lot bottled with their oil stays awaiting classification.",
       "pending_lots_no_stock_other": "The {{count}} lots bottled with their oil stay awaiting classification.",
-      "lots_not_restored_one": "A lot of the tank does not go back to awaiting classification: check its category.",
-      "lots_not_restored_other": "{{count}} lots of the tank do not go back to awaiting classification: check their category."
+      "lots_not_restored_one": "Lot {{lots}} does not go back to awaiting classification: check its category.",
+      "lots_not_restored_other": "Lots {{lots}} do not go back to awaiting classification: check their category.",
+      "lots_more_one": "{{lots}} and one more",
+      "lots_more_other": "{{lots}} and {{count}} more"
     },
     "principal_customer_id": "Customer no. {{id}} (triangulation)",
     "principal_customer_number": "Customer {{number}} (triangulation)",

@@ -14,7 +14,7 @@ import { manualBody } from '../SianManualModal'
 import { patchBody } from '../SianOperationFlyout'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianTankClassificationsLink from '../SianTankClassificationsLink'
-import { categoryText, parseDecimalInput, pendingLotsLeft, sianErrorText } from '../sianApi'
+import { categoryText, lotCodesText, parseDecimalInput, pendingLotsLeft, sianErrorText } from '../sianApi'
 import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: a confirmation that must not re-run its checks on every reload of its line,
@@ -322,6 +322,17 @@ describe('the classifications of the oil', () => {
     expect(pendingLotsLeft(i18n.getFixedT('it'), [12])).toBe("Un lotto imbottigliato prima dell'ultimo carico della botte resta in attesa di classificazione.")
   })
 
+  it('lists the codes of the lots as people do, the first two and how many more past three', async () => {
+    const lots = (count) => Array.from({ length: count }, (_, index) => ({ id: index + 1, lot_code: `L26-000${index + 1}` }))
+    const t = i18n.t.bind(i18n)
+    expect(lotCodesText(t, lots(1))).toBe('L26-0001')
+    expect(lotCodesText(t, lots(3))).toBe('L26-0001, L26-0002 e L26-0003')
+    expect(lotCodesText(t, lots(4))).toBe('L26-0001, L26-0002 e altri 2')
+    await i18n.changeLanguage('en')
+    expect(lotCodesText(t, lots(3))).toBe('L26-0001, L26-0002 and L26-0003')
+    expect(lotCodesText(t, lots(5))).toBe('L26-0001, L26-0002 and 3 more')
+  })
+
   it('lets an administrator reverse a classification with a reason, the focus on the reason', async () => {
     const { writes } = server([
       [/^GET \/sian\/classifications\/\?/, page([CLASSIFICATION])],
@@ -341,7 +352,7 @@ describe('the classifications of the oil', () => {
     expect(write.headers['Idempotency-Key']).toBeTruthy()
   })
 
-  it('warns after a reversal of the lots it leaves in its category (lots_not_restored), with their number', async () => {
+  it('warns after a reversal of the lots it leaves in its category (lots_not_restored), naming them', async () => {
     const reverseWith = async (warnings) => {
       server([
         [/^GET \/sian\/classifications\/\?/, page([CLASSIFICATION])],
@@ -361,10 +372,15 @@ describe('the classifications of the oil', () => {
       vi.unstubAllGlobals()
       return shown
     }
-    expect(await reverseWith([{ code: 'lots_not_restored', severity: 'warning', run_ids: [21, 22] }])).toEqual({ color: 'yellow',
-      text: 'Classificazione #31 stornata.2 lotti della botte non tornano in attesa di classificazione: controllane la categoria.' })
-    expect((await reverseWith([{ code: 'lots_not_restored', severity: 'warning', run_ids: [21] }])).text)
-      .toContain('Un lotto della botte non torna in attesa di classificazione: controllane la categoria.')
+    const notRestored = (codes) => [{ code: 'lots_not_restored', severity: 'warning', run_ids: codes.map((_, index) => 21 + index),
+      lots: codes.map((lot_code, index) => ({ id: 21 + index, lot_code })) }]
+    expect(await reverseWith(notRestored(['L26-0001', 'L26-0002']))).toEqual({ color: 'yellow',
+      text: 'Classificazione #31 stornata.I lotti L26-0001 e L26-0002 non tornano in attesa di classificazione: controllane la categoria.' })
+    expect((await reverseWith(notRestored(['L26-0001']))).text)
+      .toContain('Il lotto L26-0001 non torna in attesa di classificazione: controllane la categoria.')
+    // a long list is capped: the first two, and how many more
+    expect((await reverseWith(notRestored(['L26-0001', 'L26-0002', 'L26-0003', 'L26-0004', 'L26-0005']))).text)
+      .toContain('I lotti L26-0001, L26-0002 e altri 3 non tornano in attesa di classificazione')
     expect(await reverseWith([])).toEqual({ color: 'green', text: 'Classificazione #31 stornata.' })
   })
 

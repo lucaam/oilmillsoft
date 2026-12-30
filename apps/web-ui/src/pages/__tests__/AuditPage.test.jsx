@@ -44,6 +44,15 @@ describe('describeAuditEvent', () => {
     expect(describeAuditEvent({ event_type: 'future.thing', payload: {} }, t)).toBe('future.thing')
   })
 
+  it('names the lots a classification\'s reversal left in its category, an older event by its label', () => {
+    const reversed = (lots) => describeAuditEvent({ event_type: 'sian.classification_reversed', payload: { classification_id: 31, reason: 'Analisi sbagliata', lots_not_restored: lots } }, t)
+    expect(reversed([{ id: 21, lot_code: 'L26-0001' }])).toBe("Classificazione dell'olio stornata: il lotto L26-0001 non torna in attesa di classificazione")
+    expect(reversed(['L26-0001', 'L26-0002', 'L26-0003', 'L26-0004'].map((lot_code, id) => ({ id, lot_code }))))
+      .toBe("Classificazione dell'olio stornata: i lotti L26-0001, L26-0002 e altri 2 non tornano in attesa di classificazione")
+    expect(reversed([])).toBe("Classificazione dell'olio stornata")
+    expect(describeAuditEvent({ event_type: 'sian.classification_reversed', payload: { classification_id: 31 } }, t)).toBe("Classificazione dell'olio stornata")
+  })
+
   it('names the partita by its number, never its id', () => {
     const ref = { ticket_id: 345, queue_number: 12, campaign: '2026/2027' }
     const said = (event_type, payload) => describeAuditEvent({ event_type, payload }, t)

@@ -9,7 +9,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
 import SianClassifyFlyout from './SianClassifyFlyout'
-import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, categoryText, classificationsQuery, kgText, paths, pendingLotsLeft, sianErrorText, tankText, useIdempotentSend } from './sianApi'
+import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, categoryText, classificationsQuery, kgText, lotCodesText, paths, pendingLotsLeft, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
 // the filters of the tab in the address (?tank_id= is the tank view's link)
 export const CLASSIFICATION_KEYS = Object.freeze(['tank_id', 'owner', 'active'])
@@ -102,8 +102,8 @@ export default function SianClassificationsTab({ user, policy, params, setParams
     setReversing(null)
     const done = t('sian.classifications.reverse_done', { id: item.id })
     // the lots reclassified with no link to it stay in its category: the administrator reviews them
-    const left = (answer?.warnings ?? []).find((warning) => warning?.code === 'lots_not_restored')?.run_ids
-    if (Array.isArray(left) && left.length > 0) notify.warning(done, t('sian.classifications.lots_not_restored', { count: left.length }))
+    const left = (answer?.warnings ?? []).find((warning) => warning?.code === 'lots_not_restored')?.lots ?? []
+    if (left.length > 0) notify.warning(done, t('sian.classifications.lots_not_restored', { count: left.length, lots: lotCodesText(t, left) }))
     else notify.success(done)
     load()
   }

@@ -268,6 +268,15 @@ export const pendingLotsLeft = (t, runIds, { noStock = false } = {}) => (Array.i
   ? t(noStock ? 'sian.classifications.pending_lots_no_stock' : 'sian.classifications.pending_lots_left', { count: runIds.length })
   : null)
 
+const LOTS_NAMED = 3
+// The codes of `lots` ({id, lot_code}) as people list them, "L26-0001, L26-0002 e L26-0003"; past three,
+// the first two and how many more, "L26-0001, L26-0002 e altri 3".
+export function lotCodesText(t, lots) {
+  const codes = (lots ?? []).map((lot) => lot?.lot_code).filter(Boolean)
+  if (codes.length > LOTS_NAMED) return t('sian.classifications.lots_more', { lots: codes.slice(0, 2).join(', '), count: codes.length - 2 })
+  return new Intl.ListFormat(i18n.language?.startsWith('en') ? 'en-GB' : 'it-IT', { type: 'conjunction' }).format(codes)
+}
+
 // Whether the oil of a category carries an origin (the policy's `with_origin`; not the lampante).
 export function withOrigin(code, policy) {
   const known = (policy?.categories ?? []).find((item) => item?.code === code)

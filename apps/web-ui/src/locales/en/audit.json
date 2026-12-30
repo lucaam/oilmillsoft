@@ -396,7 +396,9 @@
       "queue_advance_completed_removed_one": "Queue advanced: a removed partita completed, {{count}} partita started",
       "queue_advance_completed_removed_other": "Queue advanced: a removed partita completed, {{count}} partite started",
       "regulatory_purged_one": "{{count}} regulatory event before {{before}} deleted by hand (over {{years}} years)",
-      "regulatory_purged_other": "{{count}} regulatory events before {{before}} deleted by hand (over {{years}} years)"
+      "regulatory_purged_other": "{{count}} regulatory events before {{before}} deleted by hand (over {{years}} years)",
+      "sian_classification_reversed_lots_one": "Oil classification reversed: lot {{lots}} does not go back to awaiting classification",
+      "sian_classification_reversed_lots_other": "Oil classification reversed: lots {{lots}} do not go back to awaiting classification"
     },
     "event": "Event",
     "date": "Date",

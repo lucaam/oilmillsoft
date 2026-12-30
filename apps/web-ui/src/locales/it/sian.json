@@ -774,8 +774,10 @@
       "pending_lots_left_other": "{{count}} lotti imbottigliati prima dell'ultimo carico della botte restano in attesa di classificazione.",
       "pending_lots_no_stock_one": "Il lotto imbottigliato con il suo olio resta in attesa di classificazione.",
       "pending_lots_no_stock_other": "I {{count}} lotti imbottigliati con il suo olio restano in attesa di classificazione.",
-      "lots_not_restored_one": "Un lotto della botte non torna in attesa di classificazione: controllane la categoria.",
-      "lots_not_restored_other": "{{count}} lotti della botte non tornano in attesa di classificazione: controllane la categoria."
+      "lots_not_restored_one": "Il lotto {{lots}} non torna in attesa di classificazione: controllane la categoria.",
+      "lots_not_restored_other": "I lotti {{lots}} non tornano in attesa di classificazione: controllane la categoria.",
+      "lots_more_one": "{{lots}} e un altro",
+      "lots_more_other": "{{lots}} e altri {{count}}"
     },
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
     "principal_customer_number": "Cliente {{number}} (triangolazione)",
