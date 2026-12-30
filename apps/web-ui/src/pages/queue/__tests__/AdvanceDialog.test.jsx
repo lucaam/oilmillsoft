@@ -57,7 +57,7 @@ describe('AdvanceDialog', () => {
     fireEvent.click(screen.getByTestId('slot-destination-t0b'))
     fireEvent.change(screen.getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(screen.getByTestId('queue-advance-confirm'))
-    expect(onConfirm).toHaveBeenCalledWith({ value: '41.25', unit: 'l' }, { destination: 't0b', tank_id: 3 })
+    expect(onConfirm).toHaveBeenCalledWith({ value: '41.25', unit: 'l' }, { destination: 't0b', tank_id: 3 }, null)
   })
 
   it('has no destination when nothing completes, and sends none', () => {
@@ -65,7 +65,7 @@ describe('AdvanceDialog', () => {
     wrap(<AdvanceDialog preview={{ completed: null, started: [QUEUED] }} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
     expect(screen.queryByTestId('slot-destination-field')).toBeNull()
     fireEvent.click(screen.getByTestId('queue-advance-confirm'))
-    expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null })
+    expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null }, null)
   })
 
   it("shows a refusal about the destination on the field, not in the dialog's callout", () => {
@@ -114,6 +114,62 @@ describe('AdvanceDialog', () => {
     expect(within(warnings).getByTestId('queue-advance-warning-12-NEW_RULE')).toHaveTextContent('#8 (C0022): Avviso (NEW_RULE)')
   })
 
+  describe('with more than one active line', () => {
+    const LINES = [{ id: 1, code: 'L1', name: 'Linea 1' }, { id: 2, code: 'L2', name: 'Linea sinistra' }]
+    const ON_L1 = { ...MILLING, batch: { ...MILLING.batch, line: { id: 1, code: 'L1', name: 'Linea 1' } } }
+    const radio = (subject) => within(screen.getByTestId(subject)).getByRole('radio')
+
+    it('asks the line before it advances, and hands the chosen one to onConfirm', () => {
+      const onConfirm = vi.fn()
+      wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line-option-2')).toHaveTextContent('L2 · Linea sinistra')
+      // the completed milling has no line: the chosen one goes on it and on the partita started
+      expect(screen.getByTestId('queue-advance-line')).not.toHaveTextContent('liberata')
+      expect(screen.getByTestId('queue-advance-confirm')).toBeDisabled()
+      fireEvent.click(radio('queue-advance-line-option-2'))
+      fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+      expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null }, 2)
+    })
+
+    it('sends no line when the operator leaves it unstated', () => {
+      const onConfirm = vi.fn()
+      wrap(<AdvanceDialog preview={{ completed: null, started: [QUEUED] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line-option-default')).toHaveTextContent("Non indicata: quella della prenotazione, se c'è")
+      fireEvent.click(radio('queue-advance-line-option-default'))
+      fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+      expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null }, null)
+    })
+
+    it('says the first partita started takes the line freed, the chosen one the others', () => {
+      wrap(<AdvanceDialog preview={{ completed: ON_L1, started: [QUEUED, QUEUED_2] }} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line')).toHaveTextContent('La prima partita avviata va sulla linea liberata, L1; le altre su quella scelta.')
+    })
+
+    it('does not ask when the line decides nothing: one partita takes the line freed, or one line only', () => {
+      const onConfirm = vi.fn()
+      const { unmount } = wrap(<AdvanceDialog preview={{ completed: ON_L1, started: [QUEUED] }} lines={LINES} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+      expect(screen.queryByTestId('queue-advance-line')).toBeNull()
+      fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+      expect(onConfirm).toHaveBeenLastCalledWith(null, { destination: null, tank_id: null }, null)
+      unmount()
+      wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED] }} lines={LINES.slice(0, 1)} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+      expect(screen.queryByTestId('queue-advance-line')).toBeNull()
+      fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+      expect(onConfirm).toHaveBeenLastCalledWith(null, { destination: null, tank_id: null }, null)
+    })
+
+    it('asks the line when the capacity is unknown, whatever the completed milling frees', () => {
+      wrap(<AdvanceDialog preview={{ completed: ON_L1, started: [], startsUnknown: true }} lines={LINES} user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line')).toHaveTextContent('liberata, L1')
+    })
+
+    it('shows a refusal of the line on its field', () => {
+      wrap(<AdvanceDialog preview={{ completed: null, started: [QUEUED] }} lines={LINES} lineError="La linea scelta non esiste o non è più attiva: scegline un'altra." user={office} onConfirm={vi.fn()} onClose={vi.fn()} />)
+      expect(screen.getByTestId('queue-advance-line')).toHaveTextContent("La linea scelta non esiste o non è più attiva: scegline un'altra.")
+      expect(screen.queryByTestId('queue-advance-error')).toBeNull()
+    })
+  })
+
   it('tells the yield warning of the completed partita with its yield and bound, as the completion does', () => {
     const result = {
       completed_id: 13,
@@ -134,6 +190,7 @@ const TRANSITIONS = { queued: ['milling'], milling: ['queued', 'completed'], com
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 let advanceRequests
 let advanceAnswers
+let activeLines = []
 
 function stubQueue() {
   advanceRequests = []
@@ -149,6 +206,7 @@ function stubQueue() {
     if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['queued'] })
     if (url.includes('/operations/insights/')) return reply({ kpis: {}, queue_snapshot: { milling_capacity: 1, free_milling_slots: 0 }, predictions: [] })
     if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160' })
+    if (url.includes('/processing-lines/?active=true')) return reply(activeLines)
     if (url.includes('/auth/state/')) return reply({ authenticated: true, user: office })
     return reply({})
   }))
@@ -189,6 +247,30 @@ describe('QueuePage "Avanza…" with the destination', () => {
     // the stock's own text of the code, in the language of the page
     expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent('La botte contiene olio di provenienza diversa (BIO, DOP/IGP)')
     expect(within(dialog).queryByTestId('queue-advance-error')).toBeNull()
+  })
+
+  it('sends the line chosen with the advance, and shows a refusal of the line (400 invalid_line) on its field', async () => {
+    activeLines = [{ id: 1, code: 'L1', name: 'Linea 1' }, { id: 2, code: 'L2', name: 'Linea sinistra' }]
+    advanceAnswers = [reply({ detail: 'La linea indicata non esiste o non è attiva.', code: 'invalid_line', field: 'line_id' }, 400)]
+    try {
+      stubQueue()
+      const dialog = await openAdvance()
+      const option = await within(dialog).findByTestId('queue-advance-line-option-2')
+      fireEvent.click(within(option).getByRole('radio'))
+      fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+      await waitFor(() => expect(advanceRequests).toHaveLength(1))
+      expect(advanceRequests[0]).toEqual({ expected_completed_id: 13, line_id: 2 })
+      expect(await within(dialog).findByText("La linea scelta non esiste o non è più attiva: scegline un'altra.")).toBeInTheDocument()
+      expect(within(dialog).queryByTestId('queue-advance-error')).toBeNull()
+      // the operator picks another line: the next request carries it
+      fireEvent.click(within(within(dialog).getByTestId('queue-advance-line-option-1')).getByRole('radio'))
+      fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+      await waitFor(() => expect(advanceRequests).toHaveLength(2))
+      expect(advanceRequests[1]).toEqual({ expected_completed_id: 13, line_id: 1 })
+      await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
+    } finally {
+      activeLines = []
+    }
   })
 
   it('keeps the dialog open with the partite the guard left queued', async () => {

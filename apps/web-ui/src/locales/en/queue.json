@@ -138,7 +138,9 @@
       "on_line": "line {{line}}",
       "end_soon": "ending any moment",
       "enqueue_choice_title": "Which batch do the weighings of {{customer}} go into?",
-      "enqueue_choose": "Choose where to queue the weighings."
+      "enqueue_choose": "Choose where to queue the weighings.",
+      "advance_line_freed": "The first batch started goes on the line freed, {{line}}; the others on the one chosen.",
+      "advance_line_default": "Not stated: the booking's, if any"
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

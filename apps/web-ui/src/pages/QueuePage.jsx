@@ -441,17 +441,22 @@ export default function QueuePage({ user }) {
     const serverCapacity = capacityOf(data.serverTickets, data.insights?.queue_snapshot?.milling_capacity)
     setAdvance({ preview: advancePreview(data.serverTickets, serverCapacity.total) })
   }
-  const confirmAdvance = async (oil, destination = null) => {
+  const confirmAdvance = async (oil, destination = null, lineId = null) => {
     if (advanceBusy) return
     setAdvanceBusy(true)
     setAdvanceError(null)
-    setAdvance((previous) => (previous ? { ...previous, destinationError: null } : previous))
+    setAdvance((previous) => (previous ? { ...previous, destinationError: null, lineError: null } : previous))
     const { completed } = advance.preview
     try {
       const answer = await apiFetch('/queue-tickets/advance-queue/', {
         method: 'POST',
         // the destination of the partita it completes, in the same body as its oil
-        body: { expected_completed_id: completed ? completed.id : null, ...oilBody(oil), ...(completed ? destinationBody(destination) : {}) },
+        body: {
+          expected_completed_id: completed ? completed.id : null,
+          ...oilBody(oil),
+          ...(completed ? destinationBody(destination) : {}),
+          ...(lineId ? { line_id: lineId } : {}),
+        },
       })
       const numberOf = (ticketId) => data.tickets.find((item) => item.id === ticketId)?.queue_number
         ?? (ticketId === answer?.completed_id ? answer.completed_queue_number : null)
@@ -477,6 +482,8 @@ export default function QueuePage({ user }) {
       // the completion: no confirmation there)
       if (completed && DESTINATION_ERRORS.has(err?.code)) {
         setAdvance((previous) => (previous ? { ...previous, destinationError: message } : previous))
+      } else if (lineId && err?.code === 'invalid_line') {
+        setAdvance((previous) => (previous ? { ...previous, lineError: message } : previous))
       } else {
         setAdvanceError(message)
       }
@@ -769,11 +776,13 @@ export default function QueuePage({ user }) {
       {advance && (
         <AdvanceDialog
           preview={advance.preview}
+          lines={millingLines}
           user={user}
           operationsWaiting={operationsWaiting}
           busy={advanceBusy}
           error={advanceError}
           destinationError={advance.destinationError ?? null}
+          lineError={advance.lineError ?? null}
           result={advance.result ?? null}
           onConfirm={confirmAdvance}
           onClose={() => setAdvance(null)}

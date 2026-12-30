@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Group, List, Modal, Stack, Text } from '@mantine/core'
+import { Button, Group, List, Modal, Radio, Stack, Text } from '@mantine/core'
 import { IconClock, IconPlayerPlay } from '@tabler/icons-react'
 import { ErrorAlert, Notice } from '../../ui'
 import { errorCodeMessage } from '../../lib/api'
@@ -10,7 +10,7 @@ import { yieldWarningText } from '../../features/oil/oilYield'
 import { readOilUnit } from '../../features/oil/oilSettings'
 import MillingDestinationField from '../../features/stock/MillingDestinationField'
 import { partitaOwnerText } from '../../features/purchases/purchasesModel'
-import { decimalText, isDecimalText } from './queueModel'
+import { decimalText, isDecimalText, lineLabel } from './queueModel'
 
 const NO_DESTINATION = Object.freeze({ destination: null, tank_id: null })
 // "#11 (C0004)", "#12 (Conto proprio)" for an own partita
@@ -22,14 +22,20 @@ const MODAL = (subj) => ({ content: { 'data-test-subj': subj } })
 // completes. The request names the partita it expects to complete, so a device that advanced
 // meanwhile gets a 409 and nothing else completes. Without the capacity it says the queued
 // partite start "up to the capacity", never only one. With `result` (partite the compliance guard
-// left queued) it shows what was done and why, with only "Chiudi".
+// left queued) it shows what was done and why, with only "Chiudi". With more than one active
+// line it asks the line, where it decides one: the server puts the first partita started on the
+// line the completed milling frees, the chosen one on the others and on a completed milling
+// without a line.
+//   onConfirm(oil | null, destination, line id | null)
 export default function AdvanceDialog({
   preview,
+  lines = [],
   user = null,
   operationsWaiting = false,
   busy = false,
   error = null,
   destinationError = null,
+  lineError = null,
   result = null,
   onConfirm,
   onClose,
@@ -39,8 +45,11 @@ export default function AdvanceDialog({
   const [oil, setOil] = useState({ value: '', unit: readOilUnit() })
   const [invalid, setInvalid] = useState(null)
   const [destination, setDestination] = useState(NO_DESTINATION)
+  const [line, setLine] = useState('')
   const { completed, started, startsUnknown = false } = preview
   const nothing = !completed && started.length === 0 && !startsUnknown
+  const freed = completed?.batch?.line ?? null
+  const asksLine = lines.length > 1 && ((completed && !freed) || startsUnknown || started.length > (freed ? 1 : 0))
 
   let summary
   if (nothing) summary = t('queue.board.advance_nothing')
@@ -57,7 +66,9 @@ export default function AdvanceDialog({
       setInvalid(t('queue.board.oil_invalid'))
       return
     }
-    onConfirm?.(completed && value !== '' ? { value, unit: oil.unit } : null, completed ? destination : NO_DESTINATION)
+    if (asksLine && !line) return
+    onConfirm?.(completed && value !== '' ? { value, unit: oil.unit } : null, completed ? destination : NO_DESTINATION,
+      asksLine && line !== 'default' ? Number(line) : null)
   }
 
   if (result) {
@@ -141,10 +152,28 @@ export default function AdvanceDialog({
             />
           </>
         )}
+        {asksLine && (
+          <Radio.Group
+            label={t('queue.board.line_label')}
+            description={freed ? t('queue.board.advance_line_freed', { line: freed.code }) : undefined}
+            name="advance-line"
+            value={line}
+            onChange={setLine}
+            error={lineError}
+            data-test-subj="queue-advance-line"
+          >
+            <Stack gap="sm" mt="xs">
+              {lines.map((item) => (
+                <Radio key={item.id} value={String(item.id)} label={lineLabel(item)} wrapperProps={{ 'data-test-subj': `queue-advance-line-option-${item.id}` }} />
+              ))}
+              <Radio value="default" label={t('queue.board.advance_line_default')} wrapperProps={{ 'data-test-subj': 'queue-advance-line-option-default' }} />
+            </Stack>
+          </Radio.Group>
+        )}
         <ErrorAlert error={error} data-test-subj="queue-advance-error" />
         <Group justify="flex-end" gap="sm">
           <Button variant="default" data-test-subj="queue-advance-cancel" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
-          <Button leftSection={<IconPlayerPlay size={18} />} data-test-subj="queue-advance-confirm" loading={busy} disabled={nothing} onClick={confirm}>
+          <Button leftSection={<IconPlayerPlay size={18} />} data-test-subj="queue-advance-confirm" loading={busy} disabled={nothing || (asksLine && !line)} onClick={confirm}>
             {t('queue.board.advance_confirm')}
           </Button>
         </Group>
