@@ -634,19 +634,19 @@ def test_the_seeded_thresholds_and_references_of_wave_h():
         thresholds.value(thresholds.AGRI_COMPENSATION_OLIVES)
 
     references = {
-        tables.AGRI_SPECIAL_REGIME: ("art. 34, c. 1, DPR 633/72", "art. 133, c. 1, D.Lgs. 10/2026"),
-        tables.COOP_AS_PRODUCER: ("art. 34, c. 2, lett. c), DPR 633/72", "art. 133, c. 2, lett. c), D.Lgs. 10/2026"),
-        tables.COOP_TRANSFER_EFFECTUATION: ("art. 34, c. 7, DPR 633/72", "art. 133, c. 6, D.Lgs. 10/2026"),
+        "agri_special_regime": ("art. 34, c. 1, DPR 633/72", "art. 133, c. 1, D.Lgs. 10/2026"),
+        "coop_as_producer": ("art. 34, c. 2, lett. c), DPR 633/72", "art. 133, c. 2, lett. c), D.Lgs. 10/2026"),
+        "coop_transfer_effectuation": ("art. 34, c. 7, DPR 633/72", "art. 133, c. 6, D.Lgs. 10/2026"),
         tables.COOP_INVOICE_ON_BEHALF: ("art. 34, c. 7, DPR 633/72", "art. 133, c. 6, D.Lgs. 10/2026"),
-        tables.SELF_INVOICE_REGISTRATION: ("art. 25 DPR 633/72", "art. 88 D.Lgs. 10/2026"),
-        tables.RETAIL_INVOICE_ON_REQUEST: ("art. 22 DPR 633/72", "art. 81 D.Lgs. 10/2026"),
+        "self_invoice_registration": ("art. 25 DPR 633/72", "art. 88 D.Lgs. 10/2026"),
+        "retail_invoice_on_request": ("art. 22 DPR 633/72", "art. 81 D.Lgs. 10/2026"),
         tables.COOP_RISTORNI_DEDUCTION: ("art. 12 DPR 601/1973", "art. 266 D.Lgs. 117/2026"),
     }
     for concept, (until_2026, from_2027) in references.items():  # C-10
         assert tables.legal_reference(concept, date(2026, 12, 31)) == until_2026, concept
         assert tables.legal_reference(concept, date(2027, 1, 2)) == from_2027, concept
     unverified = set(TaxLegalReference.objects.filter(concept__in=references, verified=False).values_list("concept", flat=True))
-    assert unverified == {tables.RETAIL_INVOICE_ON_REQUEST}  # art. 81: the mapping of wave E, not read again
+    assert unverified == {"retail_invoice_on_request"}  # art. 81: the mapping of wave E, not read again
     assert TaxLegalReference.objects.filter(concept__in=references).count() == 14
     SEED_THRESHOLDS.seed(django_apps, None)  # idempotent
     assert TaxLegalReference.objects.filter(concept__in=references).count() == 14
