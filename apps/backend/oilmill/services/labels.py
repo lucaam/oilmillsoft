@@ -440,13 +440,14 @@ def attach_organic_logo(article_id, upload, *, actor):
     """The EU organic logo of an article (Reg. UE 2018/848 art. 32 par. 1 lett. b), a PNG or JPEG in the archive."""
     from reportlab.lib.utils import ImageReader
 
-    from . import archive
+    from . import archive, images
 
     if upload is None:
         raise LabelError(400, "file_required", "Allega l'immagine del logo biologico (PNG o JPEG).", field="file")
     name = (getattr(upload, "name", "") or "").lower()
     if not name.endswith(LOGO_EXTENSIONS):
         raise LabelError(400, "invalid_logo", "Il logo è un'immagine PNG o JPEG.", field="file", allowed=list(LOGO_EXTENSIONS))
+    images.check_size(upload, field="file")  # every print decodes it
     with transaction.atomic():
         article = ProductArticle.objects.select_for_update().filter(pk=article_id).first()
         if article is None:

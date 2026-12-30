@@ -22,6 +22,7 @@ from oilmill.models import (
     LabelTemplate,
     OriginLabelText,
     ProductArticle,
+    ProtectedFile,
     SianOperationCode,
 )
 from oilmill.services import bottling, labels, pdf
@@ -47,6 +48,7 @@ from oilmill.tests.label_helpers import (
     D,
     R,
     article,
+    bomb_png,
     mill_data,
     mill_lot,
     mill_oil,
@@ -635,6 +637,22 @@ def test_the_organic_logo_is_uploaded_and_printed_with_the_code_and_the_place(cl
     OriginLabelText.objects.create(origin_code="14", text="DOP estera", verified=True, verified_at=timezone.now())
     BottlingRun.objects.filter(pk=run.pk).update(origin_code="14")
     assert _refused(lambda: _compose(run, fmt, organic, layout), 409, "label_data_missing").extra["fields"] == ["organic_place"]
+
+
+@pytest.mark.parametrize(("width", "height"), [(20000, 20000), (4097, 300)])
+def test_an_organic_logo_too_large_to_decode_is_refused_before_the_archive(client, width, height):
+    _run, fmt, item, _layout = ready()
+    office = login(client, R.ROLE_OFFICE)
+    files = ProtectedFile.objects.count()
+    upload = SimpleUploadedFile("logo-bio.png", bomb_png(width, height), content_type="image/png")
+    assert upload.size < 100_000
+    refused = office.post(f"{ARTICLES}{item.id}/organic-logo/", {"file": upload})
+    assert (refused.status_code, refused.json()) == (400, {"detail": "L'immagine è troppo grande: al massimo 4096 pixel per lato.",
+                                                           "code": "image_too_large", "field": "file", "max_side": 4096})
+    item.refresh_from_db()
+    assert (item.organic_logo_id, ProtectedFile.objects.count()) == (None, files)
+    assert office.post(f"{ARTICLES}{item.id}/organic-logo/",
+                       {"file": SimpleUploadedFile("l.png", bomb_png(4096, 4096), content_type="image/png")}).status_code == 201
 
 
 @pytest.mark.parametrize("role", ROLES)

@@ -91,17 +91,31 @@ def ready(**lot_options):
     return run, fmt, article(fmt), layout
 
 
-def png_bytes(width=30, height=20):
-    """A small valid PNG (a green rectangle): the EU organic logo of the tests (domain fix A-4)."""
+def _png(width, height, bit_depth, colour_type, idat):
     import struct
     import zlib
 
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, bit_depth, colour_type, 0, 0, 0))
+            + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+
+
+def png_bytes(width=30, height=20):
+    """A small valid PNG (a green rectangle): the EU organic logo of the tests (domain fix A-4)."""
+    import zlib
+
     rows = b"".join(b"\x00" + b"\x2e\x8b\x57" * width for _row in range(height))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return _png(width, height, 8, 2, zlib.compress(rows))
+
+
+def bomb_png(width=20000, height=20000):
+    """A valid PNG of a few KB with ``width`` x ``height`` black pixels (1 bit): by default a decompression bomb."""
+    import zlib
+
+    row, packer = b"\x00" * (1 + (width + 7) // 8), zlib.compressobj()
+    return _png(width, height, 1, 0, b"".join(packer.compress(row) for _row in range(height)) + packer.flush())
 
 
 def organic_logo(item, *, actor=None):
