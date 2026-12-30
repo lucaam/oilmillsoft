@@ -175,31 +175,45 @@ export function pendingByTicket(items) {
 }
 
 const WAITING = new Set(['pending', 'sending', 'blocked', 'paused'])
+// answered by the server, its next read of the queue not back yet: applied without a badge
+export const SETTLED = 'settled'
 const displayed = (item) => item.displayState || item.state
 
 // A ticket as it will be once this device's operations are sent: the status of the last
 // transition still waiting (its moves from the transitions map), the oil of a completion or a
 // correction waiting, and `sync`: { state: 'pending' | 'conflict' | 'failed', opId, item }.
-// A conflict or a refusal keeps the server's state (the operation was not applied).
+// A conflict or a refusal keeps the server's state (the operation was not applied). An operation
+// already answered (SETTLED) is applied too, without `sync`, until the server's next read is back.
 export function applyPending(ticket, items, transitions = null) {
   if (!items || items.length === 0) return ticket
   let status = ticket.status
   let pendingOil = null
   let sync = null
+  let settled = false
   for (const item of items) {
     const state = displayed(item)
     if (state === 'conflict' || state === 'failed' || state === 'expired') {
       sync = { state: state === 'conflict' ? 'conflict' : 'failed', opId: item.id, item }
       continue
     }
+    const body = item.request?.body || {}
+    if (state === SETTLED) {
+      // the server has it, its oil too: only the state it gave
+      settled = true
+      if (item.type === 'queue.set_status' && body.status) status = body.status
+      continue
+    }
     if (!WAITING.has(state)) continue
     if (!sync || sync.state === 'pending') sync = { state: 'pending', opId: item.id, item }
-    const body = item.request?.body || {}
     if (item.type === 'queue.set_status' && body.status) status = body.status
     const oil = body.oil_kg != null ? { unit: 'kg', value: body.oil_kg } : body.oil_liters != null ? { unit: 'l', value: body.oil_liters } : null
     if (oil && (item.type === 'batch.record_oil' || body.status === 'completed')) pendingOil = oil
   }
-  if (!sync) return ticket
+  if (!sync && !settled) return ticket
+  if (!sync) {
+    const moved = status !== ticket.status
+    return moved ? { ...ticket, status, allowed_transitions: transitions?.[status] ? [...transitions[status]] : [], pendingOil } : ticket
+  }
   const moved = status !== ticket.status
   const allowed = moved ? (transitions?.[status] ? [...transitions[status]] : []) : ticket.allowed_transitions
   return { ...ticket, status, allowed_transitions: allowed, pendingOil, sync }

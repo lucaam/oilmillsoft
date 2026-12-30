@@ -87,6 +87,8 @@ let capacity
 let statusRequests
 let failStatus
 let failQueue
+// held: the queue's reads wait for it (a slow read after an answer)
+let queueGate
 let archived
 let advanceRequests
 let failInsights
@@ -118,6 +120,7 @@ beforeEach(() => {
   statusRequests = []
   failStatus = null
   failQueue = false
+  queueGate = null
   archived = []
   advanceRequests = []
   failInsights = false
@@ -175,7 +178,10 @@ beforeEach(() => {
     }
     const weighing = /\/weighings\/(\d+)\/$/.exec(url)
     if (weighing) return weighingRows[weighing[1]] ? reply(weighingRows[weighing[1]]) : reply({ detail: 'Non trovato.' }, 404)
-    if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
+    if (url.includes('scope=active')) {
+      if (queueGate) await queueGate
+      return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
+    }
     if (url.includes('scope=archived')) return reply(archived)
     if (url.includes('/suggestions/')) return reply(suggestions)
     if (url.includes('/processing-lines/?active=true')) return reply(lines)
@@ -271,6 +277,26 @@ describe('QueuePage board', () => {
     expect(millingStart.beforeStart).toHaveBeenCalledWith(expect.objectContaining({ id: 12, status: 'queued' }))
   })
 
+  it('keeps a started milling in its new lane after the answer, until the queue is read again: never back in the queue for a tap', async () => {
+    const { lane, card } = await renderQueue()
+    const codes = (name) => within(lane(name)).queryAllByTestId('queue-ticket-card').map((item) => item.textContent.match(/C00\d\d/)[0])
+    let release
+    queueGate = new Promise((resolve) => { release = resolve })
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    // answered: its undo registered and the operation out of the outbox (no «in attesa» badge),
+    // the queue's next read still on its way
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 501 } } }))
+    await waitFor(() => expect(within(card('C0022')).queryByTestId('queue-card-pending')).toBeNull())
+    expect(codes('queued')).toEqual([])
+    expect(codes('milling')).toEqual(expect.arrayContaining(['C0022']))
+    // the read comes back with the server's state: the card stays where it is
+    tickets = tickets.map((item) => (item.id === 12 ? { ...item, status: 'milling', allowed_transitions: TRANSITIONS.milling } : item))
+    release()
+    queueGate = null
+    await waitFor(() => expect(codes('milling')).toEqual(expect.arrayContaining(['C0022'])))
+    expect(codes('queued')).toEqual([])
+  })
+
   it('drops the undo of an earlier action as soon as a new one starts: "Annulla" never undoes the older one', async () => {
     let answer
     const until = new Promise((resolve) => { answer = resolve })
@@ -322,7 +348,10 @@ describe('QueuePage board', () => {
     expect(statusRequests[0].body).not.toHaveProperty('oil_kg')
     await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
 
-    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    // the answered completion stays on the card until the queue is read again; this server still
+    // says milling, so the card is back with its completion once that read is in
+    // (the card moves lane, so it is looked up again at every try)
+    fireEvent.click(await waitFor(() => within(card('C0023')).getByTestId('queue-action-completed')))
     const again = await screen.findByTestId('queue-complete-dialog')
     fireEvent.click(within(again).getByTestId('oil-unit-kg'))
     fireEvent.change(within(again).getByTestId('queue-batch-kg'), { target: { value: '48' } })

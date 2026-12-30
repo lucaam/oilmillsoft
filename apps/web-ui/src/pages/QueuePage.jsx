@@ -279,6 +279,8 @@ export default function QueuePage({ user }) {
     if (result?.ok && !result.alreadyApplied && result.data?.undoable !== false) {
       registerUndo('status_change', result.data?.event_id, t('queue.undo_status', { number: ticket.queue_number, status: t(`queue.status.${ticket.status}`) }))
     }
+    // answered: the card keeps its new lane until this reload is back
+    if (result?.ok) data.settle(ticket.id, result.data?.status ?? status)
     data.reload()
     return result
   }
