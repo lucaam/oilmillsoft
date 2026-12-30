@@ -143,12 +143,18 @@ def test_the_reversal_warns_of_the_lots_it_reclassified_before_the_field_and_lea
                            {"reason": "Classificazione registrata per errore"}, content_type="application/json", **key)
 
     assert response.status_code == 200, response.content
-    assert {"code": "lots_not_restored", "severity": "warning", "run_ids": [lot.id]} in response.json()["warnings"]
+    expected = {"code": "lots_not_restored", "severity": "warning", "run_ids": [lot.id],
+                "lots": [{"id": lot.id, "lot_code": lot.lot_code}]}
+    assert expected in response.json()["warnings"]
+    # the reversal's event names them too, for who reviews them later
+    from oilmill.models import AuditEvent
+    event = AuditEvent.objects.filter(event_type="sian.classification_reversed").latest("id")
+    assert event.payload["lots_not_restored"] == [{"id": lot.id, "lot_code": lot.lot_code}]
     # the same key again (the answer was lost): the replay keeps the warning
     replay = client.post(f"/api/v1/sian/classifications/{item.id}/reverse/",
                          {"reason": "Classificazione registrata per errore"}, content_type="application/json", **key)
     assert replay.status_code == 200, replay.content
-    assert {"code": "lots_not_restored", "severity": "warning", "run_ids": [lot.id]} in replay.json()["warnings"]
+    assert expected in replay.json()["warnings"]
     # no automatic change: the administrator reviews them
     assert dict(BottlingRun.objects.values_list("id", "category")) == {lot.id: "evo", bottled_evo.id: "evo"}
 

@@ -217,7 +217,7 @@ Per tornare indietro:
 
 ## 5. Esercizio
 - **Stato dei servizi.** `docker compose ps` mostra lo stato di salute:
-  - backend: `/healthz` risponde, cioè migrazioni applicate e server attivo (risponde anche con Postgres giù);
+  - backend: `/healthz` risponde 200, cioè migrazioni applicate, server attivo e Postgres raggiungibile (con il database giù risponde 503);
   - worker: risponde sul broker (`celery inspect ping`);
   - beat: ha aggiornato il file della pianificazione negli ultimi 15 minuti;
   - web: nginx serve la pagina.

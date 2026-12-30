@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
-codice: 8b5bf8ac
+codice: e6775296
 ---
 
 # UC-QUA-01 · Campioni, analisi e classificazione dell'olio
@@ -29,7 +29,7 @@ L'olio appena molito è «in attesa di classificazione». Per dichiararlo extra 
 1. L'ufficio registra il «Nuovo campione»: soggetto (botte e proprietario, partita o lotto), giorno e ora, finalità, aliquote, sigilli, punto di prelievo.
 2. Quando lo spedisce, registra la «Spedizione»: laboratorio e giorno dell'invio.
 3. Arrivato il rapporto di prova, registra la «Nuova analisi»: numero e data del rapporto, laboratorio, panel, valori.
-4. Mentre scrive i valori, il sistema mostra la «Categoria proposta» e i valori fuori limite.
+4. Mentre scrive i valori, il sistema mostra la «Categoria proposta» e i valori fuori limite (R44).
 5. L'ufficio allega il PDF del rapporto con «Allega rapporto».
 6. Al momento di «Classifica olio» si sceglie l'analisi: il sistema la controlla, chiede le conferme previste e scrive il riferimento del rapporto nella riga SIAN.
 
@@ -87,6 +87,7 @@ L'olio appena molito è «in attesa di classificazione». Per dichiararlo extra 
 | R41 | Ogni conferma va spuntata; quando serve un motivo è da 10 a 300 caratteri, senza dati personali, e resta nel «Registro attività». | Conferma |
 | R42 | Campioni, analisi, laboratori e panel li gestisce l'ufficio; le regole della qualità solo gli amministratori; tablet, mulettista e sola lettura no. | Permesso |
 | R43 | Il sistema conta i campioni, le analisi e i rapporti allegati delle campagne finite da più degli «Anni di conservazione»: con 5 anni, al 29/12/2026 quelli delle campagne finite prima del 29/12/2021, cioè fino alla campagna 2020/2021. Non cancella nulla. Gli amministratori vedono il conteggio in Regole amministrative › Qualità, nel riquadro «Documenti oltre la conservazione», aggiornato a ogni salvataggio delle regole, con la nota «Il gestionale non cancella nulla in automatico.». | Calcolo · configurabile · cambiata il 29/12/2026 |
+| R44 | Ogni valore fuori dai limiti di una categoria si legge con la virgola e i decimali del rapporto, accanto al limite: per esempio «Acidità libera (%) 0,95: per Extra vergine serve ≤ 0,80» o «Mediana del difetto (Md) 1,5: per Extra vergine serve = 0,0». Così nella «Nuova analisi» e accanto alla «Categoria proposta» dell'elenco delle analisi. | Avviso |
 
 ## Esempio
 Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossidi 20,0, K232 2,50, K270 0,22, ΔK 0,010, Md 0,0, Mf 1,5, esteri etilici 35.
@@ -142,6 +143,7 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 - Classificazione: `services/sian/classifications.record` chiama `quality.classification_check` sotto il lock della botte. Bozza della molitura (commit 582a6a5c, c8ae5b14): `services/sian/review._assessment` legge le analisi della partita, della molitura o della botte con `evaluate_stricter` su `sampling_day` e sul giorno della riga, senza `classification_check` (UC-SIA-02 R39, R45).
 - Analisi di partita (e916455, 2bfabc12): `quality.analyses` (`services/quality.py:887`) con `tank_id` anche su `sample__ticket__batch__storage_tank_id` e `customer_id` anche su `sample__ticket__customer_id`; `owner=mill` (riga 902) prende `sample__owner__isnull=True, sample__tank__isnull=False` oppure `sample__ticket__account=own`. `_subject_matches` (riga 989): un campione di partita vale per un cliente se `ticket.customer_id` è il proprietario, per il frantoio se `ticket.account == ACCOUNT_OWN`, e in entrambi i casi se `batch.storage_tank_id` è la botte. Test `test_quality_analyses.py` (commit 2bfabc12).
 - Conservazione (92c0335): `quality.retention_report` (`services/quality.py:1193`, `campaign__end_date` prima di `years_before(oggi, quality_document_retention_years)`, anche i campioni stornati; `automatic_purge: false`), `GET /api/v1/quality/retention/` (`views/quality.py:381`, `quality.policy` ADMINS). UI (commit c2e337a): `QualityPolicyPanel.jsx`, componente `Retention` (`policy-quality-retention`, `-cutoff`, `-counts`, `-none`), mostrato solo con `quality.policy` e riletto dopo ogni salvataggio; `qualityApi.paths.retention`; E2E in `tests/e2e/quality.spec.js`.
+- Valori fuori limite (commit 8f39fe5d): `qualityApi.outOfRangeText` e `measureLabel` (`features/quality/qualityApi.js:118-129`: i decimali del valore dell'API, il separatore della lingua), usati da `AnalysisFlyout` (`quality-analysis-out-<parametro>-<categoria>`) e dalla colonna della proposta di `AnalysesTab`; test `qualityTabs.test.jsx` («writes the values out of a limit and the limits with the language's separator…»).
 - Viste: `apps/backend/oilmill/views/quality.py` (`quality/limits/`, `quality/laboratories/`, `quality/panels/`, `quality/samples/`, `.../void/`, `quality/analyses/`, `.../preview/`, `.../void/`, `.../certificate/`, `admin-policy/quality/`). Permessi `quality.read`, `quality.write` (STAFF), `quality.policy` (ADMINS).
 - Codici: 409 `no_stock`, `lot_reversed`, `sample_voided`, `sample_has_analyses`, `certificate_present`, `analysis_in_use`, `analysis_required`, `analysis_voided`, `analysis_subject_mismatch`, `analysis_after_classification`, `analysis_does_not_support`, `organoleptic_missing`, `analysis_predates_load`, `analysis_not_representative`, `parameter_missing`, `confirmation_required`; 400 `aliquot_location_required`, `field_not_editable`, `invalid_subject`. Avvisi `lab_not_accredited`, `panel_not_recognized`, `analysis_stale`, `classification_below_analysis`, `purity_out_of_range`, `lab_category_differs`, `limits_missing`.
 - UI: `apps/web-ui/src/pages/QualityPage.jsx`, `apps/web-ui/src/features/quality/` (`SampleFlyout.jsx`, `AnalysisFlyout.jsx`, `RegistriesTab.jsx`, `ClassificationQualitySection.jsx` con `analysesQuery` su `tank_id` e `customer_id`/`owner=mill`, `QualityPolicyPanel.jsx`).
