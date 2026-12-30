@@ -1,0 +1,4 @@
+# The tests of scripts/release (the "Release dry run" job of release-dry-run.yml), compiled with
+# hashes into requirements.lock.
+pytest
+PyYAML
