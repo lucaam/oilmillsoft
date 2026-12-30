@@ -218,8 +218,6 @@ def dashboard_summary(request):
         "operations": operations,
         "charts": {
             "period_weights": period_weights,
-            # legacy key kept for backwards compat
-            "daily_weights":  period_weights,
             "queue_by_status": [
                 {"status": status_code, "label": label, "count": queue_counts.get(status_code, 0)}
                 for status_code, label in QueueTicket.STATUS_CHOICES

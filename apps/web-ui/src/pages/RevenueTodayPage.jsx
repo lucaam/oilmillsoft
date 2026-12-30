@@ -179,7 +179,7 @@ export default function RevenueTodayPage({ user }) {
               <Table.Td>{oneDay ? formatTime(line.occurred_at) : formatDateTime(line.occurred_at)}</Table.Td>
               <Table.Td ta="right">{formatKg(line.net_kg, 3)}</Table.Td>
               <Table.Td ta="right">{formatPricePerKg(line.price_per_kg)}</Table.Td>
-              <Table.Td ta="right">{formatEuro(line.amount ?? line.estimated_price)}</Table.Td>
+              <Table.Td ta="right">{formatEuro(line.amount)}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>

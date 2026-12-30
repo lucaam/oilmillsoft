@@ -60,7 +60,6 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
                 "net_kg": str(weighing.net_kg),
                 "price_per_kg": str(price),
                 "amount": str(amount),
-                "estimated_price": str(amount),  # former name, kept for older clients
             })
         extra = partita_lines.get(customer_id, [])
         amount_due = sum((Decimal(line["amount"]) for line in lines + extra), Decimal("0"))
