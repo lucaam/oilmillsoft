@@ -5,8 +5,8 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Titolare, Ufficio]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-29
+versione: 5
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -103,7 +103,7 @@ Se il cliente avesse un acconto non imputato di 50,00 €, il totale da saldare 
 | D1 | Mandate riepiloghi ai clienti che non hanno pagato? Per email, per SMS o in altro modo? | Ufficio | Per sapere se la funzione serve e quali canali attivare. |
 | D2 | 7 giorni tra un riepilogo e l'altro allo stesso cliente vanno bene? | Titolare | È il valore iniziale (R5). |
 | D3 | Il riepilogo deve partire solo dopo la scadenza? | Titolare | Oggi si può inviare anche prima (R3). |
-| D4 | Il programma ora fa così: il totale da saldare toglie gli acconti non ancora imputati (R9), e se gli acconti coprono tutto il riepilogo non parte e l'ufficio li imputa (R22). Va bene? | Amministrazione | Prima non li toglieva e il cliente poteva ricevere un importo più alto del dovuto. |
+| D4 | Il programma ora fa così: il totale da saldare toglie gli acconti non ancora imputati (R9), e se gli acconti coprono tutto il riepilogo non parte e l'ufficio li imputa (R22). Va bene? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 42 del piano di ripresa): il titolare può cambiarla. Prima non li toglieva e il cliente poteva ricevere un importo più alto del dovuto. |
 | D5 | Il testo dei riepiloghi iniziali va bene? Cosa vorreste cambiare? | Titolare, Amministrazione | È il testo che legge il cliente (vedi l'esempio). |
 
 <!-- tecnico -->

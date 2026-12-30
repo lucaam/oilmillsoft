@@ -5,7 +5,7 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Ufficio, Pesatore]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -98,7 +98,7 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Serve ancora lo sblocco del nome con la data di nascita, ora che c'è il PIN? | Titolare | Mostra il nome completo a chi conosce la data di nascita (R18) e consuma gli stessi tentativi del PIN (R19). |
-| D2 | Il programma ora fa così: la TV mostra un QR della partita, diverso da quello della ricevuta, che apre una pagina senza PIN e senza area cliente (R17); chi è davanti alla TV non può più bloccare il PIN di un cliente. Va bene? Volete che quella pagina inviti a usare il QR della ricevuta per l'area cliente? | Titolare | Prima il QR della TV era quello della ricevuta della prima pesata (R17, R19). |
+| D2 | Il programma ora fa così: la TV mostra un QR della partita, diverso da quello della ricevuta, che apre una pagina senza PIN e senza area cliente (R17); chi è davanti alla TV non può più bloccare il PIN di un cliente. Va bene? Volete che quella pagina inviti a usare il QR della ricevuta per l'area cliente? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 43 del piano di ripresa): il titolare può cambiarla. Prima il QR della TV era quello della ricevuta della prima pesata (R17, R19). |
 | D3 | Il programma ora scrive «Cassoni» sia sulla ricevuta sia nelle pagine delle pesate (R13). È la parola che usate? Usate contenitori diversi? | Pesatore, Ufficio | Prima la ricevuta diceva «Cassette» e la pagina «cassoni». |
 | D4 | Stampate la ricevuta prima della validazione? | Ufficio, Pesatore | È permesso e la ricevuta lo dice (R3), ma i pesi possono ancora cambiare. |
 | D5 | Quale formato usate di solito, e su quale stampante? | Pesatore, Ufficio | R4. |

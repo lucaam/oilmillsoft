@@ -5,7 +5,7 @@ area: Cooperativa
 attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -113,12 +113,12 @@ Prevalenza: soci 450.000 kg, olive comprate da non soci 550.000 kg, nessun piano
 |---|---|---|---|
 | D1 | L'assemblea delibera ristorni? Su quale base: valore, kg conferiti o servizi? | Titolare | R2-R4. |
 | D2 | Una parte del ristorno va a capitale? Quale percentuale? | Titolare | R9. |
-| D3 | Applicate la ritenuta del 12,50 % sulla parte a capitale? Il programma ora la toglie dalla parte a capitale e paga intera quella in denaro (R16): va bene, o va tolta dal denaro? | Titolare, Amministrazione | È una scelta provvisoria, da verificare anche con il commercialista. |
+| D3 | Applicate la ritenuta del 12,50 % sulla parte a capitale? Il programma ora la toglie dalla parte a capitale e paga intera quella in denaro (R16): va bene, o va tolta dal denaro? | Titolare, Amministrazione | È una scelta provvisoria, da verificare anche con il commercialista. In pausa con il commercialista (piano di ripresa §8.1, n. 52). |
 | D4 | Il programma ora propone «Non si applica» al socio che ha più del 25 % del capitale sottoscritto della cooperativa; conta solo il capitale, non i voti (R15). Va bene? Avete soci in questa situazione? | Amministrazione | La soglia per una cooperativa è da verificare con il commercialista; la scelta confermata resta dell'utente. |
-| D5 | Quando inizia il vostro esercizio sociale? | Titolare | Oggi il 1/7, come la campagna (R23), scelta provvisoria. |
+| D5 | Quando inizia il vostro esercizio sociale? | Titolare | Oggi il 1/7, come la campagna (R23), scelta provvisoria. È un dato del frantoio (piano di ripresa §8.2, n. 23). |
 | D6 | Nella prevalenza i servizi dei soci usciti devono contare? | Titolare | Oggi contano (R29). |
 | D7 | Il programma ora mostra la ritenuta da versare e la data, ma non la registra come importo da pagare e non segna il versamento all'Erario (R17, R33). Va bene, o volete segnare il versamento nel gestionale? | Amministrazione | Il versamento si segue fuori dal gestionale, per esempio con il commercialista. |
-| D8 | Un socio aveva «Si applica» quando ha confermato la scelta, e poi la sua quota è salita sopra il 25 % del capitale. Il programma ora chiede di confermare di nuovo la ritenuta all'approvazione del ristorno, con un motivo (R34). Va bene, o preferite che in questo caso la ritenuta non si applichi? | Amministrazione, Titolare | È una scelta provvisoria: né applicarla né toglierla in silenzio è sicuro, e la soglia del 25 % per una cooperativa è da verificare con il commercialista. |
+| D8 | Un socio aveva «Si applica» quando ha confermato la scelta, e poi la sua quota è salita sopra il 25 % del capitale. Il programma ora chiede di confermare di nuovo la ritenuta all'approvazione del ristorno, con un motivo (R34). Va bene, o preferite che in questo caso la ritenuta non si applichi? | Amministrazione, Titolare | È una scelta provvisoria: né applicarla né toglierla in silenzio è sicuro, e la soglia del 25 % per una cooperativa è da verificare con il commercialista. In pausa con il commercialista (piano di ripresa §8.1, n. 52). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

@@ -5,7 +5,7 @@ area: Comunicazione con clienti e ufficio
 attori: [Cliente, Ufficio]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -114,7 +114,7 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Il programma ora fa così: la TV ha un QR della partita che non apre l'area cliente (R35), e il messaggio «olio pronto» porta alla ricevuta stampata per ultima come copia cliente (R37); il PIN vale sempre solo sul QR della sua ricevuta (R4). Va bene? | Titolare, Ufficio | Prima TV e messaggio usavano il QR della prima pesata, dove il PIN di un'altra ricevuta della partita non entrava. |
+| D1 | Il programma ora fa così: la TV ha un QR della partita che non apre l'area cliente (R35), e il messaggio «olio pronto» porta alla ricevuta stampata per ultima come copia cliente (R37); il PIN vale sempre solo sul QR della sua ricevuta (R4). Va bene? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 43 del piano di ripresa): il titolare può cambiarla. Prima TV e messaggio usavano il QR della prima pesata, dove il PIN di un'altra ricevuta della partita non entrava. |
 | D2 | Volete che il cliente veda nell'area anche quanto ha già pagato e quanto gli resta da pagare? | Titolare | Oggi vede gli addebiti e l'importo della consegna, ma non i pagamenti né il saldo (R18, R20). |
 | D3 | È giusto che gli errori sul PIN si sommino per sempre, anche dopo un accesso riuscito? | Titolare | Un cliente che sbaglia spesso finisce disattivato anche se ogni volta poi entra (R11). |
 | D4 | Quando un cliente è bloccato, preferite ristampare la copia cliente o rigenerare il link? | Ufficio | Tutte e due lo sbloccano, ma rigenerare cambia anche il QR e richiede comunque una nuova copia cliente (R10, R32). |

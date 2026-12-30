@@ -5,7 +5,7 @@ area: Coda e molitura
 attori: [Molitura, Ufficio]
 revisori: [Molitura, Ufficio, Titolare]
 stato: da revisionare
-versione: 8
+versione: 9
 aggiornato: 2026-12-30
 codice: 7181a8d7
 ---
@@ -81,7 +81,7 @@ In alternativa, «Avanza…» completa la partita in molitura da più tempo e av
 | R32 | Gli stati «Registrato» e «Accettato» esistono, con «Metti in coda» e «Segna come accettata», ma oggi nessuna partita nasce in quegli stati. | Automatico |
 | R33 | Mentre un'operazione è in corso, «Annulla» non offre più l'operazione di prima: l'annullamento della nuova compare con la risposta. Vale per le mosse sulle card, «Completa…» con l'olio, «Modifica litri» e gli accodamenti, e nella pagina «Pesate» per le operazioni su una pesata, la pesata scritta a mano, la provenienza e il DDT del cliente. Se la nuova non riesce, o non si annulla, torna quello di prima. | Automatico · cambiata il 30/12/2026 |
 | R34 | In testata «Prossimo avvio ~…» è l'avvio stimato più vicino tra le partite in coda; le partite in molitura non contano. | Calcolo · cambiata il 29/12/2026 |
-| R35 | Con «Avanza…» una partita prenotata mole sulla linea della sua prenotazione, se è ancora attiva; la linea della partita appena completata va alla prima delle altre partite avviate; le successive prendono la linea scelta nel dialogo, oppure nessuna con «Non indicata: nessuna linea registrata» (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) R33-R35). | Automatico · scelta provvisoria · cambiata il 30/12/2026 |
+| R35 | Con «Avanza…» una partita prenotata mole sulla linea della sua prenotazione, se è ancora attiva; la linea della partita appena completata va alla prima delle altre partite avviate; le successive prendono la linea scelta nel dialogo, oppure nessuna con «Non indicata: nessuna linea registrata» (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) R33-R35). | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R36 | Con più operazioni in corso insieme, l'annullamento di prima torna solo quando è finita l'ultima. Non torna mai se nel frattempo è stato eseguito, né dopo un cambio di utente. | Automatico |
 | R37 | La pagina fa una mossa delle card alla volta: un doppio tocco non la manda due volte. Il pulsante della card mostra che sta lavorando solo mentre il gestionale lavora (per esempio mentre rilegge le linee prima di «Avvia molitura» o manda la mossa), non mentre un dialogo aspetta la risposta dell'operatore, come la scelta della linea o il motivo dell'avvio senza fascicolo. Con «Segna ritirata» fatto dall'ufficio il pulsante lo mostra anche mentre il gestionale controlla il saldo del cliente, e mentre resta aperto l'eventuale avviso del saldo aperto. | Automatico |
 
@@ -127,9 +127,9 @@ Dopo tre moliture concluse in 40, 45 e 50 minuti la durata stimata diventa (40 +
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Quante moliture fate nello stesso momento e su quante linee? Il programma ora fa così: con più linee la linea la sceglie chi avvia, ufficio o tablet, con «Avvia molitura» e con «Avanza…» (R17). Va bene? Per la partita prenotata con «Avanza…» (R35) rispondete a [UC-MOL-04](UC-MOL-04-registrare-molitura.md) D9. | Molitura, Titolare | Oggi c'è un solo numero di capienza. R35 è una scelta provvisoria: prima la prima partita avviata da «Avanza…» prendeva la linea appena liberata anche se era prenotata su un'altra linea, e «Avanza…» non chiedeva la linea. |
+| D1 | Quante moliture fate nello stesso momento e su quante linee? Il programma ora fa così: con più linee la linea la sceglie chi avvia, ufficio o tablet, con «Avvia molitura» e con «Avanza…» (R17). Va bene? Per la partita prenotata con «Avanza…» (R35) rispondete a [UC-MOL-04](UC-MOL-04-registrare-molitura.md) D9. | Molitura, Titolare | Oggi c'è un solo numero di capienza. R35 è una scelta provvisoria: prima la prima partita avviata da «Avanza…» prendeva la linea appena liberata anche se era prenotata su un'altra linea, e «Avanza…» non chiedeva la linea. Il numero delle linee è un dato del frantoio (piano di ripresa §8.2, n. 3); la scelta della linea è decisa dall'integratore il 30/12/2026 (scelta 68). |
 | D2 | Seguite sempre l'ordine della coda? Vi serve spostare una partita avanti o indietro (urgenze, biologico a inizio giornata)? | Molitura, Ufficio | Oggi l'ordine non si cambia (R16) ma si può avviare qualsiasi partita (R3). |
-| D3 | Il programma ora fa così: dopo 3 moliture concluse stima con la media delle ultime 20, non più con «Durata di una molitura» (R19). Va bene? La durata dipende dai kg, e la stima deve usare i kg all'ora? | Molitura, Titolare | Prima ogni molitura valeva il tempo impostato, 50 minuti, anche con la media reale disponibile; i kg all'ora non si usano ancora (R20). |
+| D3 | Il programma ora fa così: dopo 3 moliture concluse stima con la media delle ultime 20, non più con «Durata di una molitura» (R19). Va bene? La durata dipende dai kg, e la stima deve usare i kg all'ora? | Molitura, Titolare | Decisa dall'integratore il 30/12/2026 (scelta 32 del piano di ripresa): il titolare può cambiarla. Prima ogni molitura valeva il tempo impostato, 50 minuti, anche con la media reale disponibile; i kg all'ora non si usano ancora (R20). |
 | D4 | Il programma ora fa così: una partita pronta resta sulla bacheca finché non è ritirata, e nell'«Archivio» vanno solo le ritirate da più di 2 giorni (R26). Va bene? | Ufficio | Prima dopo 2 giorni usciva dalla bacheca anche una partita pronta, e dall'archivio non si poteva consegnare né avvisare. |
 | D5 | Usate «Avanza…» o i pulsanti delle singole card? | Molitura | Ha regole proprie (R13-R15) e non si può annullare (R24). |
 | D6 | Vi servono gli stati «Registrato» e «Accettato», per esempio per olive arrivate ma non ancora accettate? | Titolare | Oggi non si usano (R32). |

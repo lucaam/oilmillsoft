@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -112,7 +112,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Il programma ora fa così: un incasso senza documento resta un punto aperto finché non è risolto, non si chiude a mano (R18), e quelli chiusi prima tornano aperti (R29). È quello che avevate deciso? | Titolare | Prima si potevano chiudere con un motivo e non si riaprivano più. |
+| D1 | Il programma ora fa così: un incasso senza documento resta un punto aperto finché non è risolto, non si chiude a mano (R18), e quelli chiusi prima tornano aperti (R29). È quello che avevate deciso? | Titolare | Decisa dal titolare il 12/11/2026 (piano di ripresa §4.1): può sempre cambiarla. Prima si potevano chiudere con un motivo e non si riaprivano più. |
 | D2 | Chi deve poter chiudere i punti: solo gli amministratori o anche l'ufficio? | Titolare | Oggi solo gli amministratori (R16). |
 | D3 | Volete bloccare la consegna dell'olio per qualche tipo di punto? Per quale? | Titolare | Oggi nessun punto blocca (R19). |
 | D4 | Il blocco deve fermare solo la partita che ha il punto o tutte le partite del cliente? | Titolare | Oggi ferma tutte le partite del cliente (R19). |

@@ -5,7 +5,7 @@ area: Clienti
 attori: [Ufficio, Mulettista]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 7181a8d7
 ---
@@ -121,7 +121,7 @@ Da quel momento i numeri automatici ripartono da 2027 e non tornano più a 251.
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Volete che il sistema avvisi, o blocchi, quando si crea un cliente con un codice fiscale o una partita IVA già presenti? | Ufficio, Titolare | Oggi non controlla (R15): i doppioni nascono facilmente, soprattutto dalla creazione al volo (R4). |
-| D2 | Il programma ora fa così: un cliente a cui mancano soltanto email o cellulare non è più «Da correggere», e la scheda lo mostra in «Da completare» (R22, R23). Va bene? Basta vedere i motivi nella scheda, o servono anche nell'elenco? | Ufficio | Prima bastava l'email mancante per finire tra i «Da correggere», e l'elenco conteneva quasi tutti i clienti. |
+| D2 | Il programma ora fa così: un cliente a cui mancano soltanto email o cellulare non è più «Da correggere», e la scheda lo mostra in «Da completare» (R22, R23). Va bene? Basta vedere i motivi nella scheda, o servono anche nell'elenco? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 37 del piano di ripresa): il titolare può cambiarla. Prima bastava l'email mancante per finire tra i «Da correggere», e l'elenco conteneva quasi tutti i clienti. |
 | D3 | Il programma ora fa così: con la cooperativa attiva «Socio» si cambia solo dal libro soci e il sistema rifiuta il cambio dalla scheda (R25); con la cooperativa spenta lo cambia l'ufficio (R24). Va bene? | Titolare | «Socio» decide il prezzo. Prima, con la cooperativa attiva, scheda e libro soci potevano dire cose diverse. |
 | D4 | Usate numeri cliente con lettere (per esempio «C0001»), o solo numeri? Il codice che il mulettista indica sul muletto è sempre il numero cliente? | Ufficio, Mulettista | Un numero scritto a mano con cifre alte fa saltare la numerazione automatica (R6); il muletto riconosce il cliente dal numero. |
 | D5 | Un agricoltore con partita IVA va registrato come persona (nome e cognome) o come ditta? | Ufficio, Titolare | Oggi diventa sempre ditta (R10). |

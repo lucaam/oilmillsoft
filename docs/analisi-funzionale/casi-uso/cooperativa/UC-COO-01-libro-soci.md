@@ -5,8 +5,8 @@ area: Cooperativa
 attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
+versione: 4
+aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
 
@@ -73,7 +73,7 @@ Le funzioni della cooperativa sono **spente** finché un amministratore non le a
 | R27 | Nel registro attività compaiono numero di socio e importi, mai nome o codice fiscale. | Registro |
 | R28 | Con la cooperativa accesa lo stato di socio non si cambia dalla scheda del cliente: lo switch «Socio» è bloccato con «Con la cooperativa attiva lo stato di socio si cambia dal libro soci.», e il sistema rifiuta il cambio anche quando arriva da un salvataggio fatto senza rete. Senza rete lo switch è sempre bloccato, con «Si cambia con la rete: con la cooperativa attiva lo decide il libro soci.» Con la cooperativa spenta e la rete l'ufficio lo cambia ancora a mano. | Blocco · configurabile · cambiata il 29/12/2026 |
 | R29 | Con la cooperativa accesa il prezzo da socio di una pesata lo decide il libro soci: se il cliente è socio attivo nel giorno della pesata (R13), prezzo da socio. Il prezzo del listino si ricalcola quando si assegna il cliente e alla validazione, se non è stato scritto a mano; dopo la validazione non cambia più. | Calcolo · configurabile · cambiata il 29/12/2026 |
-| R30 | Con la cooperativa accesa, l'import dei clienti dal vecchio gestionale registra un cliente segnato socio (SOCIO=1) come non socio, e l'elenco degli avvisi dell'import lo dice: «Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci.» Poi lo si ammette dal libro soci. Con la cooperativa spenta il cliente entra «Socio», come prima. | Automatico · configurabile · scelta provvisoria · cambiata il 29/12/2026 |
+| R30 | Con la cooperativa accesa, l'import dei clienti dal vecchio gestionale registra un cliente segnato socio (SOCIO=1) come non socio, e l'elenco degli avvisi dell'import lo dice: «Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci.» Poi lo si ammette dal libro soci. Con la cooperativa spenta il cliente entra «Socio», come prima. | Automatico · configurabile · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
 
 ## Esempio
 Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00 €.
@@ -104,14 +104,14 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Il frantoio è una cooperativa? Va accesa la parte dei soci? | Titolare | Oggi è spenta (R1), scelta provvisoria. |
+| D1 | Il frantoio è una cooperativa? Va accesa la parte dei soci? | Titolare | Oggi è spenta (R1), scelta provvisoria. È un dato del frantoio (piano di ripresa §8.2, n. 23). |
 | D2 | Che cosa dice lo statuto: valore della quota, capitale minimo e massimo? | Titolare, Amministrazione | Senza questi valori il sistema non controlla nulla (R20). |
 | D3 | Avete soci sovventori? Conferiscono olive? | Titolare | Il loro conferimento non è bloccato, solo segnalato ([UC-COO-02](UC-COO-02-conferimenti-soci.md)). |
 | D4 | Il programma ora fa così: con la cooperativa accesa lo stato di socio lo decide solo il libro soci, e il prezzo da socio di una pesata segue il libro nel giorno della pesata (R28, R29). Va bene? | Titolare, Ufficio | Prima l'interruttore «Socio» della scheda cliente si cambiava a mano anche con il libro soci. |
 | D5 | Un socio uscito può essere riammesso? | Titolare | Oggi no (R12). |
 | D6 | Chi tiene il libro soci: solo l'amministrazione, o anche l'ufficio? | Titolare | Oggi solo amministratori e titolare (R3). |
 | D7 | Che cosa significava il campo «conferitore» del vecchio gestionale? | Ufficio | È rimasto in anagrafica e potrebbe servire per riempire il libro soci. |
-| D8 | Stessa scelta di [UC-CLI-03](../clienti/UC-CLI-03-importare-clienti.md) D10 (import dei clienti con la cooperativa attiva; qui R30): rispondete lì. | Titolare, Amministrazione | Una sola domanda per scelta, per non avere risposte diverse sulla stessa cosa. |
+| D8 | Stessa scelta di [UC-CLI-03](../clienti/UC-CLI-03-importare-clienti.md) D10 (import dei clienti con la cooperativa attiva; qui R30): rispondete lì. | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 con la domanda a cui rimanda: il titolare può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

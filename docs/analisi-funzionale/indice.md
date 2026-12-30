@@ -142,6 +142,6 @@ Totale: 72 casi d'uso, 2490 regole, 555 domande.
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.
 - [Domande aperte](domande-aperte.md): tutte le domande dei casi d'uso, per persona.
 - [Sintesi delle differenze](sintesi-differenze.md): i probabili errori più importanti, in ordine di gravità.
-- [Scelte provvisorie](scelte-provvisorie.md): tutto ciò che il titolare deve ancora confermare, con la domanda collegata.
+- [Scelte provvisorie](scelte-provvisorie.md): le scelte ancora da confermare e quelle decise dall'integratore su delega del titolare, con la domanda collegata.
 - [Differenze trovate](differenze-trovate.md): per chi sviluppa, i probabili errori trovati durante l'analisi.
 - [Glossario](glossario.md) e [Attori](attori.md).

@@ -5,7 +5,7 @@ area: Cooperativa
 attori: [Ufficio, Pesatore, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 8
+versione: 9
 aggiornato: 2026-12-30
 codice: a6df55d4
 ---
@@ -79,9 +79,9 @@ Il sistema decide alla validazione della pesata, con la regola della cooperativa
 | R24 | Un conferimento valorizzato da «Assunzioni» (prezzo «Valorizzata» o «Approvata») non si liquida anche con il piano: il calcolo del piano lo segnala con «Socio n. …: il conferimento #… è già valorizzato come acquisto (Approvata).» e il piano non si approva finché ce n'è uno ([UC-COO-03](UC-COO-03-liquidazione.md) R35). | Blocco · cambiata il 29/12/2026 |
 | R25 | Salvare di nuovo «Conto proprio» sulla pesata di un socio toglie la scelta del servizio: alla validazione decidono di nuovo l'impegno o la regola (R1, R2). | Automatico · cambiata il 29/12/2026 |
 | R26 | Prima della convalida, fuori da una partita, la pesata di un socio ha «Consegna del socio» con «Conferimento» e «Servizio» («Scelta per questa pesata, prima della convalida: il conto segue.»). «Servizio» rende la pesata conto terzi, «Conferimento» conto proprio; la scheda mostra poi «Scelta per questa pesata.», che vale prima dell'impegno e della regola. «Conferimento» chiede un socio attivo alla data (R8). | Automatico · cambiata il 29/12/2026 |
-| R27 | Quando si cambia il cliente di una pesata non ancora validata, la scelta «Conferimento» o «Servizio» fatta per il cliente di prima si toglie; se era «Conferimento», la pesata torna conto terzi. Alla validazione decidono l'impegno o la regola del nuovo cliente (R1, R2); per un nuovo cliente non socio la pesata resta conto terzi. | Automatico · scelta provvisoria · cambiata il 29/12/2026 |
+| R27 | Quando si cambia il cliente di una pesata non ancora validata, la scelta «Conferimento» o «Servizio» fatta per il cliente di prima si toglie; se era «Conferimento», la pesata torna conto terzi. Alla validazione decidono l'impegno o la regola del nuovo cliente (R1, R2); per un nuovo cliente non socio la pesata resta conto terzi. | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
 | R28 | Un conferimento approvato da «Assunzioni» prima della regola di R18 mostra «Revoca l'approvazione» ad amministratori e titolare, che scrivono un motivo; la finestra dice «Il conferimento torna da valorizzare, senza la valorizzazione: lo prende il piano di liquidazione. Non si revoca un conferimento pagato o in un documento.» Non la mostra se il conferimento è in un'autofattura o in un documento del fornitore non annullato ([UC-PRP-01](../conto-proprio/UC-PRP-01-acquistare-olive.md) R42). | Permesso · cambiata il 30/12/2026 |
-| R29 | Revocata l'approvazione, il conferimento torna «Da valorizzare» e perde la valorizzazione fatta in «Assunzioni»: importo, prezzo, righe del prezzo e resa. Il piano di liquidazione lo prende come gli altri conferimenti e non resta più fermo (R24). | Automatico · scelta provvisoria · cambiata il 30/12/2026 |
+| R29 | Revocata l'approvazione, il conferimento torna «Da valorizzare» e perde la valorizzazione fatta in «Assunzioni»: importo, prezzo, righe del prezzo e resa. Il piano di liquidazione lo prende come gli altri conferimenti e non resta più fermo (R24). | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 
 ## Esempio
 Cooperativa accesa, regola «Conferimento». Il socio n. 12 consegna 2.000 kg il 5/11; il socio n. 15 ha l'impegno «Servizio».
@@ -120,8 +120,8 @@ Cooperativa accesa, regola «Conferimento». Il socio n. 12 consegna 2.000 kg il
 | D4 | Il socio che conferisce vuole seguire la sua consegna dal portale con il PIN? | Titolare | Oggi non è possibile (R15). |
 | D5 | Dopo l'approvazione della liquidazione, i kg di un conferimento si possono ancora correggere? | Amministrazione | Oggi sì, se la partita non è in molitura (R21). |
 | D6 | Il programma ora fa così: un solo conferimento valorizzato da «Assunzioni» ferma l'approvazione di tutto il piano (R24). Va bene, o preferite che resti fuori solo quel conferimento? | Amministrazione, Titolare | Finché resta valorizzato, nessun socio riceve il saldo. |
-| D7 | Se si sbaglia socio su una pesata e si cambia il cliente, la scelta conferimento o servizio fatta prima si perde e una pesata scelta come conferimento torna conto terzi (R27). Va bene, o la scelta deve passare al nuovo cliente quando è anche lui socio? | Ufficio | È una scelta provvisoria: prima la scelta restava e passava in silenzio a un altro socio, o faceva rifiutare la validazione di un non socio. |
-| D8 | Il programma ora fa così: un conferimento approvato da «Assunzioni» prima della regola, quando un amministratore ne revoca l'approvazione, torna «Da valorizzare» e perde il valore dato in «Assunzioni»; poi lo valorizza il piano di liquidazione (R29). Va bene, o quel valore deve restare come riferimento per il piano? | Titolare, Amministrazione | È una scelta provvisoria degli sviluppatori: prima la revoca lo riportava a «Valorizzata» e il piano non si approvava (R24). |
+| D7 | Se si sbaglia socio su una pesata e si cambia il cliente, la scelta conferimento o servizio fatta prima si perde e una pesata scelta come conferimento torna conto terzi (R27). Va bene, o la scelta deve passare al nuovo cliente quando è anche lui socio? | Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 59 del piano di ripresa): il titolare può cambiarla. Prima la scelta restava e passava in silenzio a un altro socio, o faceva rifiutare la validazione di un non socio. |
+| D8 | Il programma ora fa così: un conferimento approvato da «Assunzioni» prima della regola, quando un amministratore ne revoca l'approvazione, torna «Da valorizzare» e perde il valore dato in «Assunzioni»; poi lo valorizza il piano di liquidazione (R29). Va bene, o quel valore deve restare come riferimento per il piano? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 75 del piano di ripresa): il titolare può cambiarla. Prima la revoca lo riportava a «Valorizzata» e il piano non si approvava (R24). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

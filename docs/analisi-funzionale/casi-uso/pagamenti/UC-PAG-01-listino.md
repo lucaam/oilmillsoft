@@ -5,7 +5,7 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -70,7 +70,7 @@ Dal listino vengono il prezzo di molitura delle pesate, le righe degli addebiti 
 | R20 | In un listino c'è al massimo una voce attiva per ciascun articolo di sottoprodotto: «Il listino ha già una voce attiva per questo articolo.» | Blocco |
 | R21 | Sottoprodotti e prodotto finito non diventano mai righe degli addebiti di una partita: si vendono con la loro vendita. | Automatico |
 | R22 | Un listino è «in uso» appena una partita chiude gli addebiti con le sue voci. Da allora le voci di molitura e dei servizi non si aggiungono, non si cambiano e non si eliminano, e la data non si sposta: «Il listino è usato da addebiti chiusi: duplicalo con una nuova data per cambiare i prezzi.» | Blocco |
-| R23 | Su un listino in uso le voci dei sottoprodotti e del prodotto finito si aggiungono, si cambiano e si eliminano ancora: «Nuova voce» offre solo questi due tipi, e «Modifica» compare solo su queste voci. | Permesso · scelta provvisoria · cambiata il 29/12/2026 |
+| R23 | Su un listino in uso le voci dei sottoprodotti e del prodotto finito si aggiungono, si cambiano e si eliminano ancora: «Nuova voce» offre solo questi due tipi, e «Modifica» compare solo su queste voci. | Permesso · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
 | R24 | Un listino con righe di addebito registrate (righe aggiunte a mano, oppure addebiti chiusi) non si elimina: «Il listino è usato da addebiti: non si può eliminare.» Un listino che prezza solo partite con addebiti aperti e senza righe a mano si elimina: le pesate tengono il loro prezzo, mentre minimo e servizi automatici passano al listino in vigore prima. Eliminando un listino si eliminano anche le sue voci. | Blocco |
 | R25 | Una voce usata da righe di addebito non si elimina: «La voce è usata da addebiti aperti: eliminali prima, o disattiva la voce.» | Blocco |
 | R26 | Cambiare il prezzo di molitura su un listino non ancora in uso non cambia le pesate già registrate: tengono il prezzo fissato quando sono state registrate. | Calcolo |
@@ -124,16 +124,16 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | I prezzi che comunicate ai clienti sono IVA inclusa o IVA esclusa? | Titolare | Abbiamo scelto IVA inclusa per non cambiare gli importi di oggi (R13). |
-| D2 | Latte, stoccaggio e altri servizi li fate pagare con la stessa aliquota della molitura? Quali voci hanno un'aliquota diversa? | Titolare, Amministrazione | Oggi ogni voce senza aliquota prende il 4 % (R14). |
+| D1 | I prezzi che comunicate ai clienti sono IVA inclusa o IVA esclusa? | Titolare | Abbiamo scelto IVA inclusa per non cambiare gli importi di oggi (R13). In pausa con il commercialista (piano di ripresa §8.1, n. 44). |
+| D2 | Latte, stoccaggio e altri servizi li fate pagare con la stessa aliquota della molitura? Quali voci hanno un'aliquota diversa? | Titolare, Amministrazione | Oggi ogni voce senza aliquota prende il 4 % (R14). In pausa con il commercialista (piano di ripresa §8.1, n. 44). |
 | D3 | Se manca il prezzo di molitura (nessun listino, o listino senza molitura), il sistema deve impedire di registrare le pesate invece di usare 0,00 €? | Titolare | Oggi le pesate prendono il prezzo delle Impostazioni, che all'inizio è zero, senza avvisare (R10). |
-| D4 | Il programma ora fa così: a campagna iniziata, su un listino già in uso, si aggiungono e si cambiano i prezzi di nocciolino e confezioni, mentre molitura e servizi restano fermi (R23). Va bene? | Titolare | Era la scelta provvisoria; prima la pagina bloccava anche questi prezzi. |
+| D4 | Il programma ora fa così: a campagna iniziata, su un listino già in uso, si aggiungono e si cambiano i prezzi di nocciolino e confezioni, mentre molitura e servizi restano fermi (R23). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 28 del piano di ripresa): il titolare può cambiarla. Prima la pagina bloccava anche questi prezzi. |
 | D5 | Se correggete il prezzo di molitura a campagna iniziata, deve valere anche per le pesate già fatte delle partite ancora aperte? | Titolare | Oggi no (R26), mentre minimi e servizi cambiano subito (R27): nella stessa partita possono convivere due prezzi. |
 | D6 | Cambiare la molenda su un listino in uso deve valere anche per le consegne ancora da fare delle partite di quel listino? | Titolare | Oggi sì (R32, R33). |
 | D7 | Il prezzo da socio vale anche se la cooperativa non è attiva nel gestionale? Chi è «socio» per voi? | Titolare | Oggi basta il segno «socio» in anagrafica (R9). |
 | D8 | Applicate un minimo di molitura? In quintali, in euro o entrambi? | Titolare | Il sistema li gestisce entrambi, con la regola dell'integrazione più alta ([UC-PAG-02](UC-PAG-02-addebiti-partita.md)). |
-| D9 | Se eliminate un listino, le partite ancora aperte devono passare al listino precedente, o volete un avviso prima? | Titolare, Amministrazione | Oggi passano al listino precedente senza avviso (R36). |
-| D10 | Confermate che ogni voce di sottoprodotto (per esempio il nocciolino) deve avere la sua aliquota IVA, senza un valore predefinito (R18)? | Titolare, Amministrazione | È la scelta provvisoria 9, in attesa del commercialista. |
+| D9 | Se eliminate un listino, le partite ancora aperte devono passare al listino precedente, o volete un avviso prima? | Titolare, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 28 del piano di ripresa): il titolare può cambiarla. Oggi passano al listino precedente senza avviso (R36). |
+| D10 | Confermate che ogni voce di sottoprodotto (per esempio il nocciolino) deve avere la sua aliquota IVA, senza un valore predefinito (R18)? | Titolare, Amministrazione | È la scelta provvisoria 9, in attesa del commercialista. In pausa con il commercialista (piano di ripresa §8.1, n. 45). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

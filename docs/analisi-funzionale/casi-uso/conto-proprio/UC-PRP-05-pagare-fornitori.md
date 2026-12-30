@@ -5,7 +5,7 @@ area: Conto proprio
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -117,7 +117,7 @@ Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito 
 | D4 | Chi deve poter stornare un pagamento: solo gli amministratori o anche l'ufficio? | Titolare | R13. |
 | D5 | Avete il regime IVA di ogni fornitore? Con «Non indicato» il sistema non segnala le fatture mancanti e non permette l'autofattura. | Ufficio | R20, R21. |
 | D6 | Il programma ora fa così: l'autofattura è sempre una per consegna e la scelta mensile è disattivata, «Non ancora disponibile.» (R26). Va bene, o vi serve un'autofattura al mese? | Amministrazione | Prima la regola mensile si salvava ma non cambiava nulla. |
-| D7 | L'ufficio non vede i pagamenti ai soci: va bene? | Titolare | R14, scelta di prodotto da confermare. |
+| D7 | L'ufficio non vede i pagamenti ai soci: va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 46 del piano di ripresa): il titolare può cambiarla. R14. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

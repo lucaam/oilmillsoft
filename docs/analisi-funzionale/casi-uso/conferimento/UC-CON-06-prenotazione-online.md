@@ -5,7 +5,7 @@ area: Conferimento e pesate
 attori: [Cliente, Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 7
+versione: 8
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -47,7 +47,7 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 ## Regole
 | ID | Regola | Tipo |
 |---|---|---|
-| R1 | All'inizio la prenotazione online è spenta: la pagina dice «La prenotazione online non è attiva: contatta il frantoio.» | Blocco · configurabile · scelta provvisoria |
+| R1 | All'inizio la prenotazione online è spenta: la pagina dice «La prenotazione online non è attiva: contatta il frantoio.» | Blocco · configurabile · decisa dall'integratore il 30/12/2026 |
 | R2 | Si accende solo con un'informativa pubblicata: «Pubblica prima l'informativa sulla privacy della prenotazione.» | Blocco |
 | R3 | L'informativa si pubblica per versioni (titolo, testo italiano obbligatorio, inglese facoltativo); una versione pubblicata non si modifica, se ne pubblica una nuova. Nessun testo è già scritto. | Blocco |
 | R4 | Pubblicano l'informativa l'ufficio e gli amministratori. | Permesso |
@@ -59,16 +59,16 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | R10 | Al massimo 3 prenotazioni attive con lo stesso recapito e 10 richieste all'ora dallo stesso indirizzo di rete (lo stesso telefono, o tutti i telefoni della stessa rete Wi-Fi); oltre: «Troppe richieste: riprova tra N minuti.», senza dire quale limite. | Blocco · cambiata il 29/12/2026 |
 | R11 | La risposta alla richiesta è uguale per un recapito già noto e per uno nuovo. | Automatico |
 | R12 | Sotto il modulo la pagina dice «Riceverai un codice per confermare la prenotazione.» se un canale SMS o email è attivo, altrimenti «La prenotazione sarà confermata dal frantoio.» | Avviso |
-| R13 | «Conferma» su «Codice al contatto» (all'inizio): parte un codice di 6 cifre per SMS, se c'è il telefono e l'SMS è attivo, altrimenti per email. | Automatico · configurabile · scelta provvisoria |
+| R13 | «Conferma» su «Codice al contatto» (all'inizio): parte un codice di 6 cifre per SMS, se c'è il telefono e l'SMS è attivo, altrimenti per email. | Automatico · configurabile · decisa dall'integratore il 30/12/2026 |
 | R14 | Il codice vale 10 minuti e ammette 5 tentativi; poi «Troppi tentativi: chiedi un nuovo codice o contatta il frantoio.» e l'ufficio è avvisato. | Blocco |
 | R15 | «Invia un nuovo codice» annulla il precedente; al massimo 3 codici per prenotazione: «Hai già chiesto troppi codici: contatta il frantoio.» | Blocco |
-| R16 | Oltre 300 codici al giorno in tutto, o 6 per lo stesso recapito, non parte nessun codice: conferma l'ufficio. | Automatico · scelta provvisoria |
+| R16 | Oltre 300 codici al giorno in tutto, o 6 per lo stesso recapito, non parte nessun codice: conferma l'ufficio. | Automatico · decisa dall'integratore il 30/12/2026 |
 | R17 | Una richiesta in attesa non occupa lo slot: se intanto lo slot si riempie, il codice giusto non basta e la conferma passa all'ufficio («Lo slot non ha più posto per questa quantità.»). | Blocco |
 | R18 | Con il codice giusto la prenotazione è «Confermata». | Automatico |
 | R19 | Se il recapito ha già 2 assenze nella campagna, anche col codice giusto la conferma passa all'ufficio e la pagina dice «La richiesta è arrivata al frantoio: riceverai la conferma.» | Automatico · configurabile |
 | R20 | Con «Ufficio» ogni richiesta aspetta la conferma del frantoio. | Automatico · configurabile |
 | R21 | Con «Automatica» la richiesta è confermata subito. | Automatico · configurabile |
-| R22 | In «Automatica», un recapito con 2 o più assenze vede «Confermata» come gli altri, ma la prenotazione resta trattenuta per l'ufficio, che la conferma o la annulla; i suoi kg occupano lo slot. | Automatico · scelta provvisoria |
+| R22 | In «Automatica», un recapito con 2 o più assenze vede «Confermata» come gli altri, ma la prenotazione resta trattenuta per l'ufficio, che la conferma o la annulla; i suoi kg occupano lo slot. | Automatico · decisa dall'integratore il 30/12/2026 |
 | R23 | Dal link si vedono stato, slot, linea, kg, nome e recapito mascherati («M*** R***», «+39 *** *** 12») e, dopo l'arrivo, numero e stato della partita. | Automatico |
 | R24 | Dal link si annulla fino a 6 ore prima dello slot; dopo: «Troppo tardi per annullare dal link: contatta il frantoio.» Dopo l'arrivo o un'assenza non si annulla più. | Blocco · configurabile |
 | R25 | Il link funziona anche con la prenotazione online spenta: si vede e si annulla, non si conferma con il codice. | Automatico |
@@ -79,7 +79,7 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | R30 | Nel registro e nelle notifiche dell'ufficio non compaiono mai nome o recapito di chi prenota: solo codice, stato e kg. | Registro |
 | R31 | Per una prenotazione trattenuta il messaggio di conferma parte subito, con la risposta alla richiesta; quando poi l'ufficio la conferma non parte un secondo messaggio. | Automatico · cambiata il 29/12/2026 |
 | R32 | Una prenotazione trattenuta senza arrivo diventa «Assente» come una confermata, 2 ore dopo la fine dello slot, e conta come assenza del recapito. | Automatico · cambiata il 29/12/2026 |
-| R33 | Una prenotazione trattenuta offre all'ufficio «Conferma», «Registra arrivo» e «Annulla prenotazione»; il tablet della molitura vede «Registra arrivo». Se la persona arriva prima che l'ufficio l'abbia confermata, l'arrivo si registra come per una confermata. | Permesso · scelta provvisoria |
+| R33 | Una prenotazione trattenuta offre all'ufficio «Conferma», «Registra arrivo» e «Annulla prenotazione»; il tablet della molitura vede «Registra arrivo». Se la persona arriva prima che l'ufficio l'abbia confermata, l'arrivo si registra come per una confermata. | Permesso · decisa dall'integratore il 30/12/2026 |
 | R34 | Se la linea ha «Kg minimi» o «Kg massimi», sotto i kg stimati la pagina li dice con una frase per caso: «Da 100 a 5000 kg.» con tutti e due, «Fino a 5000 kg.» con il solo massimo, «Almeno 100 kg.» con il solo minimo; senza limiti non dice niente. Fuori dai limiti la richiesta è rifiutata, come in [UC-CON-05](UC-CON-05-prenotare-molitura.md) R8. | Automatico · cambiata il 30/12/2026 |
 
 ## Esempio
@@ -111,14 +111,14 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Volete aprire la prenotazione ai clienti dalla pagina pubblica? | Titolare | È spenta in attesa della vostra decisione (R1). |
-| D2 | Come preferite confermare: codice al recapito, ufficio o automatica? Avete un fornitore SMS o email? | Titolare | Scelta provvisoria: codice, e l'ufficio senza canale (R13, R20, R21). |
-| D3 | Dopo 2 assenze nella campagna deve confermare l'ufficio? Va bene che con il codice la persona veda che la sua richiesta aspetta il frantoio, mentre agli altri arriva subito la conferma? | Titolare | R19, R22. |
+| D1 | Volete aprire la prenotazione ai clienti dalla pagina pubblica? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. È spenta finché il titolare non la accende (R1). |
+| D2 | Come preferite confermare: codice al recapito, ufficio o automatica? Avete un fornitore SMS o email? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. Oggi: codice, e l'ufficio senza canale (R13, R20, R21). |
+| D3 | Dopo 2 assenze nella campagna deve confermare l'ufficio? Va bene che con il codice la persona veda che la sua richiesta aspetta il frantoio, mentre agli altri arriva subito la conferma? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. R19, R22. |
 | D4 | 12 ore di preavviso, 14 giorni di finestra e annullamento fino a 6 ore prima vanno bene? | Titolare, Ufficio | R7, R24. |
-| D5 | 300 codici al giorno in tutto e 6 per recapito sono limiti adatti al vostro numero di clienti? | Titolare | Scelta provvisoria (R16). |
+| D5 | 300 codici al giorno in tutto e 6 per recapito sono limiti adatti al vostro numero di clienti? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 25 del piano di ripresa): il titolare può cambiarla. |
 | D6 | L'informativa la pubblica solo il titolare, o anche l'ufficio? | Titolare | Oggi anche l'ufficio (R4). |
 | D7 | Va bene che le assenze si dimentichino dopo 90 giorni? | Titolare | Con la conservazione a 90 giorni si perdono (R29). |
-| D8 | Il programma ora fa così: una prenotazione trattenuta per le assenze si può registrare all'arrivo, anche dal tablet, senza che l'ufficio l'abbia confermata prima (R33). Va bene, o l'arrivo di chi ha già delle assenze lo deve registrare l'ufficio? | Titolare, Ufficio | È una scelta provvisoria: prima il tablet non vedeva «Registra arrivo» su queste prenotazioni, mentre alla persona erano state date come confermate (R22). |
+| D8 | Il programma ora fa così: una prenotazione trattenuta per le assenze si può registrare all'arrivo, anche dal tablet, senza che l'ufficio l'abbia confermata prima (R33). Va bene, o l'arrivo di chi ha già delle assenze lo deve registrare l'ufficio? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 72 del piano di ripresa): il titolare può cambiarla. Prima il tablet non vedeva «Registra arrivo» su queste prenotazioni, mentre alla persona erano state date come confermate (R22). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

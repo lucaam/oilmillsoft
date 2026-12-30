@@ -5,7 +5,7 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -61,7 +61,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | R5 | La dichiarazione nutrizionale non ha mai valori proposti: si scrivono i valori per 100 ml con la loro base, oppure si dichiara l'esenzione con il motivo, obbligatorio. | Blocco |
 | R6 | Un articolo non si cancella: si disattiva. Un articolo non attivo non si stampa. | Blocco |
 | R7 | Accanto all'articolo si vedono i suoi prezzi «prodotto finito» dei listini in vigore. | Calcolo |
-| R8 | Il programma non contiene nessuna dicitura di legge: senza un testo attivo per la categoria del lotto e per la sua origine, l'etichetta completa non si stampa. | Blocco · scelta provvisoria |
+| R8 | Il programma non contiene nessuna dicitura di legge: senza un testo attivo per la categoria del lotto e per la sua origine, l'etichetta completa non si stampa. | Blocco · decisa dall'integratore il 30/12/2026 |
 | R9 | C'è un solo testo attivo per ogni categoria e per ogni origine. | Blocco |
 | R10 | Un testo nuovo è «Da verificare». Solo un amministratore lo conferma. | Permesso |
 | R11 | Cambiare un testo già confermato lo riporta a «Da verificare». | Automatico |
@@ -81,10 +81,10 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | R25 | «Estratto a freddo» si stampa solo se il lotto ha la qualifica «a freddo», «Prima spremitura a freddo» se ha quella. Altrimenti: «Il lotto non ha la qualifica «a freddo».» | Blocco |
 | R26 | La campagna come dicitura («Raccolta 2026/2027») si stampa solo se il lotto ha la campagna di raccolta. | Blocco |
 | R27 | «Biologico» si stampa solo se il lotto è biologico, cioè se tutto l'olio della botte lo era. | Blocco |
-| R28 | Il biologico richiede il codice dell'organismo di controllo e il logo UE caricato (immagine PNG o JPEG). Il logo si stampa alto 9 mm con il codice e il luogo di coltivazione preso dall'origine («Agricoltura Italia», «Agricoltura UE», …). | Blocco · scelta provvisoria |
+| R28 | Il biologico richiede il codice dell'organismo di controllo e il logo UE caricato (immagine PNG o JPEG). Il logo si stampa alto 9 mm con il codice e il luogo di coltivazione preso dall'origine («Agricoltura Italia», «Agricoltura UE», …). | Blocco · decisa dall'integratore il 30/12/2026 |
 | R29 | La denominazione DOP/IGP si stampa solo se la certificazione dell'olio è registrata dopo l'ultimo carico della botte e prima del confezionamento. Un olio «atto a divenire» è rifiutato. | Blocco |
 | R30 | L'acidità si dichiara solo se c'è un'analisi del lotto, o della sua botte prima del confezionamento, con acidità, perossidi, cere, K232 e K270. | Blocco |
-| R31 | Con l'acidità si stampano i valori massimi previsti alla TMC di tutti e cinque i parametri, scritti per il lotto. Ne manca uno: la stampa è rifiutata. | Blocco · scelta provvisoria |
+| R31 | Con l'acidità si stampano i valori massimi previsti alla TMC di tutti e cinque i parametri, scritti per il lotto. Ne manca uno: la stampa è rifiutata. | Blocco · decisa dall'integratore il 30/12/2026 |
 | R32 | Un valore massimo alla TMC non può essere più basso del valore dell'analisi. | Blocco |
 | R33 | I termini organolettici si stampano solo con un'analisi con il panel del lotto o della botte. Danno sempre l'avviso «l'allegato II non è verificato». | Blocco |
 | R34 | L'origine sta sul fronte, con un corpo di almeno 6,22 punti (lettere minuscole alte 1,2 mm). Più piccola è ammessa solo se grande almeno quanto la denominazione sul fronte. | Blocco |
@@ -98,7 +98,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | R42 | La stampa congela l'etichetta: la ristampa è identica anche se nel frattempo sono cambiati articolo, testi, modello o dati del lotto. | Automatico |
 | R43 | La ristampa funziona anche se il lotto nel frattempo è stato stornato. | Automatico |
 | R44 | Stampare le etichette di un lotto confezionato senza etichetta (L1, TL1) non registra l'etichettatura: va registrata a parte. | Automatico |
-| R45 | La TMC proposta è il giorno del confezionamento più 18 mesi, solo nel confezionamento dell'olio del frantoio. Nel confezionamento per un cliente il campo è vuoto e facoltativo. | Calcolo · configurabile · scelta provvisoria |
+| R45 | La TMC proposta è il giorno del confezionamento più 18 mesi, solo nel confezionamento dell'olio del frantoio. Nel confezionamento per un cliente il campo è vuoto e facoltativo. | Calcolo · configurabile · decisa dall'integratore il 30/12/2026 |
 | R46 | La TMC deve venire dopo il giorno del confezionamento: né prima, né lo stesso giorno. | Blocco |
 | R47 | Dopo il confezionamento la TMC di un lotto si aggiunge o si cambia in «Nuova stampa»: scelto il lotto, i «Dati del lotto …» hanno la «TMC del lotto» («Si cambia fino alla prima stampa del lotto.») e «Salva i dati del lotto» la registra. Dopo la prima stampa il campo è in sola lettura, con «Stampata con le prime etichette del lotto: non cambia più.», e la TMC non si salva più. Se il lotto viene stampato mentre il campo è aperto, il salvataggio è rifiutato sotto il campo: «Il lotto … ha già etichette stampate: la TMC non cambia più.» Vale R46. Una TMC registrata non si cancella. | Blocco · cambiata il 30/12/2026 |
 | R48 | Articoli, testi, modelli e stampe: ufficio e amministratori. Le regole delle etichette le cambiano solo gli amministratori. | Permesso |
@@ -138,14 +138,14 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | 18 mesi dal confezionamento sono la TMC giusta per il vostro olio? | Titolare | È una prassi, non un obbligo di legge (R45). |
-| D2 | Il programma ora fa così (R47): la TMC di un lotto si aggiunge o si cambia in «Nuova stampa», fino alla prima stampa. Va bene? Volete anche che sia proposta e obbligatoria quando confezionate per un cliente? | Titolare, Ufficio | Nel confezionamento per un cliente oggi si può lasciare vuota (R45), e senza TMC il lotto non ha un'etichetta. Prima nessuna pagina permetteva di aggiungerla dopo. |
+| D1 | 18 mesi dal confezionamento sono la TMC giusta per il vostro olio? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 26 del piano di ripresa): il titolare può cambiarla. È una prassi, non un obbligo di legge (R45). |
+| D2 | Il programma ora fa così (R47): la TMC di un lotto si aggiunge o si cambia in «Nuova stampa», fino alla prima stampa. Va bene? Volete anche che sia proposta e obbligatoria quando confezionate per un cliente? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 54 del piano di ripresa): il titolare può cambiarla. Nel confezionamento per un cliente oggi si può lasciare vuota (R45), e senza TMC il lotto non ha un'etichetta. Prima nessuna pagina permetteva di aggiungerla dopo. |
 | D3 | Un testo «Da verificare» deve bloccare la stampa, o basta l'avviso? | Titolare | Oggi basta l'avviso (R12). |
 | D4 | Chi scrive i testi di categoria e di origine, e chi li conferma? | Titolare | Il programma non ne propone nessuno (R8). |
 | D5 | Volete che il sistema proponga la campagna di raccolta dalla botte e vi fermi se la botte ha olio di più campagne? | Titolare, Ufficio | Oggi vale quella scritta a mano (R24) e l'etichetta la dichiara (R23, R26). |
 | D6 | Sull'olio dei clienti che etichetta mettete: solo lotto e TMC o completa? Chi ne risponde? | Titolare | Decide la regola «Lotti conto terzi» (R39). |
 | D7 | Dichiarate l'acidità? Con quali valori massimi alla TMC? | Titolare | Senza i cinque massimi la stampa è rifiutata (R31). |
-| D8 | Confezionate olio biologico o DOP? Avete il logo UE, l'organismo di controllo, i collarini? | Titolare | Senza questi dati le diciture sono rifiutate (R28, R29). |
+| D8 | Confezionate olio biologico o DOP? Avete il logo UE, l'organismo di controllo, i collarini? | Titolare | Senza questi dati le diciture sono rifiutate (R28, R29). È un dato del frantoio (piano di ripresa §8.2, n. 12). |
 | D9 | Usate fogli A4 o rotoli? Fronte e retro sono due etichette separate o una sola etichetta piegata? | Ufficio | Oggi il PDF li stampa come due etichette separate (R41). |
 | D10 | Quando stampate le etichette di un lotto L1, volete che il sistema registri anche l'etichettatura? | Ufficio, Amministrazione | Oggi sono due operazioni distinte (R44). |
 | D11 | La ristampa di un lotto stornato va impedita? | Amministrazione | Oggi è possibile (R43). |

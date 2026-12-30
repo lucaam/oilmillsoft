@@ -5,7 +5,7 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -107,7 +107,7 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 |---|---|---|---|
 | D1 | Il riferimento alla fattura d'acquisto della molenda nel T6 deve essere obbligatorio prima dell'invio? | Amministrazione | Oggi è un avviso (R20): il testo «da indicare» può finire al SIAN. |
 | D2 | Una registrazione tardiva deve poter partire sempre, con il motivo? | Titolare, Amministrazione | Se il controllo del termine diventa un blocco, la riga non parte più (R30). |
-| D3 | Vendete o confezionate olio DOP/IGP? | Titolare | I campi DOP/IGP sono un avviso finché non lo sappiamo (R21). |
+| D3 | Vendete o confezionate olio DOP/IGP? | Titolare | I campi DOP/IGP sono un avviso finché non lo sappiamo (R21). È un dato del frantoio (piano di ripresa §8.2, n. 12). |
 | D4 | Le botti hanno già il codice SIAN del vostro registro, e i clienti il CUAA? | Ufficio, Amministrazione | Senza, le righe si bloccano (R15, R17). |
 
 <!-- tecnico -->

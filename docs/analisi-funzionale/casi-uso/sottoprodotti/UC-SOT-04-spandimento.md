@@ -5,7 +5,7 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 5
+versione: 6
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -131,7 +131,7 @@ Impianto continuo (centrifughe), regole nazionali: 80 m³/ha/anno. Terreno di 2,
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | Spandete acque o sanse? Su terreni vostri o di terzi, in quale regione? | Titolare | Senza regione lo spandimento è spento (R1). |
-| D2 | Allegate una relazione tecnica a ogni comunicazione? | Titolare, Amministrazione | Oggi senza relazione serve una conferma (scelta provvisoria 20, R17). |
+| D2 | Allegate una relazione tecnica a ogni comunicazione? | Titolare, Amministrazione | Oggi senza relazione serve una conferma (scelta provvisoria 20, R17). È un dato del frantoio (piano di ripresa §8.2, n. 22). |
 | D3 | Spandete anche sanse umide? | Titolare | Con le regole nazionali sono sempre rifiutate (R3). |
 | D4 | Le acque sparse escono sempre da un vostro contenitore? | Titolare | Con «Nessun contenitore: non scarica le acque da una vasca» la giacenza delle vasche non cala, e il sistema non chiede conferma (R30). |
 | D5 | Avete una linea a percolamento? | Titolare | Oggi blocca ogni spandimento (R7). |

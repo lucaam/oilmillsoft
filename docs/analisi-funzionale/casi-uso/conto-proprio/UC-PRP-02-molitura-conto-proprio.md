@@ -5,7 +5,7 @@ area: Conto proprio
 attori: [Ufficio, Molitura, Titolare]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -50,7 +50,7 @@ Una partita del frantoio non ha addebiti di molitura, consegna, molenda, crediti
 |---|---|---|
 | R1 | Entrano in una partita del frantoio solo pesate conto proprio validate con un'assunzione attiva: «Una pesata non ha un'assunzione di olive attiva.» | Blocco |
 | R2 | Una pesata conto terzi non entra in una partita del frantoio, né il contrario. | Blocco |
-| R3 | Una partita del frantoio raccoglie le olive di **un solo fornitore**: «Una partita conto proprio raccoglie le olive di un solo fornitore.» | Blocco · configurabile · scelta provvisoria |
+| R3 | Una partita del frantoio raccoglie le olive di **un solo fornitore**: «Una partita conto proprio raccoglie le olive di un solo fornitore.» | Blocco · configurabile · decisa dall'integratore il 30/12/2026 |
 | R4 | Con la regola per fornitore, le olive proprie (senza fornitore) contano come un fornitore a parte: non si mescolano con quelle comprate. | Blocco |
 | R5 | Una partita non mescola olive biologiche e convenzionali, né DOP/IGP con altre. | Blocco |
 | R6 | La partita creata entra subito «In coda»; le sue olive sono la somma dei netti. | Automatico |
@@ -62,7 +62,7 @@ Una partita del frantoio non ha addebiti di molitura, consegna, molenda, crediti
 | R12 | L'olio non può andare in una destinazione diversa dalla botte del frantoio (né restituzione immediata né deposito di un cliente). | Blocco |
 | R13 | Una botte riservata all'olio dei clienti dà solo l'avviso «La botte è riservata all'olio dei clienti». | Avviso |
 | R14 | L'olio si carica nella botte come olio del frantoio, senza proprietario cliente. | Automatico |
-| R15 | Riga SIAN di default: un B3 con olive, olio, botte e categoria «in attesa di classificazione». | Automatico · configurabile · scelta provvisoria |
+| R15 | Riga SIAN di default: un B3 con olive, olio, botte e categoria «in attesa di classificazione». | Automatico · configurabile · decisa dall'integratore il 30/12/2026 |
 | R16 | Con la regola «B0 poi B1 o B2» il sistema prepara sempre B0 e B2, mai B1: la categoria arriva con la classificazione. | Automatico · configurabile |
 | R17 | Con olive DOP/IGP si usa sempre il B3 («Olio DOP/IGP: la molitura usa comunque il B3.») e nelle note vanno data e ora di presa in carico. | Automatico |
 | R18 | Per una partita del frantoio non nascono mai righe T0A o T0B. | Automatico |
@@ -106,8 +106,8 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Molite le olive comprate per fornitore o tutte insieme? | Titolare, Molitura | Oggi una partita ha un solo fornitore (R3), scelta provvisoria; molire insieme fa perdere i prezzi a resa del singolo. |
-| D2 | Come registravate finora le moliture del frantoio: B3, oppure B0 e poi l'olio? | Amministrazione | Oggi B3 (R15). |
+| D1 | Molite le olive comprate per fornitore o tutte insieme? | Titolare, Molitura | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. Oggi una partita ha un solo fornitore (R3); molire insieme fa perdere i prezzi a resa del singolo. |
+| D2 | Come registravate finora le moliture del frantoio: B3, oppure B0 e poi l'olio? | Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 21 del piano di ripresa): il titolare può cambiarla. Oggi B3 (R15). |
 | D3 | Avete botti riservate all'olio dei clienti? Se sì, l'olio del frantoio deve poterci andare? | Molitura, Titolare | Oggi è solo un avviso alla molitura (R13), mentre per l'olio comprato serve una conferma ([UC-PRP-03](UC-PRP-03-acquistare-olio-sfuso.md)). |
 | D4 | Al fornitore che vende le olive consegnate una copia della ricevuta di pesata? | Ufficio | La copia per il cliente è rifiutata (R21); resta la copia del frantoio. |
 | D5 | Le olive dei vostri oliveti si moliscono mai insieme a quelle comprate? | Titolare | Con la regola di oggi non si può (R4). |

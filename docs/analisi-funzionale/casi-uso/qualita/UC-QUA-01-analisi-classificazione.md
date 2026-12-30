@@ -5,7 +5,7 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2026-12-30
 codice: 1c1ff7ee
 ---
@@ -129,8 +129,8 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 |---|---|---|---|
 | D1 | Chi preleva i campioni, e a quale laboratorio e panel vi appoggiate? | Titolare | Per registrarli con accreditamento e riconoscimento (R1, R2). |
 | D2 | Chi classifica l'olio, e quanto tempo dopo la molitura? | Titolare, Amministrazione | La classificazione usa queste analisi (R30). |
-| D3 | Se il rapporto non riporta un parametro chimico, basta una conferma con il motivo o va bloccato? | Titolare | È la scelta provvisoria 14 (R34). |
-| D4 | Un campione di partita mescolata in botte con altro olio deve chiedere una conferma o essere rifiutato? | Titolare | È la scelta provvisoria 15 (R36). |
+| D3 | Se il rapporto non riporta un parametro chimico, basta una conferma con il motivo o va bloccato? | Titolare | È la scelta provvisoria 14 (R34). È un dato del frantoio (piano di ripresa §8.2, n. 10). |
+| D4 | Un campione di partita mescolata in botte con altro olio deve chiedere una conferma o essere rifiutato? | Titolare | È la scelta provvisoria 15 (R36). È un dato del frantoio (piano di ripresa §8.2, n. 10). |
 | D5 | Il programma ora fa così (R37): in «Classifica olio» si scelgono anche le analisi dei campioni delle partite molite in quella botte, con la conferma di R36: per l'olio di un cliente le sue partite, per l'olio del frantoio quelle del conto proprio. Va bene? | Titolare | La modifica ha risposto anche alla domanda sull'olio del frantoio: prima le sue analisi di partita non si potevano scegliere. |
 | D6 | Un'analisi di oltre 60 giorni va bene per classificare? | Titolare | Oggi è solo un avviso (R39). |
 | D7 | Usate laboratori non accreditati per l'autocontrollo? Basta un avviso? | Titolare | Oggi serve una conferma (R38). |

@@ -5,7 +5,7 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare]
 stato: da revisionare
-versione: 10
+versione: 11
 aggiornato: 2026-12-30
 codice: 66da5a92
 ---
@@ -71,13 +71,13 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 | R23 | Si storna una volta, con un motivo da 10 a 200 caratteri, da chi può rettificare; la misura di una molitura anche dall'ufficio, alle condizioni di R32. Uno storno non si storna; la stima si toglie riaprendo la molitura, lo spandimento annullandolo; un travaso si storna tutto. | Blocco · cambiata il 30/12/2026 |
 | R24 | Uno storno non può togliere acque già uscite dopo. | Blocco |
 | R25 | Riaprire una molitura toglie le sue acque, a meno che siano già uscite: in quel caso restano e decide l'ufficio. | Automatico |
-| R26 | Calo, misura, travaso e uscita come rifiuto li registra anche l'ufficio. La «Giacenza iniziale» la registra solo chi può rettificare, come quella della sansa: per gli altri non compare tra i tipi di movimento. | Permesso · configurabile · cambiata il 29/12/2026 · scelta provvisoria |
+| R26 | Calo, misura, travaso e uscita come rifiuto li registra anche l'ufficio. La «Giacenza iniziale» la registra solo chi può rettificare, come quella della sansa: per gli altri non compare tra i tipi di movimento. | Permesso · configurabile · cambiata il 29/12/2026 · decisa dall'integratore il 30/12/2026 |
 | R27 | Le acque di vegetazione non hanno righe nel registro SIAN. | Automatico |
 | R28 | Tablet della molitura, mulettista e sola lettura non vedono questa scheda. | Permesso |
 | R29 | Con «Nuovo movimento» › «Misura di una molitura» si sceglie la «Molitura», il contenitore e i m³: serve alle moliture completate rimaste senza acque. La misura prende la data della molitura. Una molitura che ha già la sua stima si misura dalla riga della stima (R8). | Calcolo · cambiata il 30/12/2026 |
 | R30 | In «Misura di una molitura» la «Molitura» si sceglie tra le moliture completate che non hanno acque, né stimate né misurate: le 50 avviate più di recente. Una più vecchia non compare. | Blocco · cambiata il 30/12/2026 |
 | R31 | Il FIR di un'uscita come rifiuto si riscarica dai movimenti con «Scarica il FIR». | Registro |
-| R32 | La misura di una molitura (dalla riga della stima o con «Misura di una molitura») la storna anche l'ufficio, con «Storna» e il motivo, finché nessuna riga SIAN di quella molitura è confermata, anche solo dalla prima delle due persone, o inviata, anche se poi scartata. Dopo, per l'ufficio la riga non offre più «Storna» e lo storno spetta a chi può rettificare; se la conferma arriva mentre l'ufficio storna, il sistema rifiuta con «La molitura è già in un'operazione SIAN confermata: lo storno della misura spetta a un amministratore.» e ricarica l'elenco. | Permesso · configurabile · scelta provvisoria |
+| R32 | La misura di una molitura (dalla riga della stima o con «Misura di una molitura») la storna anche l'ufficio, con «Storna» e il motivo, finché nessuna riga SIAN di quella molitura è confermata, anche solo dalla prima delle due persone, o inviata, anche se poi scartata. Dopo, per l'ufficio la riga non offre più «Storna» e lo storno spetta a chi può rettificare; se la conferma arriva mentre l'ufficio storna, il sistema rifiuta con «La molitura è già in un'operazione SIAN confermata: lo storno della misura spetta a un amministratore.» e ricarica l'elenco. | Permesso · configurabile · decisa dall'integratore il 30/12/2026 |
 
 ## Esempio
 Linea a tre fasi, stima 1,000 m³ per tonnellata.
@@ -120,9 +120,9 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | D4 | Il programma ora fa così (R7): con più linee attive la linea la sceglie all'avvio chi avvia la molitura, ufficio o tablet; una partita prenotata su una linea disattivata dopo la prenotazione è trattata come se non fosse prenotata, e il dialogo dell'avvio chiede di sceglierle la linea. Va bene? Lavorate con più di una linea attiva, e chi avvia di solito la molitura? | Titolare | Senza linea, una partita non prenotata non stima le acque (R7). Prima nessuna pagina faceva scegliere la linea, poi la sceglieva solo l'ufficio. |
 | D5 | 25 giorni vanno bene per l'avviso, prima del limite dei 30? | Titolare | È il valore iniziale (R20). |
 | D6 | Dove vanno le acque: spandimento sui vostri terreni, su terreni di terzi, impianto di smaltimento? | Titolare | Per capire quali uscite servono davvero (V3). |
-| D7 | Il programma ora fa così (R26): la giacenza iniziale delle acque la registra solo chi può rettificare, come quella della sansa; il calo invece anche l'ufficio. Va bene? | Titolare | La modifica ha allineato la giacenza iniziale alla sansa; per il calo la scelta resta da confermare. |
+| D7 | Il programma ora fa così (R26): la giacenza iniziale delle acque la registra solo chi può rettificare, come quella della sansa; il calo invece anche l'ufficio. Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 60 del piano di ripresa): il titolare può cambiarla. La modifica ha allineato la giacenza iniziale alla sansa. |
 | D8 | Il programma ora fa così (R6, R29, R30): le acque di una molitura senza stima si registrano con «Misura di una molitura», scegliendo tra le moliture completate rimaste senza acque, le 50 più recenti. Va bene? Vi serve anche un elenco nella scheda, come quello della sansa? | Titolare, Ufficio | Oggi le moliture rimaste senza acque si vedono solo scegliendo «Misura di una molitura». |
-| D9 | Il programma ora fa così (R32): l'ufficio storna da solo una misura sbagliata finché la molitura non è confermata nel registro SIAN; dopo serve chi può rettificare. Va bene? Chi corregge da voi una misura sbagliata? | Titolare, Ufficio | È una scelta provvisoria. Prima l'ufficio registrava la misura ma non poteva correggerla. |
+| D9 | Il programma ora fa così (R32): l'ufficio storna da solo una misura sbagliata finché la molitura non è confermata nel registro SIAN; dopo serve chi può rettificare. Va bene? Chi corregge da voi una misura sbagliata? | Titolare, Ufficio | Decisa dall'integratore il 30/12/2026 (scelta 67 del piano di ripresa): il titolare può cambiarla. Prima l'ufficio registrava la misura ma non poteva correggerla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

@@ -14,7 +14,7 @@ Il manuale d'uso (`docs/manuale/`) spiega *come si usa* il gestionale. Questa an
 | `casi-uso/<area>/UC-….md` | Un caso d'uso per file |
 | [regole-configurabili.md](regole-configurabili.md) | Ogni impostazione delle «Regole amministrative», con il valore iniziale |
 | [domande-aperte.md](domande-aperte.md) | Tutte le domande dei casi d'uso, raccolte per persona (generato) |
-| [scelte-provvisorie.md](scelte-provvisorie.md) | Tutte le scelte fatte in attesa del titolare, con la domanda che le conferma (generato) |
+| [scelte-provvisorie.md](scelte-provvisorie.md) | Le scelte ancora provvisorie e quelle decise dall'integratore su delega del titolare, con la domanda collegata (generato) |
 | [sintesi-differenze.md](sintesi-differenze.md) | I probabili errori più importanti, in ordine di gravità: da qui partono le decisioni e le correzioni |
 | [differenze-trovate.md](differenze-trovate.md) | Per chi sviluppa: i probabili errori e le differenze dalle specifiche trovati durante l'analisi (generato) |
 | [attori.md](attori.md) | Chi fa che cosa nel gestionale |
@@ -38,9 +38,9 @@ Ogni caso d'uso ha un **ID** (per esempio `UC-CON-01`). Dentro, ogni regola, var
   - **Permesso**: chi può farlo;
   - **Registro**: che cosa resta scritto.
 
-  «configurabile» vuol dire che si può cambiare dalle impostazioni, senza modificare il programma. «scelta provvisoria» vuol dire che l'abbiamo deciso noi in attesa della vostra conferma.
+  «configurabile» vuol dire che si può cambiare dalle impostazioni, senza modificare il programma. «scelta provvisoria» vuol dire che l'abbiamo deciso noi in attesa della vostra conferma. «decisa dall'integratore» vuol dire che, su richiesta del titolare, l'ha decisa chi coordina lo sviluppo: il titolare può sempre cambiarla.
 - **Esempio**: un caso con i numeri.
-- **Domande per il frantoio**: le cose che non sappiamo. La colonna «Per chi» dice a chi le chiediamo.
+- **Domande per il frantoio**: le cose che non sappiamo. La colonna «Per chi» dice a chi le chiediamo. Quelle che cominciano con «Decisa dall'integratore» hanno già una risposta: si scrive solo per cambiarla.
 - La parte **Riferimenti tecnici**, in fondo, è per chi sviluppa: potete saltarla.
 
 ## Come si revisiona
@@ -110,6 +110,13 @@ La verifica ha anche corretto un errore ripetuto in tutti i file sul nome della 
 - infine, nel codice del rilascio, ogni differenza ancora aperta.
 
 Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate nei fascicoli. Le correzioni diverse dalla proposta hanno una domanda di conferma.
+
+**Decisioni del 30/12/2026.** Il titolare ha chiesto di risolvere le domande aperte nel modo migliore, e le ha decise l'integratore ([piano-ripresa §4.3](../piano-ripresa.md)). Nei casi d'uso:
+- 89 regole e 15 impostazioni passano da «scelta provvisoria» a «decisa dall'integratore il 30/12/2026»;
+- 103 domande cominciano con «Decisa dall'integratore…», e 2 con «Decisa dal titolare…», per quello che aveva già deciso lui (§4.1);
+- restano provvisorie 24 regole e 11 impostazioni, che aspettano una domanda in pausa o un dato del frantoio (§8): la loro domanda dice dove aspetta.
+
+Le domande già decise restano nei fascicoli, in fondo a ogni caso d'uso, e si riaprono solo se qualcuno vuole cambiarle.
 
 **Limiti.**
 - Nessuna regola è stata provata sul programma in funzione: sono tutte lette nel codice. Prima di correggere un errore serve un test che lo dimostri.
