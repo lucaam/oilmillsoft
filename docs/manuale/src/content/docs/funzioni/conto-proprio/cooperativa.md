@@ -99,7 +99,7 @@ Dopo **Servizio**, per tornare a quello che dicono l'impegno o la regola, in **L
 Se cambi il cliente della pesata, la scelta fatta per il cliente di prima si azzera: una pesata con **Conferimento** torna **Conto terzi**. Per il nuovo cliente valgono il suo impegno o la regola, come per una pesata senza scelta. Controlla di nuovo la sezione prima di convalidare.
 <!-- DA VERIFICARE: scelta provvisoria (services/cooperative.py:726-735, on_customer_changed): al cambio di cliente un conferimento scelto torna conto terzi. Da confermare con il titolare. -->
 
-<!-- screenshot: cooperative-controlli-pesata | /weighings | office | Conto della consegna di un socio prima della convalida -->
+<!-- screenshot: cooperative-controlli-pesata | /weighings | admin | Conto della consegna di un socio prima della convalida -->
 
 ![Conto della consegna di un socio prima della convalida](../../../../assets/screenshot/cooperative-controlli-pesata.png)
 
