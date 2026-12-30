@@ -419,10 +419,11 @@ def _start_queued(free_slots, *, actor, now, line=None, freed=None):
     """Start up to ``free_slots`` queued partite in order, skipping those the compliance guard refuses."""
     started, skipped, warnings = [], [], []
     tried = []
+    given = freed is None
     while len(started) < free_slots:
         candidates = list(
             Q.objects.select_for_update(of=("self",)).filter(status=Q.STATUS_QUEUED).exclude(pk__in=tried)
-            .select_related("customer").order_by("position")[: free_slots - len(started)]
+            .select_related("customer", "booking__slot__line").order_by("position")[: free_slots - len(started)]
         )
         if not candidates:
             break
@@ -438,10 +439,16 @@ def _start_queued(free_slots, *, actor, now, line=None, freed=None):
             before_started = _snapshot(ticket)
             ticket.status = Q.STATUS_MILLING
             ticket.save(update_fields=["status", "updated_at"])
-            # one partita mills where the completed one did: the line it frees
-            chosen = freed if freed is not None and not started else line
-            batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now,
-                                                                                     "line": chosen or _line(ticket)})
+            # a booked partita mills on its booking's line; the line the completed one frees goes to the
+            # first without a booking line (or booked on that line), the others to the tablet's
+            chosen = _line(ticket)
+            if chosen is not None:
+                given = given or chosen == freed
+            elif not given:
+                chosen, given = freed, True
+            else:
+                chosen = line
+            batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now, "line": chosen})
             if not created and batch.started_at is None:
                 batch.started_at = now
                 batch.save(update_fields=["started_at"])
@@ -455,8 +462,9 @@ def _start_queued(free_slots, *, actor, now, line=None, freed=None):
 def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=ADVANCE_UNCHECKED,
             destination=None, tank_id=None, line_id=None):
     """Complete the longest milling and start the queued partite the free capacity allows: (result, event).
-    ``line_id``: the tablet's line, on the completed milling without a line; the first partita started takes the
-    line the completed milling frees, the others (and that one, when it frees none) the tablet's."""
+    ``line_id``: the tablet's line, on the completed milling without a line. A partita booked on a line mills on
+    it; the line the completed milling frees goes to the first started without a booking line (or booked on that
+    line); the others take the tablet's."""
     with transaction.atomic():
         capacity = lock_capacity()
         line = _line(None, line_id) if line_id is not None else None
