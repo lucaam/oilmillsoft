@@ -491,9 +491,13 @@ describe('SianRegistryPage: the category of a milling\'s oil', () => {
     const select = await within(flyout).findByTestId('sian-op-category')
     await waitFor(() => expect(optionValues(select)).toEqual(['lampante', 'pending']))
     expect(within(flyout).getByText('Senza analisi l\'olio molito resta in attesa di classificazione.')).toBeInTheDocument()
-    // the line's key is the server's: the drawer names the line and its source in words
-    expect(screen.getByRole('dialog')).not.toHaveTextContent('batch:5:T0B')
+    // the drawer names the line and its source in words; the key shows only on its own labelled
+    // row (the register's manual entry asks for it), never in the title or the source
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('heading', { level: 2 })).not.toHaveTextContent('batch:5:T0B')
     expect(within(flyout).getByTestId('sian-op-source')).toHaveTextContent('Molitura #5')
+    expect(within(flyout).getByTestId('sian-op-source')).not.toHaveTextContent('batch:5:T0B')
+    expect(within(flyout).getByTestId('sian-op-source-key')).toHaveTextContent('batch:5:T0B')
     fireEvent.click(within(flyout).getByTestId('sian-op-category-classify'))
     expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=classifications&tank_id=4')
   })
