@@ -84,6 +84,8 @@ voce, ogni controllo non superato ha il suo nome, il messaggio del programma e i
 
 <!-- screenshot: sian-invii | /sian_registry?tab=submissions | admin | La scheda Invii ed esiti con un file generato -->
 
+![La scheda Invii ed esiti con un file generato](../../../../assets/screenshot/sian-invii.png)
+
 ## Caricare il file sul portale
 
 1. Nella scheda **Invii ed esiti** trova il file. Le colonne sono **File**, **Formato**,

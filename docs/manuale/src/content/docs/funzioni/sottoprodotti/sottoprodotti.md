@@ -26,6 +26,8 @@ degli amministratori.
 
 <!-- screenshot: sottoprodotti-giacenza | /byproducts?tab=stock | office | La giacenza del nocciolino in sacchi e kg -->
 
+![La giacenza del nocciolino in sacchi e kg](../../../../assets/screenshot/sottoprodotti-giacenza.png)
+
 ## Chi può fare cosa
 
 I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
@@ -165,6 +167,8 @@ Il programma può chiedere una conferma prima di salvare, in **Conferma la vendi
   finestra intorno alla data della vendita. Scrivi una nota e premi **Conferma e registra**.
 
 <!-- screenshot: sottoprodotti-vendita | /byproducts?tab=sales | office | La nuova vendita di nocciolino con prezzo, IVA e documento fiscale -->
+
+![La nuova vendita di nocciolino con prezzo, IVA e documento fiscale](../../../../assets/screenshot/sottoprodotti-vendita.png)
 
 ### Collegare il documento dopo la vendita
 

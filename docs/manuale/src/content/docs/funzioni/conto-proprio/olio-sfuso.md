@@ -117,6 +117,8 @@ La fattura non nasce da sola: emettila dalle fatture elettroniche, o per un acqu
 
 <!-- screenshot: purchases-vendita-sfuso | /purchases?tab=sales | office | Una vendita di olio sfuso con il suggerimento della fattura -->
 
+![Una vendita di olio sfuso con il suggerimento della fattura](../../../../assets/screenshot/purchases-vendita-sfuso.png)
+
 ### Emettere e stampare il DDT
 
 1. Nella riga della vendita premi **Emetti DDT**.

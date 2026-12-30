@@ -165,6 +165,8 @@ Per un lotto di un cliente con più formati, l'etichetta di sola lotto e TMC pre
 
 <!-- screenshot: products-stampa | /products?tab=prints | office | Anteprima di una stampa con i pannelli fronte e retro e gli avvisi -->
 
+![Anteprima di una stampa con i pannelli fronte e retro e gli avvisi](../../../../assets/screenshot/products-stampa.png)
+
 ### La TMC e i valori massimi del lotto
 
 Scelto il lotto, il modulo della stampa mostra il riquadro **Dati del lotto …** con il numero del lotto. Lì aggiungi o correggi la TMC del lotto, per esempio quella di un lotto di un cliente confezionato senza TMC. L'etichetta con l'acidità dichiara anche i valori massimi previsti alla data della TMC, non quelli dell'analisi: i loro campi compaiono solo se l'articolo scelto dichiara l'acidità.

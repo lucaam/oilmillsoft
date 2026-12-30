@@ -13,6 +13,8 @@ Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Ristorni**, e s
 
 <!-- screenshot: cooperative-ristorni | /cooperative?tab=ristorni | admin | Un ristorno ripartito tra i soci con la parte a capitale e la ritenuta -->
 
+![Un ristorno ripartito tra i soci con la parte a capitale e la ritenuta](../../../../assets/screenshot/cooperative-ristorni.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio |

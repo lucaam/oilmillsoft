@@ -154,6 +154,8 @@ della ricevuta.
 
 <!-- screenshot: public-partita-qr-tv | /public/partita?t=11:XeMyXf93GQqB47JbydJjlcNASI62GGgpZ3hUar5KqXM | anonimo | La pagina della partita aperta dal QR della TV: numero, stato, kg e cliente mascherato -->
 
+![La pagina della partita aperta dal QR della TV: numero, stato, kg e cliente mascherato](../../../../assets/screenshot/public-partita-qr-tv.png)
+
 ## La pagina della pesata dal QR della ricevuta
 
 Il cliente inquadra con il telefono il QR della ricevuta e apre la **Scheda pubblica della pesata**
@@ -224,6 +226,8 @@ dell'ultima ricevuta.** e il cliente riscrive il PIN. **Esci** chiude l'accesso 
 Le partite conto proprio del frantoio non hanno area cliente.
 
 <!-- screenshot: public-portal | /public/weighing?t=ManualeAreaCliente2026 | anonimo | Area cliente aperta con il PIN: stato della partita, olio, pesate e addebiti -->
+
+![Area cliente aperta con il PIN: stato della partita, olio, pesate e addebiti](../../../../assets/screenshot/public-portal.png)
 
 ## Cosa non compare mai
 

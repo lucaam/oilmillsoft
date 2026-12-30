@@ -22,6 +22,8 @@ Il percorso di una campagna:
 
 <!-- screenshot: cooperative-liquidazioni | /cooperative?tab=settlements | admin | Il piano di liquidazione con i comparti e l'elenco da pagare ai soci -->
 
+![Il piano di liquidazione con i comparti e l'elenco da pagare ai soci](../../../../assets/screenshot/cooperative-liquidazioni.png)
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio |
