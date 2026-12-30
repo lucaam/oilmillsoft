@@ -1,0 +1,154 @@
+{{- $name := include "oilmillsoft.componentName" (list . "web") -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "web") | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  {{- with .Values.web.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "oilmillsoft.selectorLabels" (list . "web") | nindent 6 }}
+  template:
+    metadata:
+      {{- include "oilmillsoft.podMetadata" (list . "web") | nindent 6 }}
+    spec:
+      {{- include "oilmillsoft.podCommon" . | nindent 6 }}
+      # nginx's user (101) of the web image; the fsGroup is the backend's, so the shared media
+      # volume keeps one group.
+      securityContext:
+        {{- include "oilmillsoft.podSecurityContext" (list . 101 101) | nindent 8 }}
+      initContainers:
+        # The image renders its templates into /etc/nginx/conf.d at start: a writable copy of
+        # the directory (the root filesystem is read-only).
+        - name: nginx-config
+          image: {{ include "oilmillsoft.image" (list . .Values.images.web) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: ["sh", "-c", "cp /etc/nginx/conf.d/* /work/"]
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /work
+        # The Django static files (/static/: the admin's), from the backend image of the same
+        # release. collectstatic signs nothing and opens no connection: it needs a secret key
+        # only because the settings refuse to load without one.
+        - name: collectstatic
+          image: {{ include "oilmillsoft.image" (list . .Values.images.backend) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: ["python", "manage.py", "collectstatic", "--noinput"]
+          env:
+            - name: OILMILL_SECRET_KEY
+              value: collectstatic-only-never-used-to-sign
+          resources:
+            {{- toYaml .Values.web.initResources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: static
+              mountPath: /app/staticfiles
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: web
+          image: {{ include "oilmillsoft.image" (list . .Values.images.web) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          env:
+            # nginx's port (above 1024: a non-root user) and the backend Service
+            - name: OILMILL_LISTEN_PORT
+              value: {{ .Values.web.containerPort | int | toString | quote }}
+            - name: OILMILL_BACKEND_UPSTREAM
+              value: {{ include "oilmillsoft.backendAddress" . | quote }}
+            # 2 or more: nginx forwards the X-Forwarded-Proto of the proxy in front (Traefik)
+            - name: OILMILL_NUM_PROXIES
+              value: {{ .Values.numProxies | int | toString | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.web.containerPort }}
+              protocol: TCP
+          # A static file of the image, never /healthz (nginx passes it to the backend).
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.web.probes.path }}
+              port: http
+            periodSeconds: {{ .Values.web.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.web.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.web.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.web.probes.path }}
+              port: http
+            periodSeconds: {{ .Values.web.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.web.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.web.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+            - name: static
+              mountPath: /srv/static
+              readOnly: true
+            {{- if .Values.persistence.media.enabled }}
+            - name: media
+              mountPath: /srv/media
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- include "oilmillsoft.tmpVolume" . | nindent 8 }}
+        - name: nginx-conf
+          emptyDir:
+            sizeLimit: 1Mi
+        - name: nginx-cache
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: nginx-run
+          emptyDir:
+            sizeLimit: 1Mi
+        - name: static
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- if .Values.persistence.media.enabled }}
+        - name: media
+          persistentVolumeClaim:
+            claimName: {{ include "oilmillsoft.mediaClaimName" . }}
+            readOnly: true
+        {{- end }}
+      {{- include "oilmillsoft.scheduling" .Values.web | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oilmillsoft.componentLabels" (list . "web") | nindent 4 }}
+  {{- with .Values.web.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  # The only entry point of the installation: route every path of the host here (HTTPRoute of
+  # the cluster), /api/ and /ws/ included.
+  type: {{ .Values.web.service.type }}
+  selector:
+    {{- include "oilmillsoft.selectorLabels" (list . "web") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.web.service.port }}
+      targetPort: http
+      protocol: TCP

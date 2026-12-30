@@ -1,0 +1,325 @@
+suite: backend
+templates:
+  - templates/backend.yaml
+release:
+  name: oilmillsoft
+  namespace: oms
+chart:
+  appVersion: 1.2.3
+set:
+  host: oilmillsoft.example.com
+tests:
+  - it: requires the host
+    set:
+      host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "host is required"
+
+  - it: refuses a host with a scheme
+    set:
+      host: https://oilmillsoft.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "without scheme or path"
+
+  - it: runs the image of the chart's release, pinned by digest when given
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      images.backend.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lucaam/oilmillsoft-backend:1.2.3@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: refuses a digest that is not sha256
+    set:
+      images.backend.digest: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be sha256"
+
+  - it: starts without migrate, the start commands then daphne
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "^python manage.py ensure_device_tokens && python manage.py configure_sso && python manage.py first_run_setup && exec daphne .* config.asgi:application$"
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "migrate|collectstatic"
+
+  - it: probes /healthz with an allowed Host header, liveness on the TCP port only
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /healthz
+            port: http
+            httpHeaders:
+              - name: Host
+                value: localhost
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.tcpSocket.port
+          value: http
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+
+  - it: sets the proxy, host and TLS variables for Traefik in front of nginx
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_NUM_PROXIES, value: "2"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OILMILL_ALLOWED_HOSTS
+            value: oilmillsoft.example.com,oilmillsoft-backend,oilmillsoft-backend.oms.svc,oilmillsoft-backend.oms.svc.cluster.local
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_CSRF_TRUSTED_ORIGINS, value: https://oilmillsoft.example.com}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_PUBLIC_BASE_URL, value: https://oilmillsoft.example.com}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_SECURE_PROXY_SSL_HEADER, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_SECURE_COOKIES, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_USE_X_FORWARDED_HOST, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_DEBUG, value: "false"}
+
+  - it: adds the extra hosts as allowed hosts and trusted origins
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      extraHosts: [frantoio.example.com]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_CSRF_TRUSTED_ORIGINS, value: "https://oilmillsoft.example.com,https://frantoio.example.com"}
+
+  - it: loads the application Secret whole, named like the release by default
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - secretRef:
+                name: oilmillsoft
+
+  - it: reads the URL of the database from the CNPG app Secret
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OILMILL_DATABASE_URI
+            valueFrom:
+              secretKeyRef:
+                name: oilmillsoft-db-app
+                key: uri
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_DATABASE_URL, value: "$(OILMILL_DATABASE_URI)"}
+
+  - it: builds the URL of the database from the keys, with the options
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      database.existingSecret: pg
+      database.uriKey: ""
+      database.userKey: user
+      database.options: sslmode=require
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OILMILL_DB_USER
+            valueFrom:
+              secretKeyRef:
+                name: pg
+                key: user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OILMILL_DATABASE_URL
+            value: "postgresql://$(OILMILL_DB_USER):$(OILMILL_DB_PASSWORD)@$(OILMILL_DB_HOST):$(OILMILL_DB_PORT)/$(OILMILL_DB_NAME)?sslmode=require"
+
+  - it: uses the internal Valkey with its password from the application Secret
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OILMILL_REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: oilmillsoft
+                key: OILMILL_REDIS_PASSWORD
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_REDIS_URL, value: "redis://:$(OILMILL_REDIS_PASSWORD)@oilmillsoft-redis:6379/0"}
+
+  - it: can run the internal Valkey without a password, only when asked
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      redis.auth.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_REDIS_URL, value: "redis://oilmillsoft-redis:6379/0"}
+
+  - it: an external Redis URL overrides the internal one
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      redis.url: redis://redis.infra:6379/3
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_REDIS_URL, value: redis://redis.infra:6379/3}
+
+  - it: needs some Redis
+    set:
+      redis.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "Redis is required"
+
+  - it: renders the env map as strings
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      env:
+        OILMILL_SESSION_DAYS: 7
+        OILMILL_ADDRESS_LOOKUP_ENABLED: false
+        OILMILL_PROTECTED_FILE_MAX_BYTES: 10485760
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_SESSION_DAYS, value: "7"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_ADDRESS_LOOKUP_ENABLED, value: "false"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OILMILL_PROTECTED_FILE_MAX_BYTES, value: "10485760"}
+
+  - it: refuses a secret in the env map
+    set:
+      env.OILMILL_SECRET_KEY: plain-text
+    asserts:
+      - failedTemplate:
+          errorPattern: "env.OILMILL_SECRET_KEY is not allowed: existingSecret"
+
+  - it: refuses a device token in the env map
+    set:
+      env.OILMILL_PLANT_DEVICE_TOKEN: plain-text
+    asserts:
+      - failedTemplate:
+          errorPattern: "env.OILMILL_PLANT_DEVICE_TOKEN is not allowed"
+
+  - it: refuses a variable the chart sets in the env map
+    set:
+      env.OILMILL_NUM_PROXIES: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "env.OILMILL_NUM_PROXIES is not allowed: numProxies"
+
+  - it: requests resources and limits only the memory
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.memory
+      - notExists:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+
+  - it: sets the priority class
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      priorityClassName: homelab-low
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: homelab-low
+
+  - it: mounts the media volume on MEDIA_ROOT
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: media, mountPath: /app/media}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            persistentVolumeClaim:
+              claimName: oilmillsoft-media
+
+  - it: keeps MEDIA_ROOT writable on a read-only root without the volume
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      persistence.media.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: media, mountPath: /app/media}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            emptyDir:
+              sizeLimit: 64Mi
+
+  - it: exposes the backend only inside the cluster
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 8010
