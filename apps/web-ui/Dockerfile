@@ -11,6 +11,8 @@ FROM deps AS dev
 COPY apps/web-ui apps/web-ui
 WORKDIR /app/apps/web-ui
 EXPOSE 5176
+# root, as docker-compose.yml runs the dev server on the bind-mounted sources: never in production
+# nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5176"]
 
 # Production bundle (served by the nginx stage of the production compose).

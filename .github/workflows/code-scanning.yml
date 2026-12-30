@@ -1,0 +1,218 @@
+name: Code scanning
+
+# Static analysis of the whole repository, with free and open source tools and no account or
+# token besides GITHUB_TOKEN. Every tool but the dependency review writes SARIF into GitHub code
+# scanning: the Security tab, the annotations of a pull request and its "Code scanning results"
+# checks.
+#   - CodeQL on Python, JavaScript/TypeScript and the workflows, security-extended queries
+#     (.github/codeql/codeql-config.yml);
+#   - Semgrep CE with registry rulesets, in its container (.semgrepignore);
+#   - Trivy: the vulnerabilities of the lock files and secrets (fs), the misconfigurations of the
+#     Dockerfiles and of the rendered Helm chart (config) (.trivyignore.yaml);
+#   - Hadolint on every Dockerfile (.hadolint.yaml);
+#   - Dependency review: a pull request that adds a dependency with a known vulnerability of high
+#     severity or more, or under a GPL or AGPL licence, fails.
+# OpenSSF Scorecard has a workflow of its own (scorecard.yml): its publishing rules want it so.
+# Every job runs on every pull request (no path filter), so each one can be a required check. A
+# SARIF job fails only when its tool fails. A finding blocks a pull request through code
+# scanning's merge protection (ruleset rule "code_scanning"), which compares the alerts of the
+# pull request with those of main: hence the same analysis on every push to main. The weekly run
+# applies new rules and new advisories to the code that did not change.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # A new push to a pull request cancels the run of the previous one; on main every run ends.
+  group: code-scanning-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    # bash -eo pipefail
+    shell: bash
+
+env:
+  # renovate: datasource=docker
+  SEMGREP_IMAGE: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+  # renovate: datasource=docker
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  # renovate: datasource=docker
+  HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569
+
+jobs:
+  # Interpreted languages and workflows: nothing to build (build-mode none). One check per
+  # language, never skipped on a pull request.
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload the results
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  # The registry's rulesets (semgrep.dev/r, Semgrep Rules License v1.0), fetched at each run, no
+  # login and no metrics. The renovate rule wants a minimumReleaseAge of 7 days in every package
+  # rule of renovate.json: the age is set once there, for npm and PyPI (3 days).
+  semgrep:
+    name: Semgrep CE (SAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # upload the results
+    env:
+      RULESETS: >-
+        p/python p/django p/javascript p/typescript p/react p/owasp-top-ten p/secrets
+        p/dockerfile p/docker-compose p/github-actions
+      EXCLUDED_RULES: >-
+        package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Semgrep scan
+        run: |
+          read -ra rulesets <<< "$RULESETS"
+          read -ra excluded <<< "$EXCLUDED_RULES"
+          args=()
+          for ruleset in "${rulesets[@]}"; do args+=(--config "$ruleset"); done
+          for rule in "${excluded[@]}"; do args+=(--exclude-rule "$rule"); done
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SEMGREP_SEND_METRICS=off \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP:/out" -w /src "$SEMGREP_IMAGE" \
+            semgrep scan --metrics=off --disable-version-check "${args[@]}" \
+              --text --sarif-output=/out/semgrep.sarif
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/semgrep.sarif
+          category: semgrep
+
+  # fs: the lock files (apps/backend/uv.lock, the root package-lock.json of the npm workspace,
+  # docs/manuale/package-lock.json, services/ingestion/requirements.lock, named for the pip
+  # analyser) and the secrets of the checkout. config: the Dockerfiles and the Helm chart,
+  # rendered with the devices' CI values (every workload: the scale reader and the forklift
+  # daemon too) and the chart's own Valkey. Trivy skips dev/ (development only): Hadolint and
+  # Semgrep check its Dockerfiles. Compose files are no Trivy target: Semgrep checks them.
+  trivy:
+    name: Trivy (dependencies, secrets, misconfigurations)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload the results
+    env:
+      HELM_VALUES: charts/oilmillsoft/ci/devices-values.yaml
+      HELM_SET: redis.enabled=true,redis.existingSecret=
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Vulnerabilities of the lock files and secrets (trivy fs)
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP:/out" -w /repo "$TRIVY_IMAGE" \
+            fs --cache-dir /out/trivy-cache --scanners vuln,secret \
+              --file-patterns 'pip:requirements\.lock$' --ignorefile .trivyignore.yaml \
+              --format sarif --output /out/trivy-fs.sarif .
+
+      - name: Misconfigurations of the Dockerfiles and of the Helm chart (trivy config)
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP:/out" -w /repo "$TRIVY_IMAGE" \
+            config --cache-dir /out/trivy-cache --helm-values "$HELM_VALUES" --helm-set "$HELM_SET" \
+              --ignorefile .trivyignore.yaml --format sarif --output /out/trivy-config.sarif .
+
+      - name: Upload the dependencies and secrets to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-fs.sarif
+          category: trivy-fs
+
+      - name: Upload the misconfigurations to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-config.sarif
+          category: trivy-config
+
+  # Every Dockerfile of the repository (git ls-files), the development ones too.
+  hadolint:
+    name: Hadolint (Dockerfiles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # upload the results
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Hadolint
+        run: |
+          mapfile -t dockerfiles < <(git ls-files '*Dockerfile' '*.Dockerfile' '*Dockerfile.*')
+          printf '%s\n' "${dockerfiles[@]}"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo "$HADOLINT_IMAGE" \
+            hadolint --config .hadolint.yaml --no-fail --format sarif "${dockerfiles[@]}" > "$RUNNER_TEMP/hadolint.sarif"
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/hadolint.sarif
+          category: hadolint
+
+  # The dependencies a pull request adds or changes, from GitHub's dependency graph (every
+  # lock file and the workflows' actions): it fails on a known vulnerability of high severity or
+  # more, in any scope, and on a GPL or AGPL licence, which the PolyForm Noncommercial licence of
+  # the project cannot carry. Permissive and weak copyleft licences (LGPL, MPL) pass. Only on
+  # pull requests: there is nothing to compare on main.
+  dependency-review:
+    name: Dependency review (vulnerabilities, licenses)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          deny-licenses: >-
+            GPL-1.0-only, GPL-1.0-or-later, GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only,
+            GPL-3.0-or-later, AGPL-1.0-only, AGPL-1.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
+          show-patched-versions: true
