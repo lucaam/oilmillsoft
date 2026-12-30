@@ -40,8 +40,29 @@ describe('describeAuditEvent', () => {
     expect(describeAuditEvent({ event_type: 'queue.status_changed', payload: { queue_number: 3, previous_status: 'queued', current_status: 'milling' } }, t)).toBe('Partita n. 3: In coda → In molitura')
     expect(describeAuditEvent({ event_type: 'sso.login', payload: {} }, t)).toBe('Accesso SSO')
     // the status an undo restored is the event's current_status
-    expect(describeAuditEvent({ event_type: 'queue.undo.status_changed', payload: { ticket_id: 5, current_status: 'queued' } }, t)).toBe('Ripristinato stato ticket #5 a In coda')
+    expect(describeAuditEvent({ event_type: 'queue.undo.status_changed', payload: { ticket_id: 5, queue_number: 12, current_status: 'queued' } }, t)).toBe('Partita n. 12 riportata a In coda')
     expect(describeAuditEvent({ event_type: 'future.thing', payload: {} }, t)).toBe('future.thing')
+  })
+
+  it('names the partita by its number, never its id, the id only when an event has no number', () => {
+    const ref = { ticket_id: 345, queue_number: 12, campaign: '2026/2027' }
+    const said = (event_type, payload) => describeAuditEvent({ event_type, payload }, t)
+    expect(said('queue.undo.enqueued', ref)).toBe("Annullato l'inserimento in coda della partita n. 12")
+    expect(said('queue.undo.removed', { ...ref, weighing_ids: [1] })).toBe('Partita n. 12 ripristinata')
+    expect(said('queue.undo.weighings_attached', { ...ref, weighing_ids: [31] })).toBe('Tolta dalla partita n. 12 la pesata aggiunta')
+    expect(said('queue.edited', { ...ref, fields: ['olives_kg'] })).toBe('Partita n. 12 modificata')
+    expect(said('queue.advanced', { ...ref, previous_status: 'milling', current_status: 'completed' })).toBe('Partita n. 12: In molitura → Pronta')
+    for (const type of ['queue.undo.enqueued', 'queue.undo.removed', 'queue.undo.weighings_attached', 'queue.edited', 'queue.advanced']) {
+      expect(said(type, { ...ref, weighing_ids: [1] }), type).not.toContain('345')
+    }
+    // an advance names the partita it completed, with the ones it started
+    expect(said('queue.advance', { completed_id: 345, completed_queue_number: 12, started_ids: [346, 347], started_queue_numbers: [13, 14] }))
+      .toBe('Avanzamento coda: completata la partita n. 12, avviate 2 partite')
+    expect(said('queue.advance', { completed_id: 345, completed_queue_number: 12, started_ids: [] })).toBe('Avanzamento coda: completata la partita n. 12')
+    expect(said('queue.advance', { completed_id: null, completed_queue_number: null, started_ids: [346] })).toBe('Avanzamento coda: avviata 1 partita')
+    // an older event without the number (its partita no longer there): the id, the only reference left
+    expect(said('queue.undo.removed', { ticket_id: 345 })).toBe('Partita n. 345 ripristinata')
+    expect(said('queue.advance', { completed_id: 345, started_ids: [] })).toBe('Avanzamento coda: completata la partita n. 345')
   })
 
   it('says whether the members\' series was switched on or off, its type among the filter\'s', () => {
@@ -93,7 +114,8 @@ describe('AuditPage', () => {
     const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')
     expect(url).toBe('/api/v1/queue-tickets/undo/')
     expect(JSON.parse(options.body)).toEqual({ event_id: 12 })
-    expect(describeAuditEvent({ event_type: 'queue.undo.weighings_attached', payload: { ticket_id: 5, weighing_ids: [31, 32] } }, t)).toBe('Tolte dal ticket #5 le 2 pesate aggiunte')
+    expect(describeAuditEvent({ event_type: 'queue.undo.weighings_attached', payload: { ticket_id: 5, queue_number: 7, campaign: '2026/2027', weighing_ids: [31, 32] } }, t))
+      .toBe('Tolte dalla partita n. 7 le 2 pesate aggiunte')
   })
 
   it('sends the event type of the address to the server and offers the types the role reads', async () => {

@@ -61,6 +61,16 @@ test.describe('Movimenti', () => {
         // undone once: no second undo on that row
         await expect(row.locator('[data-test-subj="audit-undo"]')).toHaveCount(0)
       })
+
+      await test.step('The undo names the partita by its number, never by its id', async () => {
+        const undos = await okJson(await request.get('/api/v1/audit-events/?event_type=queue.undo.enqueued&limit=20'), 'the undone queueings')
+        const undo = undos.find((event) => event.payload?.ticket_id === ticket.id)
+        expect(undo?.payload).toMatchObject({ queue_number: ticket.queue_number })
+        await page.goto('/audit')
+        const row = page.locator(`[data-test-subj="audit-row-${undo.id}"]`)
+        await expect(row).toContainText(new RegExp(`(n\\. |#)${ticket.queue_number}\\b`))
+        await expect(row).not.toContainText(/ticket #/i)
+      })
     } finally {
       if ((await request.get(`/api/v1/queue-tickets/${ticket.id}/`)).ok()) {
         await request.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers: await csrfHeaders(request) })

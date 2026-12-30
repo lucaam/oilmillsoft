@@ -135,6 +135,7 @@ const statusText = (t, status) => (QUEUE_STATUSES.includes(status) ? t(`audit.st
 export function describeAuditEvent(event, t) {
   const payload = event.payload || {}
   const number = payload.customer_number || ''
+  // the partita by its number; its id only on an event written without the number
   const queue = payload.queue_number || payload.ticket_id || ''
   switch (event.event_type) {
     case 'customer.created':
@@ -156,18 +157,22 @@ export function describeAuditEvent(event, t) {
     case 'queue.status_changed':
     case 'queue.advanced':
       return t('audit.events.queue_status_changed', { queue, from: statusText(t, payload.previous_status), to: statusText(t, payload.current_status) })
-    case 'queue.advance':
-      return t('audit.events.queue_advance', { count: payload.started_ids?.length || 0 })
+    case 'queue.advance': {
+      const count = payload.started_ids?.length || 0
+      const completed = payload.completed_queue_number || payload.completed_id
+      if (!completed) return t('audit.events.queue_advance', { count })
+      return t(count ? 'audit.events.queue_advance_completed' : 'audit.events.queue_advance_completed_only', { count, queue: completed })
+    }
     case 'queue.undo.enqueued':
-      return t('audit.events.queue_undo_enqueued', { ticket: payload.ticket_id })
-    case 'queue.undo.status_changed':
-      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: statusText(t, payload.current_status) })
     case 'queue.undo.removed':
-      return t('audit.events.queue_undo_removed', { ticket: payload.ticket_id })
+    case 'queue.edited':
+      return t(`audit.events.${typeKey(event.event_type)}`, { queue })
+    case 'queue.undo.status_changed':
+      return t('audit.events.queue_undo_status_changed', { queue, status: statusText(t, payload.current_status) })
     case 'queue.weighings_attached':
       return t('audit.events.queue_weighings_attached', { queue, number, count: payload.weighing_ids?.length || 0 })
     case 'queue.undo.weighings_attached':
-      return t('audit.events.queue_undo_weighings_attached', { ticket: payload.ticket_id, count: payload.weighing_ids?.length || 0 })
+      return t('audit.events.queue_undo_weighings_attached', { queue, count: payload.weighing_ids?.length || 0 })
     case 'user.created':
     case 'user.deleted':
     case 'user.password_reset':
