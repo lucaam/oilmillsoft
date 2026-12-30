@@ -9,6 +9,7 @@
 //   node docs/analisi-funzionale/strumenti/fascicolo.mjs --breve      solo i fascicoli brevi (le domande di ogni ruolo)
 //   node docs/analisi-funzionale/strumenti/fascicolo.mjs --controlla  controlla i casi d'uso, non genera nulla
 //   node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi scrive indice.md, domande-aperte.md, differenze-trovate.md e scelte-provvisorie.md
+//                                                                     (esce con 1 se vi resta un collegamento rotto)
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join, relative, resolve, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -320,6 +321,25 @@ function check(docs) {
 
 
 // ── riepiloghi ───────────────────────────────────────────────────────────────────────────────────────────
+// A cell copied from a use case into a summary at ROOT: its relative links, written from the use case's
+// folder, are rebased on ROOT. URLs, anchors and absolute paths stay as they are.
+function rebaseLinks(text, fromDir) {
+  return (text || '').replace(/\]\(([^)\s]+)\)/g, (all, href) => {
+    if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(href)) return all
+    const cut = href.indexOf('#')
+    const [path, anchor] = cut < 0 ? [href, ''] : [href.slice(0, cut), href.slice(cut)]
+    return `](${relative(ROOT, resolve(fromDir, path))}${anchor})`
+  })
+}
+
+// The relative links of a generated summary whose file does not exist.
+function deadLinks(file) {
+  const text = readFileSync(join(ROOT, file), 'utf8')
+  return [...text.matchAll(/\]\(([^)\s#]+)(#[^)]*)?\)/g)]
+    .map((m) => m[1])
+    .filter((href) => !/^([a-z][a-z0-9+.-]*:|\/)/i.test(href) && !existsSync(resolve(ROOT, href)))
+}
+
 function tablesAfter(text, heading) {
   const start = text.search(new RegExp(`^## ${heading}\\s*$`, 'm'))
   if (start < 0) return []
@@ -390,18 +410,20 @@ function writeProvisional(docs) {
   const rows = []
   const settings = existsSync(join(ROOT, 'regole-configurabili.md')) ? load(join(ROOT, 'regole-configurabili.md')) : null
   for (const doc of docs) {
+    const fix = (text) => rebaseLinks(text, dirname(doc.path))
     const rules = tablesAfter(doc.user, 'Regole')
     const questions = tablesAfter(doc.user, 'Domande per il frantoio')
     for (const [id, text, type] of rules) {
       if (!/provvisoria/.test(type || '')) continue
       const linked = questions.filter((q) => new RegExp(`\\b${id}\\b`).test(`${q[1]} ${q[3] || ''}`)).map((q) => `${q[0]} (${q[2]})`)
-      rows.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${text} | ${linked.join(', ') || '—'} |`)
+      rows.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${fix(text)} | ${linked.join(', ') || '—'} |`)
     }
   }
   const coming = []
   for (const doc of docs) {
+    const fix = (text) => rebaseLinks(text, dirname(doc.path))
     for (const [id, question, who, why] of tablesAfter(doc.user, 'Domande per il frantoio')) {
-      if (/correzione in arrivo/i.test(`${question} ${why || ''}`)) coming.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${question} | ${who || ''} |`)
+      if (/correzione in arrivo/i.test(`${question} ${why || ''}`)) coming.push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${fix(question)} | ${who || ''} |`)
     }
   }
   const settingRows = []
@@ -432,14 +454,15 @@ function summaries(docs) {
   const byRole = new Map(ROLES.map((r) => [r, []]))
   const findings = []
   for (const doc of docs) {
+    const fix = (text) => rebaseLinks(text, dirname(doc.path))
     for (const [id, question, who, why] of tablesAfter(doc.user, 'Domande per il frantoio')) {
       for (const role of ROLES) {
-        if (new RegExp(`\\b${role}\\b`, 'i').test(who || '')) byRole.get(role).push(`| ${link(doc)}/${id} | ${question} | ${why || ''} |`)
+        if (new RegExp(`\\b${role}\\b`, 'i').test(who || '')) byRole.get(role).push(`| ${link(doc)}/${id} | ${fix(question)} | ${fix(why)} |`)
       }
     }
     const tech = doc.body.slice(doc.body.indexOf(TECH_MARK) + TECH_MARK.length)
     for (const [id, where, what, proposal] of tablesAfter(tech, 'Differenze trovate')) {
-      findings.push(`| ${link(doc)}/${id} | ${where || ''} | ${what || ''} | ${proposal || ''} |`)
+      findings.push(`| ${link(doc)}/${id} | ${fix(where)} | ${fix(what)} | ${fix(proposal)} |`)
     }
   }
   const head = '<!-- Generato da strumenti/fascicolo.mjs --riepiloghi: non modificare a mano, si riscrive. -->\n\n'
@@ -463,7 +486,14 @@ function main() {
   const args = process.argv.slice(2)
   const docs = walk(UC_DIR).sort().map(load)
 
-  if (args.includes('--riepiloghi')) return summaries(docs)
+  if (args.includes('--riepiloghi')) {
+    summaries(docs)
+    const dead = ['indice.md', 'scelte-provvisorie.md', 'domande-aperte.md', 'differenze-trovate.md']
+      .flatMap((file) => deadLinks(file).map((href) => `${file}: collegamento rotto: ${href}`))
+    for (const line of dead) console.log(line)
+    if (dead.length) process.exit(1)
+    return
+  }
   if (args.includes('--controlla')) {
     const problems = check(docs)
     for (const p of problems) console.log(p)

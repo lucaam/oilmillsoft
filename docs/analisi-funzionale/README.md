@@ -62,7 +62,7 @@ Preferite la carta? Premete **Stampa**: sul foglio escono le caselle da barrare 
 node docs/analisi-funzionale/strumenti/fascicolo.mjs              # tutti i fascicoli (domande e regole) in docs/analisi-funzionale/fascicoli/
 node docs/analisi-funzionale/strumenti/fascicolo.mjs --ruolo Ufficio
 node docs/analisi-funzionale/strumenti/fascicolo.mjs --controlla  # controlla modello, ID, collegamenti, termini tecnici
-node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi # riscrive indice.md, domande-aperte.md, differenze-trovate.md e scelte-provvisorie.md
+node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi # riscrive indice.md, domande-aperte.md, differenze-trovate.md e scelte-provvisorie.md; si ferma su un collegamento rotto
 ```
 Basta Node, senza installare nulla. I fascicoli sono generati e non si committano (`fascicoli/` è ignorata da git). Si distribuiscono copiando il file HTML, per esempio su una chiavetta o per email.
 
