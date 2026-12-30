@@ -118,7 +118,7 @@ La storia è stata riscritta e pubblicata con un force push il 25/11, con un sol
 ### Verifica
 - **Ogni PR** passa i 21 controlli obbligatori di GitHub prima del merge: backend (ruff, migrazioni, pytest su Postgres, in parti parallele), ingestion, simulatori, interfaccia (lint, vitest, build), manuale, sito della documentazione, chart Helm, stack di produzione, smoke E2E, lint dei workflow, scansione dei segreti, titolo della PR, prova della release, analisi statica.
 - **Release**: verdi da v0.1.0 a v0.1.9. Ogni release ripete gli stessi controlli prima di pubblicare.
-- **E2E completo**: gira ogni notte su GitHub (`e2e.yml`) e su richiesta. Il primo giro notturno sul repository pubblico al 30/12 sera non risulta ancora (da verificare).
+- **E2E completo**: gira ogni notte su GitHub (`e2e.yml`, alle 01:41 UTC) e su richiesta. Il primo giro completo su GitHub è partito a mano il 30/12 sera; prima girava solo in locale (337/337).
 - **Ultimi conteggi completi** in locale, prima del push del 30/12:
 
 | Controllo | Esito | Commit |
