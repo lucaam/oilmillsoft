@@ -205,6 +205,9 @@ diventa **Acquisita**, con il badge **A mano**, e il registro resta allineato.
    dell'operazione** (non futura).
 5. Scrivi il **Motivo** e premi **Registra**.
 
+Su una riga senza un fatto del gestionale, per esempio la rettifica di una riga registrata **Senza
+un fatto del gestionale**, **Registrata a mano** non compare.
+
 La stessa registrazione si fa dalla
 [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), sul punto della
 partita. Lì la **Sorgente** dice il tipo e il numero del fatto, per esempio «Molitura #24 · T0A»,
@@ -225,8 +228,8 @@ batch:12:T0A.". Quando puoi, parti dalla riga del fatto. Altrimenti copia la chi
    premi **Registra**.
 
 Una chiave che non corrisponde a nessun fatto è rifiutata con "Nessun fatto del gestionale
-corrisponde alla chiave.". La chiave di una riga registrata **Senza un fatto del gestionale** non
-vale qui: "Chiave della sorgente non valida.". Se l'ultima riga del fatto è già inviata, il
+corrisponde alla chiave.". Le righe registrate **Senza un fatto del gestionale** non hanno una
+chiave da copiare. Una chiave scritta male è rifiutata con "Chiave della sorgente non valida.". Se l'ultima riga del fatto è già inviata, il
 programma risponde "La registrazione è già inviata.".
 
 ### Senza un fatto del gestionale

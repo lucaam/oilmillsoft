@@ -400,8 +400,9 @@ in vigore.
 
 Dai giorni dell'avviso (il valore predefinito è 25, **Avviso sulle acque stoccate dopo (giorni)**
 nelle Regole amministrative, scheda **Spandimento**) l'**Età** del contenitore ha un'icona di
-avviso: le acque più vecchie sono stoccate da almeno quei giorni. Oltre il limite di stoccaggio, 30
-giorni con le regole in vigore, l'**Età** ha la stessa icona, sopra la tabella compare **Acque
+avviso, un triangolo: le acque più vecchie sono stoccate da almeno quei giorni. Oltre il limite di
+stoccaggio, 30 giorni con le regole in vigore, l'**Età** ha un'altra icona, un cerchio con una
+croce, sopra la tabella compare **Acque
 stoccate oltre il limite** con i codici dei contenitori e si apre un punto in
 [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/): spandi le acque,
 smaltiscile o chiudi il punto con un motivo. Il programma non blocca nulla: il tempo passa

@@ -236,7 +236,8 @@ attiva: scegli la linea.". Con **Non indicata** la molitura parte senza linea.
 
 La linea serve alle menzioni «a freddo» e alle stime di sansa e acque di vegetazione: vedi
 [Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione). Con una sola linea attiva la
-finestra non si apre e la molitura va su quella linea. Per la linea con **Avanza…** vedi
+finestra non si apre e la molitura registra quella linea, che resta sua anche se dopo si attiva una
+seconda linea. Per la linea con **Avanza…** vedi
 [Far avanzare la coda](#far-avanzare-la-coda). Una molitura partita senza linea prende la linea
 dalla prima lettura di temperatura che il personale d'ufficio registra a mano: vedi
 [Registrare una lettura a mano](/manuale/funzioni/molitura/qualita/#registrare-una-lettura-a-mano).
