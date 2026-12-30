@@ -1238,9 +1238,10 @@ def approve_intake(intake_id, *, actor):
 
 
 def revoke_approval(intake_id, data, *, actor):
-    """An approved valuation back to ``priced`` with a reason, never once paid or invoiced. A member's contribution
-    (valued before the rule that leaves it to the cooperative's settlement) goes back to ``open`` without its
-    valuation, so that a settlement plan takes it."""
+    """An approved valuation back to ``priced`` with a reason, never once paid or invoiced. An intake that is not a
+    purchase (a member's contribution, the own harvest: valued before the rule that values only the purchases) goes
+    back to ``open`` without its valuation: a contribution is then taken by a settlement plan, the own harvest is
+    valued by no one."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"))
     with transaction.atomic():
@@ -1253,7 +1254,7 @@ def revoke_approval(intake_id, data, *, actor):
             raise PurchaseError(409, "intake_invoiced", "L'assunzione è in una fattura o autofattura.", intake_id=intake.id)
         before = intake_snapshot(intake)
         intake.approved_at, intake.approved_by = None, None
-        if intake.kind == OI.KIND_CONTRIBUTION:
+        if intake.kind != OI.KIND_PURCHASE:
             intake.price_status, intake.priced_at = OI.PRICE_OPEN, None
             intake.price_mode, intake.yield_percent, intake.yield_basis = "", None, ""
             intake.oil_kg, intake.analysis, intake.category = None, None, ""

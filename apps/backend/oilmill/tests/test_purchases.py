@@ -716,6 +716,19 @@ def test_the_intake_names_its_partita_by_its_number(client):
     assert listed[intake.id]["queue_number"] == ticket.queue_number
 
 
+def test_an_own_harvest_approved_before_the_rule_goes_back_to_open_when_revoked():
+    from oilmill.tests.factories import OliveIntakeFactory
+
+    # valued and approved when the own harvest still was; today only the purchases are valued
+    legacy = OliveIntakeFactory(weighing=own_weighing(supplier(), "200.000", validate=False), supplier=None,
+                                kind=OliveIntake.KIND_OWN_HARVEST, price_status=OliveIntake.PRICE_APPROVED,
+                                amount=D("100.00"), approved_at=NOW)
+    purchases.revoke_approval(legacy.id, {"reason": "Olive proprie approvate come acquisto"}, actor=UserFactory(role="admin"))
+    revoked = OliveIntake.objects.get(pk=legacy.pk)
+    assert (revoked.price_status, revoked.amount, revoked.approved_at, revoked.price_lines) == (
+        OliveIntake.PRICE_OPEN, None, None, [])
+
+
 def test_an_own_partita_takes_one_dop_whatever_the_case_of_its_name():
     seller = supplier()
     first = own_weighing(seller, "300.000", certification="dop", certification_name="Terra di Bari")
