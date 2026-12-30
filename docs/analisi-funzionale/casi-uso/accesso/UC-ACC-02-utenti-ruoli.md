@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 4
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-ACC-02 · Gestire utenti e ruoli
@@ -95,6 +95,7 @@ Le pagine come compaiono nel menu. «Sì» vuol dire che il ruolo apre la pagina
 | R34 | Creazione, cambio di ruolo, attivazione o disattivazione, eliminazione e cambio di password restano nel «Registro attività», con chi li ha fatti. | Registro |
 | R35 | Un account che compare come autore di operazioni da conservare (pesate, clienti, olio, incassi, documenti, registrazioni SIAN e tutto ciò che non è un movimento della coda, una prenotazione, un link pubblico o un invio di avvisi), o che ha confermato registrazioni SIAN, non si elimina: «L'utente ha operazioni da conservare: si disattiva, non si elimina.». Se è attivo, il sistema propone subito di disattivarlo (V5). | Blocco |
 | R36 | «Tablet» e «Mulettista» vedono dei clienti solo numero, nome, comune e provincia, anche nelle pesate e nelle partite, e li cercano solo per numero, nome o comune (vedi [UC-CLI-04](../clienti/UC-CLI-04-consensi-privacy.md) R12, R13). | Permesso |
+| R37 | Mentre una creazione, un cambio di ruolo, una disattivazione o una riattivazione è in corso, «Annulla» non offre più l'operazione di prima: l'annullamento della nuova (per esempio «Riporta Mario al ruolo Ufficio») compare con la risposta. Se la nuova non riesce, torna quello di prima. | Automatico |
 
 ## Che cosa resta registrato
 - Nel «Registro attività»: «Utente creato» (con il ruolo), «Ruolo cambiato» (da quale a quale ruolo), «Utente attivato o disattivato», «Password reimpostata», «Utente eliminato». Ogni riga dice chi l'ha fatta.
@@ -139,7 +140,7 @@ Tutte nelle «Regole amministrative», con due scelte: solo gli amministratori, 
 - Notifiche: `notification_prefs.default_preferences_for` alla creazione (`users.create`, `signals.create_user_profile`); `services/accounts.ensure_user` le riallinea al cambio di ruolo, `update_role` e `sso._apply_role` no.
 - Admin Django: `apps/backend/oilmill/admin.py` registra modelli di dominio; `Group` resta registrato da `django.contrib.auth.admin`; `User` dal commit ce8cc93 è `HistoryAwareUserAdmin` (sottoclasse di `UserAdmin`: niente eliminazione con `has_regulatory_history`, niente azione `delete_selected`), per il resto modificabile come prima.
 - Account con storico (R19, R20, R35; commit ce8cc93, 613fb39): `services/audit.has_regulatory_history` (eventi con `retention_class=regulatory` e attore l'utente, o `SianOperation.confirmed_by`/`second_confirmed_by`) e `refuse_deleting_history` (409 `user_has_regulatory_history`, `suggested_action: deactivate`), chiamato in `UserManagementViewSet.delete`; elenco degli eventi tecnici in `audit_retention.TECHNICAL_EVENT_TYPES`. UI `UsersPage.jsx` (`KEPT_FOR_HISTORY`, conferma `keep`, `bulk_keep`), chiavi `users.codes.*`, `users.keep_*`, `users.bulk_keep_*`.
-- UI: `apps/web-ui/src/pages/UsersPage.jsx` (`ROLES`, `grantableRoles`, `canManageUser`, `isSelf`, undo con `undoStore`, `OnlineOnly`); chiavi `users.*`, `role_*`, `nav.*`.
+- UI: `apps/web-ui/src/pages/UsersPage.jsx` (`ROLES`, `grantableRoles`, `canManageUser`, `isSelf`, undo con `undoStore` e, dal commit b60c8748, dentro `withUndo` per creazione, ruolo e attivazione (R37), `OnlineOnly`); chiavi `users.*`, `role_*`, `nav.*`.
 - Test: `apps/backend/oilmill/tests/test_permissions.py` (`test_role_matrix`, `test_superuser_cannot_lock_themselves_out`, `test_deactivated_user_loses_access_immediately_even_with_an_open_session`), `test_users.py` (caratterizzazione dei permessi, bb52a1e, e i `code`), `test_roles_devices.py`, `test_policy_roles.py`, `test_first_run.py`, `test_weighing_price.py` (prezzo assente per il mulettista); E2E `tests/e2e/users.spec.js`, `roles-and-shell.spec.js`.
 - Specifiche: `docs/specs/fase-2-ux-offline.md` §2.3 (WP8) e §3.1 (gestione utenti mai offline); `docs/specs/amministrazione-sian-pacchetti.md` §1.3 (campi `*_roles`).
 

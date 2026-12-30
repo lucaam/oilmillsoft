@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
-codice: 57dd78b2
+versione: 4
+aggiornato: 2026-12-30
+codice: 8b5bf8ac
 ---
 
 # UC-SOT-01 · Produrre e vendere il nocciolino
@@ -70,7 +70,7 @@ Il nocciolino si vende come sottoprodotto solo se rispetta le condizioni di legg
 | R19 | Importo della riga = sacchi × prezzo a sacco, al centesimo. Con «Prezzi del listino» IVA inclusa l'IVA si scorpora; IVA esclusa si aggiunge. La riga conserva aliquota, IVA e lordo del giorno. | Calcolo · configurabile |
 | R20 | La vendita si paga subito: contanti, POS, bonifico, assegno o altro. La vendita a credito non c'è e il pagamento in olio non è ammesso. | Blocco |
 | R21 | In contanti, un totale lordo da 5.000 € in su è rifiutato («Contanti non ammessi da 5.000 € in su»). | Blocco · configurabile |
-| R22 | Con un cliente indicato e il pagamento in contanti, se i suoi contanti dei 7 giorni prima e dei 7 giorni dopo la data della vendita (incassi, vendite di sottoprodotti e vendite al banco) più questa vendita arrivano alla soglia del contante, il sistema chiede una conferma e una nota: «I contanti dello stesso cliente nei 7 giorni prima e dopo questa vendita raggiungono la soglia (… su …): possibile frazionamento, conferma con una nota.» | Conferma · configurabile · cambiata il 29/12/2026 |
+| R22 | Con un cliente indicato e il pagamento in contanti, se i suoi contanti dei 7 giorni prima e dei 7 giorni dopo la data della vendita (incassi, vendite di sottoprodotti e vendite al banco) più questa vendita arrivano alla soglia del contante, il sistema chiede una conferma e una nota: «I contanti dello stesso cliente dal … al … raggiungono la soglia (… su …): possibile frazionamento, conferma con una nota.», con il primo e l'ultimo giorno controllati. | Conferma · configurabile · cambiata il 30/12/2026 |
 | R23 | Un articolo «Da verificare» si vende secondo «Vendita di un articolo da verificare»: con «Conferma dell'ufficio» (iniziale) si conferma e si vende; con «Avviso» si vende con una segnalazione; con «Blocco» non si vende. | Conferma · configurabile |
 | R24 | Un articolo classificato «Rifiuto» non si vende mai. | Blocco |
 | R25 | Serve il documento fiscale: uno nuovo, uno già registrato o «Documento da emettere» con un motivo di almeno 10 caratteri. Con «Documento fiscale dell'incasso» su «Avviso» si salva anche senza nulla. | Blocco · configurabile |
@@ -134,7 +134,7 @@ Con 50 sacchi prodotti e la prima vendita, la giacenza passa da 50 a 40 sacchi (
 - Servizio: `apps/backend/oilmill/services/byproducts.py` (`create_product`, `update_product`, `_check_scope` con `NOT_SOLID_BYPRODUCT`, `record_movement`, `reverse_movement`, `quote`, `line_amounts`, `record_sale`, `record_counter_sale`, `link_document`, `void_sale`, `detect_items`, `sales_report`). Limiti: `MAX_UNITS=100_000`, `MAX_LINES=20`, `REASON_MIN=10`, `VOID_REASON_MIN=3`, `NOTE_MIN=10`/`NOTE_MAX=300`.
 - Viste: `apps/backend/oilmill/views/byproducts.py` (`byproducts/`, `.../movements/`, `byproducts/movements/{id}/reverse/`, `byproducts/price/`, `byproducts/sales/`, `.../fiscal-document/`, `.../void/`, `byproducts/report/`, `admin-policy/byproducts/`). Permessi: `roles_required(*ADMINS, read=STAFF)`, `policy_roles("stock_adjustment_roles")`; capability `byproducts.read|write|void|classify` in `apps/web-ui/src/capabilities.js`.
 - Prezzi: `services/pricing.py` (`applicable_price_list`, `item_price`, `vat_of`, `check_by_product_item` con 400 `vat_rate_required`, `by_product_unit`, `by_product_not_automatic`, `by_product_item_exists`).
-- Avviso `cash_split_suspect` da `credits.cash_split_warning` con `window_days`, `window_from`, `window_to` (72e5a278; testo `byproducts.warnings.cash_split_suspect`, 25bbad6f, e39b263f). Documento esistente: `_existing_document` con `einvoicing.common.visible_fiscal_documents` (5f42aa1c). Codici: 400 `kind_not_solid_byproduct`, `document_not_found`, `classification_note_required`, `price_missing`, `vat_rate_required`, `cash_limit`, `fiscal_document_required`, `customer_required_for_invoice`, `note_required`; 409 `stock_negative`, `product_in_use`, `product_inactive`, `product_is_waste`, `product_unverified`, `confirmation_required` (`byproduct_unverified`, `cash_split_suspect`), `already_reversed`, `not_reversible`, `use_source_action`, `sale_voided`, `sale_has_document`. Punto `SALE_WITHOUT_DOCUMENT`.
+- Avviso `cash_split_suspect` da `credits.cash_split_warning` con `window_days`, `window_from`, `window_to` (72e5a278; testo `byproducts.warnings.cash_split_suspect`, 25bbad6f, e39b263f; da 2df7fafa il testo dice i giorni, `from` e `to` da `window_from` e `window_to` in `SaleFlyout.jsx`). Documento esistente: `_existing_document` con `einvoicing.common.visible_fiscal_documents` (5f42aa1c). Codici: 400 `kind_not_solid_byproduct`, `document_not_found`, `classification_note_required`, `price_missing`, `vat_rate_required`, `cash_limit`, `fiscal_document_required`, `customer_required_for_invoice`, `note_required`; 409 `stock_negative`, `product_in_use`, `product_inactive`, `product_is_waste`, `product_unverified`, `confirmation_required` (`byproduct_unverified`, `cash_split_suspect`), `already_reversed`, `not_reversible`, `use_source_action`, `sale_voided`, `sale_has_document`. Punto `SALE_WITHOUT_DOCUMENT`.
 - Impostazioni: `AdminPolicy.byproduct_unverified_sale` (`confirm`), `stock_adjustment_roles` (`admins`), `payment_document_policy` (`require`), `cash_split_window_days` (7), `price_list_vat_mode` (`included`); soglia `CASH_LIMIT` 5000 (migrazione `0061_e0_seed_thresholds.py`).
 - UI: `apps/web-ui/src/pages/ByProductsPage.jsx`, `apps/web-ui/src/features/byproducts/` (`SaleFlyout.jsx` invia una sola riga, `ProductFlyout.jsx` propone `'20'`); listino in uso in `apps/web-ui/src/pages/PriceListPage.jsx` (cc9af54b: `OUTSIDE_CHARGES` = `by_product`, `finished_product` restano modificabili, `itemEditable` riga 445; nuove voci solo di quei tipi, riga 117).
 - Test: `apps/backend/oilmill/tests/test_byproducts.py`, `test_byproduct_sales.py`; E2E `tests/e2e/byproducts.spec.js` (ADM6-1…5).
