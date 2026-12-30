@@ -237,7 +237,9 @@ attiva: scegli la linea.". Con **Non indicata** la molitura parte senza linea.
 La linea serve alle menzioni «a freddo» e alle stime di sansa e acque di vegetazione: vedi
 [Qualità](/manuale/funzioni/molitura/qualita/#linee-di-lavorazione). Con una sola linea attiva la
 finestra non si apre e la molitura va su quella linea. Per la linea con **Avanza…** vedi
-[Far avanzare la coda](#far-avanzare-la-coda).
+[Far avanzare la coda](#far-avanzare-la-coda). Una molitura partita senza linea prende la linea
+dalla prima lettura di temperatura che il personale d'ufficio registra a mano: vedi
+[Registrare una lettura a mano](/manuale/funzioni/molitura/qualita/#registrare-una-lettura-a-mano).
 
 Con la capienza piena **Avvia molitura** è disattivato e la corsia **In coda** mostra **Capienza
 piena N/M**: completa prima una molitura in corso.
@@ -307,9 +309,10 @@ programma assegna le linee così:
   nessuna partita prenotata avviata prima di lei è andata su quella linea;
 - le altre partite senza prenotazione vanno sulla linea scelta.
 
-Con **Non indicata: nessuna linea registrata** la molitura che si completa senza una linea resta
-senza, e le partite senza prenotazione che non prendono la linea liberata restano senza linea
-indicata. Le partite prenotate vanno comunque sulla linea della prenotazione, se è ancora attiva.
+Con **Non indicata: nessuna linea registrata** restano senza linea la molitura che si completa
+senza una linea e le partite senza prenotazione che non prendono la linea liberata, finché la prima
+lettura di temperatura a mano non dà loro una linea. Le partite prenotate vanno comunque sulla linea
+della prenotazione, se è ancora attiva.
 
 **Linea** non compare in due casi. Qui una partita prenotata su una linea disattivata conta come
 senza prenotazione.

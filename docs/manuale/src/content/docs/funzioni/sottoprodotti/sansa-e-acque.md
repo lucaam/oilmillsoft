@@ -394,13 +394,15 @@ giorni successivi. Un'uscita con una data passata non può usare acque arrivate 
 ### Il tempo di stoccaggio
 
 L'**Età** è quella delle acque più vecchie ancora nel contenitore, con il giorno da cui sono
-stoccate: le prime entrate sono le prime uscite. Sotto la tabella la riga "Età delle acque più
-vecchie: avviso da ... giorni, limite di ... giorni." riporta i due valori in vigore.
+stoccate: le prime entrate sono le prime uscite. Sotto la tabella, se c'è almeno un contenitore, la
+riga "Età delle acque più vecchie: avviso da ... giorni, limite di ... giorni." riporta i due valori
+in vigore.
 
-Dai giorni dell'avviso (il valore predefinito è 25, **Avviso sulle acque stoccate dopo (giorni)** nelle Regole
-amministrative, scheda **Spandimento**) l'età del contenitore è segnalata. Oltre il limite di
-stoccaggio, 30 giorni con le regole in vigore, compare **Acque stoccate oltre il limite** con i
-codici dei contenitori e si apre un punto in
+Dai giorni dell'avviso (il valore predefinito è 25, **Avviso sulle acque stoccate dopo (giorni)**
+nelle Regole amministrative, scheda **Spandimento**) l'**Età** del contenitore ha un'icona di
+avviso: le acque più vecchie sono stoccate da almeno quei giorni. Oltre il limite di stoccaggio, 30
+giorni con le regole in vigore, l'**Età** ha la stessa icona, sopra la tabella compare **Acque
+stoccate oltre il limite** con i codici dei contenitori e si apre un punto in
 [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/): spandi le acque,
 smaltiscile o chiudi il punto con un motivo. Il programma non blocca nulla: il tempo passa
 comunque.

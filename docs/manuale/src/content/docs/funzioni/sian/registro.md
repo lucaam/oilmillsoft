@@ -80,6 +80,10 @@ finito**, scheda **Magazzino**; per il lotto di un cliente (TL, TL1, TL2) apre i
 **Confezionamento** la richiesta di confezionamento del lotto, oppure l'elenco delle richieste se
 il lotto non ne ha una.
 
+Sotto la **Sorgente** il dettaglio mostra la **Chiave della sorgente**, per esempio batch:12:T0A,
+con **Copia**. È la chiave da scrivere in **Registra a mano**, con **Su un fatto del gestionale**:
+vedi [Registrare una riga inserita a mano sul portale](/manuale/funzioni/sian/invio/#su-un-fatto-del-gestionale).
+
 | Fatto | Codice della bozza |
 |---|---|
 | Molitura completata, olio restituito subito al cliente | T0A, senza botte, con le olive della partita e tutto l'olio, [molenda](/manuale/riferimento/glossario/) compresa |
