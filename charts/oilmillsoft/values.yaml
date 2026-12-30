@@ -146,11 +146,12 @@ oidc:
   allowLocalLogin: true
   autoCreateUsers: true
 
-# -- Web push (VAPID): the keys come from existingSecret. The subject must be a real contact,
-# mailto:address (OILMILL_VAPID_SUBJECT), checked here. Empty: the chart sets nothing, and the
-# subject can be OILMILL_VAPID_SUBJECT in existingSecret (an address kept out of a public
-# repository), not checked by the chart: write the mailto: prefix there (the push services refuse
-# a bare address; the app's check W002 only flags a missing subject or an example domain).
+# -- Web push (VAPID): the keys come from existingSecret. The subject is the contact the push
+# services see, mailto:address or https://site (OILMILL_VAPID_SUBJECT), checked here. Empty: the
+# chart sets nothing and the app uses the site's https address (OILMILL_PUBLIC_BASE_URL, from
+# host), so no email address has to be written anywhere; OILMILL_VAPID_SUBJECT in existingSecret
+# still wins, not checked by the chart (the app's checks W002 and W003 flag an example domain or
+# a subject that is neither mailto: nor https:).
 push:
   vapidSubject: ""
 

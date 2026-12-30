@@ -548,6 +548,38 @@ def test_the_example_subject_is_judged_by_its_domain(monkeypatch, subject, warne
     assert _warnings(monkeypatch, **both, OILMILL_VAPID_SUBJECT=subject) == (["oilmill.W002"] if warned else [])
 
 
+@pytest.mark.parametrize(("base_url", "trusted", "expected"), [
+    ("https://frantoio.test", [], "https://frantoio.test"),
+    ("https://Frantoio.Test/portale/", [], "https://frantoio.test"),  # the origin only, never a path
+    ("https://frantoio.test:443", [], "https://frantoio.test"),
+    ("https://frantoio.test:8443", [], "https://frantoio.test:8443"),
+    ("", ["http://localhost:5176", "https://frantoio.test"], "https://frantoio.test"),  # the first https origin
+    ("http://frantoio.lan", ["http://frantoio.lan"], "mailto:admin@example.com"),  # plain http is no contact
+    ("", [], "mailto:admin@example.com"),
+])
+def test_without_a_subject_the_contact_is_the_site_s_https_origin(monkeypatch, settings, base_url, trusted, expected):
+    monkeypatch.delenv("OILMILL_VAPID_SUBJECT", raising=False)
+    settings.PUBLIC_BASE_URL, settings.CSRF_TRUSTED_ORIGINS = base_url, trusted
+    assert push_notifications.vapid_subject() == expected
+    assert push_notifications._vapid()[1] == expected
+
+
+def test_a_subject_set_by_hand_wins_over_the_site(monkeypatch, settings):
+    settings.PUBLIC_BASE_URL = "https://frantoio.test"
+    monkeypatch.setenv("OILMILL_VAPID_SUBJECT", "mailto:info@frantoio.test")
+    assert push_notifications.vapid_subject() == "mailto:info@frantoio.test"
+
+
+def test_the_check_takes_the_site_as_a_real_contact_and_refuses_a_subject_without_its_scheme(monkeypatch, settings):
+    both = {"OILMILL_VAPID_PUBLIC_KEY": "pub", "OILMILL_VAPID_PRIVATE_KEY": "priv"}
+    settings.PUBLIC_BASE_URL = "https://frantoio.test"
+    assert _warnings(monkeypatch, **both) == []  # no OILMILL_VAPID_SUBJECT: the site is the contact
+    assert _warnings(monkeypatch, **both, OILMILL_VAPID_SUBJECT="info@frantoio.test") == ["oilmill.W003"]
+    assert _warnings(monkeypatch, **both, OILMILL_VAPID_SUBJECT="http://frantoio.test") == ["oilmill.W003"]
+    settings.PUBLIC_BASE_URL = ""
+    assert _warnings(monkeypatch, **both) == ["oilmill.W002"]  # no site either: the example address
+
+
 def test_the_check_is_silent_while_the_outbound_switch_is_off(monkeypatch, settings):
     settings.OUTBOUND_MESSAGES_ENABLED = False  # the switch dropped the private key: push off on purpose
     assert _warnings(monkeypatch, OILMILL_VAPID_PUBLIC_KEY="pub") == []

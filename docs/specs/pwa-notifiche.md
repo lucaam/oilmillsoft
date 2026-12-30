@@ -195,7 +195,8 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :8080
   - Errori: 409 `push_not_configured` senza VAPID; 404 `push_no_subscription`; 403 per `viewer`.
 - **Chiavi**:
   - `manage.py generate_vapid_keys` stampa le righe `OILMILL_VAPID_PUBLIC_KEY=` e `OILMILL_VAPID_PRIVATE_KEY=` (base64url);
-  - un check di Django avvisa se c'è una sola delle due chiavi o se `OILMILL_VAPID_SUBJECT` è il default `example.com`, che Apple rifiuta.
+  - il soggetto (RFC 8292) è `OILMILL_VAPID_SUBJECT`, altrimenti l'origine https pubblica del sito (`OILMILL_PUBLIC_BASE_URL`, o la prima origine https di `OILMILL_CSRF_TRUSTED_ORIGINS`), così non serve scrivere un indirizzo email da nessuna parte; `mailto:admin@example.com` solo senza nessuno dei due;
+  - un check di Django avvisa se c'è una sola delle due chiavi (W001), se il soggetto è di un dominio d'esempio, che Apple rifiuta (W002), o se non è né `mailto:` né `https:` (W003).
 
 ## 5. Contratto API (solo aggiunte)
 | Metodo e URL | Ruoli | Richiesta | Risposta |

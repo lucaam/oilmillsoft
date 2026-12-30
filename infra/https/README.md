@@ -55,7 +55,7 @@ Niente dominio. Caddy crea una CA propria, e ogni dispositivo deve fidarsi del s
   ```sh
   docker compose run --rm backend python manage.py generate_vapid_keys
   ```
-  Copia le due righe nel `.env`, imposta `OILMILL_VAPID_SUBJECT=mailto:<un indirizzo reale>` (Apple rifiuta `example.com`) e riavvia backend e worker. Se cambi le chiavi, i dispositivi si risottoscrivono al prossimo accesso.
+  Copia le due righe nel `.env`, lascia vuoto `OILMILL_VAPID_SUBJECT`: il contatto per i servizi push diventa `https://<dominio>` da `OILMILL_PUBLIC_BASE_URL`. Oppure scrivi `mailto:<un indirizzo reale>`. Poi riavvia backend e worker. Se cambi le chiavi, i dispositivi si risottoscrivono al prossimo accesso.
 - iPhone e iPad ricevono notifiche solo con l'app aggiunta alla schermata Home (iOS 16.4 o successivo).
 
 ## Verifica

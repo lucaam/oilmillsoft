@@ -23,7 +23,7 @@ services:
       OILMILL_FORKLIFT_DEVICE_TOKEN: ${OILMILL_FORKLIFT_DEVICE_TOKEN:-dev-forklift-token-0123456789abcdef}
       OILMILL_VAPID_PUBLIC_KEY: ${OILMILL_VAPID_PUBLIC_KEY:-}
       OILMILL_VAPID_PRIVATE_KEY: ${OILMILL_VAPID_PRIVATE_KEY:-}
-      OILMILL_VAPID_SUBJECT: ${OILMILL_VAPID_SUBJECT:-mailto:admin@example.com}
+      OILMILL_VAPID_SUBJECT: ${OILMILL_VAPID_SUBJECT:-}
       OILMILL_CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,http://localhost:5176,http://127.0.0.1:5176,http://web-ui:5176${OILMILL_EXTRA_CSRF_ORIGINS:-,http://192.168.64.4:5176}
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
       OILMILL_REDIS_URL: redis://redis:6379/0
