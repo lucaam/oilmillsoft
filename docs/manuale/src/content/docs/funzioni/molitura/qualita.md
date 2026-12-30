@@ -294,9 +294,9 @@ amministratore non lo indica, nessuna molitura è idonea alle menzioni «a fredd
 Con una sola linea attiva il programma attribuisce ogni molitura a quella linea. Con più linee
 attive il personale d'ufficio e il **Tablet** scelgono la linea all'avvio (**Su quale linea va la
 partita n. …?**, vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura));
-una partita prenotata prende la linea dello slot. Con **Avanza…** una partita prenotata resta sulla
-linea dello slot, la prima delle altre va sulla linea della molitura completata se è ancora libera,
-le successive sulla **Linea** scelta (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
+una partita prenotata prende la linea dello slot, se è ancora attiva. Con **Avanza…** una partita
+prenotata resta sulla linea dello slot, se è ancora attiva; la prima delle altre va sulla linea
+della molitura completata, se è ancora libera; le successive sulla **Linea** scelta (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
 Una molitura avviata con **Non indicata** non ha una linea. Con **Avanza…** e **Non indicata:
 nessuna linea registrata** restano senza linea la molitura completata che non ne aveva una e le
 partite avviate che non prendono né la linea della prenotazione né quella liberata. Una molitura

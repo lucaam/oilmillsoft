@@ -214,15 +214,21 @@ portano in coda con **Metti in coda**.
 
 1. Sulla card in **In coda** premi **Avvia molitura**.
 2. Se il frantoio ha più linee attive, compare **Su quale linea va la partita n. N?**. In **Linea**
-   scegli la linea su cui va la partita, oppure **Quella della prenotazione**
-   (già scelta per una partita prenotata) o **Non indicata**, e premi **Avvia molitura**.
-3. Se il cliente deve avere il fascicolo aziendale e non risulta, il programma avvisa, chiede un
+   scegli la linea su cui va la partita, oppure l'ultima opzione: **Quella della prenotazione**,
+   già scelta, per una partita prenotata; **Non indicata**, senza linea, per le altre.
+3. Premi **Avvia molitura**. Finché non scegli, il pulsante resta disattivato.
+4. Se il cliente deve avere il fascicolo aziendale e non risulta, il programma avvisa, chiede un
    motivo o blocca, secondo le regole del frantoio: vedi
    [Autoconsumo](/manuale/funzioni/sian/autoconsumo/).
 
 La partita passa in **In molitura** e l'ora di avvio è quella del momento. La card mostra la linea
 indicata, per esempio **linea L2**. **Annulla**, nella finestra della linea, lascia la partita in
 coda.
+
+Se la linea della prenotazione è stata disattivata dopo la prenotazione, la finestra tratta la
+partita come una senza prenotazione: **Quella della prenotazione** non c'è, resta **Non indicata**,
+nessuna opzione è già scelta e sotto **Linea** compare "La linea della prenotazione non è più
+attiva: scegli la linea.". Con **Non indicata** la molitura parte senza linea.
 
 <!-- screenshot: queue-scelta-linea | /queue | office | La finestra Su quale linea va la partita, all'avvio della molitura -->
 
@@ -303,21 +309,27 @@ programma assegna le linee così:
 
 Con **Non indicata: nessuna linea registrata** la molitura che si completa senza una linea resta
 senza, e le partite senza prenotazione che non prendono la linea liberata restano senza linea
-indicata. Le partite prenotate vanno comunque sulla linea della prenotazione.
+indicata. Le partite prenotate vanno comunque sulla linea della prenotazione, se è ancora attiva.
 
-**Linea** non compare quando la molitura che si completa ha già una linea, o non si completa
-nessuna molitura, e le partite da avviare sono tutte prenotate, oppure l'unica senza prenotazione
-è la prima avviata e prende la linea liberata. Compare sempre quando la molitura che si completa
-non ha una linea, e quando la capienza non è disponibile e l'anteprima non sa quali partite
-partiranno.
+**Linea** non compare in due casi. Qui una partita prenotata su una linea disattivata conta come
+senza prenotazione.
+
+- Non si completa nessuna molitura e tutte le partite da avviare vanno sulla linea della loro
+  prenotazione.
+- La molitura che si completa ha una linea e parte al massimo una partita, senza prenotazione: prende
+  la linea liberata.
+
+Negli altri casi **Linea** compare: per esempio quando la molitura che si completa non ha una linea,
+quando insieme alla linea liberata parte anche una partita prenotata, e quando la capienza non è
+disponibile e l'anteprima non sa quali partite partiranno.
 
 Sopra le scelte leggi:
 
 - se la molitura che si completa ha una linea, "Le partite prenotate restano sulla linea della
-  prenotazione; la linea liberata, …, va alla prima delle altre se è ancora libera, le successive
-  su quella scelta.";
-- se la molitura che si completa non ha una linea e nessuna partita da avviare è senza
-  prenotazione, "La linea va alla molitura completata.".
+  prenotazione, se è attiva; la linea liberata, …, va alla prima delle altre se è ancora libera, le
+  successive su quella scelta.";
+- se la molitura che si completa non ha una linea e tutte le partite da avviare vanno sulla linea
+  della loro prenotazione, "La linea va alla molitura completata.".
 
 <!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (b6798dd8; services/queue.py:442-450, pages/queue/AdvanceDialog.jsx:56-63): la partita prenotata resta sulla linea della prenotazione, la linea liberata va alla prima avviata senza prenotazione. -->
 

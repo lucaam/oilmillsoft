@@ -119,13 +119,17 @@ già inviata, nasce un annullamento da confermare. Se serve, registra la classif
 
 Nella botte possono esserci lotti dello stesso proprietario passati da «in attesa» alla categoria
 della classificazione dopo che è stata registrata, ma senza il collegamento alla classificazione.
-Lo storno li lascia nella loro categoria e il messaggio lo dice: "Un lotto della botte non torna in
-attesa di classificazione: controllane la categoria." oppure "… lotti della botte non tornano in
-attesa di classificazione: controllane la categoria.". Il programma non cambia nulla da solo:
-controlla la categoria di quei lotti e, se va cambiata, vedi
+Lo storno li lascia nella loro categoria e il messaggio li nomina con il codice del lotto: "Il lotto
+… non torna in attesa di classificazione: controllane la categoria." oppure "I lotti … non tornano
+in attesa di classificazione: controllane la categoria.". Fino a tre lotti il messaggio li elenca
+tutti, per esempio «L26-0001, L26-0002 e L26-0003»; con più di tre nomina i primi due e quanti sono
+gli altri, per esempio «L26-0001, L26-0002 e altri 3». Gli stessi lotti sono nell'evento dello
+storno, nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#cosa-registra).
+
+Il programma non cambia nulla da solo: controlla la categoria di quei lotti e, se va cambiata, vedi
 [Categoria dell'olio](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio).
 
-<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (27cd2bce; services/bottling.py:1238-1248, services/sian/classifications.py:159-161, SianClassificationsTab.jsx:103-107): l'avviso lots_not_restored conta i lotti senza collegamento, che restano nella categoria. -->
+<!-- DA VERIFICARE: scelta provvisoria dell'integratore, da confermare con il titolare (27cd2bce; services/bottling.py:1238-1248, services/sian/classifications.py:150-163, SianClassificationsTab.jsx:103-107): l'avviso lots_not_restored nomina i lotti senza collegamento, che restano nella categoria. -->
 
 ## Registrare la certificazione DOP/IGP
 

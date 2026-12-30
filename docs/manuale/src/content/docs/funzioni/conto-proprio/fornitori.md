@@ -134,7 +134,7 @@ I collegamenti del documento smettono di contare: le consegne tornano senza docu
 
 ### Le scadenze
 
-L'elenco **Scadenze dei fornitori** mostra quanto il frantoio deve: per ogni scadenza **Per** (assunzione o acquisto), **Consegna**, **Importo**, **Pagato**, **Residuo**, **Stato** e note. **Mostra anche i pagati** aggiunge le scadenze saldate.
+L'elenco **Scadenze dei fornitori** mostra quanto il frantoio deve: per ogni scadenza **Per** (assunzione o acquisto), **Consegna**, **Importo**, **Pagato**, **Residuo**, **Stato** e **Note**. **Mostra anche i pagati** aggiunge le scadenze saldate.
 
 Una scadenza nasce:
 
@@ -146,7 +146,7 @@ Un **Conferimento del socio** e le **Olive proprie** non hanno mai una scadenza 
 
 La data di scadenza parte dal più tardo tra il giorno della consegna e il giorno in cui l'importo è stabilito (molitura, analisi o fissazione del prezzo). Si aggiungono 30 giorni per le olive (con **Olive deperibili** su **Sì**) oppure 60 per l'olio, o i **Giorni di pagamento** del contratto se sono meno.
 
-Lo **Stato** è uno di questi: "Da pagare entro il …", "In scadenza il …" (dai giorni della regola **Avviso di scadenza (giorni prima)**, il valore predefinito è 5), "Scaduto il …", **Pagato**. Una scadenza superata dice anche gli interessi di mora maggiorati di 4 punti. Il programma li indica soltanto, non li calcola.
+Lo **Stato** è uno di questi: "Da pagare entro il …", "In scadenza il …" (dai giorni della regola **Avviso di scadenza (giorni prima)**, il valore predefinito è 5), "Scaduto il …", **Pagato**. Per una scadenza superata la colonna **Note** dice anche il ritardo e gli interessi di mora, maggiorati di 4 punti: "Scaduto il …, … gg di ritardo: interessi di mora maggiorati di … punti.". Il programma li indica soltanto, non li calcola.
 
 ### Registrare un pagamento
 

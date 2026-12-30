@@ -41,7 +41,7 @@ predefinita solo gli amministratori, oppure anche l'ufficio. Chi chiede una corr
 | Dato | Come si ottiene |
 |---|---|
 | Inizio | L'ora in cui la partita entra **In molitura**. |
-| Linea | Quella scelta all'avvio o, per una partita prenotata, quella dello slot della prenotazione. Con una sola linea attiva il programma usa quella. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura). |
+| Linea | Quella scelta all'avvio o, per una partita prenotata, quella dello slot della prenotazione, se è ancora attiva. Con una sola linea attiva il programma usa quella. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura). |
 | Fine | L'ora del completamento. Non può precedere l'inizio. |
 | Olio in kg e in litri | Scrivi la quantità in una unità; l'altra la calcola il programma con la densità. |
 | Unità misurata | Quella in cui hai scritto la quantità: **L** o **kg**. |

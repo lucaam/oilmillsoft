@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Amministrazione, Titolare, Molitura]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 2
-aggiornato: 2026-12-29
-codice: e6775296
+versione: 3
+aggiornato: 2026-12-30
+codice: 1c1ff7ee
 ---
 
 # UC-OLI-04 · Controllare l'autoconsumo e il fascicolo
@@ -27,7 +27,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 
 ## Come si svolge
 1. Nella scheda «Conformità» del cliente, l'ufficio compila il «Profilo della campagna»: «Destinazione dell'olio», «Fascicolo aziendale», «Data del fascicolo o della verifica», «CUAA», «Olio molito altrove», «Resa prudente del cliente», «Note», e preme «Salva il profilo».
-2. La pagina «Autoconsumo» mostra per ogni produttore «Caricato presso questo frantoio», «Molito altrove», «Previsione», «Totale», la soglia, «Residuo» e lo stato: «In regola», «Vicino alla soglia», «Fascicolo richiesto». Si filtra per stato, fascicolo, destinazione e campagna; «Esporta CSV».
+2. La pagina «Autoconsumo» mostra per ogni produttore «Caricato qui» (l'olio caricato presso questo frantoio), «Molito altrove», «Previsione», «Totale» con la soglia, «Residuo», «Destinazione», «Fascicolo» e lo stato: «In regola», «Vicino alla soglia», «Fascicolo richiesto». Si filtra per stato, fascicolo, destinazione e campagna; «Esporta CSV».
 3. Pesate, coda e schede mostrano gli stessi stati come segnali.
 4. Quando la Molitura avvia una partita di un produttore con «Fascicolo richiesto», il sistema avvisa, chiede un motivo oppure blocca.
 
@@ -118,7 +118,7 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 - Profilo: `clean_profile`, `update_profile` (`_carried_fascicolo`; «Da riconfermare» rifiutato se scritto dall'ufficio); regole: `clean_policy`, `update_policy` (`cap_above_legal`); `update_campaign_yield` (ADMINS).
 - Viste: `views/compliance.py` (`compliance/self-use/`, `export.csv`, `customers/{id}/compliance/` STAFF; `admin-policy/compliance/` GET STAFF, PATCH ADMINS; `compliance/campaigns/{id}/` ADMINS).
 - Soglie: `FASCICOLO_SELF_USE_MAX` 350 kg dal 25/08/2016, `MONTHLY_REG_MAX` 700 kg (migrazione `0061_e0_seed_thresholds.py`).
-- UI: `pages/SelfUsePage.jsx`, `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/compliance.json`.
+- UI: `pages/SelfUsePage.jsx` (da d9c98631 le intestazioni della tabella sono brevi, `compliance.selfuse.columns.loaded` «Caricato qui», `destination` «Destinazione», `fascicolo` «Fascicolo»; il profilo e le altre viste tengono `compliance.loaded_here`, `compliance.fields.destination` e `fascicolo`), `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/compliance.json`.
 - Test: `apps/backend/oilmill/tests/test_compliance.py`, `test_compliance_guards.py`, `test_self_use_api.py`; E2E `tests/e2e/compliance.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` R1, R3; `docs/specs/amministrazione-sian.md` §1.2; `docs/specs/amministrazione-sian-pacchetti.md` §3 (ADM-1); revisione A1-A12 in `docs/specs/amministrazione-revisione-ondata-e.md`. La soglia mensile (500 o 700 kg) è una domanda all'ICQRF in `docs/piano-ripresa.md` §7.
 

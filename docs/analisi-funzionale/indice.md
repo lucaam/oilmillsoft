@@ -26,7 +26,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 |---|---|---|---|---|---|
 | UC-CON-01 | [Registrare la pesata delle olive](casi-uso/conferimento/UC-CON-01-registrare-pesata.md) | Pesatore, Mulettista, Ufficio, Titolare | 29 | 11 | da revisionare |
 | UC-CON-02 | [Validare, correggere o eliminare una pesata](casi-uso/conferimento/UC-CON-02-validare-correggere-pesata.md) | Ufficio, Titolare | 53 | 12 | da revisionare |
-| UC-CON-03 | [Indicare la provenienza delle olive](casi-uso/conferimento/UC-CON-03-provenienza.md) | Ufficio, Pesatore | 30 | 6 | da revisionare |
+| UC-CON-03 | [Indicare la provenienza delle olive](casi-uso/conferimento/UC-CON-03-provenienza.md) | Ufficio, Pesatore | 31 | 6 | da revisionare |
 | UC-CON-04 | [Stampare la ricevuta di conferimento](casi-uso/conferimento/UC-CON-04-ricevuta-conferimento.md) | Ufficio, Pesatore | 29 | 8 | da revisionare |
 | UC-CON-05 | [Prenotare la molitura](casi-uso/conferimento/UC-CON-05-prenotare-molitura.md) | Titolare, Ufficio | 39 | 9 | da revisionare |
 | UC-CON-06 | [Prenotare la molitura dalla pagina pubblica](casi-uso/conferimento/UC-CON-06-prenotazione-online.md) | Titolare, Ufficio | 34 | 8 | da revisionare |
@@ -35,7 +35,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-MOL-01 | [Formare la partita e metterla in coda](casi-uso/molitura/UC-MOL-01-formare-partita.md) | Ufficio, Molitura, Titolare | 30 | 7 | da revisionare |
-| UC-MOL-02 | [Gestire la coda di molitura](casi-uso/molitura/UC-MOL-02-gestire-coda.md) | Molitura, Ufficio, Titolare | 36 | 7 | da revisionare |
+| UC-MOL-02 | [Gestire la coda di molitura](casi-uso/molitura/UC-MOL-02-gestire-coda.md) | Molitura, Ufficio, Titolare | 37 | 7 | da revisionare |
 | UC-MOL-03 | [Mostrare la coda ai clienti](casi-uso/molitura/UC-MOL-03-coda-pubblica.md) | Titolare, Molitura, Ufficio | 27 | 7 | da revisionare |
 | UC-MOL-04 | [Registrare la molitura e l'olio prodotto](casi-uso/molitura/UC-MOL-04-registrare-molitura.md) | Molitura, Ufficio, Titolare | 36 | 9 | da revisionare |
 | UC-MOL-05 | [Correggere l'olio dopo la molitura](casi-uso/molitura/UC-MOL-05-correggere-olio.md) | Amministrazione, Titolare | 25 | 6 | da revisionare |
@@ -97,17 +97,17 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-SIA-01 | [Preparare le registrazioni SIAN dagli eventi](casi-uso/sian/UC-SIA-01-bozze-dagli-eventi.md) | Amministrazione | 40 | 7 | da revisionare |
-| UC-SIA-02 | [Rivedere, correggere e confermare le registrazioni](casi-uso/sian/UC-SIA-02-rivedere-confermare.md) | Amministrazione, Titolare | 49 | 11 | da revisionare |
-| UC-SIA-03 | [Classificare l'olio per il SIAN](casi-uso/sian/UC-SIA-03-classificare-olio.md) | Amministrazione, Titolare | 35 | 10 | da revisionare |
-| UC-SIA-04 | [Inviare, registrare l'esito, rettificare e annullare](casi-uso/sian/UC-SIA-04-invio-esiti-rettifiche.md) | Amministrazione | 39 | 4 | da revisionare |
+| UC-SIA-02 | [Rivedere, correggere e confermare le registrazioni](casi-uso/sian/UC-SIA-02-rivedere-confermare.md) | Amministrazione, Titolare | 50 | 11 | da revisionare |
+| UC-SIA-03 | [Classificare l'olio per il SIAN](casi-uso/sian/UC-SIA-03-classificare-olio.md) | Amministrazione, Titolare | 36 | 11 | da revisionare |
+| UC-SIA-04 | [Inviare, registrare l'esito, rettificare e annullare](casi-uso/sian/UC-SIA-04-invio-esiti-rettifiche.md) | Amministrazione | 40 | 5 | da revisionare |
 | UC-SIA-05 | [Tenere sotto controllo le scadenze SIAN](casi-uso/sian/UC-SIA-05-scadenze.md) | Amministrazione, Titolare | 27 | 5 | da revisionare |
 | UC-SIA-06 | [Controlli delle registrazioni SIAN prima della conferma e dell'invio](casi-uso/sian/UC-SIA-06-controlli.md) | Amministrazione, Titolare | 34 | 4 | da revisionare |
 
 ## Conto proprio
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
-| UC-PRP-01 | [Comprare olive (contratti e assunzioni)](casi-uso/conto-proprio/UC-PRP-01-acquistare-olive.md) | Titolare, Amministrazione | 41 | 10 | da revisionare |
-| UC-PRP-02 | [Molire le olive del frantoio](casi-uso/conto-proprio/UC-PRP-02-molitura-conto-proprio.md) | Titolare, Molitura | 29 | 5 | da revisionare |
+| UC-PRP-01 | [Comprare olive (contratti e assunzioni)](casi-uso/conto-proprio/UC-PRP-01-acquistare-olive.md) | Titolare, Amministrazione | 45 | 11 | da revisionare |
+| UC-PRP-02 | [Molire le olive del frantoio](casi-uso/conto-proprio/UC-PRP-02-molitura-conto-proprio.md) | Titolare, Molitura | 30 | 5 | da revisionare |
 | UC-PRP-03 | [Comprare olio sfuso](casi-uso/conto-proprio/UC-PRP-03-acquistare-olio-sfuso.md) | Titolare, Amministrazione | 26 | 5 | da revisionare |
 | UC-PRP-04 | [Vendere olio sfuso](casi-uso/conto-proprio/UC-PRP-04-vendere-olio-sfuso.md) | Titolare, Amministrazione | 31 | 9 | da revisionare |
 | UC-PRP-05 | [Pagare i fornitori e le autofatture](casi-uso/conto-proprio/UC-PRP-05-pagare-fornitori.md) | Amministrazione | 29 | 7 | da revisionare |
@@ -116,7 +116,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-COO-01 | [Libro soci e quote](casi-uso/cooperativa/UC-COO-01-libro-soci.md) | Titolare, Amministrazione | 30 | 8 | da revisionare |
-| UC-COO-02 | [Conferimenti dei soci](casi-uso/cooperativa/UC-COO-02-conferimenti-soci.md) | Titolare, Ufficio | 27 | 7 | da revisionare |
+| UC-COO-02 | [Conferimenti dei soci](casi-uso/cooperativa/UC-COO-02-conferimenti-soci.md) | Titolare, Ufficio | 29 | 8 | da revisionare |
 | UC-COO-03 | [Liquidare i soci](casi-uso/cooperativa/UC-COO-03-liquidazione.md) | Titolare, Amministrazione | 40 | 10 | da revisionare |
 | UC-COO-04 | [Ristorni e prevalenza](casi-uso/cooperativa/UC-COO-04-ristorni-prevalenza.md) | Titolare, Amministrazione | 34 | 8 | da revisionare |
 
@@ -131,12 +131,12 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-CTR-01 | [La dashboard](casi-uso/controllo/UC-CTR-01-dashboard.md) | Titolare, Ufficio | 27 | 7 | da revisionare |
-| UC-CTR-02 | [Statistiche della campagna](casi-uso/controllo/UC-CTR-02-statistiche-campagna.md) | Titolare | 23 | 4 | da revisionare |
-| UC-CTR-03 | [Il registro attività](casi-uso/controllo/UC-CTR-03-registro-attivita.md) | Titolare, Amministrazione | 31 | 7 | da revisionare |
+| UC-CTR-02 | [Statistiche della campagna](casi-uso/controllo/UC-CTR-02-statistiche-campagna.md) | Titolare | 24 | 4 | da revisionare |
+| UC-CTR-03 | [Il registro attività](casi-uso/controllo/UC-CTR-03-registro-attivita.md) | Titolare, Amministrazione | 32 | 7 | da revisionare |
 | UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 28 | 5 | da revisionare |
 | UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 17 | 4 | da revisionare |
 
-Totale: 72 casi d'uso, 2473 regole, 549 domande.
+Totale: 72 casi d'uso, 2487 regole, 553 domande.
 
 ## Documenti di supporto
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.

@@ -7,7 +7,7 @@ revisori: [Amministrazione, Ufficio, Titolare]
 stato: da revisionare
 versione: 6
 aggiornato: 2026-12-30
-codice: e6775296
+codice: 1c1ff7ee
 ---
 
 # UC-PRO-02 · Emettere un DDT

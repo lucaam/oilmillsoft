@@ -165,12 +165,13 @@ stampata nessuna.
 
 La pagina mostra:
 
-- **Pesata** con il numero e lo **Stato**: **Da validare** o **Validata** finché la pesata non è in
-  coda, poi lo stato della partita (**In attesa**, **In molitura**, **Pronto**, **Ritirato**);
+- lo **Stato**: **Da validare** o **Validata** finché la pesata non è in coda, poi lo stato della
+  partita (**In attesa**, **In molitura**, **Pronto**, **Ritirato**). Il numero della pesata non
+  compare;
 - **Numero in coda**, cioè il numero della partita;
 - **Netto** e **Tara**;
 - il **Cliente** mascherato, oppure **Non associato**;
-- in **Dettagli**: **Data e ora**, **Fonte** e **Codice cliente**. Mentre la partita è in coda,
+- in **Dettagli**: **Data e ora** e **Codice cliente**. Mentre la partita è in coda,
   anche **Inizio stimato** e **Fine prevista**. Mentre è in molitura, **In molitura** con l'ora in
   cui la molitura è partita («dalle …») e **Fine prevista**;
 - **Mostra il nome del cliente**, per lo sblocco del nome;

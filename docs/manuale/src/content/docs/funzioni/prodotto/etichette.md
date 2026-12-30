@@ -151,7 +151,7 @@ Il programma non propone mai valori predefiniti.
 5. Controlla **Modello**: il programma propone il **Modello predefinito** dell'articolo, se è attivo. Scegline un altro se serve: un modello scelto a mano resta anche se poi cambi articolo.
 6. In **Confezioni** scrivi quante etichette servono. Vuoto: tutte le confezioni del formato nel lotto.
 7. In **Di scorta** aggiungi le etichette in più.
-8. In **Formato della TMC**, accanto a **Di scorta**, scegli come stampare il termine: **entro il gg/mm/aaaa** o **entro fine mm/aaaa**. Il campo cambia solo la stampa, non la data del lotto.
+8. In **Formato della TMC**, sotto **Confezioni** e **Di scorta**, scegli come stampare il termine: **entro il gg/mm/aaaa** o **entro fine mm/aaaa**. Il campo cambia solo la stampa, non la data del lotto.
 9. Scegli **Anteprima**. Compaiono il numero di etichette e la griglia del foglio, gli **Avvisi** e i pannelli **Fronte** e **Retro** come verranno stampati.
 10. Controlla gli avvisi e scegli **Stampa**. Il programma registra la stampa e apre il PDF.
 
