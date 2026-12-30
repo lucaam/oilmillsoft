@@ -110,7 +110,15 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SEMGREP_SEND_METRICS=off \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP:/out" -w /src "$SEMGREP_IMAGE" \
             semgrep scan --metrics=off --disable-version-check "${args[@]}" \
-              --text --sarif-output=/out/semgrep.sarif
+              --text --sarif-output=/out/semgrep-all.sarif
+
+      # The SARIF keeps the findings of a nosemgrep comment, marked "suppressions": code scanning
+      # ignores the mark and would open them as alerts. They leave the file here.
+      - name: Drop the findings suppressed in the source
+        run: |
+          jq '.runs[].results |= map(select((.suppressions // []) | length == 0))' \
+            "$RUNNER_TEMP/semgrep-all.sarif" > "$RUNNER_TEMP/semgrep.sarif"
+          jq -r '.runs[] | "\(.results | length) findings to upload"' "$RUNNER_TEMP/semgrep.sarif"
 
       - name: Upload to code scanning
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
