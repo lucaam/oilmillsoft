@@ -325,6 +325,8 @@
       "milling": "Molitura",
       "milling_help": "Le moliture completate senza acque registrate; la misura prende la data di fine molitura. Una stima si misura dalla sua riga.",
       "millings_failed": "Impossibile leggere le moliture.",
+      "age_state_warning": "Avviso:",
+      "age_state_over": "Oltre il limite:",
       "age_days_one": "{{count}} giorno (dal {{since}})",
       "age_days_other": "{{count}} giorni (dal {{since}})"
     },
