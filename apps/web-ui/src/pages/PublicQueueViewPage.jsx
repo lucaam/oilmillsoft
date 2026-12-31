@@ -235,6 +235,13 @@ export default function PublicQueueViewPage() {
   const carouselEnabled = Boolean(carouselConfig.carousel_enabled)
   // the kiosk shows what fits on the screen; a phone scrolls, so it gets the whole page
   const effectivePageSize = kiosk ? Math.max(1, Math.min(maxCardsPerPage, readyGrid.slots || maxCardsPerPage)) : maxCardsPerPage
+  // another number of cards, or of cards a page: the carousel starts again from its first page
+  const paging = `${spotlightNow.length}:${effectivePageSize}`
+  const [pagedFor, setPagedFor] = useState(paging)
+  if (pagedFor !== paging) {
+    setPagedFor(paging)
+    setCarouselPage(0)
+  }
   const readyPagesCount = Math.max(1, Math.ceil(spotlightNow.length / effectivePageSize))
   const safeCarouselPage = carouselPage % readyPagesCount
   const readyTicketsPage = spotlightNow.slice(safeCarouselPage * effectivePageSize, (safeCarouselPage + 1) * effectivePageSize)
@@ -243,8 +250,6 @@ export default function PublicQueueViewPage() {
   const carouselCountdown = carouselEnabled && readyPagesCount > 1
     ? Math.max(0, Math.ceil((1 - carouselProgress) * carouselSeconds))
     : null
-
-  useEffect(() => { setCarouselPage(0) }, [spotlightNow.length, effectivePageSize])
 
   // Kiosk: keep the TV screen on (Screen Wake Lock API, where available), and take the lock
   // again when the page becomes visible (browsers release it when the tab is hidden).
