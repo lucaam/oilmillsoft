@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Group, Tooltip } from '@mantine/core'
+import { ActionIcon, Box, Group, Tooltip } from '@mantine/core'
 import { IconClock, IconDeviceMobile, IconMail } from '@tabler/icons-react'
 import { NetworkError, apiFetch, describeError, onDataChanged } from '../../lib/api'
 import { uuidv4 } from '../../offline/ids'
@@ -154,15 +154,18 @@ function NoticeButtons({ ticket }) {
         })}
         {latest && (
           <Tooltip label={latest.error_code ? reasonText(latest.error_code) : t(`notices.status.${latest.status}`)}>
-            <StatusBadge
-              tone={statusColor(latest.status)}
-              leftSection={pending ? <IconClock size={12} /> : null}
-              data-test-subj="notice-status"
-              data-status={latest.status}
-              data-channel={latest.channel}
-            >
-              {t(`notices.channel.${latest.channel}`)}: {t(`notices.status.${latest.status}`)}
-            </StatusBadge>
+            {/* one subject per partita: a list of ready partite has a notice-status each */}
+            <Box component="span" data-test-subj={`notice-status-${ticketId}`}>
+              <StatusBadge
+                tone={statusColor(latest.status)}
+                leftSection={pending ? <IconClock size={12} /> : null}
+                data-test-subj="notice-status"
+                data-status={latest.status}
+                data-channel={latest.channel}
+              >
+                {t(`notices.channel.${latest.channel}`)}: {t(`notices.status.${latest.status}`)}
+              </StatusBadge>
+            </Box>
           </Tooltip>
         )}
       </Group>

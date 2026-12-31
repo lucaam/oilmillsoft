@@ -104,6 +104,29 @@ describe('NotifyActions', () => {
     expect(badge).toHaveAttribute('data-status', 'failed')
   })
 
+  it('gives the outcome of each partita its own subject, around the generic one', async () => {
+    routes({
+      'GET /customer-notifications/?ticket_id=12': { results: [{ id: 9, channel: 'email', status: 'failed', error_code: 'smtp_error' }], availability: available },
+      'GET /customer-notifications/?ticket_id=13': { results: [{ id: 10, channel: 'sms', status: 'sent', error_code: '' }], availability: available },
+    })
+    wrap(
+      <>
+        <NotifyActions ticket={{ ...ready(), status: 'collected' }} user={office} />
+        <NotifyActions ticket={{ ...ready({ id: 5 }), id: 13 }} user={office} />
+      </>,
+    )
+    const first = await screen.findByTestId('notice-status-12')
+    const second = await screen.findByTestId('notice-status-13')
+    expect(first).toHaveTextContent('Email: non inviato')
+    expect(within(first).getByTestId('notice-status')).toHaveAttribute('data-status', 'failed')
+    expect(within(second).getByTestId('notice-status')).toHaveAttribute('data-status', 'sent')
+    expect(within(second).getByTestId('notice-status')).toHaveAttribute('data-channel', 'sms')
+    expect(screen.getAllByTestId('notice-status')).toHaveLength(2)
+    // the reason in the tooltip of the outcome
+    fireEvent.mouseEnter(first)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Server email non raggiungibile o invio rifiutato')
+  })
+
   it('queues the email only after the confirmation, with an Idempotency-Key, and says it is sending', async () => {
     let sent = false
     const calls = routes({
