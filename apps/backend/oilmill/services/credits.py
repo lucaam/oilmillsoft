@@ -950,8 +950,7 @@ def record_payment(data, *, actor):
     if len(reference) > 64:
         raise CreditError(400, "invalid_reference", "Riferimento troppo lungo.", field="reference")
     notes = data.get("notes").strip() if isinstance(data.get("notes"), str) else ""
-    raw_acknowledge = data.get("acknowledge") or []
-    acknowledge = [code for code in raw_acknowledge if isinstance(code, str)] if isinstance(raw_acknowledge, list) else []
+    acknowledge = common.acknowledged(data)
     manual = _parse_allocations(data.get("allocations"))
     auto = data.get("auto_allocate", True) is not False
     choice, document_value = _document_choice(data)

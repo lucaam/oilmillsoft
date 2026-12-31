@@ -28,7 +28,7 @@ from ..models import (
     Payment,
     PriceListItem,
 )
-from . import credits, pricing, staff_alerts, thresholds
+from . import common, credits, pricing, staff_alerts, thresholds
 from .audit import record as audit
 from .common import as_id, quantize, text, user_or_none
 from .einvoicing.common import visible_fiscal_documents
@@ -537,11 +537,6 @@ def _cash_limit(day) -> Decimal:
         raise ByProductError(409, "threshold_missing", str(exc), threshold=thresholds.CASH_LIMIT) from None
 
 
-def _acknowledged(data):
-    raw = data.get("acknowledge") or []
-    return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
-
-
 def _optional_text(data, field, maximum):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
@@ -565,7 +560,7 @@ def record_sale(data, *, actor):
     sold_on = credits.parse_day(data.get("sold_on"), "sold_on", default=timezone.localdate())
     reference = _optional_text(data, "reference", REFERENCE_MAX)
     notes = _optional_text(data, "notes", 2000)
-    acknowledge = _acknowledged(data)
+    acknowledge = common.acknowledged(data)
     choice, document_value = credits._document_choice(data)
     if choice == "new" and document_value["kind"] == FiscalDocument.KIND_INVOICE and customer_id is None:
         raise _customer_required()

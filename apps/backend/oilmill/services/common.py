@@ -41,6 +41,12 @@ def as_id(value):
     return None
 
 
+def acknowledged(data) -> set:
+    """The ``acknowledge`` codes of a body: the strings of a list, nothing for anything else."""
+    raw = data.get("acknowledge") if isinstance(data, dict) else None
+    return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
+
+
 def username(user):
     """A user's username; None when missing."""
     return user.get_username() if user is not None else None

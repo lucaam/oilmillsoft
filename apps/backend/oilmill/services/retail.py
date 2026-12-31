@@ -40,7 +40,7 @@ from ..models import (
 )
 from . import byproducts, credits, finished_goods, pricing, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .common import CENT, as_id, parse_day, quantize, text, user_or_none
+from .common import CENT, acknowledged, as_id, parse_day, quantize, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -129,11 +129,6 @@ def _reason(value):
         return stock.clean_reason(value, required=True)
     except stock.StockError as exc:
         raise RetailError(exc.status, exc.code, str(exc), field="reason", **exc.extra) from None
-
-
-def _acknowledged(data):
-    raw = data.get("acknowledge") or []
-    return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
 
 
 def _publish(actor, sale=None, **ids):
@@ -322,7 +317,7 @@ def create_sale(data, *, actor):
         raise RetailError(400, "customer_required_for_invoice", "Una fattura richiede il cliente: indicalo nella vendita.",
                           field="customer_id")
     notes = _optional_text(data.get("notes"), "notes")
-    acknowledge = _acknowledged(data)
+    acknowledge = acknowledged(data)
     today = timezone.localdate()
     with transaction.atomic():
         customer = None

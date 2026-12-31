@@ -47,7 +47,7 @@ from ..models import (
 )
 from . import common, credits, numbering, staff_alerts, thresholds
 from .audit import record as audit
-from .common import CENT, local_day, quantize, text, user_or_none
+from .common import CENT, acknowledged, local_day, quantize, text, user_or_none
 from .partita import KG, group_identity
 
 logger = logging.getLogger(__name__)
@@ -202,11 +202,6 @@ def reason_text(value, *, field="reason", code="reason_required", minimum=REASON
         raise PurchaseError(400, code, f"Indica un motivo da {minimum} a {REASON_MAX} caratteri.", field=field,
                             min_length=minimum, max_length=REASON_MAX)
     return reason
-
-
-def acknowledged(data) -> set:
-    raw = data.get("acknowledge") if isinstance(data, dict) else None
-    return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
 
 
 def threshold(code, *, on):
