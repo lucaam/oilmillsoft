@@ -7,7 +7,6 @@ services:
     restart: unless-stopped
     build:
       context: ./apps/backend
-      network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     environment:
@@ -24,14 +23,16 @@ services:
       OILMILL_VAPID_PUBLIC_KEY: ${OILMILL_VAPID_PUBLIC_KEY:-}
       OILMILL_VAPID_PRIVATE_KEY: ${OILMILL_VAPID_PRIVATE_KEY:-}
       OILMILL_VAPID_SUBJECT: ${OILMILL_VAPID_SUBJECT:-}
-      OILMILL_CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,http://localhost:5176,http://127.0.0.1:5176,http://web-ui:5176${OILMILL_EXTRA_CSRF_ORIGINS:-,http://192.168.64.4:5176}
+      # OILMILL_EXTRA_CSRF_ORIGINS (in .env): more origins after a leading comma, e.g. the UI at the
+      # LAN address of this computer, for a tablet: ",http://<ip>:5176"
+      OILMILL_CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,http://localhost:5176,http://127.0.0.1:5176,http://web-ui:5176${OILMILL_EXTRA_CSRF_ORIGINS:-}
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
       OILMILL_REDIS_URL: redis://redis:6379/0
     user: "0:0"
     volumes:
       - ./apps/backend:/app
     # configure_sso does nothing without OILMILL_OIDC_ISSUER (SSO stays off: dev/sso/README.md)
-    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && python manage.py configure_sso && python manage.py first_run_setup && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
+    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && python manage.py configure_sso && python manage.py first_run_setup && exec daphne -b 0.0.0.0 -p 8010 config.asgi:application"
     ports:
       - "8010:8010"
     healthcheck:
@@ -56,7 +57,6 @@ services:
     profiles: ["test"]
     build:
       context: ./apps/backend
-      network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
         INSTALL_DEV: "true"
@@ -73,20 +73,31 @@ services:
       postgres:
         condition: service_healthy
 
-  # Ingestion service tests (docker compose --profile test run --rm ingestion-test).
-  # Works on a copy of the sources so nothing is written into the bind mount.
+  # Ingestion service tests (docker compose --profile test run --rm ingestion-test), as the CI job:
+  # the hash-checked locks (the tools, then the image's runtime dependencies over them) and the
+  # package from the working directory, as in the image. Works on a copy of the sources so
+  # nothing is written into the bind mount.
   ingestion-test:
     profiles: ["test"]
     image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
     volumes:
       - ./services/ingestion:/src:ro
-    command: sh -c "cp -r /src /tmp/ingestion && cd /tmp/ingestion && pip install -q --disable-pip-version-check '.[dev]' && ruff check . && pytest -q"
+    environment:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_ROOT_USER_ACTION: ignore
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: >-
+      sh -c "cp -r /src /tmp/ingestion && cd /tmp/ingestion
+      && pip install -q --require-hashes --no-deps -r requirements-dev.lock
+      && pip install -q --require-hashes --no-deps -r requirements.lock
+      && pip check
+      && ruff check --no-cache .
+      && python -m pytest -q -p no:cacheprovider"
 
   worker:
     restart: unless-stopped
     build:
       context: ./apps/backend
-      network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     command: celery -A config worker -l info --concurrency=2
@@ -106,7 +117,6 @@ services:
     restart: unless-stopped
     build:
       context: ./services/ingestion
-      network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     environment:
@@ -122,7 +132,6 @@ services:
     restart: unless-stopped
     build:
       context: ./apps/backend
-      network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     user: "0:0"
@@ -152,13 +161,16 @@ services:
       context: .
       dockerfile: apps/web-ui/Dockerfile
       target: dev
-      network: host
     working_dir: /app/apps/web-ui
     volumes:
       - ./apps/web-ui/src:/app/apps/web-ui/src
       - ./apps/web-ui/public:/app/apps/web-ui/public
       - ./apps/web-ui/index.html:/app/apps/web-ui/index.html
       - ./apps/web-ui/vite.config.js:/app/apps/web-ui/vite.config.js
+    environment:
+      # extra hosts Vite answers to, for example the LAN IP of this machine to open the UI from a
+      # tablet (with the same origin in OILMILL_EXTRA_CSRF_ORIGINS): VITE_ALLOWED_HOSTS=192.168.1.10
+      VITE_ALLOWED_HOSTS: ${VITE_ALLOWED_HOSTS:-}
     depends_on:
       backend:
         condition: service_healthy

@@ -1,32 +1,43 @@
-# Development stack on the host network (Linux with a VPN, where the bridge networks do not work):
+# Development stack on the host network (Linux with a VPN, where the bridge networks do not work),
+# the image builds too:
 #   docker compose -f docker-compose.yml -f dev/compose.linux.yml up --build
 # The SSO and simulator overrides have their own compose.linux.yml, added after this file.
 services:
   backend:
+    build:
+      network: host
     network_mode: host
     ports: !reset []
     environment:
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@127.0.0.1:5432/oilmill
       OILMILL_REDIS_URL: redis://127.0.0.1:6379/0
-    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && python manage.py configure_sso && python manage.py first_run_setup && daphne -b 127.0.0.1 -p 8010 config.asgi:application"
+    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && python manage.py configure_sso && python manage.py first_run_setup && exec daphne -b 127.0.0.1 -p 8010 config.asgi:application"
 
   worker:
+    build:
+      network: host
     network_mode: host
     environment:
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@127.0.0.1:5432/oilmill
       OILMILL_REDIS_URL: redis://127.0.0.1:6379/0
 
   ingestion:
+    build:
+      network: host
     network_mode: host
     command: ["python", "-m", "ingestion.main", "daemon", "--forklift-log", "/data/forklift/extrim.log", "--backend-url", "http://127.0.0.1:8010", "--state-file", "/data/forklift/state.json", "--poll-seconds", "2"]
 
   socket-reader:
+    build:
+      network: host
     network_mode: host
     ports: !reset []
     environment:
       BACKEND_URL: http://127.0.0.1:8010/api/v1
 
   web-ui:
+    build:
+      network: host
     network_mode: host
     ports: !reset []
     environment:

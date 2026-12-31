@@ -168,10 +168,10 @@ sul `.env`: impostarle nel `.env` non ha effetto.
 | Variabile | Valore | Servizi | Effetto |
 |---|---|---|---|
 | `OILMILL_DEBUG` | `false` | backend, worker, beat, socket-reader | Debug spento. Con debug spento il backend rifiuta chiavi e segreti di sviluppo, l'API risponde solo in JSON (niente pagine HTML dell'API navigabile) e `/media/` lo serve solo nginx, dal volume. |
-| `OILMILL_ENABLE_DEBUG_ENDPOINTS` | `false` | idem | Strumenti di sviluppo (`oilmill_dev`, pagina **Debug**). Con `true` e debug spento il backend non parte; l'immagine non contiene comunque l'app. |
-| `OILMILL_USE_X_FORWARDED_HOST` | `true` | idem | Usa l'host inoltrato da nginx per i link assoluti. Valore predefinito del codice: `false`. |
-| `OILMILL_DATABASE_URL` | `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}` | idem | Database. Valore predefinito del codice: `postgresql://oilmill:oilmill@localhost:5432/oilmill`. |
-| `OILMILL_REDIS_URL` | `redis://redis:6379/0` | idem | Redis per Celery, websocket e cache. Valore predefinito del codice: `redis://localhost:6379/0`. |
+| `OILMILL_ENABLE_DEBUG_ENDPOINTS` | `false` | backend, worker, beat | Strumenti di sviluppo (`oilmill_dev`, pagina **Debug**). Con `true` e debug spento il backend non parte; l'immagine non contiene comunque l'app. |
+| `OILMILL_USE_X_FORWARDED_HOST` | `true` | backend, worker, beat | Usa l'host inoltrato da nginx per i link assoluti. Valore predefinito del codice: `false`. |
+| `OILMILL_DATABASE_URL` | `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}` | backend, worker, beat | Database. Valore predefinito del codice: `postgresql://oilmill:oilmill@localhost:5432/oilmill`. |
+| `OILMILL_REDIS_URL` | `redis://redis:6379/0` | backend, worker, beat | Redis per Celery, websocket e cache. Valore predefinito del codice: `redis://localhost:6379/0`. |
 | `OILMILL_SECURE_PROXY_SSL_HEADER`, `OILMILL_SECURE_COOKIES` | `true` | backend, solo con l'override HTTPS | Vedi [HTTPS](/manuale/riferimento/variabili/#https). |
 | `OILMILL_NUM_PROXIES` | `2` | backend e web, solo con l'override HTTPS | Senza l'override vale quella del `.env`, valore predefinito `1`. |
 | `SCALE_LISTEN_PORT` | `9001` | socket-reader | Porta su cui il lettore ascolta nel container in modalità server TCP, pubblicata su `OILMILL_SCALE_PORT`. Prevale sulla **Porta TCP** della pagina. |

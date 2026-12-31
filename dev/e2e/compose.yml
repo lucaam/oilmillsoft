@@ -15,7 +15,7 @@ services:
       OILMILL_THROTTLE_LOGIN: 1000/min
       OILMILL_THROTTLE_PUBLIC_UNLOCK: 1000/min
       OILMILL_THROTTLE_SSO: 1000/min
-      # wave H (WH-B): the public booking requests and reads come from the same container IP too
+      # the public booking requests and reads come from the same container IP too
       OILMILL_THROTTLE_PUBLIC_BOOKING: 1000/hour
       OILMILL_THROTTLE_PUBLIC_BOOKING_READ: 1000/min
       # the anonymous reads (login page, public queue and links) as well

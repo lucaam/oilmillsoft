@@ -136,7 +136,7 @@ Con un proxy TLS già presente (router, reverse proxy aziendale) al posto di Cad
 
 Non contiene lo spool della bilancia (`scale_spool`) né lo stato del muletto (`forklift_state`): le pesate in attesa vengono reinviate dai dispositivi, e uno spool vecchio rimanderebbe pesate già registrate.
 
-Prima di cifrare, il dump viene riletto con `pg_restore --list`; dopo la scrittura l'archivio viene decifrato e se ne controlla il contenuto. Un backup che non passa la verifica non viene tenuto e lo script esce con errore. I backup più vecchi di `OILMILL_BACKUP_KEEP_DAYS` giorni (default 30, `0` = tutti) vengono cancellati dalla cartella di destinazione.
+Prima di cifrare, il dump viene riletto con `pg_restore --list`; dopo la scrittura l'archivio viene decifrato e se ne controlla il contenuto. Con `OILMILL_BACKUP_VERIFY_RESTORE=1` il dump viene anche caricato in un database temporaneo dello stesso Postgres (`<db>_backup_verify`), che deve contenere le migrazioni applicate e poi viene cancellato: serve lo spazio per una seconda copia del database. Un backup che non passa la verifica non viene tenuto e lo script esce con errore. I backup più vecchi di `OILMILL_BACKUP_KEEP_DAYS` giorni (default 30, `0` = tutti) vengono cancellati dalla cartella di destinazione.
 
 ### Backup notturno
 ```sh
@@ -250,6 +250,7 @@ Per tornare indietro:
   - Le letture sotto `OILMILL_SCALE_ZERO_BAND_KG` (default 2 kg) valgono "pedana vuota" e riarmano la cattura.
   - Le pesate non ancora confermate restano nello spool (volume `scale_spool`) e vengono reinviate da sole. Quelle rifiutate dal backend finiscono in `scale-rejected.jsonl` nello stesso volume: `docker compose exec socket-reader cat /var/lib/oilmill/scale-rejected.jsonl`.
 - **Muletto** (profilo `forklift`): legge `extrim.log` dalla cartella `OILMILL_FORKLIFT_LOG_DIR`, in sola lettura. Posizione di lettura, righe rifiutate dal backend, pesate che il daemon non sa leggere (un peso che non è un numero, `invalid_record`) e righe oltre i 64 KiB (un log corrotto, `line_too_long`) stanno nel volume `forklift_state`: `docker compose exec forklift-daemon cat /data/state/forklift_offset.deadletter.jsonl`.
+- **Limiti dei container.** Backend, worker, beat, lettore della bilancia e daemon del muletto girano senza capability e senza escalation dei privilegi, con i limiti di memoria del chart: 768 MB backend e worker, 256 MB beat, 192 MB il lettore, 128 MB il daemon. Un processo che li supera viene ucciso dal kernel, e `journalctl -k | grep -i 'out of memory'` (oppure `dmesg`) lo mostra. Se era il processo principale, il container riparte e il suo `docker inspect -f '{{.RestartCount}}' <container>` cresce; nel worker muore di solito un processo figlio, e il log del worker scrive `WorkerLostError`.
 - **Duplicati.** `docker compose exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
 - **Account bloccato da tentativi errati.** `docker compose exec backend python manage.py unlock_login <utente>`.
 - **Log.** Si leggono con `docker compose logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`. Docker ruota i log di ogni container (`OILMILL_LOG_MAX_SIZE`, default 10 MB, per `OILMILL_LOG_MAX_FILES` file, default 5).

@@ -109,7 +109,7 @@ export default defineConfig({
   server: {
     port: 5176,
     // Extra hosts (LAN IP of the dev machine) via VITE_ALLOWED_HOSTS=192.168.1.10,frantoio.lan
-    allowedHosts: ['web-ui', 'localhost', '127.0.0.1', ...(process.env.VITE_ALLOWED_HOSTS ?? '192.168.64.4').split(',').filter(Boolean)],
+    allowedHosts: ['web-ui', 'localhost', '127.0.0.1', ...(process.env.VITE_ALLOWED_HOSTS ?? '').split(',').filter(Boolean)],
     // xfwd: forward the original host/proto so the backend builds public links and QR codes
     // for the address the user typed (not the internal backend:8010).
     // Keys are path prefixes: the Django admin is '/admin/' with the slash, or the app's own

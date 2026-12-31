@@ -10,8 +10,8 @@ Il `.env` nella radice del repository configura lo stack di produzione. Il model
 
 - per scegliere i file di compose e i profili (`COMPOSE_FILE`, `COMPOSE_PROFILES`, sotto);
 - per sostituire le variabili nei file di compose, per esempio `${OILMILL_HTTP_PORT:-80}`;
-- come ambiente dei container `backend`, `worker`, `beat` e `socket-reader`
-  (`env_file: ${OILMILL_ENV_FILE:-.env}`).
+- come ambiente dei container `backend`, `worker` e `beat`
+  (`env_file: ${OILMILL_ENV_FILE:-.env}`). Il lettore della bilancia riceve solo le sue variabili.
 
 Compose legge il `.env` della cartella da cui lo lanci: lancia ogni comando dalla radice del
 repository. Questa pagina spiega cosa mettere in ogni gruppo. L'elenco completo, con i valori predefiniti

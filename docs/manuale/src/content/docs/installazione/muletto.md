@@ -85,7 +85,7 @@ Se il comando stampa qualche percorso, correggi il proprietario una volta:
 
 ```sh
 docker compose stop forklift-daemon
-docker compose run --rm --no-deps --user root forklift-daemon chown -R 1000:1000 /data/state
+docker compose run --rm --no-deps --user root --cap-add CHOWN forklift-daemon chown -R 1000:1000 /data/state
 docker compose up -d
 ```
 

@@ -42,8 +42,8 @@ Le immagini costruite dal repository hanno il tag `OILMILL_IMAGE_TAG` (valore pr
 `oilmill-backend:prod`, `oilmill-web:prod`, `oilmill-ingestion:prod`. L'immagine di Caddy ha
 sempre il tag `prod`.
 
-`backend`, `worker`, `beat` e `socket-reader` usano la stessa immagine e lo stesso file
-d'ambiente (`.env`, oppure quello indicato da `OILMILL_ENV_FILE`). Backend, worker, beat, lettore
+`backend`, `worker`, `beat` e `socket-reader` usano la stessa immagine; i primi tre anche lo
+stesso file d'ambiente (`.env`, oppure quello indicato da `OILMILL_ENV_FILE`). Backend, worker, beat, lettore
 della bilancia e daemon del muletto girano come utente non root, con uid 1000. nginx gira come il
 suo utente (uid 101) e ascolta sulla porta 8080 del container, pubblicata su `OILMILL_HTTP_PORT`;
 Caddy come uid 1000, con la sola capability `NET_BIND_SERVICE` per le porte 80 e 443.

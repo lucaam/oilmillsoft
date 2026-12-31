@@ -51,9 +51,19 @@ else
   SERVICES=(postgres redis sso backend worker web-ui)
 fi
 
-# The browser image must match the installed @playwright/test version exactly.
+# The browser image must match the installed @playwright/test version exactly, pinned by digest:
+# another version in package-lock.json stops here until PW_IMAGE names its image.
+# renovate: datasource=docker
+PW_IMAGE="mcr.microsoft.com/playwright:v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948"
 PW_VERSION="$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")"
-PW_IMAGE="mcr.microsoft.com/playwright:v${PW_VERSION}-noble"
+case "$PW_IMAGE" in
+  *":v${PW_VERSION}-noble@sha256:"*) ;;
+  *)
+    echo "PW_IMAGE is not the image of @playwright/test ${PW_VERSION} (package-lock.json): set its tag and digest," >&2
+    echo "the Digest of: docker buildx imagetools inspect mcr.microsoft.com/playwright:v${PW_VERSION}-noble" >&2
+    exit 2
+    ;;
+esac
 
 # shellcheck disable=SC2329 # invoked by the EXIT trap below
 cleanup() {
