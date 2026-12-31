@@ -449,8 +449,7 @@ def _make_file(einvoice, context, *, actor, day):
     if errors:
         raise EInvoiceError(400, "schema_invalid", "Il file della fattura non supera la validazione.", errors=errors,
                             schema_version=schema)
-    stored = archive.store(content, kind=ProtectedFile.KIND_EINVOICE_XML, filename=name, actor=actor,
-                           content_type="application/xml")
+    stored = archive.store(content, kind=ProtectedFile.KIND_EINVOICE_XML, filename=name, actor=actor)
     try:
         with transaction.atomic():
             transmission = EInvoiceTransmission.objects.create(
@@ -508,7 +507,7 @@ def _lock_links(einvoice, *, link_payments):
     return plan
 
 
-def _link(einvoice, document_row, plan, *, actor):
+def _link(document_row, plan, *, actor):
     shares, live, locked_credits = plan["shares"], plan["live"], plan["credits"]
     linked_payments = []
     if not shares:
@@ -609,7 +608,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
         einvoice.recipient_snapshot = _snapshot(result["context"])
         einvoice.generated_at, einvoice.generated_by = transmission.generated_at, user_or_none(actor)
         einvoice.save()
-        linked_payments = _link(einvoice, document_row, plan, actor=actor)
+        linked_payments = _link(document_row, plan, actor=actor)
         sale_id = _link_sale(einvoice, document_row, actor=actor)
         _audit("einvoice.generated", einvoice, actor=actor, file_id=transmission.file_id, sha256=transmission.sha256,
                progressive=transmission.progressive, schema_version=transmission.schema_version,
@@ -813,7 +812,7 @@ def import_receipt(data, *, filename, actor, einvoice_id=None, visible=None):
         envelope = parsed.get("signed_envelope")
         stored = archive.store(data, kind=ProtectedFile.KIND_SDI_RECEIPT,
                                filename=receipt_file_name(filename, file_name, parsed["kind"], signed=bool(envelope)),
-                               actor=actor, content_type="application/pkcs7-mime" if envelope else "application/xml")
+                               actor=actor)
         receipt = EInvoiceReceipt.objects.create(
             einvoice=einvoice, transmission=transmission, kind=parsed["kind"], file=stored, sha256=digest,
             sdi_id=parsed["sdi_id"], received_at=parsed["delivered_at"] or parsed["received_at"], errors=parsed["errors"],

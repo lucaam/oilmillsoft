@@ -599,7 +599,7 @@ def parse_range(day_from, day_to, *, default_days=7, max_days=MAX_RANGE_DAYS):
     return start, end
 
 
-def slot_rows(calendar, day_from, day_to, *, policy=None, now=None):
+def slot_rows(calendar, day_from, day_to, *, policy=None):
     """The calendar's slots between two dates, materialised or not, with capacity, kilos and closures."""
     policy = policy or _policy()
     slots = calendar_slots(calendar, day_from, day_to)
@@ -646,7 +646,7 @@ def public_availability(line_id, day_from, day_to, *, now=None):
     result = []
     if end < start:
         return calendar, result
-    for row in slot_rows(calendar, max(start, today), end, policy=policy, now=now):
+    for row in slot_rows(calendar, max(start, today), end, policy=policy):
         if row["closed"] or row["starts_at"] < earliest:
             continue
         result.append({"starts_at": row["starts_at"], "ends_at": row["ends_at"],
@@ -721,7 +721,7 @@ def _contact(data, *, required):
     return name, phone, email
 
 
-def _request_values(data, *, public):
+def _request_values(data):
     """The fields of a request checked: ``(calendar, starts, values)``."""
     data = data if isinstance(data, dict) else {}
     errors = {}
@@ -916,7 +916,7 @@ def request_public(data, *, actor, now=None):
         raise BookingError(404, "booking_disabled", "La prenotazione online non è attiva.")
     now = now or timezone.now()
     data = data if isinstance(data, dict) else {}
-    calendar, starts, values = _request_values(data, public=True)
+    calendar, starts, values = _request_values(data)
     if data.get("privacy_acknowledged") is not True or data.get("privacy_notice_version") != notice.version:
         raise BookingError(400, "privacy_notice_required", "Conferma di aver letto l'informativa sulla privacy.",
                            privacy_notice_version=notice.version)
@@ -978,7 +978,7 @@ def create_by_office(data, *, actor, now=None):
     policy = _policy()
     now = now or timezone.now()
     data = data if isinstance(data, dict) else {}
-    calendar, starts, values = _request_values(data, public=False)
+    calendar, starts, values = _request_values(data)
     customer = None
     if data.get("customer_id") not in (None, ""):
         customer_id = data.get("customer_id")

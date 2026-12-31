@@ -1095,7 +1095,7 @@ def profile_snapshot(profile):
     }
 
 
-def profile_body(profile, customer, position=None):
+def profile_body(profile, position=None):
     """The stored profile of the campaign; without one, the fascicolo carried over from the
     previous campaign (``to_reconfirm``) as the evaluation (``position``) reads it."""
     carried = profile is None and position is not None and position.fascicolo_status == P.FASCICOLO_TO_RECONFIRM
@@ -1125,7 +1125,7 @@ def customer_compliance(customer, *, campaign=None, warnings=None):
         "campaigns": campaigns_body(ctx),
         "cuaa": customer.cuaa,
         "cuaa_source": cuaa_source(customer),
-        "profile": profile_body(profile, customer, position),
+        "profile": profile_body(profile, position),
         "evaluation": position_body(position, ctx),
         "sources": ctx.threshold_sources(),
         "warnings": list(warnings or []),

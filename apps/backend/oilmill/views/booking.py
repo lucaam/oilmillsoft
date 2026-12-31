@@ -264,7 +264,7 @@ class SlotListView(APIView):
         now = timezone.now()
         results = []
         for calendar in calendars:
-            for row in service.slot_rows(calendar, start, end, policy=policy, now=now):
+            for row in service.slot_rows(calendar, start, end, policy=policy):
                 limit = quantize(Decimal(row["capacity_kg"]) * Decimal(policy.booking_overbooking_ratio), MILLI)
                 results.append({
                     "line_id": calendar.line_id,

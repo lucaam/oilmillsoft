@@ -790,7 +790,7 @@ def _first_delivery(settlement):
     return local_day(first) if first else None
 
 
-def _terms_warning(settlement, current, today):
+def _terms_warning(settlement, current):
     """``member_payment_terms_198`` (to be verified): due beyond the legal days from the first contribution."""
     from .purchases import legal_terms_days
 
@@ -850,7 +850,7 @@ def member_payable(settlement, *, current=None, today=None, given=None, day=None
     warnings = list(settlement.warnings or [])
     if terms["pending"]:
         warnings.append({"code": "member_vat_rate_pending", "severity": "warning", "reason": (terms["error"] or {}).get("code")})
-    for extra in (_terms_warning(settlement, current, today),):
+    for extra in (_terms_warning(settlement, current),):
         if extra:
             warnings.append(extra)
     warnings.extend(invoices_missing(settlement, current, today))

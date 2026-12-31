@@ -730,7 +730,7 @@ def _ticket_ids(data):
     return ids
 
 
-def _build_source(einvoice, data, *, policy, actor):
+def _build_source(einvoice, data, *, policy):
     """The lines of ``einvoice`` from its source (``data``: the creation's body)."""
     source = einvoice.source
     if source == EInvoice.SOURCE_PARTITA:
@@ -1031,7 +1031,7 @@ def create(data, *, actor):
             einvoice.prices_include_vat = mode
             lines = _free_lines(data.get("lines"), customer, prices_include_vat=mode, day=_day(einvoice))
         else:
-            lines = _build_source(einvoice, data, policy=policy, actor=actor)
+            lines = _build_source(einvoice, data, policy=policy)
         if not lines:
             raise EInvoiceError(400, "lines_required", "Niente da fatturare: nessuna riga con un importo.")
         einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice,
@@ -1242,7 +1242,7 @@ def update(einvoice_id, data, *, actor):
             # TD01 ↔ TD24: the lines again from the sales, a TD24's with their DDT in
             # DatiDDT (409 ddt_required without one), a TD01's without; the descriptions of this PATCH
             # apply to the new lines, and the new type's default date reads them
-            lines = _build_source(einvoice, {}, policy=policy, actor=actor)
+            lines = _build_source(einvoice, {}, policy=policy)
         if einvoice.source == EInvoice.SOURCE_FREE:
             if "customer_id" in data:
                 customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
@@ -1318,7 +1318,7 @@ def refresh(einvoice_id, *, actor):
             data = {"ticket_ids": [line.ticket_id], "unit_price": str(line.unit_price)} if line else {}
         else:
             data = {}
-        lines = _build_source(einvoice, data, policy=policy, actor=actor)
+        lines = _build_source(einvoice, data, policy=policy)
         lines, warnings = apply_amounts(einvoice, lines, policy)
         warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()
