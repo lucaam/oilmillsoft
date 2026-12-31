@@ -19,15 +19,12 @@ export default function ContributionsTab({ user, campaign }) {
   const [loading, setLoading] = useState(true)
   // the read's error and an action's apart: a reload must not clear why an action was refused
   const [loadError, setLoadError] = useState('')
-  const [refusal, setRefusal] = useState(null) // { campaignId, text }
+  const [error, setError] = useState('')
   const [weighing, setWeighing] = useState('')
   const [recording, setRecording] = useState(false)
   const controller = useRef(null)
   const admin = can(user, 'cooperative.members')
   const campaignId = campaign?.id
-  // a refusal speaks of its campaign: another campaign does not show it
-  const error = refusal?.campaignId === campaignId ? refusal.text : ''
-  const setError = (text) => setRefusal(text ? { campaignId, text } : null)
 
   const load = useCallback(async () => {
     controller.current?.abort()
@@ -138,7 +135,10 @@ function Prevalence({ campaignId }) {
   const [error, setError] = useState('')
   useEffect(() => {
     const request = new AbortController()
-    loadPrevalence(campaignId, { signal: request.signal }).then(setData).catch((failure) => {
+    loadPrevalence(campaignId, { signal: request.signal }).then((value) => {
+      setData(value)
+      setError('')
+    }).catch((failure) => {
       if (!request.signal.aborted) setError(cooperativeErrorText(t, failure, 'cooperative.prevalence.load_failed'))
     })
     return () => request.abort()
@@ -184,6 +184,7 @@ function Commitments({ campaignId }) {
   const load = useCallback(async () => {
     try {
       setRows((await loadCommitments(campaignId))?.results ?? [])
+      setError('')
     } catch (failure) {
       setError(cooperativeErrorText(t, failure, 'cooperative.commitments.load_failed'))
     }

@@ -17,16 +17,13 @@ export default function RistorniTab({ campaign }) {
   const [rows, setRows] = useState([])
   // the read's error and an action's apart: the reload after a refused action must not clear why
   const [loadError, setLoadError] = useState('')
-  // an action's refusal with the campaign it was about: shown only on that campaign
-  const [refusal, setRefusal] = useState(null)
+  const [error, setError] = useState('')
   const [notes, setNotes] = useState({})
   const [busy, setBusy] = useState(null)
   // the approval's warnings to confirm with a reason (409 confirmation_required): { id, warnings }
   const [confirming, setConfirming] = useState(null)
   const [reason, setReason] = useState('')
   const campaignId = campaign?.id
-  const error = refusal?.campaignId === campaignId ? refusal.text : ''
-  const setError = (text) => setRefusal(text ? { campaignId, text } : null)
 
   const load = useCallback(async () => {
     try {

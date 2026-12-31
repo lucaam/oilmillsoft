@@ -24,6 +24,13 @@ const response = (body, status = 200) => ({ ok: status < 400, status, headers: n
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
 const wrap = (node) => renderUi(node, { route: '/cooperative' })
 const pause = () => new Promise((resolve) => setTimeout(resolve, 50))
+// an answer held back until the test releases it with its body
+function held() {
+  let resolve
+  const promise = new Promise((done) => { resolve = done })
+  return { promise, release: (body) => resolve(response(body)) }
+}
+const chooseCampaign = (campaign) => fireEvent.change(screen.getByTestId('cooperative-campaign'), { target: { value: String(campaign.id) } })
 
 function server(routes) {
   const writes = []
@@ -61,6 +68,14 @@ const RISTORNO = { id: 3, campaign: CAMPAIGN, resolution_date: '2026-11-20', res
 const PLAN = { id: 2, kind: 'regular', status: 'draft', campaign: CAMPAIGN, adjusts_id: null, warnings: [], pools: [
   { id: 5, category: null, is_organic: false, certification: null, method: 'per_kg_olives', unit_price: '1.0000', quality_grid: [] }],
 members: [{ member: REF, kg: '1000.000', value: '1000.00', advances: '300.00', balance: '700.00' }], lines: [], total_kg: '1000.000', total_value: '1000.00' }
+const PREVALENCE = { campaign_id: 4, campaign: '2026/27', period_start: '2026-07-01', period_end: '2027-06-30', members_kg: '600.000',
+  purchases_kg: '400.000', own_kg: '0.000', kg_ratio_percent: '60.0', members_value: '600.00', purchases_value: '400.00', value_ratio_percent: '60.0',
+  services_members: '0.00', services_total: '0.00', services_ratio_percent: null, weighted_ratio_percent: '60.0', threshold_percent: '50.0', warnings: [] }
+const COMMITMENT = { id: 2, member: REF, campaign: CAMPAIGN, hectares: '2.50', expected_kg: '8000.000', obligation: 'all_production',
+  delivery_mode: null, effective_delivery_mode: 'contribution', notes: '', delivered_kg: '0.000', shortfall_kg: '8000.000', warnings: [] }
+const CONTRIBUTION = { id: 6, received_at: '2026-11-20T09:00:00+01:00', member: REF, kg: '320.000', receipt_number: 12,
+  queue_ticket_id: null, pending_confirmations: [] }
+const ALLOCATION = { id: 1, member: REF, amount: '1000.00', capital_amount: '0.00', cash_amount: '1000.00', withholding_amount: '0.00' }
 const ADVANCE = { id: 15, kind: 'advance', member: REF, campaign: '2026/27', amount: '300.00', due_on: '2026-11-25', warnings: [], payments: [],
   nature: 'contribution', payable: { kind: 'member_settlement', id: 15, amount: '300.00', paid: '0.00', residual: '300.00', state: 'open', warnings: [] } }
 
@@ -88,6 +103,95 @@ describe('CooperativePage', () => {
     fireEvent.click(screen.getByTestId('cooperative-retry'))
     expect(await screen.findByTestId('cooperative-off')).toBeInTheDocument()
     expect(screen.queryByTestId('cooperative-error')).toBeNull()
+  })
+
+  it('shows another campaign without the rows, prevalence, read errors or refusal of the previous one', async () => {
+    server([
+      ['/cooperative/overview/', OVERVIEW],
+      [/^POST \/cooperative\/contributions\/$/, [{ code: 'weighing_not_validated', detail: 'La pesata non è validata.' }, 409]],
+      ['/cooperative/contributions/?campaign_id=4', page([CONTRIBUTION])],
+      ['/cooperative/contributions/?campaign_id=3', page([])],
+      ['/cooperative/prevalence/?campaign_id=4', PREVALENCE],
+      ['/cooperative/prevalence/?campaign_id=3', [{ detail: 'Prevalenza non calcolabile.' }, 500]],
+      ['/cooperative/commitments/?campaign_id=4', [{ detail: 'Impegni non leggibili.' }, 500]],
+      ['/cooperative/commitments/?campaign_id=3', { results: [{ ...COMMITMENT, campaign: EARLIER }] }],
+    ])
+    renderUi(<CooperativePage user={admin} />, { route: '/cooperative?tab=contributions' })
+    expect(await screen.findByTestId('cooperative-contribution-row-6')).toBeInTheDocument()
+    expect(await screen.findByTestId('cooperative-prevalence-kg')).toHaveTextContent('60,0%')
+    expect(await within(screen.getByTestId('cooperative-commitments')).findByRole('alert')).toHaveTextContent('Impegni non leggibili.')
+    fireEvent.change(screen.getByTestId('cooperative-contribution-weighing'), { target: { value: '101' } })
+    fireEvent.click(screen.getByTestId('cooperative-contribution-record'))
+    expect(await screen.findByTestId('cooperative-contributions-error')).toHaveTextContent('La pesata non è validata.')
+
+    chooseCampaign(EARLIER)
+    expect(screen.queryByTestId('cooperative-contributions-error')).toBeNull()
+    expect(await screen.findByTestId('cooperative-commitment-row-1')).toBeInTheDocument()
+    expect(await within(screen.getByTestId('cooperative-prevalence')).findByRole('alert')).toHaveTextContent('Prevalenza non calcolabile.')
+    expect(screen.queryByTestId('cooperative-prevalence-kg')).toBeNull()
+    expect(within(screen.getByTestId('cooperative-commitments')).queryByRole('alert')).toBeNull()
+    expect(screen.queryByTestId('cooperative-contribution-row-6')).toBeNull()
+  })
+
+  it('never lets a late answer of the previous campaign replace the ristorni of the one chosen', async () => {
+    const late = held()
+    const { reads } = server([
+      ['/cooperative/overview/', OVERVIEW],
+      ['/cooperative/ristorni/?campaign_id=4', () => late.promise],
+      ['/cooperative/ristorni/?campaign_id=3', { results: [{ ...RISTORNO, id: 8, campaign: EARLIER, resolution_ref: 'Assemblea 2025' }] }],
+    ])
+    renderUi(<CooperativePage user={admin} />, { route: '/cooperative?tab=ristorni' })
+    await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/ristorni/?campaign_id=4'))).toBe(true))
+    chooseCampaign(EARLIER)
+    expect(await screen.findByTestId('cooperative-ristorno-8')).toBeInTheDocument()
+    await act(async () => {
+      late.release({ results: [RISTORNO] })
+      await pause()
+    })
+    expect(screen.getByTestId('cooperative-ristorno-8')).toBeInTheDocument()
+    expect(screen.queryByTestId('cooperative-ristorno-3')).toBeNull()
+  })
+
+  it('leaves the ristorni and the refusal of one behind as soon as another campaign is chosen', async () => {
+    const earlier = held()
+    server([
+      ['/cooperative/overview/', OVERVIEW],
+      [/^POST \/cooperative\/ristorni\/3\/approve\/$/, [{ code: 'cooperative_mode_off', detail: 'x' }, 409]],
+      ['/cooperative/ristorni/?campaign_id=4', { results: [{ ...RISTORNO, allocations: [ALLOCATION] }] }],
+      ['/cooperative/ristorni/?campaign_id=3', () => earlier.promise],
+    ])
+    renderUi(<CooperativePage user={admin} />, { route: '/cooperative?tab=ristorni' })
+    fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
+    expect(await screen.findByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
+    chooseCampaign(EARLIER)
+    // the earlier campaign still being read: nothing of the other one on screen meanwhile
+    expect(screen.queryByTestId('cooperative-ristorni-error')).toBeNull()
+    expect(screen.queryByTestId('cooperative-ristorno-3')).toBeNull()
+    await act(async () => { earlier.release({ results: [{ ...RISTORNO, id: 8, campaign: EARLIER }] }) })
+    expect(await screen.findByTestId('cooperative-ristorno-8')).toBeInTheDocument()
+    expect(screen.queryByTestId('cooperative-ristorni-error')).toBeNull()
+  })
+
+  it('leaves the settlements and the failure of a statement behind as soon as another campaign is chosen', async () => {
+    const earlier = held()
+    server([
+      ['/cooperative/overview/', OVERVIEW],
+      [/^GET \/cooperative\/members\/9\/statement\//, [{}, 500]],
+      ['/cooperative/plans/?campaign_id=4', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/plans/?campaign_id=3', { campaign: EARLIER, results: [] }],
+      ['/cooperative/settlements/?campaign_id=4', page([ADVANCE])],
+      ['/cooperative/settlements/?campaign_id=3', () => earlier.promise],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    renderUi(<CooperativePage user={admin} />, { route: '/cooperative?tab=settlements' })
+    fireEvent.click(await screen.findByTestId('cooperative-settlement-statement-15'))
+    expect(await screen.findByTestId('cooperative-settlements-error')).toHaveTextContent('Impossibile scaricare il prospetto.')
+    chooseCampaign(EARLIER)
+    expect(screen.queryByTestId('cooperative-settlements-error')).toBeNull()
+    expect(screen.queryByTestId('cooperative-settlement-row-15')).toBeNull()
+    await act(async () => { earlier.release(page([{ ...ADVANCE, id: 16, campaign: '2025/26' }])) })
+    expect(await screen.findByTestId('cooperative-settlement-row-16')).toBeInTheDocument()
+    expect(screen.queryByTestId('cooperative-settlements-error')).toBeNull()
   })
 })
 
@@ -208,18 +312,43 @@ describe('ContributionsTab', () => {
     expect(screen.getByTestId('cooperative-contributions-error')).toHaveTextContent('La pesata non è validata.')
   })
 
-  it('leaves the refusal of a weighing behind when another campaign is chosen', async () => {
-    const { reads } = server([
-      [/^POST \/cooperative\/contributions\/$/, [{ code: 'weighing_not_validated', detail: 'La pesata non è validata.' }, 409]],
+  it('takes the failure of the commitments away once they are read again after a save', async () => {
+    let listed = 0
+    server([
+      [/^POST \/cooperative\/commitments\/$/, [{ id: 2 }, 201]],
       ['/cooperative/contributions/', page([])],
+      ['/cooperative/prevalence/', PREVALENCE],
+      ['/cooperative/commitments/', () => ((listed += 1) > 1 ? { results: [COMMITMENT] } : [{ detail: 'Impegni non leggibili.' }, 500])],
+      ['/cooperative/members/', page([MEMBER])],
     ])
-    const { rerender } = wrap(<ContributionsTab user={office} campaign={CAMPAIGN} />)
-    fireEvent.change(await screen.findByTestId('cooperative-contribution-weighing'), { target: { value: '101' } })
-    fireEvent.click(screen.getByTestId('cooperative-contribution-record'))
-    expect(await screen.findByTestId('cooperative-contributions-error')).toHaveTextContent('La pesata non è validata.')
-    rerender(<ContributionsTab user={office} campaign={EARLIER} />)
-    await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/contributions/?campaign_id=3'))).toBe(true))
-    expect(screen.queryByTestId('cooperative-contributions-error')).toBeNull()
+    wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    const commitments = await screen.findByTestId('cooperative-commitments')
+    expect(await within(commitments).findByRole('alert')).toHaveTextContent('Impegni non leggibili.')
+    fireEvent.click(within(commitments).getByTestId('cooperative-commitment-new'))
+    const modal = await screen.findByTestId('cooperative-commitment-modal')
+    await waitFor(() => expect(within(modal).getByRole('option', { name: '1 - Socio Uno' })).toBeInTheDocument())
+    fireEvent.click(within(modal).getByTestId('cooperative-commitment-save'))
+    expect(await within(commitments).findByTestId('cooperative-commitment-row-1')).toBeInTheDocument()
+    expect(within(commitments).queryByRole('alert')).toBeNull()
+  })
+
+  it('takes the failure of the prevalence away once it is read again, in the language chosen', async () => {
+    let read = 0
+    server([
+      ['/cooperative/contributions/', page([])],
+      ['/cooperative/prevalence/', () => ((read += 1) > 1 ? PREVALENCE : [{ detail: 'Prevalenza non calcolabile.' }, 500])],
+      ['/cooperative/commitments/', { results: [] }],
+    ])
+    wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    const prevalence = await screen.findByTestId('cooperative-prevalence')
+    expect(await within(prevalence).findByRole('alert')).toHaveTextContent('Prevalenza non calcolabile.')
+    try {
+      await act(() => i18n.changeLanguage('en'))
+      expect(await within(prevalence).findByTestId('cooperative-prevalence-kg')).toHaveTextContent('60.0%')
+      expect(within(prevalence).queryByRole('alert')).toBeNull()
+    } finally {
+      await act(() => i18n.changeLanguage('it'))
+    }
   })
 })
 
@@ -245,8 +374,6 @@ describe('the commitment of a member', () => {
 
 describe('the change of a commitment', () => {
   it('sends only the fields changed of a member\'s commitment', async () => {
-    const COMMITMENT = { id: 2, member: REF, campaign: CAMPAIGN, hectares: '2.50', expected_kg: '8000.000', obligation: 'all_production',
-      delivery_mode: null, effective_delivery_mode: 'contribution', notes: '', delivered_kg: '0.000', shortfall_kg: '8000.000', warnings: [] }
     const { writes } = server([
       [/^PATCH \/cooperative\/commitments\/2\/$/, { ...COMMITMENT, expected_kg: '9000.000', delivery_mode: 'service' }],
       ['/cooperative/contributions/', page([])],
@@ -371,7 +498,7 @@ describe('RistorniTab', () => {
     // each read of the list names itself in the resolution's reference: the test waits for the
     // answer of the reload, not only for its request
     let listReads = 0
-    const { reads } = server([
+    server([
       [/^POST \/cooperative\/ristorni\/3\/approve\/$/, [{ code: 'cooperative_mode_off', detail: 'x' }, 409]],
       ['/cooperative/ristorni/', () => {
         listReads += 1
@@ -379,17 +506,13 @@ describe('RistorniTab', () => {
           cash_amount: '1000.00', withholding_amount: '0.00' }] }] }
       }],
     ])
-    const { rerender } = wrap(<RistorniTab campaign={CAMPAIGN} />)
+    wrap(<RistorniTab campaign={CAMPAIGN} />)
     fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
     expect(await screen.findByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
     // the list read again after the action, its answer on screen: the refusal stays
     expect(await screen.findByText(/Assemblea, lettura 2/)).toBeInTheDocument()
     await act(pause)
     expect(screen.getByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
-    // another campaign: the refusal was about a ristorno of the first one
-    rerender(<RistorniTab campaign={EARLIER} />)
-    await waitFor(() => expect(reads.filter((path) => path.startsWith('/cooperative/ristorni/'))).toHaveLength(3))
-    expect(screen.queryByTestId('cooperative-ristorni-error')).toBeNull()
   })
 })
 
@@ -562,20 +685,5 @@ describe('SettlementsTab', () => {
     fireEvent.click(screen.getByTestId('cooperative-settlement-statement-15'))
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByTestId('cooperative-settlements-error')).toBeNull())
-  })
-
-  it('leaves the failure of a statement behind when another campaign is chosen', async () => {
-    const { reads } = server([
-      [/^GET \/cooperative\/members\/9\/statement\//, [{}, 500]],
-      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
-      ['/cooperative/settlements/', page([ADVANCE])],
-      ['/cooperative/members/', page([MEMBER])],
-    ])
-    const { rerender } = wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
-    fireEvent.click(await screen.findByTestId('cooperative-settlement-statement-15'))
-    expect(await screen.findByTestId('cooperative-settlements-error')).toHaveTextContent('Impossibile scaricare il prospetto.')
-    rerender(<SettlementsTab user={admin} campaign={EARLIER} overview={OVERVIEW} />)
-    await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/settlements/?campaign_id=3'))).toBe(true))
-    expect(screen.queryByTestId('cooperative-settlements-error')).toBeNull()
   })
 })

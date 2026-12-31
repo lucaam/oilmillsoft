@@ -75,7 +75,7 @@ export default function SettlementsTab({ campaign, overview }) {
   const [loaded, setLoaded] = useState(false)
   // the read's error and an action's apart: a reload must not clear why an action failed
   const [loadError, setLoadError] = useState('')
-  const [refusal, setRefusal] = useState(null) // { campaignId, text }
+  const [error, setError] = useState('')
   const [paying, setPaying] = useState(null)
   const [voiding, setVoiding] = useState(null)
   const [invoicing, setInvoicing] = useState(null)
@@ -87,9 +87,6 @@ export default function SettlementsTab({ campaign, overview }) {
   const invoiceDue = (row) => !memberIssues && invoiced(row)
   const controller = useRef(null)
   const campaignId = campaign?.id
-  // a failure speaks of its campaign: another campaign does not show it
-  const error = refusal?.campaignId === campaignId ? refusal.text : ''
-  const setError = (text) => setRefusal(text ? { campaignId, text } : null)
 
   const load = useCallback(async () => {
     controller.current?.abort()
