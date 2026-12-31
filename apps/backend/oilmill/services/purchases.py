@@ -92,7 +92,7 @@ def price_text(value):
 
 
 def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=True, exclusive_minimum=False):
-    """A decimal of at most ``places`` decimals within its bounds (400 ``invalid_decimal``, ``invalid_value``)."""
+    """A decimal of at most ``places`` decimals within its bounds."""
     if value is None or value == "":
         if required:
             raise PurchaseError(400, "invalid_value", f"Valore mancante ({field}).", field=field)
@@ -205,7 +205,7 @@ def reason_text(value, *, field="reason", code="reason_required", minimum=REASON
 
 
 def threshold(code, *, on):
-    """The legal threshold ``code`` in force on ``on``: 409 ``threshold_missing {threshold}`` without one."""
+    """The legal threshold ``code`` in force on ``on``."""
     try:
         return thresholds.value(code, on=on)
     except thresholds.ThresholdMissing as exc:
@@ -400,7 +400,7 @@ def _locked_contract(contract_id):
 
 
 def update_contract(contract_id, data, *, actor):
-    """The editable fields of a contract (ADMINS): ``(contract, warnings)``; 409 ``contract_voided``."""
+    """The editable fields of a contract (ADMINS): ``(contract, warnings)``."""
     data = data if isinstance(data, dict) else {}
     if not data:
         raise PurchaseError(400, "invalid_value", "Niente da modificare.")
@@ -461,7 +461,7 @@ def _add_price(contract, data, *, actor):
 
 
 def add_price(contract_id, data, *, actor):
-    """A price of a contract from a day (ADMINS): 409 ``contract_voided``, ``price_exists``."""
+    """A price of a contract from a day (ADMINS): 409 ``price_exists`` for a day already priced."""
     with transaction.atomic():
         contract = _locked_contract(contract_id)
         if contract.voided_at is not None:
@@ -472,7 +472,7 @@ def add_price(contract_id, data, *, actor):
 
 
 def void_contract(contract_id, data, *, actor):
-    """Void a contract nothing uses (ADMINS, with a reason): 409 ``contract_in_use``."""
+    """Void a contract nothing uses (ADMINS, with a reason)."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"))
     with transaction.atomic():
@@ -904,7 +904,7 @@ def lock_intake_of(weighing):
 
 
 def check_intake_editable(intake):
-    """409 ``weighing_has_intake`` while the intake is approved, paid or invoiced: those rest on its kg and date."""
+    """A weighing stays as it is while its intake is approved, paid or invoiced: those rest on its kg and date."""
     reasons = []
     if intake.price_status == OI.PRICE_APPROVED:
         reasons.append("approved")
@@ -1031,7 +1031,7 @@ def confirm_intake(intake_id, data, *, actor):
 
 
 def _partita_facts(intake):
-    """``(ticket, batch, intakes of the partita)`` of the intake's milling; 409 ``yield_missing`` before it."""
+    """``(ticket, batch, intakes of the partita)`` of the intake's milling, once it has a yield."""
     weighing = intake.weighing
     ticket = QueueTicket.objects.filter(pk=weighing.queue_ticket_id).first() if weighing.queue_ticket_id else None
     batch = MillingBatch.objects.filter(ticket=ticket).first() if ticket is not None else None

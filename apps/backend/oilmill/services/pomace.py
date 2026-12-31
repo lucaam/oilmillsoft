@@ -148,8 +148,7 @@ def parse_moment(value, field="occurred_at"):
 
 
 def text_field(data, field, maximum=TEXT_MAX, *, required=False, code=None):
-    """A free text of ``data`` stripped, at most ``maximum`` characters (400 ``invalid_text``, or
-    ``code`` when required and empty)."""
+    """A free text of ``data`` stripped, at most ``maximum`` characters (``code`` when required and empty)."""
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ("" if value in (None, "") else None)
     if value is None or len(value) > maximum:
@@ -418,7 +417,7 @@ def missing_productions(campaign=None):
 
 def record_missing_production(data, *, actor):
     """The production of a milling completed without it, dated at its completion with today's percentage
-    (409 ``production_exists``, ``pomace_percent_missing``)."""
+    (409 ``pomace_percent_missing`` without one)."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     policy = AdminPolicy.get_current()
@@ -739,7 +738,7 @@ def record_inventory(data, files=None, *, actor):
 
 def void_inventory(inventory_id, data, *, actor):
     """Void an inventory with a reason: its difference is reversed and its draft follows (a line
-    never sent is cancelled, one sent gets a cancellation). 409 ``already_voided``."""
+    never sent is cancelled, one sent gets a cancellation)."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():

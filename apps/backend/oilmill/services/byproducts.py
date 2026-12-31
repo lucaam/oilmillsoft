@@ -84,7 +84,7 @@ def kg_of(units, unit_weight) -> Decimal:
 
 
 def parse_units(value, field="units") -> int:
-    """A whole number of units from 1 to ``MAX_UNITS`` (400 ``invalid_units``)."""
+    """A whole number of units from 1 to ``MAX_UNITS``."""
     units = as_id(value)
     if units is None or units > MAX_UNITS:
         raise ByProductError(400, "invalid_units", f"Indica un numero intero di sacchi da 1 a {MAX_UNITS}.", field=field)
@@ -92,7 +92,7 @@ def parse_units(value, field="units") -> int:
 
 
 def parse_weight(value, field="unit_weight_kg") -> Decimal:
-    """A positive weight in kg with at most 3 decimals (400 ``invalid_decimal`` / ``invalid_weight``)."""
+    """A positive weight in kg with at most 3 decimals."""
     if isinstance(value, bool) or value in (None, ""):
         raise ByProductError(400, "invalid_weight", "Indica il peso di un sacco in kg.", field=field)
     try:
@@ -205,7 +205,7 @@ def _snapshot(product):
 
 
 def _kind_value(data):
-    """The ``kind`` of a body (400 ``invalid_kind``; a list or an object too, never a TypeError)."""
+    """The ``kind`` of a body (a list or an object is refused too, never a TypeError)."""
     kind = data.get("kind")
     if not credits.is_choice(kind, ByProduct.KIND_CHOICES):
         raise ByProductError(400, "invalid_kind", "Tipo di sottoprodotto non valido.", field="kind")
@@ -259,7 +259,7 @@ def _classify(product, classification, note, *, actor, before):
 
 def create_product(data, *, actor):
     """A new article (ADMINS): ``{code, name, kind?, unit_weight_kg, is_active?, classification?,
-    classification_note?}``. 409 ``code_taken``."""
+    classification_note?}``."""
     data = data if isinstance(data, dict) else {}
     code = _product_text(data, "code", CODE_MAX, required=True).upper()
     name = _product_text(data, "name", NAME_MAX, required=True)
@@ -288,7 +288,7 @@ def create_product(data, *, actor):
 
 def update_product(product_id, data, *, actor):
     """Change an article (ADMINS): name, kind, active flag, and code and unit weight only while it
-    has no movement (409 ``product_in_use``); ``classification`` with its note."""
+    has no movement; ``classification`` with its note."""
     data = data if isinstance(data, dict) else {}
     allowed = {"code", "name", "kind", "unit_weight_kg", "is_active", "classification", "classification_note"}
     unknown = sorted(set(data) - allowed)
@@ -716,7 +716,7 @@ def _locked_sale(sale_id):
 
 def link_document(sale_id, data, *, actor):
     """The fiscal document of a sale issued later (``{fiscal_document_id}`` or ``{fiscal_document:
-    {...}}``): 409 ``sale_voided``, ``sale_has_document``; the reconciliation item resolves."""
+    {...}}``) of a sale without one: the reconciliation item resolves."""
     data = data if isinstance(data, dict) else {}
     choice, value = credits._document_choice({"fiscal_document": data.get("fiscal_document"),
                                       "fiscal_document_id": data.get("fiscal_document_id")})
@@ -748,7 +748,7 @@ def link_document(sale_id, data, *, actor):
 
 def void_sale(sale_id, data, *, actor):
     """Void a sale (ADMINS, ``{reason}``): its ``sale`` movements are reversed (the bags come back),
-    the document stays (``DOCUMENT_UNMATCHED`` if it has nothing else). 409 ``sale_voided``."""
+    the document stays (``DOCUMENT_UNMATCHED`` if it has nothing else)."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"), minimum=VOID_REASON_MIN)
     with transaction.atomic():

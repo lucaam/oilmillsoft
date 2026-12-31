@@ -69,8 +69,8 @@ def iso(value):
 
 
 def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=True, code="invalid_decimal"):
-    """A decimal of at most ``places`` decimals: 400 ``invalid_decimal`` otherwise, or outside
-    ``minimum``/``maximum``. None when absent and not ``required``."""
+    """A decimal of at most ``places`` decimals within ``minimum``/``maximum``; None when absent and
+    not ``required``."""
     if value is None or value == "":
         if required:
             raise EInvoiceError(400, code, "Valore mancante.", field=field)

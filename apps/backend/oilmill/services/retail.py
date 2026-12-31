@@ -139,7 +139,7 @@ def _publish(actor, sale=None, **ids):
 
 
 def check_cash(amount_cash, day):
-    """400 ``cash_limit {limit, amount_cash}`` for cash at or above ``CASH_LIMIT`` in force on ``day``."""
+    """No cash at or above ``CASH_LIMIT`` in force on ``day``."""
     if amount_cash is None or amount_cash <= 0:
         return None
     limit = credits._cash_limit(day)
@@ -435,7 +435,7 @@ def _customer_of(sale_id):
 
 
 def cancel(sale_id, *, actor):
-    """A draft dropped (its booking with it): 409 ``sale_not_draft``."""
+    """A draft dropped (its booking with it)."""
     with transaction.atomic():
         credits.lock_customer(_customer_of(sale_id))
         sale = _locked_sale(sale_id)

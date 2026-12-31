@@ -63,9 +63,7 @@ class CreditError(DomainError):
 
 
 def parse_amount(value, field="amount", *, required=True, maximum=MAX_AMOUNT):
-    """A positive amount at the cent: 400 ``invalid_decimal`` for anything that is not a number
-    or has more decimals than the column, 400 ``invalid_amount`` for 0, a negative or too big
-    one."""
+    """A positive amount at the cent, at most ``maximum``."""
     if value is None or value == "":
         if required:
             raise CreditError(400, "invalid_amount", f"Importo mancante ({field}).", field=field)
@@ -102,7 +100,7 @@ def is_choice(value, choices) -> bool:
 
 
 def reason_text(value, *, code, field="reason", minimum=REASON_MIN_LENGTH):
-    """A free reason of at least ``minimum`` characters (400 ``code``) and at most 200."""
+    """A free reason of at least ``minimum`` characters and at most 200."""
     reason = value.strip() if isinstance(value, str) else ""
     if len(reason) < minimum:
         raise CreditError(400, code, f"Scrivi un motivo di almeno {minimum} caratteri.", field=field, min_length=minimum)
@@ -345,9 +343,8 @@ def _upsert_credit(ticket, amount, *, provisional, actor, cause):
 
 
 def _gross(value):
-    """A gross amount, or 409 ``threshold_missing`` when it cannot be computed (prices without
-    VAT, an item without its rate and no ``DEFAULT_VAT_RATE`` in force): never a net amount
-    taken for a gross one."""
+    """A gross amount, refused when it cannot be computed (prices without VAT, an item without
+    its rate and no ``DEFAULT_VAT_RATE`` in force): never a net amount taken for a gross one."""
     if value is None:
         raise CreditError(409, "threshold_missing", "Aliquota IVA di default non definita: impossibile calcolare il lordo.",
                           threshold=thresholds.DEFAULT_VAT_RATE)
@@ -537,8 +534,7 @@ def pickup_check(ticket) -> dict:
 def pickup_warnings(ticket, *, user) -> list:
     """``open_balance`` when the customer still owes money after the pickup, net of its
     advances: with the residual for the STAFF, without it for anyone else; the policy
-    ``block_tablet`` refuses the pickup of a non-STAFF user (409 ``open_balance``, without
-    amounts)."""
+    ``block_tablet`` refuses the pickup of a non-STAFF user (without amounts)."""
     from ..permissions import STAFF, has_role
 
     if not is_third_party(ticket):  # the mill's own partita leaves no balance
@@ -665,10 +661,9 @@ def cash_in_window(customer, day, window_days) -> Decimal:
 
 
 def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, policy):
-    """R6: 400 ``cash_limit`` for a payment, or the cash of one partita, at or above the limit;
-    409 ``confirmation_required`` (``cash_split_suspect``) for the customer's cash within the
-    window (payments and by-product sales, ``cash_in_window``) reaching it, unless acknowledged
-    with a note. Returns the acknowledged codes."""
+    """R6: no cash payment, nor cash of one partita, at or above the limit; the customer's cash
+    within the window (payments and by-product sales, ``cash_in_window``) reaching it only with
+    ``cash_split_suspect`` acknowledged and a note. Returns the acknowledged codes."""
     limit = _cash_limit(received_on)
     if amount >= limit:
         raise CreditError(400, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.", limit=text(limit))
@@ -875,7 +870,6 @@ def linkable(document) -> bool:
 
 
 def check_linkable(document):
-    """409 ``document_not_linkable`` for a document of ``linkable`` False."""
     if not linkable(document):
         raise CreditError(409, "document_not_linkable",
                           "Il documento è una rettifica o un'autofattura: non certifica incassi né partite.",
@@ -1037,10 +1031,9 @@ def _locked_payment(payment_id, *, lock_owner=False):
 
 def void_fields(data, *, earliest):
     """``{void_kind, reason, corrective_number, corrective_date}`` of a void: the
-    kind is required (``entry_error`` or ``fiscal_cancellation``, 400 ``void_kind_required``), the
-    reason too (3 to 200 characters); a fiscal cancellation names its corrective document (RT
-    void or return, credit note art. 26): number and date, not in the future nor before
-    ``earliest`` (400 ``corrective_document_required``, ``invalid_date``)."""
+    kind is required (``entry_error`` or ``fiscal_cancellation``), the reason too (3 to 200
+    characters); a fiscal cancellation names its corrective document (RT void or return, credit
+    note art. 26): number and date, not in the future nor before ``earliest``."""
     data = data if isinstance(data, dict) else {}
     kind = data.get("void_kind")
     if not is_choice(kind, VOID_KIND_CHOICES):
@@ -1139,9 +1132,7 @@ def bulk_sale_residual(sale) -> Decimal | None:
 
 def _plan_bulk_sale(payment, sale_id, share, available):
     """``(sale, share)`` of an allocation of ``payment`` to the bulk sale ``sale_id`` (locked): the buyer's
-    sale, not voided, a sale with its total, within its residual and the payment's available part. 400
-    ``invalid_allocation``, ``allocation_exceeds_residual``, ``allocation_exceeds_payment``, ``cash_limit``;
-    409 ``sale_voided``, ``not_a_sale``, ``amount_missing``."""
+    sale, not voided, a sale with its total, within its residual and the payment's available part."""
     sale = lock_bulk_sales([sale_id]).get(sale_id)
     if sale is None or sale.buyer_id != payment.customer_id:
         raise CreditError(400, "invalid_allocation", "Vendita di sfuso non trovata per questo cliente.", bulk_sale_id=sale_id)
@@ -1408,9 +1399,7 @@ def _parse_links(raw):
 
 def _link_targets(keys, *, document_id=None):
     """``{key: (ticket, credit | None)}`` of the links' targets (partite, then credits, locked by id, §1.4):
-    a credit and its partita, or a partita and its credit when it has a live one. 400
-    ``invalid_allocation`` for a target that does not exist, ``nothing_to_certify`` for a
-    partita without a delivery and without a credit."""
+    a credit and its partita, or a partita and its credit when it has a live one."""
     credit_ids = {pk for kind, pk in keys if kind == "credit"}
     ticket_ids = {pk for kind, pk in keys if kind == "ticket"}
     # the partite before reading their live credit: a pickup undone meanwhile has cancelled it
@@ -1508,8 +1497,8 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
     """Void a document (ADMINS, ``void_fields``): its payments are without a document again (the
     reconciliation item reopens), its links stop certifying. ``data``: the request's body (a bare
     reason counts as a data entry error). An e-invoice of the SdI is voided only by
-    services.einvoicing (``allow_sdi``: its credit note certified, or its rejection discarded):
-    by hand, 409 ``einvoice_credit_note_required``."""
+    services.einvoicing (``allow_sdi``: its credit note certified, or its rejection discarded),
+    never by hand."""
     if isinstance(data, str) or data is None:
         data = {"void_kind": "entry_error", "reason": data}
     if not allow_sdi and FiscalDocument.objects.filter(pk=document_id, source=FiscalDocument.SOURCE_SDI).exists():
@@ -1574,9 +1563,7 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
 
 def confirm_document(document_id, *, actor):
     """An administrator confirms an ``other`` document of subtype ``other``: from now
-    on it certifies its payments and partite (``PAYMENT_WITHOUT_DOCUMENT`` resolves). 409
-    ``document_not_confirmable`` for a document that needs no confirmation, ``document_voided``,
-    ``document_confirmed`` when it is already confirmed."""
+    on it certifies its payments and partite (``PAYMENT_WITHOUT_DOCUMENT`` resolves)."""
     with transaction.atomic():
         payments = lock_document_payments(document_id)
         document = _locked_document(document_id)
@@ -1606,8 +1593,7 @@ def confirm_document(document_id, *, actor):
 
 
 def _check_links_mutable(document):
-    """409 ``einvoice_links_immutable`` for an e-invoice of the SdI: its links
-    are the partite it bills, written by services.einvoicing.issue at the generation; they change
+    """An e-invoice of the SdI keeps its links: they are the partite it bills, written by services.einvoicing.issue at the generation; they change
     only with a credit note (TD04) and a new invoice."""
     if document.source == FiscalDocument.SOURCE_SDI:
         raise CreditError(409, "einvoice_links_immutable",
@@ -1711,8 +1697,7 @@ def change_due_date(credit_id, data, *, actor):
 
 def set_payment_terms(customer_id, data, *, actor):
     """The customer's payment terms and VAT regime (an attribute: no VAT is computed). A business
-    with terms beyond ``B2B_TERMS_AGREEMENT_OVER`` days needs the written agreement (400
-    ``terms_agreement_required``)."""
+    with terms beyond ``B2B_TERMS_AGREEMENT_OVER`` days needs the written agreement."""
     with transaction.atomic():
         customer = lock_customer(customer_id)
         if customer is None:
