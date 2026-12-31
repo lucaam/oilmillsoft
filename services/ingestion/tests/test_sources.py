@@ -6,7 +6,7 @@ import pytest
 from openpyxl import Workbook
 
 from ingestion.sources.excel import parse_lavoro_workbook, parse_pesate_csv
-from ingestion.sources.forklift import parse_extrim_backup, parse_extrim_log_line
+from ingestion.sources.forklift import has_weighing_form, parse_extrim_backup, parse_extrim_log_line
 
 
 def _backup_row(gross, tare):
@@ -27,6 +27,22 @@ def _backup_row(gross, tare):
 def test_a_log_line_with_no_finite_weight_is_an_issue(line, reason):
     record, issue = parse_extrim_log_line(line, line_number=3)
     assert (record, issue.reason, issue.line_number) == (None, reason, 3)
+
+
+@pytest.mark.parametrize(
+    ("line", "weighing"),
+    [
+        ("12/11/2026 09:00:00 01 RX0000001nan,22.0 12345", True),
+        ("31/02/2026 09:00:00 01 RX0000001412.5,22.0 12345", True),  # its date is wrong, its form is right
+        ("12/11/2026 09:00:00 01 RX0000001,22.0", True),
+        ("RX ready", False),
+        ("12/11/2026 09:00:00 01 RX", False),
+        ("12/11/2026 09:00:00 01 RX0000001STATUS 12345", False),  # no gross,tare
+        ("12/11/2026 09:00:00 RX ABCDEFGHInan,0", False),  # no transmitter after RX
+    ],
+)
+def test_the_form_of_a_weighing_is_rx_the_transmitter_and_gross_comma_tare(line, weighing):
+    assert has_weighing_form(line) is weighing
 
 
 def test_a_log_line_without_a_tare_leaves_it_to_the_backend():

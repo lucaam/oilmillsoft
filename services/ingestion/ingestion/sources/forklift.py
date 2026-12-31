@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime
 from pathlib import Path
 
 from ingestion.models import ImportIssue, WeighingRecord
 from ingestion.normalize import parse_date_ddmmyyyy, parse_kg, parse_time_hhmmss
+
+# the payload of a weighing: "RX", the 7-digit transmitter, then gross,tare whatever their values
+WEIGHING_PAYLOAD = re.compile(r"RX\d{7}[^,]*,[^,]*")
 
 
 def event_ref(occurred_at: datetime, gross_kg, tare_kg, customer_code) -> str:
@@ -19,6 +23,16 @@ def event_ref(occurred_at: datetime, gross_kg, tare_kg, customer_code) -> str:
     # a weighing's identity, no security; another hash would change the references the backend
     # already stores
     return "k54:" + hashlib.sha1(key.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+
+
+def _tokens(raw_line: str) -> list[str]:
+    return [token for token in raw_line.split(" ") if token]
+
+
+def has_weighing_form(raw_line: str) -> bool:
+    """Whether a line that gives no record still has the form of a K54 weighing, so its values are wrong."""
+    tokens = _tokens(raw_line)
+    return len(tokens) >= 4 and WEIGHING_PAYLOAD.fullmatch(tokens[3]) is not None
 
 
 def _extract_customer_code(tokens: list[str]) -> str | None:
@@ -38,7 +52,7 @@ def parse_extrim_log_line(
     if "RX" not in raw_line:
         return None, None
 
-    tokens = [token for token in raw_line.split(" ") if token]
+    tokens = _tokens(raw_line)
     if len(tokens) < 4:
         return None, ImportIssue(source="forklift.log", line_number=line_number, reason="line_too_short", raw_line=raw_line)
 

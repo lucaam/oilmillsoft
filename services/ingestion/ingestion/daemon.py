@@ -11,7 +11,7 @@ import requests
 from ingestion import health
 from ingestion.api_client import BackendClient
 from ingestion.models import WeighingRecord
-from ingestion.sources.forklift import parse_extrim_log_line
+from ingestion.sources.forklift import has_weighing_form, parse_extrim_log_line
 
 # HTTP statuses worth retrying: the request may succeed later as-is.
 # Only these mean "this record is wrong" (dead letter): anything else (401/403 token, 404
@@ -37,8 +37,8 @@ class ForkliftTailDaemon:
       (or dead-lettered), so a crash or outage never skips data;
     - only complete lines (terminated by a newline) are consumed; a line over MAX_LINE bytes is
       dead-lettered and skipped, never held in memory;
-    - a line the parser cannot turn into a record is dead-lettered at once: unlike a delivery,
-      reading it again would fail again;
+    - a line with the form of a weighing that the parser cannot turn into a record is dead-lettered
+      at once: unlike a delivery, reading it again would fail again. Any other line is only logged;
     - log rotation is detected by inode change or truncation;
     - a record the backend rejects (4xx) goes to a dead-letter file instead of
       blocking the whole stream.
@@ -165,11 +165,14 @@ class ForkliftTailDaemon:
                 batch_end = end
                 continue
             record, problem = self._parse(text)
-            if problem is not None:
+            if record is not None:
+                batch.append(record)
+            elif problem is not None and has_weighing_form(text):
                 entry = {"line_start": start, "line_bytes": end - start, "line": text, "detail": problem}
                 self._dead_letter(entry, f"line at {start} ({problem})", "invalid_record")
-            elif record is not None:
-                batch.append(record)
+            elif problem is not None:
+                # no weighing by its form: the real log may hold many such lines, the dead letter is for weighings
+                _log(f"skip line at {start}: {problem}")
             batch_end = end
             if len(batch) >= self.batch_size:
                 self._push(batch)

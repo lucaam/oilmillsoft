@@ -129,6 +129,8 @@ def _dead_letters(daemon):
         (_line("inf"), "missing_gross_weight"),
         (_line("412.5", tare="nan"), "invalid_tare_weight"),
         (_line("412.5", tare="inf"), "invalid_tare_weight"),
+        (_line("412.5").replace("11/11/2026", "31/02/2026"), "invalid_date_or_time"),
+        (_line(""), "missing_gross_weight"),
     ],
 )
 def test_a_line_with_no_finite_weight_is_dead_lettered_and_the_next_one_delivered(paths, bad, detail):
@@ -143,6 +145,33 @@ def test_a_line_with_no_finite_weight_is_dead_lettered_and_the_next_one_delivere
     assert _committed_offset(paths) == log.stat().st_size
     assert _dead_letters(daemon) == [
         {"line_start": 0, "line_bytes": len(bad), "line": bad.rstrip("\n"), "detail": detail, "reason": "invalid_record"}
+    ]
+
+
+def test_a_line_that_is_no_weighing_is_only_logged_and_a_weighing_with_nan_is_dead_lettered(paths, capsys):
+    log, _ = paths
+    # RX lines without the form of a weighing ("RX", 7-digit transmitter, gross,tare): the real log may
+    # hold many of them, so they are skipped as before
+    other = ["RX ready\n", "11/11/2026 09:15:02 01 RX\n", "11/11/2026 09:15:02 01 RX0000001STATUS 12345\n",
+             "12/11/2026 09:00:00 RX ABCDEFGHInan,0\n"]
+    poisoned = _line("nan")
+    log.write_text("".join(other) + poisoned + _line("300.0"))
+    client = FakeClient()
+    daemon = _daemon(paths, client)
+
+    daemon.poll_once()
+
+    assert [str(r.gross_kg) for r in client.received] == ["300.000"]
+    assert _committed_offset(paths) == log.stat().st_size
+    start = len("".join(other).encode())
+    assert _dead_letters(daemon) == [{"line_start": start, "line_bytes": len(poisoned), "line": poisoned.rstrip("\n"),
+                                      "detail": "missing_gross_weight", "reason": "invalid_record"}]
+    skipped = [line for line in capsys.readouterr().out.splitlines() if "skip line" in line]
+    assert skipped == [
+        "[ingestion-daemon] skip line at 0: line_too_short",
+        "[ingestion-daemon] skip line at 9: invalid_payload",
+        "[ingestion-daemon] skip line at 35: missing_gross_weight",
+        "[ingestion-daemon] skip line at 80: missing_gross_weight",
     ]
 
 
