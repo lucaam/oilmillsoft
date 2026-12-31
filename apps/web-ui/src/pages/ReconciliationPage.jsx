@@ -10,8 +10,9 @@ import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import VoidModal from '../features/credits/VoidModal'
 import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
-import { REASON_MIN, RECON_CODES, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
+import { REASON_MIN, RECON_CODES, documentLabel, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
 import { apiFetch, fetchAll, fetchPage, onDataChanged } from '../lib/api'
+import { downloadApiFile } from '../lib/download'
 import { formatDate, formatEuro, formatKg, formatNumber } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
@@ -72,7 +73,7 @@ function PartiteTab({ user }) {
   }
   const exportCsv = async () => {
     try {
-      await downloadCsv(`/reconciliation/partite/export.csv?${params()}`, 'riconciliazione.csv')
+      await downloadApiFile(`/reconciliation/partite/export.csv?${params()}`, 'riconciliazione.csv')
     } catch (err) {
       notify.error(errorText(err, 'reconciliation.export_failed', 'reconciliation'))
     }

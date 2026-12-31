@@ -59,6 +59,7 @@ function server({ rows = [rossi, bianchi], fail = false, down = {} } = {}) {
         totals: { residual: shown.reduce((sum, row) => sum + Number(row.residual), 0).toFixed(2), overdue: '228.52', customers_overdue: 1 },
       })
     }
+    if (method === 'GET' && path === '/credits/export.csv') return new Response('Cliente;Residuo', { status: 200, headers: { 'Content-Type': 'text/csv' } })
     if (method === 'GET' && path === '/customers/7/account/') return response(account)
     if (method === 'GET' && path === '/admin-policy/credits/') return response({ payment_document_policy: 'require' })
     if (method === 'GET' && path === '/fiscal-documents/') return response({ count: 0, page: 1, page_size: 25, results: [] })
@@ -128,6 +129,28 @@ describe('CreditsPage', () => {
     fireEvent.change(screen.getByTestId('credits-filter-search'), { target: { value: 'F2PAG02' } })
     await waitFor(() => expect(screen.queryByTestId('credits-row-7')).toBeNull())
     expect(screen.getByTestId('credits-row-8')).toBeInTheDocument()
+  })
+
+  it('exports the CSV of the filters and the search, saved to disk', async () => {
+    server()
+    const saved = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() { saved.push(this.download) })
+    const { createObjectURL, revokeObjectURL } = URL
+    URL.createObjectURL = vi.fn(() => 'blob:csv')
+    URL.revokeObjectURL = vi.fn()
+    try {
+      renderPage('/credits?status=overdue')
+      await screen.findByTestId('credits-row-7')
+      fireEvent.change(screen.getByTestId('credits-filter-search'), { target: { value: 'F2PAG01' } })
+      fireEvent.click(screen.getByTestId('credits-export'))
+      await waitFor(() => expect(saved).toEqual(['crediti.csv']))
+      const exported = requests.find((request) => request.path === '/credits/export.csv')
+      expect(Object.fromEntries(exported.query)).toEqual({ status: 'overdue', q: 'F2PAG01' })
+    } finally {
+      click.mockRestore()
+      URL.createObjectURL = createObjectURL
+      URL.revokeObjectURL = revokeObjectURL
+    }
   })
 
   it('an empty list says there is no open credit; a failed read is an error, not an empty list', async () => {

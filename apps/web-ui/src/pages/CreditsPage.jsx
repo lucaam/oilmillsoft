@@ -7,10 +7,11 @@ import { can } from '../capabilities'
 import CustomerAccountPanel from '../features/credits/CustomerAccountPanel'
 import FiscalDocumentsTab from '../features/credits/FiscalDocumentsTab'
 import PaymentFlyout from '../features/credits/PaymentFlyout'
-import { downloadCsv, errorText, warningText } from '../features/credits/creditsApi'
+import { errorText, warningText } from '../features/credits/creditsApi'
 import { SEVERITY_TONE } from '../features/compliance/complianceModel'
 import PaymentReminderAction from '../features/notifications/PaymentReminderAction'
 import { apiFetch, onDataChanged } from '../lib/api'
+import { downloadApiFile } from '../lib/download'
 import { formatDate, formatEuro, millToday } from '../lib/format'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { DataTable, DecimalInput, EmptyState, ErrorAlert, Page, StatTile, StatusBadge, notify, useTabParam } from '../ui'
@@ -172,7 +173,7 @@ function CreditsTab({ user }) {
     const params = new URLSearchParams(query)
     if (search.trim()) params.set('q', search.trim())
     try {
-      await downloadCsv(`/credits/export.csv?${params}`, 'crediti.csv')
+      await downloadApiFile(`/credits/export.csv?${params}`, 'crediti.csv')
     } catch (err) {
       notify.error(errorText(err, 'credits.page.export_failed'))
     }
