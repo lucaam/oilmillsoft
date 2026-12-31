@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 import i18n from '../../../i18n'
@@ -335,16 +335,23 @@ describe('RistorniTab', () => {
   })
 
   it('says why a ristorno is refused, and keeps saying it after the reload', async () => {
+    // each read of the list names itself in the resolution's reference: the test waits for the
+    // answer of the reload, not only for its request
+    let listReads = 0
     const { reads } = server([
       [/^POST \/cooperative\/ristorni\/3\/approve\/$/, [{ code: 'cooperative_mode_off', detail: 'x' }, 409]],
-      ['/cooperative/ristorni/', { results: [{ ...RISTORNO, allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
-        cash_amount: '1000.00', withholding_amount: '0.00' }] }] }],
+      ['/cooperative/ristorni/', () => {
+        listReads += 1
+        return { results: [{ ...RISTORNO, resolution_ref: `Assemblea, lettura ${listReads}`, allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
+          cash_amount: '1000.00', withholding_amount: '0.00' }] }] }
+      }],
     ])
     const { rerender } = wrap(<RistorniTab campaign={CAMPAIGN} />)
     fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
     expect(await screen.findByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
-    // the list read again after the action: the refusal stays on screen
-    await waitFor(() => expect(reads.filter((path) => path.startsWith('/cooperative/ristorni/'))).toHaveLength(2))
+    // the list read again after the action, its answer on screen: the refusal stays
+    expect(await screen.findByText(/Assemblea, lettura 2/)).toBeInTheDocument()
+    await act(pause)
     expect(screen.getByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
     // another campaign: the refusal was about a ristorno of the first one
     rerender(<RistorniTab campaign={EARLIER} />)
