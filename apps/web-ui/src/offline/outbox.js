@@ -57,19 +57,18 @@ const RETRY_STATUSES = new Set([408, 429])
 const RETRY_CODES = new Set(['idempotency_in_progress'])
 const AUTO_DONE_CODES = new Set(['already_enqueued'])
 const RETRIABLE_FAILURES = new Set(['capacity_full'])
-// 409s of a rule, not of someone else's change (docs/specs/amministrazione-sian-pacchetti.md
-// §3.3, §4.4, §5.3: set-status and the oil of a batch): no merge and no "apply mine" resolves
-// them, so they fail instead of opening the ConflictModal. Online the page gets the ApiError
-// (the milling start guard asks for a reason and sends again); an operation sent later fails
-// on its card.
+// 409s of a rule, not of someone else's change (set-status and the oil of a batch): no merge and
+// no "apply mine" resolves them, so they fail instead of opening the ConflictModal. Online the
+// page gets the ApiError (the milling start guard asks for a reason and sends again); an
+// operation sent later fails on its card.
 const REFUSAL_CODES = new Set([
-  'fascicolo_required', 'threshold_missing', 'oil_locked', 'correction_pending', // ADM-1 (threshold_missing: A6)
-  // F6+ADM-2 (tank_mixed_origin: a completion or a corrected oil into a tank of another origin,
-  // which set-status and the batch PATCH cannot confirm)
+  'fascicolo_required', 'threshold_missing', 'oil_locked', 'correction_pending',
+  // tank_mixed_origin: a completion or a corrected oil into a tank of another origin, which
+  // set-status and the batch PATCH cannot confirm
   'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin',
-  'open_balance', // WP-PAG+ADM-5 (pickup refused to the tablet)
+  'open_balance', // a pickup refused to the tablet
   'member_book_managed', // with the cooperative on, the membership changes in the member book
-  // an enqueue into a chosen partita that has moved on (OPS-A): the operator enqueues it again
+  // an enqueue into a chosen partita that has moved on: the operator enqueues it again
   'charges_closed', 'sian_line_sent', 'partita_without_weighings', 'partita_other_campaign',
 ])
 

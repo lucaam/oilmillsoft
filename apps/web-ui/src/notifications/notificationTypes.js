@@ -1,9 +1,7 @@
 // The notification types a user can choose, and the choice a new account starts with per role:
-// the one list of the UI (docs/specs/amministrazione-sian-pacchetti.md §2 E0), the mirror of
-// apps/backend/oilmill/notification_prefs.py. SettingsPage (the preference switches) and the
-// NotificationProvider (toasts and the panel's switches) import it; neither keeps its own list.
-// Owner from wave E: WP-NOT (§7.5). The office's types of §7.3 (the `staff` websocket) carry
-// `roles: STAFF`: SettingsPage and the panel show a type only to the roles it names.
+// the one list of the UI, the mirror of apps/backend/oilmill/notification_prefs.py. SettingsPage
+// and the NotificationProvider import it; neither keeps its own list. The office's types (the
+// `staff` websocket) carry `roles: STAFF`: a type shows only to the roles it names.
 import { STAFF } from '../capabilities'
 
 // { type, roles? }: without `roles` every role may choose the type.
@@ -24,14 +22,14 @@ const TYPES = Object.freeze([
   { type: 'compliance.override', roles: STAFF },
   { type: 'reconciliation.digest', roles: STAFF },
   { type: 'sian.due', roles: STAFF },
-  // a receipt link locked by wrong PINs or birth dates (F5): the office reissues it
+  // a receipt link locked by wrong PINs or birth dates: the office reissues it
   { type: 'portal.locked', roles: STAFF },
-  // an oil correction across the fascicolo threshold of a producer without one (domain review A3)
+  // an oil correction across the fascicolo threshold of a producer without one
   { type: 'oil_correction.threshold_crossed', roles: STAFF },
-  // the HACCP compliance documents expired or expiring, from the morning digest (WG-H)
+  // the HACCP compliance documents expired or expiring, from the morning digest
   { type: 'haccp.document_expired', roles: STAFF },
   { type: 'haccp.document_expiring', roles: STAFF },
-  // a booking waiting for the office's confirmation (WH-B)
+  // a booking waiting for the office's confirmation
   { type: 'booking.requested', roles: STAFF },
 ].map(Object.freeze))
 

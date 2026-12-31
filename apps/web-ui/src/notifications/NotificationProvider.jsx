@@ -273,9 +273,8 @@ export function NotificationProvider({ children, user, enabled = true }) {
     }
   }, [enabled])
 
-  // The staff channel (/ws/staff/, STAFF only: amministrazione-sian-pacchetti.md §1.4): the
-  // events of the administration packages, ids and states only. E0 forwards them to the pages
-  // (onDataChanged) and shows no toast; WP-NOT adds its toasts in handleStaffEventRef (§7.5).
+  // The staff channel (/ws/staff/, STAFF only): the office's events, ids and states only, for the
+  // pages (onDataChanged) and the office's toasts (handleStaffEventRef).
   // A secondary channel: it never moves the realtime indicator and never signs the user out
   // (the operations channel owns the session). A refusal (4403) stops it, any other close
   // reconnects with the backoff, and a reconnection after a gap emits `oilmill:resync`.
@@ -378,8 +377,8 @@ export function NotificationProvider({ children, user, enabled = true }) {
   }, [markAsRead, openPanel])
 
   // Events of the staff channel: the pages' refetch signal (onDataChanged with the event's
-  // prefix), with its ids; then, for the office's types of §7.3 the user chose, a toast with a
-  // generic text and its link (staffEvents.js). The synchronisation events (credit.updated,
+  // prefix), with its ids; then, for the office's types the user chose, a toast with a generic
+  // text and its link (staffEvents.js). The synchronisation events (credit.updated,
   // stock.updated...) only refresh the pages.
   handleStaffEventRef.current = (payload) => {
     if (!payload || typeof payload.event !== 'string' || !payload.event) {
@@ -398,7 +397,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       message: toast.message,
       payload: storedStaffPayload(payload),
       eventType: payload.event,
-      // a toast without a page to open (the SIAN registry before wave F) is not clickable
+      // a toast without a page to open is not clickable
       onClick: toast.link ? () => openLink(toast.link) : null,
       openPanelOnClick: false,
     })

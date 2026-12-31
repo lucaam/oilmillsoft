@@ -1,4 +1,4 @@
-// Hooks for the pages (wave C) on top of offline/operations.js:
+// Hooks for the pages on top of offline/operations.js:
 //   const { submit, busy } = useOfflineOperation()
 //   const result = await submit('queue.set_status', { ticketId, status, expectStatus, queueNumber })
 //     result.ok      -> the server answered: register the undo (result.data.event_id), refetch
