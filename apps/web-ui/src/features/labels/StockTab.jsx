@@ -10,12 +10,14 @@ import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDra
 import { DOP_ORIGINS, bottlingErrorText, capacityText, lineLiters, litersText, parseUnits, sumLiters, tankCertification } from '../bottling/bottlingModel'
 import { printSign } from '../bottling/ddtPrint'
 import LabelledModal from '../bottling/LabelledModal'
-import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
+import { attemptKeys, codeText, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
 import { CATEGORIES, CLASSIFIED_ONLY_KINDS, OFFICE_KINDS, REASON_KINDS, labelsErrorText, labelsWarningText, notForSale, reasonValid, unclassified } from './labelsModel'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
+// the codes asked so far with those of a new 409 confirmation_required: a write may be asked twice
+const withCodes = (codes, warnings) => [...new Set([...codes, ...warnings.map((warning) => warning?.code).filter(Boolean)])]
 
 // A lot of the mill's own oil: an L (or an L1 to label later) from the mill's oil in a tank, the
 // TMC proposed by the policy (a practice), the harvest campaign when all of one harvest, the
@@ -35,6 +37,8 @@ function MillLotFlyout({ onClose, onSaved }) {
   // after an origin_required the origin chosen is always sent: the rules may have changed meanwhile
   const [originAsked, setOriginAsked] = useState(false)
   const [warnings, setWarnings] = useState([])
+  // the codes the server asked to confirm so far, sent back together
+  const [asked, setAsked] = useState([])
   const [pending, setPending] = useState(null)
   const keys = useRef(attemptKeys())
 
@@ -94,7 +98,11 @@ function MillLotFlyout({ onClose, onSaved }) {
       else setPending(answer)
     } catch (failure) {
       keys.current.settle(failure)
-      if (failure instanceof ApiError && failure.code === 'confirmation_required') setWarnings(failure.data?.warnings || [])
+      if (failure instanceof ApiError && failure.code === 'confirmation_required') {
+        const answered = failure.data?.warnings || []
+        setWarnings(answered)
+        setAsked((previous) => withCodes(previous, answered))
+      }
       // the rules' DOP/IGP default the tank does not justify: the server asks for the origin, under
       // its field when the form shows it
       const asked = failure instanceof ApiError && failure.code === 'origin_required'
@@ -106,14 +114,14 @@ function MillLotFlyout({ onClose, onSaved }) {
     }
   }
 
-  const confirming = warnings.some((warning) => warning.code === 'tl_unclassified')
+  const confirming = asked.length > 0
   const footer = (
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="mill-lot-cancel">{t('labels.close')}</Button>
       {!pending && (
         <OnlineOnly>
           {confirming ? (
-            <Button variant="filled" color="yellow" loading={busy} onClick={() => submit(null, ['tl_unclassified'])} data-test-subj="mill-lot-confirm">{t('labels.stock.confirm')}</Button>
+            <Button variant="filled" color="yellow" loading={busy} onClick={() => submit(null, asked)} data-test-subj="mill-lot-confirm">{t('labels.stock.confirm')}</Button>
           ) : (
             <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="mill-lot-save">{t('labels.stock.record_lot')}</Button>
           )}
@@ -247,10 +255,25 @@ function MillLotFlyout({ onClose, onSaved }) {
   )
 }
 
+// The warnings a refused write asks to confirm, each with the server's detail: those of a 409
+// confirmation_required, or the mix of a first 409 tank_mixed_origin (it names no warnings).
+function confirmationsOf(failure) {
+  const detail = failure.data?.detail
+  let warnings = []
+  if (failure.code === 'confirmation_required') warnings = failure.data?.warnings || []
+  else if (failure.code === 'tank_mixed_origin') warnings = [{ ...failure.data, code: failure.code }]
+  return warnings.filter((warning) => warning?.code).map((warning) => ({ detail, ...warning }))
+}
+
+// A warning to confirm: its stock text, else what the server said (a code the UI does not know yet).
+const confirmationText = (t, warning) => codeText(t, warning.code, ['stock.warnings'], warning)
+  ?? warning.detail ?? t('labels.warning_generic', { code: warning.code })
+
 // A movement of a lot of the mill: a gift, a transfer to a shop, an emptying back to a tank (X), a
 // breakage, a return (into quarantine); or a sale with a DDT (`finished-goods/sales/`). A return of
-// a wholesale customer names it and its DDT; an emptying into oil of another provenance (organic,
-// DOP/IGP) asks the confirmation of the mix (409 tank_mixed_origin).
+// a wholesale customer names it and its DDT; an emptying the server asks to confirm (409
+// tank_mixed_origin, or confirmation_required with its warnings) is sent again with every code
+// asked so far.
 function MovementFlyout({ lot, onClose, onSaved }) {
   const { t } = useTranslation()
   const { active: tanks } = useStockTanks()
@@ -260,7 +283,8 @@ function MovementFlyout({ lot, onClose, onSaved }) {
     document_number: '', document_date: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const [mixing, setMixing] = useState(false)
+  // what the server asked to confirm: the warnings of its last answer, the codes of all of them
+  const [confirm, setConfirm] = useState(null)
   const keys = useRef(attemptKeys())
   const units = parseUnits(form.units)
   const item = lot.stock.find((row) => String(row.format.id) === form.format_id)
@@ -271,7 +295,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   // a change that may change what the server says of the mix
   const change = (changes) => {
     setForm((previous) => ({ ...previous, ...changes }))
-    setMixing(false)
+    setConfirm(null)
     setError(null)
   }
   const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
@@ -300,8 +324,9 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       onClose()
     } catch (failure) {
       keys.current.settle(failure)
-      if (form.kind === 'emptying' && failure instanceof ApiError && ['tank_mixed_origin', 'confirmation_required'].includes(failure.code)) {
-        setMixing(true) // the oil emptied mixes with oil of another provenance: confirmed below
+      const answered = form.kind === 'emptying' && failure instanceof ApiError ? confirmationsOf(failure) : []
+      if (answered.length) {
+        setConfirm((previous) => ({ warnings: answered, codes: withCodes(previous?.codes ?? [], answered) }))
         return
       }
       setError(labelsErrorText(t, failure, 'labels.stock.movement_failed'))
@@ -422,17 +447,16 @@ function MovementFlyout({ lot, onClose, onSaved }) {
         />
       )}
       <Text size="xs" c="dimmed">{t('labels.no_personal_data')}</Text>
-      {mixing && (
-        <Notice tone="warning" title={t('labels.stock.mix_title')} data-test-subj="fg-movement-mix">
-          <Stack gap="xs" align="flex-start">
-            <Text size="sm">{t('labels.stock.mix_help')}</Text>
+      {confirm && (
+        <WarningList warnings={confirm.warnings} textOf={(warning) => confirmationText(t, warning)} title={t('labels.warnings_title')} testSubj="fg-movement-mix">
+          <Group>
             <OnlineOnly>
-              <Button size="xs" color="yellow" loading={busy} onClick={() => submit(null, ['tank_mixed_origin'])} data-test-subj="fg-movement-confirm-mix">
+              <Button size="xs" color="yellow" loading={busy} onClick={() => submit(null, confirm.codes)} data-test-subj="fg-movement-confirm-mix">
                 {t('labels.stock.mix_confirm')}
               </Button>
             </OnlineOnly>
-          </Stack>
-        </Notice>
+          </Group>
+        </WarningList>
       )}
     </FormDrawer>
   )

@@ -276,8 +276,6 @@
       "document_number": "Customer's DDT",
       "document_date": "DDT date",
       "document_needs_customer": "Name the customer who issued the DDT.",
-      "mix_title": "Oil of another provenance in the tank",
-      "mix_help": "The oil emptied mixes with oil of another provenance: the tank loses its organic or PDO/PGI status.",
       "mix_confirm": "Confirm the emptying",
       "reverse_lot": "Reverse the lot",
       "reverse_lot_text": "The oil goes back as bulk into the mill's tank; the lot number is never reused.",

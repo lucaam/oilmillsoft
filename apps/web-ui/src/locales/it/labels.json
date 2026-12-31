@@ -276,8 +276,6 @@
       "document_number": "DDT del cliente",
       "document_date": "Data del DDT",
       "document_needs_customer": "Indica il cliente che ha emesso il DDT.",
-      "mix_title": "Olio di provenienza diversa nella botte",
-      "mix_help": "L'olio svuotato si mescola con olio di altra provenienza: la botte perde il biologico o la DOP/IGP.",
       "mix_confirm": "Conferma lo svuotamento",
       "reverse_lot": "Storna il lotto",
       "reverse_lot_text": "L'olio torna sfuso nella botte del frantoio; il numero del lotto non si riusa.",

@@ -256,4 +256,56 @@ describe('StockTab: returns and emptyings', () => {
     expect(writes[0].body.acknowledge).toBeUndefined()
     expect(writes[1].body).toMatchObject({ kind: 'emptying', tank_id: 5, units: 2, acknowledge: ['tank_mixed_origin'] })
   })
+
+  // an emptying into tank P3 answered by `answers`, one per write, then 201
+  const emptying = async (answers) => {
+    const { writes } = server([
+      [/^POST \/finished-goods\/movements\/$/, () => answers.shift() ?? [{ movement: { id: 3 }, warnings: [] }, 201]],
+      ['/finished-goods/lots/', page([LOT])], ['/finished-goods/movements/', page([])],
+      ['/storage-tanks/', page([{ id: 5, code: 'P3', name: 'Botte P3', sian_code: 'P3', retired_at: null, capacity_liters: '1000.00' }])],
+    ])
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'emptying' } })
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '2' } })
+    fireEvent.change(within(flyout).getByTestId('fg-movement-reason'), { target: { value: 'Lotto da riconfezionare' } })
+    await waitFor(() => expect(within(flyout).getByTestId('fg-movement-tank').querySelectorAll('option').length).toBeGreaterThan(0))
+    fireEvent.change(within(flyout).getByTestId('fg-movement-tank'), { target: { value: '5' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    return { flyout, writes }
+  }
+  const asked = (warnings, detail = 'Conferma gli avvisi per proseguire.') => [{ code: 'confirmation_required', detail, warnings }, 409]
+
+  it('shows the warning an emptying must confirm with its text, and sends it acknowledged', async () => {
+    const { flyout, writes } = await emptying([asked([{ code: 'tank_mixed_origin', severity: 'warning', tank_id: 5 }])])
+    const shown = await within(flyout).findByTestId('fg-movement-mix')
+    expect(within(shown).getByTestId('fg-movement-mix-tank_mixed_origin')).toHaveTextContent('La botte contiene olio di provenienza diversa (BIO, DOP/IGP).')
+    fireEvent.click(within(flyout).getByTestId('fg-movement-confirm-mix'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toMatchObject({ kind: 'emptying', tank_id: 5, acknowledge: ['tank_mixed_origin'] })
+    await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
+  })
+
+  it('sends again every code confirmed so far: a second confirmation keeps the first', async () => {
+    const { flyout, writes } = await emptying([
+      [{ code: 'tank_mixed_origin', detail: 'La botte P3 contiene olio di altra provenienza.', tank_id: 5 }, 409],
+      asked([{ code: 'emptying_category_mismatch', severity: 'warning', tank_id: 5 }], 'Il lotto lampante va in una botte di altra categoria.'),
+    ])
+    fireEvent.click(await within(flyout).findByTestId('fg-movement-confirm-mix'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    // a code without a text of its own reads as the server said it
+    expect(await within(flyout).findByTestId('fg-movement-mix-emptying_category_mismatch')).toHaveTextContent('Il lotto lampante va in una botte di altra categoria.')
+    fireEvent.click(within(flyout).getByTestId('fg-movement-confirm-mix'))
+    await waitFor(() => expect(writes).toHaveLength(3))
+    expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['tank_mixed_origin'], ['tank_mixed_origin', 'emptying_category_mismatch']])
+    await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
+  })
+
+  it('never shows a translation key for a code it does not know', async () => {
+    const { flyout } = await emptying([asked([{ code: 'tank_reclassification_needed', severity: 'warning' }], 'La botte va riclassificata dopo lo svuotamento.')])
+    const row = await within(flyout).findByTestId('fg-movement-mix-tank_reclassification_needed')
+    expect(row).toHaveTextContent('La botte va riclassificata dopo lo svuotamento.')
+    expect(flyout).not.toHaveTextContent(/stock\.warnings|labels\.|tank_reclassification_needed/)
+  })
 })
