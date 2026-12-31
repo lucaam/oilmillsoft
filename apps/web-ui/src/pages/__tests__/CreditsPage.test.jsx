@@ -85,6 +85,9 @@ describe('CreditsPage', () => {
     expect(screen.getByTestId('credits-row-8')).not.toHaveTextContent('Scaduto')
     await waitFor(() => expect(screen.getByTestId('credits-stat-residual')).toHaveTextContent('258,52 €'))
     expect(screen.getByTestId('credits-stat-today')).toHaveTextContent('50,00 €')
+    // the overdue amount stands out in red, the other figures do not
+    expect(screen.getByTestId('credits-stat-overdue-value').style.color).toBe('var(--mantine-color-red-text)')
+    expect(screen.getByTestId('credits-stat-residual-value').style.color).toBe('')
     expect(creditReads()[0].query.get('status')).toBe('with_residual')
   })
 
