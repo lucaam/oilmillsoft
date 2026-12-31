@@ -19,15 +19,19 @@ GRAM = Decimal("0.001")
 CREATED, DUPLICATE, CONFLICT, INVALID = "created", "duplicate", "conflict", "invalid"
 
 
+def crate_tare(gross, *, box_count=None, config=None):
+    """(tare, box_count) of ``gross`` in crates: counted by the producer, else computed from the gross weight."""
+    config = config or WeighingConfiguration.get_current()
+    box_count = box_count or config.box_count_for(gross)
+    return config.calculate_tare(gross, box_count=box_count), box_count
+
+
 def tare_and_net(gross, *, tare=None, net=None, box_count=None, config=None):
-    """(tare, net, box_count) for ``gross``: explicit tare, else gross - net, else crates ×
-    box tare (crates counted by the producer or computed from the gross weight)."""
+    """(tare, net, box_count) for ``gross``: explicit tare, else gross - net, else the crates' tare."""
     if tare is None and net is not None:
         tare = gross - net
     if tare is None:
-        config = config or WeighingConfiguration.get_current()
-        box_count = box_count or config.box_count_for(gross)
-        tare = config.calculate_tare(gross, box_count=box_count)
+        tare, box_count = crate_tare(gross, box_count=box_count, config=config)
     tare = min(max(Decimal(tare), Decimal("0")), gross)  # computed crate tare can exceed a tiny load
     return tare.quantize(GRAM), (gross - tare).quantize(GRAM), box_count
 

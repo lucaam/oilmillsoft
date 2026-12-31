@@ -11,7 +11,7 @@ import pytest
 from django.db import connection
 from django.utils import timezone
 
-from oilmill.models import AuditEvent, Counter, DeliveryReceipt, PublicLink, UserProfile, Weighing
+from oilmill.models import AppConfiguration, AuditEvent, Counter, DeliveryReceipt, PublicLink, UserProfile, Weighing
 from oilmill.services import pins, receipts
 from oilmill.tests.factories import (
     CultivarFactory,
@@ -296,6 +296,25 @@ def test_the_alibi_is_printed_only_for_scale_weighings(office, plain_pdf):
     assert b"ID alibi" not in receipts.print_receipt(blank.pk, actor=office).pdf
 
 
+@pytest.mark.parametrize("fmt", ["a4", "t58"])
+def test_the_receipt_prints_a_raster_logo_and_skips_an_svg_one(office, settings, tmp_path, fmt):
+    from io import BytesIO
+
+    from django.core.files.base import ContentFile
+    from PIL import Image
+
+    settings.MEDIA_ROOT = tmp_path
+    weighing = WeighingFactory()
+    assert b"/Subtype /Image" not in receipts.render_pdf(weighing, fmt=fmt, copy="mill", lang="it")
+    png = BytesIO()
+    Image.new("RGB", (400, 100), (20, 120, 40)).save(png, format="PNG")
+    config = AppConfiguration.get_current()
+    config.mill_logo.save("logo.png", ContentFile(png.getvalue()))
+    assert b"/Subtype /Image" in receipts.render_pdf(weighing, fmt=fmt, copy="mill", lang="it")
+    config.mill_logo.save("logo.svg", ContentFile(b"<svg xmlns='http://www.w3.org/2000/svg'/>"))
+    assert b"/Subtype /Image" not in receipts.render_pdf(weighing, fmt=fmt, copy="mill", lang="it")
+
+
 def test_a_failing_render_consumes_no_number_and_keeps_the_pin(office, monkeypatch):
     weighing = WeighingFactory()
     pin = receipts.print_receipt(weighing.pk, actor=office).pin
@@ -344,17 +363,22 @@ def test_the_audit_records_the_print_but_never_the_pin(client, office):
 def test_without_a_customer_the_print_is_refused(client, office):
     weighing = WeighingFactory(customer=None)
     response = _print(client, weighing)
-    assert (response.status_code, response.json()["code"]) == (400, "customer_required")
+    assert (response.status_code, response.json()) == (400, {"detail": "Assegna un cliente alla pesata prima di stampare la ricevuta.",
+                                                             "code": "customer_required"})
     assert not DeliveryReceipt.objects.exists() and not AuditEvent.objects.filter(event_type="receipt.printed").exists()
 
 
 @pytest.mark.parametrize(
-    ("body", "code"),
-    [({"format": "a5"}, "invalid_format"), ({"copy": "portal"}, "invalid_copy"), ({"lang": "fr"}, "invalid_lang")],
+    ("body", "code", "detail"),
+    [
+        ({"format": "a5"}, "invalid_format", "Formato della ricevuta non valido (a4, t80 o t58)."),
+        ({"copy": "portal"}, "invalid_copy", "Copia della ricevuta non valida (customer o mill)."),
+        ({"lang": "fr"}, "invalid_lang", "Lingua della ricevuta non valida (it o en)."),
+    ],
 )
-def test_invalid_options_are_refused(client, office, body, code):
+def test_invalid_options_are_refused(client, office, body, code, detail):
     response = _print(client, WeighingFactory(), **body)
-    assert response.status_code == 400 and response.json()["code"] == code
+    assert (response.status_code, response.json()) == (400, {"detail": detail, "code": code})
     assert not DeliveryReceipt.objects.exists()
 
 
