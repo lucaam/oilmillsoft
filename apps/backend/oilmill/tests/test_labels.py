@@ -185,7 +185,8 @@ def test_a_template_keeps_the_denomination_on_the_front_and_a_printed_one_change
     body = created.json()
     assert (body["code"], body["version"], body["columns"], body["rows"], body["fields"]["origin"]) == (
         "LBL", 1, 2, 5, {"panel": "front", "size_pt": "9.0"})
-    assert post(office, TEMPLATES, {"code": "LBL", "name": "Doppio", "width_mm": "70", "height_mm": "50"}).json()["code"] == "code_taken"
+    taken = post(office, TEMPLATES, {"code": "LBL", "name": "Doppio", "width_mm": "70", "height_mm": "50"})
+    assert (taken.status_code, taken.json()["code"]) == (409, "code_taken")
     url = f"{TEMPLATES}{body['id']}/"
     in_place = patch(office, url, {"height_mm": "45"})
     assert in_place.status_code == 200 and (in_place.json()["id"], in_place.json()["version"], in_place.json()["rows"]) == (
@@ -221,7 +222,7 @@ def test_articles_validate_their_fields_and_refuse_the_lampante(office):
     assert (body["code"], body["format"]["id"], body["ean"], body["claim_cold"]) == ("EVO075", fmt.id, "8001234567897", True)
     assert {"nutrition_missing", "environmental_label_missing"} <= _codes(body["warnings"])
     taken = post(office, ARTICLES, {"code": "EVO075", "name": "Doppio", "category": "evo", "format_id": fmt.id})
-    assert taken.status_code == 400 and taken.json()["code"] == "code_taken"
+    assert taken.status_code == 409 and taken.json()["code"] == "code_taken"
     changed = patch(office, f"{ARTICLES}{body['id']}/", {"is_active": False})
     assert changed.status_code == 200 and changed.json()["is_active"] is False
     event = AuditEvent.objects.get(event_type="product_article.created")

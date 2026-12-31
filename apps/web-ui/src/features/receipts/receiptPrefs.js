@@ -39,7 +39,7 @@ export function receiptLang(customer) {
 }
 
 // A receipt can be printed for a weighing the server knows (not one still in the outbox) that
-// has a customer (the server answers 409 customer_required otherwise), not being changed on
+// has a customer (the server answers 400 customer_required otherwise), not being changed on
 // this device.
 export function canPrintReceipt(weighing) {
   return Boolean(weighing) && !weighing.provisional && Boolean(weighing.customer) && !weighing.pending_customer

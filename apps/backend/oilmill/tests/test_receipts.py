@@ -344,8 +344,7 @@ def test_the_audit_records_the_print_but_never_the_pin(client, office):
 def test_without_a_customer_the_print_is_refused(client, office):
     weighing = WeighingFactory(customer=None)
     response = _print(client, weighing)
-    assert response.status_code == 409
-    assert response.json()["code"] == "customer_required"
+    assert (response.status_code, response.json()["code"]) == (400, "customer_required")
     assert not DeliveryReceipt.objects.exists() and not AuditEvent.objects.filter(event_type="receipt.printed").exists()
 
 

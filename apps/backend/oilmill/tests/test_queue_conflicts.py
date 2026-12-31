@@ -505,7 +505,7 @@ def test_undo_codes(tablet):
 
     advanced = _post(tablet, "/api/v1/queue-tickets/advance-queue/").json()["event_id"]
     refused = _post(tablet, "/api/v1/queue-tickets/undo/", {"event_id": advanced})
-    assert refused.status_code == 400 and refused.json()["code"] == "not_undoable"
+    assert refused.status_code == 409 and refused.json()["code"] == "not_undoable"
     missing = _post(tablet, "/api/v1/queue-tickets/undo/", {"event_id": 999999})
     assert missing.status_code == 404 and missing.json()["code"] == "not_found"
 

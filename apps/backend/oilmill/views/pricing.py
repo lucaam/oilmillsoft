@@ -263,7 +263,7 @@ def _save_item(serializer, **extra):
         message = str(exc)
         if "uq_price_list_active_milling" in message:
             return None, error_response("Il listino ha già una voce di molitura attiva.", code="milling_exists", http_status=status.HTTP_400_BAD_REQUEST)
-        return None, error_response("Codice già presente nel listino.", code="code_taken", http_status=status.HTTP_400_BAD_REQUEST)
+        return None, error_response("Codice già presente nel listino.", code="code_taken", http_status=status.HTTP_409_CONFLICT)
 
 
 class PriceListItemsView(APIView):

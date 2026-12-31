@@ -37,6 +37,7 @@ from .common import (
     _get_or_create_profile,
     _parse_bool,
     _record_audit_event,
+    error_response,
 )
 from .notices import CustomerNotificationSendView
 from .portal import display_url
@@ -55,7 +56,7 @@ def current_user(request):
         prefs = request.data.get('notification_preferences')
         if prefs is not None:
             if not isinstance(prefs, (list, tuple)):
-                return Response({"detail": "notification_preferences must be a list."}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response("notification_preferences must be a list.", "invalid_value", field="notification_preferences")
             # only the types of the user's role: the office ones (staff group) for the STAFF only
             allowed = types_for(profile.role)
             sanitized = [p for p in prefs if p in allowed]
@@ -67,7 +68,8 @@ def current_user(request):
             try:
                 profile.auto_close_fullscreen_views = _parse_bool(auto_close_fullscreen_views)
             except ValueError:
-                return Response({"detail": "auto_close_fullscreen_views must be a boolean."}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response("auto_close_fullscreen_views must be a boolean.", "invalid_boolean",
+                                      field="auto_close_fullscreen_views")
             update_fields.append("auto_close_fullscreen_views")
 
         if update_fields:
@@ -162,9 +164,9 @@ UNLOCK_MAX_TOTAL_FAILURES = 15
 def _valid_link_or_error(token):
     link = PublicLink.objects.select_related("weighing__customer", "weighing__queue_ticket").filter(token=token).first()
     if link is None:
-        return None, Response({"detail": "Link non trovato."}, status=status.HTTP_404_NOT_FOUND)
+        return None, error_response("Link non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
     if not link.is_valid():
-        return None, Response({"detail": "Link scaduto o revocato."}, status=status.HTTP_410_GONE)
+        return None, error_response("Link scaduto o revocato.", "link_gone", status.HTTP_410_GONE)
     return link, None
 
 
@@ -239,7 +241,7 @@ def public_link_unlock(request, token):
     try:
         birth_date = date.fromisoformat(str(request.data.get("birth_date") or "").strip())
     except ValueError:
-        return Response({"detail": "Data di nascita non valida (AAAA-MM-GG)."}, status=status.HTTP_400_BAD_REQUEST)
+        return error_response("Data di nascita non valida (AAAA-MM-GG).", "invalid_date", field="birth_date")
 
     now = timezone.now()
     with transaction.atomic():
@@ -247,16 +249,14 @@ def public_link_unlock(request, token):
         # guesses to all pass the check). of=self: weighing.customer is a nullable join.
         link = PublicLink.objects.select_for_update(of=("self",)).select_related("weighing__customer").get(pk=link.pk)
         if link.unlock_failures >= UNLOCK_MAX_TOTAL_FAILURES:
-            return Response(
-                {"detail": "Sblocco non più disponibile per questo ticket: rivolgiti all'ufficio."},
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
+            return error_response("Sblocco non più disponibile per questo ticket: rivolgiti all'ufficio.", "too_many_attempts",
+                                  status.HTTP_429_TOO_MANY_REQUESTS, disabled=True)
         if link.unlock_locked_until is not None and link.unlock_locked_until > now:
-            return Response({"detail": "Troppi tentativi: riprova più tardi."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            return error_response("Troppi tentativi: riprova più tardi.", "too_many_attempts", status.HTTP_429_TOO_MANY_REQUESTS)
 
         customer = link.weighing.customer
         if customer is None or not customer.birth_date:
-            return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Dati cliente non disponibili", "unlock_unavailable", status.HTTP_404_NOT_FOUND)
 
         if customer.birth_date == birth_date:
             # The counters are left alone, as a correct PIN leaves them (services.portal): they
@@ -273,4 +273,4 @@ def public_link_unlock(request, token):
         link.save(update_fields=["unlock_failures", "unlock_locked_until"])
         if locks:  # the office sees it (audit and the staff event portal.locked) and reissues the link
             portal_service.record_lockout(link, actor=request.user, path="birth_date")
-    return Response({"detail": "Data di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)
+    return error_response("Data di nascita non corrisponde", "birth_date_mismatch", status.HTTP_403_FORBIDDEN)

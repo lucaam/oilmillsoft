@@ -357,7 +357,7 @@ def _day(value, name):
 
 def _not_future(instant, name):
     if instant > timezone.now() + FUTURE_TOLERANCE:
-        raise HaccpError(400, "future_date", "La data non può essere futura.", field=name)
+        raise HaccpError(400, "date_in_future", "La data non può essere futura.", field=name)
 
 
 def _reason(body):
@@ -993,7 +993,7 @@ def record_document(body, *, actor, file=None, personal=False):
         if person_id and fields["person"] is None:
             raise HaccpError(400, "invalid_person", "Utente non trovato.", field="person_id")
         if fields["valid_from"] and fields["valid_from"] > timezone.localdate():
-            raise HaccpError(400, "future_date", "La data del corso non può essere futura.", field="valid_from")
+            raise HaccpError(400, "date_in_future", "La data del corso non può essere futura.", field="valid_from")
         title = _text(body, "title", 200) or fields["course"]
     else:
         title = _text(body, "title", 200, required=True, code="title_required")

@@ -456,6 +456,7 @@
       "ristorno_empty": "No member with a basis for the split.",
       "confirmation_required": "A confirmation is needed.",
       "invalid_date": "Invalid date.",
+      "date_in_future": "The date cannot be in the future.",
       "invalid_value": "Invalid value.",
       "allocation_exceeds_residual": "The amount exceeds the residual ({{residual}}).",
       "not_found": "Not found.",

@@ -123,7 +123,7 @@ describe('useReceiptActions', () => {
   it('says the PIN is unchanged for the mill copy and shows a refusal', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(pdfResponse({ 'X-Receipt-Number': '4', 'X-Receipt-Campaign': '2026/27' }))
-      .mockResolvedValueOnce({ ok: false, status: 409, headers: new Headers(), json: async () => ({ detail: 'Assegna un cliente', code: 'customer_required' }) })
+      .mockResolvedValueOnce({ ok: false, status: 400, headers: new Headers(), json: async () => ({ detail: 'Assegna un cliente', code: 'customer_required' }) })
     vi.stubGlobal('fetch', fetchMock)
     const view = mount()
     act(() => view.receipt().actions[0].onClick(weighing))

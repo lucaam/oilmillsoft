@@ -154,7 +154,7 @@ def _moment(value):
         except ValueError:
             raise FinishedGoodsError(400, "invalid_date", "Data: AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="occurred_at") from None
     if moment > now + timedelta(minutes=1):
-        raise FinishedGoodsError(400, "invalid_date", "Il movimento non può essere futuro.", field="occurred_at")
+        raise FinishedGoodsError(400, "date_in_future", "Il movimento non può essere futuro.", field="occurred_at")
     return moment
 
 
@@ -376,7 +376,7 @@ def _return_party(data):
         except ValueError:
             raise FinishedGoodsError(400, "invalid_date", "La data del documento è nel formato AAAA-MM-GG.", field="document_date") from None
         if day > timezone.localdate():
-            raise FinishedGoodsError(400, "invalid_date", "La data del documento non può essere futura.", field="document_date")
+            raise FinishedGoodsError(400, "date_in_future", "La data del documento non può essere futura.", field="document_date")
     if number and customer is None:
         raise FinishedGoodsError(400, "invalid_customer", "Il documento di un reso nomina il cliente che lo emette.",
                                  field="customer_id")

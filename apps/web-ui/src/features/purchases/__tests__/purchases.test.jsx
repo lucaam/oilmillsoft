@@ -148,7 +148,7 @@ describe('purchases helpers', () => {
   })
 
   it('translate the refusals and the warnings by their codes, with their kg, amounts and dates', () => {
-    const refused = new ApiError('x', 409, { code: 'cash_limit', limit: '5000.00', amount: '5000.00' })
+    const refused = new ApiError('x', 400, { code: 'cash_limit', limit: '5000.00', amount: '5000.00' })
     expect(api.errorText(refused, 'purchases.payments.failed')).toMatch(/^Pagamento in contanti non ammesso da 5000,00\s€ in su\.$/)
     expect(api.errorText(new ApiError('x', 409, { code: 'own_partita_mixed_supplier', supplier_ids: [3, 4] }), 'purchases.partite.create_failed'))
       .toBe('Una partita conto proprio raccoglie le olive di un solo fornitore.')
@@ -738,7 +738,7 @@ describe('PaymentsTab', () => {
 
   it('shows the due states and refuses a cash payment at the limit with its amount', async () => {
     const { writes } = server([
-      [/^POST \/supplier-payments\/$/, [{ code: 'cash_limit', detail: 'x', limit: '5000.00', amount: '5000.00' }, 409]],
+      [/^POST \/supplier-payments\/$/, [{ code: 'cash_limit', detail: 'x', limit: '5000.00', amount: '5000.00' }, 400]],
       ['/supplier-payments/payables/', { count: 1, results: [PAYABLE] }],
       ['/supplier-payments/', page([PAYMENT])],
     ])

@@ -104,7 +104,7 @@ def parse_day(value, field, *, required=True, not_future=True, default=None):
         raise QualityError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=field)
     today = timezone.localdate()
     if not_future and day > today:
-        raise QualityError(400, "invalid_date", "La data non può essere futura.", field=field)
+        raise QualityError(400, "date_in_future", "La data non può essere futura.", field=field)
     if day < today - timedelta(days=MAX_BACK_DAYS * 3):
         raise QualityError(400, "invalid_date", "Data troppo vecchia.", field=field)
     return day
@@ -133,7 +133,7 @@ def parse_moment(value, field, *, required=False, default_now=True):
     if moment is None:
         raise QualityError(400, "invalid_date", "Data e ora non valide.", field=field)
     if moment > now + CLOCK_SKEW:
-        raise QualityError(400, "invalid_date", "Non può essere nel futuro.", field=field)
+        raise QualityError(400, "date_in_future", "Non può essere nel futuro.", field=field)
     if moment < now - timedelta(days=MAX_BACK_DAYS):
         raise QualityError(400, "invalid_date", "Al massimo un anno fa.", field=field)
     return min(moment, now)

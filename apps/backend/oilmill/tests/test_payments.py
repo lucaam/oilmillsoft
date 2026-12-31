@@ -352,7 +352,7 @@ def test_an_existing_document_must_be_the_customers_and_not_voided(office):
 def test_a_future_date_is_refused(office):
     tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
     response = pay(office, CustomerFactory(), "27.00", received_on=tomorrow)
-    assert (response.status_code, response.json()["code"]) == (400, "invalid_date")
+    assert (response.status_code, response.json()["code"]) == (400, "date_in_future")
 
 
 # --- immutability, idempotency -------------------------------------------------------------------

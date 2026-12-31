@@ -81,9 +81,7 @@ def print_receipt(weighing_id, *, actor, fmt="t80", copy="customer", lang="it") 
             # copy, without a PIN, is the receipt of a purchase
             require_third_party_weighing(weighing)
         if weighing.customer_id is None:
-            raise ReceiptError(
-                "customer_required", "Assegna un cliente alla pesata prima di stampare la ricevuta.", status=409
-            )
+            raise ReceiptError("customer_required", "Assegna un cliente alla pesata prima di stampare la ricevuta.")
         now = timezone.now()
         receipt = DeliveryReceipt.objects.select_for_update().filter(weighing=weighing).first()
         if receipt is None:

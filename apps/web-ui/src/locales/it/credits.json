@@ -366,6 +366,7 @@
       "credit_not_open": "Il credito non è aperto.",
       "note_required": "Per confermare scrivi una nota.",
       "invalid_date": "Data non valida o futura.",
+      "date_in_future": "La data non può essere futura.",
       "confirmation_required": "Serve una conferma.",
       "payment_voided": "L'incasso è stornato.",
       "payment_has_document": "L'incasso ha già un documento fiscale.",

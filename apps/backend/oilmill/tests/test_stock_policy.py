@@ -172,7 +172,7 @@ def test_b4_a_transfer_keeps_its_real_date_and_a_late_one_is_flagged(office):
         assert timezone.localtime(movement.moved_at).date() == NOW.date() - timedelta(days=10)
     assert (balance(source, customer), balance(target, customer)) == ("30.00", "20.00")
     future = post(office, "/api/v1/stock/transfers/", {**body, "occurred_on": "2026-11-19"})
-    assert (future.status_code, future.json()["code"]) == (400, "invalid_date")
+    assert (future.status_code, future.json()["code"]) == (400, "date_in_future")
 
 
 def test_b4_a_loss_keeps_its_real_date(client):

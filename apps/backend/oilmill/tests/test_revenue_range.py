@@ -55,6 +55,7 @@ def test_revenue_is_decimal_and_rounded_per_line(client, mario):
     (row,) = body["customers"]
     assert (row["total_kg"], row["price_per_kg"], row["amount_due"]) == ("499.750", "0.15", "74.97")  # 46.88 + 28.09
     assert [line["amount"] for line in row["weighings"]] == ["46.88", "28.09"]
+    assert sorted(row["weighings"][0]) == ["amount", "id", "net_kg", "occurred_at", "price_per_kg"]
     assert body["totals"] == {"customers": 1, "total_kg": "499.750", "amount_due": "74.97"}
 
 

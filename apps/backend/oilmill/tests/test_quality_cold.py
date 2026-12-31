@@ -219,7 +219,7 @@ def test_manual_readings_validation_roles_and_void(client):
         assert (refused.status_code, refused.json()["code"]) == (400, "invalid_value")
     assert sh.post(office, READINGS, {**body, "celsius": "24.55"}).json()["code"] == "invalid_decimal"
     assert sh.post(office, READINGS, {**body, "point": "oven"}).json()["code"] == "invalid_value"
-    assert sh.post(office, READINGS, {**body, "measured_at": (sh.NOW + timedelta(hours=1)).isoformat()}).json()["code"] == "invalid_date"
+    assert sh.post(office, READINGS, {**body, "measured_at": (sh.NOW + timedelta(hours=1)).isoformat()}).json()["code"] == "date_in_future"
     assert sh.post(office, READINGS, {**body, "source_ref": "M-1"}).status_code == 201
     assert sh.post(office, READINGS, {**body, "source_ref": "M-1"}).json()["code"] == "duplicate_reading"
     # immutable: voided with a reason, never edited
@@ -327,7 +327,8 @@ def test_the_processing_lines_editor_is_for_the_administrators(client):
     assert sh.patch(admin, f"{LINES}{l1.id}/", {"wet_pomace_kg_per_kg": "1.5"}).json()["code"] == "invalid_value"
     created = sh.post(admin, LINES, {"code": "L2", "name": "Linea a pressa", "extraction_system": "press"})
     assert created.status_code == 201
-    assert sh.post(admin, LINES, {"code": "L2", "name": "Doppia"}).json()["code"] == "code_taken"
+    taken = sh.post(admin, LINES, {"code": "L2", "name": "Doppia"})
+    assert (taken.status_code, taken.json()["code"]) == (409, "code_taken")
     event = AuditEvent.objects.filter(event_type="quality.line_updated").latest("id")
     assert (event.payload["fields"], event.actor_id) == (["capacity_t_per_8h", "extraction_system"], admin.user.id)
     office = sh.login(client, "office")

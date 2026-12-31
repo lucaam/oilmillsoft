@@ -93,7 +93,7 @@ def test_period_statistics_per_period(office, mill):
     assert by_date[today.isoformat()] == "499.750"
     assert by_date[(today - timedelta(days=1)).isoformat()] == "100.000"
     assert by_date[(today - timedelta(days=2)).isoformat()] == "0.000"  # quantized like the column, not "0"
-    assert week["charts"]["daily_weights"] == week["charts"]["period_weights"]
+    assert sorted(week["charts"]) == ["oil_by_tank", "period_weights", "queue_by_status"]
 
     month = office.get(f"{URL}?period=month").json()
     assert month["period_stats"] == {"total_kg": "649.750", "count": 4, "max_kg": "312.500", "min_kg": "50.000"}

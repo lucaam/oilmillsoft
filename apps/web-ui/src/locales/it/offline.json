@@ -149,6 +149,7 @@
       "invalid_precondition": "Versione non valida.",
       "occurred_at_out_of_range": "L'ora dell'operazione è fuori dalla finestra accettata dal server.",
       "occurred_at_before_start": "L'ora di fine è precedente all'avvio della molitura.",
+      "date_in_future": "La data non può essere futura.",
       "forbidden": "Il tuo ruolo non consente questa operazione.",
       "network": "Server non raggiungibile dopo molti tentativi.",
       "timeout": "Il server non ha risposto in tempo.",

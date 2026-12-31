@@ -397,12 +397,12 @@ def save_article(data, *, actor, pk=None):
             article.updated_at = timezone.now()
         _check_article(article)
         if ProductArticle.objects.filter(code=article.code).exclude(pk=article.pk).exists():
-            raise LabelError(400, "code_taken", f"Esiste già un articolo {article.code}.", field="code")
+            raise LabelError(409, "code_taken", f"Esiste già un articolo {article.code}.", field="code")
         try:
             with transaction.atomic():
                 article.save()
         except IntegrityError:
-            raise LabelError(400, "code_taken", f"Esiste già un articolo {article.code}.", field="code") from None
+            raise LabelError(409, "code_taken", f"Esiste già un articolo {article.code}.", field="code") from None
         after = article_snapshot(article)
         if before is None:
             audit("product_article.created", after, actor=actor, target=article, after=after)
@@ -714,7 +714,7 @@ def save_template(data, *, actor, pk=None):
     with transaction.atomic():
         if pk is None:
             if LabelTemplate.objects.filter(code=values["code"]).exists():
-                raise LabelError(400, "code_taken", f"Esiste già un modello {values['code']}.", field="code")
+                raise LabelError(409, "code_taken", f"Esiste già un modello {values['code']}.", field="code")
             template = LabelTemplate(created_by=user_or_none(actor), **values)
             _check_grid(template)
             template.save()

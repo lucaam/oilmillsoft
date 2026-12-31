@@ -364,6 +364,7 @@
       "late_reason_required": "A date past the SIAN term needs a reason (10 to 200 characters).",
       "reason_required": "Enter a reason of 10 to 200 characters.",
       "invalid_date": "Invalid date: never in the future nor more than a year back.",
+      "date_in_future": "The date cannot be in the future.",
       "backdate_reason_required": "A past date needs a reason (10 to 200 characters).",
       "ddt_date_before_previous": "Delivery note no. {{previous}} is dated {{previous_date}}: the date cannot come before it.",
       "invalid_transport": "Invalid transport.",

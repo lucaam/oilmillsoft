@@ -196,14 +196,14 @@ def test_the_refusal_of_a_late_withdrawal_names_the_term_in_force(office):
         400, "late_reason_required", 7, 9)
 
 
-@pytest.mark.parametrize("days", [-1, 366])
-def test_a_withdrawal_is_never_in_the_future_nor_older_than_a_year(office, days):
+@pytest.mark.parametrize(("days", "code"), [(-1, "date_in_future"), (366, "invalid_date")])
+def test_a_withdrawal_is_never_in_the_future_nor_older_than_a_year(office, days, code):
     storage, customer = tank(), CustomerFactory()
     _opening(storage, customer, "100.00")
     day = timezone.localdate() - timedelta(days=days)
     response = post(office, WITHDRAWALS, {"customer_id": customer.id, "tank_id": storage.id, "kg": "1.00",
                                           "occurred_at": day.isoformat(), "reason": "Data fuori dai limiti ammessi"})
-    assert (response.status_code, response.json()["code"]) == (400, "invalid_date")
+    assert (response.status_code, response.json()["code"], response.json()["field"]) == (400, code, "occurred_on")
 
 
 def test_a_withdrawal_dated_before_the_oil_was_there_is_refused(office):

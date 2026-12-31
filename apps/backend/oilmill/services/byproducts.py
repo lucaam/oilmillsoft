@@ -145,7 +145,7 @@ def parse_moment(value, field="occurred_at"):
     if moment is None:
         raise ByProductError(400, "invalid_date", "Data non valida (AAAA-MM-GG, con l'ora facoltativa).", field=field)
     if moment > now + timedelta(minutes=1):
-        raise ByProductError(400, "invalid_date", "La data non può essere futura.", field=field)
+        raise ByProductError(400, "date_in_future", "La data non può essere futura.", field=field)
     return moment
 
 
@@ -265,7 +265,7 @@ def _classify(product, classification, note, *, actor, before):
 
 def create_product(data, *, actor):
     """A new article (ADMINS): ``{code, name, kind?, unit_weight_kg, is_active?, classification?,
-    classification_note?}``. 400 ``code_taken``."""
+    classification_note?}``. 409 ``code_taken``."""
     data = data if isinstance(data, dict) else {}
     code = _product_text(data, "code", CODE_MAX, required=True).upper()
     name = _product_text(data, "name", NAME_MAX, required=True)
@@ -278,12 +278,12 @@ def create_product(data, *, actor):
     classification = _classification_values(data, ByProduct.CLASSIFICATION_UNVERIFIED)
     with transaction.atomic():
         if ByProduct.objects.filter(code__iexact=code).exists():
-            raise ByProductError(400, "code_taken", "Esiste già un articolo con questo codice.", field="code")
+            raise ByProductError(409, "code_taken", "Esiste già un articolo con questo codice.", field="code")
         try:
             with transaction.atomic():
                 product = ByProduct.objects.create(code=code, name=name, kind=kind, unit_weight_kg=weight, is_active=is_active)
         except IntegrityError:
-            raise ByProductError(400, "code_taken", "Esiste già un articolo con questo codice.", field="code") from None
+            raise ByProductError(409, "code_taken", "Esiste già un articolo con questo codice.", field="code") from None
         audit("byproduct.product_created", {"product_id": product.id, **_snapshot(product)}, actor=actor, target=product,
               before=None, after=_snapshot(product))
         if classification is not None:
@@ -324,7 +324,7 @@ def update_product(product_id, data, *, actor):
                 if in_use:
                     raise ByProductError(409, "product_in_use", "L'articolo ha movimenti: il codice non cambia.", field="code")
                 if ByProduct.objects.filter(code__iexact=code).exclude(pk=product.pk).exists():
-                    raise ByProductError(400, "code_taken", "Esiste già un articolo con questo codice.", field="code")
+                    raise ByProductError(409, "code_taken", "Esiste già un articolo con questo codice.", field="code")
                 product.code = code
                 fields.append("code")
         if "unit_weight_kg" in data:
@@ -341,7 +341,7 @@ def update_product(product_id, data, *, actor):
                 with transaction.atomic():
                     product.save(update_fields=fields)
             except IntegrityError:
-                raise ByProductError(400, "code_taken", "Esiste già un articolo con questo codice.", field="code") from None
+                raise ByProductError(409, "code_taken", "Esiste già un articolo con questo codice.", field="code") from None
             after = _snapshot(product)
             if after != before:
                 audit("byproduct.product_updated",

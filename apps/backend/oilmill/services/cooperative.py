@@ -155,12 +155,6 @@ def member_of(customer_id):
     return Member.objects.filter(customer_id=customer_id).first()
 
 
-def _not_future(day, field):
-    if day is not None and day > timezone.localdate():
-        raise CooperativeError(400, "invalid_date", "La data non può essere futura.", field=field)
-    return day
-
-
 def _confirm(data, warnings, *, field="reason"):
     """``(acknowledged codes, reason)`` of the warnings asking a confirmation; 409 ``confirmation_required`` for those
     not acknowledged."""
@@ -310,8 +304,7 @@ def update_member(member_id, data, *, actor):
         if "exit_resolution" in data:
             member.exit_resolution = parse_text(data.get("exit_resolution"), "exit_resolution", max_length=120)
         if "exit_resolution_date" in data:
-            member.exit_resolution_date = _not_future(
-                parse_day(data.get("exit_resolution_date"), "exit_resolution_date", required=False), "exit_resolution_date")
+            member.exit_resolution_date = parse_day(data.get("exit_resolution_date"), "exit_resolution_date", required=False)
         member.save()
         audit("cooperative.member_updated", {"member_id": member.id, "member_number": member.number, "fields": sorted(data)},
               actor=actor, target=member, before=before, after=member_snapshot(member))
@@ -327,8 +320,7 @@ def exit_member(member_id, data, *, actor):
     cause = parse_text(data.get("exit_cause"), "exit_cause", max_length=200, required=True)
     resolution = parse_text(data.get("exit_resolution"), "exit_resolution", max_length=120,
                             required=status != Member.STATUS_DECEASED)
-    resolution_date = _not_future(parse_day(data.get("exit_resolution_date"), "exit_resolution_date", required=False),
-                                  "exit_resolution_date")
+    resolution_date = parse_day(data.get("exit_resolution_date"), "exit_resolution_date", required=False)
     require_mode()
     with transaction.atomic():
         member = _locked_member(member_id)

@@ -89,7 +89,11 @@ def test_the_admin_creates_an_article_unverified_with_its_stock_at_zero(admin):
     event = AuditEvent.objects.get(event_type="byproduct.product_created")
     assert event.actor == admin.user and event.payload["code"] == "NOC20"
     again = post(admin, PRODUCTS, {"code": "NOC20", "name": "Altro", "unit_weight_kg": "25"})
-    assert (again.status_code, again.json()["code"]) == (400, "code_taken")
+    assert (again.status_code, again.json()["code"]) == (409, "code_taken")
+    other = ByProductFactory(code="SAC25")
+    renamed = patch(admin, f"{PRODUCTS}{other.id}/", {"code": "noc20"})
+    assert (renamed.status_code, renamed.json()["code"]) == (409, "code_taken")
+    assert ByProduct.objects.get(pk=other.pk).code == "SAC25"
 
 
 @pytest.mark.parametrize("body, code", [
@@ -212,7 +216,7 @@ def test_p02_a_production_of_50_and_a_withdrawal_of_10_leave_40_bags(office, sen
     ({"units": "2.5"}, "invalid_units"),
     ({"units": True}, "invalid_units"),
     ({"units": 3, "kind": "sale"}, "invalid_kind"),
-    ({"units": 3, "occurred_at": "2999-01-01"}, "invalid_date"),
+    ({"units": 3, "occurred_at": "2999-01-01"}, "date_in_future"),
     ({"units": 3, "occurred_at": "2026-02-30"}, "invalid_date"),
 ])
 def test_an_invalid_movement_is_a_400(office, body, code):

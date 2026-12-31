@@ -53,7 +53,7 @@ export const needsMemberRate = (row) => row.kind === 'member_settlement' && (row
 
 // A payment to a supplier: supplier, amount, method (never in oil), day, reference and notes;
 // allocated automatically to the supplier's payables by due date, or by hand on each open payable
-// (within its residual, their sum within the payment). 409 cash_limit at or above the threshold
+// (within its residual, their sum within the payment). 400 cash_limit at or above the threshold
 // (D.Lgs. 231/2007 art. 49).
 function PaymentFlyout({ onClose, onSaved }) {
   const { t } = useTranslation()

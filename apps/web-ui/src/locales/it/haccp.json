@@ -370,7 +370,7 @@
       "retention_no_purge": "Il gestionale non cancella nulla in automatico: il periodo è un minimo."
     },
     "errors": {
-      "future_date": "La data non può essere futura.",
+      "date_in_future": "La data non può essere futura.",
       "invalid_date": "Data non valida.",
       "invalid_values": "Controlla i dati del registro.",
       "outcome_required": "Serve l'esito.",

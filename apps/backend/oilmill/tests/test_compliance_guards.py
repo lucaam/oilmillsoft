@@ -328,7 +328,7 @@ def test_a4_a_completion_with_its_oil_is_not_undoable_under_the_lock():
     locked = complete(oil_liters="41.25")
     assert (locked.status_code, locked.json()["undoable"]) == (200, False)
     undo = post(tablet, "/api/v1/queue-tickets/undo/", {"event_id": locked.json()["event_id"]})
-    assert (undo.status_code, undo.json()["code"]) == (400, "not_undoable")
+    assert (undo.status_code, undo.json()["code"]) == (409, "not_undoable")
     assert complete().json()["undoable"] is True  # no oil yet: nothing to protect
     AdminPolicyFactory(oil_edit_lock=AdminPolicy.OIL_LOCK_DELIVERY)
     assert complete(oil_liters="41.25").json()["undoable"] is True

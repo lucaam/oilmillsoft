@@ -384,12 +384,12 @@ def create_format(data, *, actor):
         fmt = PackagingFormat(**values)
         check_packaged(fmt)
         if PackagingFormat.objects.filter(code=fmt.code).exists():
-            raise BottlingError(400, "code_taken", f"Esiste già un formato {fmt.code}.", field="code")
+            raise BottlingError(409, "code_taken", f"Esiste già un formato {fmt.code}.", field="code")
         try:
             with transaction.atomic():
                 fmt.save()
         except IntegrityError:
-            raise BottlingError(400, "code_taken", f"Esiste già un formato {fmt.code}.", field="code") from None
+            raise BottlingError(409, "code_taken", f"Esiste già un formato {fmt.code}.", field="code") from None
         snapshot = _format_snapshot(fmt)
         audit("packaging_format.created", snapshot, actor=actor, target=fmt, after=snapshot)
         staff_alerts.publish(EVENT, format_id=fmt.id)
@@ -414,7 +414,7 @@ def update_format(format_id, data, *, actor):
         if {"capacity_liters", "for_catering"} & set(changed):
             check_packaged(fmt)
         if "code" in changed and PackagingFormat.objects.filter(code=fmt.code).exclude(pk=fmt.pk).exists():
-            raise BottlingError(400, "code_taken", f"Esiste già un formato {fmt.code}.", field="code")
+            raise BottlingError(409, "code_taken", f"Esiste già un formato {fmt.code}.", field="code")
         if changed:
             fmt.save()
             after = _format_snapshot(fmt)

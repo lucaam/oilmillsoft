@@ -601,7 +601,7 @@ def test_ordinances_validation_and_permissions(office):
     base = {"comune_code": "072006", "reference": "Ord. 1/2026", "issued_on": "2026-11-01", "valid_from": "2026-11-01"}
     assert h.post(office, ORDINANCES, base).json()["code"] == "ordinance_empty"
     for extra, code in (({"comune_code": "BARI"}, "invalid_comune_code"), ({"reference": ""}, "invalid_reference"),
-                        ({"valid_to": "2026-10-01"}, "invalid_period"), ({"issued_on": "2026-12-01"}, "invalid_date"),
+                        ({"valid_to": "2026-10-01"}, "invalid_period"), ({"issued_on": "2026-12-01"}, "date_in_future"),
                         ({"suspended": "yes"}, "invalid_value")):
         assert h.post(office, ORDINANCES, {**base, "suspended": True, **extra}).json()["code"] == code, extra
     assert h.post(office, ORDINANCES, {**base, "av_limit_m3_ha": "0"}).json()["code"] == "invalid_quantity"

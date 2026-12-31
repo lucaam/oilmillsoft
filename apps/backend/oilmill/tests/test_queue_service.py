@@ -149,7 +149,8 @@ def test_undoing_an_enqueue_frees_the_deliveries_only_while_still_queued(tablet)
 def test_advancing_is_not_undoable_through_the_queue_undo(tablet):
     QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
     event_id = _post(tablet, "/api/v1/queue-tickets/advance-queue/").json()["event_id"]
-    assert _undo(tablet, event_id).status_code == 400
+    refused = _undo(tablet, event_id)
+    assert (refused.status_code, refused.json()["code"]) == (409, "not_undoable")
 
 
 # --- enqueue all the deliveries of a customer (audit M12) -------------------------------------

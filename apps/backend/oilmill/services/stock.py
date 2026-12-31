@@ -981,8 +981,8 @@ MOMENT_SUBJECTS = {
 
 def registration_moment(when, reason, *, operation="withdrawal", not_before=None, check_reason=True):
     """(moment, reason, warnings) of an operation of the deposit dated ``when``: None (now), a
-    local day, or an aware datetime (the time of the fact). Never in the future nor more than a
-    year back, nor before ``not_before`` (400 ``invalid_date``); more than the SIAN term back
+    local day, or an aware datetime (the time of the fact). Never in the future (400 ``date_in_future``), nor more
+    than a year back, nor before ``not_before`` (400 ``invalid_date``); more than the SIAN term back
     (``registration_days`` of that day: D+6 in time, D+7 late) it is a late registration with
     the real date, a reason (400 ``late_reason_required``) and the warning ``late_registration
     {days, term_days}``. A past day without a time is dated at the end of that local day
@@ -995,15 +995,16 @@ def registration_moment(when, reason, *, operation="withdrawal", not_before=None
     today = timezone.localdate(now)
     if isinstance(when, datetime):
         if when > now + timedelta(minutes=2):  # the clock of the client may be a little ahead
-            raise StockError(400, "invalid_date", f"{subject} non può essere nel futuro.", field="occurred_on")
+            raise StockError(400, "date_in_future", f"{subject} non può essere nel futuro.", field="occurred_on")
         moment, day = min(when, now), timezone.localtime(when).date()
     elif when is None or when == today:
         moment, day = now, today
     else:
         moment, day = timezone.make_aware(datetime.combine(when, time(23, 59, 59))), when
-    if day > today or day < today - timedelta(days=MAX_BACK_DAYS):
-        raise StockError(400, "invalid_date", "La data non può essere futura né più vecchia di un anno.",
-                         field="occurred_on")
+    if day > today:
+        raise StockError(400, "date_in_future", "La data non può essere futura.", field="occurred_on")
+    if day < today - timedelta(days=MAX_BACK_DAYS):
+        raise StockError(400, "invalid_date", "La data non può essere più vecchia di un anno.", field="occurred_on")
     if not_before is not None and moment < not_before:
         if timezone.localtime(not_before).date() > day:
             raise StockError(400, "invalid_date", f"{subject} non può precedere la fine della molitura.", field="occurred_on",

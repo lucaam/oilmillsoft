@@ -129,7 +129,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
       <Stack gap="sm">
         <Group grow align="flex-start" gap="sm">
           <DateField label={t('haccp.entry.date')} required max={millToday()} value={day} onChange={setDay}
-            error={submitted && future ? t('haccp.errors.future_date') : submitted && dateMissing ? t('haccp.entry.required') : undefined}
+            error={submitted && future ? t('haccp.errors.date_in_future') : submitted && dateMissing ? t('haccp.entry.required') : undefined}
             data-test-subj="haccp-entry-date" />
           <TextInput type="time" label={t('haccp.entry.time')} value={clock} onChange={(event) => setClock(event.currentTarget.value)} data-test-subj="haccp-entry-time" />
         </Group>

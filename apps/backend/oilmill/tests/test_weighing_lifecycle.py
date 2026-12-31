@@ -81,6 +81,30 @@ def test_a_stale_edit_never_takes_a_weighing_out_of_its_partita(client, monkeypa
     assert Weighing.objects.get(pk=weighing.pk).queue_ticket_id is not None
 
 
+@pytest.mark.parametrize("meanwhile, code", [("enqueued", "weighing_in_partita"), ("validated", "weighing_validated")])
+def test_a_customer_change_that_the_weighing_no_longer_allows_is_a_409(client, monkeypatch, meanwhile, code):
+    # the serializer checks the weighing as it was read; the service again under its lock
+    _as(client, UserProfile.ROLE_ADMIN)
+    customer = CustomerFactory()
+    weighing = WeighingFactory(customer=customer, is_validated=False, source="manual")
+    original = WeighingViewSet.get_object
+
+    def load_then_concurrent_change(view):
+        instance = original(view)
+        if meanwhile == "enqueued":
+            _queued(Weighing.objects.get(pk=instance.pk))
+        else:
+            Weighing.objects.filter(pk=instance.pk).update(is_validated=True, validated_at=timezone.now())
+        return instance
+
+    monkeypatch.setattr(WeighingViewSet, "get_object", load_then_concurrent_change)
+    response = _patch(client, weighing, {"customer_id": CustomerFactory().id})
+
+    assert (response.status_code, response.json()["code"]) == (409, code)
+    assert Weighing.objects.get(pk=weighing.pk).customer_id == customer.id
+    assert not AuditEvent.objects.filter(event_type="weighing.edited").exists()
+
+
 def test_reweighing_updates_an_open_partita_and_is_refused_once_milling(client):
     _as(client, UserProfile.ROLE_OFFICE)
     first = WeighingFactory(is_validated=False, source="manual", net_kg=Decimal("100.000"), tare_kg=Decimal("5.000"))
@@ -250,8 +274,25 @@ def test_undoing_a_removal_whose_deliveries_were_requeued_is_refused(client):
 
     response = _post(client, "/api/v1/queue-tickets/undo/", {"event_id": removal.id})
 
-    assert response.status_code == 409
+    assert (response.status_code, response.json()["code"]) == (409, "not_undoable")
     assert not QueueTicket.objects.filter(pk=ticket.pk).exists()  # no phantom partita
+
+
+@pytest.mark.parametrize("lost", ["ticket_id", "customer_number"])
+def test_undoing_a_removal_whose_partita_or_customer_cannot_come_back_is_a_409(client, lost):
+    _as(client, UserProfile.ROLE_TABLET)
+    weighing = WeighingFactory()
+    ticket = _queued(weighing)
+    assert client.post(f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 200
+    removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
+    # its id taken by another partita, or its customer no longer in the registry
+    payload = {**removal.payload, lost: QueueTicketFactory().id if lost == "ticket_id" else "C-NONE"}
+    AuditEvent.objects.filter(pk=removal.pk).update(payload=payload)
+
+    response = _post(client, "/api/v1/queue-tickets/undo/", {"event_id": removal.id})
+
+    assert (response.status_code, response.json()["code"]) == (409, "not_undoable")
+    assert Weighing.objects.get(pk=weighing.pk).queue_ticket_id is None
 
 
 def test_ticket_lists_do_not_query_once_per_ticket(client, django_assert_max_num_queries):

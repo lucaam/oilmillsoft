@@ -63,6 +63,7 @@
       "late_reason_required": "A date more than {{term}} days back needs a reason (10 to 200 characters).",
       "invalid_quantity": "Invalid quantity.",
       "invalid_date": "Invalid date: not in the future and not more than a year back.",
+      "date_in_future": "The date cannot be in the future.",
       "invalid_customer": "Invalid customer.",
       "same_tank": "The destination tank must differ from the source tank.",
       "already_reversed": "The movement is already reversed.",

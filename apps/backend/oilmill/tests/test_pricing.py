@@ -194,7 +194,7 @@ def test_list_validation(client):
     assert (second_milling.status_code, second_milling.json()["code"]) == (400, "milling_exists")
     assert _json(client, "post", url, {**base, "kind": "milling", "unit": "piece", "is_active": False}).status_code == 400
     duplicate = _json(client, "post", url, {**base, "code": "MOL"})
-    assert (duplicate.status_code, duplicate.json()["code"]) == (400, "code_taken")
+    assert (duplicate.status_code, duplicate.json()["code"]) == (409, "code_taken")
 
 
 def test_copy_from_duplicates_items_and_molenda(client):
