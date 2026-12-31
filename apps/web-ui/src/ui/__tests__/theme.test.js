@@ -165,6 +165,18 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
+  it('fill a secondary progress bar at 3:1 on its track, the cards, the page and a highlighted card, in both schemes', () => {
+    const lightFill = light['--app-progress-secondary']
+    // Mantine's track in light mode is gray.2
+    for (const background of ['#ffffff', NEUTRAL[0], light['--app-selection'], NEUTRAL[2]]) {
+      expect(contrastRatio(lightFill, background), `light on ${background}`).toBeGreaterThanOrEqual(3)
+    }
+    const darkFill = dark['--app-progress-secondary']
+    for (const background of [DARK[7], DARK[8], DARK[5], dark['--app-selection'], dark['--app-progress-track']]) {
+      expect(contrastRatio(darkFill, background), `dark on ${background}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   it('label the filled elements of dark mode in dark text that reads on every fill', () => {
     for (const name of [...accents, 'gray']) {
       const fill = theme.colors[name][theme.primaryShade.dark]
@@ -191,6 +203,12 @@ it('draws the neutral light and outline variants as Mantine 8 did, a tint of gra
     '--mantine-color-gray-outline': 'var(--mantine-color-gray-0)',
     '--mantine-color-gray-outline-hover': 'rgba(246, 245, 242, 0.05)',
   })
+})
+
+it('fills the secondary progress bars of the default palette with secondary.8 in light mode, secondary.6 in dark mode', () => {
+  const { light, dark } = surfaceVariables(buildTheme())
+  expect(light['--app-progress-secondary']).toBe('#6b6a3f')
+  expect(dark['--app-progress-secondary']).toBe('#9e9c5c')
 })
 
 describe('the progress bars of dark mode', () => {

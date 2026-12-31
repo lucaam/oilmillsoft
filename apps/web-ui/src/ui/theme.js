@@ -296,6 +296,15 @@ function accentVariables(theme, scheme) {
   return variables
 }
 
+// A progress bar in the secondary colour (a partita milling, the TV's pages): its fill stands out at
+// 3:1 from its track and from the cards, the page and a highlighted card around it (WCAG 1.4.11).
+function secondaryProgress(theme, scheme, selection) {
+  const shades = theme.colors.secondary
+  // a card waiting to sync (default-hover) is gray.0 in light mode, the page's, and dark.5 in dark mode
+  if (scheme === 'light') return firstShadeAt(3, shades, ['#ffffff', NEUTRAL[0], selection, NEUTRAL[2]], [8, 9], '#000000')
+  return firstShadeAt(3, shades, [DARK[7], DARK[8], DARK[5], selection, DARK[9]], [6, 5, 4, 3, 2, 1, 0], '#ffffff')
+}
+
 // The light and outline variants of gray, the neutrals' (a neutral badge, a subtle icon's hover),
 // as Mantine 8 drew them: Mantine 9 made them solid, with a darker text.
 const NEUTRAL_VARIANTS = /^--mantine-color-gray-(light|light-hover|light-color|outline|outline-hover)$/
@@ -311,6 +320,7 @@ function neutralVariants(theme) {
 export function surfaceVariables(theme) {
   const { background } = theme.other.brand
   const neutral = neutralVariants(theme)
+  const darkSelection = mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82)
   return {
     // the height of a control in this mode (a button's): a row with and a row without one line up
     variables: { '--app-control-height': theme.other.touch ? TOUCH_HEIGHT : rem(36) },
@@ -330,6 +340,7 @@ export function surfaceVariables(theme) {
       '--app-control-border': NEUTRAL[4],
       '--app-selection': theme.other.selection,
       '--app-brand-surface': background,
+      '--app-progress-secondary': secondaryProgress(theme, 'light', theme.other.selection),
       ...accentVariables(theme, 'light'),
       ...neutral.light,
     },
@@ -340,12 +351,13 @@ export function surfaceVariables(theme) {
       '--app-chrome-border': DARK[5],
       '--app-button-border': DARK[4],
       '--app-control-border': DARK[4],
-      '--app-selection': mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82),
+      '--app-selection': darkSelection,
       '--app-brand-surface': DARK[7],
       // the filled elements' label: dark on the lighter fills of the dark scheme
       '--app-on-filled': DARK[9],
       // a progress bar's track: the darkest neutral, so the bars' lighter fills stand out (WCAG 1.4.11)
       '--app-progress-track': DARK[9],
+      '--app-progress-secondary': secondaryProgress(theme, 'dark', darkSelection),
       ...accentVariables(theme, 'dark'),
       ...neutral.dark,
     },
