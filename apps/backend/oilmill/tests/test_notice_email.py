@@ -127,20 +127,36 @@ def test_only_web_addresses_become_links():
 
 
 @pytest.mark.parametrize("language, label", [("it", "Apri l'area cliente"), ("en", "Open your area"), ("fr", "Apri l'area cliente")])
-def test_a_url_alone_on_a_line_becomes_a_button(language, label):
-    other = "https://example.org/listino"
-    body = f"Il suo olio è pronto.\n  {PORTAL}  \nA presto.\n\n{other}"
+def test_the_portal_link_alone_on_a_line_is_the_button(language, label):
+    body = f"Il suo olio è pronto.\n  {PORTAL}  \nA presto, il link è {PORTAL}."
 
     html = _layout(body, language=language, portal_url=PORTAL)
 
-    # the portal's link is named in the template's language, any other link by its address
-    assert _links(html) == [(PORTAL, label, True), (other, other, True)]
-    assert _paragraphs(html) == ["Il suo olio è pronto.", "A presto."]
+    # named in the template's language; its line is the button, and the same link in a sentence adds no other
+    assert _links(html) == [(PORTAL, label, True), (PORTAL, PORTAL, False)]
+    assert _paragraphs(html) == ["Il suo olio è pronto.", f'A presto, il link è <a href="{PORTAL}">{PORTAL}</a>.']
     assert f'lang="{language if language != "fr" else "it"}"' in html
 
 
-def test_without_the_portal_link_a_lone_url_is_named_by_its_address():
-    assert _links(_layout(PORTAL)) == [(PORTAL, PORTAL, True)]
+def test_the_portal_link_in_a_sentence_stays_a_link_and_the_button_follows_the_text():
+    body = f"Lo stato della partita è qui: {PORTAL}\nA presto.\n\nGrazie."
+
+    html = _layout(body, portal_url=PORTAL)
+
+    assert _links(html) == [(PORTAL, PORTAL, False), (PORTAL, "Apri l'area cliente", True)]
+    assert _paragraphs(html) == [f'Lo stato della partita è qui: <a href="{PORTAL}">{PORTAL}</a><br>A presto.', "Grazie."]
+    button = html.index("Apri l&#x27;area cliente")
+    assert html.rindex("</p>") < button < html.index("<div>")  # after the text, before the footer
+
+
+def test_another_url_alone_on_a_line_is_a_link_not_a_button():
+    other = "https://example.org/listino"
+
+    html = _layout(f"Il listino:\n{other}\n\n{other}", portal_url=PORTAL)
+
+    assert _links(html) == [(other, other, False), (other, other, False)]
+    assert _paragraphs(html) == [f'Il listino:<br><a href="{other}">{other}</a>', f'<a href="{other}">{other}</a>']
+    assert _links(_layout(PORTAL)) == [(PORTAL, PORTAL, False)]  # without the portal's link nothing is a button
 
 
 # --- the mill ---------------------------------------------------------------------------------
@@ -183,7 +199,7 @@ def test_the_button_text_reads_at_least_4_5_to_1(primary, button):
     config = _config(brand_color_primary=primary)
 
     colors = notice_email.palette(config)
-    html = _layout(PORTAL, config=config)
+    html = _layout(PORTAL, config=config, portal_url=PORTAL)
 
     assert (colors["button"], colors["button_text"]) == (button, "#ffffff")
     assert _ratio(colors["button_text"], colors["button"]) >= 4.5

@@ -161,24 +161,28 @@ def _parts(line) -> list:
 
 
 def blocks(text, *, language=FALLBACK_LANGUAGE, portal_url="") -> list:
-    """The body as paragraphs (``{"lines"}``, blank lines between them) and buttons (``{"button", "label"}``, a line
-    that is only a web address); the portal's link is named in ``language``, any other by its address."""
-    result = []
+    """The body as paragraphs (``{"lines"}`` of text and links, blank lines between them) and the portal's button
+    (``{"button", "label"}``): in place of a line that is only its link, else after the text when a sentence cites it."""
+    button = {"button": portal_url, "label": BUTTON_LABELS.get(language, BUTTON_LABELS[FALLBACK_LANGUAGE])}
+    result, placed, cited = [], False, False
     paragraphs = (item.strip() for item in BLANK_LINE.split((text or "").replace("\r\n", "\n").replace("\r", "\n")))
     for paragraph in filter(None, paragraphs):
         lines = []
         for line in paragraph.split("\n"):
-            address = line.strip()
-            if not URL.fullmatch(address):
-                lines.append(_parts(line))
+            if portal_url and line.strip() == portal_url:
+                if lines:
+                    result.append({"lines": lines})
+                    lines = []
+                result.append(button)
+                placed = True
                 continue
-            if lines:
-                result.append({"lines": lines})
-                lines = []
-            label = BUTTON_LABELS.get(language, BUTTON_LABELS[FALLBACK_LANGUAGE]) if portal_url and address == portal_url else address
-            result.append({"button": address, "label": label})
+            parts = _parts(line)
+            cited = cited or (bool(portal_url) and {"url": portal_url} in parts)
+            lines.append(parts)
         if lines:
             result.append({"lines": lines})
+    if cited and not placed:
+        result.append(button)
     return result
 
 

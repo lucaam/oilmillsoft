@@ -418,6 +418,22 @@ def test_an_email_goes_as_its_text_and_as_html_in_the_mill_layout(office, settin
     assert _inner(html, "h1") == ["Frantoio Collaudo"]
 
 
+def test_the_seeded_template_keeps_its_portal_link_and_gets_the_button_after_its_text(office, settings,
+                                                                                       django_capture_on_commit_callbacks):
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"
+    _enable()
+    ticket = _ready()
+    assert "qui: {portal_url}" in _template("email").body  # in a sentence, not alone on a line
+
+    _send(office, ticket, ["email"], django_capture_on_commit_callbacks)
+
+    portal = f"https://coda.frantoio.example/public/weighing?t={PublicLink.objects.get(weighing__queue_ticket=ticket).token}"
+    html = _part(mail.outbox[0], "text/html")[1].decode()
+    links = re.findall(r'<a href="([^"]*)"[^>]*>(.*?)</a>', html)
+    assert links == [(portal, portal), (portal, "Apri l&#x27;area cliente")]
+    assert f"Lo stato della partita è qui: <a href=\"{portal}\"" in html
+
+
 def test_the_mill_logo_goes_inline_with_the_email(office, settings, tmp_path, django_capture_on_commit_callbacks):
     _enable()
     _logo(settings, tmp_path, png_bytes())
