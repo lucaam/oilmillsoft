@@ -183,7 +183,7 @@
       "water_container_missing": "Nessun contenitore predefinito delle acque.",
       "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN.",
       "storage_notice_missing": "Il contenitore non ha la comunicazione di stoccaggio al sindaco.",
-      "pomace_value_over_5pct": "Sansa lasciata al frantoio per {{pomace_value}}: oltre il 5 % del corrispettivo ({{cash_amount}})."
+      "pomace_value_over_5pct": "Sansa lasciata al frantoio per {{pomace_value}}: oltre il 5% del corrispettivo ({{cash_amount}})."
     },
     "errors": {
       "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN nelle regole dei sottoprodotti.",
@@ -522,7 +522,7 @@
       "owner": "A chi resta la sansa del conto terzi",
       "owner_help": "Di norma il frantoio; una partita può dire altrimenti.",
       "value": "Valore della sansa",
-      "value_help": "Facoltativo: un avviso quando la sansa lasciata al frantoio supera il 5 % del corrispettivo.",
+      "value_help": "Facoltativo: un avviso quando la sansa lasciata al frantoio supera il 5% del corrispettivo.",
       "saved": "Regole salvate",
       "updated": "Ultima modifica {{when}} di {{who}}",
       "never_updated": "Mai modificate",

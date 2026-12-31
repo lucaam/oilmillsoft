@@ -1228,7 +1228,7 @@ describe('who keeps the pomace of a partita', () => {
     await within(table).findByTestId('pomace-partita-row-100')
     fireEvent.click(within(table).getByTestId('data-table-page-2'))
     const row = await within(table).findByTestId('pomace-partita-row-5')
-    expect(within(row).getByTestId('pomace-partita-value-5')).toHaveAccessibleName(/oltre il 5 %/)
+    expect(within(row).getByTestId('pomace-partita-value-5')).toHaveAccessibleName(/oltre il 5% /)
     fireEvent.click(within(row).getByTestId('pomace-partita-owner-edit-5'))
     const modal = await screen.findByTestId('pomace-partita-owner-modal')
     fireEvent.click(within(screen.getByTestId('pomace-partita-owner-choice-customer')).getByRole('radio'))
@@ -1378,7 +1378,7 @@ describe('the millings completed without their pomace', () => {
 })
 
 describe('the value of the pomace left to the mill', () => {
-  it('marks the partita whose pomace is worth more than 5 % of the price', async () => {
+  it('marks the partita whose pomace is worth more than 5% of the price', async () => {
     const partita = (fields) => ({ ticket_id: 11, queue_number: 12, campaign: '2026/27', status: 'completed', customer: { id: 22, customer_number: 'C0012', full_name: 'Mario' },
       olives_kg: '1000.00', customer_keeps_pomace: null, customer_keeps: false, production_kg: '400.00', returned_kg: '0.00', kinds: {}, warnings: [], ...fields })
     server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 }, 'GET /pomace/partite/': { count: 2, results: [
@@ -1387,7 +1387,7 @@ describe('the value of the pomace left to the mill', () => {
     ] } })
     wrap(<PomaceTab user={office} />)
     const mark = await screen.findByTestId('pomace-partita-value-11')
-    expect(mark).toHaveAccessibleName(/Sansa lasciata al frantoio per 40,00\s€: oltre il 5 % del corrispettivo \(600,00\s€\)\./)
+    expect(mark).toHaveAccessibleName(/Sansa lasciata al frantoio per 40,00\s€: oltre il 5% del corrispettivo \(600,00\s€\)\./)
     expect(screen.queryByTestId('pomace-partita-value-13')).toBeNull()
   })
 })

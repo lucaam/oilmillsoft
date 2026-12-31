@@ -183,7 +183,7 @@
       "water_container_missing": "No default vegetation water container.",
       "pomace_percent_missing": "The pomace percentage declared to SIAN is missing.",
       "storage_notice_missing": "The container has no storage notice to the mayor.",
-      "pomace_value_over_5pct": "Pomace left to the mill worth {{pomace_value}}: over 5 % of the price ({{cash_amount}})."
+      "pomace_value_over_5pct": "Pomace left to the mill worth {{pomace_value}}: over 5% of the price ({{cash_amount}})."
     },
     "errors": {
       "pomace_percent_missing": "The pomace percentage declared to SIAN is missing in the by-products rules.",
@@ -522,7 +522,7 @@
       "owner": "Who keeps the pomace of third-party milling",
       "owner_help": "Usually the mill; a partita may say otherwise.",
       "value": "Pomace value",
-      "value_help": "Optional: a warning when the pomace left to the mill exceeds 5 % of the price.",
+      "value_help": "Optional: a warning when the pomace left to the mill exceeds 5% of the price.",
       "saved": "Rules saved",
       "updated": "Last changed {{when}} by {{who}}",
       "never_updated": "Never changed",

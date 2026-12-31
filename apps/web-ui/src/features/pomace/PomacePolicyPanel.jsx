@@ -14,7 +14,7 @@ const FIELDS = Object.freeze(['sian_pomace_percent', 'pomace_ownership_default',
 
 // The pomace fields of the `byproducts` section of the administrative rules: the percentage
 // declared to the SIAN (no default: without it no production is recorded and every exit is
-// refused), who owns the pomace of the third-party milling and its value per tonne (for the 5 %
+// refused), who owns the pomace of the third-party milling and its value per tonne (for the 5%
 // warning). Read by the STAFF, saved by the ADMINS (byproducts.classify) with a PATCH of its own
 // fields; onSaved() after a PATCH the server accepted.
 export default function PomacePolicyPanel({ user, onSaved }) {

@@ -92,7 +92,7 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     {
       name: t('pomace.partite.owner'),
       render: (row) => {
-        // informative (DPR 633/72 art. 11): the pomace left to the mill worth more than 5 % of the price
+        // informative (DPR 633/72 art. 11): the pomace left to the mill worth more than 5% of the price
         const overValue = (row.warnings ?? []).find((warning) => warning.code === 'pomace_value_over_5pct')
         const hint = overValue && t('pomace.warnings.pomace_value_over_5pct', {
           pomace_value: formatEuro(overValue.pomace_value), cash_amount: formatEuro(overValue.cash_amount),
