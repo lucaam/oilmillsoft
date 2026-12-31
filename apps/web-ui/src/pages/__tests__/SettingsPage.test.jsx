@@ -271,6 +271,17 @@ describe('SettingsPage, the mill settings', () => {
     }
   })
 
+  it('lets an administrator rename the mill after a failed read without sending the colours it did not read', async () => {
+    answers['GET /app-settings/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
+    renderPage()
+    const name = await screen.findByTestId('admin-mill-name')
+    expect(screen.queryByTestId('branding-color-primary')).toBeNull()
+    fireEvent.change(name, { target: { value: 'Frantoio del Colle' } })
+    fireEvent.click(screen.getByTestId('admin-branding-save'))
+    await waitFor(() => expect(writes('PATCH', '/app-settings/')).toHaveLength(1))
+    expect(writes('PATCH', '/app-settings/')[0].body).toEqual({ mill_name: 'Frantoio del Colle' })
+  })
+
   it('mounts the legal and e-invoicing data of the mill for the administrators', async () => {
     renderPage()
     expect(await screen.findByTestId('legal-panel-marker')).toBeInTheDocument()
@@ -300,6 +311,31 @@ describe('SettingsPage, the personal preferences', () => {
     await waitFor(() => expect(writes('PATCH', '/me/')).toHaveLength(1))
     expect(writes('PATCH', '/me/')[0].body).toEqual({ notification_preferences: ['customer.created', 'credit.overdue'], auto_close_fullscreen_views: false })
     await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1))
+  })
+
+  it('empties the save of the preferences once they are saved, even before the user is reloaded', async () => {
+    const refreshUser = renderPage(OFFICE)
+    const save = screen.getByTestId('settings-prefs-save')
+    expect(save).toHaveAttribute('data-variant', 'default')
+    fireEvent.click(screen.getByLabelText('Crediti scaduti'))
+    expect(save).toHaveAttribute('data-variant', 'filled')
+    fireEvent.click(save)
+    await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(save).toHaveAttribute('data-variant', 'default'))
+    expect(screen.getByLabelText('Crediti scaduti')).toBeChecked()
+  })
+
+  it('follows the user reloaded with other preferences, dropping the unsaved choices', async () => {
+    const fullScreen = 'Schermo intero automatico sulle viste tablet e pubblica'
+    const { rerender } = renderUi(<SettingsPage user={OFFICE} refreshUser={vi.fn()} />, { route: '/settings' })
+    fireEvent.click(screen.getByLabelText(fullScreen))
+    expect(screen.getByLabelText(fullScreen)).not.toBeChecked()
+    expect(screen.getByTestId('settings-prefs-save')).toHaveAttribute('data-variant', 'filled')
+    rerender(<SettingsPage user={{ ...OFFICE, notification_preferences: ['credit.overdue'] }} refreshUser={vi.fn()} />)
+    expect(screen.getByLabelText('Nuovo cliente')).not.toBeChecked()
+    expect(screen.getByLabelText('Crediti scaduti')).toBeChecked()
+    expect(screen.getByLabelText(fullScreen)).toBeChecked()
+    expect(screen.getByTestId('settings-prefs-save')).toHaveAttribute('data-variant', 'default')
   })
 
   it.each([['superuser', true], ['admin', true], ['office', false], ['viewer', false]])('shows the mill settings to the %s: %s, as can(settings.operational) says', async (role, shown) => {

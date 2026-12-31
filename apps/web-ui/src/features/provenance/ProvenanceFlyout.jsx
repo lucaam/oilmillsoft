@@ -21,7 +21,7 @@ import {
 import { IconLock, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, apiRequest, describeError } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { addDays, formatDateTime, millToday } from '../../lib/format'
 import undoStore, { withUndo } from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
@@ -43,10 +43,16 @@ import {
 const MILLED = new Set(['milling', 'completed', 'collected'])
 const CREATE = '__create__'
 const SEARCH_DELAY_MS = 250
-const DAY_MS = 24 * 60 * 60 * 1000
 const weighedOn = (occurredAt) => (occurredAt ? millToday(new Date(occurredAt)) : millToday())
 // the server already filtered the communes: no second filter on the label
 const KEEP_ALL = ({ options }) => options
+// a parcel row's own id, given when the row is added or loaded: the React key, so the state of a
+// removed row (its commune suggestions) never passes to the row after it. Never sent.
+let lastRowId = 0
+const withRowId = (parcel) => {
+  lastRowId += 1
+  return { ...parcel, rowId: lastRowId }
+}
 
 // The comune of a parcel: an ISTAT search (/istat/communes/?search=), at least two letters.
 function CommuneField({ parcel, index, disabled, error, onChange }) {
@@ -143,7 +149,8 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
       setSuggestions(Array.isArray(parcels) ? parcels : [])
       setSuggestionsFailed(parcels === null)
       setLoaded(body)
-      setForm(formFromApi(body))
+      const fresh = formFromApi(body)
+      setForm({ ...fresh, parcels: fresh.parcels.map(withRowId) })
       setConflict(false)
       setServerErrors({})
     } catch (error) {
@@ -189,7 +196,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
     setServerErrors({})
   }
   const addParcel = (parcel = emptyParcel()) => {
-    setForm((previous) => (previous.parcels.length >= MAX_PARCELS ? previous : { ...previous, parcels: [...previous.parcels, { ...emptyParcel(), ...parcel }] }))
+    setForm((previous) => (previous.parcels.length >= MAX_PARCELS ? previous : { ...previous, parcels: [...previous.parcels, withRowId({ ...emptyParcel(), ...parcel })] }))
   }
   const removeParcel = (index) => {
     setForm((previous) => ({ ...previous, parcels: previous.parcels.filter((_parcel, i) => i !== index) }))
@@ -256,7 +263,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   const cultivarOptions = offerCreate ? [...cultivarData, { value: CREATE, label: t('provenance.cultivar_create', { name: typed }) }] : cultivarData
 
   const parcelRowErrors = form ? form.parcels.map((_parcel, index) => fieldError(`parcels[${index}]`) || fieldError(`parcels[${index}].comune_code`)).filter(Boolean) : []
-  const tomorrow = millToday(new Date(Date.now() + DAY_MS))
+  const tomorrow = addDays(millToday(), 1)
 
   const footer = (
     <Group justify="space-between" gap="sm">
@@ -282,13 +289,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
       footer={footer}
       data-test-subj="prov-flyout"
     >
-      {loadError && (
-        <ErrorAlert error={loadError} data-test-subj="prov-load-error">
-          <Button display="block" mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="prov-retry">
-            {t('provenance.retry')}
-          </Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={loadError} onRetry={load} retryTestSubj="prov-retry" data-test-subj="prov-load-error" />
       {!loadError && !form && <Loader data-test-subj="prov-loading" />}
       {form && (
         <>
@@ -392,7 +393,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
             <Stack gap="xs" aria-label={t('provenance.parcels_caption')} data-test-subj="prov-parcels">
               {form.parcels.length === 0 && <Text size="sm" c="dimmed">{t('provenance.parcels_empty')}</Text>}
               {form.parcels.map((parcel, index) => (
-                <Paper key={index} withBorder p="xs" data-test-subj={`prov-parcel-row-${index}`}>
+                <Paper key={parcel.rowId} withBorder p="xs" data-test-subj={`prov-parcel-row-${index}`}>
                   <Group gap="xs" wrap="nowrap" align="flex-start">
                     <Grid columns={24} gap="xs" flex={1}>
                       <Grid.Col span={{ base: 24, sm: 10 }}>

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Center, Group, Loader, Tooltip } from '@mantine/core'
-import { IconRefresh } from '@tabler/icons-react'
+import { Center, Group, Loader, Tooltip } from '@mantine/core'
 import { can } from '../capabilities'
 import { ErrorAlert, Page, StatusBadge } from '../ui'
 import BookingDayTab from '../features/booking/BookingDayTab'
@@ -80,11 +79,7 @@ export default function BookingsPage({ user }) {
       help="bookings"
       data-test-subj="bookings-page"
     >
-      {error && (
-        <ErrorAlert error={error} data-test-subj="bookings-error">
-          <Button mt="xs" variant="default" leftSection={<IconRefresh size={16} />} onClick={load} data-test-subj="bookings-retry">{t('booking.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="bookings-retry" data-test-subj="bookings-error" />
       {!overview && !error && <Center py="xl"><Loader data-test-subj="bookings-loading" /></Center>}
       {overview && (
         <>

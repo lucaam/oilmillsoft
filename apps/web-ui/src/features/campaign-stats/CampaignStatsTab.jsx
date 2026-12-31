@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, Group, NativeSelect, Paper, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { LineChart } from '@mantine/charts'
-import { IconArrowDownRight, IconArrowUpRight, IconDownload, IconRefresh } from '@tabler/icons-react'
+import { IconArrowDownRight, IconArrowUpRight, IconDownload } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
+import { saveBlob } from '../../lib/download'
 import { FOUR_DIGIT_YEAR, formatDate, formatKg, formatNumber, formatPercent, toCsv } from '../../lib/format'
 import { DataTable, EmptyState, ErrorAlert, StatTile, StatusBadge } from '../../ui'
 import { CHART_METRICS, KPIS, comparisonPath, csvRows, deltaBadge, overlaySeries, previousCampaignId, statsPath, todayAsOf, withSortValues } from './campaignStats'
@@ -48,18 +49,8 @@ const kg = (value) => formatKg(value, 3)
 const percent = (value) => (value === null || value === undefined ? '—' : formatPercent(value, 2))
 const wholeNumber = (value) => formatNumber(value, { maximumFractionDigits: 0 })
 
-function download(filename, rows) {
-  // ";" and decimal comma with a UTF-8 BOM (toCsv): Italian Excel opens it in columns
-  const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
+// ";" and decimal comma with a UTF-8 BOM (toCsv): Italian Excel opens it in columns
+const download = (filename, rows) => saveBlob(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8;' }), filename)
 
 function KpiTile({ kpi, current, previous, delta, loading, compareLabel }) {
   const { t } = useTranslation()
@@ -314,11 +305,7 @@ export default function CampaignStatsTab() {
         />
       </Group>
 
-      {error && (
-        <ErrorAlert error={error} data-test-subj="cstats-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={retry} data-test-subj="cstats-retry">{t('campaign_stats.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={retry} retryTestSubj="cstats-retry" data-test-subj="cstats-error" />
       {currentRow && (
         <Text size="sm" c="dimmed" data-test-subj="cstats-period">
           {t('campaign_stats.period', { campaign: currentRow.label, from: formatDate(currentRow.date_from, FOUR_DIGIT_YEAR), to: formatDate(currentRow.date_to, FOUR_DIGIT_YEAR) })}
