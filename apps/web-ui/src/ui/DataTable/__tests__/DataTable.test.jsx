@@ -349,6 +349,16 @@ describe('DataTable highlight', () => {
     expect(highlightedIds()).toEqual(['row-25'])
   })
 
+  it('scrolls to a row of the page shown once, not again when a poll brings the same rows', () => {
+    const table = (items) => <DataTable columns={columns} rowProps={rowProps} items={items} initialSort={byName} highlightId={3} />
+    const { rerender } = renderUi(table(rows))
+    expect(highlightedIds()).toEqual(['row-3'])
+    rerender(table(rows.map((row) => ({ ...row }))))
+    rerender(table(rows.map((row) => ({ ...row }))))
+    expect(highlightedIds()).toEqual(['row-3'])
+    expect(scrolled).toHaveBeenCalledTimes(1)
+  })
+
   it('marks the card of the row on a phone', () => {
     renderTable({ items: rows, initialSort: byName, cards: true, highlightId: 12 })
     expect(screen.getByTestId('row-12').tagName).toBe('LI')
