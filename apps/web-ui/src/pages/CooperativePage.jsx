@@ -92,7 +92,8 @@ export default function CooperativePage({ user }) {
           data-test-subj="cooperative-off"
         />
       )}
-      {Content && <Content user={user} overview={overview} campaign={campaign} onOverviewChanged={load} />}
+      {/* another campaign gets fresh tabs: no row, error, refusal or late answer of the previous one */}
+      {Content && <Content key={`${tab}-${campaign?.id}`} user={user} overview={overview} campaign={campaign} onOverviewChanged={load} />}
     </Page>
   )
 }
