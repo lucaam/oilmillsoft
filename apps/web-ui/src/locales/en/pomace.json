@@ -2,7 +2,6 @@
   "pomace": {
     "in_spreading_event": "In a spreading (no. {{id}}): reversed after voiding it.",
     "load_failed": "Could not load the pomace register.",
-    "retry": "Retry",
     "save": "Save",
     "optional": "Optional.",
     "yes": "Yes",

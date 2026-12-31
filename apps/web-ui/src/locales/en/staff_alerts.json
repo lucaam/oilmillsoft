@@ -18,7 +18,6 @@
     "saved": "Notification rules saved",
     "save_failed": "Saving the rules failed",
     "load_failed": "Notification rules not available",
-    "retry": "Retry",
     "read_only": "Only administrators change these rules",
     "updated": "Last change: {{when}} ({{who}})",
     "never_updated": "Default values, never changed",

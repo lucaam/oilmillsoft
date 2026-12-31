@@ -22,7 +22,6 @@
       "destination": "Destinazione del produttore (la più restrittiva del gruppo): {{destination}}."
     },
     "tab": "Conformità",
-    "retry": "Riprova",
     "no_personal_data": "Non inserire dati personali.",
     "campaign": "Campagna",
     "campaign_current": "{{label}} (in corso)",

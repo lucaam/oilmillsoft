@@ -1,7 +1,6 @@
 {
   "quality": {
     "description": "Samples, analyses, classification and cold mentions of the oil.",
-    "retry": "Retry",
     "reload": "Refresh",
     "actions": "Actions",
     "cancel": "Cancel",

@@ -2,7 +2,6 @@
   "pomace": {
     "in_spreading_event": "In uno spandimento (n. {{id}}): si storna dopo averlo annullato.",
     "load_failed": "Impossibile caricare il registro della sansa.",
-    "retry": "Riprova",
     "save": "Salva",
     "optional": "Facoltativo.",
     "yes": "Sì",

@@ -22,7 +22,6 @@
       "destination": "Destination of the producer (the strictest of the group): {{destination}}."
     },
     "tab": "Compliance",
-    "retry": "Retry",
     "no_personal_data": "Do not enter personal data.",
     "campaign": "Campaign",
     "campaign_current": "{{label}} (current)",
