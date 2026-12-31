@@ -12,10 +12,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..idempotency import idempotent
-from ..models import AdminPolicy, QueueTicket, SianOperation, SianOperationCode, SianSubmission
+from ..models import QueueTicket, SianOperation, SianOperationCode, SianSubmission
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, SUPERUSER, policy_roles, roles_required
-from ..services.sian import SianError, bodies, certifications, classifications, register, review, submissions
+from ..services.sian import (
+    SianError,
+    bodies,
+    certifications,
+    classifications,
+    current_policy,
+    register,
+    review,
+    submissions,
+)
 from ..services.sian.review import LINE_RELATED, parse_day
 from .common import error_response, request_body
 
@@ -24,10 +33,6 @@ ORDERING_FIELDS = ("due_date", "operation_date", "id", "registration_seq", "crea
 DEFAULT_ORDERING = ("due_date", "operation_date", "id")
 STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
-
-
-def _policy():
-    return AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
 
 
 def _context(lines, policy):
@@ -39,7 +44,7 @@ def _lines(day, policy):
 
 
 def _line(pk, request, *, detail=True):
-    policy = _policy()
+    policy = current_policy()
     line = _lines(timezone.localdate(), policy).filter(pk=pk).first()
     if line is None:
         return None
@@ -75,7 +80,7 @@ def _int_param(value, field):
 
 def filtered_lines(params):
     """The lines of the list with the filters of ``params``, each with its ``due_state``."""
-    day, policy = timezone.localdate(), _policy()
+    day, policy = timezone.localdate(), current_policy()
     queryset = _lines(day, policy)
     raw = (params.get("status") or "").strip()
     if raw:
@@ -125,7 +130,7 @@ class SianOperationListView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
-        context = _context(page, _policy())
+        context = _context(page, current_policy())
         response = paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
         ticket_id = (request.query_params.get("ticket_id") or "").strip()
         if ticket_id:
@@ -373,7 +378,7 @@ class SianDeadlinesView(APIView):
 
     def get(self, request):
         day = timezone.localdate()
-        policy = _policy()
+        policy = current_policy()
         return Response({**review.due_counts(day, policy), "due_warning_days": policy.sian_due_warning_days or 0,
                          "day": day.isoformat()})
 

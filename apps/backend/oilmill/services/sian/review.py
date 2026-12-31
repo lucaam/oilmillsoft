@@ -41,6 +41,7 @@ from . import (
     SianError,
     checks,
     clean_reason,
+    current_policy,
     ledger,
     normalize_category,
     quantize,
@@ -1175,7 +1176,7 @@ def due_state(day, policy=None) -> Case:
     the dashboard's counts: ``overdue``, ``soon`` (within ``sian_due_warning_days``) or ``ok`` while open
     or in a file not uploaded yet; then ``late`` if uploaded after the deadline, else ``ok`` (exported)
     or ``none`` (registered, rejected, cancelled)."""
-    policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
+    policy = policy or current_policy()
     horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
     awaiting = Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True)
     return Case(
@@ -1203,7 +1204,7 @@ def due_filter(state, day, policy=None) -> Q:
 def due_counts(day, policy=None) -> dict:
     """``{due_soon, overdue}`` (``due_filter``; a line uploaded and waiting
     for its outcome is not late)."""
-    policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
+    policy = policy or current_policy()
     return {"due_soon": SianOperation.objects.filter(due_filter("soon", day, policy)).count(),
             "overdue": SianOperation.objects.filter(due_filter("overdue", day, policy)).count()}
 
