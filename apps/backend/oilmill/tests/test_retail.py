@@ -373,6 +373,21 @@ def test_the_cash_of_a_known_customer_in_the_window_asks_a_confirmation_with_a_n
     assert sale.acknowledged == ["cash_split_suspect"] and warnings[0]["acknowledged"] is True
 
 
+@pytest.mark.parametrize("acknowledge, answer", [
+    ("cash_split_suspect", (409, "confirmation_required")),
+    ({"cash_split_suspect": True}, (409, "confirmation_required")),
+    ([7, None, {"cash_split_suspect": 1}], (409, "confirmation_required")),
+    (["cash_split_suspect", 7], (400, "note_required")),
+])
+def test_the_acknowledge_of_a_retail_sale_counts_only_the_strings_of_a_list(acknowledge, answer):
+    customer = CustomerFactory()
+    run, _fmt, article, _item = h.counter(units=500, kg="343.50", non_member="12.0000")
+    h.sold(run, article, 300, customer_id=customer.id)
+    sales = RetailSale.objects.count()
+    _refused(lambda: h.draft([line(run, article, 120)], customer_id=customer.id, acknowledge=acknowledge), *answer)
+    assert RetailSale.objects.count() == sales
+
+
 # --- R-07: a sale without its document ------------------------------------------------------------
 
 
