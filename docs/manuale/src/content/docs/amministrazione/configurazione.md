@@ -34,7 +34,7 @@ Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nel
 | Campo | Predefinito | Note |
 |---|---|---|
 | **Nome del frantoio** | OilMill | |
-| **Logo del frantoio** | nessuno | PNG, JPEG, WebP o GIF, massimo 2 MB. SVG e altri formati sono rifiutati con "Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.". |
+| **Logo del frantoio** | nessuno | PNG, JPEG, WebP o GIF, massimo 2 MB e 4096 pixel per lato. SVG e altri formati sono rifiutati con "Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.". Un'immagine più grande è rifiutata con "L'immagine è troppo grande: al massimo 4096 pixel per lato.". |
 | **Primario**, **Secondario**, **Sfondo della pagina di accesso**, **Evidenza**, **Testo** | vuoti | I colori, nel formato `#rrggbb`. Vuoto: il colore predefinito, che il campo mostra in grigio. Un altro formato è rifiutato con "Colore non valido: usa il formato #rrggbb.". |
 
 Dove compare ciascun colore:

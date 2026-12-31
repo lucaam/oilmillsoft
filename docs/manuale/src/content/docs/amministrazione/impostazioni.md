@@ -37,7 +37,7 @@ Un campo numerico lasciato vuoto viene rifiutato: non diventa 0. Se il server ri
 Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; i colori sono accenti dell'interfaccia. È la stessa sezione della scheda **Branding** del superuser, descritta campo per campo in [Configurazione](/manuale/amministrazione/configurazione/#branding).
 
 1. Scrivi il **Nome del frantoio**.
-2. In **Logo del frantoio** scegli un'immagine PNG, JPEG, WebP o GIF, al massimo 2 MB. Per togliere il logo attuale premi **Rimuovi logo**.
+2. In **Logo del frantoio** scegli un'immagine PNG, JPEG, WebP o GIF, al massimo 2 MB e 4096 pixel per lato. Per togliere il logo attuale premi **Rimuovi logo**.
 3. In **Colori** scrivi, se vuoi, i colori del frantoio nel formato `#rrggbb`: sono accenti, le superfici restano neutre (vedi [Configurazione](/manuale/amministrazione/configurazione/#branding)). Un campo vuoto tiene il colore predefinito. Controlla l'**Anteprima**.
 4. Premi **Salva branding**. Compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
 

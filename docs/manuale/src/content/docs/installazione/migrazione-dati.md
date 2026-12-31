@@ -34,9 +34,10 @@ solo file JSONL, che nessuno script invia al backend.
   il modo per tornare indietro.
 
 :::caution
-`customers.jsonl`, `errors.json`, `warnings.json` e `issues.jsonl` contengono nomi, codici
-fiscali, partite IVA, telefoni e indirizzi dei clienti. Lavora su un computer protetto e
-cancellali a import finito.
+`customers.jsonl` e `issues.jsonl` contengono nomi, codici fiscali, partite IVA, telefoni e
+indirizzi dei clienti. I report dell'import, `data/ingestion/errors.json` e
+`data/ingestion/warnings.json`, hanno nomi e indirizzi, con codice fiscale, partita IVA, telefoni
+ed email mascherati. Lavora su un computer protetto e cancellali a import finito.
 :::
 
 ## 1. Esportare la tabella clienti da Access
@@ -73,8 +74,9 @@ python3 scripts/migrate_customers.py services/ingestion/data/ingestion/customers
 ```
 
 La prova non si collega al server. Stampa i clienti come verrebbero creati, con codice fiscale,
-partita IVA e telefoni mascherati (restano gli ultimi due caratteri), e scrive `errors.json` e
-`warnings.json` nella cartella corrente. Leggi i due file prima di proseguire.
+partita IVA e telefoni mascherati (restano gli ultimi due caratteri), e scrive
+`data/ingestion/errors.json` e `data/ingestion/warnings.json` sotto la cartella corrente: la
+cartella `data/` è esclusa da git. Leggi i due file prima di proseguire.
 
 ## 3. Import
 
@@ -142,17 +144,17 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
 
 ## 4. Correggere e riprovare i rifiutati
 
-1. Leggi `errors.json`: per ogni cliente c'è il motivo (`error`) e la fase (`validation`,
-   `duplicate`, `api`).
+1. Leggi `data/ingestion/errors.json`: per ogni cliente c'è il codice del vecchio gestionale, con
+   cui ritrovarlo, il motivo (`error`) e la fase (`validation`, `duplicate`, `api`).
 2. Correggi i dati nel file Access e ripeti l'esportazione, oppure decidi di omettere i valori non
    validi con `--force-invalid-phone` e `--force-invalid-fiscal`.
 3. Riprova solo i rifiutati:
    ```sh
    python3 scripts/migrate_customers.py services/ingestion/data/ingestion/customers.jsonl \
-     --backend-url https://frantoio.example.it/api/v1 --username <utente> --retry-errors errors.json
+     --backend-url https://frantoio.example.it/api/v1 --username <utente> --retry-errors data/ingestion/errors.json
    ```
    Indica sempre `--backend-url`: il valore predefinito (`http://localhost:8010/api/v1`) è l'indirizzo dello
-   stack di sviluppo e in produzione non risponde. Il nuovo `errors.json` sostituisce il precedente.
+   stack di sviluppo e in produzione non risponde. Il nuovo `data/ingestion/errors.json` sostituisce il precedente.
 
 ## Verificare
 
@@ -164,7 +166,7 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
 Poi cancella i file con i dati dei clienti:
 
 ```sh
-rm -f errors.json warnings.json
+rm -f /opt/oilmillsoft/data/ingestion/errors.json /opt/oilmillsoft/data/ingestion/warnings.json
 rm -rf /opt/oilmillsoft/services/ingestion/data/ingestion /opt/oilmillsoft/services/ingestion/.venv
 ```
 

@@ -143,6 +143,8 @@ ancora in scrittura viene letta al giro successivo. Esempio, preso dai test:
   (`too_many_records`) e 16 KB di dati grezzi per pesata (`raw_too_large`, «I dati grezzi di una
   pesata superano 16 KB.»). Il daemon manda blocchi di 100 righe (`INGEST_BATCH_SIZE`), mai più di
   500 anche con un valore più alto. Una riga del log oltre i 16 KB finisce tra le righe rifiutate.
+  Una riga oltre i 64 KB, segno di un log rovinato, il daemon non la manda nemmeno: la mette tra
+  le righe rifiutate con il motivo `line_too_long` e prosegue con la successiva.
 
 Per controllare:
 
