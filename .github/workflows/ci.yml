@@ -102,10 +102,20 @@ jobs:
               - 'docs/manuale/**'
               - .github/workflows/ci.yml
             docs:
+              # what scripts/build-docs-site.sh reads: the paths of docs-deploy.yml, which
+              # publishes the same build from main
               - 'docs/**'
               - mkdocs.yml
               - README.md
+              - ENV_CONFIG.md
+              - ADVANCED_FEATURES.md
+              - RELEASE.md
+              - requirements-docs.txt
+              - requirements-docs.lock
               - scripts/build-docs-site.sh
+              - scripts/mkdocs_hooks.py
+              - scripts/test_mkdocs_hooks.py
+              - .github/workflows/docs-deploy.yml
               - .github/workflows/ci.yml
             helm:
               - 'charts/**'
