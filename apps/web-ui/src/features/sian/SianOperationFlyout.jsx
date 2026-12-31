@@ -437,11 +437,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
       footer={footer}
       data-test-subj="sian-op-flyout"
     >
-      {loadError && (
-        <ErrorAlert error={loadError} data-test-subj="sian-op-load-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-op-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="sian-op-retry" data-test-subj="sian-op-load-error" />
       {!line && !loadError && (
         <Stack gap="xs" data-test-subj="sian-op-loading">
           {Array.from({ length: 8 }, (_row, index) => <Skeleton key={index} height={12} radius="sm" />)}

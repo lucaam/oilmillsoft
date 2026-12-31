@@ -128,7 +128,7 @@
       "campaign": "Campagna {{campaign}}, attesa {{expected}}.",
       "see_notes": "Con «vedasi note» le note sono obbligatorie.",
       "fascicolo_threshold": "Manca la soglia di legge del fascicolo: non si può valutare.",
-      "dop_forbidden": "Il codice {{code}} non si usa per l'olio DOP/IGP (guida SIAN v6 §11.2): un travaso che lo mescola con altro olio è prima un cambio di origine.",
+      "dop_forbidden": "Il codice {{code}} non si usa per l'olio DOP/IGP: un travaso che lo mescola con altro olio è prima un cambio di origine.",
       "category_change": "Da {{from}} a {{to}}.",
       "origin": {
         "missing": "Manca l'origine (macro-area SIAN).",
@@ -655,7 +655,6 @@
     "check_failed": "Verifica non riuscita.",
     "table_caption": "Righe del registro SIAN",
     "open": "Apri",
-    "retry": "Riprova",
     "cancel": "Annulla",
     "close": "Chiudi",
     "load_failed": "Caricamento del registro SIAN non riuscito.",
