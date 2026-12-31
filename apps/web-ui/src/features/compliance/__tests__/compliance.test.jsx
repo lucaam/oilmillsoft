@@ -424,7 +424,7 @@ describe('the units of the legal thresholds', () => {
     expect(thresholdValue(t, '1', 'MONTHS')).toBe('1 mese')
     expect(thresholdValue(t, '30', 'DAYS')).toBe('30 giorni')
     expect(thresholdValue(t, '6', 'HOURS')).toBe('6 ore')
-    expect(thresholdValue(t, '4', 'PERCENT')).toBe('4 %')
+    expect(thresholdValue(t, '4', 'PERCENT')).toBe('4\u00a0%')
     expect(thresholdValue(t, '0.6', 'RATIO')).toBe('0,6')
     expect(thresholdValue(t, '5000.0000', 'EUR')).toBe('5000 €')
     expect(thresholdValue(t, '1.2', 'MM')).toBe('1,2 mm')

@@ -179,8 +179,8 @@ describe('Dashboard period and devices', () => {
     }]
     renderPage()
     const devices = await screen.findByTestId('dashboard-devices')
-    expect(devices).toHaveTextContent('Bilancia visto 3 min fa')
-    expect(devices).toHaveTextContent('Muletto mai visto')
+    expect(devices).toHaveTextContent('Bilancia ultimo contatto 3 min fa')
+    expect(devices).toHaveTextContent('Muletto nessun contatto')
     expect(devices).toHaveTextContent('Vecchia bilancia Revocato')
     expect(within(devices).getAllByTestId('dashboard-device-revoked')).toHaveLength(1)
   })

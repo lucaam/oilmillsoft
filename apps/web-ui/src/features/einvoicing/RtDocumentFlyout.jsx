@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Anchor, Box, Button, Checkbox, Group, SegmentedControl, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { ActionIcon, Anchor, Box, Button, Checkbox, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, fetchAll } from '../../lib/api'
@@ -277,12 +277,14 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
           min={originalRow?.issued_on || undefined} max={millToday()} value={issuedOn}
           onChange={(value) => { setIssuedOn(value); clearField('issued_on') }} data-test-subj="einvoice-rt-date" />
       </Group>
-      <Group gap="md" align="flex-start" wrap="wrap">
+      {/* the three on a row, the fields at the bottom of their cells: «Pagamento elettronico», the
+          document's own words, can take two lines without lowering its field */}
+      <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="md" style={{ alignItems: 'end' }}>
         {[['amount_cash', 'cash'], ['amount_electronic', 'electronic'], ['amount_not_collected', 'not-collected']].map(([field, subj]) => (
-          <DecimalInput key={field} w={150} label={t(`einvoicing.rt.${field}`)} unit="€" value={amounts[field]} error={values[field] === null}
+          <DecimalInput key={field} label={t(`einvoicing.rt.${field}`)} unit="€" value={amounts[field]} error={values[field] === null}
             onChange={setAmount(field)} data-test-subj={`einvoice-rt-${subj}`} />
         ))}
-      </Group>
+      </SimpleGrid>
       <Box>
         <Text size="sm" fw={600} data-test-subj="einvoice-rt-total">{t('einvoicing.rt.total', { amount: total ? formatEuro(total) : '—' })}</Text>
         <Text size="xs" c="dimmed">{t('einvoicing.rt.pos_help')}</Text>

@@ -57,8 +57,8 @@
     },
     "devices": {
       "title": "Dispositivi",
-      "last_seen": "visto {{minutes}} min fa",
-      "never_seen": "mai visto",
+      "last_seen": "ultimo contatto {{minutes}} min fa",
+      "never_seen": "nessun contatto",
       "revoked": "Revocato",
       "kinds": {
         "scale": "Bilancia",

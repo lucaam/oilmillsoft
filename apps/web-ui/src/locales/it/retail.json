@@ -111,7 +111,7 @@
       "acknowledge": "Confermo e prenoto",
       "book": "Prenota la giacenza",
       "draft_title": "Bozza n. {{id}}: {{amount}}",
-      "draft_help": "Emetti il documento sul registratore e copia qui i suoi dati: la giacenza resta prenotata fino alle {{until}}.",
+      "draft_help": "Emetti il documento sul registratore e copia qui i suoi dati: la giacenza resta prenotata fino al {{date}} alle {{time}}.",
       "confirm": "Conferma con il documento",
       "confirm_pending": "Documento da emettere",
       "discard": "Scarta la bozza",

@@ -111,7 +111,7 @@
       "acknowledge": "Confirm and book",
       "book": "Book the stock",
       "draft_title": "Draft no. {{id}}: {{amount}}",
-      "draft_help": "Issue the document on the cash register and copy its data here: the stock stays booked until {{until}}.",
+      "draft_help": "Issue the document on the cash register and copy its data here: the stock stays booked until {{date}} at {{time}}.",
       "confirm": "Confirm with the document",
       "confirm_pending": "Document to be issued",
       "discard": "Discard the draft",

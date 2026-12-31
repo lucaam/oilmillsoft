@@ -377,7 +377,7 @@
     "ristorni": {
       "load_failed": "Impossibile caricare i ristorni.",
       "title": "{{ref}} del {{date}}",
-      "summary": "Deliberati {{total}}, assegnati {{allocated}}; riparto per {{basis}}, {{capital}} % a capitale.",
+      "summary": "Deliberati {{total}}, assegnati {{allocated}}; riparto per {{basis}}, {{capital}}\u00a0% a capitale.",
       "legal_note": "Deduzione: {{reference}}.",
       "allocations": "Riparto",
       "no_allocations": "Non ancora ripartito.",
@@ -482,7 +482,7 @@
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} fuori dai valori dello statuto.",
       "commitment_shortfall": "Mancano {{shortfall_kg}} rispetto all'impegno.",
-      "prevalence_below_threshold": "Prevalenza al {{ratio_percent}} %, sotto la soglia del {{threshold_percent}} % (solo informativa).",
+      "prevalence_below_threshold": "Prevalenza al {{ratio_percent}}\u00a0%, sotto la soglia del {{threshold_percent}}\u00a0% (solo informativa).",
       "advance_exceeds_estimate": "Gli acconti ({{advances}} già dati + {{amount}}) superano {{limit}}, il limite sul valore stimato di {{estimate}}.",
       "negative_balance": "Saldo a debito del socio n. {{member_number}}: {{amount}} (gestione del conguaglio da verificare).",
       "pool_mismatch": "Un conferimento biologico o certificato finisce in un comparto diverso.",

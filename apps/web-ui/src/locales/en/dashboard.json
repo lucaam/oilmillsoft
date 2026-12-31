@@ -57,8 +57,8 @@
     },
     "devices": {
       "title": "Devices",
-      "last_seen": "seen {{minutes}} min ago",
-      "never_seen": "never seen",
+      "last_seen": "last contact {{minutes}} min ago",
+      "never_seen": "no contact yet",
       "revoked": "Revoked",
       "kinds": {
         "scale": "Scale",

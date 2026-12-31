@@ -36,7 +36,7 @@
       "failed_other": "{{count}} operazioni non riuscite.",
       "paused_one": "Accedi di nuovo per inviare {{count}} operazione.",
       "paused_other": "Accedi di nuovo per inviare {{count}} operazioni.",
-      "stale": "Dati del {{time}}, non aggiornati.",
+      "stale": "Dati delle {{time}}, non aggiornati.",
       "open_outbox": "Operazioni in attesa ({{count}})",
       "resolve": "Risolvi"
     },
@@ -196,7 +196,8 @@
       "source_ref_required": "Ogni pesata di un dispositivo deve avere il suo riferimento.",
       "invalid_processing_line": "La linea scelta non esiste o non è più attiva: scegline un'altra.",
       "invalid_line": "Riga non valida.",
-      "partita_would_be_empty": "La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta."
+      "partita_would_be_empty": "La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.",
+      "image_too_large": "L'immagine è troppo grande: al massimo {{max_side}} px per lato."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",

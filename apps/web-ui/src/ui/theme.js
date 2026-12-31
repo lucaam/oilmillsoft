@@ -312,7 +312,8 @@ export function surfaceVariables(theme) {
   const { background } = theme.other.brand
   const neutral = neutralVariants(theme)
   return {
-    variables: {},
+    // the height of a control in this mode (a button's): a row with and a row without one line up
+    variables: { '--app-control-height': theme.other.touch ? TOUCH_HEIGHT : rem(36) },
     light: {
       '--mantine-color-body': '#ffffff',
       '--mantine-color-text': theme.other.text,

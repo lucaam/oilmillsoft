@@ -109,7 +109,7 @@ test.describe('Offline core', () => {
       })
       expect(offline.fromCache).toBe(true)
       expect(offline.masked.length).toBe(saved.queue.count)
-      await expect(banner(page)).toContainText(/Dati del \d\d:\d\d, non aggiornati|Data from \d\d:\d\d, not up to date/)
+      await expect(banner(page)).toContainText(/Dati delle \d\d:\d\d, non aggiornati|Data from \d\d:\d\d, not up to date/)
 
       const dump = await dumpIndexedDb(page)
       const session = dump.snapshots.find((record) => record.key === 'device:session')

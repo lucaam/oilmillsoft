@@ -109,7 +109,7 @@ test.describe('Coda molitura', () => {
       const ready = lane(page, 'completed').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 14' })
       await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/52[.,]40 L/)
       // 52.4 L x 0.916 = 48.00 kg on 333.5 kg: 14.39 %, i.e. 0.157 L/kg
-      await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/14[.,]39 %/)
+      await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/14[.,]39\s%/)
       await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/0[.,]157/)
       // one operation: start, then the completion with its litres; never a PATCH of the batch
       expect(statusRequests.map((sent) => sent.body.status)).toEqual(['milling', 'completed'])

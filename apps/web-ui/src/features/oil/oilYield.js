@@ -7,7 +7,8 @@ import { formatNumber, toNumber } from '../../lib/format'
 const two = (value) => formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const litersText = (value) => `${two(value)} L`
 export const kilosText = (value) => `${two(value)} kg`
-export const percentText = (value) => `${two(value)} %`
+// a non-breaking space: the % never goes to a line of its own («resa 16,45 %»)
+export const percentText = (value) => `${two(value)}\u00a0%`
 export const densityText = (value) => formatNumber(value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })
 const hundredths = (value) => Math.round(value * 100) / 100
 
