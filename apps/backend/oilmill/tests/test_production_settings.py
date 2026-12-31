@@ -59,6 +59,24 @@ def test_logo_upload_accepts_only_raster_images(settings, tmp_path, name, conten
     assert response.status_code == expected
 
 
+def test_a_mill_logo_too_large_to_decode_is_refused(settings, tmp_path):
+    from rest_framework.test import APIClient
+
+    from oilmill.tests.label_helpers import bomb_png
+
+    settings.MEDIA_ROOT = tmp_path
+    api = APIClient()
+    api.force_authenticate(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    name = AppConfiguration.get_current().mill_name
+    upload = SimpleUploadedFile("logo.png", bomb_png(), content_type="image/png")
+    refused = api.patch("/api/v1/app-settings/", {"mill_logo": upload, "mill_name": "Frantoio"}, format="multipart")
+    assert (refused.status_code, refused.json()) == (400, {"detail": "L'immagine è troppo grande: al massimo 4096 pixel per lato.",
+                                                           "code": "image_too_large", "field": "mill_logo", "max_side": 4096})
+    config = AppConfiguration.get_current()
+    assert (bool(config.mill_logo), config.mill_name) == (False, name)  # the whole PATCH refused
+    assert list(tmp_path.rglob("*.png")) == []
+
+
 def test_login_is_throttled(client, monkeypatch):
     from oilmill.throttling import LoginRateThrottle
 

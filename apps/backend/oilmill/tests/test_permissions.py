@@ -2,6 +2,7 @@ import ast
 import importlib
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -109,6 +110,99 @@ def test_only_admins_delete_validated_weighings(client):
     assert client.delete(f"/api/v1/weighings/{validated.id}/").status_code == 403
     client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
     assert client.delete(f"/api/v1/weighings/{validated.id}/").status_code == 204
+
+
+def _permission_refusal(method, url, body, *, user, token=None):
+    """The refusal of the endpoint's permission classes, before its handler runs; None when they admit the request."""
+    from django.urls import resolve
+    from rest_framework.exceptions import APIException
+    from rest_framework.test import APIRequestFactory, force_authenticate
+
+    from oilmill.errors import DomainError
+
+    match = resolve(url)
+    request = getattr(APIRequestFactory(), method)(url, body, format="json")
+    force_authenticate(request, user=user, token=token)
+    view = match.func.cls(**match.func.initkwargs)  # an @action's own permission_classes included
+    view.action_map = getattr(match.func, "actions", {})
+    view.args, view.kwargs, view.format_kwarg = (), match.kwargs, None
+    view.request = view.initialize_request(request)
+    try:
+        view.check_permissions(view.request)
+    except (APIException, DomainError) as refusal:
+        return refusal
+    return None
+
+
+INGEST = "/api/v1/weighings/ingest/"
+
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_TABLET, UserProfile.ROLE_VIEWER])
+def test_the_ingest_permission_refuses_the_sessions_outside_intake(role):
+    refusal = _permission_refusal("post", INGEST, {"records": []}, user=UserFactory(role=role))
+    assert refusal is not None, "the permission classes admit the session: the view would refuse it in post()"
+    assert (refusal.status_code, refusal.get_codes()) == (403, "permission_denied")
+    assert str(refusal.detail) == "Permessi insufficienti per acquisire pesate."
+
+
+def test_the_ingest_permission_admits_the_intake_sessions_and_the_ingest_devices():
+    from oilmill.device_auth import issue_device_token
+    from oilmill.models import DeviceToken
+
+    for role in (UserProfile.ROLE_OFFICE, UserProfile.ROLE_FORKLIFT, UserProfile.ROLE_ADMIN, UserProfile.ROLE_SUPERUSER):
+        assert _permission_refusal("post", INGEST, {"records": []}, user=UserFactory(role=role)) is None
+    scale = issue_device_token("scale", "scale-key-0123456789abcdefghij", scopes=[DeviceToken.SCOPE_INGEST])
+    assert _permission_refusal("post", INGEST, {"records": []}, user=scale.user, token=scale) is None
+    plant = issue_device_token("plant", "plant-key-0123456789abcdefghij", scopes=["plant"])
+    assert _permission_refusal("post", INGEST, {"records": []}, user=plant.user, token=plant).status_code == 403
+
+
+def test_the_forklift_price_is_refused_by_the_permission_classes():
+    weighing = WeighingFactory(is_validated=False)
+    forklift, office = UserFactory(role=UserProfile.ROLE_FORKLIFT), UserFactory(role=UserProfile.ROLE_OFFICE)
+    url, manual = f"/api/v1/weighings/{weighing.id}/", "/api/v1/weighings/manual/"
+    for refusal in (_permission_refusal("patch", url, {"applied_price_per_kg": "0.01"}, user=forklift),
+                    _permission_refusal("post", manual, {"applied_price_per_kg": "0.01"}, user=forklift)):
+        assert refusal is not None, "the permission classes admit the forklift's price: the view would refuse it"
+        assert (refusal.status, refusal.as_dict()) == (403, {"detail": "Il mulettista non imposta i prezzi.",
+                                                             "code": "permission_denied", "field": "applied_price_per_kg"})
+    assert _permission_refusal("patch", url, {"net_kg": "301.000"}, user=forklift) is None
+    assert _permission_refusal("post", manual, {"applied_price_per_kg": None}, user=forklift) is None  # the list's price
+    assert _permission_refusal("post", manual, {"applied_price_per_kg": ""}, user=forklift) is None
+    assert _permission_refusal("patch", url, {"applied_price_per_kg": "0.01"}, user=office) is None
+
+
+def test_the_forklift_never_sets_a_price_and_the_office_does(client):
+    weighing = WeighingFactory(is_validated=False, applied_price_per_kg=Decimal("0.30"))
+    url = f"/api/v1/weighings/{weighing.id}/"
+    client.force_login(UserFactory(role=UserProfile.ROLE_FORKLIFT))
+    events, weighings = AuditEvent.objects.count(), Weighing.objects.count()
+    refused = client.patch(url, json.dumps({"applied_price_per_kg": "0.01"}), content_type="application/json")
+    assert (refused.status_code, refused.json()) == (403, {"detail": "Il mulettista non imposta i prezzi.",
+                                                           "code": "permission_denied", "field": "applied_price_per_kg"})
+    body = {"customer_id": weighing.customer_id, "occurred_at": "2026-11-12T09:00:00+01:00", "net_kg": "300.000",
+            "applied_price_per_kg": "0.01"}
+    created = client.post("/api/v1/weighings/manual/", json.dumps(body), content_type="application/json")
+    assert (created.status_code, created.json()["field"]) == (403, "applied_price_per_kg")
+    weighing.refresh_from_db()
+    assert weighing.applied_price_per_kg == Decimal("0.30")
+    assert (AuditEvent.objects.count(), Weighing.objects.count()) == (events, weighings)
+
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    priced = client.patch(url, json.dumps({"applied_price_per_kg": "0.45"}), content_type="application/json")
+    assert priced.status_code == 200, priced.content
+    weighing.refresh_from_db()
+    assert weighing.applied_price_per_kg == Decimal("0.45")
+
+
+def test_the_forklift_deletes_no_weighing_and_a_validated_one_stays(client):
+    validated, pending = WeighingFactory(is_validated=True), WeighingFactory(is_validated=False)
+    client.force_login(UserFactory(role=UserProfile.ROLE_FORKLIFT))
+    for weighing in (validated, pending):
+        refused = client.delete(f"/api/v1/weighings/{weighing.id}/")
+        assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+    assert set(Weighing.objects.values_list("id", flat=True)) == {validated.id, pending.id}
+    assert not AuditEvent.objects.filter(event_type="weighing.deleted").exists()
 
 
 def test_migration_disables_users_whose_profile_was_disabled():

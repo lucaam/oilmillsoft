@@ -14,6 +14,7 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
+from .errors import DomainError
 from .models import UserProfile
 
 SUPERUSER = UserProfile.ROLE_SUPERUSER
@@ -302,6 +303,41 @@ def roles_or_device(*roles, message=None):
     RolesOrDevice.message = message or RolePermission.message
     RolesOrDevice.roles = tuple(roles)
     return RolesOrDevice
+
+
+def device_scope_or_roles(scope, *roles, message=None):
+    """A device token carrying ``scope`` (``Authorization: Device``), or a session of one of ``roles``."""
+
+    class DeviceScopeOrRoles(BasePermission):
+        def has_permission(self, request, view):
+            from .device_auth import device_has_scope
+            from .models import DeviceToken
+
+            if isinstance(getattr(request, "auth", None), DeviceToken):
+                return device_has_scope(request, scope)
+            return user_role(request.user) in roles
+
+    DeviceScopeOrRoles.message = message or RolePermission.message
+    DeviceScopeOrRoles.device_scope = scope
+    DeviceScopeOrRoles.roles = tuple(roles)
+    DeviceScopeOrRoles.__name__ = f"DeviceScopeOrRoles_{scope}"
+    return DeviceScopeOrRoles
+
+
+class ForkliftSetsNoPrices(BasePermission):
+    """The forklift records weights, the prices are the office's: its write naming ``applied_price_per_kg`` is
+    refused, but for an empty price on a create (POST), which takes the list's."""
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS or user_role(request.user) != FORKLIFT:
+            return True
+        data = request.data if isinstance(request.data, dict) else {}
+        if "applied_price_per_kg" not in data:
+            return True
+        if request.method == "POST" and data.get("applied_price_per_kg") in (None, ""):
+            return True
+        raise DomainError(status.HTTP_403_FORBIDDEN, "permission_denied", "Il mulettista non imposta i prezzi.",
+                          field="applied_price_per_kg")
 
 
 def public_read(*roles):

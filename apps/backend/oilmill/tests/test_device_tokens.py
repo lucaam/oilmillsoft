@@ -51,6 +51,30 @@ def test_device_cannot_write_another_source(client, devices):
     assert Weighing.objects.count() == 0
 
 
+@pytest.mark.parametrize("role", [UserProfile.ROLE_TABLET, UserProfile.ROLE_VIEWER])
+def test_a_session_outside_intake_sends_no_weighing(client, role):
+    client.force_login(UserFactory(role=role))
+    refused = _ingest(client, [_record("manual-import", "m-1")])
+    assert (refused.status_code, refused.json()) == (403, {"detail": "Permessi insufficienti per acquisire pesate.",
+                                                           "code": "permission_denied"})
+    assert Weighing.objects.count() == 0
+
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_FORKLIFT, UserProfile.ROLE_ADMIN])
+def test_an_intake_session_sends_weighings(client, role):
+    client.force_login(UserFactory(role=role))
+    sent = _ingest(client, [_record("manual-import", "m-1")])
+    assert (sent.status_code, sent.json()["created"]) == (201, 1)
+    assert list(Weighing.objects.values_list("source", "source_ref")) == [("manual-import", "m-1")]
+
+
+def test_a_device_without_the_ingest_scope_sends_no_weighing(client):
+    issue_device_token("gateway", "gateway-key-0123456789abcdefgh", allowed_sources=["forklift.log"], scopes=["plant"])
+    refused = _ingest(client, [_record("forklift.log", "f-1")], key="gateway-key-0123456789abcdefgh")
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert Weighing.objects.count() == 0
+
+
 def test_wrong_or_disabled_token_is_rejected(client, devices):
     assert _ingest(client, [_record("forklift.log", "f-1")], key="forklift-key-wrong-0123456789").status_code == 401
     DeviceToken.objects.filter(name="forklift").update(is_active=False)

@@ -3,6 +3,7 @@
 
 import json
 import logging
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -60,18 +61,59 @@ def test_a_company_keeps_its_name_as_written(capsys):
 def test_an_invalid_phone_refuses_the_customer_unless_forced(capsys):
     wrong = {**ROSSI, "TELEFONO": "080 12", "CELLULARE": ""}
     payloads, errors, _ = _dry_run(capsys, wrong)
-    assert payloads == [] and errors[0]["validation_errors"] == ["Telefono non valido: '08012'"]
+    assert payloads == [] and errors[0]["validation_errors"] == ["Telefono non valido: '***12'"]
     (payload,), errors, warnings = _dry_run(capsys, wrong, force_phone=True)
     assert errors == [] and payload["phone"] == ""
-    assert [warning["warning"] for warning in warnings] == ["Telefono non valido omesso: '08012'"]
+    assert [warning["warning"] for warning in warnings] == ["Telefono non valido omesso: '***12'"]
 
 
 def test_an_invalid_tax_code_refuses_the_customer_or_is_dropped_when_forced(capsys):
     wrong = {**ROSSI, "CODFISCALE": "RSSMRA61C07F376B"}
     payloads, errors, _ = _dry_run(capsys, wrong)
-    assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: 'RSSMRA61C07F376B'"]
+    assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: '**************6B'"]
     (payload,), errors, _ = _dry_run(capsys, wrong, force_fiscal=True)
     assert errors == [] and payload["tax_code"] == ""
+
+
+def test_the_error_files_land_in_an_ignored_folder_with_the_identifiers_masked(tmp_path, monkeypatch, capsys):
+    rows = [
+        ROSSI,
+        {**ROSSI, "CODICE": "1043"},  # the same name and fiscal code: an error with the row and its payload
+        {**ROSSI, "CODICE": "7", "COGNOME": "Oleificio Verdi SRL", "CODFISCALE": "01234567897",
+         "PARTITAIVA": "01234567897", "EMAIL": "verdi@"},  # an invalid e-mail: a warning with the payload
+        {**ROSSI, "CODICE": "8", "COGNOME": "Bianchi Anna", "CODFISCALE": "RSSMRA61C07F376X"},  # dropped, forced
+    ]
+    source = tmp_path / "customers.jsonl"
+    source.write_text("".join(json.dumps({"customer_code": row["CODICE"], "raw": row}) + "\n" for row in rows))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["migrate_customers.py", str(source), "--dry-run", "--force-invalid-fiscal"])
+    assert lc.main() == 0
+    capsys.readouterr()
+    # data/ is in the repository's .gitignore at any depth: run from the root, from scripts/ or from here
+    folder = tmp_path / "data" / "ingestion"
+    errors = json.loads((folder / "errors.json").read_text(encoding="utf-8"))
+    warnings = json.loads((folder / "warnings.json").read_text(encoding="utf-8"))
+    written = json.dumps([errors, warnings], ensure_ascii=False)
+    for identifier in ("RSSMRA61C07F376A", "RSSMRA61C07F376X", "01234567897", "080 1234567", "0801234567",
+                       "333 1234567", "3331234567", "verdi@"):
+        assert identifier not in written
+    (duplicate,) = errors
+    assert (duplicate["customer_code"], duplicate["stage"], "raw" in duplicate) == ("1043", "duplicate", False)
+    assert duplicate["payload"]["tax_code"] == "**************6A"
+    (email,) = [entry for entry in warnings if entry["customer_code"] == "7"]
+    assert email["warning"] == "Email non valida omessa: '****i@'"
+    assert (email["payload"]["vat_number"], email["payload"]["phone"]) == ("*********97", "********67")
+    assert [entry["warning"] for entry in warnings if entry["customer_code"] == "8"] == [
+        "Codice fiscale non valido omesso: '**************6X'"]
+
+
+def test_an_invalid_identifier_is_named_masked_in_the_refusal(capsys):
+    payloads, errors, _ = _dry_run(capsys, {**ROSSI, "CODFISCALE": "RSSMRA61C07F376B", "PARTITAIVA": "01234567890"})
+    (error,) = errors
+    assert payloads == [] and (error["customer_code"], error["stage"]) == ("1042", "validation")
+    assert error["validation_errors"] == ["Codice fiscale non valido: '**************6B'",
+                                          "Partita IVA non valida: '*********90'"]
+    assert error["payload"]["tax_code"] == "**************6B" and "raw" not in error
 
 
 def test_two_rows_with_the_same_name_and_no_fiscal_data_are_told_apart_by_nobody(capsys):
@@ -142,7 +184,7 @@ def test_the_email_column_may_have_another_name(capsys, monkeypatch):
 def test_an_invalid_email_is_dropped_with_a_warning(capsys):
     (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "EMAIL": "mario.rossi@"})
     assert errors == [] and payload["email"] == ""
-    assert [warning["warning"] for warning in warnings] == ["Email non valida omessa: 'mario.rossi@'"]
+    assert [warning["warning"] for warning in warnings] == ["Email non valida omessa: '**********i@'"]
 
 
 # --- the fiscal code (UC-CLI-03 X1) -----------------------------------------------------------------
@@ -159,7 +201,7 @@ def test_the_numeric_fiscal_code_of_a_company_is_valid(capsys):
     (payload,), errors, _ = _dry_run(capsys, company)
     assert errors == [] and payload["tax_code"] == "*********97"
     payloads, errors, _ = _dry_run(capsys, {**company, "CODFISCALE": "01234567890"})  # wrong check digit
-    assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: '01234567890'"]
+    assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: '*********90'"]
 
 
 # the same cases as apps/backend/oilmill/tests/test_customers_registry.py: the backend and the import never import each other, so the rule is

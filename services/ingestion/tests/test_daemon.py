@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 import requests
 
-from ingestion.daemon import ForkliftTailDaemon
+from ingestion.daemon import MAX_LINE, ForkliftTailDaemon
 
 # Extrim K54 "RX" line: date, time, ?, payload ("<9 chars>gross,tare")
 LINE = "11/11/2026 09:15:02 01 RX0000001412.5,22.0 12345\n"
@@ -140,3 +140,73 @@ def test_a_batch_never_exceeds_the_records_the_backend_accepts(paths):
     _daemon(paths, client, batch_size=2000).poll_once()
     assert sizes == [500, 1]
     assert len(client.received) == 501
+
+
+class _ReadSpy:
+    """The log's handle, keeping the size asked for and the bytes returned by every read."""
+
+    def __init__(self, handle, reads):
+        self._handle, self._reads = handle, reads
+
+    def readline(self, size=-1):
+        data = self._handle.readline(size)
+        self._reads.append((size, len(data)))
+        return data
+
+    def __getattr__(self, name):
+        return getattr(self._handle, name)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self._handle.close()
+
+
+def _spy_reads(daemon):
+    reads = []
+
+    class SpiedPath(type(daemon.log_path)):
+        def open(self, *args, **kwargs):
+            return _ReadSpy(super().open(*args, **kwargs), reads)
+
+    daemon.log_path = SpiedPath(daemon.log_path)
+    return reads
+
+
+def test_a_line_longer_than_the_limit_is_dead_lettered_in_bounded_reads(paths):
+    log, _ = paths
+    junk = b"x" * (1024 * 1024) + b"\n"  # a corrupted log: 1 MiB before the newline
+    log.write_bytes(junk + _line("412.5").encode())
+    client = FakeClient()
+    daemon = _daemon(paths, client)
+    reads = _spy_reads(daemon)
+
+    daemon.poll_once()
+
+    assert [float(r.gross_kg) for r in client.received] == [412.5]
+    assert _committed_offset(paths) == log.stat().st_size
+    assert reads and all(size == MAX_LINE for size, _length in reads)
+    assert max(length for _size, length in reads) <= MAX_LINE
+    dead = [json.loads(line) for line in daemon.dead_letter_path.read_text().splitlines()]
+    assert dead == [{"line_start": 0, "line_bytes": len(junk), "reason": "line_too_long"}]
+
+
+def test_a_long_line_still_growing_is_not_read_again(paths):
+    log, _ = paths
+    log.write_bytes(b"x" * (1024 * 1024))  # no newline yet
+    client = FakeClient()
+    daemon = _daemon(paths, client)
+    reads = _spy_reads(daemon)
+    daemon.poll_once()
+    assert _committed_offset(paths) == 1024 * 1024
+
+    with log.open("ab") as handle:
+        handle.write(b"xxxx\n" + _line("300.0").encode())
+    reads.clear()
+    daemon.poll_once()
+
+    assert [float(r.gross_kg) for r in client.received] == [300.0]
+    assert _committed_offset(paths) == log.stat().st_size
+    assert sum(length for _size, length in reads) == len(b"xxxx\n" + _line("300.0").encode())
+    assert len(daemon.dead_letter_path.read_text().splitlines()) == 1

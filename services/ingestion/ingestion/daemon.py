@@ -19,6 +19,9 @@ from ingestion.sources.forklift import parse_extrim_log_line
 BAD_RECORD_STATUSES = {400, 422}
 # the backend refuses a request above 500 records (too_many_records): a larger batch would go record by record
 MAX_BATCH_SIZE = 500
+# a K54 event is one short line: a longer one is corruption (a crash's zeros, a binary written into the
+# log), read in pieces of this size, never whole
+MAX_LINE = 64 * 1024
 
 
 def _log(message: str) -> None:
@@ -32,7 +35,8 @@ class ForkliftTailDaemon:
     - never exits on network/HTTP errors: retries with exponential backoff;
     - the byte offset is persisted only after the lines up to it were delivered
       (or dead-lettered), so a crash or outage never skips data;
-    - only complete lines (terminated by a newline) are consumed;
+    - only complete lines (terminated by a newline) are consumed; a line over MAX_LINE bytes is
+      dead-lettered and skipped, never held in memory;
     - log rotation is detected by inode change or truncation;
     - a record the backend rejects (4xx) goes to a dead-letter file instead of
       blocking the whole stream.
@@ -80,8 +84,8 @@ class ForkliftTailDaemon:
         os.replace(tmp, self.state_path)  # atomic: a crash never leaves a torn state file
 
     # ── reading ──────────────────────────────────────────────────────────────
-    def _read_new_lines(self) -> list[tuple[int, int, str]]:
-        """Complete lines after the committed offset as (start, end, text)."""
+    def _read_new_lines(self) -> list[tuple[int, int, str | None]]:
+        """Complete lines after the committed offset as (start, end, text); text None: over MAX_LINE."""
         if not self.log_path.exists():
             return []
         stat = self.log_path.stat()
@@ -95,24 +99,30 @@ class ForkliftTailDaemon:
         if self.inode is None:
             self.inode = stat.st_ino
 
-        lines: list[tuple[int, int, str]] = []
+        lines: list[tuple[int, int, str | None]] = []
         with self.log_path.open("rb") as handle:
             handle.seek(self.offset)
             while True:
                 start = handle.tell()
-                raw = handle.readline()
-                if not raw or not raw.endswith(b"\n"):
+                raw = handle.readline(MAX_LINE)
+                if raw.endswith(b"\n"):
+                    lines.append((start, handle.tell(), raw.rstrip(b"\r\n").decode("utf-8", errors="ignore")))
+                elif len(raw) == MAX_LINE:
+                    # to its newline, or to EOF when it still grows: what follows is read as a new line,
+                    # so a garbage line never stops the stream nor is read again
+                    while len(raw) == MAX_LINE and not raw.endswith(b"\n"):
+                        raw = handle.readline(MAX_LINE)
+                    lines.append((start, handle.tell(), None))
+                else:
                     break  # EOF, or a line still being written
-                lines.append((start, handle.tell(), raw.rstrip(b"\r\n").decode("utf-8", errors="ignore")))
         return lines
 
     # ── delivery ─────────────────────────────────────────────────────────────
-    def _dead_letter(self, record: WeighingRecord, reason: str) -> None:
+    def _dead_letter(self, entry: dict, label: str, reason: str) -> None:
         self.dead_letter_path.parent.mkdir(parents=True, exist_ok=True)
-        entry = {**record.model_dump(mode="json"), "reason": reason}
         with self.dead_letter_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, default=str) + "\n")
-        _log(f"dead-lettered {record.source_ref}: {reason}")
+            handle.write(json.dumps({**entry, "reason": reason}, default=str) + "\n")
+        _log(f"dead-lettered {label}: {reason}")
 
     def _push(self, batch: list[WeighingRecord]) -> None:
         try:
@@ -131,13 +141,17 @@ class ForkliftTailDaemon:
                 status = exc.response.status_code if exc.response is not None else None
                 if status not in BAD_RECORD_STATUSES:
                     raise
-                self._dead_letter(record, f"HTTP {status}: {exc.response.text[:300]}")
+                self._dead_letter(record.model_dump(mode="json"), record.source_ref, f"HTTP {status}: {exc.response.text[:300]}")
 
     def poll_once(self) -> None:
         batch: list[WeighingRecord] = []
         batch_end = self.offset
         lines = self._read_new_lines()
         for start, end, text in lines:
+            if text is None:
+                self._dead_letter({"line_start": start, "line_bytes": end - start}, f"line at {start}", "line_too_long")
+                batch_end = end
+                continue
             # reference from the event content (parser default): stable across log rotations
             record, issue = parse_extrim_log_line(text, line_number=None)
             if issue is not None:

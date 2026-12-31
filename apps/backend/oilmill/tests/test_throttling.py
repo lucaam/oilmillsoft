@@ -55,3 +55,42 @@ def test_the_tv_pages_count_a_forged_or_gone_token_in_the_public_reads(client, t
     # the third request of the minute is over the limit whatever its token
     refused = client.get(f"/api/v1/public/partite/{ticket.id}:forged/{suffix}")
     assert (refused.status_code, refused.json()["code"]) == (429, "throttled")
+
+
+# Cloudflare -> Traefik -> nginx -> backend: each proxy appends the address it received the request from
+CHAIN = "203.0.113.7, 162.158.1.1, 10.42.0.9"  # the client, the Cloudflare edge, the Traefik pod
+
+
+@pytest.fixture
+def proxies(settings):
+    def count(number):
+        settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": number}  # DRF reloads its settings
+
+    return count
+
+
+@pytest.mark.parametrize(("number", "forwarded", "ip"), [
+    (3, CHAIN, "203.0.113.7"),  # one proxy more for the CDN in front: the client
+    (2, CHAIN, "162.158.1.1"),  # one too few: every client behind that edge shares an IP
+    (3, "203.0.113.66, " + CHAIN, "203.0.113.7"),  # what the client writes itself is never read
+    # fewer entries than NUM_PROXIES (a proxy skipped): DRF reads the first one, which the client may have
+    # written; never set more proxies than the ones really in front
+    (3, "198.51.100.1, 10.42.0.9", "198.51.100.1"),
+    (3, None, "10.42.0.20"),  # no header: REMOTE_ADDR
+    (0, CHAIN, "10.42.0.20"),  # no proxy trusted: REMOTE_ADDR, the header ignored
+])
+def test_the_client_ip_is_the_one_the_proxies_in_front_name(proxies, number, forwarded, ip):
+    from django.test import RequestFactory
+
+    from oilmill.throttling import client_ip
+
+    proxies(number)
+    headers = {"HTTP_X_FORWARDED_FOR": forwarded} if forwarded else {}
+    assert client_ip(RequestFactory().get("/", REMOTE_ADDR="10.42.0.20", **headers)) == ip
+
+
+def test_two_clients_behind_the_same_edge_have_their_own_bucket(client, two_a_minute, proxies):
+    proxies(3)
+    first, second = CHAIN, "198.51.100.23, 162.158.1.1, 10.42.0.9"
+    assert [client.get("/api/v1/public-queue/", HTTP_X_FORWARDED_FOR=first).status_code for _ in range(3)] == [200, 200, 429]
+    assert client.get("/api/v1/public-queue/", HTTP_X_FORWARDED_FOR=second).status_code == 200

@@ -55,9 +55,9 @@ Lo stack di produzione è `docker-compose.prod.yml`, con l'override HTTPS `infra
         --backend-url https://<host>/api/v1 --username <utente>
       # dopo aver corretto i dati: solo i clienti rifiutati
       python scripts/migrate_customers.py data/ingestion/customers.jsonl \
-        --backend-url https://<host>/api/v1 --username <utente> --retry-errors errors.json
+        --backend-url https://<host>/api/v1 --username <utente> --retry-errors data/ingestion/errors.json
       ```
-      I rifiuti finiscono in `errors.json`, gli avvisi in `warnings.json`. Contengono i dati dei clienti: cancellali a import finito. La prova a vuoto stampa i clienti con CF, P.IVA e telefoni mascherati (restano solo gli ultimi due caratteri). Inserisci la password al prompt: non scriverla nella riga di comando (`OILMILL_MIGRATE_PASSWORD='…' python …`), perché finirebbe nella cronologia della shell. `OILMILL_MIGRATE_PASSWORD` serve solo per esecuzioni non presidiate, impostata da un file d'ambiente non leggibile da altri.
+      I rifiuti finiscono in `data/ingestion/errors.json`, gli avvisi in `data/ingestion/warnings.json` (la cartella `data/` è esclusa da git). Per ogni cliente c'è il codice del vecchio gestionale, con cui ritrovarlo, e i dati con CF, P.IVA, telefoni ed e-mail mascherati; restano nomi e indirizzi: cancellali a import finito. La prova a vuoto stampa i clienti con CF, P.IVA e telefoni mascherati (restano solo gli ultimi due caratteri). Inserisci la password al prompt: non scriverla nella riga di comando (`OILMILL_MIGRATE_PASSWORD='…' python …`), perché finirebbe nella cronologia della shell. `OILMILL_MIGRATE_PASSWORD` serve solo per esecuzioni non presidiate, impostata da un file d'ambiente non leggibile da altri.
 
 ### 1.1 Configurazione iniziale
 Da fare dopo l'installazione, prima di aprire la campagna:
@@ -249,7 +249,7 @@ Per tornare indietro:
   - "Unrecognized frame" (al massimo una volta al minuto, con il conteggio): l'indicatore manda un formato diverso da RALL, READ o PID e nessuna pesata viene registrata.
   - Le letture sotto `OILMILL_SCALE_ZERO_BAND_KG` (default 2 kg) valgono "pedana vuota" e riarmano la cattura.
   - Le pesate non ancora confermate restano nello spool (volume `scale_spool`) e vengono reinviate da sole. Quelle rifiutate dal backend finiscono in `scale-rejected.jsonl` nello stesso volume: `docker compose exec socket-reader cat /var/lib/oilmill/scale-rejected.jsonl`.
-- **Muletto** (profilo `forklift`): legge `extrim.log` dalla cartella `OILMILL_FORKLIFT_LOG_DIR`, in sola lettura. Posizione di lettura e righe rifiutate dal backend stanno nel volume `forklift_state`: `docker compose exec forklift-daemon cat /data/state/forklift_offset.deadletter.jsonl`.
+- **Muletto** (profilo `forklift`): legge `extrim.log` dalla cartella `OILMILL_FORKLIFT_LOG_DIR`, in sola lettura. Posizione di lettura, righe rifiutate dal backend e righe oltre i 64 KiB (un log corrotto, `line_too_long`) stanno nel volume `forklift_state`: `docker compose exec forklift-daemon cat /data/state/forklift_offset.deadletter.jsonl`.
 - **Duplicati.** `docker compose exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
 - **Account bloccato da tentativi errati.** `docker compose exec backend python manage.py unlock_login <utente>`.
 - **Log.** Si leggono con `docker compose logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`. Docker ruota i log di ogni container (`OILMILL_LOG_MAX_SIZE`, default 10 MB, per `OILMILL_LOG_MAX_FILES` file, default 5).
