@@ -142,6 +142,19 @@ describe('TabletCustomersViewPage, the link of a notification', () => {
     expect(scrolled).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'center' })
   })
 
+  it('shows the row of a customer that is on another page of the list', async () => {
+    // 30 customers by code: C0030 is never on the first page
+    const many = Array.from({ length: 30 }, (_, index) => customer(index + 1, `C${String(index + 1).padStart(4, '0')}`, `Cliente E2E ${index + 1}`))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ results: many, next: null }) })))
+    renderPage('forklift')
+    await screen.findByTestId('tablet-customers-row-C0001')
+    expect(screen.queryByTestId('tablet-customers-row-C0030')).not.toBeInTheDocument()
+    act(() => focus.set({ type: 'customer', page: 'tablet_customers', id: 30 }))
+    expect(await screen.findByTestId('tablet-customers-row-C0030')).toHaveAttribute('data-highlighted', 'true')
+    expect(screen.queryByTestId('tablet-customers-row-C0001')).not.toBeInTheDocument()
+    expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByTestId('tablet-customers-row-C0030'))
+  })
+
   it('takes the mark off 6 s later and releases the target', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     renderPage('forklift')

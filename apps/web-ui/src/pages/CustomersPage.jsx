@@ -30,7 +30,6 @@ const UNREACHABLE = new Set([502, 503, 504])
 const isUnreachable = (error) => error instanceof NetworkError || error instanceof OfflineError || UNREACHABLE.has(error?.status)
 const SESSION_LIMIT = 20_000
 const RELOAD_DEBOUNCE_MS = 300
-const HIGHLIGHT = 'var(--app-selection)'
 // when this page last read the whole registry (memory only): the date of a list shown while
 // the server cannot be reached
 let lastLoadedAt = null
@@ -157,7 +156,6 @@ export default function CustomersPage({ user }) {
   const [revisions, setRevisions] = useState({})
   // a notification about a customer: search the registry for it and highlight the row
   const [searchQuery, setSearchQuery] = useState(undefined)
-  const [highlightedCustomerId, setHighlightedCustomerId] = useState(null)
 
   // ── data ──
   const loadSeq = useRef(0)
@@ -223,19 +221,11 @@ export default function CustomersPage({ user }) {
     previousWaiting.current = waiting
   }, [waiting, fetchCustomers])
 
+  // the customer a notification points at, once the list has it (a reload brings a new one)
+  const focusedCustomer = focusTarget?.type === 'customer' ? customers.find((customer) => customer.id === focusTarget.id) ?? null : null
   useEffect(() => {
-    if (!focusTarget || focusTarget.type !== 'customer') return undefined
-    const target = customers.find((customer) => customer.id === focusTarget.id)
-    if (!target) return undefined // not loaded yet: the refresh brings it
-    setSearchQuery(target.customer_number || target.full_name || '')
-    setHighlightedCustomerId(target.id)
-    const timer = window.setTimeout(() => {
-      setHighlightedCustomerId(null)
-      setSearchQuery(undefined) // a later notification for the same customer applies again
-      clearFocusTarget()
-    }, 6000)
-    return () => window.clearTimeout(timer)
-  }, [focusTarget, customers, clearFocusTarget])
+    if (focusedCustomer) setSearchQuery(focusedCustomer.customer_number || focusedCustomer.full_name || '')
+  }, [focusedCustomer])
 
   // ── the flyout ──
   const serverRecord = (id) => customersRef.current.find((customer) => customer.id === id) || null
@@ -533,12 +523,16 @@ export default function CustomersPage({ user }) {
         caption={t('customers.caption')}
         searchProps={{ placeholder: t('customers.search'), 'aria-label': t('customers.search') }}
         searchQuery={searchQuery}
+        highlightId={focusedCustomer?.id ?? null}
+        onHighlightEnd={() => {
+          setSearchQuery(undefined) // a later notification for the same customer applies again
+          clearFocusTarget()
+        }}
         noItemsMessage={t('customers.none')}
         initialSort={{ field: 'customer_number', direction: 'asc' }}
         rowProps={(row) => ({
           'data-customer-id': row.provisional ? undefined : row.id,
           'data-test-subj': row.provisional ? 'customer-row-provisional' : `customer-row-${row.customer_number}`,
-          bg: highlightedCustomerId === row.id ? HIGHLIGHT : undefined,
         })}
       />
     </Page>

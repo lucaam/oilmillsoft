@@ -1091,6 +1091,19 @@ describe('WeighingsPage, the link of a notification', () => {
       expect(scrolled).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'center' })
     })
 
+    it('shows a listed weighing that is on another page of the list', async () => {
+      // 30 weighings of today, the oldest last: it is never on the first page
+      const many = Array.from({ length: 30 }, (_, index) => ({ ...WEIGHINGS[1], id: 100 + index, source_ref: `R-${100 + index}`, occurred_at: `2026-11-13T09:${String(index).padStart(2, '0')}:00+01:00` }))
+      routes['GET /weighings/'] = { count: many.length, next: null, results: many }
+      renderPage()
+      await row('R-129')
+      expect(screen.queryByTestId('weighing-row-R-100')).not.toBeInTheDocument()
+      act(() => focus.set({ ...target, id: 100 }))
+      await waitFor(async () => expect(await row('R-100')).toHaveAttribute('data-highlighted', 'true'))
+      expect(screen.queryByTestId('weighing-row-R-129')).not.toBeInTheDocument()
+      expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByTestId('weighing-row-R-100'))
+    })
+
     it('goes 6 s later and releases the link', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       renderPage()
