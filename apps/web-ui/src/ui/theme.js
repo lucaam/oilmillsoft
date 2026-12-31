@@ -115,11 +115,7 @@ function readableVariants(given) {
   return resolved
 }
 
-// Touch mode: every control 48 px tall, the project's touch target (docs/specs/fase-2-ux-offline.md),
-// whatever size a page gives it, with the desktop's type: buttons and labels at 14 px, the text
-// typed in a field at 16 px (below 16 px iOS zooms the page on focus). Mantine's lg size, 50 px
-// with 18 px labels, made the buttons outweigh the text around them and cut their labels on a
-// phone, and left the xs buttons of the rows at 30 px.
+// Touch: 48 px controls whatever size a page gives, in the desktop's 14 px type; 16 px in fields, or iOS zooms on focus.
 const TOUCH_HEIGHT = rem(48)
 const BODY_FZ = 'var(--mantine-font-size-sm)'
 const IN_FIELD = rem(44)
