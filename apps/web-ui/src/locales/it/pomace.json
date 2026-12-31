@@ -204,6 +204,7 @@
       "already_voided": "Già annullato.",
       "ddt_not_applicable": "Questo movimento non ha un DDT.",
       "movement_in_ddt": "L'uscita è già in un DDT emesso.",
+      "movement_without_counterparty": "L'uscita non ha la controparte: il DDT non si emette.",
       "ddt_before_exit": "Il DDT non può precedere l'uscita.",
       "mill_data_missing": "Mancano i dati del frantoio (mittente) nelle impostazioni.",
       "recipient_data_missing": "Il destinatario non ha un nominativo.",

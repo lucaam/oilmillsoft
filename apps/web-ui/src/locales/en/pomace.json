@@ -204,6 +204,7 @@
       "already_voided": "Already voided.",
       "ddt_not_applicable": "This movement has no delivery note.",
       "movement_in_ddt": "The exit is already in an issued delivery note.",
+      "movement_without_counterparty": "The exit has no counterparty: no delivery note can be issued.",
       "ddt_before_exit": "The delivery note cannot precede the exit.",
       "mill_data_missing": "The mill's data (sender) are missing in the settings.",
       "recipient_data_missing": "The recipient has no name.",
