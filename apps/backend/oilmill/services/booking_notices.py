@@ -213,7 +213,8 @@ def send(notification_id):
                 except notices.TemplateTextError:
                     error = notices.TEMPLATE_INVALID
                 else:
-                    error = notices.deliver(notification.channel, config, contact_for(booking, notification.channel), subject, body)
+                    error = notices.deliver(notification.channel, config, contact_for(booking, notification.channel), subject, body,
+                                            language=template.language)
             notification.template = template
             notification.language = template.language
             notification.error_code = error
