@@ -262,7 +262,8 @@ describe('StockTab: returns and emptyings', () => {
     const { writes } = server([
       [/^POST \/finished-goods\/movements\/$/, () => answers.shift() ?? [{ movement: { id: 3 }, warnings: [] }, 201]],
       ['/finished-goods/lots/', page([LOT])], ['/finished-goods/movements/', page([])],
-      ['/storage-tanks/', page([{ id: 5, code: 'P3', name: 'Botte P3', sian_code: 'P3', retired_at: null, capacity_liters: '1000.00' }])],
+      ['/storage-tanks/', page([{ id: 5, code: 'P3', name: 'Botte P3', sian_code: 'P3', retired_at: null, capacity_liters: '1000.00' },
+        { id: 6, code: 'P4', name: 'Botte P4', sian_code: 'P4', retired_at: null, capacity_liters: '1000.00' }])],
     ])
     wrap(<StockTab user={office} />)
     fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
@@ -300,6 +301,37 @@ describe('StockTab: returns and emptyings', () => {
     await waitFor(() => expect(writes).toHaveLength(3))
     expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['tank_mixed_origin'], ['tank_mixed_origin', 'emptying_category_mismatch']])
     await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
+  })
+
+  // what the server asked for one tank (or kind) is never confirmed for another
+  const forgets = async (other) => {
+    const { flyout, writes } = await emptying([
+      asked([{ code: 'emptying_category_mismatch', severity: 'warning', tank_id: 5 }], 'Il lotto lampante va in una botte di altra categoria.'),
+      [{ code: 'tank_mixed_origin', detail: 'La botte contiene olio di altra provenienza.', tank_id: 6 }, 409],
+    ])
+    expect(await within(flyout).findByTestId('fg-movement-mix-emptying_category_mismatch')).toBeInTheDocument()
+    other(flyout)
+    expect(within(flyout).queryByTestId('fg-movement-mix')).toBeNull()
+    expect(within(flyout).queryByTestId('fg-movement-confirm-mix')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body.acknowledge).toBeUndefined()
+    fireEvent.click(await within(flyout).findByTestId('fg-movement-confirm-mix'))
+    await waitFor(() => expect(writes).toHaveLength(3))
+    return writes
+  }
+
+  it('forgets the confirmations asked for a tank once another tank is chosen', async () => {
+    const writes = await forgets((flyout) => fireEvent.change(within(flyout).getByTestId('fg-movement-tank'), { target: { value: '6' } }))
+    expect(writes.map((write) => [write.body.tank_id, write.body.acknowledge])).toEqual([[5, undefined], [6, undefined], [6, ['tank_mixed_origin']]])
+  })
+
+  it('forgets the confirmations asked once the kind changes', async () => {
+    const writes = await forgets((flyout) => {
+      fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'breakage' } })
+      fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'emptying' } })
+    })
+    expect(writes.map((write) => [write.body.tank_id, write.body.acknowledge])).toEqual([[5, undefined], [5, undefined], [5, ['tank_mixed_origin']]])
   })
 
   it('never shows a translation key for a code it does not know', async () => {
