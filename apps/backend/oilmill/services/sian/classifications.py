@@ -112,7 +112,7 @@ def record(data, *, actor):
             raise SianError(409, "no_stock", "Il proprietario non ha olio in questa botte in quella data.", tank_id=tank.id,
                             customer_id=customer_id, **({"pending_lots_not_reclassified": left} if left else {}))
         check = quality.classification_check(data, tank=tank, owner=owner, day=day, category_to=category_to,
-                                             category_from=category_from, policy=policy)
+                                             policy=policy)
         item = OilClassification.objects.create(
             tank=tank, owner=owner, classified_on=day, category_from=category_from, category_to=category_to, kg=kg,
             analysis_ref=check.analysis_ref or analysis.strip(), analysis=check.analysis, reason=reason, created_by=user_or_none(actor),

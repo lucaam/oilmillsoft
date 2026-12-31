@@ -25,6 +25,7 @@ from oilmill.models import (
     EInvoice,
     FinishedGoodsMovement,
     FiscalDocument,
+    Payment,
     ReconciliationItem,
     RetailSale,
     SianOperation,
@@ -909,6 +910,100 @@ def test_the_void_of_a_customers_sale_racing_a_payment_of_the_customer_never_dea
     assert result["overlap"] == "follower_waiting", result
     assert result["outcomes"] == {"void": "ok", "payment": "ok"}
     assert RetailSale.objects.get(pk=sale.id).status == "voided"
+    connection.close()
+
+
+# an anonymous sale's document names no customer, so it certifies a payment of any customer: its void
+# and its return take that customer before the sale, as the void of the document does (§1.4)
+SALE_LOCKS = ((retail, "_locked_sale"),)
+ENTRY_ERROR = {"void_kind": "entry_error", "reason": "Numero errato"}
+
+
+def _anonymous_sale_paid_by(customer, actor):
+    """An anonymous sale of one bottle (12.00) whose commercial document certifies a POS payment of ``customer``."""
+    h.reseed()
+    run, _fmt, article, _item = h.counter(units=5, kg="3.44")
+    sale = h.sold(run, article, 1, actor=actor)
+    assert (sale.customer_id, sale.fiscal_document.customer_id) == (None, None)
+    paid, _warnings = credits.record_payment({"customer_id": customer.id, "amount": "12.00", "method": "pos", "auto_allocate": False,
+                                              "fiscal_document_id": sale.fiscal_document_id}, actor=actor)
+    assert paid.fiscal_document_id == sale.fiscal_document_id
+    return sale, paid
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["void", "document"])
+def test_the_void_of_an_anonymous_sale_racing_the_void_of_its_document_never_deadlocks(monkeypatch, first):
+    """The void of the document (entry error) locks the customer of its payment, then the sale. The sale's
+    void took the sale and only then, in the RT void, that customer: a deadlock. Now both meet at the
+    customer; the first wins, the second finds the document voided or the sale without it."""
+    actor = UserFactory(role=R.ROLE_ADMIN)
+    sale, paid = _anonymous_sale_paid_by(CustomerFactory(), actor)
+    original = sale.fiscal_document_id
+    void = ("void", lambda: retail.void(sale.id, {**h.document(), "reason": "Scontrino annullato al banco"}, actor=actor),
+            SALE_LOCKS)
+    document = ("document", lambda: credits.void_document(original, ENTRY_ERROR, actor=actor), ((credits, "lock_customer"),))
+    leader, follower = (void, document) if first == "void" else (document, void)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the payment's customer
+    expected = {"void": "ok", "document": "document_voided"} if first == "void" else {"document": "ok", "void": "ok"}
+    assert result["outcomes"] == expected
+    voided = RetailSale.objects.get(pk=sale.id)
+    assert voided.status == "voided"
+    assert FiscalDocument.objects.get(pk=original).void_kind == ("fiscal_cancellation" if first == "void" else "entry_error")
+    assert list(FiscalDocument.objects.filter(rt_original_id=original).values_list("rt_document_kind", flat=True)) == (
+        ["void"] if first == "void" else [])
+    assert voided.void_document_id == (FiscalDocument.objects.get(rt_original_id=original).id if first == "void" else None)
+    assert AuditEvent.objects.get(event_type="fiscal_document.voided").payload["payment_ids"] == [paid.id]
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["return", "document"])
+def test_the_return_of_an_anonymous_sale_racing_the_void_of_its_document_never_deadlocks(monkeypatch, first):
+    """The return of the whole sale records the RT return, which voids the original and so locks the customer
+    of its payment: before the sale, as the void of the document takes them."""
+    actor = UserFactory(role=R.ROLE_ADMIN)
+    sale, paid = _anonymous_sale_paid_by(CustomerFactory(), actor)
+    original = sale.fiscal_document_id
+    body = {**h.document(), "lines": [{"line_id": sale.lines.get().id, "units": 1}], "reason": "Bottiglia resa dal cliente"}
+    returned = ("return", lambda: retail.return_sale(sale.id, body, actor=actor), SALE_LOCKS)
+    document = ("document", lambda: credits.void_document(original, ENTRY_ERROR, actor=actor), ((credits, "lock_customer"),))
+    leader, follower = (returned, document) if first == "return" else (document, returned)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result
+    expected = ({"return": "ok", "document": "document_voided"} if first == "return"
+                else {"document": "ok", "return": "rt_document_missing"})
+    assert result["outcomes"] == expected
+    assert FiscalDocument.objects.get(pk=original).void_kind == ("fiscal_cancellation" if first == "return" else "entry_error")
+    assert list(FiscalDocument.objects.filter(rt_original_id=original).values_list("rt_document_kind", flat=True)) == (
+        ["return"] if first == "return" else [])
+    assert RetailSale.objects.get(pk=sale.id).returns.count() == (1 if first == "return" else 0)
+    assert AuditEvent.objects.get(event_type="fiscal_document.voided").payload["payment_ids"] == [paid.id]
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["void", "payment"])
+def test_the_void_of_an_anonymous_sale_racing_the_void_of_the_payment_its_document_certifies_never_deadlocks(monkeypatch,
+                                                                                                             first):
+    """The void of the payment locks its customer and the payment, then its items and its document's: never
+    the sale. Both go through, and they meet at the customer."""
+    actor = UserFactory(role=R.ROLE_ADMIN)
+    sale, paid = _anonymous_sale_paid_by(CustomerFactory(), actor)
+    void = ("void", lambda: retail.void(sale.id, {**h.document(), "reason": "Scontrino annullato al banco"}, actor=actor),
+            SALE_LOCKS)
+    payment = ("payment", lambda: credits.void_payment(paid.id, ENTRY_ERROR, actor=actor), ((credits, "_locked_payment"),))
+    leader, follower = (void, payment) if first == "void" else (payment, void)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result
+    assert result["outcomes"] == {"void": "ok", "payment": "ok"}
+    assert RetailSale.objects.get(pk=sale.id).status == "voided"
+    assert Payment.objects.get(pk=paid.id).voided_at is not None
+    assert FiscalDocument.objects.get(pk=sale.fiscal_document_id).void_kind == "fiscal_cancellation"
     connection.close()
 
 

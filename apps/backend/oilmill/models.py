@@ -1434,7 +1434,7 @@ class AdminPolicy(models.Model):
     )
     # a confirmation needs a second, different user (``awaiting_second``)
     sian_four_eyes = models.BooleanField(default=False, db_default=False)
-    # the registrations due within this many days count as "due soon" (services.sian_hooks.due_counts)
+    # the registrations due within this many days count as "due soon" (services.sian.review.due_counts)
     sian_due_warning_days = models.PositiveSmallIntegerField(default=2, db_default=2)
     # {check code: "block" | "warn"}: the exceptions to the default of each check
     sian_check_policies = models.JSONField(default=dict, db_default={}, blank=True)
@@ -2034,6 +2034,11 @@ class AdminPolicy(models.Model):
     def get_current(cls):
         policy, _ = cls.objects.get_or_create(pk=1)
         return policy
+
+    @classmethod
+    def read_current(cls):
+        """The row, or its defaults while it was never saved: a read never creates it (the PATCH does)."""
+        return cls.objects.filter(pk=1).first() or cls(pk=1)
 
 
 class RegulatoryThreshold(models.Model):

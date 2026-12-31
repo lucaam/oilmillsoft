@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..idempotency import idempotent
-from ..models import QueueTicket, SianOperation, SianOperationCode, SianSubmission
+from ..models import AdminPolicy, QueueTicket, SianOperation, SianOperationCode, SianSubmission
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, SUPERUSER, policy_roles, roles_required
 from ..services.sian import (
@@ -20,7 +20,6 @@ from ..services.sian import (
     bodies,
     certifications,
     classifications,
-    current_policy,
     register,
     review,
     submissions,
@@ -44,7 +43,7 @@ def _lines(day, policy):
 
 
 def _line(pk, *, detail=True):
-    policy = current_policy()
+    policy = AdminPolicy.read_current()
     line = _lines(timezone.localdate(), policy).filter(pk=pk).first()
     if line is None:
         return None
@@ -80,7 +79,7 @@ def _int_param(value, field):
 
 def filtered_lines(params):
     """The lines of the list with the filters of ``params``, each with its ``due_state``."""
-    day, policy = timezone.localdate(), current_policy()
+    day, policy = timezone.localdate(), AdminPolicy.read_current()
     queryset = _lines(day, policy)
     raw = (params.get("status") or "").strip()
     if raw:
@@ -130,7 +129,7 @@ class SianOperationListView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
-        context = _context(page, current_policy())
+        context = _context(page, AdminPolicy.read_current())
         response = paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
         ticket_id = (request.query_params.get("ticket_id") or "").strip()
         if ticket_id:
@@ -378,7 +377,7 @@ class SianDeadlinesView(APIView):
 
     def get(self, request):
         day = timezone.localdate()
-        policy = current_policy()
+        policy = AdminPolicy.read_current()
         return Response({**review.due_counts(day, policy), "due_warning_days": policy.sian_due_warning_days or 0,
                          "day": day.isoformat()})
 
