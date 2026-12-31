@@ -141,6 +141,9 @@
     "bulk_summary_other": "{{count}} partite · avvisi in invio: {{queued}}, saltati: {{skipped}}",
     "reminder_results_sent_one": "Riepiloghi in invio: {{queued}} ({{count}} credito selezionato)",
     "reminder_results_sent_other": "Riepiloghi in invio: {{queued}} ({{count}} crediti selezionati)",
-    "preview_public_host": "[indirizzo pubblico]"
+    "preview_public_host": "[indirizzo pubblico]",
+    "preview_sample_note": "Dati di esempio, non di un cliente reale.",
+    "preview_subject": "Oggetto: {{subject}}",
+    "preview_email_title": "Anteprima dell'email"
   }
 }

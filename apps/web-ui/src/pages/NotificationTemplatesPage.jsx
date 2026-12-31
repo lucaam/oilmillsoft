@@ -7,12 +7,10 @@ import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { DataTable, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } from '../ui'
 import { CHANNELS, LANGUAGES, PLACEHOLDERS_BY_EVENT, SMS_WARNING_LENGTH, insertPlaceholder, placeholdersFor } from '../features/notifications/noticeText'
+import PreviewDrawer from './notification-templates/PreviewDrawer'
+import TemplatePreview, { PreviewNotices } from './notification-templates/TemplatePreview'
 
 const keyOf = (template) => `${template.event}-${template.channel}-${template.language}`
-// The sample link of a preview: its host is the server's fallback base (no API names the public address), which
-// may be a development one, so the preview shows a placeholder that cannot pass for a real address.
-const SAMPLE_LINK = /\bhttps?:\/\/[^\s/]+(\/public\/weighing\?t=esempio)/g
-const sampleLinkShown = (body, host) => String(body ?? '').replace(SAMPLE_LINK, (_link, path) => `https://${host}${path}`)
 const EVENTS = Object.keys(PLACEHOLDERS_BY_EVENT)
 
 // The templates in the order of the events (oil ready first), then channel and language: the
@@ -32,7 +30,8 @@ function missingTemplates(templates) {
 }
 
 // The message templates of the customer notices, ADMINS only: one row per event, channel and
-// language, and a new one for a combination that has none. The drawer edits the subject
+// language, and a new one for a combination that has none. A row's preview shows the saved
+// template on sample values, an email as the HTML that leaves. The drawer edits the subject
 // (email), the text with the placeholder badges and the "active" choice, and previews a saved
 // template's draft on a real completed partita (or on sample values). The server refuses a
 // placeholder that is not allowed (400 invalid_placeholder) and warns about a long SMS or a
@@ -43,6 +42,7 @@ export default function NotificationTemplatesPage({ user }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
+  const [previewing, setPreviewing] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -66,6 +66,14 @@ export default function NotificationTemplatesPage({ user }) {
     t(`notices.channel.${template.channel}`),
     t(`notices.language_${template.language}`, { defaultValue: template.language }),
   ].join(' · ')
+
+  const rowActions = useMemo(() => [{
+    name: t('notices.edit'),
+    icon: IconPencil,
+    isPrimary: true,
+    onClick: (item) => setEditing(item),
+    'data-test-subj': (item) => `notice-template-edit-${keyOf(item)}`,
+  }], [t])
 
   const columns = [
     { field: 'event', name: t('notices.column_event'), render: (event) => t(`notices.event.${event}`, { defaultValue: event }) },
@@ -113,14 +121,26 @@ export default function NotificationTemplatesPage({ user }) {
             caption={t('nav.notification_templates')}
             rowProps={(item) => ({ 'data-test-subj': `notice-template-row-${keyOf(item)}` })}
             primaryAction={(item) => ({
-              name: t('notices.edit'),
-              icon: IconPencil,
-              onClick: () => setEditing(item),
-              'data-test-subj': `notice-template-edit-${keyOf(item)}`,
+              name: t('notices.preview'),
+              icon: IconEye,
+              onClick: () => setPreviewing(item),
+              'data-test-subj': `notice-template-preview-${keyOf(item)}`,
             })}
+            actions={rowActions}
             noItemsMessage={t('notices.no_templates')}
           />
         </Box>
+      )}
+      {previewing && (
+        <PreviewDrawer
+          template={previewing}
+          title={titleOf(previewing)}
+          onClose={() => setPreviewing(null)}
+          onEdit={(item) => {
+            setPreviewing(null)
+            setEditing(item)
+          }}
+        />
       )}
       {editing && (
         <TemplateDrawer
@@ -152,7 +172,7 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
   const [active, setActive] = useState(Boolean(given.is_active))
   const [tickets, setTickets] = useState([])
   const [ticketId, setTicketId] = useState('')
-  const [preview, setPreview] = useState(null) // { subject, body, warnings } | { error }
+  const [preview, setPreview] = useState(null) // TemplatePreview's state, and whether it ran on the sample values
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const bodyRef = useRef(null)
@@ -187,14 +207,17 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
   }
 
   const runPreview = async () => {
+    // a booking's message has no partita: the server previews it on the sample values
+    const sample = !ticketId || template.event.startsWith('booking_')
+    setPreview({ status: 'loading', sample })
     try {
       const data = await apiFetch(`/notification-templates/${template.id}/preview/`, {
         method: 'POST',
         body: { subject, body, ...(ticketId ? { ticket_id: Number(ticketId) } : {}) },
       })
-      setPreview(data)
+      setPreview({ status: 'ok', data, sample })
     } catch (err) {
-      setPreview({ error: describeError(err, t('notices.preview_failed')) })
+      setPreview({ status: 'error', error: err, sample })
     }
   }
 
@@ -219,9 +242,10 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
     }
   }
 
-  const warnings = preview?.warnings ?? template.warnings ?? []
+  const previewed = preview?.status === 'ok' ? preview.data : null
+  const warnings = previewed?.warnings ?? template.warnings ?? []
   const channelDisabled = warnings.some((item) => item.code === 'channel_disabled')
-  const smsLong = template.channel === 'sms' && (preview?.body ?? body).length > SMS_WARNING_LENGTH
+  const smsLong = template.channel === 'sms' && (previewed?.body ?? body).length > SMS_WARNING_LENGTH
   const ticketOptions = [
     { value: '', label: t('notices.preview_sample') },
     ...tickets.map((ticket) => ({
@@ -300,21 +324,13 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
             flex={1}
             data-test-subj="notice-preview-ticket"
           />
-          <Button variant="default" leftSection={<IconEye size={16} />} onClick={runPreview} data-test-subj="notice-preview-run">{t('notices.preview')}</Button>
+          <Button variant="default" leftSection={<IconEye size={16} />} onClick={runPreview} loading={preview?.status === 'loading'} data-test-subj="notice-preview-run">
+            {t('notices.preview')}
+          </Button>
         </Group>
       )}
-      {preview?.error && (
-        <ErrorAlert title={t('notices.preview_error')} error={preview.error} data-test-subj="notice-preview" data-state="error" />
-      )}
-      {preview && !preview.error && (
-        <Notice tone="info" title={preview.subject || t('notices.preview')} data-test-subj="notice-preview" data-state="ok">
-          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }} data-test-subj="notice-preview-body">{sampleLinkShown(preview.body, t('notices.preview_public_host'))}</Text>
-        </Notice>
-      )}
-      {warnings.some((item) => item.code === 'public_base_url_missing') && (
-        <Notice tone="warning" title={t('notices.public_base_url_missing')} data-test-subj="notice-base-url-missing" />
-      )}
-      {smsLong && <Notice tone="warning" title={t('notices.sms_too_long', { max: SMS_WARNING_LENGTH })} data-test-subj="notice-sms-long" />}
+      <TemplatePreview state={preview} channel={template.channel} sample={preview?.sample} />
+      <PreviewNotices warnings={warnings} smsLong={smsLong} />
       <ErrorAlert error={saveError} data-test-subj="notice-template-error" />
     </FormDrawer>
   )
