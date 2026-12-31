@@ -2,7 +2,6 @@
   "bottling": {
     "action": "Bottle",
     "close": "Close",
-    "retry": "Retry",
     "yes": "Yes",
     "no": "No",
     "warning_generic": "Warning: {{code}}",

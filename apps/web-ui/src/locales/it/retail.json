@@ -1,6 +1,5 @@
 {
   "retail": {
-    "retry": "Riprova",
     "cancel": "Annulla",
     "close": {
       "load_failed": "Impossibile caricare la chiusura",

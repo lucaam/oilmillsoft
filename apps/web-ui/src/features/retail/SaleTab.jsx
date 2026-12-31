@@ -24,7 +24,6 @@ import {
   retailWarningText,
   splitOf,
 } from './retailModel'
-import RetryButton from '../einvoicing/RetryButton'
 
 // the price of a line as the server computes it (lineCents): unit price, rate, VAT included
 const priceOf = (row) => ({ unit_gross: row.unit_gross, unit_price: row.unit_price, vat_rate: row.vat_rate, vat_included: row.vat_included })
@@ -241,9 +240,7 @@ export default function SaleTab({ user }) {
 
   if (!canSell) return null
   if (loadError && !catalogue) {
-    return <ErrorAlert error={loadError} data-test-subj="retail-sale-error">
-        <RetryButton onClick={() => load()} testSubj="retail-sale-retry" label={t('retail.retry')} />
-      </ErrorAlert>
+    return <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="retail-sale-retry" data-test-subj="retail-sale-error" />
   }
 
   const addButton = (row) => (

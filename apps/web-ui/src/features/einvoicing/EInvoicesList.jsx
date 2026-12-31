@@ -8,7 +8,6 @@ import { formatDate, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, MEMBER_SOURCES, PAGE_SIZE, STATUS_TONES, TABS, downloadFile, errorText, loadSeries, statusText } from './einvoicingApi'
-import RetryButton from './RetryButton'
 
 const NO_FILTERS = Object.freeze({ q: '', document_type: '', source: '', series: '', customer_id: '', date_from: '', date_to: '', courtesy: false })
 // the search is sent once the typing pauses (the API's `q`: at most 100 characters)
@@ -203,9 +202,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
           </OnlineOnly>
         )}
       </Group>
-      <ErrorAlert error={error} data-test-subj="einvoice-list-error">
-        <RetryButton onClick={load} testSubj="einvoice-list-retry" label={t('einvoicing.retry')} />
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="einvoice-list-retry" data-test-subj="einvoice-list-error" />
       {/* a failed read is never "no e-invoices": without an answer the table is not drawn */}
       {(data || !error) && (
         <DataTable

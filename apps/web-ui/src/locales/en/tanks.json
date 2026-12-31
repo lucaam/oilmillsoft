@@ -50,7 +50,6 @@
     "retired_done": "Tank {{tank}} retired",
     "unretired_done": "Tank {{tank}} back in use",
     "retire_failed": "The tank operation failed.",
-    "retry": "Retry",
     "cancel": "Cancel",
     "tank_created": "Tank {{code}} created",
     "movements_load_failed": "The movements could not be loaded.",

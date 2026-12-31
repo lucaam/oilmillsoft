@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Progress, Stack, Text, Title } from '@mantine/core'
-import { IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
+import { IconArrowBackUp } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError, fetchPage } from '../../lib/api'
 import { formatDate, formatDateTime, formatPercent, toNumber } from '../../lib/format'
@@ -202,11 +202,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
       </Box>
       <Title order={3} size="h5">{t('tanks.movements')}</Title>
       {error && (
-        <ErrorAlert error={error} data-test-subj="tanks-movements-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="tanks-movements-retry">
-            {t('tanks.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="tanks-movements-retry" data-test-subj="tanks-movements-error" />
       )}
       <Box data-test-subj="tanks-movements">
         <DataTable

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, NativeSelect, Paper, Skeleton, Stack, Switch, Text, Title } from '@mantine/core'
-import { IconLock, IconRefresh } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
@@ -129,11 +129,7 @@ export default function StockPolicyPanel({ user, onSaved }) {
           <Text size="sm" c="dimmed">{t('stock.policy.description')}</Text>
         </div>
         {loadError && (
-          <ErrorAlert error={loadError} data-test-subj="policy-stock-error">
-            <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-stock-retry">
-              {t('stock.retry')}
-            </Button>
-          </ErrorAlert>
+          <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="policy-stock-retry" data-test-subj="policy-stock-error" />
         )}
         {!form && !loadError && <Skeleton height={160} data-test-subj="policy-stock-loading" />}
         {form && (

@@ -1,6 +1,5 @@
 {
   "einvoicing": {
-    "retry": "Riprova",
     "close": "Chiudi",
     "cancel": "Annulla",
     "self_invoice_badge": "Autofattura",

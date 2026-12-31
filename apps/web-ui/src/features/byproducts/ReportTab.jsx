@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, NativeSelect, Stack, Text } from '@mantine/core'
-import { IconRefresh } from '@tabler/icons-react'
+import { Box, Group, NativeSelect, Stack, Text } from '@mantine/core'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDate, formatEuro, formatKg } from '../../lib/format'
 import { DataTable, DateField, ErrorAlert } from '../../ui'
@@ -62,11 +61,7 @@ export default function ReportTab() {
           data-test-subj="byprod-report-kind" />
       </Group>
       {error ? (
-        <ErrorAlert error={error} data-test-subj="byprod-report-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="byprod-report-retry">
-            {t('byproducts.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={load} retryTestSubj="byprod-report-retry" data-test-subj="byprod-report-error" />
       ) : (
         <>
           <Box data-test-subj="byprod-report-table">

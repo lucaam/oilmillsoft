@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Pagination, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
-import { IconPlus, IconRefresh } from '@tabler/icons-react'
+import { IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
@@ -138,11 +138,7 @@ export default function StockTab({ user, products, onChanged }) {
             data={products.map((product) => ({ value: String(product.id), label: `${product.code} · ${product.name}` }))} data-test-subj="byprod-movements-product" />
         </Group>
         {loadError ? (
-          <ErrorAlert error={loadError} data-test-subj="byprod-movements-error">
-            <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="byprod-movements-retry">
-              {t('byproducts.retry')}
-            </Button>
-          </ErrorAlert>
+          <ErrorAlert error={loadError} onRetry={load} retryTestSubj="byprod-movements-retry" data-test-subj="byprod-movements-error" />
         ) : (
           <Box data-test-subj="byprod-movements">
             <DataTable
