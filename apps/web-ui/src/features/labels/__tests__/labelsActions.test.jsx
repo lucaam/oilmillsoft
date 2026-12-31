@@ -229,7 +229,7 @@ describe('StockTab: the lots of the mill', () => {
   // origins, which the server gives to the lots of a DOP/IGP tank
   const millLot = async (tank, policy, answer) => {
     serve({
-      'GET /finished-goods/lots/': page([]), 'GET /storage-tanks/': page([tank]), 'GET /packaging-formats/': page([FORMAT]),
+      'GET /finished-goods/lots/': page([]), 'GET /storage-tanks/': page([tank].flat()), 'GET /packaging-formats/': page([FORMAT]),
       'GET /admin-policy/bottling/': [200, policy], 'GET /labels/tmc-proposal/': [200, { best_before: '2028-05-20', months: 18 }],
       'POST /finished-goods/lots/': answer,
     })
@@ -319,6 +319,25 @@ describe('StockTab: the lots of the mill', () => {
     await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(3))
     expect(writes('POST', '/finished-goods/lots/').map((write) => write.body.acknowledge)).toEqual([[], ['tl_unclassified'], ['tl_unclassified', 'tank_mixed_origin']])
   })
+
+  // what the server asked for a tank and a category is asked again for another
+  for (const [what, field, value] of [['tank', 'mill-lot-tank', '8'], ['category', 'mill-lot-category', 'virgin']]) {
+    it(`forgets the confirmations asked once the ${what} changes: back to the save`, async () => {
+      const otherTank = { ...MILL_TANK, id: 8, code: 'T008', sian_code: 'S8', name: 'Botte del frantoio 2' }
+      const flyout = await millLot([MILL_TANK, otherTank], ORIGINS, [409, { code: 'confirmation_required', detail: 'Conferma.',
+        warnings: [{ code: 'tl_unclassified', severity: 'warning' }] }])
+      await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+      fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+      expect(await within(flyout).findByTestId('mill-lot-confirm')).toBeInTheDocument()
+      expect(within(flyout).getByTestId('mill-lot-warnings')).toBeInTheDocument()
+      fireEvent.change(within(flyout).getByTestId(field), { target: { value } })
+      expect(within(flyout).queryByTestId('mill-lot-confirm')).toBeNull()
+      expect(within(flyout).queryByTestId('mill-lot-warnings')).toBeNull()
+      fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+      await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
+      expect(writes('POST', '/finished-goods/lots/')[1].body.acknowledge).toEqual([])
+    })
+  }
 
   it('sends the origin of the old default once the server asked for one (the rules changed meanwhile)', async () => {
     let attempts = 0

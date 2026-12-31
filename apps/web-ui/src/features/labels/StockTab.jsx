@@ -61,6 +61,11 @@ function MillLotFlyout({ onClose, onSaved }) {
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     if (key === 'origin' || key === 'tank_id') setOriginError(null)
+    // what the server asked to confirm was about that tank and category
+    if (key === 'tank_id' || key === 'category') {
+      setWarnings([])
+      setAsked([])
+    }
   }
   const millTanks = tanks.filter((tank) => (tank.owners || []).some((owner) => owner.customer_id == null && Number(owner.kg) > 0))
   const certified = tankCertification(tanks.find((tank) => String(tank.id) === form.tank_id))
