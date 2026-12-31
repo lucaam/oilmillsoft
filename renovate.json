@@ -33,11 +33,12 @@
     "enabled": true
   },
   "pip-compile": {
-    "description": "The hash-pinned requirements compiled with uv (the command is in each file's header): the ingestion image (requirements.lock) and the dev extras of the ingestion and simulators jobs (requirements-dev.lock) from their pyproject.toml, the simulators image, the tests of scripts/release from requirements.in",
+    "description": "The hash-pinned requirements compiled with uv (the command is in each file's header): the ingestion image (requirements.lock) and the dev extras of the ingestion and simulators jobs (requirements-dev.lock) from their pyproject.toml, the simulators image, the tests of scripts/release from requirements.in, the tools of the documentation site (requirements-docs.lock from requirements-docs.txt)",
     "managerFilePatterns": [
       "/^services/ingestion/requirements(-dev)?\\.lock$/",
       "/^dev/simulators/requirements(-dev)?\\.lock$/",
-      "/^scripts/release/requirements\\.lock$/"
+      "/^scripts/release/requirements\\.lock$/",
+      "/^requirements-docs\\.lock$/"
     ]
   },
   "customManagers": [
@@ -72,6 +73,17 @@
         "repository: (?<depName>docker\\.io/valkey/valkey)\\n\\s*tag: (?<currentValue>\\S+)\\n\\s*digest: (?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The DNS module that xcaddy builds into the Caddy image (infra/https/Dockerfile), a Go module: its default there is the only one in the repository (infra/https/compose.yml passes OILMILL_CADDY_DNS_MODULE, empty when unset). Like the Caddy images of that Dockerfile, chore(deps)",
+      "managerFilePatterns": [
+        "/^infra/https/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "\\$\\{CADDY_DNS_MODULE:-(?<depName>[^@}\\s]+)@(?<currentValue>v[^}\"\\s]+)\\}"
+      ],
+      "datasourceTemplate": "go"
     }
   ],
   "packageRules": [
@@ -392,6 +404,24 @@
       ],
       "groupName": "CI major updates",
       "semanticCommitType": "ci"
+    },
+    {
+      "description": "uv: one version in the backend image (ghcr.io/astral-sh/uv in apps/backend/Dockerfile) and in the CI (UV_VERSION of ci.yml), kept equal on purpose. One group of its own, majors included (after the rules above), so that image bases and CI never move them apart; fix(deps), for the image changes. A major still waits for a person",
+      "matchPackageNames": [
+        "ghcr.io/astral-sh/uv",
+        "astral-sh/uv"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "uv",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
     },
     {
       "description": "A new Python, Node or Postgres in an image is a 'minor' Docker tag for Renovate (3.12 to 3.13), but a new language or server version: one pull request, reviewed by a person",
