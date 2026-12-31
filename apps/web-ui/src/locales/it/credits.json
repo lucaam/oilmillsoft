@@ -326,7 +326,9 @@
       "expand": "Mostra crediti e incassi",
       "member": "Socio",
       "empty": "Nessun credito aperto",
-      "remind_selected": "Prepara il riepilogo"
+      "remind_selected": "Prepara il riepilogo",
+      "cash_failed": "Impossibile leggere gli incassi di oggi.",
+      "campaigns_failed": "Impossibile leggere le campagne: il filtro mostra solo «Tutte le campagne»."
     },
     "filters": {
       "status": "Stato",

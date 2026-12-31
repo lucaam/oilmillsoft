@@ -44,7 +44,7 @@ La pesata può arrivare in tre modi: dalla **bilancia** collegata, dal **muletto
 **A mano**
 1. L'ufficio o il mulettista apre «Pesate» e preme «Nuova pesata».
 2. Sceglie il cliente, la data e l'ora della pesata, e scrive il peso lordo.
-3. Sceglie come calcolare la tara: «Calcola la tara dai cassoni» (indicando il numero di cassoni, oppure lasciandolo calcolare) o «Inserisci la tara a mano»; in questo caso il campo della tara suggerisce quella dei cassoni, con la virgola: «16,5» per 400 kg di lordo.
+3. Sceglie come calcolare la tara, in «Calcolo della tara»: «Dai cassoni» (indicando il numero di cassoni, oppure lasciandolo calcolare) o «A mano»; in questo caso il campo della tara suggerisce quella dei cassoni, con la virgola: «16,5» per 400 kg di lordo.
 4. Il sistema mostra la tara e il netto, poi salva la pesata «Da validare».
 
 ## Varianti

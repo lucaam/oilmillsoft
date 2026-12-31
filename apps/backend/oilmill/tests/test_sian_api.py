@@ -3,7 +3,7 @@ ADM4-P14): the role matrix of every endpoint, the list with its filters and its 
 the detail, the codes (superuser), the subject code, the ``sian`` policy (the operator's CUAA masked
 in the audit), the staff events (ids only), the tanks' capacity in kg. Time fixed on 25/11/2026."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.db import connection
@@ -14,6 +14,7 @@ from oilmill.tests.factories import CustomerFactory, SianOperationFactory, Stora
 from oilmill.tests.sian_helpers import (
     REASON,
     ROLES,
+    ROME,
     TODAY,
     D,
     batch_line,
@@ -203,6 +204,52 @@ def test_an_exported_line_not_uploaded_yet_is_due_soon_in_the_filter_and_the_cou
     rows = office.get(f"{BASE}operations/", {"due_state": "soon"}).json()["results"]
     assert [(row["id"], row["due_state"]) for row in rows] == [(exported.id, "soon")]
     assert office.get(f"{BASE}deadlines/").json()["due_soon"] == 1
+
+
+def test_every_line_passes_the_deadline_filter_of_the_badge_it_shows(client):
+    from oilmill.tests.factories import SianSubmissionFactory
+
+    def uploaded(day, hour):
+        return datetime.combine(day, time(hour, 30), tzinfo=ROME)
+
+    expected = {}
+    for status in ("draft", "awaiting_second", "confirmed", "exported", "accepted", "accepted_with_errors", "rejected",
+                   "cancelled"):
+        for due_in in (-1, 0, 2, 3):
+            due = TODAY + timedelta(days=due_in)
+            # no file, a file not uploaded, uploaded on the last day at 23:30, uploaded the day after at 00:30 (22:30 UTC
+            # of the last day: the day of the upload is the one of Rome)
+            for upload in (None, "generated", uploaded(due, 23), uploaded(due + timedelta(days=1), 0)):
+                submission = None if upload is None else SianSubmissionFactory(
+                    uploaded_at=None if upload == "generated" else upload)
+                # a line sent with no file is a manual entry (sian_operation_sent_has_submission)
+                manual = upload is None and status in ("exported", "accepted", "accepted_with_errors", "rejected")
+                line = SianOperationFactory(due_date=due, status=status, submission=submission, manual_entry=manual)
+                awaiting = status in ("draft", "awaiting_second", "confirmed") or (
+                    status == "exported" and upload in (None, "generated"))
+                late = upload not in (None, "generated") and upload.hour == 0
+                if awaiting:
+                    expected[line.id] = "overdue" if due_in < 0 else ("soon" if due_in <= 2 else "ok")
+                elif status == "exported":
+                    expected[line.id] = "late" if late else "ok"
+                elif status in ("accepted", "accepted_with_errors") and late:
+                    expected[line.id] = "late"
+                else:
+                    expected[line.id] = "none"
+    office = login(client, "office")
+    shown = {}
+    for page in (1, 2, 3):
+        for row in office.get(f"{BASE}operations/", {"page_size": 50, "page": page}).json()["results"]:
+            shown[row["id"]] = row["due_state"]
+    assert shown == expected
+    counts = office.get(f"{BASE}deadlines/").json()
+    for state, count in (("overdue", "overdue"), ("soon", "due_soon")):
+        body = office.get(f"{BASE}operations/", {"due_state": state, "page_size": 200}).json()
+        assert sorted(row["id"] for row in body["results"]) == sorted(pk for pk, badge in expected.items() if badge == state)
+        assert counts[count] == body["count"], state
+    assert (counts["overdue"], counts["due_soon"]) == (14, 28)
+    some = next(pk for pk, badge in expected.items() if badge == "late")
+    assert office.get(f"{BASE}operations/{some}/").json()["due_state"] == "late"
 
 
 def test_the_heads_filter_and_the_detail_with_revisions_and_history(client):

@@ -181,7 +181,7 @@
       "vat_title": "VAT of the price list",
       "vat_help": "With price list prices excluding VAT, credits and payments use the gross amount with the rate of each item.",
       "default_vat_rate": "Default rate {{rate}} % since {{date}} ({{source}}), to be confirmed by the accountant.",
-      "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold «Default VAT rate»."
+      "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold \"Default VAT rate\"."
     },
     "terms": {
       "title": "Payment terms and VAT regime",
@@ -326,7 +326,9 @@
       "expand": "Show credits and payments",
       "member": "Member",
       "empty": "No open credits",
-      "remind_selected": "Prepare the summary"
+      "remind_selected": "Prepare the summary",
+      "cash_failed": "Could not read today's payments.",
+      "campaigns_failed": "Could not read the campaigns: the filter shows \"All campaigns\" only."
     },
     "filters": {
       "status": "Status",

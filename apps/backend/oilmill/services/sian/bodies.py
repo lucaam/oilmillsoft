@@ -6,7 +6,6 @@ the audit."""
 from decimal import Decimal
 
 from django.db.models import Count, Max, Q
-from django.utils import timezone
 
 from ... import oil_categories
 from ...models import AdminPolicy, AuditEvent, OilCorrection, SianOperation
@@ -24,7 +23,6 @@ from . import (
     DATE_EDITABLE_CODES,
     DRAFT,
     EXPORTED,
-    OPEN_STATUSES,
     REJECTED,
     SENT_STATUSES,
     checks,
@@ -33,23 +31,6 @@ from . import (
     register,
     sources,
 )
-
-
-def due_state(line, *, today, warning_days) -> str:
-    """``overdue``, ``soon``, ``ok``, ``late`` (uploaded after the deadline) or ``none`` (a line
-    with no deadline any more: registered, rejected, cancelled)."""
-    if line.status in OPEN_STATUSES:
-        if line.due_date < today:
-            return "overdue"
-        return "soon" if (line.due_date - today).days <= warning_days else "ok"
-    if line.status == EXPORTED:
-        submission = line.submission if line.submission_id else None
-        if submission is not None and submission.uploaded_at is not None:
-            return "late" if timezone.localdate(submission.uploaded_at) > line.due_date else "ok"
-        return "overdue" if line.due_date < today else ("soon" if (line.due_date - today).days <= warning_days else "ok")
-    if line.status in (ACCEPTED, ACCEPTED_WITH_ERRORS) and line.submission_id and line.submission.uploaded_at:
-        return "late" if timezone.localdate(line.submission.uploaded_at) > line.due_date else "none"
-    return "none"
 
 
 def heads_of(lines) -> set:
@@ -163,7 +144,8 @@ def ticket_ref(ticket) -> dict | None:
     return {"id": ticket.id, **partita_ref(ticket)} if ticket else None
 
 
-def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, detail=False) -> dict:
+def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
+    """``line`` annotated with its ``due_state`` (``review.with_due_state``)."""
     customer = line.customer if line.customer_id else None
     principal = line.principal_customer if line.principal_customer_id else None
     run = line.bottling_run if line.bottling_run_id else None
@@ -183,7 +165,7 @@ def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, d
         "needs_code": line.needs_code,
         "operation_date": day_iso(line.operation_date),
         "due_date": day_iso(line.due_date),
-        "due_state": due_state(line, today=today, warning_days=warning_days),
+        "due_state": line.due_state,
         "campaign": {"id": line.campaign_id, "label": line.campaign.label},
         "is_third_party": line.is_third_party,
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,

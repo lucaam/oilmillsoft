@@ -83,7 +83,7 @@ def collected_partita(customer=None, *, actor=None, **kwargs):
 
 def commercial(number=None, issued_on=None, **extra):
     """A commercial document of the cash register (a new number every call)."""
-    number = number or f"0012-{next(_numbers):04d}"
+    number = number or f"H012-{next(_numbers):04d}"  # never one of FiscalDocumentFactory (F012-) nor 0012- by hand
     return {"kind": "commercial", "number": number, "issued_on": (issued_on or timezone.localdate()).isoformat(), **extra}
 
 

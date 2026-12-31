@@ -6,7 +6,6 @@ San Marino and the Vatican City are outside the EU (SIAN guida v6: "extracomunit
 AREA_IT = "it"
 AREA_EU = "eu"
 AREA_EXTRA_EU = "extra_eu"
-AREAS = (AREA_IT, AREA_EU, AREA_EXTRA_EU)
 
 ITALY = "IT"
 # The 27 Member States, Italy included, as listed on 26/11/2026 by

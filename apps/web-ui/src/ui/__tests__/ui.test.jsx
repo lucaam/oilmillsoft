@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { DEFAULT_THEME, MantineProvider, mergeMantineTheme } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, TextInput, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
@@ -50,11 +50,70 @@ describe('theme', () => {
     expect(mergeMantineTheme(DEFAULT_THEME, buildTheme()).scale).toBe(1)
   })
 
-  it('sizes inputs and buttons for touch', () => {
-    expect(buildTheme({ touch: true }).components.Button.defaultProps.size).toBe('lg')
-    expect(buildTheme({ touch: false }).components.Button.defaultProps.size).toBe('sm')
-    expect(buildTheme({ touch: true }).components.Tabs.styles.tab.minHeight).toBe(48)
-    expect(buildTheme({ touch: false }).components.Tabs).toBeUndefined()
+  // touch: one 48 px height for every size a page gives a control, with the desktop's 14 px
+  // labels and 16 px typed text; the desktop keeps Mantine's sizes
+  it('sizes every input and button for touch, with the type of the desktop', () => {
+    const touch = buildTheme({ touch: true }).components
+    const desktop = buildTheme({ touch: false }).components
+    expect([touch.Button.defaultProps.size, desktop.Button.defaultProps.size]).toEqual(['sm', 'sm'])
+    for (const size of ['xs', 'sm', 'lg', 'compact-sm']) {
+      expect(touch.Button.vars(null, { size }).root).toEqual({ '--button-height': 'calc(3rem * var(--mantine-scale))', '--button-padding-x': 'calc(1rem * var(--mantine-scale))', '--button-fz': 'var(--mantine-font-size-sm)' })
+    }
+    expect(touch.ActionIcon.vars(null, { size: 'sm' }).root).toEqual({ '--ai-size': 'calc(3rem * var(--mantine-scale))' })
+    expect(touch.Input.vars(null, { size: 'xs' }).wrapper).toEqual({ '--input-height': 'calc(3rem * var(--mantine-scale))', '--input-fz': 'var(--mantine-font-size-md)' })
+    expect(touch.Pagination.vars().root['--pagination-control-size']).toBe('calc(3rem * var(--mantine-scale))')
+    expect(touch.Tabs.styles.tab.minHeight).toBe('calc(3rem * var(--mantine-scale))')
+    expect(touch.Menu.styles.item.minHeight).toBe('calc(3rem * var(--mantine-scale))')
+    // the defaults the touch block keeps: the X of a drawer, the navigation, the inline inputs
+    expect(touch.CloseButton.defaultProps).toEqual({ size: 48, iconSize: 22 })
+    expect(touch.NavLink.classNames.root).toBe(desktop.NavLink.classNames.root)
+    expect([touch.NavLink.styles.root.minHeight, desktop.NavLink.styles.root.minHeight]).toEqual([48, 36])
+    expect([touch.Checkbox, touch.Radio, touch.Switch].map((item) => item.defaultProps.size)).toEqual(['sm', 'sm', 'sm'])
+    // a control inside a field fits its 46 px section; a CloseButton of its own keeps 48 px
+    expect(touch.CloseButton.vars(null, { size: 'sm' }).root['--cb-size']).toBe('calc(2.75rem * var(--mantine-scale))')
+    expect(touch.CloseButton.vars(null, { size: 48 })).toEqual({})
+    expect(touch.PasswordInput.vars().root['--psi-button-size']).toBe('calc(2.75rem * var(--mantine-scale))')
+    // the desktop's theme is Mantine's own
+    for (const name of ['Button', 'ActionIcon', 'Input', 'Pagination', 'SegmentedControl', 'Combobox', 'PasswordInput', 'CloseButton', 'Checkbox', 'Radio', 'Switch']) expect(desktop[name]?.vars).toBeUndefined()
+    expect(desktop.Tabs).toBeUndefined()
+  })
+
+  it('renders a row\'s xs button, a small icon and an xs field 48 px tall in touch mode', () => {
+    render(
+      <MantineProvider theme={buildTheme({ touch: true })}>
+        <Button size="xs" data-test-subj="row-button">Storna</Button>
+        <ActionIcon size="sm" aria-label="Modifica" data-test-subj="row-icon">x</ActionIcon>
+        <TextInput size="xs" label="Kg" data-test-subj="row-field" />
+        <Pagination total={3} data-test-subj="row-pager" />
+      </MantineProvider>,
+    )
+    const height = 'calc(3rem * var(--mantine-scale))'
+    expect(screen.getByTestId('row-button').style.getPropertyValue('--button-height')).toBe(height)
+    expect(screen.getByTestId('row-button').style.getPropertyValue('--button-fz')).toBe('var(--mantine-font-size-sm)')
+    expect(screen.getByTestId('row-icon').style.getPropertyValue('--ai-size')).toBe(height)
+    const field = screen.getByTestId('row-field').parentElement // the field's wrapper
+    expect(field.style.getPropertyValue('--input-height')).toBe(height)
+    expect(field.style.getPropertyValue('--input-fz')).toBe('var(--mantine-font-size-md)')
+    expect(screen.getByTestId('row-pager').style.getPropertyValue('--pagination-control-size')).toBe(height)
+  })
+
+  it('fits the controls of a field inside it, and gives a checkbox the label of the text, in touch mode', () => {
+    render(
+      <MantineProvider theme={buildTheme({ touch: true })}>
+        <PasswordInput label="Password" data-test-subj="secret" />
+        <CloseButton aria-label="Svuota" size="sm" data-test-subj="field-x" />
+        <CloseButton aria-label="Chiudi" data-test-subj="drawer-x" />
+        <Checkbox label="Confermo la tara manuale" data-test-subj="confirm" />
+      </MantineProvider>,
+    )
+    const inField = 'calc(2.75rem * var(--mantine-scale))'
+    expect(screen.getByTestId('secret').closest('.mantine-PasswordInput-root').style.getPropertyValue('--psi-button-size')).toBe(inField)
+    expect(screen.getByTestId('field-x').style.getPropertyValue('--cb-size')).toBe(inField)
+    expect(screen.getByTestId('drawer-x').style.getPropertyValue('--cb-size')).toBe('calc(3rem * var(--mantine-scale))')
+    const checkbox = screen.getByTestId('confirm').closest('.mantine-Checkbox-root')
+    expect(checkbox.style.getPropertyValue('--checkbox-size')).toBe('calc(1.5rem * var(--mantine-scale))')
+    expect(checkbox.style.getPropertyValue('--label-fz')).toBe('var(--mantine-font-size-sm)')
+    expect(screen.getByText('Confermo la tara manuale').style.getPropertyValue('--label-lh')).toBe('calc(1.5rem * var(--mantine-scale))')
   })
 
   it('never lets a badge shrink below its text, so a crowded row cannot cut a state', () => {
@@ -277,7 +336,7 @@ describe('DateField', () => {
 
   it('takes the size of the touch theme', () => {
     render(<MantineProvider theme={buildTheme({ touch: true })}><DateField label="Data" value="" onChange={() => {}} data-test-subj="day" /></MantineProvider>)
-    expect(minWidthOf('day')).toBe('calc(var(--mantine-font-size-lg) * 11.25)')
+    expect(minWidthOf('day')).toBe('calc(var(--mantine-font-size-md) * 11.25)')
   })
 })
 

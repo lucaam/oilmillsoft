@@ -119,10 +119,10 @@ diversa, correzione di una pesata eliminata.
 4. Controlla **Data e ora**: è il momento della pesata, proposto adesso. Cambialo se registri una
    pesata fatta prima.
 5. In **Calcolo della tara** scegli come si calcola la tara:
-   - **Calcola la tara dai cassoni**: il **Numero di cassoni** si propone da solo dal lordo
+   - **Dai cassoni**: il **Numero di cassoni** si propone da solo dal lordo
      (**Automatico (N)**). Correggilo se hai contato i cassoni, scrivendolo o con i pulsanti
      − e +. La **Tara calcolata** si aggiorna;
-   - **Inserisci la tara a mano**: scrivi la **Tara manuale** e, se è diversa da quella che il
+   - **A mano**: scrivi la **Tara manuale** e, se è diversa da quella che il
      programma calcolerebbe dai cassoni, spunta **Confermo la tara manuale**.
 6. Controlla il **Peso netto stimato**.
 7. Lascia **Tipo di movimento** su **Entrata**. **Uscita** resta scritto sulla pesata e si può
@@ -469,7 +469,7 @@ pesi** una tara oltre il lordo è segnalata sotto il campo con **La tara non pu�
 lordo.**; una tara uguale al lordo è rifiutata al salvataggio con «Il netto deve essere maggiore di
 zero.». I kg hanno sempre tre decimali (il grammo).
 
-**Tara dai cassoni.** Con **Calcola la tara dai cassoni**:
+**Tara dai cassoni.** Con **Dai cassoni** in **Calcolo della tara**:
 
 - tara = **Tara per cassone** × numero di cassoni;
 - se non indichi il numero, il programma usa il lordo diviso per il **Peso massimo per un

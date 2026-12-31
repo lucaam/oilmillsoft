@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Badge, Button, Group, SimpleGrid, Stack } from '@mantine/core'
+import { Badge, Button, SimpleGrid, Stack } from '@mantine/core'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import QueueLane from './QueueLane'
 import { LANES } from './queueModel'
@@ -25,13 +25,15 @@ export default function QueueBoard({ lanes, capacity, cardProps, focusId = null 
   if (arrangement === 'tabs') {
     return (
       <Stack gap="xs" data-test-subj="queue-board" data-layout="tabs">
-        <Group gap={6} grow wrap="nowrap" role="group" aria-label={t('queue.board.lanes')}>
+        {/* two by two on a phone: four in a row cut their names («In co», «Pront») */}
+        <SimpleGrid cols={{ base: 2, sm: 4 }} spacing={6} role="group" aria-label={t('queue.board.lanes')}>
           {LANES.map((lane) => {
             const active = selected === lane
             return (
               <Button
                 key={lane}
                 variant={active ? 'light' : 'default'}
+                fullWidth
                 aria-pressed={active}
                 onClick={() => setSelected(lane)}
                 data-test-subj={`queue-lane-tab-${lane}`}
@@ -46,7 +48,7 @@ export default function QueueBoard({ lanes, capacity, cardProps, focusId = null 
               </Button>
             )
           })}
-        </Group>
+        </SimpleGrid>
         <QueueLane lane={selected} tickets={lanes[selected]} capacity={capacity} header={false} open cardProps={cardProps} />
       </Stack>
     )

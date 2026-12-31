@@ -10,7 +10,9 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Case, CharField, Q, Value, When
+from django.db.models.functions import TruncDate
+from django.db.models.lookups import Exact
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -1168,18 +1170,34 @@ def update_policy(body, *, actor):
 DUE_STATES = ("overdue", "soon")
 
 
-def due_filter(state, day, policy=None) -> Q:
-    """The lines of a deadline state (the list's ``?due_state=`` and the dashboard count the same
-    lines): ``soon`` due within ``sian_due_warning_days``, ``overdue`` before ``day``; open, or in a
-    file not uploaded yet, as their badge says (``bodies.due_state``)."""
+def due_state(day, policy=None) -> Case:
+    """A line's deadline state on ``day``, the one rule of its badge, of the list's ``?due_state=`` and of
+    the dashboard's counts: ``overdue``, ``soon`` (within ``sian_due_warning_days``) or ``ok`` while open
+    or in a file not uploaded yet; then ``late`` if uploaded after the deadline, else ``ok`` (exported)
+    or ``none`` (registered, rejected, cancelled)."""
     policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-    if state == "soon":
-        horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
-        return Q(due_date__gte=day, due_date__lte=horizon) & (
-            Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True))
-    if state == "overdue":
-        return Q(due_date__lt=day) & (Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True))
-    raise SianError(400, "invalid_filters", f"Valori ammessi: {', '.join(DUE_STATES)}.", field="due_state")
+    horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
+    awaiting = Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True)
+    return Case(
+        When(awaiting & Q(due_date__lt=day), then=Value("overdue")),
+        When(awaiting & Q(due_date__lte=horizon), then=Value("soon")),
+        When(awaiting, then=Value("ok")),
+        # the day of the upload in Europe/Rome (the current time zone)
+        When(status__in=SENT_STATUSES, due_date__lt=TruncDate("submission__uploaded_at"), then=Value("late")),
+        When(status=EXPORTED, then=Value("ok")),
+        default=Value("none"), output_field=CharField())
+
+
+def with_due_state(queryset, day, policy=None):
+    """``queryset`` with each line's ``due_state`` on ``day`` (the badge ``bodies.line_body`` shows)."""
+    return queryset.annotate(due_state=due_state(day, policy))
+
+
+def due_filter(state, day, policy=None) -> Q:
+    """The lines whose ``due_state`` on ``day`` is ``state`` (``overdue`` or ``soon``)."""
+    if state not in DUE_STATES:
+        raise SianError(400, "invalid_filters", f"Valori ammessi: {', '.join(DUE_STATES)}.", field="due_state")
+    return Q(Exact(due_state(day, policy), state))
 
 
 def due_counts(day, policy=None) -> dict:

@@ -1,6 +1,6 @@
 // The weighings of the page and the crate settings of the manual weighing.
 //   const data = useWeighingsData({ period, search })
-//     -> { weighings, loading, error, savedAt, lastUpdated, total, truncated, reload }
+//     -> { weighings, loading, error, savedAt, lastUpdated, total, truncated, params, reload }
 // - the period is read on the server (occurred_after), the free text too (?search=);
 // - every page of the period, up to MAX_ROWS (then `truncated`, with the server's `total`);
 // - the list without a search goes through the read cache (`weighings`, the latest 50 as a
@@ -8,7 +8,8 @@
 //   `savedAt` (the table's "Data of hh:mm"); names seen in this session come from memory;
 // - it reloads on the realtime events of weighings and partite (ids only: the event never
 //   replaces the data), after a resync, and every 30 s while the page is visible;
-// - an error never empties the list: the rows stay, with the error next to them.
+// - an error never empties the list: the rows stay, with the error next to them;
+// - `params`: the { period, search } the rows were read for (null before the first answer).
 //   const settings = useWeighingSettings() -> { boxTareKg, limitKg, loading, failed }
 //   const joinMode = usePartitaJoinMode(enabled) -> 'same_day' | 'ask' | 'never' | null
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -66,6 +67,7 @@ export default function useWeighingsData({ period, search = '' }) {
     lastUpdated: null,
     total: null,
     truncated: false,
+    params: null,
   })
   const sequence = useRef(0)
   const controller = useRef(null)
@@ -87,7 +89,7 @@ export default function useWeighingsData({ period, search = '' }) {
       if (seq !== sequence.current) return
       const rows = Array.isArray(data) ? data : (data?.results || [])
       if (fromCache) {
-        setState({ weighings: rows.map(fromSnapshot), loading: false, error: null, savedAt, lastUpdated: savedAt, total: rows.length, truncated: false })
+        setState({ weighings: rows.map(fromSnapshot), loading: false, error: null, savedAt, lastUpdated: savedAt, total: rows.length, truncated: false, params: { period, search } })
         return
       }
       // names in memory only (the customer picker and the offline rows of this session)
@@ -101,6 +103,7 @@ export default function useWeighingsData({ period, search = '' }) {
         lastUpdated: new Date().toISOString(),
         total: data?.count ?? rows.length,
         truncated: (data?.count ?? rows.length) > rows.length,
+        params: { period, search },
       })
     } catch (error) {
       if (isAbort(error) || seq !== sequence.current) return
