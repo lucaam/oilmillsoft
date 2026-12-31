@@ -110,7 +110,7 @@ Ogni ondata chiude con un'integrazione (WP-INT-E, WP-INT-F: §14). Al massimo ci
   - `realtime.EVENT_KEYS` riceve anche `count`;
   - `services/staff_alerts.publish(event, **ids)` chiama `realtime.publish_after_commit("staff", {...}, push=False)`. WP-NOT aggiunge il push filtrato.
 - **Ordine dei lock** (estende il §3.3 della spec dei concorrenti). Si prendono sempre in quest'ordine, saltando quelli che non servono:
-  1. cliente, `FOR NO KEY UPDATE` (`credits.lock_customer`), per id crescente se più d'uno: incasso e termini di pagamento, generazione della fattura elettronica (dopo la riga della sua bozza, che è l'oggetto della chiamata), documento dell'RT, vendita dei sottoprodotti. Viene prima di ticket, botti e incassi, come in `record_payment`, che blocca il cliente e poi i suoi crediti;
+  1. cliente, `FOR NO KEY UPDATE` (`credits.lock_customer`), per id crescente se più d'uno: incasso e termini di pagamento, generazione della fattura elettronica (dopo la riga della sua bozza, che è l'oggetto della chiamata), documento dell'RT, vendita dei sottoprodotti, storno di un documento fiscale (i clienti del documento e dei suoi incassi, prima della vendita al banco). Viene prima di ticket, botti e incassi, come in `record_payment`, che blocca il cliente e poi i suoi crediti;
   2. registro della sansa (`pomace.lock_ledger`): uscite, ritiri, inventari, storni, giacenze iniziali e proprietà della sansa (`set_ownership`, che dopo il registro blocca la partita);
   3. capienza (`queue.lock_capacity`);
   4. pesate;
@@ -119,7 +119,7 @@ Ogni ondata chiude con un'integrazione (WP-INT-E, WP-INT-F: §14). Al massimo ci
   7. correzioni dell'olio;
   8. addebiti e consegna;
   9. botti, per id crescente;
-  10. incasso, poi crediti per id crescente;
+  10. incasso, poi crediti per id crescente. Chi parte da un incasso o da un documento (storno, imputazione e sua rimozione, documento collegato dopo, storno del documento e dell'RT) prende l'incasso e poi le partite dei suoi crediti e dei collegamenti del documento, tutte insieme per id, prima dei crediti. Ogni percorso che blocca un incasso e poi attende una partita blocca prima il cliente dell'incasso: per questo la generazione della fattura, che dopo il cliente prende le partite e poi gli incassi, non incrocia questi percorsi. La coda, che tiene la partita, prende gli anticipi con `SKIP LOCKED` e non attende mai un incasso;
   11. documenti fiscali;
   12. punti di riconciliazione;
   13. ordini e lotti di confezionamento, DDT;
