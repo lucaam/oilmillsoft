@@ -52,7 +52,7 @@ def without_personal(data):
 
 
 def parse_moment(value, field="performed_at"):
-    """A day or a local moment without an offset; None when absent, 400 ``invalid_date`` otherwise."""
+    """A day or a local moment without an offset; None when absent."""
     if value in (None, ""):
         return None
     raw = value.strip() if isinstance(value, str) else ""

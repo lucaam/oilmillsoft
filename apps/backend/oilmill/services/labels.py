@@ -898,7 +898,7 @@ def acidity_lines(run) -> list:
 
 
 def check_maxima_against(run, analysis, values=None):
-    """409 ``tmc_max_below_analysis`` when a maximum at the TMC is below the analysis' value."""
+    """A maximum at the TMC below the analysis' value is refused."""
     if analysis is None:
         return
     for field, analysis_field, label, _unit, _places in TMC_MAXIMA:

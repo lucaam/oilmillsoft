@@ -268,7 +268,7 @@ def active_calendar(line_id):
 
 
 def _slot_of(calendar, starts_at):
-    """``(starts_at, ends_at)`` of the calendar's slot that starts at ``starts_at``, or 400 ``invalid_slot``."""
+    """``(starts_at, ends_at)`` of the calendar's slot that starts at ``starts_at``."""
     local_day = timezone.localtime(starts_at).date()
     for starts, ends in calendar_slots(calendar, local_day, local_day):
         if starts == starts_at:
@@ -695,7 +695,7 @@ def _amount(data, errors):
 
 
 def _contact(data, *, required):
-    """``(name, phone, email)`` normalised; 400 ``contact_required`` / ``invalid_contact``."""
+    """``(name, phone, email)`` normalised."""
     name = str(data.get("contact_name") or "").strip()
     raw_phone = str(data.get("contact_phone") or "").strip()
     raw_email = str(data.get("contact_email") or "").strip()
@@ -878,7 +878,7 @@ def _to_office(booking, scope, *, actor):
 
 
 class ContactThrottled(BookingError):
-    """429 ``throttled`` of the contact's limit of active bookings, answered as the throttle per IP."""
+    """The contact's limit of active bookings, answered as the throttle per IP."""
 
     def __init__(self):
         super().__init__(429, "throttled", "Troppe richieste.")
@@ -1028,7 +1028,7 @@ def _slot_full(slot, policy, *, overbookable=False):
 
 
 def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", notify=True):
-    """Confirm under the slot's lock: 409 ``slot_full`` unless it fits or the office gives ``overbook_reason``."""
+    """Confirm under the slot's lock: only if it fits, or the office gives ``overbook_reason``."""
     from . import booking_notices
 
     warnings = []

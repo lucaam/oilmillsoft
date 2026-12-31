@@ -177,7 +177,7 @@ def _kg_text(value):
 
 class FieldErrors(dict):
     """The errors of a body per field; ``decimals``: a number had more decimals than its column
-    (the 400 is then ``invalid_decimal``, §1.1)."""
+    (§1.1)."""
 
     decimals = False
 
@@ -807,8 +807,7 @@ def _reason_refusal(code, detail, *, given, data):
 def _guard_threshold_missing(ticket, exc, policy_row, *, actor, reason):
     """Without the legal threshold the guard cannot weigh the totals. A producer whose group
     has a fascicolo starts; otherwise ``self_use_policy`` decides: ``warn`` starts with the
-    warning, ``confirm`` asks a reason (409 ``threshold_missing`` until a valid one), ``block``
-    refuses (409, ``overridable: false``)."""
+    warning, ``confirm`` asks a reason, ``block`` refuses (``overridable: false``)."""
     logger.error("Self-use threshold %s missing: the milling of ticket %s is checked by the policy", exc.code, ticket.id)
     customer = ticket.customer
     fascicolo_ok = group_fascicolo_ok(customer)
@@ -836,8 +835,8 @@ def _guard_threshold_missing(ticket, exc, policy_row, *, actor, reason):
 
 
 def guard_milling_start(ticket, *, actor, reason=None) -> list:
-    """The warnings of the milling start of ``ticket`` against the fascicolo rule, or 409; writes its
-    audit in the caller's transaction. The guard's yield is never a manual one below the history."""
+    """The warnings of the milling start of ``ticket`` against the fascicolo rule, or the refusal;
+    writes its audit in the caller's transaction. The guard's yield is never a manual one below the history."""
     if not is_third_party(ticket):
         return []
     policy_row = current_policy()
@@ -920,7 +919,7 @@ def badges(customer_ids, *, campaign=None) -> dict:
 
 def advisories_for_oil_transfer(customer, *, kind, campaign=None) -> list:
     """The notes of an oil transfer (molenda or payment in oil): the self-invoice of an exempt producer,
-    the document, and no sale without a fascicolo (by ``self_use_policy``: warn, confirm or 409)."""
+    the document, and no sale without a fascicolo (by ``self_use_policy``: warn, confirm or refuse)."""
     if kind not in TRANSFER_KINDS:
         raise ValueError(f"unknown oil transfer kind {kind!r}")
     if customer is None:
@@ -1011,7 +1010,7 @@ DEFAULT_ORDERING = "status"  # red first, then the lowest residual
 
 
 def self_use_filters(params):
-    """The filters of the view from the query string, validated (ComplianceError 400)."""
+    """The filters of the view from the query string, validated."""
     errors = {}
     status = (params.get("status") or "").strip()
     if status and status not in STATUSES:
@@ -1142,8 +1141,7 @@ def _date_value(value, name, errors):
 
 
 def clean_profile(data):
-    """The fields of a profile PATCH present in ``data`` (and ``cuaa``), validated:
-    ComplianceError 400 ``invalid_profile`` with ``errors`` per field."""
+    """The fields of a profile PATCH present in ``data`` (and ``cuaa``), validated, with the errors per field."""
     if not isinstance(data, dict):
         raise ComplianceError(400, "invalid_profile", "Dati del profilo non validi.", errors={})
     errors, values = FieldErrors(), {}
@@ -1294,9 +1292,8 @@ def _choice(data, name, choices, values, errors):
 
 
 def clean_policy(data):
-    """The fields of the ``compliance`` section in ``data``, validated. A field of another
-    section, or an unknown one: 400 ``invalid_policy``; a cap above the law: 400
-    ``cap_above_legal``."""
+    """The fields of the ``compliance`` section in ``data``, validated: a field of another section,
+    an unknown one and a cap above the law are refused."""
     if not isinstance(data, dict):
         raise ComplianceError(400, "invalid_policy", "Regole non valide.", errors={})
     errors, values = FieldErrors(), {}
@@ -1561,7 +1558,7 @@ def _threshold_snapshot(row):
 
 def update_threshold(threshold_id, data, *, actor):
     """PATCH of a version (superuser): the value only while it is not in force yet
-    (``valid_from`` after today; otherwise 409 ``threshold_in_force``), source and notes always."""
+    (``valid_from`` after today), source and notes always."""
     if not isinstance(data, dict):
         raise ComplianceError(400, "invalid_threshold", "Soglia non valida.", errors={})
     errors = FieldErrors()
@@ -1705,7 +1702,7 @@ def _reason(value, *, maximum=MAX_REASON):
 
 
 def _correction_quantity(data):
-    """``(oil_kg, oil_liters)`` of a request: exactly one, a positive number (400 ``invalid_oil``)."""
+    """``(oil_kg, oil_liters)`` of a request: exactly one, a positive number."""
     try:
         oil_kg = oil_service.parse_decimal(data.get("oil_kg"), "oil_kg")
         oil_liters = oil_service.parse_decimal(data.get("oil_liters"), "oil_liters")

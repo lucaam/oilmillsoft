@@ -56,7 +56,7 @@ def _ticket_of(booking):
 
 
 def _date_param(value):
-    """A query's date (AAAA-MM-GG), None when absent; 400 ``invalid_range`` when malformed or impossible."""
+    """A query's date (AAAA-MM-GG), None when absent."""
     if not value:
         return None
     try:

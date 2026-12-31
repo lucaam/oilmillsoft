@@ -459,7 +459,7 @@ def lock_customers(customers):
 
 
 def check_customers(locked, found, **ids):
-    """409 ``plan_members_changed`` for a customer that appeared between the read and the locks: never a row written
+    """The refusal of a customer that appeared between the read and the locks: never a row written
     without its customer's lock."""
     missing = sorted(set(found) - set(locked))
     if missing:
@@ -475,7 +475,7 @@ def live_advances(member, campaign, *, exclude=None):
 
 
 def check_vat_mode(member, campaign, mode):
-    """409 ``vat_mode_mixed`` when the member's live settlements of the campaign have the other VAT mode."""
+    """Refused when the member's live settlements of the campaign have the other VAT mode."""
     other = list(MemberSettlement.objects.filter(member=member, campaign=campaign, voided_at__isnull=True)
                  .exclude(vat_mode=mode).values_list("id", flat=True)[:20])
     if other:
@@ -580,7 +580,7 @@ def create_adjustment(plan_id, data, *, actor):
 
 
 def delete_plan(plan_id, *, actor):
-    """A draft deleted (nothing hangs on it but an advance's estimate: 409 ``plan_in_use``)."""
+    """A draft deleted, when nothing hangs on it but an advance's estimate."""
     require_mode()
     with transaction.atomic():
         plan = _draft(plan_id)
@@ -696,7 +696,7 @@ def create_advance(data, *, actor):
 
 
 def parse_member_rate(value):
-    """The product's rate of a body (percent, 2 decimals) or None; anything else a 400 before the payment."""
+    """The product's rate of a body (percent, 2 decimals) or None; anything else is refused before the payment."""
     return parse_decimal(value, "member_vat_rate", places=2, minimum=ZERO, maximum=Decimal("100"), required=False,
                          exclusive_minimum=True)
 
@@ -984,7 +984,7 @@ def check_payable(settlement, supplier):
 
 
 def check_intake_voidable(intake):
-    """409 ``intake_settled`` for a contribution in an approved plan or of a member with live advances: its value would
+    """Refused for a contribution in an approved plan or of a member with live advances: its value would
     drop out of the balance."""
     if intake.kind != OliveIntake.KIND_CONTRIBUTION:
         return
@@ -1203,8 +1203,8 @@ def lock_payment_invoices(payment_id) -> list:
 
 
 def on_payment_voided(payment, *, actor, locked=()):
-    """Inside services.purchases.void_supplier_payment, the locks taken: ADMINS only (403), the drafts deleted, 409
-    ``payment_invoiced`` once generated."""
+    """Inside services.purchases.void_supplier_payment, the locks taken: ADMINS only, the drafts deleted,
+    refused once generated."""
     from ..permissions import has_capability
 
     if not payment.allocations.filter(member_settlement__isnull=False).exists():

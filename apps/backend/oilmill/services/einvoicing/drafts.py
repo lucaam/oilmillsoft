@@ -317,7 +317,7 @@ def invoiced_line(ticket_id):
 
 
 def check_partite_free(ticket_ids, *, exclude=None, override_reason=""):
-    """409 ``already_invoiced`` / ``already_certified`` (see the module) for ``ticket_ids``."""
+    """``ticket_ids`` in no live invoice and, without ``override_reason``, certified by no other document (see the module)."""
     busy = _active_lines(ticket_ids, kinds=[EInvoiceLine.KIND_CHARGE], exclude=exclude).filter(
         einvoice__document_type__in=BILLING_TYPES).order_by("ticket_id", "einvoice_id").first()
     if busy is not None:
@@ -459,8 +459,8 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
 
 
 def _lock_tickets(ticket_ids):
-    """The partite locked by id; 409 ``own_partita_not_supported`` for an own one (the
-    mill invoices no charge and no molenda of its own olives)."""
+    """The partite locked by id; an own one is refused (the mill invoices no charge and no molenda
+    of its own olives)."""
     tickets = {ticket.id: ticket for ticket in QueueTicket.objects.select_for_update(of=("self",)).filter(
         pk__in=list(ticket_ids)).select_related("customer", "campaign", "charges_closed_by").order_by("id")}
     for ticket in tickets.values():
@@ -596,7 +596,7 @@ def oil_value_per_kg(settlement):
 
 def compensation_rate(day, code=thresholds.AGRI_COMPENSATION_OLIVE_OIL):
     """The compensation rate ``code`` in force on ``day`` (the oil's by default, or the olives'
-    ``AGRI_COMPENSATION_OLIVES``): 409 ``compensation_rate_missing {threshold}`` while it is not set."""
+    ``AGRI_COMPENSATION_OLIVES``), refused while it is not set."""
     try:
         value = thresholds.value(code, on=day)
     except thresholds.ThresholdMissing:
@@ -617,8 +617,8 @@ SELF_INVOICE_RATES = {
 
 
 def self_invoice_rates(lines, day) -> dict:
-    """``{line kind: rate}`` of the kinds of ``lines`` (409 ``compensation_rate_missing`` for one not
-    set); the oil's alone for a self-invoice without lines yet."""
+    """``{line kind: rate}`` of the kinds of ``lines``; the oil's alone for a self-invoice without lines
+    yet."""
     codes = {SELF_INVOICE_RATES[line.kind] for line in lines if line.kind in SELF_INVOICE_RATES} or {
         thresholds.AGRI_COMPENSATION_OLIVE_OIL}
     rates = {code: compensation_rate(day, code) for code in sorted(codes)}
@@ -807,8 +807,8 @@ def _build_source(einvoice, data, *, policy):
 
 
 def bulk_sale_document_type(data, policy):
-    """TD01 or TD24 of a bulk sale: the body's, else the policy ``bulk_sale_invoice_mode`` (``ask``: 400
-    ``document_type_required`` with the choices)."""
+    """TD01 or TD24 of a bulk sale: the body's, else the policy ``bulk_sale_invoice_mode`` (``ask``: the
+    body must say it)."""
     kind = data.get("document_type")
     if kind in (None, ""):
         kind = {AdminPolicy.INVOICE_TD01: EInvoice.TD01, AdminPolicy.INVOICE_TD24: EInvoice.TD24}.get(
@@ -1207,7 +1207,7 @@ def _with_date_warning(einvoice, lines, warnings):
 
 def _apply_descriptions(data, lines):
     """``descriptions`` (``{line number: text}``) of a PATCH on ``lines`` (numbered, or in their order for
-    lines not saved yet): 400 ``invalid_line``."""
+    lines not saved yet)."""
     if "descriptions" not in data:
         return
     raw = data.get("descriptions")

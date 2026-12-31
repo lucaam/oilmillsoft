@@ -164,7 +164,7 @@ def _record_on(batch, ticket, *, oil_kg=None, oil_liters=None, oil_yield=None):
 
 
 def _stale(ticket, message, code="stale_status", batch=None):
-    """409 for a partita no longer as the client saw it, with its state and the batch to correct the oil on."""
+    """The refusal of a partita no longer as the client saw it, with its state and the batch to correct the oil on."""
     extra = {"current_status": ticket.status, "updated_at": iso(ticket.updated_at)}
     if batch is not None:
         extra.update(batch_id=batch.id, batch_version=batch.version)
@@ -197,7 +197,7 @@ def _already_applied(ticket, *, oil_kg, oil_liters, oil_yield):
 
 
 def _oil_locked(batch, current):
-    """409 with the code of ``compliance.oil_edit_allowed`` when it refuses an edit of the oil of ``batch``."""
+    """An edit of the oil of ``batch`` that ``compliance.oil_edit_allowed`` refuses, refused with its code."""
     if batch is None:
         return
     allowed, code = compliance.oil_edit_allowed(batch)
@@ -786,7 +786,7 @@ def enqueued_partita(customer, group=None):
 
 
 def already_enqueued(ticket):
-    """409 ``already_enqueued`` with the partita that holds the deliveries."""
+    """The refusal with the partita that holds the deliveries."""
     return QueueError(f"Le pesate sono già in coda nella partita #{ticket.queue_number}.", code="already_enqueued",
                       queue_ticket_id=ticket.id, queue_number=ticket.queue_number, current_status=ticket.status)
 
