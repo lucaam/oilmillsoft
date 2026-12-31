@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core'
-import { IconDownload, IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
+import { IconDownload, IconPrinter, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDate, formatDateTime, formatKg, formatNumber } from '../../lib/format'
@@ -103,11 +103,7 @@ export default function PomaceTab({ user }) {
 
   if (error && !summary) {
     return (
-      <ErrorAlert error={error} data-test-subj="pomace-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="pomace-retry">
-          {t('pomace.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="pomace-retry" data-test-subj="pomace-load-error" />
     )
   }
   if (!summary || !movements) {

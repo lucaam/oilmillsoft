@@ -179,9 +179,7 @@ export default function QualityTanksTab({ user }) {
         </Button>
       </Group>
       {error && (
-        <ErrorAlert error={error} data-test-subj="quality-tanks-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-tanks-retry">{t('quality.retry')}</Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="quality-tanks-retry" data-test-subj="quality-tanks-error" />
       )}
       {!(error && items.length === 0) && (
         <Box data-test-subj="quality-tanks-table">

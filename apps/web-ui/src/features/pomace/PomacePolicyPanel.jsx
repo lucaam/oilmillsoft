@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Paper, Radio, Skeleton, Stack, Text, Title } from '@mantine/core'
-import { IconLock, IconRefresh } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
@@ -58,11 +58,7 @@ function Policy({ canWrite, onSaved }) {
 
   if (loadError && !saved) {
     return (
-      <ErrorAlert error={loadError} data-test-subj="policy-pomace-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="policy-pomace-retry">
-          {t('pomace.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-pomace-retry" data-test-subj="policy-pomace-error" />
     )
   }
   if (!saved || !form) return <Stack gap="xs" data-test-subj="policy-pomace-loading">{[0, 1, 2].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>

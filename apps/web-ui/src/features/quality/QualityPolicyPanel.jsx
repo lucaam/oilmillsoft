@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, List, NativeSelect, Paper, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconLock, IconRefresh } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDate, formatDateTime, millToday } from '../../lib/format'
@@ -186,11 +186,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
             <Text size="sm" c="dimmed">{t('quality.policy.description')}</Text>
           </div>
           {loadError && (
-            <ErrorAlert error={loadError} data-test-subj="policy-quality-error">
-              <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-quality-retry">
-                {t('quality.retry')}
-              </Button>
-            </ErrorAlert>
+            <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="policy-quality-retry" data-test-subj="policy-quality-error" />
           )}
           {!form && !loadError && <Skeleton height={160} data-test-subj="policy-quality-loading" />}
           {form && (

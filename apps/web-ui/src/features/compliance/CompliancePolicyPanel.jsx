@@ -97,9 +97,7 @@ export default function CompliancePolicyPanel({ user, onSaved }) {
 
   if (loadError) {
     return (
-      <ErrorAlert error={loadError} data-test-subj="policy-compliance-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="policy-compliance-retry">{t('compliance.retry')}</Button>
-      </ErrorAlert>
+      <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-compliance-retry" data-test-subj="policy-compliance-load-error" />
     )
   }
   if (!policy || !form) return <Loader size="md" data-test-subj="policy-compliance-loading" />

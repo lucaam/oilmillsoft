@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Tabs, Text, Tooltip } from '@mantine/core'
-import { IconDownload, IconFileTypePdf, IconRefresh } from '@tabler/icons-react'
+import { IconDownload, IconFileTypePdf } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, apiFetchBlob, onDataChanged } from '../../lib/api'
 import { openPdf } from '../../lib/print'
@@ -113,11 +113,7 @@ export default function SpreadingTab({ user }) {
 
   if (error && !status) {
     return (
-      <ErrorAlert error={error} data-test-subj="spreading-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="spreading-retry">
-          {t('pomace.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="spreading-retry" data-test-subj="spreading-load-error" />
     )
   }
   if (!status) {

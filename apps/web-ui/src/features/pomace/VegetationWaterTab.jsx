@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title, Tooltip, VisuallyHidden } from '@mantine/core'
-import { IconAlertTriangle, IconCircleX, IconDownload, IconRefresh } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCircleX, IconDownload } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDate, formatDateTime, millToday } from '../../lib/format'
@@ -82,11 +82,7 @@ export default function VegetationWaterTab({ user }) {
 
   if (error && !containers) {
     return (
-      <ErrorAlert error={error} data-test-subj="vegwater-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="vegwater-retry">
-          {t('pomace.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="vegwater-retry" data-test-subj="vegwater-load-error" />
     )
   }
   if (!containers) {

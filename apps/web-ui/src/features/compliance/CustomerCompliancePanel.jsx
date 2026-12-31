@@ -96,9 +96,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
 
   if (loadError) {
     return (
-      <ErrorAlert error={loadError} data-test-subj="compliance-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="compliance-retry">{t('compliance.retry')}</Button>
-      </ErrorAlert>
+      <ErrorAlert error={loadError} onRetry={load} retryTestSubj="compliance-retry" data-test-subj="compliance-load-error" />
     )
   }
   if (!data || !form) return <Loader size="md" data-test-subj="compliance-loading" />

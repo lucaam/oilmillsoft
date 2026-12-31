@@ -252,9 +252,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
         )}
       </Group>
       {error && (
-        <ErrorAlert error={error} data-test-subj="quality-analyses-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-analyses-retry">{t('quality.retry')}</Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="quality-analyses-retry" data-test-subj="quality-analyses-error" />
       )}
       {!(error && items.length === 0) && (
         <Box data-test-subj="quality-analyses-table">
