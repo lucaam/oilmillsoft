@@ -131,6 +131,12 @@ jobs:
               - .dockerignore
               - docker-compose.prod.yml
               - .env.example
+              # and what the job runs on them
+              - scripts/_compose.sh
+              - scripts/backup.sh
+              - scripts/restore.sh
+              - scripts/release/smoke-test-image.sh
+              - 'scripts/ci/**'
               - .github/workflows/ci.yml
             e2e:
               - 'apps/**'
@@ -575,8 +581,9 @@ jobs:
             > "$RUNNER_TEMP/rendered.yaml"
           grep -q ':0.0.1-ci' "$RUNNER_TEMP/rendered.yaml"
 
-  # What docker-compose.prod.yml builds and starts (docs/go-live.md). The only image builds with
-  # a cache: written on main, read by the pull requests. Nothing is pushed.
+  # What docker-compose.prod.yml builds and starts (docs/go-live.md), and its backup and restore.
+  # The only image builds with a cache: written on main, read by the pull requests. Nothing is
+  # pushed.
   production:
     name: Production stack (images, compose config, nginx -t, deploy check, Caddyfile)
     needs: changes
@@ -666,21 +673,25 @@ jobs:
             grep -qx "$image" "$RUNNER_TEMP/images"
           done
 
-      - name: Backend image without the development tools, deploy check
+      # What release.yml checks on every published image: the user, the production settings, no
+      # development tools, the commands of the chart, nginx -t read-only with OILMILL_NUM_PROXIES=2.
+      - name: Smoke test of the images, as the release runs it
         run: |
-          docker run --rm oilmill-backend:ci sh -c '! test -e oilmill_dev && ! test -e oilmill/tests && test "$(id -u)" = 1000'
+          for component in backend web ingestion; do
+            echo "::group::$component"
+            scripts/release/smoke-test-image.sh "$component" "oilmill-$component:ci"
+            echo "::endgroup::"
+          done
+
+      # What the stack of docker-compose.prod.yml adds: the env file, and nginx with its default
+      # upstream ("backend" resolves only inside compose: any address will do for the check).
+      - name: Deploy check with the env file, nginx as compose runs it
+        run: |
           docker run --rm --env-file "$OILMILL_ENV_FILE" -e OILMILL_DEBUG=false oilmill-backend:ci python manage.py check --deploy --fail-level ERROR
-
-      - name: nginx configuration of the web image
-        # "backend" resolves only inside compose: any address will do for the syntax check
-        run: |
           docker run --rm --add-host backend:127.0.0.1 oilmill-web:ci nginx -t
-          docker run --rm --add-host backend:127.0.0.1 -e OILMILL_NUM_PROXIES=2 oilmill-web:ci nginx -t
 
-      - name: The web, forklift and Caddy images run as non-root users
+      - name: The Caddy image runs as a non-root user
         run: |
-          docker run --rm oilmill-ingestion:ci sh -c 'test "$(id -u)" = 1000 && python -c "import ingestion.main"'
-          test "$(docker run --rm oilmill-web:ci id -u)" = 101
           # Caddy starts with NET_BIND_SERVICE alone, as infra/https/compose.yml runs it
           test "$(docker run --rm --cap-drop ALL --cap-add NET_BIND_SERVICE oilmill-caddy:ci id -u)" = 1000
           docker run --rm --cap-drop ALL --cap-add NET_BIND_SERVICE oilmill-caddy:ci caddy version
@@ -693,6 +704,11 @@ jobs:
               -e OILMILL_DNS_PROVIDER=cloudflare -e OILMILL_DNS_API_TOKEN="$(printf '0%.0s' {1..40})" \
               oilmill-caddy:ci caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           done
+
+      # scripts/backup.sh on a stack of these images, scripts/restore.sh into a second, empty one,
+      # and the two databases and uploads compared: the restore test of docs/go-live.md §3.
+      - name: Backup and restore round trip
+        run: scripts/ci/backup-restore-roundtrip.sh
 
   # --- End to end ----------------------------------------------------------------------------
 
