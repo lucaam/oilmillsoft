@@ -148,3 +148,14 @@ def test_the_release_needs_the_gate():
     assert plan["env"]["REPUBLISH"] == "${{ inputs.tag }}"
     assert '--republish "$REPUBLISH"' in plan["run"]
     assert set(RELEASE["jobs"]["publish"]["needs"]) == {"version", "index", "chart"}
+
+
+def test_a_nightly_run_releases_what_a_failed_gate_left_behind():
+    # PyYAML reads the key `on` as True
+    triggers = RELEASE[True]
+    assert triggers["push"] == {"branches": ["main"]}
+    assert len(triggers["schedule"]) == 1
+    # the nightly run is gated and plans from the commits (bump auto, no republish)
+    assert RELEASE["jobs"]["gate"]["if"] == "github.event_name != 'workflow_dispatch' || inputs.tag == ''"
+    plan = step(RELEASE["jobs"]["version"], "Plan the release")
+    assert plan["env"]["BUMP"] == "${{ inputs.bump || 'auto' }}"
