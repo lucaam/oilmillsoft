@@ -9,7 +9,8 @@ name: Release
 #   gate (ci.yml) --> version --> image (3 components x amd64, arm64) --> index (3) --> chart --> publish
 #
 #   image    each component and platform built natively, with no build cache, pushed by
-#            digest only (no tag) and smoke-tested (scripts/release/smoke-test-image.sh);
+#            digest only (no tag, up to 3 attempts on a registry error) and smoke-tested
+#            (scripts/release/smoke-test-image.sh);
 #   index    one image index of both platforms per component, pushed by digest, attested
 #            and signed;
 #   chart    packaged with the release version and the digests of the signed indexes (it
@@ -356,12 +357,32 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # From scratch: no build cache in or out (a cache is writable by other runs). Pushed by
-      # digest only: no tag points at the image before it passed the smoke test and is signed.
-      - name: Build and push by digest (${{ matrix.component }}, ${{ matrix.platform }})
-        id: build
+      # From scratch: no build cache in or out (a cache is writable by other runs). Not pushed
+      # yet: a build error stops the job here and is never retried.
+      - name: Build (${{ matrix.component }}, ${{ matrix.platform }})
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          platforms: ${{ matrix.platform }}
+          tags: ${{ env.IMAGE }}
+          outputs: type=image,push-by-digest=true,name-canonical=true,push=false
+          labels: ${{ needs.version.outputs[format('labels-{0}', matrix.component)] }}
+          annotations: ${{ needs.version.outputs[format('annotations-{0}', matrix.component)] }}
+          provenance: mode=max
+          attests: type=sbom,generator=${{ env.SBOM_GENERATOR }}
+          no-cache: true
+
+      # The same build again, from the job's own BuildKit (every step cached: a few seconds),
+      # pushed by digest only: no tag points at the image before it passed the smoke test and is
+      # signed. GHCR sometimes refuses a push (`denied`, `blob unknown to registry`): two more
+      # attempts, 30 and 90 seconds later. The digest is the one of the push that worked.
+      - name: Push by digest (attempt 1)
+        id: push1
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: &push
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
@@ -372,7 +393,41 @@ jobs:
           annotations: ${{ needs.version.outputs[format('annotations-{0}', matrix.component)] }}
           provenance: mode=max
           attests: type=sbom,generator=${{ env.SBOM_GENERATOR }}
-          no-cache: true
+
+      - name: Wait before attempt 2
+        if: steps.push1.outcome == 'failure'
+        run: sleep 30
+
+      - name: Push by digest (attempt 2)
+        id: push2
+        if: steps.push1.outcome == 'failure'
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: *push
+
+      - name: Wait before attempt 3
+        if: steps.push2.outcome == 'failure'
+        run: sleep 90
+
+      - name: Push by digest (attempt 3)
+        id: push3
+        if: steps.push2.outcome == 'failure'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: *push
+
+      - name: Digest of the push
+        id: build
+        env:
+          DIGEST: >-
+            ${{ steps.push1.outcome == 'success' && steps.push1.outputs.digest ||
+            steps.push2.outcome == 'success' && steps.push2.outputs.digest ||
+            steps.push3.outputs.digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::no digest from the push ('$DIGEST')"
+            exit 1
+          fi
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Smoke test the pushed image
         env:

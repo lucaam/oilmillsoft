@@ -99,15 +99,46 @@ def test_every_component_is_built_natively_for_both_platforms():
 
 
 def test_the_dry_run_builds_with_the_inputs_of_the_release():
-    release = step(RELEASE["jobs"]["image"], "Build and push by digest")["with"]
+    release = step(RELEASE["jobs"]["image"], "Build (")["with"]
     dry_run = step(DRY_RUN["jobs"]["images"], "Build and push by digest")["with"]
 
     for key in ("context", "file", "target", "platforms", "tags", "outputs", "provenance", "attests"):
         assert key in release and key in dry_run, key
-    for key in ("context", "file", "target", "platforms", "outputs", "provenance", "attests", "no-cache"):
+    for key in ("context", "file", "target", "platforms", "provenance", "attests", "no-cache"):
         assert dry_run[key] == release[key], key
+    # the release builds first and pushes in the next steps; the dry run does both at once
+    assert release["outputs"] == dry_run["outputs"].replace("push=true", "push=false")
     assert release["no-cache"] is True
     assert release["provenance"] == "mode=max"
+
+
+def test_the_release_retries_only_the_push_of_its_build():
+    job = RELEASE["jobs"]["image"]
+    build = step(job, "Build (")
+    attempts = [step(job, f"Push by digest (attempt {n})") for n in (1, 2, 3)]
+
+    # the same inputs as the build, from its cache (no no-cache), pushed
+    expected = {key: value for key, value in build["with"].items() if key != "no-cache"}
+    expected["outputs"] = build["with"]["outputs"].replace("push=false", "push=true")
+    assert all(attempt["uses"] == build["uses"] for attempt in attempts)
+    assert all(attempt["with"] == expected for attempt in attempts)
+    # never more than three, each one only after the previous failed; the last one fails the job
+    assert "if" not in attempts[0] and "if" not in build
+    assert [a.get("if") for a in attempts[1:]] == ["steps.push1.outcome == 'failure'", "steps.push2.outcome == 'failure'"]
+    assert [a.get("continue-on-error", False) for a in attempts] == [True, True, False]
+    assert "continue-on-error" not in build
+    names = [s["name"] for s in job["steps"]]
+    assert names.index(build["name"]) < names.index(attempts[0]["name"])
+    # the digest of the push that worked, for the smoke test and the index
+    digest = step(job, "Digest of the push")
+    assert digest["id"] == "build"
+    assert " ".join(digest["env"]["DIGEST"].split()) == (
+        "${{ steps.push1.outcome == 'success' && steps.push1.outputs.digest || "
+        "steps.push2.outcome == 'success' && steps.push2.outputs.digest || "
+        "steps.push3.outputs.digest }}"
+    )
+    assert step(job, "Smoke test the pushed image")["env"]["DIGEST"] == "${{ steps.build.outputs.digest }}"
+    assert step(job, "Digest of the component and platform")["env"]["DIGEST"] == "${{ steps.build.outputs.digest }}"
 
 
 def test_both_smoke_test_the_pushed_image():
