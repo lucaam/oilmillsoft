@@ -49,7 +49,8 @@ export function SearchBox({ value, onChange, placeholder, ariaLabel, testSubj })
       leftSection={<IconSearch size={16} />}
       rightSectionPointerEvents="all"
       rightSection={value ? (
-        <CloseButton aria-label={t('table.search_clear')} onClick={() => onChange('')} data-test-subj="data-table-search-clear" />
+        // the field's size: in touch mode the theme fits it in the field
+        <CloseButton size="md" aria-label={t('table.search_clear')} onClick={() => onChange('')} data-test-subj="data-table-search-clear" />
       ) : null}
       data-test-subj={testSubj}
     />

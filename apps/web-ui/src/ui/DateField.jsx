@@ -1,4 +1,4 @@
-import { TextInput, useProps } from '@mantine/core'
+import { TextInput, useMantineTheme, useProps } from '@mantine/core'
 
 // The width of the browser's own field with its calendar icon, in the input's font size: a
 // narrower one cuts the year under the icon («29/12/202»). The field follows the browser's
@@ -11,11 +11,13 @@ const minWidth = (withTime) => (withTime ? (twelveHours() ? 17.75 : 15.75) : 11.
 // comes from millToday() of lib/format.js, the mill's day.
 export default function DateField({ value, onChange, withTime = false, ...rest }) {
   const { size } = useProps('TextInput', { size: 'sm' }, { size: rest.size })
+  // in touch mode a field types at 16 px whatever its size (theme.js)
+  const fontSize = useMantineTheme().other?.touch ? 'md' : size
   const type = withTime ? 'datetime-local' : 'date'
   return (
     <TextInput
       type={type}
-      miw={`calc(var(--mantine-font-size-${size}) * ${minWidth(withTime)})`}
+      miw={`calc(var(--mantine-font-size-${fontSize}) * ${minWidth(withTime)})`}
       value={value ?? ''}
       onChange={(event) => onChange(event.currentTarget.value)}
       {...rest}

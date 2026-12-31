@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Anchor, Box, Group, Stack, Tabs, Text, Title } from '@mantine/core'
+import { Anchor, Box, Flex, Group, Stack, Tabs, Text, Title } from '@mantine/core'
 import { IconHelpCircle } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { helpUrlFor } from '../helpLinks'
@@ -54,14 +54,15 @@ export default function Page({
             {description && <Text size="sm" c="dimmed" mt={4} data-test-subj="page-description">{description}</Text>}
           </Box>
           {(actions || helpUrl) && (
-            <Group gap="sm" justify="flex-end" wrap="wrap">
+            // under the title on a phone they start from the left, beside it from the right
+            <Flex gap="sm" align="center" justify={{ base: 'flex-start', sm: 'flex-end' }} wrap="wrap">
               {helpUrl && (
                 <Anchor href={helpUrl} target="_blank" rel="noopener" size="sm" data-test-subj="page-help">
                   <Group gap={4} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help_page')}</Group>
                 </Anchor>
               )}
               {actions}
-            </Group>
+            </Flex>
           )}
         </Group>
         {tabs?.length > 0 && (

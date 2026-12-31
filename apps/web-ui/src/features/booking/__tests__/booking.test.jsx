@@ -261,13 +261,13 @@ describe('BookingsPage', () => {
     expect(screen.queryByTestId('bookings-tab-calendars')).toBeNull()
     expect(screen.queryByTestId('bookings-tab-privacy')).toBeNull()
     expect(screen.queryByTestId('bookings-new')).toBeNull()
-    // the touch variant of the theme: buttons of 50 px
-    expect(checkIn.style.getPropertyValue('--button-height')).toBe('var(--button-height-lg)')
+    // the touch variant of the theme: buttons of 48 px
+    expect(checkIn.style.getPropertyValue('--button-height')).toBe('calc(3rem * var(--mantine-scale))')
     fireEvent.click(checkIn)
     const modal = await screen.findByTestId('booking-checkin-modal')
     expect(within(modal).getByTestId('booking-checkin-unmatched')).toBeInTheDocument()
     expect(within(modal).queryByTestId('booking-checkin-consent-sms')).toBeNull() // the consent is the office's
-    expect(within(modal).getByTestId('booking-checkin-confirm').style.getPropertyValue('--button-height')).toBe('var(--button-height-lg)')
+    expect(within(modal).getByTestId('booking-checkin-confirm').style.getPropertyValue('--button-height')).toBe('calc(3rem * var(--mantine-scale))')
     expect(document.activeElement?.tagName).not.toBe('INPUT') // no keyboard opened by itself
     fireEvent.click(within(modal).getByTestId('booking-checkin-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/check-in/', body: {} }]))
