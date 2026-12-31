@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UiProvider from '../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
@@ -129,6 +129,14 @@ describe('NotificationPanel', () => {
     expect(onActivateNotification).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Nuova pesata'))
     expect(onActivateNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }))
+  })
+
+  it('gives the read and delete buttons of each notification their subjects', () => {
+    const createdAt = new Date().toISOString()
+    renderPanel({ role: 'viewer', notifications: [{ id: 'n1', title: 'Nuova pesata', message: '', createdAt, read: false, eventType: 'weighing.created' }] })
+    const item = screen.getByTestId('notification-item')
+    expect(within(item).getByTestId('notification-toggle-read')).toBe(within(item).getByRole('button', { name: 'Segna come letta' }))
+    expect(within(item).getByTestId('notification-delete')).toBe(within(item).getByRole('button', { name: 'Elimina' }))
   })
 
   it('labels the office types among the preferences', () => {
