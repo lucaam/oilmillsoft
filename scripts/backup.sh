@@ -52,7 +52,9 @@ FILES=(meta.txt db.dump media.tar env)
 if has_volume caddy_data; then
   CADDY_VOLUME=$(volume_name caddy_data)
   if [ -n "$CADDY_VOLUME" ]; then
-    compose run --rm --no-deps -T --user 0:0 -v "$CADDY_VOLUME:/caddy_data:ro" backend tar -C /caddy_data -cf - . > "$TMP/caddy_data.tar"
+    # root reads Caddy's files (uid 1000, private keys 0600): the backend runs with no capability
+    compose run --rm --no-deps -T --user 0:0 --cap-add DAC_READ_SEARCH -v "$CADDY_VOLUME:/caddy_data:ro" backend \
+      tar -C /caddy_data -cf - . > "$TMP/caddy_data.tar"
     FILES+=(caddy_data.tar)
   else
     echo "caddy_data does not exist yet (Caddy never started): not in this backup"
