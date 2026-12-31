@@ -340,6 +340,21 @@ class ForkliftSetsNoPrices(BasePermission):
                           field="applied_price_per_kg")
 
 
+class OfficeUndoesWeighings(BasePermission):
+    """Deleting a weighing and withdrawing its validation are the office's: the forklift records
+    weighings, never takes them back. Checked on the object, after its lookup: an id not found
+    stays a 404."""
+
+    roles = STAFF
+    details = {"destroy": "Solo l'ufficio può eliminare una pesata.",
+               "invalidate_weighing": "Solo l'ufficio può annullare una validazione."}
+
+    def has_object_permission(self, request, view, obj):
+        if user_role(request.user) in self.roles:
+            return True
+        raise DomainError(status.HTTP_403_FORBIDDEN, "forbidden", self.details[view.action])
+
+
 def public_read(*roles):
     """Anyone may read (the view returns a public payload to anonymous users); writes need
     ``roles``. ``permission_classes = [public_read(*ADMINS)]``"""

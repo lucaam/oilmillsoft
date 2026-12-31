@@ -22,7 +22,15 @@ from ..models import (
     Weighing,
     WeighingParcel,
 )
-from ..permissions import INTAKE, STAFF, ForkliftSetsNoPrices, device_scope_or_roles, has_role, roles_required
+from ..permissions import (
+    INTAKE,
+    STAFF,
+    ForkliftSetsNoPrices,
+    OfficeUndoesWeighings,
+    device_scope_or_roles,
+    has_role,
+    roles_required,
+)
 from ..preconditions import expected_version, with_etag
 from ..public_payloads import public_absolute_url
 from ..serializers import (
@@ -86,6 +94,8 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     def get_permissions(self):
         if self.action in ("partial_update", "manual_create"):  # the writes that save a price
             return [*super().get_permissions(), ForkliftSetsNoPrices()]
+        if self.action in ("destroy", "invalidate_weighing"):
+            return [*super().get_permissions(), OfficeUndoesWeighings()]
         return super().get_permissions()
 
     def _lifecycle(self, operation, *args, **kwargs):
