@@ -193,8 +193,8 @@ function DataTableView({
   const rowCount = serverPages ? (pagination.total ?? 0) : sorted.length
   const pageCount = Math.max(1, Math.ceil(rowCount / pageSize))
   const safePage = Math.min(currentPage, pageCount - 1)
-  // once per highlight the page of its row, so the user can still page away (a server pages: its page only)
-  if (pointed.key !== null && !pointed.paged && !serverPages) {
+  // once, while marked, the page of the row: the user can still page away (a server-paged list: its page only)
+  if (pointed.key !== null && !pointed.paged && !pointed.over && !serverPages) {
     const index = sorted.findIndex((row) => String(idOf(row)) === pointed.key)
     if (index >= 0) {
       setHighlight({ ...pointed, paged: true })

@@ -365,6 +365,19 @@ describe('DataTable highlight', () => {
     expect(highlightedIds()).toEqual(['row-17'])
   })
 
+  it('stays on its page when the rows arrive after the mark is over', () => {
+    vi.useFakeTimers()
+    const onHighlightEnd = vi.fn()
+    const table = (props) => <DataTable columns={columns} rowProps={rowProps} initialSort={byName} highlightId={17} onHighlightEnd={onHighlightEnd} {...props} />
+    const { rerender } = renderUi(table({ items: [], loading: true }))
+    act(() => { vi.advanceTimersByTime(6000) })
+    expect(onHighlightEnd).toHaveBeenCalledTimes(1)
+    rerender(table({ items: rows }))
+    expect(shownIds()[0]).toBe(1)
+    expect(highlightedIds()).toEqual([])
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
   it('ends the mark 6 s after the id is given and tells the page, which can point at the row again', () => {
     vi.useFakeTimers()
     const onHighlightEnd = vi.fn()
