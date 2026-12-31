@@ -11,7 +11,7 @@ services:
     environment:
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@127.0.0.1:5432/oilmill
       OILMILL_REDIS_URL: redis://127.0.0.1:6379/0
-    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && python manage.py configure_sso && python manage.py first_run_setup && daphne -b 127.0.0.1 -p 8010 config.asgi:application"
+    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && python manage.py configure_sso && python manage.py first_run_setup && exec daphne -b 127.0.0.1 -p 8010 config.asgi:application"
 
   worker:
     build:
