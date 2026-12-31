@@ -264,8 +264,8 @@ Richiede il pacchetto Python `requests`.
 | `--backend-url` | `http://localhost:8010/api/v1` | Indirizzo dell'API. In produzione: `https://<server>/api/v1` (in HTTP semplice `http://<server>/api/v1`). |
 | `--username` | | Account con ruolo Ufficio o superiore. Obbligatorio senza `--dry-run`. |
 | `--dry-run` | spento | Controlla e stampa i clienti (codice fiscale, partita IVA e telefoni mascherati) senza inviare nulla. |
-| `--error-file` | `errors.json` | File dei clienti rifiutati. |
-| `--warning-file` | `warnings.json` | File degli avvisi. |
+| `--error-file` | `data/ingestion/errors.json` | File dei clienti rifiutati, sotto la cartella corrente; la cartella si crea da sola. Codice fiscale, partita IVA, telefoni ed email sono mascherati. |
+| `--warning-file` | `data/ingestion/warnings.json` | File degli avvisi, con gli stessi dati mascherati. |
 | `--retry-errors` | | File di errori di una corsa precedente: riprova solo quei codici cliente. |
 | `--force-invalid-phone` | spento | Omette i telefoni non validi invece di rifiutare il cliente. |
 | `--force-invalid-fiscal` | spento | Omette codice fiscale e partita IVA non validi invece di rifiutare il cliente. |

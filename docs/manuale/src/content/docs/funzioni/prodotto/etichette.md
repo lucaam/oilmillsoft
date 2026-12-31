@@ -128,7 +128,7 @@ Con **Logo biologico** compila anche **Codice dell'organismo di controllo**.
 
 1. Salva l'articolo con **Logo biologico** acceso.
 2. Riapri l'articolo con **Modifica**.
-3. In **Logo biologico UE** scegli **Scegli l'immagine** e seleziona il file PNG o JPEG del logo dell'Unione.
+3. In **Logo biologico UE** scegli **Scegli l'immagine** e seleziona il file PNG o JPEG del logo dell'Unione, al massimo 4096 pixel per lato.
 4. Scegli **Carica il logo**. Compare **Logo caricato (... KB).**
 
 Il logo si stampa alto 9 mm, con il codice dell'organismo e il luogo di coltivazione nello stesso blocco.
