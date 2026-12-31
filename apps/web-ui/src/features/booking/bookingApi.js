@@ -123,13 +123,6 @@ export const millTime = (value) => millTimeNow(new Date(value))
 // "09:00-10:00"
 export const slotLabel = (slot) => `${millTime(slot.starts_at)}-${millTime(slot.ends_at)}`
 
-// "2026-11-29" plus `days`, as dates (no time zone involved)
-export function addDays(day, days) {
-  const [year, month, date] = day.split('-').map(Number)
-  const next = new Date(Date.UTC(year, month - 1, date + days))
-  return next.toISOString().slice(0, 10)
-}
-
 // "08:00-12:00, 14:00-18:00" <-> [["08:00","12:00"],["14:00","18:00"]] (the calendar's editor)
 export function rangesToText(ranges) {
   return (ranges || []).map(([start, end]) => `${start}-${end}`).join(', ')

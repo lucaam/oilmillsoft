@@ -7,7 +7,7 @@ import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
 import { saveBlob } from '../lib/download'
-import { FOUR_DIGIT_YEAR, averageDecimal, formatDate, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
+import { FOUR_DIGIT_YEAR, addDays, averageDecimal, formatDate, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, notify } from '../ui'
 
@@ -16,20 +16,14 @@ const MAX_RANGE_DAYS = 366 // the server's limit (views/settings_dashboard.py _r
 const PRICE_INPUT = /^\d{1,6}(?:[.,]\d{1,4})?$/ // €/kg, 4 decimals like the column
 const RELOAD_DELAY_MS = 500
 
-// YYYY-MM-DD shifted by whole days (noon UTC: no time zone or daylight saving edge)
-export function shiftDay(iso, days) {
-  const date = new Date(`${iso}T12:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().slice(0, 10)
-}
 // an API decimal string for an Italian spreadsheet: the decimal comma, the places as they are (never a float)
 const decimalCell = (value) => (value === null || value === undefined ? '' : String(value).replace('.', ','))
 const dayCount = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
 
 // The period presets of the toolbar: today, yesterday, the last 7 days (as on the dashboard).
 export function periodRange(period, today = millToday()) {
-  if (period === 'yesterday') return [shiftDay(today, -1), shiftDay(today, -1)]
-  if (period === 'week') return [shiftDay(today, -6), today]
+  if (period === 'yesterday') return [addDays(today, -1), addDays(today, -1)]
+  if (period === 'week') return [addDays(today, -6), today]
   return [today, today]
 }
 const PERIODS = ['today', 'yesterday', 'week']
