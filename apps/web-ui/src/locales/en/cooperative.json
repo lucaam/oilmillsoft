@@ -1,6 +1,5 @@
 {
   "cooperative": {
-    "retry": "Retry",
     "close": "Close",
     "cancel": "Cancel",
     "save": "Save",
@@ -223,6 +222,7 @@
       "delivery_mode": "Delivery",
       "obligation": "Obligation",
       "load_failed": "Could not load the commitments.",
+      "members_failed": "Could not load the active members.",
       "save_failed": "Commitment not saved.",
       "edit": "Edit",
       "edit_title": "Commitment of member no. {{number}}"
@@ -482,7 +482,7 @@
     "warnings": {
       "share_value_out_of_statute": "The member's capital {{subscribed}} is outside the statute's values.",
       "commitment_shortfall": "{{shortfall_kg}} short of the commitment.",
-      "prevalence_below_threshold": "Prevalence at {{ratio_percent}}\u00a0%, below the threshold of {{threshold_percent}}\u00a0% (information only).",
+      "prevalence_below_threshold": "Prevalence at {{ratio_percent}}%, below the threshold of {{threshold_percent}}% (information only).",
       "advance_exceeds_estimate": "The advances ({{advances}} given + {{amount}}) exceed {{limit}}, the limit on the estimated value of {{estimate}}.",
       "negative_balance": "Balance owed by member no. {{member_number}}: {{amount}} (the handling of the difference is to be verified).",
       "pool_mismatch": "An organic or certified contribution goes into another pool.",

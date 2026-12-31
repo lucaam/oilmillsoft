@@ -91,6 +91,21 @@ describe('CooperativePage', () => {
     await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/contributions/?campaign_id=3'))).toBe(true))
   })
 
+  it('keeps the members and the shares, which no campaign scopes, when another campaign is chosen', async () => {
+    const { reads } = server([['/cooperative/overview/', OVERVIEW], ['/cooperative/members/', page([MEMBER])]])
+    const membersRead = () => reads.filter((read) => read.startsWith('/cooperative/members/')).length
+    for (const tab of ['members', 'shares']) {
+      const { unmount } = renderUi(<CooperativePage user={admin} />, { route: `/cooperative?tab=${tab}` })
+      expect(await screen.findByTestId(tab === 'members' ? 'cooperative-member-row-1' : 'cooperative-shares-row-1')).toBeInTheDocument()
+      const before = membersRead()
+      chooseCampaign(EARLIER)
+      await act(pause)
+      expect(screen.getByTestId('cooperative-campaign')).toHaveValue(String(EARLIER.id))
+      expect(membersRead()).toBe(before)
+      unmount()
+    }
+  })
+
   it('says when the cooperative cannot be read, and reads it again on request', async () => {
     let calls = 0
     server([['/cooperative/overview/', () => {
@@ -256,7 +271,9 @@ describe('SharesTab', () => {
     fireEvent.change(within(modal).getByTestId('cooperative-shares-kind'), { target: { value: 'payment' } })
     fireEvent.change(within(modal).getByTestId('cooperative-shares-amount'), { target: { value: '5000' } })
     fireEvent.click(within(modal).getByTestId('cooperative-shares-save'))
-    expect(await within(modal).findByTestId('cooperative-shares-confirm-warning-share_value_out_of_statute')).toBeInTheDocument()
+    const warning = await within(modal).findByTestId('cooperative-shares-confirm-warning-share_value_out_of_statute')
+    expect(within(modal).getByTestId('cooperative-shares-confirm-warnings')).toContainElement(warning)
+    expect(warning).toHaveTextContent('Capitale del socio 5000,00 € fuori dai valori dello statuto.')
     fireEvent.change(within(modal).getByTestId('cooperative-shares-confirm-reason'), { target: { value: 'Deliberato dal consiglio' } })
     fireEvent.click(within(modal).getByTestId('cooperative-shares-save'))
     await waitFor(() => expect(writes).toHaveLength(2))
@@ -370,6 +387,25 @@ describe('the commitment of a member', () => {
     expect(await within(modal).findByText('Valore non valido. Ammessi: Tutta la produzione, Una quota.')).toBeInTheDocument()
     expect(within(modal).queryByTestId('cooperative-commitment-error')).toBeNull()
   })
+
+  it('says when the members cannot be read, never an empty choice, and reads them again on request', async () => {
+    let read = 0
+    server([
+      ['/cooperative/contributions/', page([])],
+      ['/cooperative/prevalence/', { warnings: [] }],
+      ['/cooperative/commitments/', { results: [] }],
+      ['/cooperative/members/', () => ((read += 1) > 1 ? page([MEMBER]) : [{ detail: 'Errore interno.' }, 500])],
+    ])
+    wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    fireEvent.click(await screen.findByTestId('cooperative-commitment-new'))
+    const modal = await screen.findByTestId('cooperative-commitment-modal')
+    expect(await within(modal).findByTestId('cooperative-commitment-members-error')).toHaveTextContent('Errore interno.')
+    expect(within(modal).getByTestId('cooperative-commitment-save')).toBeDisabled()
+    fireEvent.click(within(modal).getByTestId('cooperative-commitment-members-error-retry'))
+    expect(await within(modal).findByRole('option', { name: '1 - Socio Uno' })).toBeInTheDocument()
+    expect(within(modal).queryByTestId('cooperative-commitment-members-error')).toBeNull()
+    expect(within(modal).getByTestId('cooperative-commitment-member')).toHaveValue('9')
+  })
 })
 
 describe('the change of a commitment', () => {
@@ -433,7 +469,7 @@ describe('RistorniTab', () => {
     wrap(<RistorniTab campaign={CAMPAIGN} />)
     expect(await screen.findByTestId('cooperative-ristorno-note-3')).toHaveTextContent('art. 12 DPR 601/1973')
     // the share to capital with the language's separator, never the API's «40.00»
-    expect(screen.getByTestId('cooperative-ristorno-3')).toHaveTextContent('40,00 % a capitale')
+    expect(screen.getByTestId('cooperative-ristorno-3')).toHaveTextContent('40,00% a capitale')
     fireEvent.change(screen.getByTestId('cooperative-ristorno-ref'), { target: { value: 'Assemblea del 20/11' } })
     fireEvent.change(screen.getByTestId('cooperative-ristorno-total'), { target: { value: '1000' } })
     fireEvent.click(screen.getByTestId('cooperative-ristorno-save'))
@@ -469,6 +505,7 @@ describe('RistorniTab', () => {
     const source = screen.getByTestId('cooperative-ristorno-reference-3')
     expect(source).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
     expect(within(source).getByRole('link')).toHaveAttribute('href', 'https://example.org/tuir')
+    expect(within(source).getByRole('link')).toHaveAttribute('data-test-subj', 'cooperative-ristorno-source-3')
     expect(screen.getByTestId('cooperative-ristorno-3')).toHaveTextContent('87,50')
   })
 
@@ -513,6 +550,25 @@ describe('RistorniTab', () => {
     expect(await screen.findByText(/Assemblea, lettura 2/)).toBeInTheDocument()
     await act(pause)
     expect(screen.getByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
+  })
+
+  it('never lets an earlier read of the same campaign replace a later one', async () => {
+    const first = held()
+    let listReads = 0
+    server([['/cooperative/ristorni/?campaign_id=4', () => ((listReads += 1) === 1
+      ? first.promise
+      : { results: [{ ...RISTORNO, id: 8, resolution_ref: 'Lettura recente' }] })]])
+    wrap(<RistorniTab campaign={CAMPAIGN} />)
+    await waitFor(() => expect(listReads).toBe(1))
+    // a change announced while the first read is still out: the list read again
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'cooperative.updated', id: 8 } })) })
+    expect(await screen.findByTestId('cooperative-ristorno-8')).toBeInTheDocument()
+    await act(async () => {
+      first.release({ results: [RISTORNO] })
+      await pause()
+    })
+    expect(screen.getByTestId('cooperative-ristorno-8')).toBeInTheDocument()
+    expect(screen.queryByTestId('cooperative-ristorno-3')).toBeNull()
   })
 })
 

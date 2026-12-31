@@ -5,18 +5,9 @@ import { IconExternalLink } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatKg, formatTime } from '../lib/format'
 import CustomerPortal from '../features/portal/CustomerPortal'
-import { DetailList, ErrorAlert } from '../ui'
+import { DetailList, ErrorAlert, StatTile } from '../ui'
 
 const QUEUE_STATUSES = ['queued', 'milling', 'completed', 'collected']
-
-function Stat({ label, value, loading }) {
-  return (
-    <Paper withBorder p="md">
-      {loading ? <Skeleton height={28} width="60%" /> : <Text size="xl" fw={700} lh={1.2}>{value}</Text>}
-      <Text size="xs" c="dimmed" mt={4}>{label}</Text>
-    </Paper>
-  )
-}
 
 // The page of the QR on a receipt or the public TV: the weighing without personal data, then the
 // customer portal behind the receipt's PIN.
@@ -89,11 +80,12 @@ export default function PublicWeighingPage() {
         </Group>
 
         <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md">
-          <Stat label={t('public_weighing.status')} value={status} loading={loading} />
-          <Stat label={t('public_weighing.queue_number')} value={weighing.queue_number ? `#${weighing.queue_number}` : '—'} loading={loading} />
-          <Stat label={t('public_weighing.net')} value={formatKg(weighing.net_kg, 3)} loading={loading} />
-          <Stat label={t('public_weighing.tare')} value={formatKg(weighing.tare_kg, 3)} loading={loading} />
-          <Stat label={t('public_queue.customer')} value={weighing.customer_masked || weighing.customer_number || t('public_weighing.no_customer')} loading={loading} />
+          <StatTile titlePosition="bottom" title={t('public_weighing.status')} value={status} loading={loading} />
+          <StatTile titlePosition="bottom" title={t('public_weighing.queue_number')} value={weighing.queue_number ? `#${weighing.queue_number}` : '—'} loading={loading} />
+          <StatTile titlePosition="bottom" title={t('public_weighing.net')} value={formatKg(weighing.net_kg, 3)} loading={loading} />
+          <StatTile titlePosition="bottom" title={t('public_weighing.tare')} value={formatKg(weighing.tare_kg, 3)} loading={loading} />
+          <StatTile titlePosition="bottom" title={t('public_queue.customer')} value={weighing.customer_masked || weighing.customer_number || t('public_weighing.no_customer')}
+            loading={loading} />
         </SimpleGrid>
 
         <Paper withBorder p="md">

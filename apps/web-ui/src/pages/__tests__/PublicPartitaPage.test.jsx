@@ -29,7 +29,8 @@ describe('PublicPartitaPage', () => {
     expect(screen.getByTestId('public-partita-status')).toHaveTextContent('In coda')
     expect(screen.getByTestId('public-partita')).toHaveTextContent('C0003 · Giu*** D***')
     expect(screen.getByTestId('public-partita')).toHaveTextContent('410')
-    expect(screen.getByTestId('public-partita-wait')).toHaveTextContent('35')
+    expect(screen.getByTestId('public-partita-wait')).toHaveTextContent('Attesa stimata')
+    expect(screen.getByTestId('public-partita-wait-value')).toHaveTextContent('35 min')
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/public/partite/abc%3Asigned/')
     // the TV's link never opens a receipt or asks for its PIN
     expect(screen.queryByText(/PIN|ricevuta/i)).not.toBeInTheDocument()

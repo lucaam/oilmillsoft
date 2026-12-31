@@ -352,7 +352,8 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', () => {
     '/admin-policy/cooperative/': {
       cooperative_mode: 'off', member_delivery_default: 'contribution', share_nominal_value: null, share_value_min: null,
       share_value_max: null, advance_max_ratio: '0.80', member_invoice_mode: 'cooperative_issues', ristorno_withholding: 'off',
-      prevalence_warning_ratio: '0.50', updated_at: null, updated_by_username: null,
+      prevalence_warning_ratio: '0.50', member_price_vat_mode: 'net', cooperative_vat_regime: 'unknown', social_year_start_month: 7,
+      updated_at: null, updated_by_username: null,
     },
     // WH-B: the booking section
     '/admin-policy/booking/': {
