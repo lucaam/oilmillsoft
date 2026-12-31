@@ -31,6 +31,10 @@ opposite rows and Postgres aborted one of them (DeadlockDetected).
    then wait for those partite. Now the void takes the customers of the document and of its payments
    first, then the payments, then all the partite together by id; the RT void locks the same rows in
    the same order.
+6. The receipt of an e-invoice: its import refreshes the document's items and then those of its payments,
+   while an allocation of one of those payments holds the customer and the payment and refreshes the
+   payment's items first. The import takes the document's customers, payments, partite, credits and the
+   document before the items.
 """
 
 import importlib
@@ -661,4 +665,50 @@ def test_the_rt_void_of_a_document_racing_the_unlink_of_one_of_its_partite_never
     assert result["outcomes"] == ({"rt": "ok", "unlink": "document_voided"} if first == "rt" else {"unlink": "ok", "rt": "ok"})
     assert FiscalDocument.objects.get(pk=original.id).voided_at is not None
     assert original.credit_links.filter(pk=link.id).exists() == (first == "rt")
+    connection.close()
+
+
+# --- 6. the receipt of an e-invoice against an allocation of its payment ---------------------------
+
+# the import's first lock: the customer of its document; the document's items, should it lock no customer
+RECEIPT_LOCKS = ((credits, "lock_customer"), (reconciliation, "_refresh_documents"))
+# the allocation's first lock the import can meet: the items of its payment
+PAYMENT_ITEMS = ((reconciliation, "_sync"),)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["receipt", "allocate"])
+def test_the_rejection_of_an_einvoice_racing_an_allocation_of_its_payment_never_deadlocks(monkeypatch, first):
+    """The invoice documents a payment larger than it (an open DOCUMENT_AMOUNT_MISMATCH on the document, an
+    open PAYMENT_WITHOUT_DOCUMENT on the payment until the SdI delivers it). The import of the NS refreshes the
+    document's items and then the payment's; the allocation of the payment's advance holds the customer and the
+    payment, then refreshes the payment's items and then the document's. The import takes the customer, the
+    payments, the partite, the credits and the document before the items, and the second one waits there."""
+    _reseed()
+    customer = eh.company_customer()
+    ticket, credit = collected_partita(customer)
+    pricing.close(ticket, None)
+    credit.refresh_from_db()
+    half = (credit.amount_due / 2).quantize(D("0.01"))
+    body = {**_payment_body(customer, credit, half), "amount": str(credit.amount_due + D("10.00"))}
+    paid, _warnings = credits.record_payment(body, actor=None)
+    einvoice = eh.generated(eh.partita_draft([ticket]))
+    document = einvoice.fiscal_document
+    assert Payment.objects.get(pk=paid.id).fiscal_document_id == document.id
+    opened = set(ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).values_list("code", "subject_key"))
+    assert {(reconciliation.PAYMENT_WITHOUT_DOCUMENT, f"payment:{paid.id}"),
+            (reconciliation.DOCUMENT_AMOUNT_MISMATCH, f"document:{document.id}")} <= opened
+    rejection = ("receipt", lambda: eh.import_kind(einvoice, "NS", errors=[("00404", "Fattura duplicata")]),
+                 RECEIPT_LOCKS)
+    allocation = ("allocate", partial(credits.allocate, paid.id, {"credit_id": credit.id, "amount": "1.00"}, actor=None),
+                  PAYMENT_ITEMS)
+    leader, follower = (rejection, allocation) if first == "receipt" else (allocation, rejection)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the customer
+    assert result["outcomes"] == {"receipt": "ok", "allocate": "ok"}
+    assert EInvoice.objects.get(pk=einvoice.id).status == EInvoice.STATUS_REJECTED
+    assert PaymentAllocation.objects.get(payment=paid, credit=credit).amount == half + D("1.00")
+    assert ReconciliationItem.objects.get(code=reconciliation.PAYMENT_WITHOUT_DOCUMENT, payment=paid).status == (
+        ReconciliationItem.STATUS_OPEN)
     connection.close()

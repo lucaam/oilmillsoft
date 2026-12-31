@@ -3,7 +3,8 @@ DPR 633/72), the file and its validation, the FiscalDocument that certifies once
 sending, the receipts (RC, MC, NS), the new file or the discard after a rejection, the ZIP.
 
 Lock order of ``generate`` (§1.4): the draft, the customer (``credits.lock_customer``), the partite, the
-payments, the credits, the sale, then the counters. A refusal rolls back: no number is consumed.
+payments, the credits, the sale, then the counters. A refusal rolls back: no number is consumed. A receipt
+that moves the invoice locks, after it, the document's customers, payments, partite, credits and document.
 """
 
 import hashlib
@@ -34,7 +35,7 @@ from ...models import (
 from .. import archive, credits, numbering, reconciliation, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
-from . import amounts, drafts, parties, receipts, starts, tables
+from . import amounts, drafts, parties, receipts, rt, starts, tables
 from .common import ZERO, EInvoiceError, reason_text
 from .fatturapa import file_name as make_file_name
 from .fatturapa import progressive_text
@@ -743,6 +744,10 @@ def _refresh_after(einvoice, *, actor):
     document_row = einvoice.fiscal_document
     if document_row is None:
         return
+    # the rows of §1.4 before the items: an allocation or a void of one of its payments holds the customer and the
+    # payment and then refreshes the payment's items before the document's, the opposite of the order below
+    rt._lock_customers(credits.document_customers(document_row.id))
+    rt._locked_original(document_row.id)
     reconciliation.refresh(document=document_row, actor=actor)
     for payment in Payment.objects.filter(fiscal_document=document_row).order_by("id"):
         reconciliation.refresh(payment=payment, actor=actor)
