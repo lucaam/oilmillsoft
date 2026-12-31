@@ -1,15 +1,20 @@
 """The HTML of the customer emails (services.notice_email): escaped text in the mill's layout, the
 logo inline or as a data: URI, colours readable whatever the mill picks."""
 
+import logging
 import re
+from decimal import Decimal
 from html.parser import HTMLParser
 from io import BytesIO
 
 import pytest
+from django.core import mail
 from django.core.files.base import ContentFile
+from django.utils import timezone
 
-from oilmill.models import AppConfiguration
-from oilmill.services import notice_email
+from oilmill.models import AppConfiguration, CustomerNotification, MillingBatch, NotificationTemplate, QueueTicket
+from oilmill.services import notice_email, notices
+from oilmill.tests.factories import CustomerFactory, CustomerNotificationFactory, QueueTicketFactory, WeighingFactory
 from oilmill.tests.label_helpers import bomb_png
 
 pytestmark = pytest.mark.django_db
@@ -269,3 +274,30 @@ def test_the_logo_is_the_header_image_with_the_mill_name_as_its_text(settings, t
     assert [(item["src"], item["alt"], item["width"], item["height"]) for item in inline] == [
         ("cid:mill-logo@oilmill", "Frantoio Collaudo", "240", "60")]
     assert [item["src"][:22] for item in shown] == ["data:image/png;base64,"]
+
+
+def test_a_layout_that_fails_leaves_the_email_as_its_text_alone(monkeypatch, caplog):
+    _config(notification_email_enabled=True, notification_smtp_host="smtp.example.org", notification_smtp_port=25,
+            notification_smtp_use_tls=False, notification_from_email="frantoio@example.org")
+    NotificationTemplate.objects.filter(event="oil_ready", channel="email", language="it").update(
+        body="Buongiorno {first_name},\nolio pronto: {oil_kg} kg.")
+    customer = CustomerFactory(first_name="Anna", email="anna.cliente@example.org", consent_email=True, preferred_language="it")
+    ticket = QueueTicketFactory(customer=customer, status=QueueTicket.STATUS_COMPLETED, weighings=[WeighingFactory(customer=customer)])
+    MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), completed_at=timezone.now(),
+                                oil_liters=Decimal("41.25"), oil_kg=Decimal("37.79"))
+    notification = CustomerNotificationFactory(ticket=ticket, channel="email")
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("layout of the text for Anna")
+
+    monkeypatch.setattr(notice_email, "layout", broken)
+    monkeypatch.setattr(logging.getLogger("oilmill"), "propagate", True)  # to caplog, on the root logger
+
+    assert notices.send_notification_task(notification.id) == CustomerNotification.STATUS_SENT
+    assert CustomerNotification.objects.get(pk=notification.pk).status == CustomerNotification.STATUS_SENT
+    message = mail.outbox[0]
+    assert [part.get_content_type() for part in message.message().walk()] == ["text/plain"]
+    assert message.alternatives == []
+    assert message.body == "Buongiorno Anna,\nolio pronto: 37,79 kg."
+    # the error's type, never its text: it may quote the message
+    assert "layout failed (RuntimeError)" in caplog.text and "Anna" not in caplog.text
