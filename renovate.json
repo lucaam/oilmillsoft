@@ -84,6 +84,17 @@
         "\\$\\{CADDY_DNS_MODULE:-(?<depName>[^@}\\s]+)@(?<currentValue>v[^}\"\\s]+)\\}"
       ],
       "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "The Playwright image of dev/e2e/run.sh (PW_IMAGE), tag and digest; run.sh stops if its tag is not the version of @playwright/test in package-lock.json, so the two move together in the playwright group",
+      "managerFilePatterns": [
+        "/^dev/e2e/run\\.sh$/"
+      ],
+      "matchStrings": [
+        "PW_IMAGE=\"(?<depName>[^:\"]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -481,6 +492,15 @@
         "major"
       ],
       "enabled": false
+    },
+    {
+      "description": "@playwright/test and the Playwright image of the E2E runner in one pull request: run.sh refuses an image whose tag is not the package's version",
+      "matchPackageNames": [
+        "@playwright/test",
+        "mcr.microsoft.com/playwright"
+      ],
+      "groupName": "playwright",
+      "semanticCommitType": "chore"
     }
   ]
 }

@@ -167,6 +167,10 @@ services:
       - ./apps/web-ui/public:/app/apps/web-ui/public
       - ./apps/web-ui/index.html:/app/apps/web-ui/index.html
       - ./apps/web-ui/vite.config.js:/app/apps/web-ui/vite.config.js
+    environment:
+      # extra hosts Vite answers to, for example the LAN IP of this machine to open the UI from a
+      # tablet (with the same origin in OILMILL_EXTRA_CSRF_ORIGINS): VITE_ALLOWED_HOSTS=192.168.1.10
+      VITE_ALLOWED_HOSTS: ${VITE_ALLOWED_HOSTS:-}
     depends_on:
       backend:
         condition: service_healthy
