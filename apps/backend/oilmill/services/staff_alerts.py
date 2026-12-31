@@ -76,10 +76,10 @@ def _pending_corrections(now, *, older_than=None):
 
 
 def _sian_due(day) -> int:
-    from . import sian_hooks  # here: the packages that publish import this module
+    from .sian import review  # here: the packages that publish import this module
 
-    counts = sian_hooks.due_counts(day) or {}
-    return int(counts.get("due_soon") or 0) + int(counts.get("overdue") or 0)
+    counts = review.due_counts(day)
+    return counts["due_soon"] + counts["overdue"]
 
 
 def _haccp_alerts(day) -> dict:

@@ -108,7 +108,7 @@ def test_p12_two_due_soon_and_one_overdue():
     _line(3)  # beyond the warning days
     _line(-5, status="accepted", submission=SianSubmissionFactory())
     _line(-5, status="cancelled")
-    assert sian_hooks.due_counts(TODAY) == {"due_soon": 2, "overdue": 1}
+    assert review.due_counts(TODAY) == {"due_soon": 2, "overdue": 1}
     assert staff_alerts.summary(now=NOW)["sian_due"] == 3
 
 
@@ -117,7 +117,7 @@ def test_p12_an_exported_line_is_overdue_until_its_file_is_uploaded():
     uploaded = SianSubmissionFactory(status="uploaded", uploaded_at=NOW - timedelta(days=1))
     _line(-2, status="exported", submission=generated)
     _line(-2, status="exported", submission=uploaded)
-    assert sian_hooks.due_counts(TODAY) == {"due_soon": 0, "overdue": 1}
+    assert review.due_counts(TODAY) == {"due_soon": 0, "overdue": 1}
 
 
 def test_the_deadlines_api_and_its_roles(client):
