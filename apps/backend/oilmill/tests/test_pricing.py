@@ -58,6 +58,14 @@ def test_the_list_in_force_is_the_latest_not_after_the_day():
     assert pricing.applicable_price_list(date(2026, 12, 1)) == december
 
 
+@pytest.mark.parametrize("sequence", [0, 400])
+def test_the_factory_dates_each_list_after_the_previous_one_and_never_after_today(sequence):
+    # 400: a long session has made more lists than the days since the campaign's start
+    first, second = PriceListFactory(__sequence=sequence), PriceListFactory(__sequence=sequence + 1)
+    assert first.valid_from < second.valid_from <= timezone.localdate()
+    assert pricing.applicable_price_list(timezone.localdate()) == second
+
+
 def test_a_partita_first_weighed_on_30_11_uses_the_october_list():
     october = PriceListFactory(valid_from=date(2026, 10, 1))
     PriceListFactory(valid_from=date(2026, 12, 1))

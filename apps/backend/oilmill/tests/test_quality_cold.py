@@ -29,7 +29,6 @@ from oilmill.services.quality_common import QualityError
 from oilmill.tests import quality_helpers as qh
 from oilmill.tests import sian_helpers as sh
 from oilmill.tests.factories import (
-    BottlingRunFactory,
     QueueTicketFactory,
     UserFactory,
     VegetationWaterMovementFactory,
@@ -426,8 +425,8 @@ def test_q15_a_transfer_of_cold_oil_into_oil_that_is_not_loses_the_flag():
     # the source keeps its qualification; the lot bottled from the mix is not "a freddo"
     assert quality_cold.tank_cold_state(cold_tank.id)["cold_extraction"] is True
     unload, _w = stock._move(kind=TankMovement.KIND_BOTTLING_UNLOAD, tank=warm_tank, owner=customer, kg=D("10.00"), actor=None)
-    run = BottlingRunFactory(order__customer=customer, tank=warm_tank, tank_movement=unload)
-    assert quality_cold.run_cold(run) == {"cold_extraction": False, "first_cold_pressing": False}
+    assert quality_cold.tank_cold_state(warm_tank.id, before=(unload.moved_at, unload.id)) == {
+        "cold_extraction": False, "first_cold_pressing": False}
 
 
 def test_a_transfer_into_an_empty_tank_keeps_the_flag_and_a_reversal_restores_it():

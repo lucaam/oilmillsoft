@@ -582,6 +582,17 @@ def pickup_warnings(ticket, *, user) -> list:
 # --- payments ---------------------------------------------------------------------------------
 
 
+def _lock_partite_of(credit_ids, ticket_ids=()):
+    """The partite of ``credit_ids`` and ``ticket_ids`` locked by id, before their credits (§1.4)."""
+    # a row citing a partita (a document's link, a reconciliation item) takes it FOR KEY SHARE at the
+    # commit (deferred foreign keys), which would wait for the queue and the molenda that hold it FOR
+    # UPDATE and then wait for its credit: a deadlock. FOR NO KEY UPDATE waits for theirs, and the
+    # KEY SHARE of another commit never waits for it
+    partite = set(ticket_ids) | set(PartitaCredit.objects.filter(pk__in=list(credit_ids), ticket__isnull=False)
+                                    .values_list("ticket_id", flat=True))
+    list(QueueTicket.objects.select_for_update(no_key=True).filter(pk__in=partite).order_by("id").values_list("id", flat=True))
+
+
 def _locked_credits(credit_ids):
     """The credits, locked by increasing id (§1.4 point 9)."""
     ids = sorted(set(credit_ids))
@@ -684,8 +695,9 @@ def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, poli
 def _plan_allocations(customer, amount, manual, *, auto):
     """``[(credit, amount)]``: the manual allocations (each within its credit's residual, their
     sum within the payment), or the automatic ones on the customer's open credits by due date.
-    The credits are locked by id."""
+    Their partite, then the credits, are locked by id."""
     if manual is not None:
+        _lock_partite_of([credit_id for credit_id, _ in manual])
         credits = _locked_credits([credit_id for credit_id, _ in manual])
         plan = []
         for credit_id, share in manual:
@@ -704,7 +716,8 @@ def _plan_allocations(customer, amount, manual, *, auto):
         return plan
     if not auto:
         return []
-    ids = PartitaCredit.objects.filter(customer=customer, status=PartitaCredit.STATUS_OPEN).values_list("id", flat=True)
+    ids = list(PartitaCredit.objects.filter(customer=customer, status=PartitaCredit.STATUS_OPEN).values_list("id", flat=True))
+    _lock_partite_of(ids)
     credits = sorted(_locked_credits(ids).values(), key=lambda credit: (credit.due_date or date.max, credit.id))
     plan = []
     remaining = amount
@@ -1397,12 +1410,13 @@ def _parse_links(raw):
 
 
 def _link_targets(keys):
-    """``{key: (ticket, credit | None)}`` of the links' targets (credits locked by id, §1.4):
+    """``{key: (ticket, credit | None)}`` of the links' targets (partite, then credits, locked by id, §1.4):
     a credit and its partita, or a partita and its credit when it has a live one. 400
     ``invalid_allocation`` for a target that does not exist, ``nothing_to_certify`` for a
     partita without a delivery and without a credit."""
     credit_ids = {pk for kind, pk in keys if kind == "credit"}
     ticket_ids = {pk for kind, pk in keys if kind == "ticket"}
+    _lock_partite_of(credit_ids, ticket_ids)
     live_by_ticket = dict(
         PartitaCredit.objects.filter(ticket_id__in=ticket_ids).exclude(status=PartitaCredit.STATUS_CANCELLED)
         .values_list("ticket_id", "id")

@@ -21,13 +21,8 @@ DEFERRED_INVOICE = "deferred_invoice"
 CREDIT_NOTE = "credit_note"
 STAMP_DUTY_EXCLUSION = "stamp_duty_exclusion"  # the N1 line of the stamp duty's refund
 STAMP_DUTY_VIRTUAL = "stamp_duty_virtual"
-# the concepts of the own account, the cooperative and the counter (migration 0112)
-AGRI_SPECIAL_REGIME = "agri_special_regime"  # art. 34 c. 1 / TU IVA art. 133 c. 1
-COOP_AS_PRODUCER = "coop_as_producer"  # art. 34 c. 2 lett. c) / art. 133 c. 2 lett. c)
-COOP_TRANSFER_EFFECTUATION = "coop_transfer_effectuation"  # art. 34 c. 7 / art. 133 c. 6
+# the concepts of the cooperative (migration 0112)
 COOP_INVOICE_ON_BEHALF = "coop_invoice_on_behalf"  # art. 34 c. 7 / art. 133 c. 6
-SELF_INVOICE_REGISTRATION = "self_invoice_registration"  # art. 25 / art. 88
-RETAIL_INVOICE_ON_REQUEST = "retail_invoice_on_request"  # art. 22 / art. 81 (to be checked)
 COOP_RISTORNI_DEDUCTION = "coop_ristorni_deduction"  # art. 12 DPR 601/1973 / art. 266 D.Lgs. 117/2026
 
 

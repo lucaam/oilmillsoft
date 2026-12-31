@@ -203,8 +203,8 @@ class PriceListFactory(factory.django.DjangoModelFactory):
         model = PriceList
 
     name = factory.Sequence(lambda n: f"Listino {n}")
-    # unique dates: the campaign start, then one day later for each further list
-    valid_from = factory.Sequence(lambda n: Campaign.bounds_for(timezone.localdate())[1] + timedelta(days=n))
+    # unique dates in the past, each list a day after the previous one: in force today however long the session
+    valid_from = factory.Sequence(lambda n: date(2000, 7, 1) + timedelta(days=n))
 
 
 class PriceListItemFactory(factory.django.DjangoModelFactory):
@@ -409,7 +409,8 @@ class FiscalDocumentFactory(factory.django.DjangoModelFactory):
         model = FiscalDocument
 
     kind = FiscalDocument.KIND_COMMERCIAL
-    number = factory.Sequence(lambda n: f"0012-{n:04d}")
+    # a series of its own: never a number of credit_helpers.commercial() nor one a test writes by hand
+    number = factory.Sequence(lambda n: f"F012-{n:04d}")
     issued_on = factory.LazyFunction(timezone.localdate)
     amount = Decimal("27.00")
     customer = factory.SubFactory(CustomerFactory)

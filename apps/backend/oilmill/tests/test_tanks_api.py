@@ -255,6 +255,7 @@ def test_a_tank_is_edited_with_patch_only_and_movements_have_only_their_reads_an
     replaced = put(office, f"{TANKS}{storage.id}/", {"code": storage.code, "name": "Rinominata", "capacity_liters": "1000.00"})
     assert replaced.status_code == 405
     assert StorageTank.objects.get(pk=storage.id).name == "Botte grande"
-    assert set(resolve(f"{TANKS}{storage.id}/").func.actions) == {"get", "head", "patch", "delete"}
-    assert set(resolve(MOVEMENTS).func.actions) == {"get", "head"}
-    assert set(resolve(f"{MOVEMENTS}1/").func.actions) == {"get", "head"}
+    # DRF adds "head" to a view's actions at its first request: only in a session that already called it
+    assert set(resolve(f"{TANKS}{storage.id}/").func.actions) - {"head"} == {"get", "patch", "delete"}
+    assert set(resolve(MOVEMENTS).func.actions) - {"head"} == {"get"}
+    assert set(resolve(f"{MOVEMENTS}1/").func.actions) - {"head"} == {"get"}
