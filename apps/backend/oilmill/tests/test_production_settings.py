@@ -77,6 +77,29 @@ def test_a_mill_logo_too_large_to_decode_is_refused(settings, tmp_path):
     assert list(tmp_path.rglob("*.png")) == []
 
 
+def test_a_mill_logo_too_large_answers_alone_whatever_the_other_fields(settings, tmp_path):
+    """A refusal with a code, as every domain error: the other fields' errors come at the next PATCH."""
+    from rest_framework.test import APIClient
+
+    from oilmill.models import AuditEvent
+    from oilmill.tests.label_helpers import bomb_png
+
+    settings.MEDIA_ROOT = tmp_path
+    api = APIClient()
+    api.force_authenticate(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    upload = SimpleUploadedFile("logo.png", bomb_png(4097, 300), content_type="image/png")
+    refused = api.patch("/api/v1/app-settings/", {"mill_logo": upload, "vat_number": "123"}, format="multipart")
+    assert (refused.status_code, refused.json()) == (400, {"detail": "L'immagine è troppo grande: al massimo 4096 pixel per lato.",
+                                                           "code": "image_too_large", "field": "mill_logo", "max_side": 4096})
+    config = AppConfiguration.get_current()
+    assert (bool(config.mill_logo), config.vat_number) == (False, "")
+    assert list(tmp_path.rglob("*.png")) == []
+    assert not AuditEvent.objects.filter(event_type="settings.changed").exists()
+    # without the logo the other field answers as before
+    alone = api.patch("/api/v1/app-settings/", {"vat_number": "123"}, format="multipart")
+    assert (alone.status_code, alone.json()) == (400, {"vat_number": ["Partita IVA non valida: servono 11 cifre."]})
+
+
 def test_login_is_throttled(client, monkeypatch):
     from oilmill.throttling import LoginRateThrottle
 

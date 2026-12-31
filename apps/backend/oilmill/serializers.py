@@ -20,7 +20,7 @@ from .models import (
     Weighing,
     WeighingConfiguration,
 )
-from .services import sso
+from .services import images, sso
 
 User = get_user_model()
 
@@ -767,12 +767,14 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         extension = name[name.rfind("."):] if "." in name else ""
         header = value.read(12)
         value.seek(0)
-        if _is_webp(header) and extension == ".webp":
-            return value
-        for signature, extensions in LOGO_SIGNATURES:
-            if header.startswith(signature) and extension in extensions:
-                return value
-        raise serializers.ValidationError("Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.")
+        allowed = (_is_webp(header) and extension == ".webp") or any(
+            header.startswith(signature) and extension in extensions for signature, extensions in LOGO_SIGNATURES
+        )
+        if not allowed:
+            raise serializers.ValidationError("Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.")
+        # the PDFs and every browser decode it; a domain error, it answers alone whatever the other fields
+        images.check_size(value, field="mill_logo")
+        return value
 
     def update(self, instance, validated_data):
         # Secrets are write-only: an empty value (what the UI sends when untouched) keeps the stored one.

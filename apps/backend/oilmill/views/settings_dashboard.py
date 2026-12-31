@@ -46,7 +46,7 @@ from ..serializers import (
     ScaleConfigurationSerializer,
     WeighingConfigurationSerializer,
 )
-from ..services import analytics, images
+from ..services import analytics
 from ..services.audit import record as audit
 from ..services.common import start_of, text
 from ..services.insights import build_operations_insights
@@ -373,15 +373,11 @@ class AppSettingsView(APIView):
         if clear_logo_raw is not None:
             clear_mill_logo = str(clear_logo_raw).strip().lower() in {"1", "true", "yes", "on"}
 
-        payload = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
-        if hasattr(payload, "pop"):
-            payload.pop("clear_mill_logo", None)
+        payload = request.data.copy()
+        payload.pop("clear_mill_logo", None)
 
         serializer = AppConfigurationSerializer(config, data=payload, partial=True, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        logo = serializer.validated_data.get("mill_logo")
-        if logo:  # the PDFs and every browser decode it
-            images.check_size(logo, field="mill_logo")
         # what the PATCH changes, by name: the audit never keeps a value (legal data, addresses, secrets)
         before = {field: getattr(config, field, None) for field in serializer.validated_data}
         with transaction.atomic():
