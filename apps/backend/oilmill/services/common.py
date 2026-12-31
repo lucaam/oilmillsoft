@@ -47,6 +47,12 @@ def acknowledged(data) -> set:
     return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
 
 
+def refresh_reconciliation(**subjects):
+    from . import reconciliation  # at call time: reconciliation imports this module
+
+    reconciliation.refresh(**subjects)
+
+
 def username(user):
     """A user's username; None when missing."""
     return user.get_username() if user is not None else None

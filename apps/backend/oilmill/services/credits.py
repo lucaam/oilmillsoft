@@ -36,7 +36,7 @@ from ..models import (
 )
 from . import common, staff_alerts, thresholds
 from .audit import record as audit
-from .common import CENT, quantize, text, user_or_none
+from .common import CENT, quantize, refresh_reconciliation, text, user_or_none
 from .einvoicing.common import visible_fiscal_documents
 from .partita import is_third_party, require_third_party
 
@@ -126,12 +126,6 @@ def customer_kind(customer) -> str:
 
 def _publish_credit(credit_id):
     staff_alerts.publish("credit.updated", id=credit_id)
-
-
-def _refresh(**subjects):
-    from . import reconciliation  # at call time: reconciliation reads the credits' models
-
-    reconciliation.refresh(**subjects)
 
 
 # --- residuals and due dates -------------------------------------------------------------------
@@ -316,7 +310,7 @@ def _upsert_credit(ticket, amount, *, provisional, actor, cause):
              "cause": cause},
             actor=actor, target=credit, after=_credit_snapshot(credit),
         )
-        _refresh(ticket=ticket)
+        refresh_reconciliation(ticket=ticket)
         _publish_credit(credit.id)
         return credit
 
@@ -343,9 +337,9 @@ def _upsert_credit(ticket, amount, *, provisional, actor, cause):
          "after": text(credit.amount_due), "is_provisional": provisional, "cause": cause},
         actor=actor, target=credit, before=before, after=_credit_snapshot(credit),
     )
-    _refresh(ticket=ticket)
+    refresh_reconciliation(ticket=ticket)
     for link in credit.document_links.select_related("document"):  # "linked only to cancelled credits"
-        _refresh(document=link.document)
+        refresh_reconciliation(document=link.document)
     _publish_credit(credit.id)
     return credit
 
@@ -455,9 +449,9 @@ def _cancel(credit, ticket, *, actor, cause, refusal):
          "cause": cause},
         actor=actor, target=credit, before=before, after=_credit_snapshot(credit),
     )
-    _refresh(ticket=ticket)
+    refresh_reconciliation(ticket=ticket)
     for link in credit.document_links.all():
-        _refresh(document=link.document)
+        refresh_reconciliation(document=link.document)
     _publish_credit(credit.id)
     return credit
 
@@ -1014,7 +1008,7 @@ def record_payment(data, *, actor):
              "acknowledged": acknowledged, "allocated": text(sum((share for _, share in plan), ZERO))},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment)
+        refresh_reconciliation(payment=payment)
         staff_alerts.publish("payment.recorded", actor=actor, id=payment.id, customer_id=customer.id)
         for credit, _share in plan:
             _publish_credit(credit.id)
@@ -1101,7 +1095,7 @@ def void_payment(payment_id, data, *, actor):
              **({"bulk_sale_ids": sale_ids} if sale_ids else {})},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment)
+        refresh_reconciliation(payment=payment)
         staff_alerts.publish("payment.voided", id=payment.id, customer_id=payment.customer_id)
         for credit_id in credits:
             _publish_credit(credit_id)
@@ -1183,7 +1177,7 @@ def _allocate_bulk_sale(payment, sale_id, share, available, *, actor):
     audit("payment.allocated", {"payment_id": payment.id, "allocation_id": allocation.id, "bulk_sale_id": sale.id,
                                 "amount": text(share), "residual": text(bulk_sale_residual(sale))},
           actor=actor, target=payment)
-    _refresh(payment=payment)
+    refresh_reconciliation(payment=payment)
     staff_alerts.publish("payment.updated", actor=actor, id=payment.id, customer_id=payment.customer_id)
     _publish_bulk_sale(sale.id, actor=actor)
     return [allocation]
@@ -1255,7 +1249,7 @@ def _apply_allocations(payment, plan, *, actor, cause=None):
     if payment.fiscal_document is not None and payment.fiscal_document.voided_at is None:
         FiscalDocument.objects.select_for_update().filter(pk=payment.fiscal_document_id).first()
         _link_document_to_credits(payment.fiscal_document, plan, actor=actor)
-    _refresh(payment=payment)
+    refresh_reconciliation(payment=payment)
     for credit, _share in plan:
         _publish_credit(credit.id)
     return allocations
@@ -1312,7 +1306,7 @@ def unallocate(payment_id, allocation_id, *, actor):
             allocation.delete()
             audit("payment.unallocated", {"payment_id": payment.id, "bulk_sale_id": sale.id, "amount": text(amount),
                                           "cause": "manual"}, actor=actor, target=payment)
-            _refresh(payment=payment)
+            refresh_reconciliation(payment=payment)
             staff_alerts.publish("payment.updated", actor=actor, id=payment.id, customer_id=payment.customer_id)
             _publish_bulk_sale(sale.id, actor=actor)
             return sale
@@ -1327,7 +1321,7 @@ def unallocate(payment_id, allocation_id, *, actor):
              "cause": "manual"},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment)
+        refresh_reconciliation(payment=payment)
         _publish_credit(credit.id)
     return credit
 
@@ -1377,7 +1371,7 @@ def link_payment_document(payment_id, data, *, actor):
              "kind": document.kind, "customer_number": payment.customer.customer_number},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment, document=document)
+        refresh_reconciliation(payment=payment, document=document)
         staff_alerts.publish("payment.updated", id=payment.id, customer_id=payment.customer_id)
     return payment
 
@@ -1499,7 +1493,7 @@ def create_document(data, *, actor):
                     _refresh_due(credit, policy)
                     _save_credit(credit, "due_date", "terms_days", "terms_basis")
                 _publish_credit(credit.id)
-        _refresh(document=document)
+        refresh_reconciliation(document=document)
     return document
 
 
@@ -1572,9 +1566,9 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
             actor=actor, target=document,
         )
         # the sale is no longer the document's: named, or its item would wait for the nightly scan
-        _refresh(document=document, retail_sale=locked_sale)
+        refresh_reconciliation(document=document, retail_sale=locked_sale)
         for payment in payments:
-            _refresh(payment=payment)
+            refresh_reconciliation(payment=payment)
     return document
 
 
@@ -1603,9 +1597,9 @@ def confirm_document(document_id, *, actor):
              "customer_number": document.customer.customer_number if document.customer_id else None},
             actor=actor, target=document,
         )
-        _refresh(document=document)
+        refresh_reconciliation(document=document)
         for payment in payments:
-            _refresh(payment=payment)
+            refresh_reconciliation(payment=payment)
         for credit_id in sorted(set(document.credit_links.filter(credit__isnull=False).values_list("credit_id", flat=True))):
             _publish_credit(credit_id)
     return document
@@ -1648,7 +1642,7 @@ def link_credit(document_id, data, *, actor):
         if credit is not None and is_b2b(credit.customer):
             _refresh_due(credit)
             _save_credit(credit, "due_date", "terms_days", "terms_basis")
-        _refresh(document=document)
+        refresh_reconciliation(document=document)
         if credit is not None:
             _publish_credit(credit.id)
     return link
@@ -1677,7 +1671,7 @@ def unlink_credit(document_id, link_id, *, actor):
             actor=actor, target=document,
         )
         # the partita is no longer among the document's links: refreshed by itself
-        _refresh(document=document, ticket=QueueTicket.objects.filter(pk=link.ticket_id).first() if link.ticket_id else None)
+        refresh_reconciliation(document=document, ticket=QueueTicket.objects.filter(pk=link.ticket_id).first() if link.ticket_id else None)
         if credit is not None:
             _publish_credit(credit.id)
     return document

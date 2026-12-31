@@ -30,7 +30,7 @@ from ..models import (
 )
 from . import common, credits, pricing, staff_alerts, thresholds
 from .audit import record as audit
-from .common import as_id, quantize, text, user_or_none
+from .common import as_id, quantize, refresh_reconciliation, text, user_or_none
 from .einvoicing.common import visible_fiscal_documents
 
 BM = ByProductMovement
@@ -151,12 +151,6 @@ def parse_moment(value, field="occurred_at"):
 
 def _publish(actor, **ids):
     staff_alerts.publish(EVENT, actor=actor, **ids)
-
-
-def _refresh(**subjects):
-    from . import reconciliation  # at call time: reconciliation imports this module
-
-    reconciliation.refresh(**subjects)
 
 
 # --- articles -----------------------------------------------------------------------------------
@@ -663,7 +657,7 @@ def record_sale(data, *, actor):
             "fiscal_document_id": document.id if document else None, "document_pending": document is None,
             "acknowledged": acknowledged, "lines": audit_lines,
         }, actor=actor, target=sale)
-        _refresh(sale=sale, document=document)
+        refresh_reconciliation(sale=sale, document=document)
         _publish(actor, sale_id=sale.id, product_ids=sorted(products))
 
     warnings = informative + [{**warning, "severity": "info", "acknowledged": True} for warning in to_confirm]
@@ -747,7 +741,7 @@ def link_document(sale_id, data, *, actor):
             "sale_id": sale.id, "document_id": document.id, "previous_document_id": previous, "kind": document.kind,
             "customer_number": customer.customer_number if customer else None,
         }, actor=actor, target=sale)
-        _refresh(sale=sale, document=document)
+        refresh_reconciliation(sale=sale, document=document)
         _publish(actor, sale_id=sale.id)
     return sale
 
@@ -777,7 +771,7 @@ def void_sale(sale_id, data, *, actor):
             "amount": text(sale.amount), "method": sale.method, "fiscal_document_id": sale.fiscal_document_id,
             "reversal_ids": [reversal.id for reversal in reversals], "reason": reason,
         }, actor=actor, target=sale)
-        _refresh(sale=sale, document=sale.fiscal_document)
+        refresh_reconciliation(sale=sale, document=sale.fiscal_document)
         _publish(actor, sale_id=sale.id, product_ids=sorted(products))
     return sale
 

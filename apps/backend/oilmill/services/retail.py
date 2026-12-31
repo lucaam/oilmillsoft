@@ -40,7 +40,7 @@ from ..models import (
 )
 from . import byproducts, credits, finished_goods, pricing, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .common import CENT, acknowledged, as_id, parse_day, quantize, text, user_or_none
+from .common import CENT, acknowledged, as_id, parse_day, quantize, refresh_reconciliation, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -136,12 +136,6 @@ def _publish(actor, sale=None, **ids):
         ids.setdefault("id", sale.id)
         ids.setdefault("status", sale.status)
     staff_alerts.publish(EVENT, actor=actor, **ids)
-
-
-def _refresh(**subjects):
-    from . import reconciliation  # at call time: reconciliation imports this module
-
-    reconciliation.refresh(**subjects)
 
 
 def check_cash(amount_cash, day):
@@ -581,7 +575,7 @@ def confirm_without_document(sale_id, data, *, actor):
             raise RetailError(409, "sale_not_draft", "La vendita non è in bozza.", current_status=sale.status)
         check_cash(sale.amount_cash, timezone.localdate())
         warnings = _confirm(sale, document=None, day=timezone.localdate(), actor=actor)
-        _refresh(retail_sale=sale)
+        refresh_reconciliation(retail_sale=sale)
     policy = AdminPolicy.get_current()
     severity = "high" if policy.retail_require_rt_document == AdminPolicy.DOCUMENT_REQUIRE else "warning"
     return sale, [{"code": RETAIL_WITHOUT_RT_DOCUMENT, "severity": severity, "retail_sale_id": sale.id}, *warnings]
@@ -639,7 +633,7 @@ def attach_document(document, sale_id, *, actor):
     ByProductSale.objects.filter(retail_sale=sale, voided_at__isnull=True).update(fiscal_document=document, document_pending_reason="")
     audit("retail.document_recorded", {"retail_sale_id": sale.id, "document_id": document.id, "previous_document_id": previous,
                                        "amount": text(document.amount)}, actor=actor, target=sale)
-    _refresh(retail_sale=sale)
+    refresh_reconciliation(retail_sale=sale)
     _publish(actor, sale)
     return []
 
@@ -816,7 +810,7 @@ def void(sale_id, data, *, actor):
                                      "void_document_id": void_document.id if void_document else None,
                                      "reversal_ids": reversal_ids, "byproduct_sale_ids": bp_sales, "reason": reason},
               actor=actor, target=sale)
-        _refresh(retail_sale=sale)
+        refresh_reconciliation(retail_sale=sale)
         _publish(actor, sale)
     return sale
 
@@ -927,7 +921,7 @@ def return_sale(sale_id, data, *, actor):
             "lines": [{"line_id": line.id, "units": units, "amount_gross": text(refund)} for line, units, refund in planned],
             "movement_ids": movement_ids, "restock_movement_ids": restock_ids, "restocked": restock, "reason": reason,
         }, actor=actor, target=sale)
-        _refresh(retail_sale=sale)
+        refresh_reconciliation(retail_sale=sale)
         _publish(actor, sale)
     return retail_return, warnings
 
@@ -1069,7 +1063,7 @@ def record_close(data, *, actor):
                                               "closed_on": closed_on.isoformat(), "total_amount": text(total), "amount_cash": text(cash),
                                               "amount_electronic": text(electronic), "amount_not_collected": text(not_collected),
                                               **difference}, actor=actor, target=close)
-        _refresh(rt_daily_close=close)
+        refresh_reconciliation(rt_daily_close=close)
         staff_alerts.publish(EVENT, actor=actor, close_id=close.id)
     warnings = [] if difference["matches"] else [{"code": RT_DAILY_TOTAL_MISMATCH, "severity": "warning", "close_id": close.id,
                                                   "difference": difference["difference_total"]}]
@@ -1092,7 +1086,7 @@ def void_close(close_id, data, *, actor):
         close.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("retail.daily_close_voided", {"close_id": close.id, "rt_serial": close.rt_serial, "closed_on": close.closed_on.isoformat(),
                                             "reason": reason}, actor=actor, target=close)
-        _refresh(rt_daily_close=close)
+        refresh_reconciliation(rt_daily_close=close)
         staff_alerts.publish(EVENT, actor=actor, close_id=close.id)
     return close
 
