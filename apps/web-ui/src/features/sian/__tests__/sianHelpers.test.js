@@ -79,6 +79,11 @@ describe('the registry helpers', () => {
     const unanalysed = new ApiError('x', 409, { detail: 'Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.',
       code: 'category_requires_classification', field: 'category', category: 'evo' })
     expect(sianErrorText(unanalysed, 'sian.flyout.save_failed')).toBe('Without an analysis the milled oil stays awaiting classification: record the classification with its analysis.')
+    // a future day has its own code; a malformed one keeps invalid_date
+    const future = new ApiError('x', 400, { detail: 'La certificazione non può essere futura.', code: 'date_in_future', field: 'certified_at' })
+    expect(sianErrorText(future, 'sian.flyout.save_failed')).toBe('The date cannot be in the future (certified_at).')
+    const malformed = new ApiError('x', 400, { detail: 'Data nel formato AAAA-MM-GG.', code: 'invalid_date', field: 'classified_on' })
+    expect(sianErrorText(malformed, 'sian.flyout.save_failed')).toBe('Invalid date (classified_on).')
   })
 
   it('leave to a milling\'s draft the categories the quality policy does not block without the analysis', () => {

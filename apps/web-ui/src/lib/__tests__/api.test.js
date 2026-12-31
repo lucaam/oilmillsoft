@@ -222,7 +222,9 @@ describe('describeError', () => {
     const codes = ['charges_closed', 'partita_has_charges', 'partita_has_notices', 'price_list_changed', 'weighing_has_intake',
       'own_partita_mixed_supplier', 'sale_paid', 'credit_has_payments', 'link_gone',
       // the undo of an addition that would leave the partita without weighings (the header's undo)
-      'partita_would_be_empty']
+      'partita_would_be_empty',
+      // the DDT of a pomace exit saved without its counterparty
+      'movement_without_counterparty']
     try {
       await i18n.changeLanguage('en')
       for (const code of codes) {

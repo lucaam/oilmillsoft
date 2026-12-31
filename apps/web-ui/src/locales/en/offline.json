@@ -197,7 +197,8 @@
       "invalid_processing_line": "The chosen line does not exist or is no longer active: choose another one.",
       "invalid_line": "Invalid line.",
       "partita_would_be_empty": "The partita would be left without weighings: take it out of the queue instead of undoing the addition.",
-      "image_too_large": "The image is too large: at most {{max_side}} px per side."
+      "image_too_large": "The image is too large: at most {{max_side}} px per side.",
+      "movement_without_counterparty": "The pomace exit has no counterparty: no DDT can be issued."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",

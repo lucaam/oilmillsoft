@@ -197,7 +197,8 @@
       "invalid_processing_line": "La linea scelta non esiste o non è più attiva: scegline un'altra.",
       "invalid_line": "Riga non valida.",
       "partita_would_be_empty": "La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.",
-      "image_too_large": "L'immagine è troppo grande: al massimo {{max_side}} px per lato."
+      "image_too_large": "L'immagine è troppo grande: al massimo {{max_side}} px per lato.",
+      "movement_without_counterparty": "L'uscita di sansa non ha la controparte: il DDT non si emette."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",

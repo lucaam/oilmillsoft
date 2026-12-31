@@ -257,7 +257,7 @@ def test_a1_the_classification_validations_and_roles(client, admin):
     assert post(office, CLASSIFICATIONS, {**body, "category_from": "evo"}).json()["code"] == "category_unchanged"
     assert post(office, CLASSIFICATIONS, {**body, "reason": "corto"}).json()["code"] == "reason_required"
     future = post(office, CLASSIFICATIONS, {**body, "classified_on": (TODAY + timedelta(days=1)).isoformat()})
-    assert (future.status_code, future.json()["code"]) == (400, "invalid_date")
+    assert (future.status_code, future.json()["code"], future.json()["field"]) == (400, "date_in_future", "classified_on")
     empty = post(office, CLASSIFICATIONS, {**body, "tank_id": tank().id})
     assert (empty.status_code, empty.json()["code"]) == (409, "no_stock")
     assert post(office, CLASSIFICATIONS, {**body, "tank_id": 999999}).status_code == 404
@@ -308,6 +308,10 @@ def test_a1_a_line_recorded_by_hand_without_a_fact(client, admin):
     assert post(admin_client, f"{OPS}manual/", {**body, "code": "O0"}).json()["field"] == "customer_id"  # O0 is the mill's
     assert post(admin_client, f"{OPS}manual/", {**body, "code": "Z", "notes": ""}).json()["code"] == "notes_required"
     assert post(admin_client, f"{OPS}manual/", {**body, "oil_kg": "0"}).json()["code"] == "invalid_quantity"
+    future = post(admin_client, f"{OPS}manual/", {**body, "operation_date": (TODAY + timedelta(days=1)).isoformat()})
+    assert (future.status_code, future.json()["code"], future.json()["field"]) == (400, "date_in_future", "operation_date")
+    malformed = post(admin_client, f"{OPS}manual/", {**body, "operation_date": "31/12/2026"})
+    assert (malformed.status_code, malformed.json()["code"], malformed.json()["field"]) == (400, "invalid_date", "operation_date")
     assert post(login(client, "office"), f"{OPS}manual/", body).status_code == 403
 
 

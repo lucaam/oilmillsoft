@@ -672,6 +672,7 @@
       "invalid_category": "Categoria non ammessa.",
       "invalid_code": "Codice dell'operazione sconosciuto.",
       "invalid_date": "Data non valida ({{field}}).",
+      "date_in_future": "La data non può essere futura ({{field}}).",
       "nothing_to_change": "Nessun campo da modificare.",
       "draft_not_editable": "Si modifica solo una bozza: ritira prima la conferma.",
       "line_immutable": "La riga è già stata inviata: si corregge con una rettifica.",

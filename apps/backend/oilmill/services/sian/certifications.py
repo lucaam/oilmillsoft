@@ -51,7 +51,7 @@ def _moment(value):
         raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="certified_at") from None
     moment = moment if timezone.is_aware(moment) else timezone.make_aware(moment)
     if moment > now + timedelta(minutes=1):
-        raise SianError(400, "invalid_date", "La certificazione non può essere futura.", field="certified_at")
+        raise SianError(400, "date_in_future", "La certificazione non può essere futura.", field="certified_at")
     return moment
 
 
