@@ -277,6 +277,34 @@ describe('StockTab: the lots of the mill', () => {
     expect(within(plain).queryByTestId('mill-lot-error')).toBeNull()
   })
 
+  it('keeps a lot recorded with warnings on screen, each warning on its row', async () => {
+    const flyout = await millLot(MILL_TANK, ORIGINS, [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 },
+      warnings: [{ code: 'tmc_long', months: 30, warning_months: 24 }] }])
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    expect(await within(flyout).findByTestId('mill-lot-done')).toHaveTextContent('L26-0013')
+    const warnings = within(flyout).getByTestId('mill-lot-warnings')
+    expect(warnings).toHaveTextContent('Avvisi')
+    expect(within(warnings).getByTestId('mill-lot-warnings-tmc_long')).toHaveTextContent('TMC a 30 mesi, oltre i 24 delle regole.')
+  })
+
+  it('asks to confirm the oil awaiting classification and sends it acknowledged', async () => {
+    let attempts = 0
+    const flyout = await millLot(MILL_TANK, ORIGINS, () => {
+      attempts += 1
+      return attempts === 1
+        ? [409, { code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tl_unclassified', severity: 'warning' }] }]
+        : [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }]
+    })
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    const warnings = await within(flyout).findByTestId('mill-lot-warnings')
+    expect(within(warnings).getByTestId('mill-lot-warnings-tl_unclassified')).toHaveTextContent('Olio in attesa di classificazione')
+    fireEvent.click(within(flyout).getByTestId('mill-lot-confirm'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
+    expect(writes('POST', '/finished-goods/lots/')[1].body.acknowledge).toEqual(['tl_unclassified'])
+  })
+
   it('sends the origin of the old default once the server asked for one (the rules changed meanwhile)', async () => {
     let attempts = 0
     const flyout = await millLot(MILL_TANK, ORIGINS, () => {

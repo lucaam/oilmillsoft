@@ -166,6 +166,16 @@ describe('MillingDestinationField', () => {
     expect(reads('/admin-policy/stock/')).toHaveLength(0)
   })
 
+  it('reads the policy once per dialog: a poll that brings the same partita again changes nothing', async () => {
+    fieldFetch()
+    const { rerender } = wrap(<Field ticket={millingTicket()} user={as('tablet')} />)
+    await waitFor(() => expect(screen.getByTestId('stock-destination-t0b')).toHaveAttribute('aria-pressed', 'true'))
+    rerender(<Field ticket={millingTicket()} user={as('tablet')} />)
+    rerender(<Field ticket={millingTicket()} user={as('tablet')} />)
+    expect(screen.getByTestId('stock-destination-t0b')).toHaveAttribute('aria-pressed', 'true')
+    expect(reads('/admin-policy/stock/')).toHaveLength(1)
+  })
+
   it('reports nothing when the policy cannot be read (offline): the request stays as before', async () => {
     fieldFetch({ policyStatus: 503, policy: null })
     const onChange = vi.fn()
@@ -252,6 +262,7 @@ describe('DestinationBadge', () => {
 
     // the server asks to confirm: nothing is registered, the warnings are shown
     expect(await within(modal).findByTestId('stock-destination-warnings')).toHaveTextContent('provenienza diversa')
+    expect(within(modal).getByTestId('stock-destination-warning-tank_mixed_origin')).toHaveTextContent('provenienza diversa')
     expect(undoStore.getLastAction()).toBeNull()
     expect(onChanged).not.toHaveBeenCalled()
     fireEvent.click(within(modal).getByTestId('stock-destination-save'))
@@ -381,6 +392,22 @@ describe('CustomerStockPanel', () => {
     expect(screen.queryByTestId('stock-balance-total')).toBeNull()
   })
 
+  it('reads the statement again from the retry of a failed load', async () => {
+    let down = true
+    stubFetch((url) => {
+      if (url.includes('/stock-statement/')) return down ? json({ detail: 'down' }, 500) : json(STATEMENT)
+      return json(CAMPAIGNS)
+    })
+    wrap(<CustomerStockPanel customer={customer} user={as('office')} />)
+    const retry = await screen.findByTestId('stock-statement-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('stock-balance-total')).toHaveTextContent('490,00 kg')
+    expect(screen.queryByTestId('stock-statement-error')).toBeNull()
+    expect(reads('/stock-statement/')).toHaveLength(2)
+  })
+
   it('opens the withdrawal with the customer and his only tank filled in, and reloads the statement after it', async () => {
     stubFetch((url, method) => {
       if (url.includes('/stock/withdrawals/') && method === 'POST') return json({ movement: { id: 90 }, balance_kg: '480.00', warnings: [] }, 201)
@@ -489,6 +516,8 @@ describe('StockOperationFlyout', () => {
     fireEvent.click(within(flyout).getByTestId('stock-transfer-save'))
 
     expect(await within(flyout).findByTestId('stock-transfer-warnings')).toHaveTextContent('provenienza diversa')
+    expect(within(flyout).getByTestId('stock-transfer-warning-tank_mixed_origin')).toHaveTextContent('provenienza diversa')
+    expect(within(flyout).getByTestId('stock-transfer-warning-tank_multiple_owners')).toBeInTheDocument()
     expect(onSaved).not.toHaveBeenCalled()
     fireEvent.click(within(flyout).getByTestId('stock-transfer-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
@@ -587,5 +616,18 @@ describe('StockPolicyPanel', () => {
     wrap(<StockPolicyPanel user={as('admin')} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-stock-error')).toBeInTheDocument()
     expect(screen.queryByTestId('policy-stock-save')).toBeNull()
+  })
+
+  it('reads the policy again from the retry of a failed load', async () => {
+    let down = true
+    stubFetch(() => (down ? json({ detail: 'down' }, 503) : json(POLICY)))
+    wrap(<StockPolicyPanel user={as('admin')} onSaved={vi.fn()} />)
+    const retry = await screen.findByTestId('policy-stock-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.getByTestId('policy-stock-multi-owner')).toHaveValue('warn'))
+    expect(screen.queryByTestId('policy-stock-error')).toBeNull()
+    expect(reads('/admin-policy/stock/')).toHaveLength(2)
   })
 })
