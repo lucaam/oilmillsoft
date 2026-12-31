@@ -131,7 +131,7 @@
       "region_foreign_hint": "Facoltativo, 2-3 lettere",
       "conferitore_s": "Sì (S)",
       "conferitore_n": "No (N)",
-      "conferitore_y": "Yes (Y)",
+      "conferitore_y": "Sì (Y)",
       "lookup_failed": "Ricerca non disponibile",
       "offline_notice": "Sei offline: il cliente viene salvato su questo dispositivo (al massimo 24 ore) e inviato appena torna la rete.",
       "offline_blocked": "Sei offline: il tuo ruolo non può salvare clienti su questo dispositivo.",
