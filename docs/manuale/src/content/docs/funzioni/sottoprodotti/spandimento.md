@@ -43,7 +43,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 
 Le regole dello spandimento sono regionali. Un amministratore sceglie la **Regione** nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda
-**Spandimento**: **Nazionale (L. 574/1996)**, **Campania** o un'altra regione che un amministratore
+**Spandimento**: **Nazionale** (L. 574/1996), **Campania** o un'altra regione che un amministratore
 ha aggiunto. Non c'è un valore predefinito: senza regione la scheda mostra **Spandimento
 disattivato** e nessuno spandimento si registra.
 
@@ -54,7 +54,7 @@ sindaco in vigore** con il comune, il numero e l'effetto di ognuna.
 
 | Regole | Acque, impianto tradizionale | Acque, impianto continuo | Acque, impianto misto | Sanse umide, tradizionale | Sanse umide, continuo | Anno |
 |---|---|---|---|---|---|---|
-| **Nazionale (L. 574/1996)** | 50 | 80 | 50 | non definito | non definito | qualsiasi 365 giorni |
+| **Nazionale** (L. 574/1996) | 50 | 80 | 50 | non definito | non definito | qualsiasi 365 giorni |
 | **Campania** | 50 | 80 | 50 | 10 | 15 | dal 1/9 al 31/8 |
 
 Per entrambe il preavviso è di 30 giorni e lo stoccaggio massimo delle acque di 30 giorni. Il
@@ -85,7 +85,7 @@ altre linee. Quale ciclo assegnargli è una domanda per il consulente ambientale
 3. Indica la **Superficie** e la **SAU** in ettari. La SAU non supera la superficie.
 4. Scegli il **Titolare** tra i clienti, oppure scrivilo in **Titolare (testo)**, e il **Titolo
    di possesso**: **Proprietà**, **Affitto**, **Comodato** o **Altro**.
-5. In **Esclusioni (L. 574/1996 art. 5)** spunta i casi che valgono per il terreno:
+5. In **Esclusioni** spunta i casi dell'art. 5 della L. 574/1996 che valgono per il terreno:
    - a) a meno di 300 m dalle aree di salvaguardia delle captazioni;
    - b) a meno di 200 m dai centri abitati;
    - c) colture orticole in atto;
@@ -95,8 +95,8 @@ altre linee. Quale ciclo assegnargli è una domanda per il consulente ambientale
 7. Lascia spuntato **Attivo**.
 8. Premi **Salva**. Compare "Terreno salvato".
 
-La colonna **Esclusioni** mostra **Ammesso**, **Escluso (art. 5, lett. ...)** oppure **Verifica da
-ripetere** se la verifica ha più di un anno. **Modifica** corregge il terreno; un terreno non più
+La colonna **Esclusioni** mostra **Ammesso**, **Escluso (lett. ...)** con le lettere dell'art. 5,
+oppure **Verifica da ripetere** se la verifica ha più di un anno. **Modifica** corregge il terreno; un terreno non più
 usato si mette non attivo, togliendo la spunta da **Attivo**. Il catasto di un terreno con
 spandimenti non cambia. Catasto e titolare sono dati personali: li vede solo l'ufficio, mai il
 Registro attività.
@@ -166,9 +166,9 @@ spandimenti registrati non si ritira: annulla prima gli spandimenti.
    predefinito delle moliture. Per le sanse umide scegli invece l'**Uscita di sansa** da cui vengono (vedi
    sotto).
 6. Indica, se ci sono, il **Documento di trasporto**, la **Targa** e chi lo ha **Eseguito da**.
-7. In **Condizioni del giorno (art. 5 lett. c ed e)** spunta le due dichiarazioni:
-   - **Dichiaro che sul terreno non ci sono colture orticole in atto (lett. c)**;
-   - **Dichiaro che il terreno non è gelato, innevato, saturo d'acqua né inondato (lett. e)**.
+7. In **Condizioni del giorno** spunta le due dichiarazioni dell'art. 5, lettere c ed e:
+   - **Dichiaro che sul terreno non ci sono colture orticole in atto** (lettera c);
+   - **Dichiaro che il terreno non è gelato, innevato, saturo d'acqua né inondato** (lettera e).
 8. Premi **Salva**. Compare "Spandimento registrato", con gli eventuali avvisi.
 
 Lo spandimento delle acque scarica il contenitore scelto. **Nessun contenitore: non scarica le

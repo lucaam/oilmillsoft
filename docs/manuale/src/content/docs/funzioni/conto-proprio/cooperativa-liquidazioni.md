@@ -213,7 +213,7 @@ L'aliquota dipende dal regime IVA del socio, scritto nell'anagrafica del cliente
 |---|---|
 | **Privato** | nessuna IVA, nessuna fattura |
 | **Produttore agricolo esonerato** | la percentuale di compensazione delle olive, sempre |
-| **Produttore agricolo in regime speciale** | la percentuale di compensazione se la cooperativa è in **Regime speciale (art. 34)** o **Non indicato**; l'aliquota del prodotto, da indicare al pagamento, se è in **Regime ordinario** |
+| **Produttore agricolo in regime speciale** | la percentuale di compensazione se la cooperativa è in **Regime speciale** (art. 34) o **Non indicato**; l'aliquota del prodotto, da indicare al pagamento, se è in **Regime ordinario** |
 | **Regime ordinario** | l'aliquota del prodotto, da indicare al pagamento |
 | **Regime forfettario** | nessuna fattura: "Socio forfettario: la fattura per suo conto non si emette (natura N2.2 da verificare)." |
 | **Non indicato** | nessuna fattura finché non indichi il regime |
@@ -245,10 +245,10 @@ Oggi la nota di credito di una fattura per conto del socio non è gestita: un pa
 - **Prezzo deliberato.** I prezzi li delibera l'organo della cooperativa: il programma li applica, non li calcola come dato contabile (specifica WH-C, §2.2 punto 4).
 - **Effettuazione e fattura per conto del socio.** Per l'art. 34 c. 7 del DPR 633/72 (dal 1/1/2027 art. 133 c. 6 del D.Lgs. 10/2026) i passaggi ai soci "si considerano effettuati all'atto del versamento del prezzo" e l'obbligo di fattura "può essere adempiuto dagli enti stessi per conto dei produttori agricoli conferenti", con copia al socio. Per questo ogni versamento, acconti compresi, è un'operazione e ha la sua fattura.
 - **Compensazione.** Al socio esonerato (art. 34 c. 6) e al socio in regime speciale verso una cooperativa in regime speciale (art. 34 c. 1) si applica la percentuale di compensazione. La percentuale delle olive non è precaricata: la indica il commercialista e un amministratore la inserisce nel riquadro **Soglie di legge**, dove compare come **Da impostare**. Senza, la fattura non nasce.
-- **Da verificare con il commercialista.** Prezzo netto o lordo (**IVA del prezzo deliberato**); regime IVA della cooperativa; serie AS unica o per socio ("Serie … unica per tutti i soci: da verificare con il commercialista."); TD01 o TD02 per gli acconti (il valore predefinito è TD01); effettuazione per il socio ordinario ("Socio in regime ordinario: l'effettuazione al pagamento è da verificare (art. 34 c. 11)."); soci forfettari e senza partita IVA; gestione del saldo negativo.
+- **Da verificare con il commercialista.** Prezzo netto o lordo (**IVA del prezzo deliberato**); regime IVA della cooperativa; serie AS unica o per socio ("Serie … unica per tutti i soci: da verificare con il commercialista."); TD01 o TD02 per gli acconti (il valore predefinito è TD01); effettuazione per il socio ordinario, art. 34 c. 11 ("Socio in regime ordinario: l'effettuazione al pagamento è da verificare."); soci forfettari e senza partita IVA; gestione del saldo negativo.
 - **Termine della fattura.** La fattura per conto del socio va emessa entro 12 giorni dal versamento (soglia dei giorni di emissione, la stessa della fattura immediata).
 - **Contanti.** Un pagamento in contanti pari o superiore al limite di legge (5.000 €, D.Lgs. 231/2007 art. 49) è rifiutato: "Contanti non ammessi da … € in su."
-- **Termini di pagamento.** Quando una voce scade oltre 30 o 60 giorni dal primo conferimento del socio nella campagna compare "Pagamento oltre … giorni dal primo conferimento (D.Lgs. 198/2021, da verificare)." Il D.Lgs. 198/2021, art. 4 c. 1, non prevede eccezioni per le cooperative; se si applichi ai conferimenti liquidati a fine campagna è una domanda aperta. È solo un avviso.
+- **Termini di pagamento.** Quando una voce scade oltre 30 o 60 giorni dal primo conferimento del socio nella campagna compare "Pagamento oltre … giorni dal primo conferimento (da verificare)." Il D.Lgs. 198/2021, art. 4 c. 1, non prevede eccezioni per le cooperative; se si applichi ai conferimenti liquidati a fine campagna è una domanda aperta. È solo un avviso.
 - **Dati personali.** Il prospetto del socio si scarica soltanto, solo dagli amministratori.
 
 ### Limiti di oggi
