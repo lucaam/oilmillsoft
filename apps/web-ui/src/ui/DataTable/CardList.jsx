@@ -1,6 +1,6 @@
 import { Box, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
 import { columnKey } from './columns'
-import { RowCheckbox, cellContent, isEmptyContent, rowAttributes } from './cells'
+import { RowCheckbox, cellContent, highlightAttributes, isEmptyContent, rowAttributes } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
 const SELECTED_BG = 'var(--app-selection)'
@@ -32,12 +32,11 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
   return (
     <Paper
       component="li"
-      ref={highlighted ? highlightRef : undefined}
       withBorder
       p="sm"
-      bg={selected || highlighted ? SELECTED_BG : undefined}
-      data-highlighted={highlighted || undefined}
+      bg={selected ? SELECTED_BG : undefined}
       {...rowAttributes(rowProps, row)}
+      {...highlightAttributes(highlighted, highlightRef)}
     >
       <Group gap="xs" wrap="nowrap" align="flex-start">
         {selection && (

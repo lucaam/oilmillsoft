@@ -359,6 +359,18 @@ describe('DataTable highlight', () => {
     expect(scrolled).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the mark whatever rowProps returns for it (a page\'s own highlight left off)', () => {
+    const ownHighlight = (row) => ({ 'data-test-subj': `row-${row.id}`, 'data-highlighted': undefined, bg: undefined, style: { background: 'white' } })
+    const { unmount } = renderTable({ items: rows, initialSort: byName, rowProps: ownHighlight, highlightId: 3 })
+    expect(highlightedIds()).toEqual(['row-3'])
+    expect(screen.getByTestId('row-3').style.background).toBe('var(--app-selection)')
+    expect(screen.getByTestId('row-4').style.background).toBe('white')
+    unmount()
+    renderTable({ items: rows, initialSort: byName, rowProps: ownHighlight, highlightId: 3, cards: true })
+    expect(highlightedIds()).toEqual(['row-3'])
+    expect(screen.getByTestId('row-3').style.background).toBe('var(--app-selection)')
+  })
+
   it('marks the card of the row on a phone', () => {
     renderTable({ items: rows, initialSort: byName, cards: true, highlightId: 12 })
     expect(screen.getByTestId('row-12').tagName).toBe('LI')
