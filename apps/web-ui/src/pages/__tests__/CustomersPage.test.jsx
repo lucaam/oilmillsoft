@@ -507,7 +507,7 @@ describe('offline', () => {
 
 describe('a delete the server refuses', () => {
   it('says which records keep the customer', async () => {
-    routes['DELETE /customers/7/'] = () => json({ detail: 'Il cliente ha pesate', code: 'customer_in_use', related: ['credits', 'weighings'] }, 400)
+    routes['DELETE /customers/7/'] = () => json({ detail: 'Il cliente ha pesate', code: 'customer_in_use', related: ['credits', 'weighings'] }, 409)
     renderPage()
     const row = await screen.findByTestId('customer-row-C0007')
     fireEvent.click(within(row).getByTestId('customer-delete'))

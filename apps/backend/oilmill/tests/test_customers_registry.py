@@ -351,3 +351,90 @@ def test_with_the_cooperative_on_the_import_creates_a_customer_without_its_membe
     created = _post(office_client, {key: value for key, value in payload.items() if key != "is_member"})
     assert created.status_code == 201, created.content
     assert Customer.objects.get(customer_number="L1042").is_member is False
+
+
+# --- the customer number: one customer each ----------------------------------------------------------
+
+NUMBER_TAKEN = {"detail": "Numero cliente già usato: scegline un altro.", "code": "customer_number_taken",
+                "field": "customer_number"}
+
+
+def test_a_number_of_another_customer_is_refused_on_creation_and_on_edit(office_client):
+    taken = CustomerFactory(customer_number="C0042")
+    other = CustomerFactory(customer_number="C0043", city="Bari")
+
+    created = _post(office_client, {**PERSON, "customer_number": " C0042 "})
+    edited = _patch(office_client, other, {"customer_number": "C0042", "city": "Bitonto"})
+
+    assert (created.status_code, created.json()) == (409, NUMBER_TAKEN)
+    assert (edited.status_code, edited.json()) == (409, NUMBER_TAKEN)
+    assert list(Customer.objects.filter(customer_number="C0042").values_list("id", flat=True)) == [taken.id]
+    assert not Customer.objects.filter(last_name="Rossi", tax_code=PERSON["tax_code"]).exists()
+    other.refresh_from_db()
+    assert (other.customer_number, other.city, other.version) == ("C0043", "Bari", 1)
+    assert not AuditEvent.objects.filter(event_type__in=["customer.created", "customer.updated"]).exists()
+
+
+def test_a_customer_keeps_its_own_number_on_an_edit(office_client):
+    customer = CustomerFactory(customer_number="C0042")
+
+    kept = _patch(office_client, customer, {"customer_number": "C0042", "city": "Bitonto"})
+
+    assert kept.status_code == 200, kept.content
+    customer.refresh_from_db()
+    assert (customer.customer_number, customer.city) == ("C0042", "Bitonto")
+
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_VIEWER, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT])
+def test_the_roles_without_the_registry_get_403_before_any_check_of_the_number(client, role):
+    CustomerFactory(customer_number="C0042")
+    client.force_login(UserFactory(role=role))
+
+    refused = _post(client, {**PERSON, "customer_number": "C0042"})
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert Customer.objects.filter(customer_number="C0042").count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_offices_typing_the_same_new_number_get_one_201_and_one_409(monkeypatch):
+    """Both pass the check of the number before either INSERT: the unique index decides, never a 500."""
+    import threading
+
+    from django.db import close_old_connections, connection
+    from django.test import Client
+
+    from oilmill.services import customers as customers_service
+
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    both_checked = threading.Barrier(2, timeout=15)
+    check = customers_service._refuse_taken_number
+
+    def checked_together(*args, **kwargs):
+        check(*args, **kwargs)
+        both_checked.wait()
+
+    monkeypatch.setattr(customers_service, "_refuse_taken_number", checked_together)
+    answers = {}
+
+    def create(name):
+        close_old_connections()
+        try:
+            client = Client(raise_request_exception=False)
+            client.force_login(office)
+            answer = _post(client, {**PERSON, "last_name": name, "customer_number": "C0042"})
+            answers[name] = (answer.status_code, answer.json() if answer.status_code != 500 else None)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=create, args=(name,)) for name in ("Rossi", "Bianchi")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert sorted(status for status, _body in answers.values()) == [201, 409], answers
+    assert [body for status, body in answers.values() if status == 409] == [NUMBER_TAKEN]
+    winner = next(name for name, (status, _body) in answers.items() if status == 201)
+    assert list(Customer.objects.values_list("customer_number", "last_name")) == [("C0042", winner)]
+    assert list(AuditEvent.objects.filter(event_type="customer.created").values_list("payload__customer_number", flat=True)) == ["C0042"]

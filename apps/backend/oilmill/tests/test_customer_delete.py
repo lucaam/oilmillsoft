@@ -22,10 +22,10 @@ class CustomerDeleteTests(APITestCase):
         self.c2 = Customer.objects.create(customer_number='901', full_name='Due Con Ticket', first_name='Due', last_name='Ticket')
         QueueTicket.objects.create(customer=self.c2, queue_number=1)
 
-    def test_delete_protected_customer_returns_400_and_not_deleted(self):
+    def test_delete_protected_customer_returns_409_and_not_deleted(self):
         url = f'/api/v1/customers/{self.c2.id}/'
         r = self.client.delete(url)
-        self.assertEqual(r.status_code, 400)
+        self.assertEqual((r.status_code, r.json()['code']), (409, 'customer_in_use'))
         # customer should still exist
         self.assertTrue(Customer.objects.filter(id=self.c2.id).exists())
 
@@ -45,7 +45,7 @@ def test_the_refusal_to_delete_a_customer_names_what_cites_it(client):
 
     response = client.delete(f"/api/v1/customers/{customer.id}/")
 
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert response.json() == {
         "detail": "Il cliente ha pesate, partite o documenti collegati: non si può eliminare.",
         "code": "customer_in_use", "related": ["queue_tickets", "weighings"],

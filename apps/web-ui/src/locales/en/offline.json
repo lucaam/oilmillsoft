@@ -172,6 +172,7 @@
       "parse_error": "The request is not valid.",
       "unsupported_media_type": "File format not accepted.",
       "username_taken": "Username already in use.",
+      "customer_number_taken": "Customer number already used by another customer: choose another one.",
       "invalid_role": "Invalid role.",
       "own_account": "You cannot change the role of, disable or delete your own account.",
       "last_superuser": "This is the last superuser: at least one must stay active.",

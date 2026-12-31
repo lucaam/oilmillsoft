@@ -68,6 +68,8 @@ const REFUSAL_CODES = new Set([
   'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin',
   'open_balance', // a pickup refused to the tablet
   'member_book_managed', // with the cooperative on, the membership changes in the member book
+  // a customer number another device gave first: "Edit" reopens the form to choose another one
+  'customer_number_taken',
   // an enqueue into a chosen partita that has moved on: the operator enqueues it again
   'charges_closed', 'sian_line_sent', 'partita_without_weighings', 'partita_other_campaign',
 ])
