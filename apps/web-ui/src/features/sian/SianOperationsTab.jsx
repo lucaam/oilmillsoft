@@ -233,7 +233,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
 
   const scopeBadge = (testSubj, label, key) => (
     <Badge size="lg" variant="light" data-test-subj={testSubj}
-      rightSection={<CloseButton size="xs" aria-label={t('sian.filters.clear')} onClick={() => setParam(key, '')} />}>
+      rightSection={<CloseButton size="xs" aria-label={t('sian.filters.clear')} onClick={() => setParam(key, '')} data-test-subj={`${testSubj}-clear`} />}>
       {label}
     </Badge>
   )
