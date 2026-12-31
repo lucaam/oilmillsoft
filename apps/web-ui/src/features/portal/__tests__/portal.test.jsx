@@ -72,6 +72,12 @@ function renderPortal() {
 }
 
 const headerOf = (call, name) => new Headers(call[1]?.headers).get(name)
+// the receipt's button once the partita is read: it is disabled until then
+async function receiptButton() {
+  const button = await screen.findByTestId('portal-receipt')
+  await waitFor(() => expect(button).toBeEnabled())
+  return button
+}
 
 beforeEach(() => {
   window.sessionStorage.clear()
@@ -311,7 +317,7 @@ describe('CustomerPortal', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(200, delivered)).mockResolvedValueOnce(pdf)
     vi.stubGlobal('fetch', fetchMock)
     renderPortal()
-    fireEvent.click(await screen.findByTestId('portal-receipt'))
+    fireEvent.click(await receiptButton())
 
     await waitFor(() => expect(openPdf).toHaveBeenCalledTimes(1))
     const call = fetchMock.mock.calls[1]
@@ -330,7 +336,7 @@ describe('CustomerPortal', () => {
       .mockResolvedValueOnce(json(500, {}))
       .mockResolvedValueOnce(json(200, milling)))
     renderPortal()
-    fireEvent.click(await screen.findByTestId('portal-receipt'))
+    fireEvent.click(await receiptButton())
     expect(await screen.findByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
 
     await act(async () => { vi.advanceTimersByTime(PORTAL_REFRESH_MS) })
@@ -348,7 +354,7 @@ describe('CustomerPortal', () => {
       .mockResolvedValueOnce(json(500, {}))
       .mockResolvedValueOnce(json(410, { detail: 'Link scaduto o revocato.', code: 'link_gone' })))
     renderPortal()
-    fireEvent.click(await screen.findByTestId('portal-receipt'))
+    fireEvent.click(await receiptButton())
     expect(await screen.findByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
 
     await act(async () => { vi.advanceTimersByTime(PORTAL_REFRESH_MS) })
@@ -364,7 +370,7 @@ describe('CustomerPortal', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(200, queued)).mockResolvedValueOnce(json(500, {})).mockResolvedValue(json(200, queued))
     vi.stubGlobal('fetch', fetchMock)
     const { rerender } = renderPortal()
-    fireEvent.click(await screen.findByTestId('portal-receipt'))
+    fireEvent.click(await receiptButton())
     expect(await screen.findByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
 
     rerender(<CustomerPortal token="tok-other" />)
