@@ -115,11 +115,7 @@ function readableVariants(given) {
   return resolved
 }
 
-// Touch mode: every control 48 px tall, the project's touch target (docs/specs/fase-2-ux-offline.md),
-// whatever size a page gives it, with the desktop's type: buttons and labels at 14 px, the text
-// typed in a field at 16 px (below 16 px iOS zooms the page on focus). Mantine's lg size, 50 px
-// with 18 px labels, made the buttons outweigh the text around them and cut their labels on a
-// phone, and left the xs buttons of the rows at 30 px.
+// Touch: 48 px controls whatever size a page gives, in the desktop's 14 px type; 16 px in fields, or iOS zooms on focus.
 const TOUCH_HEIGHT = rem(48)
 const BODY_FZ = 'var(--mantine-font-size-sm)'
 const IN_FIELD = rem(44)
@@ -253,13 +249,10 @@ function rgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-// The text of a colour's variants: the first shade, from `order`, that reads (4.5:1) on every
-// surface and on the colour's own tint over each of them, so a badge or a light button stays
-// readable on a page, a card or a selected row; past the scale, the last shade taken further
-// towards `toward` (black in light mode, white in dark) until it reads.
-function variantText(shades, surfaces, tint, order, toward) {
-  const backgrounds = surfaces.flatMap((surface) => [surface, mix(surface, shades[6], tint)])
-  const reads = (color) => backgrounds.every((background) => contrastRatio(color, background) >= 4.5)
+// The first shade, from `order`, that stands out at `ratio` from every background; past the scale,
+// the last shade taken further towards `toward` (black in light mode, white in dark) until it does.
+function firstShadeAt(ratio, shades, backgrounds, order, toward) {
+  const reads = (color) => backgrounds.every((background) => contrastRatio(color, background) >= ratio)
   const index = order.find((candidate) => reads(shades[candidate]))
   if (index !== undefined) return shades[index]
   const last = shades[order[order.length - 1]]
@@ -268,6 +261,13 @@ function variantText(shades, surfaces, tint, order, toward) {
     if (reads(color)) return color
   }
   return toward
+}
+
+// The text of a colour's variants: readable (4.5:1) on every surface and on the colour's own tint
+// over each of them, so a badge or a light button stays readable on a page, a card or a selected row.
+function variantText(shades, surfaces, tint, order, toward) {
+  const backgrounds = surfaces.flatMap((surface) => [surface, mix(surface, shades[6], tint)])
+  return firstShadeAt(4.5, shades, backgrounds, order, toward)
 }
 
 function accentVariables(theme, scheme) {
@@ -296,6 +296,15 @@ function accentVariables(theme, scheme) {
   return variables
 }
 
+// A progress bar in the secondary colour (a partita milling, the TV's pages): its fill stands out at
+// 3:1 from its track and from the cards, the page and a highlighted card around it (WCAG 1.4.11).
+function secondaryProgress(theme, scheme, selection) {
+  const shades = theme.colors.secondary
+  // a card waiting to sync (default-hover) is gray.0 in light mode, the page's, and dark.5 in dark mode
+  if (scheme === 'light') return firstShadeAt(3, shades, ['#ffffff', NEUTRAL[0], selection, NEUTRAL[2]], [8, 9], '#000000')
+  return firstShadeAt(3, shades, [DARK[7], DARK[8], DARK[5], selection, DARK[9]], [6, 5, 4, 3, 2, 1, 0], '#ffffff')
+}
+
 // The light and outline variants of gray, the neutrals' (a neutral badge, a subtle icon's hover),
 // as Mantine 8 drew them: Mantine 9 made them solid, with a darker text.
 const NEUTRAL_VARIANTS = /^--mantine-color-gray-(light|light-hover|light-color|outline|outline-hover)$/
@@ -311,6 +320,7 @@ function neutralVariants(theme) {
 export function surfaceVariables(theme) {
   const { background } = theme.other.brand
   const neutral = neutralVariants(theme)
+  const darkSelection = mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82)
   return {
     // the height of a control in this mode (a button's): a row with and a row without one line up
     variables: { '--app-control-height': theme.other.touch ? TOUCH_HEIGHT : rem(36) },
@@ -330,6 +340,7 @@ export function surfaceVariables(theme) {
       '--app-control-border': NEUTRAL[4],
       '--app-selection': theme.other.selection,
       '--app-brand-surface': background,
+      '--app-progress-secondary': secondaryProgress(theme, 'light', theme.other.selection),
       ...accentVariables(theme, 'light'),
       ...neutral.light,
     },
@@ -340,12 +351,13 @@ export function surfaceVariables(theme) {
       '--app-chrome-border': DARK[5],
       '--app-button-border': DARK[4],
       '--app-control-border': DARK[4],
-      '--app-selection': mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82),
+      '--app-selection': darkSelection,
       '--app-brand-surface': DARK[7],
       // the filled elements' label: dark on the lighter fills of the dark scheme
       '--app-on-filled': DARK[9],
       // a progress bar's track: the darkest neutral, so the bars' lighter fills stand out (WCAG 1.4.11)
       '--app-progress-track': DARK[9],
+      '--app-progress-secondary': secondaryProgress(theme, 'dark', darkSelection),
       ...accentVariables(theme, 'dark'),
       ...neutral.dark,
     },

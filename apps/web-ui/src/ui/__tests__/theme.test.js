@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_THEME, mergeMantineTheme, v8CssVariablesResolver } from '@mantine/core'
 import { contrastRatio, mix } from '../color'
 import { DARK, NEUTRAL, actionColor, buildTheme, statusLookalikes, surfaceVariables } from '../theme'
 
@@ -149,15 +148,6 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
-  it('draw the neutral light variant as Mantine 8 did, in both schemes', () => {
-    const v8 = v8CssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme))
-    for (const variable of ['light', 'light-hover', 'light-color', 'outline']) {
-      expect(light[`--mantine-color-gray-${variable}`]).toBe(v8.light[`--mantine-color-gray-${variable}`])
-      expect(dark[`--mantine-color-gray-${variable}`]).toBe(v8.dark[`--mantine-color-gray-${variable}`])
-    }
-    expect(light['--mantine-color-gray-light']).toMatch(/^rgba\(/)
-  })
-
   it('write them readable in dark mode too, on the cards and the page with their tint', () => {
     for (const name of accents) {
       const text = dark[`--mantine-color-${name}-light-color`]
@@ -175,12 +165,56 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
+  it('fill a secondary progress bar at 3:1 on its track, the cards, the page and a highlighted card, in both schemes', () => {
+    const lightFill = light['--app-progress-secondary']
+    // Mantine's track in light mode is gray.2
+    for (const background of ['#ffffff', NEUTRAL[0], light['--app-selection'], NEUTRAL[2]]) {
+      expect(contrastRatio(lightFill, background), `light on ${background}`).toBeGreaterThanOrEqual(3)
+    }
+    const darkFill = dark['--app-progress-secondary']
+    for (const background of [DARK[7], DARK[8], DARK[5], dark['--app-selection'], dark['--app-progress-track']]) {
+      expect(contrastRatio(darkFill, background), `dark on ${background}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   it('label the filled elements of dark mode in dark text that reads on every fill', () => {
     for (const name of [...accents, 'gray']) {
       const fill = theme.colors[name][theme.primaryShade.dark]
       expect(contrastRatio(dark['--app-on-filled'], fill), name).toBeGreaterThanOrEqual(4.5)
     }
   })
+})
+
+// Mantine 9 made them solid with a darker text: a neutral badge, a subtle icon's hover. In dark mode
+// Mantine 8 tints with gray at the primary's dark shade minus 2: gray.2, or gray.1 for the dark and
+// loud palettes, whose primary is drawn at shade 3.
+const NEUTRAL_DARK_TINT = { default: '226, 221, 214', pastel: '226, 221, 214', dark: '238, 236, 232', washed: '226, 221, 214', loud: '238, 236, 232' }
+
+describe.each(Object.entries(PALETTES))('the neutral variants of the %s palette', (name, colors) => {
+  it('are drawn as Mantine 8 did, a tint of gray.6, and in dark mode of a lighter gray', () => {
+    const { light, dark } = surfaceVariables(buildTheme({ colors }))
+    const grays = (variables) => Object.fromEntries(Object.entries(variables).filter(([variable]) => variable.startsWith('--mantine-color-gray-')))
+    expect(grays(light)).toEqual({
+      '--mantine-color-gray-light': 'rgba(101, 92, 84, 0.1)',
+      '--mantine-color-gray-light-hover': 'rgba(101, 92, 84, 0.12)',
+      '--mantine-color-gray-light-color': 'var(--mantine-color-gray-6)',
+      '--mantine-color-gray-outline': 'var(--mantine-color-gray-6)',
+      '--mantine-color-gray-outline-hover': 'rgba(101, 92, 84, 0.05)',
+    })
+    expect(grays(dark)).toEqual({
+      '--mantine-color-gray-light': `rgba(${NEUTRAL_DARK_TINT[name]}, 0.15)`,
+      '--mantine-color-gray-light-hover': `rgba(${NEUTRAL_DARK_TINT[name]}, 0.2)`,
+      '--mantine-color-gray-light-color': 'var(--mantine-color-gray-0)',
+      '--mantine-color-gray-outline': 'var(--mantine-color-gray-0)',
+      '--mantine-color-gray-outline-hover': 'rgba(246, 245, 242, 0.05)',
+    })
+  })
+})
+
+it('fills the secondary progress bars of the default palette with secondary.8 in light mode, secondary.6 in dark mode', () => {
+  const { light, dark } = surfaceVariables(buildTheme())
+  expect(light['--app-progress-secondary']).toBe('#6b6a3f')
+  expect(dark['--app-progress-secondary']).toBe('#9e9c5c')
 })
 
 describe('the progress bars of dark mode', () => {

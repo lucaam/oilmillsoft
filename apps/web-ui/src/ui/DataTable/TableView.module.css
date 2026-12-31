@@ -32,7 +32,8 @@ thead[data-sticky] .end {
   background-color: var(--mantine-color-body);
 }
 
-tr[data-selected] > .end {
+tr[data-selected] > .end,
+tr[data-highlighted] > .end {
   --row-bg: var(--app-selection);
 }
 
