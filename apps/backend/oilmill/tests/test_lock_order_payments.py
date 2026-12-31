@@ -42,6 +42,7 @@ from oilmill.models import (
     ByProductSale,
     EInvoice,
     FiscalDocument,
+    FiscalDocumentCredit,
     PartitaCredit,
     Payment,
     PomaceMovement,
@@ -206,10 +207,9 @@ def test_the_rt_void_of_a_document_racing_a_payment_of_its_customer_never_deadlo
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("first", ["link", "payment"])
 def test_a_new_document_of_a_payment_racing_another_payment_of_its_customer_never_deadlocks(monkeypatch, first):
-    """``link_payment_document`` with a new document holds the payment and its credit and writes
-    the FiscalDocument citing the customer, without a lock of its own on the customer: the payment
-    of the same customer holds the customer FOR NO KEY UPDATE, which that KEY SHARE never waits for
-    (before the fix, FOR UPDATE: a deadlock)."""
+    """``link_payment_document`` with a new document writes the FiscalDocument citing the customer: it
+    takes the customer first, FOR NO KEY UPDATE, as the payment of the same customer does, and the
+    second one waits there (with the customer FOR UPDATE and no lock of its own, a deadlock)."""
     _reseed()
     customer = eh.company_customer()
     _ticket, credit = collected_partita(customer)
@@ -217,14 +217,13 @@ def test_a_new_document_of_a_payment_racing_another_payment_of_its_customer_neve
     document = {"kind": "commercial", "rt_serial": "99MEY123456", "number": "0042-0011",
                 "issued_on": paid.received_on.isoformat(), "amount": "10.00"}
     link = ("link", lambda: credits.link_payment_document(paid.id, {"fiscal_document": document}, actor=None),
-            ((credits, "_locked_credits"),))
+            PAYMENT_LOCKS)
     payment = ("payment", lambda: credits.record_payment(_payment_body(customer, credit, D("1.00")), actor=None),
                PAYMENT_LOCKS)
     leader, follower = (link, payment) if first == "link" else (payment, link)
     result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
     assert not result["errors"], result
-    # the link holds the payment and the credit, the payment the customer: both first locks at once
-    assert result["overlap"] == "both_locked", result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the customer
     assert result["outcomes"] == {"link": "ok", "payment": "ok"}
     paid.refresh_from_db()
     assert paid.fiscal_document.customer_id == customer.id
@@ -403,4 +402,34 @@ def test_a_payment_with_its_document_racing_the_undo_of_the_pickup_of_its_partit
     assert not FiscalDocument.objects.filter(number="0042-0031").exists()
     assert (QueueTicket.objects.get(pk=ticket.id).status, PartitaCredit.objects.get(pk=credit.id).status) == (
         QueueTicket.STATUS_COMPLETED, PartitaCredit.STATUS_CANCELLED)
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["link", "undo"])
+def test_the_document_of_a_payment_linked_later_racing_the_undo_of_the_pickup_of_its_partita_never_deadlocks(
+        monkeypatch, first):
+    """``link_payment_document`` with a new document writes the links citing the partite of the payment's credits.
+    Holding the credit, it would wait at its commit for the partita the undo of the pickup holds, and the undo for the
+    credit: the link takes the partita before the credit. The undo is refused while the payment is allocated."""
+    _reseed()
+    customer = eh.company_customer()
+    ticket, credit = collected_partita(customer)
+    paid, _warnings = credits.record_payment(_payment_body(customer, credit, D("10.00")), actor=None)
+    document = {"kind": "commercial", "rt_serial": "99MEY123456", "number": "0042-0041",
+                "issued_on": paid.received_on.isoformat(), "amount": "10.00"}
+    link = ("link", lambda: credits.link_payment_document(paid.id, {"fiscal_document": document}, actor=None),
+            PAYMENT_LOCKS)
+    undo = ("undo", lambda: _undo_pickup(ticket), PICKUP_LOCKS)
+    leader, follower = (link, undo) if first == "link" else (undo, link)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    # the link holds the customer, the undo the partita: both first locks at once
+    assert result["overlap"] == "both_locked", result
+    assert result["outcomes"] == {"link": "ok", "undo": "credit_has_payments"}
+    paid.refresh_from_db()
+    links = FiscalDocumentCredit.objects.filter(document=paid.fiscal_document).values_list("ticket_id", "credit_id")
+    assert list(links) == [(ticket.id, credit.id)]
+    assert (QueueTicket.objects.get(pk=ticket.id).status, PartitaCredit.objects.get(pk=credit.id).status) == (
+        QueueTicket.STATUS_COLLECTED, PartitaCredit.STATUS_OPEN)
     connection.close()

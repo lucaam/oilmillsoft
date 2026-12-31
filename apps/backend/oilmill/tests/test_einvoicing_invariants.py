@@ -292,8 +292,8 @@ def test_a_generation_and_the_void_of_its_payment_never_deadlock(monkeypatch):
     held = threading.Event()
     locked_credits = credits._locked_credits
 
-    def slow(credit_ids):
-        result = locked_credits(credit_ids)
+    def slow(credit_ids, **kwargs):
+        result = locked_credits(credit_ids, **kwargs)
         if threading.current_thread().name == "generate" and not held.is_set():
             held.set()
             threading.Event().wait(1.0)  # holds what it locked while the void starts
@@ -429,8 +429,8 @@ def test_a_void_and_the_allocation_of_its_payment_never_deadlock(monkeypatch):
     held = threading.Event()
     locked_credits = credits._locked_credits
 
-    def slow(credit_ids):
-        result = locked_credits(credit_ids)
+    def slow(credit_ids, **kwargs):
+        result = locked_credits(credit_ids, **kwargs)
         if threading.current_thread().name == "allocate" and not held.is_set():
             held.set()
             threading.Event().wait(1.0)

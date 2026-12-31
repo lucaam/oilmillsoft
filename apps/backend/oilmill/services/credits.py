@@ -593,9 +593,18 @@ def _lock_partite_of(credit_ids, ticket_ids=()):
     list(QueueTicket.objects.select_for_update(no_key=True).filter(pk__in=partite).order_by("id").values_list("id", flat=True))
 
 
-def _locked_credits(credit_ids):
-    """The credits, locked by increasing id (§1.4 point 9)."""
+def _document_partite(document_id) -> set:
+    """The partite a document's links name: its reconciliation refresh writes their items."""
+    if document_id is None:
+        return set()
+    links = FiscalDocumentCredit.objects.filter(document_id=document_id, ticket__isnull=False)
+    return set(links.values_list("ticket_id", flat=True))
+
+
+def _locked_credits(credit_ids, *, ticket_ids=()):
+    """The credits, locked by increasing id after their partite and ``ticket_ids`` (§1.4 point 9)."""
     ids = sorted(set(credit_ids))
+    _lock_partite_of(ids, ticket_ids)
     if not ids:
         return {}
     credits = PartitaCredit.objects.select_for_update(of=("self",)).select_related("customer", "campaign", "ticket").filter(
@@ -697,7 +706,6 @@ def _plan_allocations(customer, amount, manual, *, auto):
     sum within the payment), or the automatic ones on the customer's open credits by due date.
     Their partite, then the credits, are locked by id."""
     if manual is not None:
-        _lock_partite_of([credit_id for credit_id, _ in manual])
         credits = _locked_credits([credit_id for credit_id, _ in manual])
         plan = []
         for credit_id, share in manual:
@@ -717,7 +725,6 @@ def _plan_allocations(customer, amount, manual, *, auto):
     if not auto:
         return []
     ids = list(PartitaCredit.objects.filter(customer=customer, status=PartitaCredit.STATUS_OPEN).values_list("id", flat=True))
-    _lock_partite_of(ids)
     credits = sorted(_locked_credits(ids).values(), key=lambda credit: (credit.due_date or date.max, credit.id))
     plan = []
     remaining = amount
@@ -1340,7 +1347,8 @@ def link_payment_document(payment_id, data, *, actor):
     if choice is None:
         raise CreditError(400, "fiscal_document_required", "Indica il documento fiscale da collegare.")
     with transaction.atomic():
-        payment = _locked_payment(payment_id)
+        # the customer first, as the other writers of its payments: the partite of the credits come after it
+        payment = _locked_payment(payment_id, lock_owner=True)
         if payment.voided_at is not None:
             raise CreditError(409, "payment_voided", "L'incasso è stornato.", payment_id=payment.id)
         if payment.fiscal_document is not None and payment.fiscal_document.voided_at is None:
@@ -1348,7 +1356,8 @@ def link_payment_document(payment_id, data, *, actor):
                               document_id=payment.fiscal_document_id)
         # the credits only: a bulk sale's allocation has its own invoice
         allocations = list(payment.allocations.filter(credit__isnull=False))
-        credits = _locked_credits([allocation.credit_id for allocation in allocations])
+        credits = _locked_credits([allocation.credit_id for allocation in allocations],
+                                  ticket_ids=_document_partite(value) if choice == "existing" else ())
         plan = [(credits[allocation.credit_id], allocation.amount) for allocation in allocations]
         if choice == "new":
             if value["amount"] is None:
@@ -1409,14 +1418,15 @@ def _parse_links(raw):
     return parsed
 
 
-def _link_targets(keys):
+def _link_targets(keys, *, document_id=None):
     """``{key: (ticket, credit | None)}`` of the links' targets (partite, then credits, locked by id, §1.4):
     a credit and its partita, or a partita and its credit when it has a live one. 400
     ``invalid_allocation`` for a target that does not exist, ``nothing_to_certify`` for a
     partita without a delivery and without a credit."""
     credit_ids = {pk for kind, pk in keys if kind == "credit"}
     ticket_ids = {pk for kind, pk in keys if kind == "ticket"}
-    _lock_partite_of(credit_ids, ticket_ids)
+    # the partite before reading their live credit: a pickup undone meanwhile has cancelled it
+    _lock_partite_of(credit_ids, ticket_ids | _document_partite(document_id))
     live_by_ticket = dict(
         PartitaCredit.objects.filter(ticket_id__in=ticket_ids).exclude(status=PartitaCredit.STATUS_CANCELLED)
         .values_list("ticket_id", "id")
@@ -1530,7 +1540,8 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
             # a document entered wrong (the till's slip is right): the sale stays and waits for its document again;
             # the sale first, as the counter takes it before its document
             locked_sale = RetailSale.objects.select_for_update(of=("self",)).filter(pk=sale["id"]).first()
-        # lock order §1.4: payments, then credits by id, then the document
+        # lock order §1.4: the partite of its links, payments, then credits by id, then the document
+        _lock_partite_of((), _document_partite(document_id))
         payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
         credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
             "credit_id", flat=True)
@@ -1619,7 +1630,7 @@ def link_credit(document_id, data, *, actor):
     ``einvoice_links_immutable`` (``unlink_credit`` too)."""
     (key, amount), = _parse_links([data if isinstance(data, dict) else {}])
     with transaction.atomic():
-        ticket, credit = _link_targets([key])[key]
+        ticket, credit = _link_targets([key], document_id=document_id)[key]
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
@@ -1651,7 +1662,8 @@ def unlink_credit(document_id, link_id, *, actor):
         link = FiscalDocumentCredit.objects.filter(document_id=document_id, pk=link_id).first()
         if link is None:
             raise CreditError(404, "not_found", "Collegamento non trovato.")
-        credit = _locked_credits([link.credit_id])[link.credit_id] if link.credit_id else None
+        locked = _locked_credits([link.credit_id] if link.credit_id else [], ticket_ids=_document_partite(document_id))
+        credit = locked[link.credit_id] if link.credit_id else None
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)

@@ -609,6 +609,75 @@ def test_two_check_ins_with_the_slot_order_place_their_partite_one_after_the_oth
     assert order == [earlier_ticket.id, later_ticket.id, walk_in.id]
 
 
+def _waiting_partite(*, before_slot, after_slot, slot_start, first_position=10):
+    """Partite waiting at consecutive positions: ``before_slot`` created before ``slot_start``, then ``after_slot``."""
+    tickets = [QueueTicketFactory() for _ in range(before_slot + after_slot)]
+    for index, ticket in enumerate(tickets):
+        created = slot_start - timedelta(hours=1) if index < before_slot else timezone.now()
+        QueueTicket.objects.filter(pk=ticket.pk).update(position=first_position + index, created_at=created)
+    return tickets
+
+
+def _positions():
+    return dict(QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).values_list("id", "position"))
+
+
+@pytest.mark.django_db
+def test_with_the_slot_order_the_booked_partita_takes_the_place_of_the_first_after_its_slot(office):
+    _enable(booking_queue_priority="slot_order")
+    slot_start = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    early, first, second = _waiting_partite(before_slot=1, after_slot=2, slot_start=slot_start)
+    customer = CustomerFactory()
+    booking = _row(_calendar(), slot_start, B.STATUS_CHECKED_IN, customer=customer, checked_in_at=timezone.now())
+    WeighingFactory(customer=customer)
+    ticket, event = queue_service.enqueue_request(customer, actor=office)
+    # never the position of the partita before it (10): the ones from the first after the slot on move one place
+    assert _positions() == {early.id: 10, ticket.id: 11, first.id: 12, second.id: 13}
+    assert event.payload["shifted_positions"] == [[first.id, 11], [second.id, 12]]
+    converted = AuditEvent.objects.get(event_type="booking.converted", target_id=str(booking.id))
+    assert (converted.payload["position"], converted.payload["shifted_positions"]) == (11, [[first.id, 11], [second.id, 12]])
+
+
+@pytest.mark.django_db
+def test_with_the_slot_order_the_advance_starts_the_partita_before_the_booked_one_first(office):
+    _enable(booking_queue_priority="slot_order")
+    config = AppConfiguration.get_current()
+    config.milling_capacity = 2
+    config.save(update_fields=["milling_capacity"])
+    slot_start = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    customer = CustomerFactory()
+    booked = QueueTicketFactory(customer=customer)  # an older row than the others: the lower id
+    early, first = _waiting_partite(before_slot=1, after_slot=1, slot_start=slot_start)
+    QueueTicket.objects.filter(pk=booked.pk).update(position=20)
+    booking = _row(_calendar(), slot_start, B.STATUS_CONFIRMED, customer=customer)
+    _booking, ticket, _warnings = service.check_in(booking.id, actor=office)
+    assert ticket.id == booked.id
+    order = list(QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).order_by("position", "id")
+                 .values_list("id", flat=True))
+    assert order == [early.id, booked.id, first.id]
+    result, _event = queue_service.advance(actor=office)
+    assert result["started_ids"] == [early.id, booked.id]
+    assert QueueTicket.objects.get(pk=first.pk).status == QueueTicket.STATUS_QUEUED
+
+
+@pytest.mark.django_db
+def test_the_undo_of_the_enqueue_of_a_booked_partita_puts_the_others_back_in_their_places(office):
+    _enable(booking_queue_priority="slot_order")
+    slot_start = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    early, first, second = _waiting_partite(before_slot=1, after_slot=2, slot_start=slot_start)
+    customer = CustomerFactory()
+    booking = _row(_calendar(), slot_start, B.STATUS_CHECKED_IN, customer=customer, checked_in_at=timezone.now())
+    WeighingFactory(customer=customer)
+    ticket, event = queue_service.enqueue_request(customer, actor=office)
+    assert _positions()[first.id] == 12
+    QueueTicket.objects.filter(pk=second.pk).update(position=30)  # moved meanwhile: its new place stays
+    queue_service.undo(event.id, actor=office)
+    assert not QueueTicket.objects.filter(pk=ticket.id).exists()
+    assert _positions() == {early.id: 10, first.id: 11, second.id: 30}
+    booking.refresh_from_db()
+    assert (booking.status, getattr(booking, "queue_ticket", None)) == (B.STATUS_CHECKED_IN, None)
+
+
 def _earlier_today(hours):
     """``hours`` before now, but on today's date: just after midnight a delivery two hours ago would be
     yesterday's, and the same-day join would not apply. The order of two calls stays (2 before 1)."""
