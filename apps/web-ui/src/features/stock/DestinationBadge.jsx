@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Group, List, Modal, Skeleton, Stack, Text } from '@mantine/core'
+import { Button, Group, Modal, Skeleton, Stack, Text } from '@mantine/core'
 import { IconLock, IconPencil } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
+import { ErrorAlert, Notice, StatusBadge, WarningList, notify } from '../../ui'
 import DestinationControls from './DestinationControls'
 import { acknowledgeCodes, stockErrorText, tankLabel, warningText } from './stockFormat'
 import useStockTanks from './useStockTanks'
@@ -141,15 +141,8 @@ function DestinationModal({ ticket, onClose, onChanged }) {
               error={error?.message}
               mixedHint={t('stock.destination.mixed_origin_confirm')}
             />
-            {confirmWarnings && (
-              <Notice tone="warning" title={t('stock.destination.confirm_title')} data-test-subj="stock-destination-warnings">
-                <List size="sm">
-                  {confirmWarnings.map((warning, index) => (
-                    <List.Item key={`${warning.code}-${index}`} data-test-subj={`stock-destination-warning-${warning.code}`}>{warningText(t, warning)}</List.Item>
-                  ))}
-                </List>
-              </Notice>
-            )}
+            <WarningList warnings={confirmWarnings} textOf={(warning) => warningText(t, warning)} title={t('stock.destination.confirm_title')}
+              testSubj="stock-destination-warnings" itemTestSubj="stock-destination-warning" />
           </>
         )}
         <Group justify="flex-end" gap="sm">

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
-import { IconAlertTriangle, IconDatabase, IconLock } from '@tabler/icons-react'
+import { IconDatabase, IconLock } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatEuro, formatPercent, formatPricePerKg, millToday, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, DetailList, ErrorAlert, Notice, notify } from '../../ui'
+import { DateField, DecimalInput, DetailList, ErrorAlert, Notice, WarningList, notify } from '../../ui'
 import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import StructuredReasonFields from '../compliance/StructuredReasonFields'
@@ -403,59 +403,50 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
             </List>
           </ErrorAlert>
         )}
-        {warnings.length > 0 && (
-          <Notice
-            tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
-            icon={<IconAlertTriangle size={18} />}
-            title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
-            data-test-subj="delivery-warnings"
-          >
-            <Stack gap="sm">
-              <List size="sm">
-                {warnings.map((warning, index) => (
-                  <List.Item key={`${warning.code}-${index}`} data-test-subj={`delivery-warning-${warning.code}`} data-severity={warning.severity || 'warning'}>
-                    {deliveryWarningText(t, warning)}
-                  </List.Item>
-                ))}
-              </List>
-              {reasonWarnings.filter(isStructured).map((warning) => (
-                <Box key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
-                  <Text size="xs" mb={4}>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</Text>
-                  <StructuredReasonFields
-                    value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
-                    onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
-                    showErrors={Boolean(warning.reason_invalid)}
-                    serverRefused={Boolean(warning.reason_invalid)}
-                    idPrefix={`delivery-confirm-${warning.code}`}
-                    testSubj={`delivery-confirm-reason-${warning.code}`}
-                  />
-                </Box>
-              ))}
-              {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
-                const value = confirmReasons[warning.code] ?? ''
-                const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
-                return (
-                  <Textarea
-                    key={warning.code}
-                    label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
-                    description={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
-                    autosize
-                    minRows={2}
-                    maxLength={CONFIRM_REASON.max}
-                    value={value}
-                    error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
-                    onChange={(event) => {
-                      const text = event.currentTarget.value
-                      setConfirmReasons((previous) => ({ ...previous, [warning.code]: text }))
-                    }}
-                    disabled={busy}
-                    data-test-subj={`delivery-confirm-reason-${warning.code}`}
-                  />
-                )
-              })}
-            </Stack>
-          </Notice>
-        )}
+        <WarningList
+          warnings={warnings}
+          textOf={(warning) => deliveryWarningText(t, warning)}
+          tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
+          title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
+          testSubj="delivery-warnings"
+          itemTestSubj="delivery-warning"
+        >
+          {reasonWarnings.filter(isStructured).map((warning) => (
+            <Box key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
+              <Text size="xs" mb={4}>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</Text>
+              <StructuredReasonFields
+                value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
+                onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
+                showErrors={Boolean(warning.reason_invalid)}
+                serverRefused={Boolean(warning.reason_invalid)}
+                idPrefix={`delivery-confirm-${warning.code}`}
+                testSubj={`delivery-confirm-reason-${warning.code}`}
+              />
+            </Box>
+          ))}
+          {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
+            const value = confirmReasons[warning.code] ?? ''
+            const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
+            return (
+              <Textarea
+                key={warning.code}
+                label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
+                description={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
+                autosize
+                minRows={2}
+                maxLength={CONFIRM_REASON.max}
+                value={value}
+                error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
+                onChange={(event) => {
+                  const text = event.currentTarget.value
+                  setConfirmReasons((previous) => ({ ...previous, [warning.code]: text }))
+                }}
+                disabled={busy}
+                data-test-subj={`delivery-confirm-reason-${warning.code}`}
+              />
+            )
+          })}
+        </WarningList>
         {shownError && (
           <ErrorAlert
             error={deliveryErrorText(t, shownError, submitError ? 'molenda.save_failed' : 'molenda.preview_failed')}

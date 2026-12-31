@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, List, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { Box, Button, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconArrowBackUp, IconFileText, IconHistory, IconPackageExport, IconPlus, IconTag } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
+import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, WarningList, notify } from '../../ui'
 import { DOP_ORIGINS, bottlingErrorText, capacityText, lineLiters, litersText, parseUnits, sumLiters, tankCertification } from '../bottling/bottlingModel'
 import { printSign } from '../bottling/ddtPrint'
 import LabelledModal from '../bottling/LabelledModal'
@@ -16,18 +16,6 @@ import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLo
 import { CATEGORIES, CLASSIFIED_ONLY_KINDS, OFFICE_KINDS, REASON_KINDS, labelsErrorText, labelsWarningText, notForSale, reasonValid, unclassified } from './labelsModel'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
-
-function Warnings({ warnings, testSubj }) {
-  const { t } = useTranslation()
-  if (!warnings?.length) return null
-  return (
-    <Notice tone="warning" title={t('labels.warnings_title')} data-test-subj={testSubj}>
-      <List size="sm">
-        {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{labelsWarningText(t, warning)}</List.Item>)}
-      </List>
-    </Notice>
-  )
-}
 
 // A lot of the mill's own oil: an L (or an L1 to label later) from the mill's oil in a tank, the
 // TMC proposed by the policy (a practice), the harvest campaign when all of one harvest, the
@@ -147,7 +135,7 @@ function MillLotFlyout({ onClose, onSaved }) {
       {pending ? (
         <>
           <Notice tone="success" title={t('labels.stock.lot_done', { lot: pending.lot_code })} data-test-subj="mill-lot-done" />
-          <Warnings warnings={warnings} testSubj="mill-lot-warnings" />
+          <WarningList warnings={warnings} textOf={(warning) => labelsWarningText(t, warning)} title={t('labels.warnings_title')} testSubj="mill-lot-warnings" />
         </>
       ) : (
         <>
@@ -252,7 +240,7 @@ function MillLotFlyout({ onClose, onSaved }) {
             disabled={busy}
             data-test-subj="mill-lot-labelled"
           />
-          {warnings.length > 0 && <Warnings warnings={warnings} testSubj="mill-lot-warnings" />}
+          <WarningList warnings={warnings} textOf={(warning) => labelsWarningText(t, warning)} title={t('labels.warnings_title')} testSubj="mill-lot-warnings" />
         </>
       )}
     </FormDrawer>

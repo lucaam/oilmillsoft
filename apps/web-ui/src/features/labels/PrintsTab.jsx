@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, List, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { Box, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { IconPrinter } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { fetchAll, onDataChanged } from '../../lib/api'
 import { apiDecimal, formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, WarningList, notify } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { createPrint, loadArticles, loadLotLabelData, loadPrints, loadTemplates, previewPrint, printLabels, saveLotLabelData } from './labelsApi'
 import { labelsErrorText, labelsWarningText, parseCount } from './labelsModel'
@@ -31,18 +31,6 @@ export function LabelPreview({ content }) {
         </Paper>
       ))}
     </SimpleGrid>
-  )
-}
-
-function WarningList({ warnings, testSubj }) {
-  const { t } = useTranslation()
-  if (!warnings?.length) return null
-  return (
-    <Notice tone="warning" title={t('labels.warnings_title')} data-test-subj={testSubj}>
-      <List size="sm">
-        {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{labelsWarningText(t, warning)}</List.Item>)}
-      </List>
-    </Notice>
   )
 }
 
@@ -311,7 +299,7 @@ function PrintFlyout({ onClose, onPrinted }) {
       {preview && (
         <Stack gap="sm">
           <Text size="sm" data-test-subj="label-print-counts">{t('labels.prints.counts', { count: preview.counts.labels, columns: preview.counts.grid[0], rows: preview.counts.grid[1] })}</Text>
-          <WarningList warnings={preview.warnings} testSubj="label-print-warnings" />
+          <WarningList warnings={preview.warnings} textOf={(warning) => labelsWarningText(t, warning)} title={t('labels.warnings_title')} testSubj="label-print-warnings" />
           <LabelPreview content={preview.content} />
         </Stack>
       )}

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, List, Progress, Stack, Text, Title } from '@mantine/core'
-import { IconAlertTriangle, IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
+import { Box, Button, Group, Progress, Stack, Text, Title } from '@mantine/core'
+import { IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError, fetchPage } from '../../lib/api'
 import { formatDate, formatDateTime, formatPercent, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ConfirmModal, DataTable, DetailList, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
+import { ConfirmModal, DataTable, DetailList, ErrorAlert, FormDrawer, StatusBadge, WarningList, notify } from '../../ui'
 import SianTankClassificationsLink from '../sian/SianTankClassificationsLink'
 import TankQualificationBadge, { originLabel } from './TankQualificationBadge'
 import ReverseMovementModal from './ReverseMovementModal'
@@ -186,14 +186,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
         </Progress.Root>
       </Stack>
       <DetailList items={details} />
-      {(tank.warnings || []).length > 0 && (
-        <Box data-test-subj="tanks-detail-warnings">
-          <Text size="sm" fw={600}>{t('tanks.warnings')}</Text>
-          <List size="sm" spacing={2} icon={<IconAlertTriangle size={16} color="var(--mantine-color-yellow-6)" />}>
-            {tank.warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`}>{warningText(t, warning)}</List.Item>)}
-          </List>
-        </Box>
-      )}
+      <WarningList warnings={tank.warnings} textOf={(warning) => warningText(t, warning)} title={t('tanks.warnings')} testSubj="tanks-detail-warnings" />
       <Title order={3} size="h5">{t('tanks.owners')}</Title>
       <Box data-test-subj="tanks-owners">
         <DataTable

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, onDataChanged } from '../../lib/api'
 import { formatDate, formatEuro, formatTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
+import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge, WarningList } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { cancelSale, confirmSale, createSale, loadCatalogue, loadRtStatus } from './retailApi'
 import {
@@ -32,14 +32,7 @@ const priceOf = (row) => ({ unit_gross: row.unit_gross, unit_price: row.unit_pri
 // The warnings of an answer of the counter, to read before going on: they stay until the next step.
 export function Warnings({ warnings, testSubj, title }) {
   const { t } = useTranslation()
-  if (!warnings?.length) return null
-  return (
-    <Notice tone="warning" title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
-      <List size="sm" spacing={2}>
-        {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{retailWarningText(t, warning)}</List.Item>)}
-      </List>
-    </Notice>
-  )
+  return <WarningList warnings={warnings} textOf={(warning) => retailWarningText(t, warning)} title={title ?? t('retail.warnings_title')} testSubj={testSubj} />
 }
 
 // The document of the till copied by the operator: serial and number "zzzz-nnnn" as printed, the
