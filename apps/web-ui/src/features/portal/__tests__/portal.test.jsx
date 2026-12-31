@@ -359,16 +359,35 @@ describe('CustomerPortal', () => {
     expect(readPortalKey(TOKEN)).toBeNull()
   })
 
-  it('leaves the failure of the receipt behind when another link is opened', async () => {
+  it('opens another link fresh: its own PIN, nothing of the partita, failure or key of the previous one', async () => {
     writePortalKey(TOKEN, KEY)
-    const fetchMock = vi.fn().mockResolvedValueOnce(json(200, queued)).mockResolvedValueOnce(json(500, {})).mockResolvedValueOnce(json(200, queued))
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(200, queued)).mockResolvedValueOnce(json(500, {})).mockResolvedValue(json(200, queued))
     vi.stubGlobal('fetch', fetchMock)
     const { rerender } = renderPortal()
     fireEvent.click(await screen.findByTestId('portal-receipt'))
     expect(await screen.findByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
+
     rerender(<CustomerPortal token="tok-other" />)
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/v1/public/links/tok-other/portal/')).toBe(true))
+    expect(await screen.findByTestId('portal-pin')).toHaveValue('')
+    expect(screen.queryByTestId('portal-view')).not.toBeInTheDocument()
     expect(screen.queryByTestId('portal-error')).not.toBeInTheDocument()
+    // the other link is never read with the key of the first one
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      '/api/v1/public/links/tok-abc/portal/',
+      '/api/v1/public/links/tok-abc/portal/receipt/?lang=it',
+    ])
+    expect(readPortalKey('tok-other')).toBeNull()
+    expect(readPortalKey(TOKEN)).toBe(KEY)
+  })
+
+  it('does not say the session ended on another link', async () => {
+    writePortalKey(TOKEN, KEY)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(401, { detail: 'Inserisci il PIN della ricevuta.', pin_required: true, code: 'pin_required' })))
+    const { rerender } = renderPortal()
+    expect(await screen.findByTestId('portal-session-ended')).toBeInTheDocument()
+    rerender(<CustomerPortal token="tok-other" />)
+    expect(screen.getByTestId('portal-pin')).toBeInTheDocument()
+    expect(screen.queryByTestId('portal-session-ended')).not.toBeInTheDocument()
   })
 
   it('forgets a failed refresh on "Exit"', async () => {
