@@ -96,6 +96,8 @@ export function FilterButton({ filter, values, onToggle }) {
             ? <Badge component="span" size="sm" circle>{values.length}</Badge>
             : <IconChevronDown size={14} />}
           onClick={() => combobox.toggleDropdown()}
+          // a combobox takes no name from its text: the filter's, with the choices it has
+          aria-label={typeof filter.name === 'string' ? [filter.name, values.length || null].filter(Boolean).join(' ') : undefined}
           data-test-subj={`data-table-filter-${filter.field}`}
         >
           {filter.name}

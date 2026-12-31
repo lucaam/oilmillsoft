@@ -164,7 +164,7 @@ describe('AuditPage', () => {
     // the filtered list shows that type only, while the options stay the server's types
     await waitFor(() => expect(screen.queryByTestId('audit-row-10')).toBeNull())
     expect(screen.getByTestId('audit-row-11')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^Tipo evento/ }))
+    fireEvent.click(screen.getByRole('combobox', { name: /^Tipo evento/ }))
     const listbox = await screen.findByRole('listbox')
     await waitFor(() => expect(within(listbox).getAllByRole('option').map((option) => option.textContent))
       .toEqual(['Cliente creato', 'Inserimento in coda', 'Pesata registrata']))
@@ -176,7 +176,7 @@ describe('AuditPage', () => {
     types = () => ({ ok: false, status: 500, json: async () => ({ detail: 'down' }) })
     renderPage()
     await screen.findByTestId('audit-row-11')
-    fireEvent.click(screen.getByRole('button', { name: /^Tipo evento/ }))
+    fireEvent.click(screen.getByRole('combobox', { name: /^Tipo evento/ }))
     const listbox = await screen.findByRole('listbox')
     // the list is virtualized: every option says how many there are
     await waitFor(() => expect(within(listbox).getAllByRole('option')[0]).toHaveAttribute('aria-setsize', String(AUDIT_EVENT_TYPES.length)))

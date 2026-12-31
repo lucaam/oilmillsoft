@@ -205,7 +205,8 @@ describe('CustomerPortal', () => {
     fireEvent.change(screen.getByTestId('portal-pin'), { target: { value: '123456' } })
     fireEvent.click(screen.getByTestId('portal-unlock'))
     expect(await screen.findByTestId('portal-view')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    // the view shows while the portal's own request starts
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ pin: '123456' })
   })
 

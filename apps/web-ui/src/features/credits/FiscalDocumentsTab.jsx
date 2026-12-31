@@ -210,7 +210,7 @@ export default function FiscalDocumentsTab({ user }) {
         method: 'POST', body: fields, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(errorText(err, 'credits.fiscal.void_failed'))
+      throw new Error(errorText(err, 'credits.fiscal.void_failed'), { cause: err })
     }
     notify.success(t('credits.fiscal.voided'))
     setVoiding(null)

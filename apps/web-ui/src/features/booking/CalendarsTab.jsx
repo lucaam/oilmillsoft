@@ -30,6 +30,9 @@ export default function CalendarsTab({ overview, onChanged }) {
   const [closures, setClosures] = useState([])
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
+  // the lines come with the overview, their calendars after: until then a line would offer to
+  // create the calendar it already has
+  const [loaded, setLoaded] = useState(false)
   const mounted = useRef(true)
   const lines = overview?.lines
 
@@ -40,6 +43,7 @@ export default function CalendarsTab({ overview, onChanged }) {
       if (!mounted.current) return
       setCalendars(calendarData || [])
       setClosures(closureData || [])
+      setLoaded(true)
     } catch (failure) {
       if (mounted.current) setError(errorText(failure, 'booking.calendars.load_failed'))
     }
@@ -92,7 +96,7 @@ export default function CalendarsTab({ overview, onChanged }) {
       <Stack gap="xs">
         <Title order={3} size="h5">{t('booking.calendars.title')}</Title>
         <Text size="sm" c="dimmed">{t('booking.calendars.description')}</Text>
-        <DataTable items={rows} columns={columns} searchable={false} rowProps={({ line }) => ({ 'data-test-subj': `bookings-calendar-row-${line.code}` })} />
+        <DataTable items={loaded ? rows : []} loading={!loaded && !error} columns={columns} searchable={false} rowProps={({ line }) => ({ 'data-test-subj': `bookings-calendar-row-${line.code}` })} />
       </Stack>
       <Closures calendars={calendars} closures={closures} onChanged={load} />
       {editing && <CalendarFlyout line={editing.line} calendar={editing.calendar} onClose={() => setEditing(null)} onSaved={saved} />}

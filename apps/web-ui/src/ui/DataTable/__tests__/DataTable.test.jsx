@@ -123,20 +123,20 @@ describe('DataTable filters', () => {
   it('offer their options from a toolbar button, as pills once chosen; Escape closes the list', () => {
     renderTable({ items: customers, filters: [provinceFilter], quickFilters: qualityChips })
     const toolbar = screen.getByTestId('data-table-toolbar')
-    fireEvent.click(within(toolbar).getByRole('button', { name: /Provincia/ }))
+    fireEvent.click(within(toolbar).getByRole('combobox', { name: /Provincia/ }))
     expect(screen.getByRole('listbox', { name: 'Provincia' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('option', { name: 'BA' }))
     expect(shownIds()).toEqual([1, 3, 5]) // BA, not BAT
     expect(screen.getByTestId('data-table-clause-province')).toHaveTextContent('Provincia: BA')
 
-    fireEvent.click(within(toolbar).getByRole('button', { name: /Provincia/ }))
+    fireEvent.click(within(toolbar).getByRole('combobox', { name: /Provincia/ }))
     expect(screen.getByRole('option', { name: 'BA' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(screen.getByRole('option', { name: 'Foggia' })) // one value at a time
     expect(shownIds()).toEqual([4])
     expect(screen.getByTestId('data-table-clause-province')).toHaveTextContent('Provincia: Foggia')
 
-    fireEvent.click(within(toolbar).getByRole('button', { name: /Provincia/ }))
-    fireEvent.keyDown(within(toolbar).getByRole('button', { name: /Provincia/ }), { key: 'Escape' })
+    fireEvent.click(within(toolbar).getByRole('combobox', { name: /Provincia/ }))
+    fireEvent.keyDown(within(toolbar).getByRole('combobox', { name: /Provincia/ }), { key: 'Escape' })
     expect(screen.queryByRole('listbox')).toBeNull()
 
     // with a chip: both apply, and "Reset filters" takes off both and the text

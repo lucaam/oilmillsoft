@@ -251,6 +251,20 @@ describe('BookingsPage', () => {
     expect(writes[0].body).toMatchObject({ is_active: true, slot_minutes: 60, weekly_hours: { mon: [['08:00', '12:00']], tue: [['14:00', '18:00']] } })
   })
 
+  // the lines come with the overview, their calendars after: no «Crea calendario» on a line that
+  // has one, before it is read
+  it('offers to edit a line\'s calendar only once the calendars are read', async () => {
+    let release
+    const held = new Promise((resolve) => { release = resolve })
+    const { reads } = server(routes([[/^GET \/booking\/calendars\//, () => held]]))
+    wrap(<BookingsPage user={office} />, '/bookings?tab=calendars')
+    await waitFor(() => expect(reads().some((path) => path.startsWith('/booking/calendars/'))).toBe(true))
+    expect(screen.queryByTestId('bookings-calendar-edit-L1')).toBeNull()
+    release([{ id: 9, line_id: 4, line_code: 'L1', line_name: 'Linea 1', is_active: true, slot_minutes: 60, slot_capacity_kg: '800.000',
+      weekly_hours: { mon: [['08:00', '12:00']] }, min_kg: null, max_kg: null, valid_from: null, valid_to: null }])
+    expect(await screen.findByTestId('bookings-calendar-edit-L1')).toHaveTextContent('Modifica')
+  })
+
   it('the tablet has the day and the list only, and checks a booking in with 48 px targets', async () => {
     act(() => writeTouchMode('on'))
     const { writes } = server(routes([

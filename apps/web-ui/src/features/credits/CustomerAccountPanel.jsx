@@ -147,7 +147,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         method: 'POST', body: fields, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(errorText(err, 'credits.account.void_failed'))
+      throw new Error(errorText(err, 'credits.account.void_failed'), { cause: err })
     }
     notify.success(t('credits.account.voided'))
     setVoiding(null)

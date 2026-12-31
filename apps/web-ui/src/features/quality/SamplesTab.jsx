@@ -137,7 +137,7 @@ export default function SamplesTab({ user, laboratories = [] }) {
     try {
       await sender.send(`ship-sample:${sample.id}:${JSON.stringify(body)}`, (idempotencyKey) => apiFetch(paths.sample(sample.id), { method: 'PATCH', body, idempotencyKey }))
     } catch (err) {
-      throw new Error(qualityErrorText(err, 'quality.samples.ship_failed'))
+      throw new Error(qualityErrorText(err, 'quality.samples.ship_failed'), { cause: err })
     }
     setShipping(null)
     notify.success(t('quality.samples.ship_done', { code: sample.code }))

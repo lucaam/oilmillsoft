@@ -376,7 +376,7 @@ function ItemsTab({ user }) {
     try {
       await submissions.send(`${name}:${item.id}`, (idempotencyKey) => apiFetch(path, { method: 'POST', body: fields, idempotencyKey }))
     } catch (err) {
-      throw new Error(errorText(err, 'reconciliation.action_failed', 'credits'))
+      throw new Error(errorText(err, 'reconciliation.action_failed', 'credits'), { cause: err })
     }
     done(t('reconciliation.voided'))
   }

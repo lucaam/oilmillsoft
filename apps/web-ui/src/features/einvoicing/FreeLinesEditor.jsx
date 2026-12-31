@@ -18,7 +18,7 @@ export const emptyLine = () => ({
 export function linesFromDraft(einvoice) {
   return (einvoice?.lines ?? []).filter((line) => line.kind === 'free').map((line) => {
     const quantity = trimDecimal(line.quantity)
-    let price = ''
+    let price
     if (einvoice.prices_include_vat) price = quantity ? divideDecimal(line.amount_gross, line.quantity) ?? '' : trimDecimal(line.amount_gross)
     else price = trimDecimal(line.unit_price)
     return {

@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import navIt from './src/locales/it/nav.json'
+import navIt from './src/locales/it/nav.json' with { type: 'json' }
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
 const BRAND = { primary: '#a95a18', background: '#f8edd8' }
