@@ -55,15 +55,6 @@ const renderPage = (role = 'admin', entry = '/revenue_today?date_from=2026-11-13
 )
 
 describe('revenue rows and periods', () => {
-  it('shows the price the weighings were billed at, not the default price of the row', () => {
-    expect(revenueRow(MARIO)).toMatchObject({ price_text: '0.15', mixed_prices: false, missing_price: false })
-    const repriced = revenueRow({ ...MARIO, weighings: MARIO.weighings.map((line) => ({ ...line, price_per_kg: '0.1350' })) })
-    expect(repriced).toMatchObject({ price_text: '0.135', price_value: 0.135 })
-    const mixed = revenueRow({ ...MARIO, weighings: [MARIO.weighings[0], { ...MARIO.weighings[1], price_per_kg: '0.2000' }] })
-    expect(mixed).toMatchObject({ mixed_prices: true, price_text: null })
-    expect(revenueRow(ANNA)).toMatchObject({ missing_price: true, has_weighings: true })
-  })
-
   it('uses the price the backend applied, or "prezzi diversi" when it says mixed_prices', () => {
     // new shape: price_per_kg is the applied price (here unlike the lines, to tell them apart)
     expect(revenueRow({ ...MARIO, price_per_kg: '0.1400', mixed_prices: false })).toMatchObject({ price_text: '0.14', mixed_prices: false, missing_price: false })
