@@ -223,6 +223,7 @@
       "delivery_mode": "Delivery",
       "obligation": "Obligation",
       "load_failed": "Could not load the commitments.",
+      "members_failed": "Could not load the active members.",
       "save_failed": "Commitment not saved.",
       "edit": "Edit",
       "edit_title": "Commitment of member no. {{number}}"

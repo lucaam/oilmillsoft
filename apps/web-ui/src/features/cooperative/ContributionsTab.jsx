@@ -237,17 +237,29 @@ const EDITABLE = Object.freeze(['hectares', 'expected_kg', 'obligation', 'delive
 function CommitmentModal({ campaignId, commitment = null, onClose, onSaved }) {
   const { t } = useTranslation()
   const [members, setMembers] = useState([])
+  // a failed read of the members is said, never an empty choice
+  const [membersError, setMembersError] = useState('')
   const [form, setForm] = useState(() => commitmentForm(commitment))
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    if (commitment) return
-    loadMembers({ status: 'active' }).then((list) => {
+  const readMembers = useCallback(async (signal) => {
+    setMembersError('')
+    try {
+      const list = await loadMembers({ status: 'active' }, { signal })
       setMembers(list)
       setForm((previous) => ({ ...previous, member_id: previous.member_id || String(list[0]?.id ?? '') }))
-    }).catch(() => setMembers([]))
-  }, [commitment])
+    } catch (failure) {
+      if (failure?.name === 'AbortError' || signal?.aborted) return
+      setMembersError(cooperativeErrorText(t, failure, 'cooperative.commitments.members_failed'))
+    }
+  }, [t])
+  useEffect(() => {
+    if (commitment) return undefined
+    const request = new AbortController()
+    readMembers(request.signal)
+    return () => request.abort()
+  }, [commitment, readMembers])
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     setFieldErrors((previous) => ({ ...previous, [key]: null }))
@@ -289,8 +301,11 @@ function CommitmentModal({ campaignId, commitment = null, onClose, onSaved }) {
         {commitment ? (
           <Text size="sm" data-test-subj="cooperative-commitment-member">{`${commitment.member.number} - ${commitment.member.full_name}`}</Text>
         ) : (
-          <NativeSelect label={t('cooperative.contributions.member')} data={members.map((member) => ({ value: String(member.id), label: `${member.number} - ${member.customer.full_name}` }))}
-            value={form.member_id} onChange={(event) => set('member_id')(event.currentTarget.value)} data-test-subj="cooperative-commitment-member" />
+          <>
+            <NativeSelect label={t('cooperative.contributions.member')} data={members.map((member) => ({ value: String(member.id), label: `${member.number} - ${member.customer.full_name}` }))}
+              value={form.member_id} onChange={(event) => set('member_id')(event.currentTarget.value)} data-test-subj="cooperative-commitment-member" />
+            <ErrorAlert error={membersError} onRetry={() => readMembers()} data-test-subj="cooperative-commitment-members-error" />
+          </>
         )}
         <DecimalInput label={t('cooperative.commitments.hectares')} error={fieldErrors.hectares ?? (hectares === null)} value={form.hectares} onChange={set('hectares')}
           data-test-subj="cooperative-commitment-hectares" />

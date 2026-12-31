@@ -370,6 +370,25 @@ describe('the commitment of a member', () => {
     expect(await within(modal).findByText('Valore non valido. Ammessi: Tutta la produzione, Una quota.')).toBeInTheDocument()
     expect(within(modal).queryByTestId('cooperative-commitment-error')).toBeNull()
   })
+
+  it('says when the members cannot be read, never an empty choice, and reads them again on request', async () => {
+    let read = 0
+    server([
+      ['/cooperative/contributions/', page([])],
+      ['/cooperative/prevalence/', { warnings: [] }],
+      ['/cooperative/commitments/', { results: [] }],
+      ['/cooperative/members/', () => ((read += 1) > 1 ? page([MEMBER]) : [{ detail: 'Errore interno.' }, 500])],
+    ])
+    wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    fireEvent.click(await screen.findByTestId('cooperative-commitment-new'))
+    const modal = await screen.findByTestId('cooperative-commitment-modal')
+    expect(await within(modal).findByTestId('cooperative-commitment-members-error')).toHaveTextContent('Errore interno.')
+    expect(within(modal).getByTestId('cooperative-commitment-save')).toBeDisabled()
+    fireEvent.click(within(modal).getByTestId('cooperative-commitment-members-error-retry'))
+    expect(await within(modal).findByRole('option', { name: '1 - Socio Uno' })).toBeInTheDocument()
+    expect(within(modal).queryByTestId('cooperative-commitment-members-error')).toBeNull()
+    expect(within(modal).getByTestId('cooperative-commitment-member')).toHaveValue('9')
+  })
 })
 
 describe('the change of a commitment', () => {

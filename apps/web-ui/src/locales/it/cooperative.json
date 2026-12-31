@@ -223,6 +223,7 @@
       "delivery_mode": "Consegna",
       "obligation": "Obbligo",
       "load_failed": "Impossibile caricare gli impegni.",
+      "members_failed": "Impossibile caricare i soci attivi.",
       "save_failed": "Impegno non salvato.",
       "edit": "Modifica",
       "edit_title": "Impegno del socio n. {{number}}"
