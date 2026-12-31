@@ -21,12 +21,12 @@ from ..serializers import (
 )
 from ..services import audit
 from ..services.accounts import people, setup_code_matches
+from ..services.profiles import _get_or_create_profile
 from ..services.sso import sso_active, sso_available
 from ..throttling import LoginRateThrottle, clear_login_failures, client_ip, reserve_login_attempt
 
 User = get_user_model()
 from .common import (
-    _get_or_create_profile,
     error_response,
 )
 

@@ -228,4 +228,4 @@ Le correzioni automatiche (`--fix`) **non** si usano nella caccia: la skill non 
                   print(f"{p}:{f.lineno} {f.name}")
   EOF
   ```
-- Confini dell'architettura: il contratto import-linter proposto è nella skill `refactor-sicuro` (`importlinter.ini`). Su `66da5a92` ha 1 contratto rispettato e 3 violati da due import, `permissions.py:40` → `views.common` e `models.py:364` → `services.numbering`; `services/customers.py:42` → `serializers` è un'eccezione dichiarata.
+- Confini dell'architettura: il contratto import-linter proposto è nella skill `refactor-sicuro` (`importlinter.ini`). Dal branch `refactor/be-residui-2` i quattro contratti sono rispettati, con due eccezioni dichiarate: `services.customers` → `serializers` e `models` → `services.numbering`. Una violazione nuova è un rilievo.

@@ -89,3 +89,13 @@ def test_two_first_reads_of_a_configuration_on_an_empty_database_make_one_row(mo
     assert errors == []
     assert model.objects.count() == 1
     assert pks["leader"] == pks["follower"] == model.objects.get().pk
+
+
+@pytest.mark.parametrize("model", [WeighingConfiguration, AppConfiguration, ScaleConfiguration])
+def test_the_current_configuration_is_the_existing_row_or_a_new_one_with_pk_1(model):
+    model.objects.all().delete()
+    assert model.get_current().pk == 1
+    model.objects.all().delete()
+    model.objects.create(pk=7)
+    assert model.get_current().pk == 7
+    assert list(model.objects.values_list("pk", flat=True)) == [7]

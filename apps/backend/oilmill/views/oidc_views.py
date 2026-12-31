@@ -18,8 +18,9 @@ from ..models import AppConfiguration
 from ..permissions import SUPERUSER, roles_required
 from ..serializers import UserProfileSerializer
 from ..services import sso
+from ..services.profiles import _get_or_create_profile
 from ..throttling import LoginRateThrottle, SSORateThrottle
-from .common import _get_or_create_profile, error_response
+from .common import error_response
 
 LINK_PAGE = "/confirm-oidc-link"
 

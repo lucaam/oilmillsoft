@@ -12,10 +12,6 @@ from rest_framework.response import Response
 from ..customer_quality import FIELDS as QUALITY_FIELDS
 from ..customer_quality import WARNINGS, customer_quality_issues
 from ..errors import DomainError
-from ..models import (
-    UserProfile,
-)
-from ..notification_prefs import default_preferences_for
 from ..pagination import StandardPagination
 from ..services.common import as_id
 
@@ -115,14 +111,6 @@ def _record_audit_event(event_type, payload, *, actor, **kwargs):
     return record(event_type, payload, actor=actor, **kwargs)
 
 
-def _get_default_auto_close_fullscreen_views_for_role(role):
-    return role not in {
-        UserProfile.ROLE_SUPERUSER,
-        UserProfile.ROLE_ADMIN,
-        UserProfile.ROLE_OFFICE,
-    }
-
-
 def _parse_bool(value):
     if isinstance(value, bool):
         return value
@@ -135,24 +123,6 @@ def _parse_bool(value):
         if normalized in {"false", "0", "no", "off"}:
             return False
     raise ValueError("boolean expected")
-
-
-def _get_or_create_profile(user):
-    initial_role = UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else UserProfile.ROLE_VIEWER
-    profile, _ = UserProfile.objects.get_or_create(
-        user=user,
-        defaults={
-            "role": initial_role,
-            "notification_preferences": default_preferences_for(initial_role),
-            "auto_close_fullscreen_views": _get_default_auto_close_fullscreen_views_for_role(initial_role),
-            "is_active": True,
-        },
-    )
-    desired_role = UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else profile.role
-    if desired_role != profile.role:
-        profile.role = desired_role
-        profile.save(update_fields=["role", "updated_at"])
-    return profile
 
 
 def _filter_customers_by_quality(queryset, correction_code=None):

@@ -32,9 +32,9 @@ from ..serializers import (
 from ..services import portal as portal_service
 from ..services.insights import build_operations_insights
 from ..services.partita import is_third_party
+from ..services.profiles import _get_or_create_profile
 from ..throttling import PublicUnlockRateThrottle
 from .common import (
-    _get_or_create_profile,
     _parse_bool,
     _record_audit_event,
     error_response,

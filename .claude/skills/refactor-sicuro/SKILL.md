@@ -123,10 +123,8 @@ Si prova in modo effimero, senza dipendenze nel progetto:
 ```bash
 cd apps/backend && uvx --from import-linter lint-imports --config ../../.claude/skills/refactor-sicuro/importlinter.ini
 ```
-Su `66da5a92` il primo contratto è rispettato e gli altri tre no, per due import:
-- `permissions.py:40` importa `views.common._get_or_create_profile`: rompe il 2 e il 4, perché quasi tutti i servizi importano `permissions`;
-- `models.py:364` importa `services.numbering`: rompe il 3 e il 4.
+Dal branch `refactor/be-residui-2` i quattro contratti sono rispettati. Due eccezioni sono dichiarate in `ignored_imports`, ciascuna con il suo motivo:
+- `services.customers` → `serializers`: il servizio dei clienti valida con `CustomerSerializer` per la vista, per la pesata che crea il cliente e per la prenotazione accettata;
+- `models` → `services.numbering`: `QueueTicket.save` numera la partita nuova sotto il lock dei contatori.
 
-`services/customers.py:42` → `serializers` è un'eccezione dichiarata nel contratto (`ignored_imports`): il servizio dei clienti valida con `CustomerSerializer` per la vista, per la pesata che crea il cliente e per la prenotazione accettata.
-
-Sono import locali per evitare un ciclo. Metterlo in CI è una **dipendenza di sviluppo da far approvare al titolare**. Fino ad allora un refactoring non deve aggiungere violazioni: lancia il comando prima e dopo e confronta l'elenco.
+Metterlo in CI è una **dipendenza di sviluppo da far approvare al titolare**. Fino ad allora un refactoring non deve aggiungere violazioni: lancia il comando prima e dopo e confronta l'elenco.
