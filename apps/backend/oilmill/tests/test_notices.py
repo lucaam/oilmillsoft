@@ -211,7 +211,8 @@ def test_a_new_template_needs_a_known_event_and_a_free_key(client):
     unknown = _post(client, "/api/v1/notification-templates/", {"event": "payment_due", "channel": "sms", "language": "it", "body": "x"})
     assert unknown.status_code == 400 and unknown.json()["code"] == "invalid"
     taken = _post(client, "/api/v1/notification-templates/", {"event": "oil_ready", "channel": "sms", "language": "it", "body": "x"})
-    assert taken.status_code == 400 and taken.json()["code"] == "template_exists"
+    assert (taken.status_code, taken.json()["code"]) == (409, "template_exists")
+    assert NotificationTemplate.objects.filter(event="oil_ready", channel="sms", language="it").count() == 1
 
 
 def test_the_preview_renders_a_real_partita_in_the_template_language(client, settings):

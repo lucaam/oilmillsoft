@@ -253,8 +253,8 @@ def _check_article_item(kind, attrs, *, price_list, instance):
     per piece, never automatic, one active per article; another kind names no article."""
     field, refusals = ARTICLE_ITEMS[kind]
 
-    def refuse(rule, refused_field):
-        return ChargesError(refusals[rule]["detail"], 400, code=refusals[rule]["code"], field=refused_field)
+    def refuse(rule, refused_field, status=400):
+        return ChargesError(refusals[rule]["detail"], status, code=refusals[rule]["code"], field=refused_field)
 
     value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
     article = value(field)
@@ -276,7 +276,7 @@ def _check_article_item(kind, attrs, *, price_list, instance):
         if instance is not None:
             others = others.exclude(pk=instance.pk)
         if others.exists():
-            raise refuse("exists", field)
+            raise refuse("exists", field, 409)
 
 
 def check_by_product_item(attrs, *, price_list, instance=None):

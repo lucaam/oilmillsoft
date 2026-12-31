@@ -93,7 +93,7 @@ class NotificationTemplateListView(APIView):
     def post(self, request):
         key = {field: request.data.get(field) for field in ("event", "channel", "language")}
         if all(isinstance(value, str) for value in key.values()) and NotificationTemplate.objects.filter(**key).exists():
-            return error_response("Esiste già un template per evento, canale e lingua.", "template_exists")
+            return error_response("Esiste già un template per evento, canale e lingua.", "template_exists", status.HTTP_409_CONFLICT)
         serializer = NotificationTemplateSerializer(data=request.data)
         data, refused = _validated(serializer)
         if refused:

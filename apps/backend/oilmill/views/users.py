@@ -57,7 +57,7 @@ class UserManagementViewSet(viewsets.ViewSet):
 
         requested_role = data.get("role", UserProfile.ROLE_VIEWER)
         if User.objects.filter(username=data["username"]).exists():
-            return error_response("Username già in uso.", "username_taken", field="username")
+            return error_response("Username già in uso.", "username_taken", status.HTTP_409_CONFLICT, field="username")
 
         new_user = User.objects.create_user(
             username=data["username"],

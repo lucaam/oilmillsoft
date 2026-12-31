@@ -280,7 +280,7 @@ def test_a_finished_product_item_names_its_article_with_its_own_rate(client):
     assert created.status_code == 201, created.content
     assert (created.json()["kind"], created.json()["product_article"]) == ("finished_product", article.pk)
     again = _json(client, "post", url, {**base, "code": "EVO5B"})
-    assert (again.status_code, again.json()["code"]) == (400, "product_article_item_exists")
+    assert (again.status_code, again.json()["code"]) == (409, "product_article_item_exists")
     assert PriceListItem.objects.get(pk=created.json()["id"]).product_article == article
     # never a charge of a partita
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_COMPLETED)

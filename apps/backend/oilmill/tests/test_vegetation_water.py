@@ -448,7 +448,11 @@ def test_containers_crud_and_the_single_default(office):
     first = response.json()["id"]
     second = h.post(office, CONTAINERS, {"code": "V2", "name": "Vasca 2", "volume_m3": "40", "is_default": True}).json()["id"]
     assert list(VegetationWaterContainer.objects.filter(is_default=True).values_list("id", flat=True)) == [second]
-    assert h.post(office, CONTAINERS, {"code": "V1", "name": "Doppia", "volume_m3": "1"}).json()["code"] == "duplicate_code"
+    taken = h.post(office, CONTAINERS, {"code": "V1", "name": "Doppia", "volume_m3": "1"})
+    assert (taken.status_code, taken.json()["code"], taken.json()["field"]) == (409, "duplicate_code", "code")
+    renamed = h.patch(office, f"{CONTAINERS}{second}/", {"code": "V1"})
+    assert (renamed.status_code, renamed.json()["code"]) == (409, "duplicate_code")
+    assert sorted(VegetationWaterContainer.objects.values_list("code", flat=True)) == ["V1", "V2"]
     assert h.post(office, CONTAINERS, {"code": "V3", "name": "X", "volume_m3": "1", "comune_code": "72006"}).json()["code"] == (
         "invalid_comune_code")
     response = h.patch(office, f"{CONTAINERS}{first}/", {"is_active": False, "storage_notice_ref": "Prot. 123",

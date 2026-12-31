@@ -590,7 +590,7 @@ def save_text(kind, data, *, actor, pk=None):
         elif verify is False:
             row.verified, row.verified_at, row.verified_by = False, None, None
         if row.is_active and model.objects.filter(is_active=True, **{key: getattr(row, key)}).exclude(pk=row.pk).exists():
-            raise LabelError(400, "label_text_exists", "Esiste già un testo attivo per questo codice: modificalo o disattivalo.",
+            raise LabelError(409, "label_text_exists", "Esiste già un testo attivo per questo codice: modificalo o disattivalo.",
                              field=key, **{key: getattr(row, key)})
         if pk is not None:
             row.updated_at = timezone.now()
@@ -598,7 +598,7 @@ def save_text(kind, data, *, actor, pk=None):
             with transaction.atomic():
                 row.save()
         except IntegrityError:
-            raise LabelError(400, "label_text_exists", "Esiste già un testo attivo per questo codice.", field=key) from None
+            raise LabelError(409, "label_text_exists", "Esiste già un testo attivo per questo codice.", field=key) from None
         after = text_snapshot(kind, row)
         if before is None:
             audit("label_text.created", after, actor=actor, target=row, after=after)

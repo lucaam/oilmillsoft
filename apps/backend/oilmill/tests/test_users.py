@@ -126,7 +126,7 @@ def test_every_refusal_of_the_user_management_has_its_code(client):
     }
 
     assert {name: (response.status_code, response.json()["code"]) for name, response in answers.items()} == {
-        "not_found": (404, "not_found"), "username_taken": (400, "username_taken"), "invalid_role": (400, "invalid_role"),
+        "not_found": (404, "not_found"), "username_taken": (409, "username_taken"), "invalid_role": (400, "invalid_role"),
         "own_account": (400, "own_account"), "own_account_delete": (400, "own_account"),
         "invalid_password": (400, "invalid_password"),
     }
