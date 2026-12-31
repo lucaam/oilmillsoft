@@ -55,8 +55,8 @@ describe('AdminPage SSO tab', () => {
     expect(screen.getByTestId('admin-sso-role-map').getAttribute('style')).toContain('font-family: var(--mantine-font-family-monospace)')
     expect(screen.getByText('Mappa gruppi → ruoli (JSON)').closest('.mantine-Textarea-root').getAttribute('style') ?? '').not.toMatch(/font-family/)
     // gone with the old flow: the role-sync button and the "link by email" policy
-    expect(screen.queryByTestId('admin-sso-sync')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('admin-sso-existing-user')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /sincronizza/i })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: /stessa email/i })).toBeNull()
     const options = [...screen.getByTestId('admin-sso-default-role').querySelectorAll('option')].map((option) => option.value)
     expect(options).toEqual(['', 'viewer', 'forklift', 'tablet', 'office']) // never admin or superuser
   })
