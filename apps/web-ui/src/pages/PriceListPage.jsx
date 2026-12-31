@@ -307,7 +307,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
         </form>
       </FormDrawer>
       {confirming && (
-        <ConfirmModal title={t('price_list.page.item_delete')} danger onClose={() => setConfirming(false)}
+        <ConfirmModal title={t('price_list.page.item_delete')} confirmLabel={t('price_list.page.item_delete')} danger onClose={() => setConfirming(false)}
           onConfirm={() => { setConfirming(false); remove() }}>
           {t('price_list.page.item_delete_confirm', { code: item.code })}
         </ConfirmModal>
@@ -572,7 +572,8 @@ export default function PriceListPage({ user }) {
         />
       )}
       {deleting && (
-        <ConfirmModal title={t('price_list.page.delete')} danger onClose={() => setDeleting(false)} onConfirm={() => { setDeleting(false); deleteList() }}>
+        <ConfirmModal title={t('price_list.page.delete')} confirmLabel={t('price_list.page.delete')} danger onClose={() => setDeleting(false)}
+          onConfirm={() => { setDeleting(false); deleteList() }}>
           {t('price_list.page.delete_confirm', { name: detail?.name })}
         </ConfirmModal>
       )}

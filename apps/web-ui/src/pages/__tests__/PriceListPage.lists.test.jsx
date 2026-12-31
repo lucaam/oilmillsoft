@@ -120,8 +120,28 @@ describe('the price lists of the administrators', () => {
     fireEvent.click(await screen.findByTestId('confirmModalCancelButton'))
     expect(writes).toEqual([])
     fireEvent.click(screen.getByTestId('price-list-delete'))
-    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    const confirm = await screen.findByTestId('confirmModalConfirmButton')
+    expect(confirm).toHaveTextContent('Elimina listino')
+    fireEvent.click(confirm)
     await waitFor(() => expect(writes).toEqual([{ method: 'DELETE', path: '/price-lists/4/', body: null }]))
+  })
+
+  it('delete an item only after the confirmation, which names it', async () => {
+    const { writes } = server([
+      [/^GET \/price-lists\/$/, [LIST]],
+      [/^GET \/price-lists\/4\/$/, LIST],
+      [/^DELETE \/price-lists\/4\/items\/1\/$/, [null, 204]],
+    ])
+    renderUi(<PriceListPage user={ADMIN} />)
+    fireEvent.click(within(await screen.findByTestId('price-item-row-MOL')).getByTestId('price-item-edit'))
+    fireEvent.click(within(await screen.findByTestId('price-item-flyout')).getByTestId('price-item-delete'))
+    const modal = await screen.findByTestId('confirm-modal')
+    expect(modal).toHaveTextContent('Eliminare la voce MOL?')
+    const confirm = within(modal).getByTestId('confirmModalConfirmButton')
+    expect(confirm).toHaveTextContent('Elimina voce')
+    expect(writes).toEqual([])
+    fireEvent.click(confirm)
+    await waitFor(() => expect(writes).toEqual([{ method: 'DELETE', path: '/price-lists/4/items/1/', body: null }]))
   })
 
   it('change only the by-products and the finished products of a list used by closed charges', async () => {

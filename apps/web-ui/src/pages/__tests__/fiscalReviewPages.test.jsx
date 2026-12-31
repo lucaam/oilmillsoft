@@ -266,7 +266,9 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
     fireEvent.click(within(flyout).getByTestId('recon-partita-cancel'))
 
     fireEvent.click(within(posRow).getByTestId('recon-action-confirm_document'))
-    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    const confirm = await screen.findByTestId('confirmModalConfirmButton')
+    expect(confirm).toHaveTextContent('Conferma documento')
+    fireEvent.click(confirm)
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/fiscal-documents/9/confirm/' })
   })

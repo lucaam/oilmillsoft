@@ -582,6 +582,7 @@ function ItemsTab({ user }) {
       {confirmingDocument && (
         <ConfirmModal
           title={t('reconciliation.actions.confirm_document')}
+          confirmLabel={t('reconciliation.actions.confirm_document')}
           onClose={() => setConfirmingDocument(null)}
           onConfirm={() => {
             const item = confirmingDocument
