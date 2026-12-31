@@ -216,7 +216,7 @@ export default function AdminPage({ user }) {
   const handleOidcSave = async (e) => {
     e.preventDefault()
     setOidcError('')
-    let parsedRoleMap = {}
+    let parsedRoleMap
     try {
       parsedRoleMap = JSON.parse(oidc.oidc_role_map || '{}')
     } catch {

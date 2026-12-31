@@ -29,7 +29,7 @@ function upgrade(db) {
 export function openDb() {
   if (dbPromise) return dbPromise
   dbPromise = new Promise((resolve) => {
-    let factory = null
+    let factory
     try {
       factory = globalThis.indexedDB || null
     } catch {

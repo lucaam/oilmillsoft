@@ -211,7 +211,7 @@ export default function TicketCard({
   const kilos = ticket.olives_kg != null ? formatKg(ticket.olives_kg) : null
   const line = ticket.batch?.line ? t('queue.board.on_line', { line: ticket.batch.line.code }) : null
   const detailText = (parts) => <Text size="sm" data-test-subj="queue-card-details">{parts.filter(Boolean).join(' · ')}</Text>
-  let details = null
+  let details
   if (ticket.status === 'milling') {
     details = (
       <>

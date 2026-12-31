@@ -128,7 +128,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
     try {
       await apiFetch(paths.certificate(analysis.id), { method: 'POST', body: form })
     } catch (err) {
-      throw new Error(qualityErrorText(err, 'quality.analyses.attach_failed'))
+      throw new Error(qualityErrorText(err, 'quality.analyses.attach_failed'), { cause: err })
     }
     setAttaching(null)
     notify.success(t('quality.analyses.attached', { number: analysis.report_number }))
