@@ -249,13 +249,10 @@ function rgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-// The text of a colour's variants: the first shade, from `order`, that reads (4.5:1) on every
-// surface and on the colour's own tint over each of them, so a badge or a light button stays
-// readable on a page, a card or a selected row; past the scale, the last shade taken further
-// towards `toward` (black in light mode, white in dark) until it reads.
-function variantText(shades, surfaces, tint, order, toward) {
-  const backgrounds = surfaces.flatMap((surface) => [surface, mix(surface, shades[6], tint)])
-  const reads = (color) => backgrounds.every((background) => contrastRatio(color, background) >= 4.5)
+// The first shade, from `order`, that stands out at `ratio` from every background; past the scale,
+// the last shade taken further towards `toward` (black in light mode, white in dark) until it does.
+function firstShadeAt(ratio, shades, backgrounds, order, toward) {
+  const reads = (color) => backgrounds.every((background) => contrastRatio(color, background) >= ratio)
   const index = order.find((candidate) => reads(shades[candidate]))
   if (index !== undefined) return shades[index]
   const last = shades[order[order.length - 1]]
@@ -264,6 +261,13 @@ function variantText(shades, surfaces, tint, order, toward) {
     if (reads(color)) return color
   }
   return toward
+}
+
+// The text of a colour's variants: readable (4.5:1) on every surface and on the colour's own tint
+// over each of them, so a badge or a light button stays readable on a page, a card or a selected row.
+function variantText(shades, surfaces, tint, order, toward) {
+  const backgrounds = surfaces.flatMap((surface) => [surface, mix(surface, shades[6], tint)])
+  return firstShadeAt(4.5, shades, backgrounds, order, toward)
 }
 
 function accentVariables(theme, scheme) {
