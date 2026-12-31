@@ -127,6 +127,30 @@ describe('NotifyActions', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Server email non raggiungibile o invio rifiutato')
   })
 
+  it('writes the reason of a failed or skipped notice next to its outcome, which the keyboard reaches', async () => {
+    routes({
+      'GET /customer-notifications/?ticket_id=12': { results: [{ id: 9, channel: 'email', status: 'failed', error_code: 'smtp_error' }], availability: available },
+      'GET /customer-notifications/?ticket_id=13': { results: [{ id: 10, channel: 'sms', status: 'skipped', error_code: 'no_consent' }], availability: available },
+      'GET /customer-notifications/?ticket_id=14': { results: [{ id: 11, channel: 'email', status: 'sent', error_code: '' }], availability: available },
+    })
+    wrap(
+      <>
+        <NotifyActions ticket={{ ...ready(), status: 'collected' }} user={office} />
+        <NotifyActions ticket={{ ...ready({ id: 5 }), id: 13 }} user={office} />
+        <NotifyActions ticket={{ ...ready({ id: 6 }), id: 14 }} user={office} />
+      </>,
+    )
+    expect(await screen.findByTestId('notice-reason-12')).toHaveTextContent('Server email non raggiungibile o invio rifiutato')
+    expect(await screen.findByTestId('notice-reason-13')).toHaveTextContent('Il cliente non ha dato il consenso per questo canale')
+    await screen.findByTestId('notice-status-14')
+    expect(screen.queryByTestId('notice-reason-14')).toBeNull() // sent: nothing to explain
+    // the tooltip of the outcome opens from the keyboard too
+    const target = screen.getByTestId('notice-status-12')
+    expect(target).toHaveAttribute('tabindex', '0')
+    fireEvent.focus(target)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Server email non raggiungibile o invio rifiutato')
+  })
+
   it('queues the email only after the confirmation, with an Idempotency-Key, and says it is sending', async () => {
     let sent = false
     const calls = routes({

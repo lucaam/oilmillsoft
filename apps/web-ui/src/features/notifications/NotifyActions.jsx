@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Group, Tooltip } from '@mantine/core'
+import { ActionIcon, Box, Group, Text, Tooltip } from '@mantine/core'
 import { IconClock, IconDeviceMobile, IconMail } from '@tabler/icons-react'
 import { NetworkError, apiFetch, describeError, onDataChanged } from '../../lib/api'
 import { uuidv4 } from '../../offline/ids'
@@ -124,6 +124,8 @@ function NoticeButtons({ ticket }) {
 
   const loading = state === null
   const lastOf = latestByChannel(state?.results)
+  // why a notice did not go: on screen, not only in the tooltip (touch and keyboard have no hover)
+  const reason = latest && ['failed', 'skipped'].includes(latest.status) && latest.error_code ? reasonText(latest.error_code) : ''
   return (
     <>
       <Group gap="xs" wrap="wrap">
@@ -154,8 +156,9 @@ function NoticeButtons({ ticket }) {
         })}
         {latest && (
           <Tooltip label={latest.error_code ? reasonText(latest.error_code) : t(`notices.status.${latest.status}`)}>
-            {/* one subject per partita: a list of ready partite has a notice-status each */}
-            <Box component="span" data-test-subj={`notice-status-${ticketId}`}>
+            {/* one subject per partita: a list of ready partite has a notice-status each; focusable,
+                so the keyboard opens the tooltip too */}
+            <Box component="span" tabIndex={0} data-test-subj={`notice-status-${ticketId}`}>
               <StatusBadge
                 tone={statusColor(latest.status)}
                 leftSection={pending ? <IconClock size={12} /> : null}
@@ -168,6 +171,7 @@ function NoticeButtons({ ticket }) {
             </Box>
           </Tooltip>
         )}
+        {reason && <Text size="xs" c="dimmed" data-test-subj={`notice-reason-${ticketId}`}>{reason}</Text>}
       </Group>
       {confirming && (
         <ConfirmModal
