@@ -81,7 +81,7 @@ describe('PaymentFlyout (B2, C1, C2)', () => {
     const method = await screen.findByTestId('payment-method')
     expect([...method.querySelectorAll('option')].map((option) => option.value)).toEqual(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
     expect(screen.getByTestId('payment-vat-note')).toHaveTextContent('Importi IVA inclusa')
-    expect(screen.queryByTestId('payment-oil-kg')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: /olio/i })).toBeNull()
     expect(screen.getByTestId('payment-document-molenda-hint')).toHaveTextContent('55,00')
   })
 })
