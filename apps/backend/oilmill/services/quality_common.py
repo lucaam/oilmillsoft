@@ -2,14 +2,14 @@
 ``quality.updated`` event and the owner as the endpoints and the audit show it (never a name in the audit).
 """
 
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from ..errors import DomainError
-from . import staff_alerts
+from . import common, staff_alerts
 from .common import CENT
 
 TENTH = Decimal("0.1")
@@ -91,21 +91,15 @@ def parse_decimal(value, field, *, decimal_places, max_digits, minimum=None, max
     return rounded
 
 
+DAY_DETAILS = {"missing": "Data non valida (AAAA-MM-GG).", "invalid": "Data non valida (AAAA-MM-GG).",
+               "future": "La data non può essere futura."}
+
+
 def parse_day(value, field, *, required=True, not_future=True, default=None):
-    if value in (None, ""):
-        if required:
-            raise QualityError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=field)
-        return default
-    try:
-        day = value if isinstance(value, date) and not isinstance(value, datetime) else parse_date(str(value))
-    except ValueError:
-        day = None
-    if day is None:
-        raise QualityError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=field)
-    today = timezone.localdate()
-    if not_future and day > today:
-        raise QualityError(400, "date_in_future", "La data non può essere futura.", field=field)
-    if day < today - timedelta(days=MAX_BACK_DAYS * 3):
+    """``common.parse_day`` on the text as sent (a padded date is refused), never older than three years."""
+    day = common.parse_day(value, field, error=QualityError, required=required, default=default,
+                           allow_future=not not_future, details=DAY_DETAILS, parse=parse_date)
+    if day is not None and day < timezone.localdate() - timedelta(days=MAX_BACK_DAYS * 3):
         raise QualityError(400, "invalid_date", "Data troppo vecchia.", field=field)
     return day
 

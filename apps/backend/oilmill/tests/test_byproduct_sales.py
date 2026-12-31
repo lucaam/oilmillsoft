@@ -377,6 +377,20 @@ def test_cash_split_suspect_of_a_known_customer_asks_a_confirmation_with_a_note(
     assert post(office, SALES, sale_body(pit, customer_id=customer.id, method="pos")).status_code == 201
 
 
+@pytest.mark.parametrize("acknowledge, answer", [
+    ("cash_split_suspect", (409, "confirmation_required")),
+    ({"cash_split_suspect": True}, (409, "confirmation_required")),
+    ([7, None, {"cash_split_suspect": 1}], (409, "confirmation_required")),
+    (["cash_split_suspect", 7], (400, "note_required")),
+])
+def test_the_acknowledge_of_a_sale_counts_only_the_strings_of_a_list(office, pit, acknowledge, answer):
+    customer = CustomerFactory()
+    PaymentFactory(customer=customer, amount=D("4980.00"), received_on=timezone.localdate() - timedelta(days=2))
+    response = post(office, SALES, sale_body(pit, customer_id=customer.id, acknowledge=acknowledge))
+    assert (response.status_code, response.json()["code"]) == answer
+    assert ByProductSale.objects.count() == 0
+
+
 def test_earlier_cash_sales_of_the_customer_count_in_the_window(office, pit):
     customer = CustomerFactory()
     ByProductMovementFactory(product=pit, units=1300)

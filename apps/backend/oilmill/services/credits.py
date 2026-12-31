@@ -8,11 +8,11 @@ documents, the reconciliation items.
 
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import partial
 
 from django.db import IntegrityError, transaction
 from django.db.models import Min, Sum
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from ..errors import DomainError
 from ..models import (
@@ -34,9 +34,9 @@ from ..models import (
     QueueTicket,
     RetailSale,
 )
-from . import staff_alerts, thresholds
+from . import common, staff_alerts, thresholds
 from .audit import record as audit
-from .common import CENT, quantize, text, user_or_none
+from .common import CENT, quantize, refresh_reconciliation, text, user_or_none
 from .einvoicing.common import visible_fiscal_documents
 from .partita import is_third_party, require_third_party
 
@@ -63,9 +63,7 @@ class CreditError(DomainError):
 
 
 def parse_amount(value, field="amount", *, required=True, maximum=MAX_AMOUNT):
-    """A positive amount at the cent: 400 ``invalid_decimal`` for anything that is not a number
-    or has more decimals than the column, 400 ``invalid_amount`` for 0, a negative or too big
-    one."""
+    """A positive amount at the cent, at most ``maximum``."""
     if value is None or value == "":
         if required:
             raise CreditError(400, "invalid_amount", f"Importo mancante ({field}).", field=field)
@@ -89,25 +87,7 @@ def parse_amount(value, field="amount", *, required=True, maximum=MAX_AMOUNT):
     return rounded
 
 
-def parse_day(value, field, *, default=None, allow_future=False):
-    """An ISO date (``YYYY-MM-DD``); ``default`` when absent; 400 ``invalid_date`` otherwise, or ``date_in_future``
-    when it is after today (Europe/Rome) and the future is not allowed."""
-    if value is None or value == "":
-        if default is not None:
-            return default
-        raise CreditError(400, "invalid_date", f"Data mancante ({field}).", field=field)
-    if isinstance(value, date):
-        day = value
-    else:
-        try:
-            day = parse_date(str(value).strip())
-        except ValueError:
-            day = None
-    if day is None:
-        raise CreditError(400, "invalid_date", f"Data non valida ({field}).", field=field)
-    if not allow_future and day > timezone.localdate():
-        raise CreditError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
-    return day
+parse_day = partial(common.parse_day, error=CreditError, details={"invalid": "Data non valida ({field})."})
 
 
 def is_choice(value, choices) -> bool:
@@ -120,7 +100,7 @@ def is_choice(value, choices) -> bool:
 
 
 def reason_text(value, *, code, field="reason", minimum=REASON_MIN_LENGTH):
-    """A free reason of at least ``minimum`` characters (400 ``code``) and at most 200."""
+    """A free reason of at least ``minimum`` characters and at most 200."""
     reason = value.strip() if isinstance(value, str) else ""
     if len(reason) < minimum:
         raise CreditError(400, code, f"Scrivi un motivo di almeno {minimum} caratteri.", field=field, min_length=minimum)
@@ -144,12 +124,6 @@ def customer_kind(customer) -> str:
 
 def _publish_credit(credit_id):
     staff_alerts.publish("credit.updated", id=credit_id)
-
-
-def _refresh(**subjects):
-    from . import reconciliation  # at call time: reconciliation reads the credits' models
-
-    reconciliation.refresh(**subjects)
 
 
 # --- residuals and due dates -------------------------------------------------------------------
@@ -334,7 +308,7 @@ def _upsert_credit(ticket, amount, *, provisional, actor, cause):
              "cause": cause},
             actor=actor, target=credit, after=_credit_snapshot(credit),
         )
-        _refresh(ticket=ticket)
+        refresh_reconciliation(ticket=ticket)
         _publish_credit(credit.id)
         return credit
 
@@ -361,17 +335,16 @@ def _upsert_credit(ticket, amount, *, provisional, actor, cause):
          "after": text(credit.amount_due), "is_provisional": provisional, "cause": cause},
         actor=actor, target=credit, before=before, after=_credit_snapshot(credit),
     )
-    _refresh(ticket=ticket)
+    refresh_reconciliation(ticket=ticket)
     for link in credit.document_links.select_related("document"):  # "linked only to cancelled credits"
-        _refresh(document=link.document)
+        refresh_reconciliation(document=link.document)
     _publish_credit(credit.id)
     return credit
 
 
 def _gross(value):
-    """A gross amount, or 409 ``threshold_missing`` when it cannot be computed (prices without
-    VAT, an item without its rate and no ``DEFAULT_VAT_RATE`` in force): never a net amount
-    taken for a gross one."""
+    """A gross amount, refused when it cannot be computed (prices without VAT, an item without
+    its rate and no ``DEFAULT_VAT_RATE`` in force): never a net amount taken for a gross one."""
     if value is None:
         raise CreditError(409, "threshold_missing", "Aliquota IVA di default non definita: impossibile calcolare il lordo.",
                           threshold=thresholds.DEFAULT_VAT_RATE)
@@ -473,9 +446,9 @@ def _cancel(credit, ticket, *, actor, cause, refusal):
          "cause": cause},
         actor=actor, target=credit, before=before, after=_credit_snapshot(credit),
     )
-    _refresh(ticket=ticket)
+    refresh_reconciliation(ticket=ticket)
     for link in credit.document_links.all():
-        _refresh(document=link.document)
+        refresh_reconciliation(document=link.document)
     _publish_credit(credit.id)
     return credit
 
@@ -561,8 +534,7 @@ def pickup_check(ticket) -> dict:
 def pickup_warnings(ticket, *, user) -> list:
     """``open_balance`` when the customer still owes money after the pickup, net of its
     advances: with the residual for the STAFF, without it for anyone else; the policy
-    ``block_tablet`` refuses the pickup of a non-STAFF user (409 ``open_balance``, without
-    amounts)."""
+    ``block_tablet`` refuses the pickup of a non-STAFF user (without amounts)."""
     from ..permissions import STAFF, has_role
 
     if not is_third_party(ticket):  # the mill's own partita leaves no balance
@@ -689,10 +661,9 @@ def cash_in_window(customer, day, window_days) -> Decimal:
 
 
 def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, policy):
-    """R6: 400 ``cash_limit`` for a payment, or the cash of one partita, at or above the limit;
-    409 ``confirmation_required`` (``cash_split_suspect``) for the customer's cash within the
-    window (payments and by-product sales, ``cash_in_window``) reaching it, unless acknowledged
-    with a note. Returns the acknowledged codes."""
+    """R6: no cash payment, nor cash of one partita, at or above the limit; the customer's cash
+    within the window (payments and by-product sales, ``cash_in_window``) reaching it only with
+    ``cash_split_suspect`` acknowledged and a note. Returns the acknowledged codes."""
     limit = _cash_limit(received_on)
     if amount >= limit:
         raise CreditError(400, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.", limit=text(limit))
@@ -899,7 +870,6 @@ def linkable(document) -> bool:
 
 
 def check_linkable(document):
-    """409 ``document_not_linkable`` for a document of ``linkable`` False."""
     if not linkable(document):
         raise CreditError(409, "document_not_linkable",
                           "Il documento è una rettifica o un'autofattura: non certifica incassi né partite.",
@@ -968,8 +938,7 @@ def record_payment(data, *, actor):
     if len(reference) > 64:
         raise CreditError(400, "invalid_reference", "Riferimento troppo lungo.", field="reference")
     notes = data.get("notes").strip() if isinstance(data.get("notes"), str) else ""
-    raw_acknowledge = data.get("acknowledge") or []
-    acknowledge = [code for code in raw_acknowledge if isinstance(code, str)] if isinstance(raw_acknowledge, list) else []
+    acknowledge = common.acknowledged(data)
     manual = _parse_allocations(data.get("allocations"))
     auto = data.get("auto_allocate", True) is not False
     choice, document_value = _document_choice(data)
@@ -1033,7 +1002,7 @@ def record_payment(data, *, actor):
              "acknowledged": acknowledged, "allocated": text(sum((share for _, share in plan), ZERO))},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment)
+        refresh_reconciliation(payment=payment)
         staff_alerts.publish("payment.recorded", actor=actor, id=payment.id, customer_id=customer.id)
         for credit, _share in plan:
             _publish_credit(credit.id)
@@ -1062,10 +1031,9 @@ def _locked_payment(payment_id, *, lock_owner=False):
 
 def void_fields(data, *, earliest):
     """``{void_kind, reason, corrective_number, corrective_date}`` of a void: the
-    kind is required (``entry_error`` or ``fiscal_cancellation``, 400 ``void_kind_required``), the
-    reason too (3 to 200 characters); a fiscal cancellation names its corrective document (RT
-    void or return, credit note art. 26): number and date, not in the future nor before
-    ``earliest`` (400 ``corrective_document_required``, ``invalid_date``)."""
+    kind is required (``entry_error`` or ``fiscal_cancellation``), the reason too (3 to 200
+    characters); a fiscal cancellation names its corrective document (RT void or return, credit
+    note art. 26): number and date, not in the future nor before ``earliest``."""
     data = data if isinstance(data, dict) else {}
     kind = data.get("void_kind")
     if not is_choice(kind, VOID_KIND_CHOICES):
@@ -1120,7 +1088,7 @@ def void_payment(payment_id, data, *, actor):
              **({"bulk_sale_ids": sale_ids} if sale_ids else {})},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment)
+        refresh_reconciliation(payment=payment)
         staff_alerts.publish("payment.voided", id=payment.id, customer_id=payment.customer_id)
         for credit_id in credits:
             _publish_credit(credit_id)
@@ -1164,9 +1132,7 @@ def bulk_sale_residual(sale) -> Decimal | None:
 
 def _plan_bulk_sale(payment, sale_id, share, available):
     """``(sale, share)`` of an allocation of ``payment`` to the bulk sale ``sale_id`` (locked): the buyer's
-    sale, not voided, a sale with its total, within its residual and the payment's available part. 400
-    ``invalid_allocation``, ``allocation_exceeds_residual``, ``allocation_exceeds_payment``, ``cash_limit``;
-    409 ``sale_voided``, ``not_a_sale``, ``amount_missing``."""
+    sale, not voided, a sale with its total, within its residual and the payment's available part."""
     sale = lock_bulk_sales([sale_id]).get(sale_id)
     if sale is None or sale.buyer_id != payment.customer_id:
         raise CreditError(400, "invalid_allocation", "Vendita di sfuso non trovata per questo cliente.", bulk_sale_id=sale_id)
@@ -1202,7 +1168,7 @@ def _allocate_bulk_sale(payment, sale_id, share, available, *, actor):
     audit("payment.allocated", {"payment_id": payment.id, "allocation_id": allocation.id, "bulk_sale_id": sale.id,
                                 "amount": text(share), "residual": text(bulk_sale_residual(sale))},
           actor=actor, target=payment)
-    _refresh(payment=payment)
+    refresh_reconciliation(payment=payment)
     staff_alerts.publish("payment.updated", actor=actor, id=payment.id, customer_id=payment.customer_id)
     _publish_bulk_sale(sale.id, actor=actor)
     return [allocation]
@@ -1274,7 +1240,7 @@ def _apply_allocations(payment, plan, *, actor, cause=None):
     if payment.fiscal_document is not None and payment.fiscal_document.voided_at is None:
         FiscalDocument.objects.select_for_update().filter(pk=payment.fiscal_document_id).first()
         _link_document_to_credits(payment.fiscal_document, plan, actor=actor)
-    _refresh(payment=payment)
+    refresh_reconciliation(payment=payment)
     for credit, _share in plan:
         _publish_credit(credit.id)
     return allocations
@@ -1331,7 +1297,7 @@ def unallocate(payment_id, allocation_id, *, actor):
             allocation.delete()
             audit("payment.unallocated", {"payment_id": payment.id, "bulk_sale_id": sale.id, "amount": text(amount),
                                           "cause": "manual"}, actor=actor, target=payment)
-            _refresh(payment=payment)
+            refresh_reconciliation(payment=payment)
             staff_alerts.publish("payment.updated", actor=actor, id=payment.id, customer_id=payment.customer_id)
             _publish_bulk_sale(sale.id, actor=actor)
             return sale
@@ -1346,7 +1312,7 @@ def unallocate(payment_id, allocation_id, *, actor):
              "cause": "manual"},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment)
+        refresh_reconciliation(payment=payment)
         _publish_credit(credit.id)
     return credit
 
@@ -1396,7 +1362,7 @@ def link_payment_document(payment_id, data, *, actor):
              "kind": document.kind, "customer_number": payment.customer.customer_number},
             actor=actor, target=payment,
         )
-        _refresh(payment=payment, document=document)
+        refresh_reconciliation(payment=payment, document=document)
         staff_alerts.publish("payment.updated", id=payment.id, customer_id=payment.customer_id)
     return payment
 
@@ -1433,9 +1399,7 @@ def _parse_links(raw):
 
 def _link_targets(keys, *, document_id=None):
     """``{key: (ticket, credit | None)}`` of the links' targets (partite, then credits, locked by id, §1.4):
-    a credit and its partita, or a partita and its credit when it has a live one. 400
-    ``invalid_allocation`` for a target that does not exist, ``nothing_to_certify`` for a
-    partita without a delivery and without a credit."""
+    a credit and its partita, or a partita and its credit when it has a live one."""
     credit_ids = {pk for kind, pk in keys if kind == "credit"}
     ticket_ids = {pk for kind, pk in keys if kind == "ticket"}
     # the partite before reading their live credit: a pickup undone meanwhile has cancelled it
@@ -1518,7 +1482,7 @@ def create_document(data, *, actor):
                     _refresh_due(credit, policy)
                     _save_credit(credit, "due_date", "terms_days", "terms_basis")
                 _publish_credit(credit.id)
-        _refresh(document=document)
+        refresh_reconciliation(document=document)
     return document
 
 
@@ -1533,8 +1497,8 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
     """Void a document (ADMINS, ``void_fields``): its payments are without a document again (the
     reconciliation item reopens), its links stop certifying. ``data``: the request's body (a bare
     reason counts as a data entry error). An e-invoice of the SdI is voided only by
-    services.einvoicing (``allow_sdi``: its credit note certified, or its rejection discarded):
-    by hand, 409 ``einvoice_credit_note_required``."""
+    services.einvoicing (``allow_sdi``: its credit note certified, or its rejection discarded),
+    never by hand."""
     if isinstance(data, str) or data is None:
         data = {"void_kind": "entry_error", "reason": data}
     if not allow_sdi and FiscalDocument.objects.filter(pk=document_id, source=FiscalDocument.SOURCE_SDI).exists():
@@ -1591,17 +1555,15 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
             actor=actor, target=document,
         )
         # the sale is no longer the document's: named, or its item would wait for the nightly scan
-        _refresh(document=document, retail_sale=locked_sale)
+        refresh_reconciliation(document=document, retail_sale=locked_sale)
         for payment in payments:
-            _refresh(payment=payment)
+            refresh_reconciliation(payment=payment)
     return document
 
 
 def confirm_document(document_id, *, actor):
     """An administrator confirms an ``other`` document of subtype ``other``: from now
-    on it certifies its payments and partite (``PAYMENT_WITHOUT_DOCUMENT`` resolves). 409
-    ``document_not_confirmable`` for a document that needs no confirmation, ``document_voided``,
-    ``document_confirmed`` when it is already confirmed."""
+    on it certifies its payments and partite (``PAYMENT_WITHOUT_DOCUMENT`` resolves)."""
     with transaction.atomic():
         payments = lock_document_payments(document_id)
         document = _locked_document(document_id)
@@ -1622,17 +1584,16 @@ def confirm_document(document_id, *, actor):
              "customer_number": document.customer.customer_number if document.customer_id else None},
             actor=actor, target=document,
         )
-        _refresh(document=document)
+        refresh_reconciliation(document=document)
         for payment in payments:
-            _refresh(payment=payment)
+            refresh_reconciliation(payment=payment)
         for credit_id in sorted(set(document.credit_links.filter(credit__isnull=False).values_list("credit_id", flat=True))):
             _publish_credit(credit_id)
     return document
 
 
 def _check_links_mutable(document):
-    """409 ``einvoice_links_immutable`` for an e-invoice of the SdI: its links
-    are the partite it bills, written by services.einvoicing.issue at the generation; they change
+    """An e-invoice of the SdI keeps its links: they are the partite it bills, written by services.einvoicing.issue at the generation; they change
     only with a credit note (TD04) and a new invoice."""
     if document.source == FiscalDocument.SOURCE_SDI:
         raise CreditError(409, "einvoice_links_immutable",
@@ -1667,7 +1628,7 @@ def link_credit(document_id, data, *, actor):
         if credit is not None and is_b2b(credit.customer):
             _refresh_due(credit)
             _save_credit(credit, "due_date", "terms_days", "terms_basis")
-        _refresh(document=document)
+        refresh_reconciliation(document=document)
         if credit is not None:
             _publish_credit(credit.id)
     return link
@@ -1696,7 +1657,7 @@ def unlink_credit(document_id, link_id, *, actor):
             actor=actor, target=document,
         )
         # the partita is no longer among the document's links: refreshed by itself
-        _refresh(document=document, ticket=QueueTicket.objects.filter(pk=link.ticket_id).first() if link.ticket_id else None)
+        refresh_reconciliation(document=document, ticket=QueueTicket.objects.filter(pk=link.ticket_id).first() if link.ticket_id else None)
         if credit is not None:
             _publish_credit(credit.id)
     return document
@@ -1736,8 +1697,7 @@ def change_due_date(credit_id, data, *, actor):
 
 def set_payment_terms(customer_id, data, *, actor):
     """The customer's payment terms and VAT regime (an attribute: no VAT is computed). A business
-    with terms beyond ``B2B_TERMS_AGREEMENT_OVER`` days needs the written agreement (400
-    ``terms_agreement_required``)."""
+    with terms beyond ``B2B_TERMS_AGREEMENT_OVER`` days needs the written agreement."""
     with transaction.atomic():
         customer = lock_customer(customer_id)
         if customer is None:
