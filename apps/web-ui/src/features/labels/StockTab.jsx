@@ -13,7 +13,7 @@ import LabelledModal from '../bottling/LabelledModal'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
-import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, SALE_KINDS, labelsErrorText, labelsWarningText, notForSale, reasonValid, unclassified } from './labelsModel'
+import { CATEGORIES, CLASSIFIED_ONLY_KINDS, OFFICE_KINDS, REASON_KINDS, labelsErrorText, labelsWarningText, notForSale, reasonValid, unclassified } from './labelsModel'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 
@@ -267,7 +267,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   const { t } = useTranslation()
   const { active: tanks } = useStockTanks()
   const formats = lot.stock.map((item) => item.format)
-  const kinds = [...OFFICE_KINDS, 'sale'].filter((kind) => !notForSale(lot) || !SALE_KINDS.includes(kind))
+  const kinds = [...OFFICE_KINDS, 'sale'].filter((kind) => !notForSale(lot) || !CLASSIFIED_ONLY_KINDS.includes(kind))
   const [form, setForm] = useState({ kind: kinds[0], format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '',
     document_number: '', document_date: '' })
   const [busy, setBusy] = useState(false)
@@ -340,10 +340,11 @@ function MovementFlyout({ lot, onClose, onSaved }) {
         description={t(`labels.stock.kind_help_${form.kind}`)}
         value={form.kind}
         onChange={(event) => change({ kind: event.currentTarget.value })}
-        data={kinds.map((kind) => ({ value: kind, label: t(`labels.kinds.${kind}`) }))}
         disabled={busy}
         data-test-subj="fg-movement-kind"
-      />
+      >
+        {kinds.map((kind) => <option key={kind} value={kind} data-test-subj={`fg-movement-kind-${kind}`}>{t(`labels.kinds.${kind}`)}</option>)}
+      </NativeSelect>
       <NativeSelect
         label={t('labels.stock.format')}
         description={item ? t('labels.stock.available', { units: item.available_units }) : undefined}

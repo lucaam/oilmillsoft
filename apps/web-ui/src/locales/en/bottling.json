@@ -395,8 +395,8 @@
       "tmc_before_bottling": "The best-before date cannot precede the bottling.",
       "ddt_invoiced": "The delivery note is in an e-invoice: delete the draft or cancel it with a credit note, then void the delivery note.",
       "origin_required": "Choose the origin of the lot: the default of the rules (DOP/IGP) does not apply to this tank.",
-      "category_unclassified_sale": "Lot {{lot}} is awaiting classification: it does not leave until it is classified.",
-      "category_lampante_sale": "Lot {{lot}} is lampante oil: it is neither sold nor given away."
+      "category_unclassified_sale": "Lot {{lot}} is awaiting classification: it is not sold, given away or sent to a company shop.",
+      "category_lampante_sale": "Lot {{lot}} is lampante oil: it is not sold, given away or sent to a company shop."
     },
     "warnings": {
       "density_out_of_range": "Density {{density}} outside the range {{min}}-{{max}}.",

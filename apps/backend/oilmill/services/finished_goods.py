@@ -23,10 +23,9 @@ from .common import CENT, as_id, text, user_or_none
 FGM = FinishedGoodsMovement
 EVENT = "finished_goods.updated"
 MAX_UNITS = 1_000_000
-# the exits a return may bring back: what left the mill to someone (not an emptying nor a breakage)
+# the exits to others (S1-S3, S6, S9, the counter's S0), only of a classified lot that is not lampante;
+# a return brings them back (an emptying and a breakage never left the mill)
 RETURNABLE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE)
-# the exits that put the oil on sale (S1-S3, S6, the counter's S0)
-SALE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_RETAIL_SALE)
 # the kinds the office records through ``record`` (the wholesale has its DDT, the counter sale its own)
 OFFICE_KINDS = (FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE, FGM.KIND_RETURN)
 # the kinds that need a reason (the SIAN notes of an X and of a breakage, the C8 of a return)
@@ -182,18 +181,18 @@ def require_mill_lot(run):
                                  lot_code=run.lot_code)
 
 
-def require_classified(run):
-    """A lot that goes to a third party (a sale, a gift, the counter): classified and not lampante."""
-    # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is the oil not yet put on sale
+def require_classified(run, *, kind=None):
+    """A lot that leaves to others (a sale, a gift, the company's shop, the counter): classified and not lampante."""
     category = oc.normalize(run.category) or oc.PENDING
+    extra = {"run_id": run.id, "lot_code": run.lot_code, "category": category, **({"kind": kind} if kind else {})}
+    # guida SIAN v6 §7.7 p. 56: "in attesa" only for oil not put on sale nor held where it is sold (the shop is)
     if category == oc.PENDING:
-        raise FinishedGoodsError(409, "category_unclassified_sale",
-                                 f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende.",
-                                 run_id=run.id, lot_code=run.lot_code, category=category)
-    # the lampante oil is not for the consumer: a lot reclassified lampante after its bottling stays at the mill
+        raise FinishedGoodsError(409, "category_unclassified_sale", f"Il lotto {run.lot_code} è in attesa di classificazione: "
+                                 "non si vende, non si regala e non va al punto vendita.", **extra)
+    # Reg. UE 1308/2013 all. VII parte VIII: the lampante is not sold at retail, and S9 feeds the company's shop
     if category == oc.LAMPANTE:
-        raise FinishedGoodsError(409, "category_lampante_sale", f"Il lotto {run.lot_code} è olio lampante: non si vende né si regala.",
-                                 run_id=run.id, lot_code=run.lot_code, category=category)
+        raise FinishedGoodsError(409, "category_lampante_sale", f"Il lotto {run.lot_code} è olio lampante: "
+                                 "non si vende, non si regala e non va al punto vendita.", **extra)
 
 
 def _snapshot(movement, run, fmt) -> dict:
@@ -283,8 +282,8 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
             raise FinishedGoodsError(404, "not_found", "Lotto non trovato.")
         run = BottlingRun.objects.prefetch_related("lines").get(pk=run_id)
         require_mill_lot(run)
-        if kind in SALE_KINDS:
-            require_classified(run)
+        if kind in RETURNABLE_KINDS:
+            require_classified(run, kind=kind)  # the category read under the lot's lock
         _run_line(run, fmt)
         if moment < run.performed_at:
             raise FinishedGoodsError(400, "invalid_date", f"Il movimento non può precedere il confezionamento del lotto {run.lot_code}.",

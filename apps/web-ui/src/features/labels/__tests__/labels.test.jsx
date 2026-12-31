@@ -94,10 +94,10 @@ describe('labels helpers', () => {
     expect(labelsErrorText(t, new ApiError('x', 409, { code: 'lot_has_prints', run_id: 11, lot_code: 'L26-0012' }), 'labels.prints.tmc_failed'))
       .toBe('Il lotto L26-0012 ha già etichette stampate: la TMC non cambia più.')
     expect(labelsErrorText(i18n.getFixedT('en'), new ApiError('x', 409, { code: 'category_unclassified_sale', lot_code: 'L26-0012' }), 'labels.stock.movement_failed'))
-      .toBe('Lot L26-0012 is awaiting classification: it is neither sold nor given away until it is classified.')
-    // a gift or a sale of a lot reclassified lampante after its bottling
+      .toBe('Lot L26-0012 is awaiting classification: it is not sold, given away or sent to a company shop.')
+    // a gift, a sale or a transfer to the company shop of a lot reclassified lampante after its bottling
     expect(labelsErrorText(t, new ApiError('x', 409, { code: 'category_lampante_sale', run_id: 11, lot_code: 'L26-0012', category: 'lampante' }), 'labels.stock.movement_failed'))
-      .toBe('Il lotto L26-0012 è olio lampante: non si vende né si regala.')
+      .toBe('Il lotto L26-0012 è olio lampante: non si vende, non si regala e non va al punto vendita.')
   })
 })
 

@@ -26,8 +26,9 @@ export const PAGES = Object.freeze(['a4', 'roll'])
 export const OFFICE_KINDS = Object.freeze(['gift', 'shop_transfer', 'emptying', 'breakage', 'return'])
 export const REASON_KINDS = Object.freeze(['emptying', 'breakage', 'return'])
 // a lot awaiting classification is not yet oil on sale (guida SIAN v6 §7.7 p. 56), a lampante one
-// never is: neither sold nor given away (409 category_unclassified_sale, category_lampante_sale)
-export const SALE_KINDS = Object.freeze(['gift', 'sale'])
+// never is: neither sold, given away nor sent to a company shop (409 category_unclassified_sale,
+// category_lampante_sale)
+export const CLASSIFIED_ONLY_KINDS = Object.freeze(['gift', 'shop_transfer', 'sale'])
 export const unclassified = (lot) => !lot?.category || lot.category === 'pending'
 export const notForSale = (lot) => unclassified(lot) || lot.category === 'lampante'
 export const REASON_MIN = 10
