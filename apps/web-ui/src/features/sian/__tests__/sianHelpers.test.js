@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
+import { checkDetail } from '../SianChecks'
 import { codeChanges } from '../SianCodesTab'
 import { reviewOf } from '../SianConfirmModal'
 import { patchBody } from '../SianOperationFlyout'
@@ -55,6 +56,13 @@ describe('the registry helpers', () => {
       { code: 'code_valid', severity: 'block', passed: false },
     ]
     expect(failedChecks(results).map((result) => result.code)).toEqual(['code_valid', 'tank_code', 'document_required', 'code_unverified'])
+  })
+
+  it('say the DOP/IGP rule of a code in plain words, without citing the guide', async () => {
+    const forbidden = { code: 'code_valid', operation_code: 'T16', dop_forbidden: true }
+    expect(checkDetail(t, forbidden)).toBe('Il codice T16 non si usa per l\'olio DOP/IGP: un travaso che lo mescola con altro olio è prima un cambio di origine.')
+    await i18n.changeLanguage('en')
+    expect(checkDetail(t, forbidden)).toBe('The code T16 is not used for PDO/PGI oil: a transfer that mixes it with other oil is a change of origin first.')
   })
 
   it('show the Italian detail of a refusal to an Italian user, the translated code to anyone else', async () => {

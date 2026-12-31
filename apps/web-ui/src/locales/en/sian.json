@@ -128,7 +128,7 @@
       "campaign": "Campaign {{campaign}}, expected {{expected}}.",
       "see_notes": "With \"see notes\" the notes are required.",
       "fascicolo_threshold": "The legal threshold of the dossier is missing: it cannot be evaluated.",
-      "dop_forbidden": "The code {{code}} is not used for PDO/PGI oil (SIAN guide v6 §11.2): a transfer that mixes it with other oil is a change of origin first.",
+      "dop_forbidden": "The code {{code}} is not used for PDO/PGI oil: a transfer that mixes it with other oil is a change of origin first.",
       "category_change": "From {{from}} to {{to}}.",
       "origin": {
         "missing": "The origin (SIAN macro-area) is missing.",
