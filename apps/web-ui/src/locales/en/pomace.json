@@ -221,7 +221,7 @@
       "notice_too_recent": "The notice must be sent at least {{lead_days}} days before: spreading is allowed from {{earliest_on}}.",
       "spreading_limit_exceeded": "Beyond the legal limit: {{used_m3}} m³ already spread out of {{allowed_m3}} allowed in the year.",
       "limit_missing": "The region's rules define no limit for this material and this plant.",
-      "parcel_excluded": "The plot is excluded from spreading (art. 5, letters {{exclusions}}).",
+      "parcel_excluded": "The plot is excluded from spreading (letters {{exclusions}}).",
       "container_not_for_pomace": "Wet pomace does not come from a vegetation water container.",
       "invalid_parcel": "Invalid plot.",
       "duplicate_parcel": "Plot already registered.",
@@ -245,7 +245,7 @@
       "movement_in_event": "The pomace exit is in a recorded spreading: void that first.",
       "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
       "file_content_mismatch": "The content of the file does not match its extension.",
-      "declaration_required": "Declare the conditions of the day: no vegetable crop in place and the land not frozen, snow-covered, saturated or flooded (art. 5 c and e).",
+      "declaration_required": "Declare the conditions of the day: no vegetable crop in place and the land not frozen, snow-covered, saturated or flooded.",
       "spreading_suspended": "The spreading is suspended in the comune by an ordinance of the mayor (from {{valid_from}}).",
       "notice_missing_outside_notice_year": "The plot's notice covers the spreading year from {{year_from}} to {{year_to}}: this date needs a new notice to the mayor.",
       "confirmation_required": "The technical report is missing: confirm to mark the notice as sent.",
@@ -340,7 +340,7 @@
       "area": "Area",
       "sau": "Utilised area",
       "holder": "Holder",
-      "excluded": "Excluded (art. 5, letters {{letters}})",
+      "excluded": "Excluded (letters {{letters}})",
       "excluded_short": "excluded",
       "check_stale": "Check to repeat",
       "not_excluded": "Allowed",
@@ -426,7 +426,7 @@
         "loan": "Free loan",
         "other": "Other"
       },
-      "exclusions_title": "Exclusions (L. 574/1996 art. 5)",
+      "exclusions_title": "Exclusions",
       "exclusion_fields": {
         "excluded_near_water_source": "a) within 300 m of the protection areas of water intakes",
         "excluded_near_inhabited_area": "b) within 200 m of built-up areas",
@@ -472,18 +472,18 @@
       "plate": "Plate",
       "performer": "Performed by",
       "event_failed": "Could not record the spreading.",
-      "declarations_title": "Conditions of the day (art. 5 c and e)",
+      "declarations_title": "Conditions of the day",
       "declarations_help": "Declared at every spreading.",
       "declarations": {
-        "declared_no_vegetable_crops": "I declare that no vegetable crop is in place on the plot (c)",
-        "declared_soil_suitable": "I declare that the land is not frozen, snow-covered, saturated or flooded (e)"
+        "declared_no_vegetable_crops": "I declare that no vegetable crop is in place on the plot",
+        "declared_soil_suitable": "I declare that the land is not frozen, snow-covered, saturated or flooded"
       },
       "report_missing_title": "The technical report is missing",
-      "report_missing_help": "Every notice goes with the technical report (art. 3): attach it, or confirm sending without it.",
+      "report_missing_help": "Every notice goes with the technical report: attach it, or confirm sending without it.",
       "report_missing_confirm": "I confirm the notice was sent without the technical report",
       "report_missing_short": "Missing",
       "notice_year": "Spreading year: {{from}} → {{to}}",
-      "wet_pomace_note": "Wet pomace: art. 1 c. 2 treats it as the water, but its limit is to be checked with the consultant; until set, its spreading is refused.",
+      "wet_pomace_note": "Wet pomace: the law treats it as the water, but its limit is to be checked with the consultant; until set, its spreading is refused.",
       "new_ordinance": "New ordinance",
       "ordinance_help": "It suspends the spreading in the municipality or reduces a limit, from the given day.",
       "ordinances_help": "They hold for every plot of the municipality.",
@@ -534,7 +534,7 @@
       "region_help": "Without a region spreading is off.",
       "region_off": "None (spreading off)",
       "regions": {
-        "national": "National (L. 574/1996)",
+        "national": "National",
         "campania": "Campania"
       },
       "warning_days": "Warning on stored water after (days)",

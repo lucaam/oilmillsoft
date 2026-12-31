@@ -202,7 +202,7 @@
       "retail_require_rt_document": "Sale without the register's document",
       "retail_require_rt_document_help": "A sale confirmed with the document still to be issued opens a reconciliation item.",
       "retail_s0_period": "S0 period",
-      "retail_s0_period_help": "SIAN guide v6 p. 53: a weekly total per lot, or per day or per sale.",
+      "retail_s0_period_help": "A weekly total per lot, or per day or per sale.",
       "retail_return_restock": "A return goes back on sale at once",
       "retail_return_restock_help": "Off: the return goes to quarantine (putting it back on sale is to be checked with the ICQRF).",
       "retail_void_roles": "Who voids and records returns",
@@ -265,9 +265,9 @@
       "adapter_missing": "Cash register adapter not available.",
       "document_voided": "The commercial document is voided.",
       "product_is_waste": "The by-product is classified as waste.",
-      "product_unverified": "The by-product is not verified (art. 184-bis).",
+      "product_unverified": "The by-product is not verified.",
       "sale_invoiced": "The sale has an e-invoice: delete it (a draft) or reverse it with a credit note first.",
-      "bulk_to_consumer_forbidden": "Bulk oil is not sold to the final consumer (Reg. EU 2022/2104 art. 4).",
+      "bulk_to_consumer_forbidden": "Bulk oil is not sold to the final consumer.",
       "category_unclassified_sale": "Lot {{lot_code}} is awaiting classification: it is not sold, given away or sent to a company shop.",
       "category_lampante_sale": "Lot {{lot_code}} is lampante oil: it is not sold, given away or sent to a company shop."
     },
@@ -276,10 +276,10 @@
       "RT_DAILY_TOTAL_MISMATCH": "The close differs from the day's documents by {{difference}}.",
       "return_in_quarantine": "The return is in quarantine: not available for sale.",
       "partial_return": "Partial return: the original document stays valid for {{available}}.",
-      "invoice_requested_after_sale": "Invoice asked after the sale (art. 22 DPR 633/72): check with the accountant.",
+      "invoice_requested_after_sale": "Invoice asked after the sale: check with the accountant.",
       "invoice_double_count_unverified": "Invoice and commercial document of the same sale: how not to count the fees twice is to be verified.",
       "cash_split_suspect": "The cash of the same customer from {{window_from}} to {{window_to}} reaches the limit ({{total}} of {{limit}}): confirm with a note.",
-      "byproduct_unverified": "The by-product is not verified as such (art. 184-bis)."
+      "byproduct_unverified": "The by-product is not verified as such."
     }
   }
 }

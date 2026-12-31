@@ -221,7 +221,7 @@
       "notice_too_recent": "La comunicazione va inviata almeno {{lead_days}} giorni prima: si può spandere dal {{earliest_on}}.",
       "spreading_limit_exceeded": "Oltre il limite di legge: {{used_m3}} m³ già sparsi su {{allowed_m3}} ammessi nell'anno.",
       "limit_missing": "Le regole della regione non definiscono un limite per questo materiale e questo impianto.",
-      "parcel_excluded": "Il terreno è escluso dallo spandimento (art. 5, lettere {{exclusions}}).",
+      "parcel_excluded": "Il terreno è escluso dallo spandimento (lettere {{exclusions}}).",
       "container_not_for_pomace": "Le sanse umide non vengono da un contenitore delle acque.",
       "invalid_parcel": "Terreno non valido.",
       "duplicate_parcel": "Terreno già presente.",
@@ -245,7 +245,7 @@
       "movement_in_event": "L'uscita di sansa è in uno spandimento registrato: va annullato prima.",
       "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
       "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione.",
-      "declaration_required": "Dichiara le condizioni del giorno: nessuna coltura orticola in atto e terreno non gelato, innevato, saturo d'acqua né inondato (art. 5 lett. c ed e).",
+      "declaration_required": "Dichiara le condizioni del giorno: nessuna coltura orticola in atto e terreno non gelato, innevato, saturo d'acqua né inondato.",
       "spreading_suspended": "Lo spandimento è sospeso nel comune da un'ordinanza del sindaco (dal {{valid_from}}).",
       "notice_missing_outside_notice_year": "La comunicazione del terreno vale per l'anno di spandimento dal {{year_from}} al {{year_to}}: per questa data serve una nuova comunicazione al sindaco.",
       "confirmation_required": "Manca la relazione tecnica: conferma per segnare la comunicazione come inviata.",
@@ -340,7 +340,7 @@
       "area": "Superficie",
       "sau": "SAU",
       "holder": "Titolare",
-      "excluded": "Escluso (art. 5, lett. {{letters}})",
+      "excluded": "Escluso (lett. {{letters}})",
       "excluded_short": "escluso",
       "check_stale": "Verifica da ripetere",
       "not_excluded": "Ammesso",
@@ -426,7 +426,7 @@
         "loan": "Comodato",
         "other": "Altro"
       },
-      "exclusions_title": "Esclusioni (L. 574/1996 art. 5)",
+      "exclusions_title": "Esclusioni",
       "exclusion_fields": {
         "excluded_near_water_source": "a) a meno di 300 m dalle aree di salvaguardia delle captazioni",
         "excluded_near_inhabited_area": "b) a meno di 200 m dai centri abitati",
@@ -472,18 +472,18 @@
       "plate": "Targa",
       "performer": "Eseguito da",
       "event_failed": "Impossibile registrare lo spandimento.",
-      "declarations_title": "Condizioni del giorno (art. 5 lett. c ed e)",
+      "declarations_title": "Condizioni del giorno",
       "declarations_help": "Si dichiarano a ogni spandimento.",
       "declarations": {
-        "declared_no_vegetable_crops": "Dichiaro che sul terreno non ci sono colture orticole in atto (lett. c)",
-        "declared_soil_suitable": "Dichiaro che il terreno non è gelato, innevato, saturo d'acqua né inondato (lett. e)"
+        "declared_no_vegetable_crops": "Dichiaro che sul terreno non ci sono colture orticole in atto",
+        "declared_soil_suitable": "Dichiaro che il terreno non è gelato, innevato, saturo d'acqua né inondato"
       },
       "report_missing_title": "Manca la relazione tecnica",
-      "report_missing_help": "Ogni comunicazione va con la relazione tecnica (art. 3): allegala, oppure conferma l'invio senza.",
+      "report_missing_help": "Ogni comunicazione va con la relazione tecnica: allegala, oppure conferma l'invio senza.",
       "report_missing_confirm": "Confermo l'invio senza la relazione tecnica allegata",
       "report_missing_short": "Manca",
       "notice_year": "Anno di spandimento: {{from}} → {{to}}",
-      "wet_pomace_note": "Sanse umide: l'art. 1 c. 2 le tratta come le acque, ma il limite è da verificare con il consulente; finché manca, lo spandimento è rifiutato.",
+      "wet_pomace_note": "Sanse umide: la legge le tratta come le acque, ma il limite è da verificare con il consulente; finché manca, lo spandimento è rifiutato.",
       "new_ordinance": "Nuova ordinanza",
       "ordinance_help": "Sospende lo spandimento nel comune o riduce un limite, dal giorno indicato.",
       "ordinances_help": "Valgono per tutti i terreni del comune.",
@@ -534,7 +534,7 @@
       "region_help": "Senza regione lo spandimento è disattivato.",
       "region_off": "Nessuna (spandimento disattivato)",
       "regions": {
-        "national": "Nazionale (L. 574/1996)",
+        "national": "Nazionale",
         "campania": "Campania"
       },
       "warning_days": "Avviso sulle acque stoccate dopo (giorni)",

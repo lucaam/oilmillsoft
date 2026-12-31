@@ -17,7 +17,7 @@
     "units_label": "sacchi",
     "reason_min": "Almeno {{min}} caratteri.",
     "reason_short": "Scrivi un motivo di almeno {{min}} caratteri.",
-    "unverified_callout": "Prima di venderlo come combustibile verifica che sia un sottoprodotto (art. 184-bis).",
+    "unverified_callout": "Prima di venderlo come combustibile verifica che sia un sottoprodotto.",
     "unverified_list": "Da verificare: {{codes}}.",
     "recon_subject": "Vendita di sottoprodotti del {{date}} · {{amount}} · {{method}}",
     "kinds": {
@@ -37,7 +37,7 @@
       "reversal": "Storno"
     },
     "warnings": {
-      "byproduct_unverified": "{{code}} non è ancora verificato come sottoprodotto (art. 184-bis, Allegato X).",
+      "byproduct_unverified": "{{code}} non è ancora verificato come sottoprodotto.",
       "cash_split_suspect": "I contanti dello stesso cliente dal {{from}} al {{to}} raggiungono la soglia ({{total}} su {{limit}}): possibile frazionamento, conferma con una nota."
     },
     "errors": {
@@ -190,7 +190,7 @@
       "active_no": "No",
       "fixed_in_use": "Non cambia: l'articolo ha movimenti.",
       "classification": "Classificazione",
-      "classification_help": "«Sottoprodotto verificato» solo dopo la verifica dell'art. 184-bis.",
+      "classification_help": "«Sottoprodotto verificato» solo dopo la verifica di legge.",
       "classification_note": "Nota (scheda tecnica o parere)",
       "classified": "Classificato da {{who}} il {{when}}.",
       "saved": "Articolo {{code}} salvato.",

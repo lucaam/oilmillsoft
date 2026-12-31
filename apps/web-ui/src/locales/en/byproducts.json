@@ -17,7 +17,7 @@
     "units_label": "bags",
     "reason_min": "At least {{min}} characters.",
     "reason_short": "Write a reason of at least {{min}} characters.",
-    "unverified_callout": "Before selling it as a fuel, check that it is a by-product (art. 184-bis).",
+    "unverified_callout": "Before selling it as a fuel, check that it is a by-product.",
     "unverified_list": "To be checked: {{codes}}.",
     "recon_subject": "By-product sale of {{date}} · {{amount}} · {{method}}",
     "kinds": {
@@ -37,7 +37,7 @@
       "reversal": "Reversal"
     },
     "warnings": {
-      "byproduct_unverified": "{{code}} is not verified as a by-product yet (art. 184-bis, Annex X).",
+      "byproduct_unverified": "{{code}} is not verified as a by-product yet.",
       "cash_split_suspect": "The cash of the same customer from {{from}} to {{to}} reaches the limit ({{total}} of {{limit}}): possible split payment, confirm with a note."
     },
     "errors": {
@@ -190,7 +190,7 @@
       "active_no": "No",
       "fixed_in_use": "It does not change: the article has movements.",
       "classification": "Classification",
-      "classification_help": "\"Verified by-product\" only after checking art. 184-bis.",
+      "classification_help": "\"Verified by-product\" only after the legal check.",
       "classification_note": "Note (technical sheet or opinion)",
       "classified": "Classified by {{who}} on {{when}}.",
       "saved": "Article {{code}} saved.",

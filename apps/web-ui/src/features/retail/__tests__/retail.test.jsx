@@ -226,7 +226,7 @@ describe('the counter page', () => {
     wrap(<SaleTab user={office} />)
     fireEvent.click(await screen.findByTestId('retail-add-4-11'))
     fireEvent.click(screen.getByTestId('retail-draft'))
-    expect(await screen.findByTestId('retail-to-confirm-byproduct_unverified')).toHaveTextContent('184-bis')
+    expect(await screen.findByTestId('retail-to-confirm-byproduct_unverified')).toHaveTextContent('Il sottoprodotto non è verificato come tale')
     fireEvent.click(screen.getByTestId('retail-acknowledge'))
     await screen.findByTestId('retail-draft-panel')
     expect(writes[1].body.acknowledge).toEqual(['byproduct_unverified'])

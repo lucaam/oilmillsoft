@@ -151,7 +151,7 @@ describe('SaleFlyout', () => {
         : [sale({ warnings: [] }), 201]
     }))
     await open([pit({ classification: 'unverified' })])
-    expect(screen.getByTestId('byprod-unverified-callout')).toHaveTextContent('184-bis')
+    expect(screen.getByTestId('byprod-unverified-callout')).toHaveTextContent('verifica che sia un sottoprodotto')
     fireEvent.click(screen.getByLabelText('Documento commerciale'))
     fireEvent.change(screen.getByTestId('payment-document-number'), { target: { value: '0012-0035' } })
     fireEvent.click(screen.getByTestId('byprod-sale-save'))
