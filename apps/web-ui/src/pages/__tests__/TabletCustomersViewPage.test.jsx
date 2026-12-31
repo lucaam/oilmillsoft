@@ -1,10 +1,38 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
-}))
+// The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
+const { focus } = vi.hoisted(() => {
+  const listeners = new Set()
+  let target = null
+  const set = (next) => {
+    target = next
+    listeners.forEach((listener) => listener())
+  }
+  return {
+    focus: {
+      get: () => target,
+      set,
+      clear: () => set(null),
+      reset: () => { target = null },
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  }
+})
+vi.mock('../../notifications/NotificationProvider', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useNotificationContext: () => ({
+      addToast: () => {},
+      focusTarget: useSyncExternalStore(focus.subscribe, focus.get),
+      clearFocusTarget: focus.clear,
+    }),
+  }
+})
 
 import { renderUi } from '../../test/renderUi'
 import TabletCustomersViewPage, { rankCustomers } from '../TabletCustomersViewPage'
@@ -22,6 +50,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.localStorage.clear()
+  focus.reset()
 })
 
 function Where() {
@@ -85,5 +114,55 @@ describe('TabletCustomersViewPage', () => {
     renderPage('forklift')
     expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessun cliente trovato.')
     expect(screen.queryByTestId('tablet-customers-error')).not.toBeInTheDocument()
+  })
+})
+
+describe('TabletCustomersViewPage, the link of a notification', () => {
+  const highlighted = () => screen.queryAllByTestId(/^tablet-customers-row-/).filter((row) => row.getAttribute('data-highlighted') === 'true')
+  const scrolled = vi.fn()
+  beforeEach(() => {
+    scrolled.mockClear()
+    Element.prototype.scrollIntoView = scrolled
+  })
+  afterEach(() => {
+    delete Element.prototype.scrollIntoView
+    vi.useRealTimers()
+  })
+
+  it('marks the row of the customer with the selection background and scrolls it into view', async () => {
+    renderPage('forklift')
+    const row = await screen.findByTestId('tablet-customers-row-C0051')
+    act(() => focus.set({ type: 'customer', page: 'tablet_customers', id: 51 }))
+    await waitFor(() => expect(row).toHaveAttribute('data-highlighted', 'true'))
+    expect(highlighted()).toEqual([row])
+    expect(row.style.background).toBe('var(--app-selection)')
+    expect(screen.getByTestId('tablet-customers-row-C0010').style.background).toBe('')
+    await waitFor(() => expect(scrolled).toHaveBeenCalled())
+    expect(scrolled.mock.contexts.at(-1)).toBe(row)
+    expect(scrolled).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'center' })
+  })
+
+  it('takes the mark off 6 s later and releases the target', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage('forklift')
+    const row = await screen.findByTestId('tablet-customers-row-C0051')
+    act(() => focus.set({ type: 'customer', page: 'tablet_customers', id: 51 }))
+    await waitFor(() => expect(row).toHaveAttribute('data-highlighted', 'true'))
+    expect(focus.get()).not.toBeNull()
+    act(() => { vi.advanceTimersByTime(6000) })
+    await waitFor(() => expect(focus.get()).toBeNull())
+    await waitFor(() => expect(highlighted()).toEqual([]))
+    expect(row.style.background).toBe('')
+  })
+
+  it('leaves alone the targets of other pages', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const target = { type: 'weighing', page: 'weighings', id: 51 }
+    renderPage('forklift')
+    await screen.findByTestId('tablet-customers-row-C0051')
+    act(() => focus.set(target))
+    act(() => { vi.advanceTimersByTime(6000) })
+    expect(highlighted()).toEqual([])
+    expect(focus.get()).toEqual(target)
   })
 })
