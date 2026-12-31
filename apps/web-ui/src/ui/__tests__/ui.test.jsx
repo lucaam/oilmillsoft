@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { createRef, useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, TextInput, mergeMantineTheme } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, TextInput, Tooltip, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
@@ -119,6 +119,22 @@ describe('theme', () => {
   it('never lets a badge shrink below its text, so a crowded row cannot cut a state', () => {
     renderUi(<StatusBadge data-test-subj="state">Attende la seconda conferma</StatusBadge>)
     expect(screen.getByTestId('state')).toHaveStyle({ minWidth: 'max-content' })
+  })
+})
+
+describe('StatusBadge', () => {
+  it('gives its ref the badge element', () => {
+    const ref = createRef()
+    renderUi(<StatusBadge ref={ref} tone="success" data-test-subj="state">Validata</StatusBadge>)
+    expect(ref.current).toBe(screen.getByTestId('state'))
+  })
+
+  // the hover listeners of a tooltip go on the element its ref reaches
+  it('is the target of a Tooltip, which opens on hover', async () => {
+    renderUi(<Tooltip label="Manca il codice fiscale"><StatusBadge tone="warning" data-test-subj="state">Incompleto</StatusBadge></Tooltip>)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByTestId('state'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Manca il codice fiscale')
   })
 })
 
