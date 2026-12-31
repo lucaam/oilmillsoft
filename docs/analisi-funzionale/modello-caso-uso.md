@@ -25,6 +25,7 @@ Descrive il comportamento **del codice**, non quello delle specifiche: dove le d
 9. **Le scelte provvisorie** (decisioni prese dagli sviluppatori in attesa del titolare, elencate in [piano-ripresa §4](../piano-ripresa.md)) si marcano nella colonna "Tipo" con `· scelta provvisoria` e hanno sempre una domanda collegata.
    - Dal 30/12/2026 il titolare ha chiesto di risolvere le domande aperte nel modo migliore, e le decide l'integratore (piano-ripresa §4.3). Una scelta decisa così si marca `· decisa dall'integratore il gg/mm/aaaa`.
    - La sua domanda resta, con l'ID di sempre, ma il «Perché la chiediamo» comincia con «Decisa dall'integratore il gg/mm/aaaa (scelta N del piano di ripresa): il titolare può cambiarla.». I fascicoli e `domande-aperte.md` la mettono tra le «già decise».
+   - Una regola che il programma applica perché lo chiede una norma si marca `· obbligo di legge`. La sua domanda comincia con «Obbligo di legge (<fonte>): il programma lo blocca, non è un'impostazione e il titolare non può cambiarla.» e va tra le «già decise».
    - Restano `· scelta provvisoria` solo le scelte che aspettano una domanda in pausa o un dato del frantoio (piano-ripresa §8). La loro domanda dice dove aspetta, per esempio «In pausa con il commercialista (piano di ripresa §8.1, n. 44).».
 10. **Niente dati personali** negli esempi: clienti "Rossi Mario" o "cliente n. 123", mai nomi reali dal database.
 
@@ -42,7 +43,7 @@ La colonna "Tipo" della tabella delle regole usa solo queste parole:
 | Permesso | chi può fare l'operazione |
 | Registro | che cosa resta scritto e consultabile dopo |
 
-Si può aggiungere `· configurabile` quando un'impostazione cambia il comportamento, `· scelta provvisoria` quando il titolare deve ancora confermarlo, e `· decisa dall'integratore il gg/mm/aaaa` quando l'ha deciso l'integratore su delega del titolare.
+Si può aggiungere `· configurabile` quando un'impostazione cambia il comportamento, `· scelta provvisoria` quando il titolare deve ancora confermarlo, e `· decisa dall'integratore il gg/mm/aaaa` quando l'ha deciso l'integratore su delega del titolare, `· obbligo di legge` quando lo chiede una norma.
 
 Quando il programma cambia una regola già scritta, si aggiunge `· cambiata il gg/mm/aaaa`. Nei fascicoli la regola compare evidenziata, così chi l'aveva già confermata la rilegge.
 
