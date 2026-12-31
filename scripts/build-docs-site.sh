@@ -7,9 +7,11 @@
 #
 # Usage: scripts/build-docs-site.sh [OUTPUT_DIR]
 # OUTPUT_DIR is emptied first: it must be missing, empty or a previous build of the site.
-# Needs python3 (or uv), node with npm, and perl. The tools of requirements-docs.txt go into
-# a virtualenv, DOCS_VENV (default .cache/docs-venv), the packages of the manual into a copy
-# of docs/manuale with npm ci. The manual's own folder is not touched.
+# Needs python3 (or uv), node with npm, and perl. The tools go into a virtualenv, DOCS_VENV
+# (default .cache/docs-venv), from requirements-docs.lock with its hashes; the packages of the
+# manual into a copy of docs/manuale with npm ci. The manual's own folder is not touched.
+# requirements-docs.txt names the tools; after changing it, compile the lock again with the
+# command in its header.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,23 +19,35 @@ site_dir=${1:-$root/site}
 [[ $site_dir == /* ]] || site_dir=$PWD/$site_dir
 venv=${DOCS_VENV:-$root/.cache/docs-venv}
 requirements=$root/requirements-docs.txt
+lock=$root/requirements-docs.lock
 
 if [[ -d $site_dir && -n $(ls -A "$site_dir") && ! -f $site_dir/sitemap.xml ]]; then
   echo "error: $site_dir is not empty and is not a build of the site" >&2
   exit 1
 fi
 
-if ! cmp -s "$requirements" "$venv/requirements-docs.txt"; then
+# Every tool of requirements-docs.txt at the same version in the lock: a stale lock fails here.
+while read -r pin; do
+  name=${pin%%==*}
+  name=${name//_/-}
+  version=${pin#*==}
+  grep -qiE "^${name//./[.]}==${version//./[.]}( |$)" "$lock" ||
+    { echo "error: $pin of requirements-docs.txt is not in requirements-docs.lock: compile it again" >&2; exit 1; }
+done < <(sed -nE 's/^[[:space:]]*([A-Za-z0-9._-]+==[^[:space:];#]+).*/\1/p' "$requirements")
+
+if ! cmp -s "$lock" "$venv/requirements-docs.lock"; then
   echo "==> Python tools in $venv"
   rm -rf "$venv"
   if command -v uv >/dev/null; then
-    uv venv --quiet "$venv"
-    uv pip install --quiet --python "$venv/bin/python" -r "$requirements"
+    # the Python the lock is compiled for (--python-version of its header)
+    python_version=$(sed -nE 's/.*--python-version[= ]([0-9.]+).*/\1/p' "$lock" | head -n 1)
+    uv venv --quiet --python "${python_version:-3}" "$venv"
+    uv pip install --quiet --python "$venv/bin/python" --require-hashes -r "$lock"
   else
     python3 -m venv "$venv"
-    "$venv/bin/pip" install --quiet --disable-pip-version-check -r "$requirements"
+    "$venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes -r "$lock"
   fi
-  cp "$requirements" "$venv/requirements-docs.txt"
+  cp "$lock" "$venv/requirements-docs.lock"
 fi
 
 echo "==> Tests of the mkdocs hooks"

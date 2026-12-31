@@ -463,33 +463,24 @@ jobs:
         with:
           persist-credentials: false
 
-      # The site of GitHub Pages (docs-deploy.yml) is built by scripts/build-docs-site.sh: until
-      # the script is on the branch there is nothing to build.
-      - name: Is there a docs site script?
-        id: script
-        run: |
-          if [ -f scripts/build-docs-site.sh ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::scripts/build-docs-site.sh does not exist yet: nothing to build"
-          fi
-
+      # The build of docs-deploy.yml, which publishes it from main: the same Python (the
+      # --python-version of requirements-docs.lock) and the same caches.
       - name: Set up Python
-        if: steps.script.outputs.present == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-docs.lock
 
       - name: Set up Node.js
-        if: steps.script.outputs.present == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: docs/manuale/package-lock.json
 
       - name: Build the docs site
-        if: steps.script.outputs.present == 'true'
-        run: bash scripts/build-docs-site.sh
+        run: scripts/build-docs-site.sh "$RUNNER_TEMP/site"
 
   # --- Deployment: the Helm chart and the production images --------------------------------
 
