@@ -484,7 +484,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
           <Group gap={6} c="green.8" wrap="nowrap" data-test-subj="einvoice-action-done">
             <IconCircleCheck size={18} aria-hidden />
             <Text size="sm" flex={1}>{done}</Text>
-            <CloseButton size="sm" aria-label={t('ui.close')} onClick={() => setDone('')} />
+            <CloseButton size="sm" aria-label={t('ui.close')} onClick={() => setDone('')} data-test-subj="einvoice-action-done-close" />
           </Group>
         )}
         <WarningsCallout warnings={warnings} einvoice={einvoice} onDismiss={() => setWarnings([])} />

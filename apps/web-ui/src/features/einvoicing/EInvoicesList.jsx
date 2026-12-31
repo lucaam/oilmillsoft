@@ -175,7 +175,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
         <TextInput flex="1 1 14rem" label={t('einvoicing.list.search')} placeholder={t('einvoicing.list.search_placeholder')} maxLength={SEARCH_MAX}
           leftSection={<IconSearch size={16} />} inputMode="search" autoComplete="off" value={search} onChange={(event) => setSearch(event.currentTarget.value)}
           rightSectionPointerEvents="all"
-          rightSection={search ? <CloseButton size="sm" aria-label={t('table.search_clear')} onClick={() => setSearch('')} /> : null}
+          rightSection={search ? <CloseButton size="sm" aria-label={t('table.search_clear')} onClick={() => setSearch('')} data-test-subj="einvoice-filter-search-clear" /> : null}
           data-test-subj="einvoice-filter-search" />
         <NativeSelect label={t('einvoicing.columns.type')} value={filters.document_type} onChange={(event) => set('document_type', event.currentTarget.value)}
           data={[{ value: '', label: t('einvoicing.list.all_types') }, ...DOCUMENT_TYPES.map((value) => ({ value, label: `${value} · ${t(`einvoicing.document_types.${value}`)}` }))]}

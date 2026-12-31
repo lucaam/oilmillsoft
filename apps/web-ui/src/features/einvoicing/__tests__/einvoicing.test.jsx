@@ -285,6 +285,22 @@ describe('EInvoicesPage', () => {
     await waitFor(() => expect(screen.getByTestId('einvoice-filter-search')).toHaveValue(''))
   })
 
+  it('clears the search from the button in its field', async () => {
+    server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?tab=all')
+    await screen.findByTestId('einvoice-row-5')
+    expect(screen.queryByTestId('einvoice-filter-search-clear')).toBeNull()
+    fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: 'A/12' } })
+    const clear = screen.getByTestId('einvoice-filter-search-clear')
+    expect(clear.tagName).toBe('BUTTON')
+    fireEvent.click(clear)
+    expect(screen.getByTestId('einvoice-filter-search')).toHaveValue('')
+    expect(screen.queryByTestId('einvoice-filter-search-clear')).toBeNull()
+  })
+
   it('marks the rows a certified credit note reversed', async () => {
     const issued = { ...BRIEF, status: 'delivered', number: 1, number_text: 'A/1', issued_on: '2026-11-20', credited: false }
     server([
@@ -413,6 +429,11 @@ describe('the draft flyout', () => {
     expect(within(flyout).getByTestId('einvoice-warnings')).toHaveTextContent('Fattura in ritardo: 13 giorni')
     expect(within(flyout).getByTestId('einvoice-file-name')).toHaveTextContent('IT01234567897_00001.xml')
     expect(within(flyout).queryByTestId('einvoice-save')).toBeNull()
+    // the outcome stays until closed
+    const close = within(flyout).getByTestId('einvoice-action-done-close')
+    expect(close).toHaveAccessibleName('Chiudi')
+    fireEvent.click(close)
+    expect(within(flyout).queryByTestId('einvoice-action-done')).toBeNull()
   })
 
   it('asks before deleting a draft, with the focus on Annulla', async () => {
