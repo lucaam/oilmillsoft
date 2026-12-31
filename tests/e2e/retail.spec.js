@@ -114,6 +114,11 @@ test('WH-R-1: a sale of two bottles lowers the stock and records the document of
   await page.locator('[data-test-subj="retail-draft"]').click()
   expect((await drafted).status()).toBe(201)
   await expect(page.locator('[data-test-subj="retail-draft-panel"]')).toBeVisible()
+  // the serial and the number side by side, their fields at one height: the number's help over it
+  // takes two lines, the fields sit at the bottom of their cells
+  const [serialBox, numberBox] = await Promise.all(['retail-rt-serial', 'retail-rt-number'].map((subj) => page.locator(`[data-test-subj="${subj}"]`).boundingBox()))
+  expect(numberBox.x).toBeGreaterThan(serialBox.x + serialBox.width)
+  expect(Math.abs(numberBox.y - serialBox.y), 'the two fields start at the same height').toBeLessThanOrEqual(1)
   const number = nextNumber()
   await page.locator('[data-test-subj="retail-rt-serial"]').fill(SERIAL)
   await page.locator('[data-test-subj="retail-rt-number"]').fill(number)
