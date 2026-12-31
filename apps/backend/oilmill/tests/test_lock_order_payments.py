@@ -1,40 +1,30 @@
-"""The lock orders of the final review of the wave G fix round (docs/specs/amministrazione-sian-
+"""The lock orders of the payments, the pomace and the partite (docs/specs/amministrazione-sian-
 pacchetti.md §1.4). The foreign keys are deferred: a transaction that writes a row citing another
 row takes that row FOR KEY SHARE at its COMMIT, so a path that holds other rows and writes such a
 row locks the cited row first, or locks it in a mode the KEY SHARE never waits for. Every race is a
-forced interleaving (oilmill.tests.lock_helpers.interleave): before the fix the two paths held
-opposite rows and Postgres aborted one of them (DeadlockDetected).
+forced interleaving (oilmill.tests.lock_helpers.interleave): with the opposite order Postgres aborts
+one of the two paths (DeadlockDetected).
 
-1. The pomace (MEDIO 1): ``set_ownership`` held the partita FOR UPDATE and then waited for the
-   ledger, while a customer return held the ledger and took the partita FOR KEY SHARE at its
-   commit (its movement cites it). Now ``set_ownership`` takes the ledger first, and the return
-   reads the owner again under the ledger.
-2. The customer (MEDIO 2): ``credits.record_payment`` held the customer FOR UPDATE and then waited
-   for its credits, while the e-invoice's generation and the RT void held those credits (and
-   payments) and took the customer FOR KEY SHARE at their commit (their FiscalDocument cites it).
-   Now the customer is locked first by all of them, FOR NO KEY UPDATE: it serialises them, and the
-   KEY SHARE of the paths that hold a partita or a credit and write a row citing the customer (the
-   pickup's credit, a new document of a payment) never waits for it. The last test is why: with
-   the customer FOR UPDATE the generation deadlocks against the pickup of its own partita, and so
-   it does when the queue's lock of the partita joins its customer (``queue._ticket_for_update``
-   locked both FOR UPDATE until this round, at the partita's place in the order).
-3. The by-product sale (review of f3bc569, MEDIO): ``byproducts.record_sale`` held the customer
-   FOR UPDATE and then waited for the existing fiscal document, while ``credits.void_document``
-   held that document and opened a reconciliation item citing the customer (FOR KEY SHARE at its
-   commit). Now the sale takes the customer with ``credits.lock_customer`` too, as the void does.
-4. The partita: ``link_credit``, ``create_document`` and a payment with its document held the credits
-   and wrote rows citing the partita (the link, the reconciliation items: FOR KEY SHARE at their
-   commit), while the queue and the molenda hold the partita FOR UPDATE and then wait for its
-   credit. Now they take the partite of their credits first, FOR NO KEY UPDATE.
-5. The document's void: it took the partite of its links and then its payments, while the paths of a
-   payment (its void, an allocation, the RT void of its document) hold the customer and the payment and
-   then wait for those partite. Now the void takes the customers of the document and of its payments
-   first, then the payments, then all the partite together by id; the RT void locks the same rows in
-   the same order.
-6. The receipt of an e-invoice: its import refreshes the document's items and then those of its payments,
-   while an allocation of one of those payments holds the customer and the payment and refreshes the
-   payment's items first. The import takes the document's customers, payments, partite, credits and the
-   document before the items.
+1. The pomace: ``set_ownership`` takes the ledger before the partita, and a customer return (whose
+   movement cites the partita) reads the owner again under the ledger.
+2. The customer: ``credits.record_payment``, the e-invoice's generation and the RT void (whose
+   FiscalDocument cites the customer) lock the customer first, FOR NO KEY UPDATE: it serialises
+   them, and the KEY SHARE of the paths that hold a partita or a credit and write a row citing the
+   customer (the pickup's credit, a new document of a payment) never waits for it. With the
+   customer FOR UPDATE the generation would deadlock against the pickup of its own partita, and so
+   would the queue's lock of the partita that joins its customer (``queue._ticket_for_update``).
+3. The by-product sale: ``byproducts.record_sale`` takes the customer with ``credits.lock_customer``,
+   as ``credits.void_document`` does before it opens a reconciliation item citing the customer.
+4. The partita: ``link_credit``, ``create_document`` and a payment with its document write rows
+   citing the partita (the link, the reconciliation items) while the queue and the molenda hold
+   the partita FOR UPDATE and then wait for its credit: they take the partite of their credits
+   first, FOR NO KEY UPDATE.
+5. The document's void takes the customers of the document and of its payments first, then the
+   payments, then all the partite together by id; the RT void locks the same rows in the same order,
+   as the paths of a payment (its void, an allocation, the RT void of its document) do.
+6. The receipt of an e-invoice: its import takes the document's customers, payments, partite,
+   credits and the document before the items, as an allocation of one of those payments holds the
+   customer and the payment before it refreshes the payment's items.
 """
 
 import importlib
