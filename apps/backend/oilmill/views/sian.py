@@ -43,7 +43,7 @@ def _lines(day, policy):
     return review.with_due_state(SianOperation.objects.select_related(*LINE_RELATED), day, policy)
 
 
-def _line(pk, request, *, detail=True):
+def _line(pk, *, detail=True):
     policy = current_policy()
     line = _lines(timezone.localdate(), policy).filter(pk=pk).first()
     if line is None:
@@ -146,14 +146,14 @@ class SianOperationDetailView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        body = _line(pk, request)
+        body = _line(pk)
         if body is None:
             return error_response("Riga SIAN non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(body)
 
     def patch(self, request, pk):
         review.patch(pk, request_body(request), actor=request.user)
-        return Response(_line(pk, request))
+        return Response(_line(pk))
 
 
 class SianCheckView(APIView):
@@ -194,7 +194,7 @@ class _LineActionView(APIView):
     @idempotent(projection=_ids_status)
     def post(self, request, pk):
         line = self.run(request, pk, request_body(request))
-        return Response(_line(line.id, request), status=status.HTTP_201_CREATED if self.action == "rettifica" else status.HTTP_200_OK)
+        return Response(_line(line.id), status=status.HTTP_201_CREATED if self.action == "rettifica" else status.HTTP_200_OK)
 
 
 class SianUnconfirmView(_LineActionView):
@@ -235,7 +235,7 @@ class SianManualView(APIView):
     @idempotent(projection=_ids_status)
     def post(self, request):
         line = review.record_manual(request_body(request), actor=request.user)
-        return Response(_line(line.id, request), status=status.HTTP_201_CREATED)
+        return Response(_line(line.id), status=status.HTTP_201_CREATED)
 
 
 class SianRebuildView(APIView):

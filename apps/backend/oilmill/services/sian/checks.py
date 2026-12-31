@@ -565,7 +565,7 @@ def olive_group(line) -> tuple:
     return (bool(line.is_organic), line.certification or "")
 
 
-def _olive_stock_checks(results, lines, policy, request_ids, *, export=False):
+def _olive_stock_checks(results, lines, request_ids, *, export=False):
     """``olive_stock_non_negative``: the mill's olives in
     the register, per ``olive_group``, day by day from the effective lines sent, confirmed (not at the
     export) and of the request, the loads (A1/A2/A3, AP...) before the unloads (B3, B0, A9-A13, A15)
@@ -698,7 +698,7 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
     results = Results(policy, official=official)
     stock_violations = _stock_checks(results, lines, policy, request_ids)
     _pomace_stock_checks(results, lines, policy, request_ids)
-    _olive_stock_checks(results, lines, policy, request_ids)
+    _olive_stock_checks(results, lines, request_ids)
     for line in lines:
         _code_checks(results, line, suggestions)
         label, _start, _end = Campaign.bounds_for(line.operation_date)
@@ -784,5 +784,5 @@ def export_checks(lines, *, policy, official=False):
         _stock_checks(results, lines, policy, request_ids, export=True)
         _pomace_stock_checks(results, lines, policy, request_ids, export=True)
     if severity("olive_stock_non_negative", policy) == BLOCK:
-        _olive_stock_checks(results, lines, policy, request_ids, export=True)
+        _olive_stock_checks(results, lines, request_ids, export=True)
     return {line.id: failed(results.of(line), BLOCK) for line in lines}
