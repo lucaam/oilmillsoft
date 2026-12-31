@@ -178,7 +178,7 @@
       "postal_code": "Postcode",
       "postal_code_hint": "5 digits",
       "is_olive_trader": "Olive trader",
-      "is_olive_trader_help": "Buys olives from growers and delivers them: each delivery needs the time of the first acquisition (within six hours, DM MASAF 18/9/2024).",
+      "is_olive_trader_help": "Buys olives from growers and delivers them: each delivery needs the time of the first acquisition (within six hours).",
       "is_member_book": "With the cooperative on, membership is changed in the members' book.",
       "is_oil_operator": "Oil operator",
       "is_oil_operator_help": "May buy bulk oil even without a SIAN code.",

@@ -328,7 +328,7 @@ describe('SpreadingTab', () => {
     expect(await within(modal).findByTestId('spreading-event-error')).toHaveTextContent('almeno 30 giorni prima: si può spandere dal 01/12/26')
     expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ parcel_id: 5, material: 'vegetation_water', m3: '10', container_id: 2,
       declared_no_vegetable_crops: true, declared_soil_suitable: true })
-    expect(screen.getByTestId('spreading-wet-pomace-note')).toHaveTextContent('art. 1 c. 2')
+    expect(screen.getByTestId('spreading-wet-pomace-note')).toHaveTextContent('la legge le tratta come le acque')
   })
 
   const draft = { id: 9, comune_code: '072006', status: 'draft', sent_on: null, protocol_number: '', form: 'AVS', period_from: '2026-12-01',
@@ -348,7 +348,7 @@ describe('SpreadingTab', () => {
     expect(screen.getByTestId('spreading-notice-period-9')).toHaveTextContent('01/12/26 → 30/11/27')
     fireEvent.click(screen.getByTestId('spreading-notice-send-9'))
     const modal = await screen.findByTestId('spreading-send-modal')
-    expect(within(modal).getByTestId('spreading-send-report-missing')).toHaveTextContent('art. 3')
+    expect(within(modal).getByTestId('spreading-send-report-missing')).toHaveTextContent('Ogni comunicazione va con la relazione tecnica')
     expect(within(modal).getByTestId('spreading-send-save')).toBeDisabled()
     fireEvent.click(within(modal).getByTestId('spreading-send-confirm-report'))
     fireEvent.click(within(modal).getByTestId('spreading-send-save'))
@@ -1501,11 +1501,11 @@ describe('a new version of the spreading rules', () => {
     const flyout = await screen.findByTestId('policy-spreading-version-flyout')
     const region = within(flyout).getByTestId('policy-spreading-version-region')
     expect(region).toHaveValue('national')
-    expect(region).toHaveAccessibleDescription('Nazionale (L. 574/1996)')
+    expect(region).toHaveAccessibleDescription('Nazionale')
     fireEvent.change(region, { target: { value: '' } })
     fireEvent.focus(region)
     const list = await screen.findByRole('listbox')
-    expect(within(list).getByRole('option', { name: 'Nazionale (L. 574/1996)' })).toBeInTheDocument()
+    expect(within(list).getByRole('option', { name: 'Nazionale' })).toBeInTheDocument()
     expect(within(list).queryByRole('option', { name: 'national' })).toBeNull()
   })
 

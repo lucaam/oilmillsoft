@@ -39,7 +39,7 @@ test.describe.serial('Sottoprodotti: nocciolino', () => {
       await page.locator('[data-test-subj="byprod-product-new"]').click()
       const flyout = page.locator('[data-test-subj="byprod-product-flyout"]')
       await expect(flyout.locator('[data-test-subj="byprod-product-scope-note"]')).toContainText(/acque di vegetazione|vegetation water/)
-      await expect(flyout.locator('[data-test-subj="byprod-unverified-callout"]')).toContainText(/184-bis/)
+      await expect(flyout.locator('[data-test-subj="byprod-unverified-callout"]')).toContainText(/verifica che sia un sottoprodotto|check that it is a by-product/)
       await flyout.locator('[data-test-subj="byprod-product-code"]').fill(code)
       await flyout.locator('[data-test-subj="byprod-product-name"]').fill('Nocciolino sacco 20 kg')
       await flyout.locator('[data-test-subj="byprod-product-weight"]').fill('20')

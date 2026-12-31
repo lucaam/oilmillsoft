@@ -202,7 +202,7 @@
       "retail_require_rt_document": "Vendita senza documento del registratore",
       "retail_require_rt_document_help": "Una vendita confermata con il documento da emettere apre un punto di riconciliazione.",
       "retail_s0_period": "Periodo della S0",
-      "retail_s0_period_help": "Guida SIAN v6 p. 53: totale settimanale per lotto, oppure per giorno o per singola vendita.",
+      "retail_s0_period_help": "Totale settimanale per lotto, oppure per giorno o per singola vendita.",
       "retail_return_restock": "Il reso torna subito in vendita",
       "retail_return_restock_help": "Spento: il reso va in quarantena (rimessa in vendita da verificare con l'ICQRF).",
       "retail_void_roles": "Chi annulla e registra i resi",
@@ -265,9 +265,9 @@
       "adapter_missing": "Adattatore del registratore non disponibile.",
       "document_voided": "Il documento commerciale è annullato.",
       "product_is_waste": "Il sottoprodotto è classificato come rifiuto.",
-      "product_unverified": "Il sottoprodotto non è verificato (art. 184-bis).",
+      "product_unverified": "Il sottoprodotto non è verificato.",
       "sale_invoiced": "La vendita ha una fattura elettronica: eliminala (bozza) o stornala con una nota di credito prima.",
-      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
+      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale.",
       "category_unclassified_sale": "Il lotto {{lot_code}} è in attesa di classificazione: non si vende, non si regala e non va al punto vendita.",
       "category_lampante_sale": "Il lotto {{lot_code}} è olio lampante: non si vende, non si regala e non va al punto vendita."
     },
@@ -276,10 +276,10 @@
       "RT_DAILY_TOTAL_MISMATCH": "La chiusura differisce dai documenti del giorno di {{difference}}.",
       "return_in_quarantine": "Il reso è in quarantena: non è disponibile alla vendita.",
       "partial_return": "Reso parziale: il documento originale resta valido per {{available}}.",
-      "invoice_requested_after_sale": "Fattura chiesta dopo la vendita (art. 22 DPR 633/72): verifica con il commercialista.",
+      "invoice_requested_after_sale": "Fattura chiesta dopo la vendita: verifica con il commercialista.",
       "invoice_double_count_unverified": "Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.",
       "cash_split_suspect": "I contanti dello stesso cliente dal {{window_from}} al {{window_to}} raggiungono la soglia ({{total}} su {{limit}}): conferma con una nota.",
-      "byproduct_unverified": "Il sottoprodotto non è verificato come tale (art. 184-bis)."
+      "byproduct_unverified": "Il sottoprodotto non è verificato come tale."
     }
   }
 }
