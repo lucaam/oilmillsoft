@@ -502,24 +502,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Is there a chart?
-        id: chart
-        run: |
-          if [ -f "$CHART/Chart.yaml" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::$CHART does not exist yet: nothing to check"
-          fi
-
       - name: Set up Helm
-        if: steps.chart.outputs.present == 'true'
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
       - name: Helm lint (default and CI values)
-        if: steps.chart.outputs.present == 'true'
         run: |
           shopt -s nullglob
           if grep -q '^dependencies:' "$CHART/Chart.yaml"; then
@@ -530,16 +518,30 @@ jobs:
             helm lint "$CHART" --strict -f "$values"
           done
 
+      # The archive of the release, checked against the checksums published with it, unpacked
+      # into Helm's plugin folder: `helm plugin install` from git takes a movable tag and, with
+      # Helm 4, only with --verify=false; from this archive it would run an install hook that
+      # the archive does not contain.
       - name: Helm unit tests (helm-unittest)
-        if: steps.chart.outputs.present == 'true'
         run: |
-          # Helm 4 cannot verify plugins installed from git (see the helm-unittest README).
-          helm plugin install https://github.com/helm-unittest/helm-unittest.git \
-            --version "$HELM_UNITTEST_VERSION" --verify=false
+          base="https://github.com/helm-unittest/helm-unittest/releases/download/v${HELM_UNITTEST_VERSION}"
+          archive="helm-unittest-linux-amd64-${HELM_UNITTEST_VERSION}.tgz"
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 3 -o "$archive" "$base/$archive"
+          curl -sSfL --retry 3 -o helm-unittest-checksum.sha "$base/helm-unittest-checksum.sha"
+          sed -n "s|^\([0-9a-f]\{64\}\) \*\./_dist/$archive\$|\1  $archive|p" helm-unittest-checksum.sha \
+            | sha256sum --check --strict -
+          plugin="$(helm env HELM_PLUGINS)/unittest"
+          mkdir -p "$plugin"
+          tar -xzf "$archive" -C "$plugin" plugin.yaml untt-linux-amd64
+          cd "$GITHUB_WORKSPACE"
+          helm plugin list
           helm unittest "$CHART"
 
+      # Against the schemas of the lowest Kubernetes the chart supports (kubeVersion of
+      # Chart.yaml) and of the latest one. Every resource must have a schema: a wrong apiVersion
+      # or kind fails instead of being skipped.
       - name: Validate the rendered manifests (helm template, kubeconform)
-        if: steps.chart.outputs.present == 'true'
         run: |
           shopt -s nullglob
           base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
@@ -549,19 +551,24 @@ jobs:
           grep ' kubeconform-linux-amd64.tar.gz$' CHECKSUMS | sha256sum --check --strict -
           tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
           cd "$GITHUB_WORKSPACE"
-          for values in "" "$CHART"/ci/*-values.yaml; do
-            echo "::group::helm template ${values:-(default values and the host)}"
-            if [ -n "$values" ]; then args=(-f "$values"); else args=(--set "host=$HOST"); fi
-            helm template oilmillsoft "$CHART" "${args[@]}" \
-              | "$RUNNER_TEMP/kubeconform" -strict -summary -ignore-missing-schemas \
-                  -schema-location default \
-                  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-            echo "::endgroup::"
+          lowest="$(sed -nE 's/^kubeVersion: *"?>= *v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$CHART/Chart.yaml")"
+          if [ -z "$lowest" ]; then
+            echo "::error::no kubeVersion \">=X.Y.Z\" in $CHART/Chart.yaml"
+            exit 1
+          fi
+          for kubernetes in "$lowest" master; do
+            for values in "" "$CHART"/ci/*-values.yaml; do
+              echo "::group::Kubernetes $kubernetes, helm template ${values:-(default values and the host)}"
+              if [ -n "$values" ]; then args=(-f "$values"); else args=(--set "host=$HOST"); fi
+              helm template oilmillsoft "$CHART" "${args[@]}" \
+                | "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version "$kubernetes" \
+                    -schema-location default
+              echo "::endgroup::"
+            done
           done
 
       # release.yml publishes the chart with the version of the release (0.0.0 in the repository).
       - name: Package the chart as the release does
-        if: steps.chart.outputs.present == 'true'
         run: |
           helm package "$CHART" --version 0.0.1-ci --app-version 0.0.1-ci --destination "$RUNNER_TEMP/chart"
           helm template oilmillsoft "$RUNNER_TEMP"/chart/oilmillsoft-0.0.1-ci.tgz --set "host=$HOST" \
