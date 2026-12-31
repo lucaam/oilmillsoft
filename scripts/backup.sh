@@ -9,6 +9,8 @@
 # - meta.txt: date, commit and compose project.
 # The dump is listed by pg_restore before encrypting and the archive is decrypted and listed after
 # writing; backups older than OILMILL_BACKUP_KEEP_DAYS days (default 30, 0 = keep all) are removed.
+# OILMILL_BACKUP_VERIFY_RESTORE=1 also restores the dump into a scratch database of the same
+# Postgres (<db>_backup_verify, dropped at the end): it needs room for a second copy of the data.
 # From cron, nightly (the script moves to the repository root):
 #   OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass /opt/oilmillsoft/scripts/backup.sh /srv/backups
 # OILMILL_ENV_FILE: the env file of the stack (default .env). Restore with scripts/restore.sh.
@@ -26,6 +28,7 @@ case $PASS_FILE in
   *) PASS_FILE="$PWD/$PASS_FILE" ;;
 esac
 KEEP_DAYS=${OILMILL_BACKUP_KEEP_DAYS:-30}
+VERIFY_RESTORE=${OILMILL_BACKUP_VERIFY_RESTORE:-0}
 
 # shellcheck source=scripts/_compose.sh
 . "$(dirname "$0")/_compose.sh"
@@ -33,6 +36,10 @@ KEEP_DAYS=${OILMILL_BACKUP_KEEP_DAYS:-30}
 [ -r "$PASS_FILE" ] || die "cannot read the passphrase file $PASS_FILE"
 case $KEEP_DAYS in
   '' | *[!0-9]*) die "OILMILL_BACKUP_KEEP_DAYS must be a number of days" ;;
+esac
+case $VERIFY_RESTORE in
+  0 | 1) ;;
+  *) die "OILMILL_BACKUP_VERIFY_RESTORE must be 0 or 1" ;;
 esac
 
 umask 077
@@ -46,6 +53,21 @@ echo "backup of project '$PROJECT' ($COMPOSE_FILES)"
 # shellcheck disable=SC2016 # the variables are expanded by the shell of the postgres container
 compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$TMP/db.dump"
 compose exec -T postgres pg_restore --list < "$TMP/db.dump" > /dev/null || die "the database dump does not read back"
+# shellcheck disable=SC2016 # the variables are expanded by the shell of the postgres container
+if [ "$VERIFY_RESTORE" = 1 ]; then
+  drop_verify_db() { compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --if-exists "${POSTGRES_DB}_backup_verify"'; }
+  drop_verify_db
+  compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" "${POSTGRES_DB}_backup_verify"'
+  if ! compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "${POSTGRES_DB}_backup_verify" --no-owner --exit-on-error --single-transaction' < "$TMP/db.dump"; then
+    drop_verify_db || true
+    die "the database dump does not restore"
+  fi
+  # an empty dump, or one of another database, restores too: the copy must have the migrations
+  MIGRATIONS=$(compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "${POSTGRES_DB}_backup_verify" -tAc "SELECT count(*) FROM django_migrations"') || MIGRATIONS=0
+  drop_verify_db
+  [ "$MIGRATIONS" -gt 0 ] 2> /dev/null || die "the restored dump has no applied migrations"
+  echo "the dump restores ($MIGRATIONS migrations applied) into a scratch database, dropped"
+fi
 compose run --rm --no-deps -T backend tar -C /app -cf - media > "$TMP/media.tar"
 cp "$ENV_FILE" "$TMP/env"
 FILES=(meta.txt db.dump media.tar env)

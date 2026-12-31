@@ -136,7 +136,7 @@ Con un proxy TLS già presente (router, reverse proxy aziendale) al posto di Cad
 
 Non contiene lo spool della bilancia (`scale_spool`) né lo stato del muletto (`forklift_state`): le pesate in attesa vengono reinviate dai dispositivi, e uno spool vecchio rimanderebbe pesate già registrate.
 
-Prima di cifrare, il dump viene riletto con `pg_restore --list`; dopo la scrittura l'archivio viene decifrato e se ne controlla il contenuto. Un backup che non passa la verifica non viene tenuto e lo script esce con errore. I backup più vecchi di `OILMILL_BACKUP_KEEP_DAYS` giorni (default 30, `0` = tutti) vengono cancellati dalla cartella di destinazione.
+Prima di cifrare, il dump viene riletto con `pg_restore --list`; dopo la scrittura l'archivio viene decifrato e se ne controlla il contenuto. Con `OILMILL_BACKUP_VERIFY_RESTORE=1` il dump viene anche caricato in un database temporaneo dello stesso Postgres (`<db>_backup_verify`), che deve contenere le migrazioni applicate e poi viene cancellato: serve lo spazio per una seconda copia del database. Un backup che non passa la verifica non viene tenuto e lo script esce con errore. I backup più vecchi di `OILMILL_BACKUP_KEEP_DAYS` giorni (default 30, `0` = tutti) vengono cancellati dalla cartella di destinazione.
 
 ### Backup notturno
 ```sh
