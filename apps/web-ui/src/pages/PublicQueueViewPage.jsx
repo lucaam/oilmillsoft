@@ -418,7 +418,7 @@ export default function PublicQueueViewPage() {
                   )}
                 </Group>
                 {rotating && (
-                  <Progress value={Math.max(3, carouselProgress * 100)} size="sm" color="secondary.8" aria-label={t('public_queue.rotation_progress')} />
+                  <Progress value={Math.max(3, carouselProgress * 100)} size="sm" color="var(--app-progress-secondary)" aria-label={t('public_queue.rotation_progress')} />
                 )}
                 <div ref={readyGridRef} data-test-subj="public-ticket-list">
                   {!loading && spotlightNow.length === 0 ? (

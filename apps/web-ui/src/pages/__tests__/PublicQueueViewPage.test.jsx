@@ -275,6 +275,16 @@ describe('PublicQueueViewPage carousel', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
+  // the theme gives the variable 3:1 on the track and on the cards in both schemes (theme.test.js)
+  it('fills the progress of the rotation with the secondary progress colour of the scheme', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    vi.stubGlobal('fetch', vi.fn(async () => ok(spotlight(5))))
+    renderPage()
+    await shown()
+    const progress = screen.getByRole('progressbar', { name: 'Avanzamento della rotazione' })
+    expect(progress.style.getPropertyValue('--progress-section-color')).toBe('var(--app-progress-secondary)')
+  })
+
   it('starts again from the first page when the screen fits another number of cards', async () => {
     readCache.saveSnapshot.mockResolvedValue(null)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(spotlight(5))))

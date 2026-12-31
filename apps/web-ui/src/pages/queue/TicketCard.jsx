@@ -216,7 +216,7 @@ export default function TicketCard({
     details = (
       <>
         {detailText([kilos, line, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endText])}
-        {elapsed !== null && avg ? <Progress size="sm" color="secondary.8" value={(Math.min(elapsed, avg) / avg) * 100} aria-label={t('queue.board.milling_progress')} /> : null}
+        {elapsed !== null && avg ? <Progress size="sm" color="var(--app-progress-secondary)" value={(Math.min(elapsed, avg) / avg) * 100} aria-label={t('queue.board.milling_progress')} /> : null}
       </>
     )
   } else if (milled) {

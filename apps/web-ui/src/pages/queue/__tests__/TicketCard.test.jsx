@@ -119,6 +119,14 @@ describe('TicketCard of a partita on the board', () => {
     expect(screen.getByTestId('queue-card-details')).not.toHaveTextContent('09:29')
   })
 
+  // the theme gives the variable 3:1 on the track and on the cards in both schemes (theme.test.js)
+  it('fills the progress of a milling with the secondary progress colour of the scheme', () => {
+    renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00' } }), avgMillingMinutes: '50.00', now: NOW })
+    const progress = screen.getByRole('progressbar', { name: 'Avanzamento della molitura' })
+    expect(progress).toHaveAttribute('aria-valuenow', '60')
+    expect(progress.style.getPropertyValue('--progress-section-color')).toBe('var(--app-progress-secondary)')
+  })
+
   it('names the line that mills the partita, when the batch has one', () => {
     renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00', line: { id: 2, code: 'L2', name: 'Linea 2' } } }), avgMillingMinutes: '50.00', now: NOW })
     expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg · linea L2 · da 30 min')
