@@ -14,7 +14,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
 
 import BookingsPage from '../../../pages/BookingsPage'
 import { writeTouchMode } from '../../../hooks/useLayoutMode'
-import { millToday } from '../../../lib/format'
+import { addDays, millToday } from '../../../lib/format'
 import { ApiError } from '../../../lib/api'
 import { staffLink, staffToast } from '../../notifications/staffEvents'
 import i18n from '../../../i18n'
@@ -123,7 +123,6 @@ describe('booking API and helpers', () => {
     expect(api.errorText(throttled, 'booking.new.failed')).toBe('Troppe richieste: riprova tra 30 minuti.')
     expect(api.textToRanges('08:00-12:00, 14:00 - 18:00')).toEqual([['08:00', '12:00'], ['14:00', '18:00']])
     expect(api.rangesToText([['08:00', '12:00']])).toBe('08:00-12:00')
-    expect(api.addDays('2026-12-31', 1)).toBe('2027-01-01')
     expect(api.slotLabel({ starts_at: '2026-11-29T09:00:00+01:00', ends_at: '2026-11-29T10:00:00+01:00' })).toBe('09:00-10:00')
   })
 
@@ -163,6 +162,20 @@ describe('BookingPolicyPanel', () => {
     expect(writes.at(-1).body).toEqual({ booking_enabled: true })
     fireEvent.change(screen.getByTestId('policy-booking-booking_capacity_ratio'), { target: { value: '1.5' } })
     expect(screen.getByTestId('policy-booking-save')).toBeDisabled()
+  })
+
+  it('says a failed read of the rules with its retry, which reads them again', async () => {
+    let down = true
+    const { reads } = server([[/^GET \/admin-policy\/booking\//, () => (down ? [{ detail: 'Servizio non disponibile.' }, 503] : POLICY)]])
+    wrap(<BookingPolicyPanel user={admin} onSaved={vi.fn()} />)
+    const error = await screen.findByTestId('policy-booking-error')
+    expect(error).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('policy-booking-save')).toBeNull()
+    down = false
+    fireEvent.click(within(error).getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByTestId('policy-booking-save')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-booking-error')).toBeNull()
+    expect(reads()).toEqual(['/admin-policy/booking/', '/admin-policy/booking/'])
   })
 
   it('the office reads the rules without saving them; the tablet does not see them', async () => {
@@ -210,6 +223,35 @@ describe('BookingsPage', () => {
     expect(await screen.findByTestId('bookings-calendar-row-L1')).toHaveTextContent('60 min')
     fireEvent.click(screen.getByTestId('bookings-tab-privacy'))
     expect(await screen.findByTestId('bookings-privacy-none')).toBeInTheDocument()
+  })
+
+  it('says a failed read of the booking with its retry, which reads it again', async () => {
+    let down = true
+    const { reads } = server(routes([['/booking/overview/', () => (down ? [{ detail: 'Servizio non disponibile.' }, 503] : overview())]]))
+    wrap(<BookingsPage user={office} />)
+    const error = await screen.findByTestId('bookings-error')
+    expect(error).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('bookings-loading')).toBeNull()
+    down = false
+    fireEvent.click(within(error).getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByTestId('bookings-off')).toBeInTheDocument()
+    expect(screen.queryByTestId('bookings-error')).toBeNull()
+    expect(reads().filter((url) => url === '/booking/overview/')).toHaveLength(2)
+  })
+
+  it('lists the privacy notice versions, the newest open', async () => {
+    const notices = [
+      { id: 2, version: 2, title: 'Informativa 2027', body_it: 'Testo nuovo', body_en: '', published_at: '2026-12-01T10:00:00+01:00' },
+      { id: 1, version: 1, title: 'Informativa', body_it: 'Testo vecchio', body_en: '', published_at: '2026-11-26T10:00:00+01:00' },
+    ]
+    server(routes([['/booking/privacy-notices/', notices]]))
+    wrap(<BookingsPage user={office} />, '/bookings?tab=privacy')
+    const newest = await screen.findByTestId('bookings-privacy-version-2')
+    expect(within(newest).getByRole('button', { name: /Informativa 2027/ })).toHaveAttribute('aria-expanded', 'true')
+    const older = within(screen.getByTestId('bookings-privacy-version-1')).getByRole('button', { name: /Informativa/ })
+    expect(older).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(older)
+    expect(older).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('keeps «Linea» and its number together in the day\'s slots and bookings', async () => {
@@ -389,7 +431,7 @@ describe('public booking pages', () => {
   })
 
   it('sends a request with the slot, the contact and the version of the information read, then opens the booking', async () => {
-    const day = api.addDays(TODAY, 3)
+    const day = addDays(TODAY, 3)
     const { writes } = server([
       [/^GET \/public\/booking\/availability\//, { line_id: 4, slots: [
         { starts_at: `${day}T09:00:00+01:00`, ends_at: `${day}T10:00:00+01:00`, availability: 'limited' },
@@ -516,13 +558,13 @@ describe('the office types a booking, closes a line and checks a customer in', (
     const { reads } = server(base())
     wrap(<BookingsPage user={office} />)
     await screen.findByTestId('bookings-day-row-PR-7K3Q')
-    const tomorrow = api.addDays(TODAY, 1)
+    const tomorrow = addDays(TODAY, 1)
     fireEvent.click(screen.getByTestId('bookings-day-next'))
     await waitFor(() => expect(screen.getByTestId('bookings-day-date')).toHaveValue(tomorrow))
     await waitFor(() => expect(reads().some((url) => url.startsWith(`/booking/slots/?from=${tomorrow}&to=${tomorrow}`))).toBe(true))
     fireEvent.click(screen.getByTestId('bookings-day-previous'))
     fireEvent.click(screen.getByTestId('bookings-day-previous'))
-    await waitFor(() => expect(screen.getByTestId('bookings-day-date')).toHaveValue(api.addDays(TODAY, -1)))
+    await waitFor(() => expect(screen.getByTestId('bookings-day-date')).toHaveValue(addDays(TODAY, -1)))
     fireEvent.click(screen.getByTestId('bookings-day-today'))
     await waitFor(() => expect(screen.getByTestId('bookings-day-date')).toHaveValue(TODAY))
   })

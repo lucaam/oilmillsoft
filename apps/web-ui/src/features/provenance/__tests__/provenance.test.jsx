@@ -223,6 +223,29 @@ describe('ProvenanceFlyout', () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('removes a parcel row: the rows after it move up with what was typed in them, and the PUT has the rest', async () => {
+    const onClose = vi.fn()
+    fetch.mockImplementation((url, init = {}) => {
+      const path = String(url)
+      calls.push({ url: path, init })
+      if (path.includes('/weighings/7/provenance/') && init.method === 'PUT') return respond({ ...body, ...JSON.parse(init.body), version: 4, changed: true })
+      if (path.includes('/weighings/7/provenance/')) return respond({ ...body, parcels: [parcel('12', '345'), parcel('13', '346', { comune_code: '072004', comune_name: 'Altamura' })] })
+      if (path.includes('/cultivars/')) return respond([])
+      return respond([])
+    })
+    show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={onClose} />)
+    expect(await screen.findByTestId('prov-parcel-foglio-1')).toHaveValue('13')
+    fireEvent.change(screen.getByTestId('prov-parcel-sezione-1'), { target: { value: 'b' } })
+    fireEvent.click(screen.getByTestId('prov-parcel-remove-0'))
+    expect(screen.queryByTestId('prov-parcel-row-1')).toBeNull()
+    expect(screen.getByTestId('prov-parcel-foglio-0')).toHaveValue('13')
+    expect(screen.getByTestId('prov-parcel-sezione-0')).toHaveValue('b')
+    expect(screen.getByTestId('prov-parcel-comune-0')).toHaveValue('Altamura')
+    fireEvent.click(screen.getByTestId('prov-save'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
+    expect(JSON.parse(calls.find((c) => c.init.method === 'PUT').init.body).parcels).toEqual([{ comune_code: '072004', sezione: 'B', foglio: '13', particella: '346' }])
+  })
+
   it('is read-only when the server says the role can no longer edit', async () => {
     fetch.mockImplementation((url) => {
       const path = String(url)
