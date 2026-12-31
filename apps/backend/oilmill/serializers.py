@@ -20,7 +20,7 @@ from .models import (
     Weighing,
     WeighingConfiguration,
 )
-from .services import images, sso
+from .services import images, ingest, sso
 
 User = get_user_model()
 
@@ -1058,18 +1058,15 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
         if gross <= 0:
             raise serializers.ValidationError({"gross_kg": "Il peso lordo deve essere maggiore di zero."})
 
-        settings = WeighingConfiguration.get_current()
         if provided_tare is not None:
             tare = Decimal(str(provided_tare))
-            default_tare = settings.calculate_tare(gross)
-            if tare != default_tare and not tare_confirmed:
+            if tare != ingest.crate_tare(gross)[0] and not tare_confirmed:
                 raise serializers.ValidationError(
                     {"tare_confirmed": "Conferma la tara manuale per continuare."}
                 )
             data["box_count"] = None  # tare typed by hand: the crate count is unknown
         else:
-            data["box_count"] = box_count or settings.box_count_for(gross)
-            tare = settings.calculate_tare(gross, box_count=data["box_count"])
+            tare, data["box_count"] = ingest.crate_tare(gross, box_count=box_count)
 
         net = gross - tare
         if net <= 0:
