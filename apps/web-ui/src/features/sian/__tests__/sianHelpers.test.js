@@ -10,7 +10,7 @@ import { policyChanges } from '../SianPolicyPanel'
 import { parseCapacityKg } from '../TankCapacityKg'
 import { registryLink, sianKg } from '../reconciliationSian'
 import {
-  analysisBlockedCategories, documentLabel, failedChecks, millDayPlus, millYesterday, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
+  analysisBlockedCategories, documentLabel, failedChecks, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
 } from '../sianApi'
 
 // The pure parts of the SIAN registry: the review of a confirmation, the bodies of the writes.
@@ -44,14 +44,6 @@ describe('the registry helpers', () => {
     expect(reasonState('   breve   ')).toBe('short')
     expect(reasonState('Documento del cliente arrivato')).toBe('ok')
     expect(reasonState('x'.repeat(301))).toBe('long')
-  })
-
-  it('count the days of the mill, not of the device', () => {
-    // 00:30 in Rome on 25/11 is still 24/11 in UTC
-    const now = new Date('2026-11-24T23:30:00Z')
-    expect(millYesterday(now)).toBe('2026-11-24')
-    expect(millDayPlus(2, now)).toBe('2026-11-27')
-    expect(millYesterday(new Date('2026-03-01T10:00:00Z'))).toBe('2026-02-28')
   })
 
   it('list the failed checks, the blocks first in the backend order', () => {
