@@ -185,23 +185,29 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
   })
 })
 
-// Mantine 9 made them solid with a darker text: a neutral badge, a subtle icon's hover
-it('draws the neutral light and outline variants as Mantine 8 did, a tint of gray.6 or of gray.2 in dark mode', () => {
-  const { light, dark } = surfaceVariables(buildTheme())
-  const grays = (variables) => Object.fromEntries(Object.entries(variables).filter(([name]) => name.startsWith('--mantine-color-gray-')))
-  expect(grays(light)).toEqual({
-    '--mantine-color-gray-light': 'rgba(101, 92, 84, 0.1)',
-    '--mantine-color-gray-light-hover': 'rgba(101, 92, 84, 0.12)',
-    '--mantine-color-gray-light-color': 'var(--mantine-color-gray-6)',
-    '--mantine-color-gray-outline': 'var(--mantine-color-gray-6)',
-    '--mantine-color-gray-outline-hover': 'rgba(101, 92, 84, 0.05)',
-  })
-  expect(grays(dark)).toEqual({
-    '--mantine-color-gray-light': 'rgba(226, 221, 214, 0.15)',
-    '--mantine-color-gray-light-hover': 'rgba(226, 221, 214, 0.2)',
-    '--mantine-color-gray-light-color': 'var(--mantine-color-gray-0)',
-    '--mantine-color-gray-outline': 'var(--mantine-color-gray-0)',
-    '--mantine-color-gray-outline-hover': 'rgba(246, 245, 242, 0.05)',
+// Mantine 9 made them solid with a darker text: a neutral badge, a subtle icon's hover. In dark mode
+// Mantine 8 tints with gray at the primary's dark shade minus 2: gray.2, or gray.1 for the dark and
+// loud palettes, whose primary is drawn at shade 3.
+const NEUTRAL_DARK_TINT = { default: '226, 221, 214', pastel: '226, 221, 214', dark: '238, 236, 232', washed: '226, 221, 214', loud: '238, 236, 232' }
+
+describe.each(Object.entries(PALETTES))('the neutral variants of the %s palette', (name, colors) => {
+  it('are drawn as Mantine 8 did, a tint of gray.6, and in dark mode of a lighter gray', () => {
+    const { light, dark } = surfaceVariables(buildTheme({ colors }))
+    const grays = (variables) => Object.fromEntries(Object.entries(variables).filter(([variable]) => variable.startsWith('--mantine-color-gray-')))
+    expect(grays(light)).toEqual({
+      '--mantine-color-gray-light': 'rgba(101, 92, 84, 0.1)',
+      '--mantine-color-gray-light-hover': 'rgba(101, 92, 84, 0.12)',
+      '--mantine-color-gray-light-color': 'var(--mantine-color-gray-6)',
+      '--mantine-color-gray-outline': 'var(--mantine-color-gray-6)',
+      '--mantine-color-gray-outline-hover': 'rgba(101, 92, 84, 0.05)',
+    })
+    expect(grays(dark)).toEqual({
+      '--mantine-color-gray-light': `rgba(${NEUTRAL_DARK_TINT[name]}, 0.15)`,
+      '--mantine-color-gray-light-hover': `rgba(${NEUTRAL_DARK_TINT[name]}, 0.2)`,
+      '--mantine-color-gray-light-color': 'var(--mantine-color-gray-0)',
+      '--mantine-color-gray-outline': 'var(--mantine-color-gray-0)',
+      '--mantine-color-gray-outline-hover': 'rgba(246, 245, 242, 0.05)',
+    })
   })
 })
 
