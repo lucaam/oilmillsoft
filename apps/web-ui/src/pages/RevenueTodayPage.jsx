@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Modal, SimpleGrid, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
@@ -9,7 +9,7 @@ import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
 import { saveBlob } from '../lib/download'
 import { FOUR_DIGIT_YEAR, addDays, averageDecimal, formatDate, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, notify } from '../ui'
+import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, StatTile, notify } from '../ui'
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const MAX_RANGE_DAYS = 366 // the server's limit (views/settings_dashboard.py _revenue_range)
@@ -323,12 +323,12 @@ export default function RevenueTodayPage({ user }) {
   )
 
   const noData = !current && !loading
-  const stat = (key, value, description) => (
-    <Paper withBorder p="md" data-test-subj={`revenue-stat-${key}`}>
-      {statsLoading ? <Skeleton height={28} width="60%" /> : <Text fz={24} fw={700} lh={1.2}>{value}</Text>}
-      <Text size="sm" c="dimmed">{description}</Text>
-    </Paper>
-  )
+  const stats = [
+    ['total', noData ? '—' : formatEuro(totalAmount)],
+    ['olives', noData ? '—' : formatKg(totalKg, 1)],
+    ['with_price', noData ? '—' : String(pricedRows.length)],
+    ['avg_price', noData || averagePrice === null ? '—' : formatPricePerKg(averagePrice)],
+  ]
 
   return (
     <Page
@@ -344,10 +344,9 @@ export default function RevenueTodayPage({ user }) {
       )}
     >
       <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
-        {stat('total', noData ? '—' : formatEuro(totalAmount), t('revenue_today.stats.total'))}
-        {stat('olives', noData ? '—' : formatKg(totalKg, 1), t('revenue_today.stats.olives'))}
-        {stat('with_price', noData ? '—' : String(pricedRows.length), t('revenue_today.stats.with_price'))}
-        {stat('avg_price', noData || averagePrice === null ? '—' : formatPricePerKg(averagePrice), t('revenue_today.stats.avg_price'))}
+        {stats.map(([key, value]) => (
+          <StatTile key={key} title={t(`revenue_today.stats.${key}`)} value={value} titlePosition="bottom" loading={statsLoading} testSubj={`revenue-stat-${key}`} />
+        ))}
       </SimpleGrid>
       {rangeInvalid && (
         <Notice tone="warning" title={t('revenue_today.range_invalid', { days: MAX_RANGE_DAYS })}
