@@ -4,9 +4,9 @@ close (Z) against the documents, the weekly S0 of the SIAN. Bulk oil is never so
 2022/2104 art. 4 par. 1); cash at or above CASH_LIMIT is refused (D.Lgs. 231/2007 art. 49).
 """
 
-# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the customer FOR NO KEY UPDATE, the
-# counter sale, the by-products by id, the fiscal documents, the reconciliation items, the lots by id, the
-# SIAN lines, the counters.
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the customer FOR NO KEY UPDATE (of a void
+# and a return also those of the document's payments), the counter sale, the by-products by id, the fiscal
+# documents, the reconciliation items, the lots by id, the SIAN lines, the counters.
 
 import logging
 import re
@@ -434,6 +434,20 @@ def _customer_of(sale_id):
     return row["customer_id"]
 
 
+def _lock_document_customers(sale_id):
+    """The customers of the sale, of its document and of the document's payments, locked by id before the sale."""
+    row = RetailSale.objects.filter(pk=sale_id).values("customer_id", "fiscal_document_id").first()
+    if row is None:
+        raise RetailError(404, "not_found", "Vendita non trovata.")
+    customer_ids = {row["customer_id"]} - {None}
+    if row["fiscal_document_id"] is not None:
+        # the RT void or return locks them (§1.4); an anonymous sale's document may certify a payment of another
+        # customer, who, taken after the sale, deadlocks with the document's void (customers, then the sale)
+        customer_ids |= credits.document_customers(row["fiscal_document_id"])
+    for customer_id in sorted(customer_ids):
+        credits.lock_customer(customer_id)
+
+
 def cancel(sale_id, *, actor):
     """A draft dropped (its booking with it)."""
     with transaction.atomic():
@@ -759,7 +773,7 @@ def void(sale_id, data, *, actor):
     data = data if isinstance(data, dict) else {}
     reason = _reason(data.get("reason"))
     with transaction.atomic():
-        credits.lock_customer(_customer_of(sale_id))
+        _lock_document_customers(sale_id)
         sale = _locked_sale(sale_id)
         if sale.status == RetailSale.STATUS_VOIDED:
             raise RetailError(409, "sale_voided", "La vendita è già annullata.", retail_sale_id=sale.id)
@@ -860,7 +874,7 @@ def return_sale(sale_id, data, *, actor):
     reason = _reason(data.get("reason"))
     requested = _parse_return_lines(data.get("lines"))
     with transaction.atomic():
-        credits.lock_customer(_customer_of(sale_id))
+        _lock_document_customers(sale_id)
         sale = _locked_sale(sale_id)
         if sale.status == RetailSale.STATUS_VOIDED:
             raise RetailError(409, "sale_voided", "La vendita è annullata.", retail_sale_id=sale.id)
