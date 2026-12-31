@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
 import { apiDecimal, millTimeNow, millToday } from '../../lib/format'
-import { DateField, DecimalInput } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
-import { ENTRIES_PATH, OUTCOMES, errorText, fieldErrors, formBody, instantOf, isFuture, loadTanks, parseCelsius } from './haccpApi'
+import { ENTRIES_PATH, OUTCOMES, errorText, fieldErrors, formBody, instantOf, isFuture, loadTanks, parseCelsius, useChoices } from './haccpApi'
 
 const NOTES_MAX = 2000
 const SHORT_MAX = 120
@@ -22,7 +22,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
   const [clock, setClock] = useState(millTimeNow())
   const [area, setArea] = useState('')
   const [tankId, setTankId] = useState('')
-  const [tanks, setTanks] = useState([])
+  const tankChoices = useChoices(loadTanks)
   const [values, setValues] = useState({})
   const [outcome, setOutcome] = useState('')
   const [operator, setOperator] = useState('')
@@ -32,13 +32,6 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [serverErrors, setServerErrors] = useState({})
-
-  useEffect(() => {
-    let alive = true
-    // unread, the tank stays optional and empty
-    loadTanks().then((rows) => { if (alive) setTanks(rows.filter((tank) => !tank.retired_at)) }).catch(() => {})
-    return () => { alive = false }
-  }, [])
 
   const setValue = (name) => (value) => {
     setValues((previous) => ({ ...previous, [name]: value }))
@@ -57,6 +50,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
     if (field.type === 'decimal' && field.name !== 'celsius' && !/^\d+([.,]\d{1,2})?$/.test(value)) localErrors[field.name] = t('haccp.entry.invalid_number')
     if (field.type === 'integer' && !/^\d+$/.test(value)) localErrors[field.name] = t('haccp.entry.invalid_number')
   }
+  const tanks = tankChoices.rows.filter((tank) => !tank.retired_at)
   const future = isFuture(day, clock)
   const dateMissing = !instantOf(day, clock)
   const areaMissing = register.area_required && !area.trim()
@@ -138,6 +132,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
           data-test-subj="haccp-entry-area" />
         <NativeSelect label={t('haccp.entry.tank')} description={t('haccp.entry.tank_help')} value={tankId} onChange={(event) => setTankId(event.currentTarget.value)}
           data={[{ value: '', label: '—' }, ...tanks.map((tank) => ({ value: String(tank.id), label: `${tank.code} · ${tank.name}` }))]} data-test-subj="haccp-entry-tank" />
+        <ErrorAlert error={tankChoices.error} title={t('haccp.tanks_failed')} onRetry={tankChoices.retry} data-test-subj="haccp-entry-tank-error" />
         {fields.map(input)}
         <NativeSelect label={t('haccp.entry.outcome')} required={register.outcome_required} value={outcome} onChange={(event) => setOutcome(event.currentTarget.value)}
           description={register.code === 'temperature' ? t('haccp.entry.outcome_from_thresholds') : undefined}

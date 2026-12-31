@@ -4,6 +4,8 @@
     "close": "Chiudi",
     "cancel": "Annulla",
     "download_failed": "Impossibile scaricare il file.",
+    "tanks_failed": "Impossibile caricare le botti.",
+    "lots_failed": "Impossibile caricare i lotti.",
     "page": {
       "description": "Registri dell'autocontrollo, non conformità e azioni correttive, documenti con le loro scadenze e temperature.",
       "tab_registers": "Registri",
@@ -226,6 +228,7 @@
     },
     "documents": {
       "load_failed": "Impossibile caricare i documenti.",
+      "supersedes_failed": "Impossibile caricare i documenti in vigore: il nuovo non ne sostituirà nessuno.",
       "save_failed": "Impossibile salvare il documento.",
       "new_title": "Nuovo documento",
       "fields": {

@@ -13,11 +13,16 @@ const payment = { id: 5, customer_id: 7, amount: '50.00', received_on: '2026-12-
 const invoice = { id: 51, kind: 'invoice', number: 'FT 9', issued_on: '2026-12-12', amount: '50.00', rt_serial: '', linkable: true }
 
 let writes
-function server({ refuse = false } = {}) {
+function server({ refuse = false, documentsFailures = 0 } = {}) {
   writes = []
+  let failures = documentsFailures
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, '').split('?')[0]
     const method = init.method || 'GET'
+    if (method === 'GET' && path === '/fiscal-documents/' && failures > 0) {
+      failures -= 1
+      return response({ detail: 'Database non raggiungibile.' }, 500)
+    }
     if (method === 'GET' && path === '/fiscal-documents/') return response({ count: 1, page: 1, page_size: 200, results: [invoice] })
     if (method === 'POST' && path === '/payments/5/fiscal-document/') {
       writes.push({ body: JSON.parse(init.body), key: init.headers['Idempotency-Key'] })
@@ -80,5 +85,18 @@ describe('LinkDocumentFlyout', () => {
     expect(await screen.findByTestId('recon-link-error')).toHaveTextContent('Documento già usato.')
     expect(writes.map((write) => write.body)).toEqual([{ fiscal_document_id: 51 }])
     expect(onLinked).not.toHaveBeenCalled()
+  })
+
+  it('says when the documents to link could not be read, and reads them again on retry', async () => {
+    server({ documentsFailures: 1 })
+    open()
+    fireEvent.click(screen.getByLabelText('Collega documento esistente'))
+    const failure = await screen.findByTestId('recon-link-existing-error')
+    expect(failure).toHaveTextContent('Impossibile leggere i documenti del cliente.')
+    expect(failure).toHaveTextContent('Database non raggiungibile.')
+    fireEvent.click(screen.getByTestId('recon-link-existing-error-retry'))
+    await waitFor(() => expect(screen.queryByTestId('recon-link-existing-error')).toBeNull())
+    fireEvent.click(screen.getByTestId('recon-link-existing'))
+    expect(await screen.findByRole('option', { name: /FT 9/ })).toBeInTheDocument()
   })
 })

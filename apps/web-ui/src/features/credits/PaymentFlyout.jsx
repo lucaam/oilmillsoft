@@ -12,10 +12,10 @@ import {
   errorText,
   loadAccount,
   loadPolicy,
-  loadUsableDocuments,
   newIdempotencyKey,
   parseAmount,
   sumAmounts,
+  useUsableDocuments,
   warningText,
 } from './creditsApi'
 
@@ -37,7 +37,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   const { t } = useTranslation()
   const [account, setAccount] = useState(null)
   const [policy, setPolicy] = useState(null)
-  const [documents, setDocuments] = useState([])
+  const usable = useUsableDocuments(customer.id)
   const [loadError, setLoadError] = useState('')
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState('cash')
@@ -62,13 +62,12 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
 
   useEffect(() => {
     let cancelled = false
-    // the policy and the documents only refine the form: without them it still records
-    Promise.all([loadAccount(customer.id), loadPolicy().catch(() => null), loadUsableDocuments(customer.id).catch(() => [])])
-      .then(([accountData, policyData, documentList]) => {
+    // the policy only refines the form: without it a document is required, the stricter rule
+    Promise.all([loadAccount(customer.id), loadPolicy().catch(() => null)])
+      .then(([accountData, policyData]) => {
         if (cancelled) return
         setAccount(accountData)
         setPolicy(policyData)
-        setDocuments(documentList)
         const open = (accountData?.credits || []).filter((credit) => credit.status === 'open' && Number(credit.residual) > 0)
         const preset = open.find((credit) => credit.id === presetCreditId || (presetTicketId && credit.ticket_id === presetTicketId))
         if (preset) {
@@ -99,10 +98,10 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   }, [allocationMode, openCredits, shares])
   const documentPolicy = policy?.payment_document_policy ?? 'require'
 
-  const documentOptions = useMemo(() => documents.map((document) => ({
+  const documentOptions = useMemo(() => usable.documents.map((document) => ({
     label: `${documentLabel(t, document)} · ${formatEuro(document.amount)}`,
     value: String(document.id),
-  })), [documents, t])
+  })), [usable.documents, t])
 
   // the document part of the body, or a message when it is incomplete (nothing is sent)
   const documentBody = () => {
@@ -305,8 +304,12 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
             </SimpleGrid>
           )}
           {documentMode === 'existing' && (
-            <Select label={t('credits.payment.document_existing')} data={documentOptions} value={existing} onChange={setExisting} searchable
-              data-test-subj="payment-document-existing" />
+            <>
+              <Select label={t('credits.payment.document_existing')} data={documentOptions} value={existing} onChange={setExisting} searchable
+                data-test-subj="payment-document-existing" />
+              <ErrorAlert error={usable.error} title={t('credits.link_existing.load_failed')} onRetry={usable.retry}
+                data-test-subj="payment-document-existing-error" />
+            </>
           )}
           {documentMode === 'pending' && (
             <>

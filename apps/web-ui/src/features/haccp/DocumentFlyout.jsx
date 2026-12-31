@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import { apiDecimal, millToday } from '../../lib/format'
-import { DateField, DecimalInput, Notice } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
-import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce } from './haccpApi'
+import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce, useChoices } from './haccpApi'
 
 // What each kind asks besides the title and the validity
 const KIND_FIELDS = Object.freeze({
@@ -31,20 +31,12 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
     person_name: '', course: '', hours: '', valid_from: '', valid_to: '', notes: '' })
   const [supersedes, setSupersedes] = useState('')
   const [file, setFile] = useState(null)
-  const [inForceDocuments, setInForceDocuments] = useState([])
+  // what a new document may supersede: every one in force, not only the page of the list
+  const readInForce = useCallback(() => fetchAll(`${personal ? TRAINING_PATH : DOCUMENTS_PATH}?include_voided=false&include_superseded=false`), [personal])
+  const inForceDocuments = useChoices(readInForce)
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  // what a new document may supersede: every one in force, not only the page of the list
-  useEffect(() => {
-    let alive = true
-    fetchAll(`${personal ? TRAINING_PATH : DOCUMENTS_PATH}?include_voided=false&include_superseded=false`)
-      .then((rows) => { if (alive) setInForceDocuments(rows) })
-      // unread, nothing is offered to supersede: the document is saved on its own
-      .catch(() => {})
-    return () => { alive = false }
-  }, [personal])
 
   const set = (name) => (value) => setForm((previous) => ({ ...previous, [name]: value }))
   const fields = personal ? ['issuer'] : KIND_FIELDS[kind] ?? []
@@ -54,7 +46,7 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
   const futureCourse = personal && form.valid_from && form.valid_from > millToday()
   const badHours = personal && form.hours && !/^\d{1,3}([.,]\d)?$/.test(form.hours.trim())
   const valid = missing.length === 0 && !badValidity && !futureCourse && !badHours
-  const candidates = inForceDocuments.filter((document) => document.kind === kind && inForce(document))
+  const candidates = inForceDocuments.rows.filter((document) => document.kind === kind && inForce(document))
 
   const save = async () => {
     setSubmitted(true)
@@ -123,6 +115,8 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
               label: personal ? `${document.person_name} · ${document.course}` : `${document.title}${document.version ? ` (${document.version})` : ''}` }))]}
             data-test-subj="haccp-document-supersedes" />
         )}
+        <ErrorAlert error={inForceDocuments.error} title={t('haccp.documents.supersedes_failed')} onRetry={inForceDocuments.retry}
+          data-test-subj="haccp-document-supersedes-error" />
         {row('notes', { area: true })}
         <FileInput label={t('haccp.documents.fields.file')} description={t('haccp.entry.attachment_help')} placeholder={t('haccp.entry.attachment_prompt')}
           accept=".pdf,.png,.jpg,.jpeg,.xml,.p7m,.zip,.txt,.csv" clearable value={file} onChange={(next) => setFile(next ?? null)}

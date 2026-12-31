@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button, Group, NativeSelect, Radio, Select, Stack, TextInput } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
@@ -6,7 +6,7 @@ import { formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
 import OtherDocumentFields, { otherDocumentError } from './OtherDocumentFields'
-import { DOCUMENT_KINDS, creditLinkable, documentLabel, errorText, loadUsableDocuments, newIdempotencyKey, parseAmount } from './creditsApi'
+import { DOCUMENT_KINDS, creditLinkable, documentLabel, errorText, newIdempotencyKey, parseAmount, useUsableDocuments } from './creditsApi'
 
 const MODES = ['new', 'existing']
 
@@ -28,23 +28,16 @@ export default function PartitaDocumentFlyout({ ticket, customer, details = {}, 
   const [issuedOn, setIssuedOn] = useState(millToday())
   const [amount, setAmount] = useState(details.missing || '')
   const [linkAmount, setLinkAmount] = useState(details.missing || '')
-  const [documents, setDocuments] = useState([])
+  const usable = useUsableDocuments(customer?.id)
   const [selected, setSelected] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const keyRef = useRef(null)
 
-  useEffect(() => {
-    let cancelled = false
-    // never an e-invoice of the SdI: its partite are those it bills (einvoice_links_immutable);
-    // without the list the new document still works
-    if (customer?.id) loadUsableDocuments(customer.id).then((list) => !cancelled && setDocuments(list.filter(creditLinkable))).catch(() => {})
-    return () => { cancelled = true }
-  }, [customer?.id])
-
-  const options = useMemo(() => documents.map((document) => ({
+  // never an e-invoice of the SdI: its partite are those it bills (einvoice_links_immutable)
+  const options = useMemo(() => usable.documents.filter(creditLinkable).map((document) => ({
     label: `${documentLabel(t, document)} · ${formatEuro(document.amount)}`, value: String(document.id),
-  })), [documents, t])
+  })), [usable.documents, t])
 
   const request = () => {
     const link = parseAmount(linkAmount)
@@ -122,8 +115,11 @@ export default function PartitaDocumentFlyout({ ticket, customer, details = {}, 
         </Stack>
       </Radio.Group>
       {mode === 'existing' ? (
-        <Select label={t('credits.payment.document_existing')} data={options} value={selected} onChange={setSelected} searchable
-          data-test-subj="recon-partita-existing" />
+        <>
+          <Select label={t('credits.payment.document_existing')} data={options} value={selected} onChange={setSelected} searchable
+            data-test-subj="recon-partita-existing" />
+          <ErrorAlert error={usable.error} title={t('credits.link_existing.load_failed')} onRetry={usable.retry} data-test-subj="recon-partita-existing-error" />
+        </>
       ) : (
         <>
           <NativeSelect label={t('credits.fiscal.kind')} data={DOCUMENT_KINDS.map((value) => ({ value, label: t(`credits.document_kinds.${value}`) }))}
