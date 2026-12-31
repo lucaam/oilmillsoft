@@ -41,6 +41,7 @@ from . import (
     SianError,
     checks,
     clean_reason,
+    current_policy,
     ledger,
     normalize_category,
     quantize,
@@ -99,7 +100,7 @@ def _now():
 
 
 def parse_ids(value, *, field="ids"):
-    """A list of 1 to 500 positive ids (400 ``invalid_ids``)."""
+    """A list of 1 to 500 positive ids, sorted and without repeats."""
     if not isinstance(value, list) or not value or len(value) > MAX_IDS:
         raise SianError(400, "invalid_ids", f"Indica da 1 a {MAX_IDS} righe.", field=field)
     ids = []
@@ -427,10 +428,7 @@ def discard(pk, *, reason, actor):
 def rettifica(pk, *, reason, actor, action=UPDATE):
     """A revision of a line already sent: ``update`` (the derived fields of
     the source now; the office then edits document and notes) or ``cancel`` (the original's
-    quantities). 409 ``rettifica_requires_sent``, ``rettifica_exists`` (a newer revision is open),
-    ``source_missing`` (an update of a fact that is gone: cancel it), ``already_cancelled``,
-    ``source_present`` (a cancellation of a fact that is still there: the next sync would register
-    it again, so the fact is reversed at its source and the hook cancels the line)."""
+    quantities)."""
     reason = clean_reason(reason)
     if action not in (UPDATE, CANCEL):
         raise SianError(400, "invalid_action", "Azione della rettifica: update o cancel.", field="action")
@@ -454,6 +452,7 @@ def rettifica(pk, *, reason, actor, action=UPDATE):
                             operation_id=line.id)
         if action == CANCEL:
             if spec is not None:
+                # the next sync would register the fact again; reversed at its source, its hook cancels the line
                 raise SianError(409, "source_present", "Il fatto c'è ancora nel gestionale: storna il fatto alla sorgente, "
                                 "l'annullamento nasce da solo.", operation_id=line.id, source_key=line.source_key)
             spec = None
@@ -612,9 +611,7 @@ def record_manual(data, *, actor):
     (``manual_entry``, ``accepted``, its SIAN number), on the same source key: the open line of
     the key becomes it, or a new one (a new revision after a rejection or a cancellation). Without
     ``source_key`` and with a ``code`` among T10, O0, T11, O1, Z: a line with no fact behind it
-    (``record_manual_without_fact``). 400 ``invalid_source_key``, ``source_unknown`` (no fact
-    behind a key without lines), ``sian_number_required``, ``invalid_code``; 409 ``already_sent``,
-    ``concurrent_change``."""
+    (``record_manual_without_fact``)."""
     data = data if isinstance(data, dict) else {}
     key = data.get("source_key")
     if key in (None, "") and data.get("code") is not None:
@@ -906,9 +903,7 @@ def _edit_view(line, fields):
 def patch(pk, data, *, actor):
     """``PATCH /sian/operations/{id}/`` of a draft, with a reason: the
     document, the notes, the category of a load (of an unload whose stock has none), the code of a
-    line without one, the date of a T0A/T0B within its bounds, the cold flags of a production. 400
-    ``reason_required``, ``field_derived`` (with ``hint``), ``unknown_field``, ``invalid_*``; 409
-    ``draft_not_editable``, ``line_immutable``."""
+    line without one, the date of a T0A/T0B within its bounds, the cold flags of a production."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     policy = register.policy_now()
@@ -1132,9 +1127,8 @@ def _masked(values):
 
 
 def update_policy(body, *, actor):
-    """``PATCH /admin-policy/sian/`` (ADMINS): only the fields of the section (400
-    ``invalid_policy`` with the errors per field), under the row's lock; audit ``policy.changed``
-    with the operator's CUAA masked."""
+    """``PATCH /admin-policy/sian/`` (ADMINS): only the fields of the section, under the row's lock;
+    audit ``policy.changed`` with the operator's CUAA masked."""
     body = body if isinstance(body, dict) else {}
     errors = _policy_errors(body)
     if errors or not body:
@@ -1175,7 +1169,7 @@ def due_state(day, policy=None) -> Case:
     the dashboard's counts: ``overdue``, ``soon`` (within ``sian_due_warning_days``) or ``ok`` while open
     or in a file not uploaded yet; then ``late`` if uploaded after the deadline, else ``ok`` (exported)
     or ``none`` (registered, rejected, cancelled)."""
-    policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
+    policy = policy or current_policy()
     horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
     awaiting = Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True)
     return Case(
@@ -1203,7 +1197,7 @@ def due_filter(state, day, policy=None) -> Q:
 def due_counts(day, policy=None) -> dict:
     """``{due_soon, overdue}`` (``due_filter``; a line uploaded and waiting
     for its outcome is not late)."""
-    policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
+    policy = policy or current_policy()
     return {"due_soon": SianOperation.objects.filter(due_filter("soon", day, policy)).count(),
             "overdue": SianOperation.objects.filter(due_filter("overdue", day, policy)).count()}
 

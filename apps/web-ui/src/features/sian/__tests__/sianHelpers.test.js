@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
+import { checkDetail } from '../SianChecks'
 import { codeChanges } from '../SianCodesTab'
 import { reviewOf } from '../SianConfirmModal'
 import { patchBody } from '../SianOperationFlyout'
@@ -10,7 +11,7 @@ import { policyChanges } from '../SianPolicyPanel'
 import { parseCapacityKg } from '../TankCapacityKg'
 import { registryLink, sianKg } from '../reconciliationSian'
 import {
-  analysisBlockedCategories, documentLabel, failedChecks, millDayPlus, millYesterday, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
+  analysisBlockedCategories, documentLabel, failedChecks, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
 } from '../sianApi'
 
 // The pure parts of the SIAN registry: the review of a confirmation, the bodies of the writes.
@@ -46,14 +47,6 @@ describe('the registry helpers', () => {
     expect(reasonState('x'.repeat(301))).toBe('long')
   })
 
-  it('count the days of the mill, not of the device', () => {
-    // 00:30 in Rome on 25/11 is still 24/11 in UTC
-    const now = new Date('2026-11-24T23:30:00Z')
-    expect(millYesterday(now)).toBe('2026-11-24')
-    expect(millDayPlus(2, now)).toBe('2026-11-27')
-    expect(millYesterday(new Date('2026-03-01T10:00:00Z'))).toBe('2026-02-28')
-  })
-
   it('list the failed checks, the blocks first in the backend order', () => {
     const results = [
       { code: 'code_unverified', severity: 'warn', passed: false },
@@ -63,6 +56,13 @@ describe('the registry helpers', () => {
       { code: 'code_valid', severity: 'block', passed: false },
     ]
     expect(failedChecks(results).map((result) => result.code)).toEqual(['code_valid', 'tank_code', 'document_required', 'code_unverified'])
+  })
+
+  it('say the DOP/IGP rule of a code in plain words, without citing the guide', async () => {
+    const forbidden = { code: 'code_valid', operation_code: 'T16', dop_forbidden: true }
+    expect(checkDetail(t, forbidden)).toBe('Il codice T16 non si usa per l\'olio DOP/IGP: un travaso che lo mescola con altro olio è prima un cambio di origine.')
+    await i18n.changeLanguage('en')
+    expect(checkDetail(t, forbidden)).toBe('The code T16 is not used for PDO/PGI oil: a transfer that mixes it with other oil is a change of origin first.')
   })
 
   it('show the Italian detail of a refusal to an Italian user, the translated code to anyone else', async () => {

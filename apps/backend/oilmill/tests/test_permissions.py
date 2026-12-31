@@ -112,8 +112,9 @@ def test_only_admins_delete_validated_weighings(client):
     assert client.delete(f"/api/v1/weighings/{validated.id}/").status_code == 204
 
 
-def _permission_refusal(method, url, body, *, user, token=None):
-    """The refusal of the endpoint's permission classes, before its handler runs; None when they admit the request."""
+def _permission_refusal(method, url, body, *, user, token=None, obj=None):
+    """The refusal of the endpoint's permission classes, before its handler runs (on ``obj`` too, when
+    given, as ``get_object`` checks it); None when they admit the request."""
     from django.urls import resolve
     from rest_framework.exceptions import APIException
     from rest_framework.test import APIRequestFactory, force_authenticate
@@ -129,6 +130,8 @@ def _permission_refusal(method, url, body, *, user, token=None):
     view.request = view.initialize_request(request)
     try:
         view.check_permissions(view.request)
+        if obj is not None:
+            view.check_object_permissions(view.request, obj)
     except (APIException, DomainError) as refusal:
         return refusal
     return None
@@ -203,6 +206,18 @@ def test_the_forklift_deletes_no_weighing_and_a_validated_one_stays(client):
         assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
     assert set(Weighing.objects.values_list("id", flat=True)) == {validated.id, pending.id}
     assert not AuditEvent.objects.filter(event_type="weighing.deleted").exists()
+
+
+def test_the_forklift_deletion_and_invalidation_are_refused_by_the_permission_classes():
+    weighing = WeighingFactory(is_validated=True)
+    forklift, office = UserFactory(role=UserProfile.ROLE_FORKLIFT), UserFactory(role=UserProfile.ROLE_OFFICE)
+    url = f"/api/v1/weighings/{weighing.id}/"
+    for method, path, detail in (("delete", url, "Solo l'ufficio può eliminare una pesata."),
+                                 ("post", f"{url}invalidate/", "Solo l'ufficio può annullare una validazione.")):
+        refusal = _permission_refusal(method, path, {}, user=forklift, obj=weighing)
+        assert refusal is not None, "the permission classes admit the forklift: the service would refuse it"
+        assert (refusal.status, refusal.as_dict()) == (403, {"detail": detail, "code": "forbidden"})
+        assert _permission_refusal(method, path, {}, user=office, obj=weighing) is None
 
 
 def test_migration_disables_users_whose_profile_was_disabled():

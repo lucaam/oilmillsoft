@@ -134,6 +134,44 @@ def test_api_creates_are_manual_whatever_the_source_sent(client):
     assert (weighing.source, weighing.source_ref, weighing.raw) == ("manual", "", {})
 
 
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"gross_kg": "320.000"}, (Decimal("320.000"), Decimal("16.500"), Decimal("303.500"), 3)),  # ceil(320 / 150) crates
+        ({"gross_kg": "320.000", "box_count": 5}, (Decimal("320.000"), Decimal("27.500"), Decimal("292.500"), 5)),
+        # the crates' own tare needs no confirmation; a tare typed by hand leaves the crates unknown
+        ({"gross_kg": "320.000", "tare_kg": "16.500"}, (Decimal("320.000"), Decimal("16.500"), Decimal("303.500"), None)),
+        ({"gross_kg": "320.000", "tare_kg": "10.000", "tare_confirmed": True},
+         (Decimal("320.000"), Decimal("10.000"), Decimal("310.000"), None)),
+        ({"net_kg": "300.000", "box_count": 4}, (None, None, Decimal("300.000"), None)),
+    ],
+)
+def test_a_manual_weighing_takes_the_tare_of_its_crates_or_the_one_typed(client, fields, expected):
+    _as(client, UserProfile.ROLE_OFFICE)
+    body = {"customer_id": CustomerFactory().id, "occurred_at": "2026-11-12T09:00:00+01:00", **fields}
+    response = _post(client, "/api/v1/weighings/manual/", body)
+    assert response.status_code == 201, response.content
+    weighing = Weighing.objects.get(pk=response.json()["id"])
+    assert (weighing.gross_kg, weighing.tare_kg, weighing.net_kg, weighing.box_count) == expected
+
+
+@pytest.mark.parametrize(
+    ("fields", "errors"),
+    [
+        ({}, {"non_field_errors": ["Inserisci il peso lordo o il peso netto della pesata."]}),
+        ({"gross_kg": "0"}, {"gross_kg": ["Il peso lordo deve essere maggiore di zero."]}),
+        ({"gross_kg": "320.000", "tare_kg": "10.000"}, {"tare_confirmed": ["Conferma la tara manuale per continuare."]}),
+        ({"gross_kg": "5.000"}, {"gross_kg": ["Il peso netto dopo la tara deve essere maggiore di zero."]}),  # 1 crate, 5.5 kg
+    ],
+)
+def test_a_manual_weighing_without_a_positive_net_is_refused(client, fields, errors):
+    _as(client, UserProfile.ROLE_OFFICE)
+    body = {"customer_id": CustomerFactory().id, "occurred_at": "2026-11-12T09:00:00+01:00", **fields}
+    response = _post(client, "/api/v1/weighings/manual/", body)
+    assert (response.status_code, response.json()) == (400, errors)
+    assert not Weighing.objects.exists()
+
+
 # --- validation -------------------------------------------------------------------------------
 
 
@@ -223,6 +261,74 @@ def test_deleting_is_audited_and_frees_a_queued_partita(client):
     assert not QueueTicket.objects.filter(pk=ticket.pk).exists()
     event = AuditEvent.objects.get(event_type="weighing.deleted")
     assert event.actor == user and event.before["net_kg"] == str(weighing.net_kg)
+
+
+# --- who deletes and invalidates --------------------------------------------------------------
+
+OFFICE_ONLY = {"delete": {"detail": "Solo l'ufficio può eliminare una pesata.", "code": "forbidden"},
+               "invalidate": {"detail": "Solo l'ufficio può annullare una validazione.", "code": "forbidden"}}
+NOT_INTAKE = {"detail": "Permessi insufficienti per questa operazione.", "code": "permission_denied"}
+
+
+def _delete_and_invalidate(client, weighing_id):
+    return {"delete": client.delete(f"/api/v1/weighings/{weighing_id}/"),
+            "invalidate": _post(client, f"/api/v1/weighings/{weighing_id}/invalidate/")}
+
+
+@pytest.mark.parametrize("role, refusals", [
+    (UserProfile.ROLE_FORKLIFT, OFFICE_ONLY),
+    (UserProfile.ROLE_TABLET, {"delete": NOT_INTAKE, "invalidate": NOT_INTAKE}),
+    (UserProfile.ROLE_VIEWER, {"delete": NOT_INTAKE, "invalidate": NOT_INTAKE}),
+])
+def test_outside_the_office_a_deletion_and_an_invalidation_are_refused_without_effects(client, role, refusals):
+    validated_at = timezone.now()
+    weighing = WeighingFactory(is_validated=True, validated_at=validated_at)
+    _as(client, role)
+    events = AuditEvent.objects.count()
+    responses = _delete_and_invalidate(client, weighing.id)
+    assert {name: (response.status_code, response.json()) for name, response in responses.items()} == {
+        name: (403, body) for name, body in refusals.items()}
+    assert Weighing.objects.filter(pk=weighing.pk, is_validated=True, validated_at=validated_at).exists()
+    assert AuditEvent.objects.count() == events
+
+
+def test_a_weighing_not_found_is_a_404_before_the_forklift_refusal(client):
+    _as(client, UserProfile.ROLE_FORKLIFT)
+    responses = _delete_and_invalidate(client, 987654)
+    assert {name: (response.status_code, response.json()["code"]) for name, response in responses.items()} == {
+        "delete": (404, "not_found"), "invalidate": (404, "not_found")}
+
+
+def test_the_office_is_refused_a_validated_deletion_and_a_late_invalidation(client):
+    weighing = WeighingFactory(is_validated=True, validated_at=timezone.now() - timedelta(hours=3))
+    _as(client, UserProfile.ROLE_OFFICE)
+    responses = _delete_and_invalidate(client, weighing.id)
+    assert {name: (response.status_code, response.json()) for name, response in responses.items()} == {
+        "delete": (403, {"detail": "Solo gli amministratori possono eliminare una pesata validata.", "code": "weighing_validated"}),
+        "invalidate": (403, {"detail": "Annullare una validazione dopo 15 minuti spetta a un amministratore.",
+                             "code": "validation_window_expired"}),
+    }
+    assert Weighing.objects.get(pk=weighing.pk).is_validated
+    assert not AuditEvent.objects.filter(event_type__in=["weighing.deleted", "weighing.invalidated"]).exists()
+
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_ADMIN, UserProfile.ROLE_SUPERUSER])
+def test_the_administrators_invalidate_late_and_delete_a_validated_weighing(client, role):
+    late = WeighingFactory(is_validated=True, validated_at=timezone.now() - timedelta(hours=3))
+    validated = WeighingFactory(is_validated=True, validated_at=timezone.now())
+    admin = _as(client, role)
+
+    invalidated = _post(client, f"/api/v1/weighings/{late.id}/invalidate/")
+    assert (invalidated.status_code, invalidated.json()["id"], invalidated.json()["is_validated"]) == (200, late.id, False)
+    assert invalidated.headers["ETag"]
+    late.refresh_from_db()
+    assert (late.is_validated, late.validated_at, late.validated_by_id) == (False, None, None)
+    deleted = client.delete(f"/api/v1/weighings/{validated.id}/")
+    assert (deleted.status_code, deleted.content) == (204, b"")
+    assert not Weighing.objects.filter(pk=validated.pk).exists()
+    events = AuditEvent.objects.filter(event_type__in=["weighing.invalidated", "weighing.deleted"]).order_by("id")
+    assert [(event.event_type, event.actor, event.target_id) for event in events] == [
+        ("weighing.invalidated", admin, str(late.id)), ("weighing.deleted", admin, str(validated.id))]
 
 
 # --- enqueue races and the ticket endpoint ----------------------------------------------------

@@ -90,8 +90,7 @@ XML_UTF16 = "\ufeff<?xml version=\"1.0\" encoding=\"UTF-16\"?><Ricevuta/>".encod
     ("note.txt", "nota è".encode(), "text/plain"),
 ])
 def test_store_takes_the_allowed_types_when_their_bytes_match(filename, content, content_type):
-    stored = archive.store(content, kind=ProtectedFile.KIND_OTHER, filename=filename, actor=UserFactory(role="office"),
-                           content_type="text/html")
+    stored = archive.store(content, kind=ProtectedFile.KIND_OTHER, filename=filename, actor=UserFactory(role="office"))
     assert (stored.filename, stored.content_type, bytes(stored.content)) == (filename, content_type, content)
 
 
@@ -114,7 +113,7 @@ def test_store_takes_the_allowed_types_when_their_bytes_match(filename, content,
 def test_store_refuses_other_types_and_bytes_that_are_not_what_the_name_says(filename, content, code):
     actor = UserFactory(role="office")
     with pytest.raises(archive.ArchiveError) as refused:
-        archive.store(content, kind=ProtectedFile.KIND_OTHER, filename=filename, actor=actor, content_type="application/pdf")
+        archive.store(content, kind=ProtectedFile.KIND_OTHER, filename=filename, actor=actor)
     assert (refused.value.status, refused.value.code) == (400, code)
     if code == "file_type_not_allowed":
         assert refused.value.extra == {"allowed": sorted(archive.CONTENT_TYPES)}

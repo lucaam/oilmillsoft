@@ -103,6 +103,15 @@ describe('AddToQueueFlyout suggestions', () => {
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
+  it('puts the retry of the suggestions inside their error, as «Riprova»', () => {
+    const onRetry = vi.fn()
+    flyout({ suggestions: [], suggestionsError: new Error('down'), onRetry })
+    const retry = within(screen.getByTestId('queue-suggestions-error')).getByRole('button', { name: 'Riprova' })
+    expect(retry).toHaveAttribute('data-test-subj', 'queue-suggestions-retry')
+    fireEvent.click(retry)
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
   it('says when there is nothing to enqueue', () => {
     flyout({ suggestions: [] })
     expect(screen.getByTestId('queue-suggestions-empty')).toHaveTextContent('Nessuna pesata validata da accodare.')

@@ -62,11 +62,7 @@ export default function SianDeadlinesPanel() {
         <Title order={3} size="h5">{t('sian.deadlines.title')}</Title>
         <Button variant="subtle" size="xs" leftSection={<IconFiles size={14} />} onClick={() => navigate(REGISTRY)} data-test-subj="sian-deadlines-open">{t('sian.deadlines.open')}</Button>
       </Group>
-      {error && (
-        <ErrorAlert error={error} mt="sm" data-test-subj="sian-deadlines-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-deadlines-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} mt="sm" onRetry={() => load()} retryTestSubj="sian-deadlines-retry" data-test-subj="sian-deadlines-error" />
       {!data && !error && (
         <Stack gap="xs" mt="sm" data-test-subj="sian-deadlines-loading">
           <Skeleton height={12} radius="sm" />

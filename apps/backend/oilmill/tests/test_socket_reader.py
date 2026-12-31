@@ -1,7 +1,13 @@
 import json
+import os
+import signal
+import socket
+import threading
+import time
 
 import pytest
 
+from oilmill import socket_reader_service
 from oilmill.socket_reader_service import ScaleReader, WeightCapture, _build_config, _parse_frame
 
 
@@ -305,3 +311,80 @@ def test_without_a_scale_address_the_client_mode_connects_nowhere(monkeypatch):
     reader, _ = _reader(**cfg)
     monkeypatch.setattr("oilmill.socket_reader_service.socket.socket", lambda *a, **k: pytest.fail("connected"))
     reader._tcp_connect()  # logs "scale_host not configured" and returns
+
+
+class Killed(BaseException):
+    """What a SIGTERM does to a test without the reader's own handler: it ends the test, not the run."""
+
+
+@pytest.fixture
+def sigterm_guard():
+    def guard(_signum, _frame):
+        raise Killed()
+
+    previous = {signum: signal.signal(signum, guard) for signum in (signal.SIGTERM, signal.SIGINT)}
+    yield guard
+    for signum, handler in previous.items():
+        signal.signal(signum, handler)
+
+
+def _free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def _connect(port, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return socket.create_connection(("127.0.0.1", port), timeout=timeout)
+        except ConnectionRefusedError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
+
+
+def test_a_sigterm_closes_the_scale_connection_and_the_port_and_main_returns(tmp_path, monkeypatch, sigterm_guard):
+    port = _free_port()
+    for name, value in {"SCALE_TRANSPORT": "tcp_listen", "SCALE_LISTEN_HOST": "127.0.0.1", "SCALE_LISTEN_PORT": str(port),
+                        "SCALE_ALLOWED_IPS": "127.0.0.1", "SCALE_SPOOL_PATH": str(tmp_path / "spool.jsonl"),
+                        "BACKEND_URL": "http://127.0.0.1:9/api/v1"}.items():  # a backend that refuses at once
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(socket_reader_service, "_fetch_remote_config", lambda backend_url: {})
+    spool = tmp_path / "spool.jsonl"
+    before = set(threading.enumerate())
+    scale = {}
+
+    def connect_then_stop():
+        scale["connection"] = _connect(port)
+        scale["connection"].sendall(f"{_read_frame(412.5)}\r\n".encode())
+        deadline = time.monotonic() + 10
+        while not (spool.exists() and spool.read_text().strip()) and time.monotonic() < deadline:
+            time.sleep(0.02)  # until the reader has captured the weighing
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=connect_then_stop, daemon=True).start()
+    started = time.monotonic()
+    socket_reader_service.main()  # returns: the process exits with 0
+
+    assert time.monotonic() - started < 10  # not the 30 s of the grace period
+    scale["connection"].settimeout(5)
+    assert scale["connection"].recv(1) == b""  # the reader closed the scale's connection
+    with pytest.raises(ConnectionRefusedError):
+        socket.create_connection(("127.0.0.1", port), timeout=1)
+    assert [thread.name for thread in threading.enumerate() if thread not in before and thread.is_alive()] == []
+    # the weighing read before the stop waits in the spool for the next start
+    assert [record["gross_kg"] for record in socket_reader_service.Spool(str(spool)).load()] == ["412.500"]
+
+
+def test_a_sigterm_while_the_reader_waits_for_its_configuration_exits_with_0(monkeypatch, sigterm_guard):
+    def configuration_never_answers(backend_url):
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(5)
+        pytest.fail("the stop did not end the wait")
+
+    monkeypatch.setattr(socket_reader_service, "_fetch_remote_config", configuration_never_answers)
+    with pytest.raises(SystemExit) as stopped:
+        socket_reader_service.main()
+    assert stopped.value.code == 0

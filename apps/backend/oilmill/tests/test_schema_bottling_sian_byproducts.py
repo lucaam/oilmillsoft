@@ -39,6 +39,7 @@ from oilmill.models import (
 )
 from oilmill.permissions import policy_groups, policy_roles
 from oilmill.services import byproducts, reconciliation, sian_hooks
+from oilmill.services.sian import review
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     BottlingOrderLineFactory,
@@ -628,7 +629,7 @@ def test_the_wave_f_sian_hooks_keep_the_final_signatures():
     run.save(update_fields=["reversed_at"])
     assert sian_hooks.on_bottling_run_reversed(run, actor=actor) is None
     assert SianOperation.objects.get().status == "cancelled"
-    assert sian_hooks.due_counts(date(2026, 11, 25)) == {"due_soon": 0, "overdue": 0}
+    assert review.due_counts(date(2026, 11, 25)) == {"due_soon": 0, "overdue": 0}
     assert AuditEvent.objects.filter(event_type__in=["sian.draft_created", "sian.draft_cancelled"]).count() == 2
 
 

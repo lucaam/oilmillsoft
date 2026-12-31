@@ -11,7 +11,6 @@
     "current": "corrente",
     "same_date": "A pari data (fino al {{date}})",
     "load_failed": "Non è stato possibile caricare le statistiche di campagna.",
-    "retry": "Riprova",
     "no_campaigns": "Nessuna campagna registrata.",
     "period": "{{campaign}}: dal {{from}} al {{to}}",
     "period_compare": "{{campaign}}: dal {{from}} al {{to}}",

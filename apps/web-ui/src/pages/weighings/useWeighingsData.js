@@ -12,7 +12,7 @@
 // - `params`: the { period, search } the rows were read for (null before the first answer).
 //   const settings = useWeighingSettings() -> { boxTareKg, limitKg, loading, failed }
 //   const joinMode = usePartitaJoinMode(enabled) -> 'same_day' | 'ask' | 'never' | null
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { apiFetch, nextPagePath, onDataChanged, onResync } from '../../lib/api'
 import { readThrough } from '../../offline/readCache'
 import { recall, remember, rememberCustomers } from '../../offline/sessionCache'
@@ -119,17 +119,16 @@ export default function useWeighingsData({ period, search = '' }) {
   useEffect(() => () => controller.current?.abort(), [])
 
   // realtime (weighings and partite), resync, and a slow poll while the page is visible
-  const loadRef = useRef(load)
-  loadRef.current = load
+  const reloadQuietly = useEffectEvent(() => load({ quiet: true }))
   useEffect(() => {
     let timer = null
     const schedule = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => loadRef.current({ quiet: true }), RELOAD_DEBOUNCE_MS)
+      timer = window.setTimeout(() => reloadQuietly(), RELOAD_DEBOUNCE_MS)
     }
     const stop = onDataChanged(['weighing.', 'queue.'], schedule)
     const poll = window.setInterval(() => {
-      if (document.visibilityState === 'visible') loadRef.current({ quiet: true })
+      if (document.visibilityState === 'visible') reloadQuietly()
     }, POLL_MS)
     return () => {
       stop()

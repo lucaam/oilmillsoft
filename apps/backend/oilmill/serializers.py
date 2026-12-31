@@ -20,7 +20,7 @@ from .models import (
     Weighing,
     WeighingConfiguration,
 )
-from .services import sso
+from .services import images, ingest, sso
 
 User = get_user_model()
 
@@ -203,9 +203,7 @@ class CustomerSerializer(serializers.ModelSerializer):
 
         street_fields_changed = any(field in data for field in ("street_type", "street_name", "street_number", "street_snc"))
         if street_fields_changed:
-            # The address follows the structured fields: rebuilt from them, or emptied when the
-            # street is wiped (the old composed address used to survive the wipe, and the street
-            # type alone, "Via", passed for an address).
+            # rebuilt from the structured fields; without a street name it is empty ("Via" alone is no address)
             street_name = (merged.get("street_name") or "").strip()
             if street_name:
                 street_number = "SNC" if merged.get("street_snc") else (merged.get("street_number") or "")
@@ -231,8 +229,7 @@ class CustomerSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"address": "Manca l'indirizzo: indica via e numero civico (o SNC)."}
                 )
-            # the number is checked on the structured fields as soon as they change (the address
-            # rebuilt without it used to satisfy the check)
+            # the number is checked on the structured fields once they change: the address rebuilt is never empty
             if street_name and not has_number and (street_fields_changed or not address_field):
                 raise serializers.ValidationError(
                     {"address": "Manca il numero civico: indicalo oppure scegli SNC."}
@@ -767,12 +764,14 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         extension = name[name.rfind("."):] if "." in name else ""
         header = value.read(12)
         value.seek(0)
-        if _is_webp(header) and extension == ".webp":
-            return value
-        for signature, extensions in LOGO_SIGNATURES:
-            if header.startswith(signature) and extension in extensions:
-                return value
-        raise serializers.ValidationError("Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.")
+        allowed = (_is_webp(header) and extension == ".webp") or any(
+            header.startswith(signature) and extension in extensions for signature, extensions in LOGO_SIGNATURES
+        )
+        if not allowed:
+            raise serializers.ValidationError("Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.")
+        # the PDFs and every browser decode it; a domain error, it answers alone whatever the other fields
+        images.check_size(value, field="mill_logo")
+        return value
 
     def update(self, instance, validated_data):
         # Secrets are write-only: an empty value (what the UI sends when untouched) keeps the stored one.
@@ -1056,18 +1055,15 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
         if gross <= 0:
             raise serializers.ValidationError({"gross_kg": "Il peso lordo deve essere maggiore di zero."})
 
-        settings = WeighingConfiguration.get_current()
         if provided_tare is not None:
             tare = Decimal(str(provided_tare))
-            default_tare = settings.calculate_tare(gross)
-            if tare != default_tare and not tare_confirmed:
+            if tare != ingest.crate_tare(gross)[0] and not tare_confirmed:
                 raise serializers.ValidationError(
                     {"tare_confirmed": "Conferma la tara manuale per continuare."}
                 )
             data["box_count"] = None  # tare typed by hand: the crate count is unknown
         else:
-            data["box_count"] = box_count or settings.box_count_for(gross)
-            tare = settings.calculate_tare(gross, box_count=data["box_count"])
+            tare, data["box_count"] = ingest.crate_tare(gross, box_count=box_count)
 
         net = gross - tare
         if net <= 0:
@@ -1120,7 +1116,7 @@ class WeighingIngestItemSerializer(serializers.Serializer):
     def validate_raw(self, value):
         if value is None:
             return {}
-        if not isinstance(value, dict):  # dict(raw) used to crash with a 500
+        if not isinstance(value, dict):  # the ingest adds its own keys to it: a JSON object
             raise serializers.ValidationError("raw deve essere un oggetto JSON.")
         return value
 

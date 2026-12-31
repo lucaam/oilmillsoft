@@ -3,7 +3,8 @@ DPR 633/72), the file and its validation, the FiscalDocument that certifies once
 sending, the receipts (RC, MC, NS), the new file or the discard after a rejection, the ZIP.
 
 Lock order of ``generate`` (§1.4): the draft, the customer (``credits.lock_customer``), the partite, the
-payments, the credits, the sale, then the counters. A refusal rolls back: no number is consumed.
+payments, the credits, the sale, then the counters. A refusal rolls back: no number is consumed. A receipt
+that moves the invoice locks, after it, the document's customers, payments, partite, credits and document.
 """
 
 import hashlib
@@ -34,7 +35,7 @@ from ...models import (
 from .. import archive, credits, numbering, reconciliation, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
-from . import amounts, drafts, parties, receipts, starts, tables
+from . import amounts, drafts, parties, receipts, rt, starts, tables
 from .common import ZERO, EInvoiceError, reason_text
 from .fatturapa import file_name as make_file_name
 from .fatturapa import progressive_text
@@ -448,8 +449,7 @@ def _make_file(einvoice, context, *, actor, day):
     if errors:
         raise EInvoiceError(400, "schema_invalid", "Il file della fattura non supera la validazione.", errors=errors,
                             schema_version=schema)
-    stored = archive.store(content, kind=ProtectedFile.KIND_EINVOICE_XML, filename=name, actor=actor,
-                           content_type="application/xml")
+    stored = archive.store(content, kind=ProtectedFile.KIND_EINVOICE_XML, filename=name, actor=actor)
     try:
         with transaction.atomic():
             transmission = EInvoiceTransmission.objects.create(
@@ -507,7 +507,7 @@ def _lock_links(einvoice, *, link_payments):
     return plan
 
 
-def _link(einvoice, document_row, plan, *, actor):
+def _link(document_row, plan, *, actor):
     shares, live, locked_credits = plan["shares"], plan["live"], plan["credits"]
     linked_payments = []
     if not shares:
@@ -608,7 +608,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
         einvoice.recipient_snapshot = _snapshot(result["context"])
         einvoice.generated_at, einvoice.generated_by = transmission.generated_at, user_or_none(actor)
         einvoice.save()
-        linked_payments = _link(einvoice, document_row, plan, actor=actor)
+        linked_payments = _link(document_row, plan, actor=actor)
         sale_id = _link_sale(einvoice, document_row, actor=actor)
         _audit("einvoice.generated", einvoice, actor=actor, file_id=transmission.file_id, sha256=transmission.sha256,
                progressive=transmission.progressive, schema_version=transmission.schema_version,
@@ -743,6 +743,10 @@ def _refresh_after(einvoice, *, actor):
     document_row = einvoice.fiscal_document
     if document_row is None:
         return
+    # the rows of §1.4 before the items: an allocation or a void of one of its payments holds the customer and the
+    # payment and then refreshes the payment's items before the document's, the opposite of the order below
+    rt._lock_customers(credits.document_customers(document_row.id))
+    rt._locked_original(document_row.id)
     reconciliation.refresh(document=document_row, actor=actor)
     for payment in Payment.objects.filter(fiscal_document=document_row).order_by("id"):
         reconciliation.refresh(payment=payment, actor=actor)
@@ -808,7 +812,7 @@ def import_receipt(data, *, filename, actor, einvoice_id=None, visible=None):
         envelope = parsed.get("signed_envelope")
         stored = archive.store(data, kind=ProtectedFile.KIND_SDI_RECEIPT,
                                filename=receipt_file_name(filename, file_name, parsed["kind"], signed=bool(envelope)),
-                               actor=actor, content_type="application/pkcs7-mime" if envelope else "application/xml")
+                               actor=actor)
         receipt = EInvoiceReceipt.objects.create(
             einvoice=einvoice, transmission=transmission, kind=parsed["kind"], file=stored, sha256=digest,
             sdi_id=parsed["sdi_id"], received_at=parsed["delivered_at"] or parsed["received_at"], errors=parsed["errors"],

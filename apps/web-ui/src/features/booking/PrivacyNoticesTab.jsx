@@ -64,7 +64,7 @@ export default function PrivacyNoticesTab({ onChanged }) {
           <Accordion variant="separated" defaultValue={String(notices[0].id)}>
             {notices.map((notice) => (
               <Accordion.Item key={notice.id} value={String(notice.id)} data-test-subj={`bookings-privacy-version-${notice.version}`}>
-                <Accordion.Control>{t('booking.privacy.version', { version: notice.version, title: notice.title, when: formatDateTime(notice.published_at) })}</Accordion.Control>
+                <Accordion.Control data-test-subj={`bookings-privacy-version-${notice.version}-toggle`}>{t('booking.privacy.version', { version: notice.version, title: notice.title, when: formatDateTime(notice.published_at) })}</Accordion.Control>
                 <Accordion.Panel>
                   <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{notice.body_it}</Text>
                   {notice.body_en && <Text size="sm" c="dimmed" mt="sm" style={{ whiteSpace: 'pre-wrap' }}>{notice.body_en}</Text>}

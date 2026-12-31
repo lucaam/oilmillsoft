@@ -3,6 +3,7 @@ import UiProvider from '../../ui/UiProvider'
 import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DATA_CHANGED_EVENT } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { bindReadCacheUser, saveSnapshot } from '../../offline/readCache'
@@ -127,7 +128,8 @@ describe('WeighingsPage', () => {
     expect(screen.getByTestId('data-table-chip-no_customer')).toHaveTextContent('1')
     expect(screen.getByTestId('data-table-chip-validated')).toHaveTextContent('1')
     expect(screen.getByTestId('data-table-chip-queued')).toHaveTextContent('1')
-    expect(screen.queryByTestId('weighings-count-validated')).not.toBeInTheDocument()
+    // the counts are the chips' alone: no «Validata: 1» badges by the title any more
+    expect(screen.queryByText(/^(Da validare|Senza cliente|Validata): \d+$/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('data-table-chip-no_customer'))
     await waitFor(() => expect(screen.queryByTestId('weighing-row-S-11')).not.toBeInTheDocument())
@@ -143,6 +145,21 @@ describe('WeighingsPage', () => {
     await waitFor(() => expect(requests().some((request) => request.url.includes('/weighings/?'))).toBe(true))
     const listCall = requests().find((request) => request.url.includes('/weighings/?'))
     expect(listCall.url).not.toContain('occurred_after')
+  })
+
+  it('reads the period shown again when a weighing changes elsewhere', async () => {
+    renderPage()
+    await row('e2e-W9')
+    fireEvent.click(screen.getByTestId('weighings-period-all'))
+    await waitFor(() => expect(requests().some((request) => request.url.includes('/weighings/?') && !request.url.includes('occurred_after'))).toBe(true))
+    // a weighing of another day arrives: only a list read over every period brings it
+    const arrived = { ...WEIGHINGS[2], id: 12, source_ref: 'S-12', occurred_at: '2026-10-02T08:15:00+02:00' }
+    routes['GET /weighings/'] = (path) => {
+      const results = path.includes('occurred_after') ? WEIGHINGS : [...WEIGHINGS, arrived]
+      return answer({ count: results.length, next: null, results })
+    }
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'weighing.created', id: 12 } })) })
+    expect(await row('S-12')).toBeInTheDocument()
   })
 
   it('one primary action per row, by state: assign → validate → queue', async () => {
@@ -1049,5 +1066,56 @@ describe('WeighingsPage, the link of a notification', () => {
     expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Impossibile leggere la pesata #77: riprova dalla notifica. (HTTP 500)')
     expect(focus.get()).toBeNull()
     expect(toastTitles()).not.toContain('Pesata #77 non trovata: forse è stata eliminata.')
+  })
+
+  describe('the mark', () => {
+    const scrolled = vi.fn()
+    beforeEach(() => {
+      scrolled.mockClear()
+      Element.prototype.scrollIntoView = scrolled
+    })
+    afterEach(() => {
+      delete Element.prototype.scrollIntoView
+      vi.useRealTimers()
+    })
+
+    it('has the selection background and scrolls the row into view', async () => {
+      renderPage()
+      const line = await row(10)
+      act(() => focus.set({ ...target, id: 10 }))
+      await waitFor(() => expect(line).toHaveAttribute('data-highlighted', 'true'))
+      expect(line.style.background).toBe('var(--app-selection)')
+      expect(screen.getByTestId('weighing-row-e2e-W9').style.background).toBe('')
+      await waitFor(() => expect(scrolled).toHaveBeenCalled())
+      expect(scrolled.mock.contexts.at(-1)).toBe(line)
+      expect(scrolled).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'center' })
+    })
+
+    it('shows a listed weighing that is on another page of the list', async () => {
+      // 30 weighings of today, the oldest last: it is never on the first page
+      const many = Array.from({ length: 30 }, (_, index) => ({ ...WEIGHINGS[1], id: 100 + index, source_ref: `R-${100 + index}`, occurred_at: `2026-11-13T09:${String(index).padStart(2, '0')}:00+01:00` }))
+      routes['GET /weighings/'] = { count: many.length, next: null, results: many }
+      renderPage()
+      await row('R-129')
+      expect(screen.queryByTestId('weighing-row-R-100')).not.toBeInTheDocument()
+      act(() => focus.set({ ...target, id: 100 }))
+      await waitFor(async () => expect(await row('R-100')).toHaveAttribute('data-highlighted', 'true'))
+      expect(screen.queryByTestId('weighing-row-R-129')).not.toBeInTheDocument()
+      expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByTestId('weighing-row-R-100'))
+    })
+
+    it('goes 6 s later and releases the link', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      renderPage()
+      const line = await row(10)
+      act(() => focus.set({ ...target, id: 10 }))
+      await waitFor(() => expect(line).toHaveAttribute('data-highlighted', 'true'))
+      expect(focus.get()).toEqual({ ...target, id: 10 })
+
+      act(() => { vi.advanceTimersByTime(6000) })
+      await waitFor(() => expect(focus.get()).toBeNull())
+      await waitFor(() => expect(line).not.toHaveAttribute('data-highlighted'))
+      expect(line.style.background).toBe('')
+    })
   })
 })

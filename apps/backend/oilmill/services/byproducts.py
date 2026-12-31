@@ -28,9 +28,9 @@ from ..models import (
     Payment,
     PriceListItem,
 )
-from . import credits, pricing, staff_alerts, thresholds
+from . import common, credits, pricing, staff_alerts, thresholds
 from .audit import record as audit
-from .common import as_id, quantize, text, user_or_none
+from .common import as_id, quantize, refresh_reconciliation, text, user_or_none
 from .einvoicing.common import visible_fiscal_documents
 
 BM = ByProductMovement
@@ -84,7 +84,7 @@ def kg_of(units, unit_weight) -> Decimal:
 
 
 def parse_units(value, field="units") -> int:
-    """A whole number of units from 1 to ``MAX_UNITS`` (400 ``invalid_units``)."""
+    """A whole number of units from 1 to ``MAX_UNITS``."""
     units = as_id(value)
     if units is None or units > MAX_UNITS:
         raise ByProductError(400, "invalid_units", f"Indica un numero intero di sacchi da 1 a {MAX_UNITS}.", field=field)
@@ -92,7 +92,7 @@ def parse_units(value, field="units") -> int:
 
 
 def parse_weight(value, field="unit_weight_kg") -> Decimal:
-    """A positive weight in kg with at most 3 decimals (400 ``invalid_decimal`` / ``invalid_weight``)."""
+    """A positive weight in kg with at most 3 decimals."""
     if isinstance(value, bool) or value in (None, ""):
         raise ByProductError(400, "invalid_weight", "Indica il peso di un sacco in kg.", field=field)
     try:
@@ -153,12 +153,6 @@ def _publish(actor, **ids):
     staff_alerts.publish(EVENT, actor=actor, **ids)
 
 
-def _refresh(**subjects):
-    from . import reconciliation  # at call time: reconciliation imports this module
-
-    reconciliation.refresh(**subjects)
-
-
 # --- articles -----------------------------------------------------------------------------------
 
 
@@ -211,7 +205,7 @@ def _snapshot(product):
 
 
 def _kind_value(data):
-    """The ``kind`` of a body (400 ``invalid_kind``; a list or an object too, never a TypeError)."""
+    """The ``kind`` of a body (a list or an object is refused too, never a TypeError)."""
     kind = data.get("kind")
     if not credits.is_choice(kind, ByProduct.KIND_CHOICES):
         raise ByProductError(400, "invalid_kind", "Tipo di sottoprodotto non valido.", field="kind")
@@ -265,7 +259,7 @@ def _classify(product, classification, note, *, actor, before):
 
 def create_product(data, *, actor):
     """A new article (ADMINS): ``{code, name, kind?, unit_weight_kg, is_active?, classification?,
-    classification_note?}``. 409 ``code_taken``."""
+    classification_note?}``."""
     data = data if isinstance(data, dict) else {}
     code = _product_text(data, "code", CODE_MAX, required=True).upper()
     name = _product_text(data, "name", NAME_MAX, required=True)
@@ -294,7 +288,7 @@ def create_product(data, *, actor):
 
 def update_product(product_id, data, *, actor):
     """Change an article (ADMINS): name, kind, active flag, and code and unit weight only while it
-    has no movement (409 ``product_in_use``); ``classification`` with its note."""
+    has no movement; ``classification`` with its note."""
     data = data if isinstance(data, dict) else {}
     allowed = {"code", "name", "kind", "unit_weight_kg", "is_active", "classification", "classification_note"}
     unknown = sorted(set(data) - allowed)
@@ -537,11 +531,6 @@ def _cash_limit(day) -> Decimal:
         raise ByProductError(409, "threshold_missing", str(exc), threshold=thresholds.CASH_LIMIT) from None
 
 
-def _acknowledged(data):
-    raw = data.get("acknowledge") or []
-    return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
-
-
 def _optional_text(data, field, maximum):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
@@ -565,7 +554,7 @@ def record_sale(data, *, actor):
     sold_on = credits.parse_day(data.get("sold_on"), "sold_on", default=timezone.localdate())
     reference = _optional_text(data, "reference", REFERENCE_MAX)
     notes = _optional_text(data, "notes", 2000)
-    acknowledge = _acknowledged(data)
+    acknowledge = common.acknowledged(data)
     choice, document_value = credits._document_choice(data)
     if choice == "new" and document_value["kind"] == FiscalDocument.KIND_INVOICE and customer_id is None:
         raise _customer_required()
@@ -668,7 +657,7 @@ def record_sale(data, *, actor):
             "fiscal_document_id": document.id if document else None, "document_pending": document is None,
             "acknowledged": acknowledged, "lines": audit_lines,
         }, actor=actor, target=sale)
-        _refresh(sale=sale, document=document)
+        refresh_reconciliation(sale=sale, document=document)
         _publish(actor, sale_id=sale.id, product_ids=sorted(products))
 
     warnings = informative + [{**warning, "severity": "info", "acknowledged": True} for warning in to_confirm]
@@ -727,7 +716,7 @@ def _locked_sale(sale_id):
 
 def link_document(sale_id, data, *, actor):
     """The fiscal document of a sale issued later (``{fiscal_document_id}`` or ``{fiscal_document:
-    {...}}``): 409 ``sale_voided``, ``sale_has_document``; the reconciliation item resolves."""
+    {...}}``) of a sale without one: the reconciliation item resolves."""
     data = data if isinstance(data, dict) else {}
     choice, value = credits._document_choice({"fiscal_document": data.get("fiscal_document"),
                                       "fiscal_document_id": data.get("fiscal_document_id")})
@@ -752,14 +741,14 @@ def link_document(sale_id, data, *, actor):
             "sale_id": sale.id, "document_id": document.id, "previous_document_id": previous, "kind": document.kind,
             "customer_number": customer.customer_number if customer else None,
         }, actor=actor, target=sale)
-        _refresh(sale=sale, document=document)
+        refresh_reconciliation(sale=sale, document=document)
         _publish(actor, sale_id=sale.id)
     return sale
 
 
 def void_sale(sale_id, data, *, actor):
     """Void a sale (ADMINS, ``{reason}``): its ``sale`` movements are reversed (the bags come back),
-    the document stays (``DOCUMENT_UNMATCHED`` if it has nothing else). 409 ``sale_voided``."""
+    the document stays (``DOCUMENT_UNMATCHED`` if it has nothing else)."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"), minimum=VOID_REASON_MIN)
     with transaction.atomic():
@@ -782,7 +771,7 @@ def void_sale(sale_id, data, *, actor):
             "amount": text(sale.amount), "method": sale.method, "fiscal_document_id": sale.fiscal_document_id,
             "reversal_ids": [reversal.id for reversal in reversals], "reason": reason,
         }, actor=actor, target=sale)
-        _refresh(sale=sale, document=sale.fiscal_document)
+        refresh_reconciliation(sale=sale, document=sale.fiscal_document)
         _publish(actor, sale_id=sale.id, product_ids=sorted(products))
     return sale
 

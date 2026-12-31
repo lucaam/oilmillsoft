@@ -154,8 +154,8 @@ class CustomerComplianceView(APIView):
     """GET and PATCH ``?campaign=`` (default: the current one): the profile of the campaign,
     the customer's CUAA, the evaluation and the sources of the thresholds. PATCH
     ``{oil_destination, fascicolo_status, fascicolo_checked_on, external_oil_kg,
-    forecast_yield_percent, notes, cuaa}`` (any of them; the profile is created when missing):
-    400 ``invalid_profile``; ``warnings`` (``forecast_below_history``)."""
+    forecast_yield_percent, notes, cuaa}`` (any of them; the profile is created when missing),
+    with ``warnings``."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -180,9 +180,8 @@ class CustomerComplianceView(APIView):
 
 
 class WeighingCustomerDocumentView(APIView):
-    """PUT ``{number, date}`` (both empty: none). Optional ``If-Match`` (412) and
-    ``Idempotency-Key``. 400 ``invalid_document``; 403 ``weighing_validated`` (intake after the
-    validation); 409 ``partita_milling`` (the office after the milling started)."""
+    """PUT ``{number, date}`` (both empty: none). Optional ``If-Match`` and ``Idempotency-Key``;
+    the intake edits it until the validation, the office until the milling starts."""
 
     permission_classes = [roles_required(*INTAKE)]
 
@@ -276,7 +275,7 @@ class OilCorrectionRejectView(APIView):
 
 
 class OilCorrectionCancelView(APIView):
-    """The requester, or an administrator (403 ``not_requester`` otherwise)."""
+    """The requester, or an administrator."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -291,9 +290,8 @@ class OilCorrectionCancelView(APIView):
 
 
 class CompliancePolicyView(APIView):
-    """GET (STAFF) and PATCH (ADMINS) of the ``compliance`` section of the AdminPolicy: 400
-    ``invalid_policy`` (also a field of another section), ``cap_above_legal``; ``warnings``
-    (``forecast_below_history``); audit ``policy.changed``."""
+    """GET (STAFF) and PATCH (ADMINS) of the ``compliance`` section of the AdminPolicy, with
+    ``warnings``; audit ``policy.changed``."""
 
     permission_classes = [roles_required(*ADMINS, read=STAFF)]
 
@@ -337,8 +335,8 @@ class RegulatoryThresholdListView(APIView):
 
 
 class RegulatoryThresholdDetailView(APIView):
-    """PATCH (superuser): ``value`` only while not in force yet (409 ``threshold_in_force``),
-    ``source_title``, ``source_url``, ``notes`` always."""
+    """PATCH (superuser): ``value`` only while not in force yet, ``source_title``, ``source_url``,
+    ``notes`` always."""
 
     permission_classes = [roles_required(SUPERUSER, read=(ADMIN,))]
 

@@ -9,8 +9,6 @@ import { useNotificationContext } from '../notifications/NotificationProvider'
 import { DataTable, Page } from '../ui'
 
 const RELOAD_DELAY_MS = 300
-// the row a notification points at
-const HIGHLIGHT = { background: 'var(--app-selection)' }
 const FALLBACK_RELOAD_MS = 60_000
 
 export function normalizeText(value) {
@@ -72,7 +70,6 @@ export default function TabletCustomersViewPage({ user }) {
   const [lastUpdated, setLastUpdated] = useState(null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
-  const [highlightedCustomerId, setHighlightedCustomerId] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
   const { focusTarget, clearFocusTarget } = useNotificationContext()
   const canWeigh = can(user, 'weighings.manage')
@@ -111,25 +108,6 @@ export default function TabletCustomersViewPage({ user }) {
       window.clearInterval(intervalId)
     }
   }, [t, reloadKey])
-
-  // a notification about a customer highlights its row
-  useEffect(() => {
-    if (!focusTarget || focusTarget.type !== 'customer') return undefined
-    const targetId = focusTarget.id
-    setHighlightedCustomerId(targetId)
-    const scrollTimer = setTimeout(() => {
-      const element = document.querySelector(`[data-customer-id="${targetId}"]`)
-      if (element && typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }, 100)
-    const clearTimer = setTimeout(() => {
-      setHighlightedCustomerId(null)
-      clearFocusTarget()
-    }, 6000)
-    return () => {
-      clearTimeout(scrollTimer)
-      clearTimeout(clearTimer)
-    }
-  }, [focusTarget, clearFocusTarget])
 
   const onQueryChange = useCallback(({ text }) => setQuery(text), [])
 
@@ -190,11 +168,12 @@ export default function TabletCustomersViewPage({ user }) {
         rowHeader="full_name"
         caption={t('tablet_customers.caption')}
         noItemsMessage={t('tablet_customers.none')}
+        // a notification about a customer marks its row
+        highlightId={focusTarget?.type === 'customer' ? focusTarget.id : null}
+        onHighlightEnd={clearFocusTarget}
         rowProps={(customer) => ({
           'data-customer-id': customer.id,
           'data-test-subj': `tablet-customers-row-${customer.customer_number}`,
-          'data-highlighted': highlightedCustomerId === customer.id || undefined,
-          style: highlightedCustomerId === customer.id ? HIGHLIGHT : undefined,
         })}
       />
     </Page>

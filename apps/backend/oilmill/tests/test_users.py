@@ -67,6 +67,28 @@ def test_the_admins_manage_the_accounts_of_people(client, role):
         "user.created", "user.role_changed", "user.password_reset", "user.deleted"}
 
 
+def test_each_account_change_is_audited_with_its_actor_and_payload(client):
+    target = UserFactory(role=R.ROLE_OFFICE).profile
+    admin = login(client, R.ROLE_ADMIN).user
+    name, by = target.user.username, admin.username
+    assert _json(client, "post", URL, {"username": "nuovo", "password": NEW_PASSWORD, "role": "office"}).status_code == 201
+    assert _json(client, "patch", f"{URL}{target.pk}/update-role/", {"role": "viewer"}).status_code == 200
+    assert _json(client, "patch", f"{URL}{target.pk}/update-role/", {"is_active": False}).status_code == 200
+    assert _json(client, "post", f"{URL}{target.pk}/reset-password/", {"password": NEW_PASSWORD}).status_code == 200
+    assert client.delete(f"{URL}{target.pk}/delete/").status_code == 204
+
+    events = AuditEvent.objects.filter(event_type__startswith="user.").order_by("id")
+    assert [(event.event_type, event.actor_id, {key: value for key, value in event.payload.items() if key != "client"})
+            for event in events] == [
+        ("user.created", admin.id, {"username": "nuovo", "role": "office", "performed_by": by}),
+        ("user.role_changed", admin.id, {"username": name, "previous_role": "office", "new_role": "viewer", "performed_by": by}),
+        ("user.active_changed", admin.id, {"username": name, "previous_is_active": True, "new_is_active": False,
+                                           "performed_by": by}),
+        ("user.password_reset", admin.id, {"username": name, "performed_by": by}),
+        ("user.deleted", admin.id, {"username": name, "role": "viewer", "performed_by": by}),
+    ]
+
+
 def test_an_admin_never_touches_a_superuser_account_and_the_refusal_changes_nothing(client):
     target = UserFactory(role=R.ROLE_SUPERUSER).profile
     UserFactory(role=R.ROLE_SUPERUSER)  # not the last one

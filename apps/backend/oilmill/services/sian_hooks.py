@@ -228,14 +228,6 @@ def on_delivery_note_voided(note, *, actor):
     return None
 
 
-def due_counts(day) -> dict:
-    """``{"due_soon", "overdue"}``: the SIAN registrations close to or past their deadline on
-    ``day`` (services.sian.review.due_counts)."""
-    from .sian import review
-
-    return review.due_counts(day)
-
-
 @shared_task
 def deadline_refresh():
     """The morning recomputation of the ``deadline`` check of the open lines (Celery beat 06:30

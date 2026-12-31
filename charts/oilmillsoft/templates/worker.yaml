@@ -37,12 +37,13 @@ spec:
           env:
             {{- include "oilmillsoft.appEnv" . | nindent 12 }}
           {{- if .Values.worker.livenessProbe.enabled }}
+          # The mark in /tmp of the worker's event heartbeat (every 2 seconds).
           livenessProbe:
             exec:
               command:
-                - sh
+                - python
                 - -c
-                - celery -A config inspect ping --destination "celery@$HOSTNAME" --timeout 10 >/dev/null
+                - from oilmill.worker_liveness import health_check; health_check()
             initialDelaySeconds: {{ .Values.worker.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.worker.livenessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.worker.livenessProbe.timeoutSeconds }}

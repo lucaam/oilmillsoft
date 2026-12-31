@@ -44,9 +44,16 @@ def test_every_job_that_pushes_opens_with_the_same_guard():
     jobs = pushing_jobs()
 
     assert set(jobs) == {"image", "index", "publish"}
-    guards = [job["steps"][0] for job in jobs.values()]
-    assert all(guard["name"] == GUARD for guard in guards)
-    assert all(guard == guards[0] for guard in guards)
+    openings = [job["steps"][:2] for job in jobs.values()]
+    assert all(opening == openings[0] for opening in openings)
+    checkout, guard = openings[0]
+    # the script of this workflow's commit: a republished tag may predate it
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"]["ref"] == "${{ github.sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    assert guard["name"] == GUARD
+    assert guard["run"] == f"{checkout['with']['path']}/scripts/release/guard.sh"
+    assert set(guard["env"]) == {"GH_TOKEN", "TAG", "NEW", "LATEST"}
 
 
 def test_only_publish_creates_tags_and_releases():
@@ -92,15 +99,46 @@ def test_every_component_is_built_natively_for_both_platforms():
 
 
 def test_the_dry_run_builds_with_the_inputs_of_the_release():
-    release = step(RELEASE["jobs"]["image"], "Build and push by digest")["with"]
+    release = step(RELEASE["jobs"]["image"], "Build (")["with"]
     dry_run = step(DRY_RUN["jobs"]["images"], "Build and push by digest")["with"]
 
     for key in ("context", "file", "target", "platforms", "tags", "outputs", "provenance", "attests"):
         assert key in release and key in dry_run, key
-    for key in ("context", "file", "target", "platforms", "outputs", "provenance", "attests", "no-cache"):
+    for key in ("context", "file", "target", "platforms", "provenance", "attests", "no-cache"):
         assert dry_run[key] == release[key], key
+    # the release builds first and pushes in the next steps; the dry run does both at once
+    assert release["outputs"] == dry_run["outputs"].replace("push=true", "push=false")
     assert release["no-cache"] is True
     assert release["provenance"] == "mode=max"
+
+
+def test_the_release_retries_only_the_push_of_its_build():
+    job = RELEASE["jobs"]["image"]
+    build = step(job, "Build (")
+    attempts = [step(job, f"Push by digest (attempt {n})") for n in (1, 2, 3)]
+
+    # the same inputs as the build, from its cache (no no-cache), pushed
+    expected = {key: value for key, value in build["with"].items() if key != "no-cache"}
+    expected["outputs"] = build["with"]["outputs"].replace("push=false", "push=true")
+    assert all(attempt["uses"] == build["uses"] for attempt in attempts)
+    assert all(attempt["with"] == expected for attempt in attempts)
+    # never more than three, each one only after the previous failed; the last one fails the job
+    assert "if" not in attempts[0] and "if" not in build
+    assert [a.get("if") for a in attempts[1:]] == ["steps.push1.outcome == 'failure'", "steps.push2.outcome == 'failure'"]
+    assert [a.get("continue-on-error", False) for a in attempts] == [True, True, False]
+    assert "continue-on-error" not in build
+    names = [s["name"] for s in job["steps"]]
+    assert names.index(build["name"]) < names.index(attempts[0]["name"])
+    # the digest of the push that worked, for the smoke test and the index
+    digest = step(job, "Digest of the push")
+    assert digest["id"] == "build"
+    assert " ".join(digest["env"]["DIGEST"].split()) == (
+        "${{ steps.push1.outcome == 'success' && steps.push1.outputs.digest || "
+        "steps.push2.outcome == 'success' && steps.push2.outputs.digest || "
+        "steps.push3.outputs.digest }}"
+    )
+    assert step(job, "Smoke test the pushed image")["env"]["DIGEST"] == "${{ steps.build.outputs.digest }}"
+    assert step(job, "Digest of the component and platform")["env"]["DIGEST"] == "${{ steps.build.outputs.digest }}"
 
 
 def test_both_smoke_test_the_pushed_image():
@@ -131,4 +169,44 @@ def test_the_chart_is_checked_against_every_image_of_its_release():
 def test_the_release_needs_the_gate():
     assert RELEASE["jobs"]["gate"]["uses"] == "./.github/workflows/ci.yml"
     assert RELEASE["jobs"]["version"]["needs"] == "gate"
+    # a skipped gate only for a manual run with a tag, which plans a republish (never new)
+    condition = " ".join(RELEASE["jobs"]["version"]["if"].split())
+    assert condition == (
+        "${{ !cancelled() && (needs.gate.result == 'success' || "
+        "(needs.gate.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.tag != '')) }}"
+    )
+    plan = step(RELEASE["jobs"]["version"], "Plan the release")
+    assert plan["env"]["REPUBLISH"] == "${{ inputs.tag }}"
+    assert '--republish "$REPUBLISH"' in plan["run"]
     assert set(RELEASE["jobs"]["publish"]["needs"]) == {"version", "index", "chart"}
+
+
+def test_a_nightly_run_releases_what_a_failed_gate_left_behind():
+    # PyYAML reads the key `on` as True
+    triggers = RELEASE[True]
+    assert triggers["push"] == {"branches": ["main"]}
+    assert len(triggers["schedule"]) == 1
+    # the nightly run is gated and plans from the commits (bump auto, no republish)
+    assert RELEASE["jobs"]["gate"]["if"] == "github.event_name != 'workflow_dispatch' || inputs.tag == ''"
+    plan = step(RELEASE["jobs"]["version"], "Plan the release")
+    assert plan["env"]["BUMP"] == "${{ inputs.bump || 'auto' }}"
+
+
+def test_the_chart_pins_the_signed_indexes_of_its_release():
+    chart = RELEASE["jobs"]["chart"]
+
+    assert chart["needs"] == ["version", "index"]
+    assert "needs.index.result == 'success'" in chart["if"]
+    for component in COMPONENTS:
+        assert chart["env"][f"DIGEST_{component.upper()}"] == f"${{{{ needs.index.outputs.digest-{component} }}}}"
+        assert RELEASE["jobs"]["index"]["outputs"][f"digest-{component}"] == f"${{{{ steps.index.outputs.{component} }}}}"
+    scripts, released = chart["steps"][0], chart["steps"][1]
+    # the script of this workflow's commit, the chart of the released one
+    assert scripts == RELEASE["jobs"]["publish"]["steps"][0]
+    assert released["with"]["ref"] == "${{ needs.version.outputs.sha }}"
+    run = step(chart, "Package the chart")["run"]
+    assert f"python3 {scripts['with']['path']}/scripts/release/pin_chart_images.py" in run
+    for component in COMPONENTS:
+        assert f'--digest "{component}=$DIGEST_{component.upper()}"' in run
+    assert run.index("pin_chart_images.py") < run.index("helm package")
+    assert 'image="$image@${!digest_var}"' in run

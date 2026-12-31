@@ -108,7 +108,7 @@ def test_p12_two_due_soon_and_one_overdue():
     _line(3)  # beyond the warning days
     _line(-5, status="accepted", submission=SianSubmissionFactory())
     _line(-5, status="cancelled")
-    assert sian_hooks.due_counts(TODAY) == {"due_soon": 2, "overdue": 1}
+    assert review.due_counts(TODAY) == {"due_soon": 2, "overdue": 1}
     assert staff_alerts.summary(now=NOW)["sian_due"] == 3
 
 
@@ -117,7 +117,7 @@ def test_p12_an_exported_line_is_overdue_until_its_file_is_uploaded():
     uploaded = SianSubmissionFactory(status="uploaded", uploaded_at=NOW - timedelta(days=1))
     _line(-2, status="exported", submission=generated)
     _line(-2, status="exported", submission=uploaded)
-    assert sian_hooks.due_counts(TODAY) == {"due_soon": 0, "overdue": 1}
+    assert review.due_counts(TODAY) == {"due_soon": 0, "overdue": 1}
 
 
 def test_the_deadlines_api_and_its_roles(client):
@@ -127,6 +127,19 @@ def test_the_deadlines_api_and_its_roles(client):
                                                              "day": TODAY.isoformat()}
     for role in ("tablet", "forklift", "viewer"):
         assert login(client, role).get("/api/v1/sian/deadlines/").status_code == 403
+
+
+def test_without_the_policy_row_the_reads_take_its_defaults_and_never_create_it(client):
+    ticket, _batch = _milled_without_hooks()
+    _line(1)
+    office = login(client, "office")
+    AdminPolicy.objects.all().delete()
+    assert office.get("/api/v1/sian/deadlines/").json() == {"due_soon": 1, "overdue": 0, "due_warning_days": 2,
+                                                             "day": TODAY.isoformat()}
+    assert office.get("/api/v1/sian/operations/?due_state=soon").json()["count"] == 1
+    assert review.due_counts(TODAY) == {"due_soon": 1, "overdue": 0}
+    assert [finding["code"] for finding in reconciliation_sian.detect([ticket])] == ["MILLING_WITHOUT_SIAN"]
+    assert not AdminPolicy.objects.exists()
 
 
 def test_p23_without_broadband_the_due_date_is_seven_days():

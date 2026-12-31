@@ -216,7 +216,7 @@ export default function TicketCard({
     details = (
       <>
         {detailText([kilos, line, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endText])}
-        {elapsed !== null && avg ? <Progress size="sm" color="secondary.8" value={(Math.min(elapsed, avg) / avg) * 100} aria-label={t('queue.board.milling_progress')} /> : null}
+        {elapsed !== null && avg ? <Progress size="sm" color="var(--app-progress-secondary)" value={(Math.min(elapsed, avg) / avg) * 100} aria-label={t('queue.board.milling_progress')} /> : null}
       </>
     )
   } else if (milled) {
@@ -277,9 +277,8 @@ export default function TicketCard({
   }
 
   const errorBox = (error || problem) && (
-    <ErrorAlert error={error?.message ?? problem.message} data-test-subj="queue-card-error">
+    <ErrorAlert error={error?.message ?? problem.message} onRetry={error?.retry} retryTestSubj="queue-card-retry" data-test-subj="queue-card-error">
       <Group gap="xs" mt="xs" wrap="wrap">
-        {error?.retry && <Button variant="default" data-test-subj="queue-card-retry" onClick={error.retry}>{t('queue.board.retry')}</Button>}
         {!error && problem?.kind === 'retrying' && <Button variant="default" data-test-subj="queue-card-retry" onClick={() => act('retry-op')}>{t('queue.board.retry_now')}</Button>}
         {!error && problem && <Button variant="subtle" color="red" data-test-subj="queue-card-discard" onClick={() => act('discard-op')}>{t('queue.board.discard')}</Button>}
         {error && <Button variant="subtle" data-test-subj="queue-card-error-dismiss" onClick={() => onDismissError?.(ticket)}>{t('queue.board.dismiss')}</Button>}

@@ -30,13 +30,13 @@ from ..serializers import (
     UserProfileSerializer,
 )
 from ..services import portal as portal_service
+from ..services.audit import record as audit
 from ..services.insights import build_operations_insights
 from ..services.partita import is_third_party
 from ..services.profiles import _get_or_create_profile
 from ..throttling import PublicUnlockRateThrottle
 from .common import (
     _parse_bool,
-    _record_audit_event,
     error_response,
 )
 from .notices import CustomerNotificationSendView
@@ -262,7 +262,7 @@ def public_link_unlock(request, token):
             # are shared with the PIN of the portal, and whoever knows the birth date resetting
             # them could guess the PIN for ever (4 wrong PINs, the birth date, again). Only a new
             # PIN (a reprint) or a reissued link restarts them.
-            _record_audit_event("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number}, actor=request.user, target=link.weighing)
+            audit("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number}, actor=request.user, target=link.weighing)
             return Response({"unlocked_name": customer.full_name})
 
         link.unlock_failures += 1

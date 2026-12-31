@@ -102,15 +102,6 @@ def file_ref(protected):
 # --- legacy helpers of the core views -------------------------------------------------------------
 
 
-def _record_audit_event(event_type, payload, *, actor, **kwargs):
-    """Audit from a view: ``actor`` is mandatory (``request.user``). Savepoint inside
-    services.audit: a failed INSERT must not doom the caller's transaction (it silently
-    rolled back whole queue operations answered with 200)."""
-    from ..services.audit import record
-
-    return record(event_type, payload, actor=actor, **kwargs)
-
-
 def _parse_bool(value):
     if isinstance(value, bool):
         return value

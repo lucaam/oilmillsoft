@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from ... import oil_categories
 from ...errors import DomainError
+from ...models import AdminPolicy
 from ..common import CENT
 
 ZERO = Decimal("0.00")
@@ -116,6 +117,12 @@ class SianError(DomainError):
     codes and states only). The views answer ``{"detail", "code", **extra}``."""
 
     default_detail = "Operazione sul registro SIAN non consentita."
+
+
+def current_policy():
+    """The AdminPolicy for a read: the row, or its defaults while it was never saved (a read never
+    creates it)."""
+    return AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
 
 
 def quantize(value):

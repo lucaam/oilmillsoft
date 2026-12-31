@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Box, Button, CloseButton, Group, List, NativeSelect, Stack, Switch, Text } from '@mantine/core'
@@ -157,10 +157,9 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
   }, [load])
   useEffect(() => onDataChanged(SIAN_EVENTS, () => load()), [load])
   // a change made on this page (the flyout, the rebuild): reload now, on the same page
-  const loadRef = useRef(load)
-  loadRef.current = load
+  const reload = useEffectEvent(() => load())
   useEffect(() => {
-    if (refreshKey > 0) loadRef.current()
+    if (refreshKey > 0) reload()
   }, [refreshKey])
 
   const items = useMemo(() => data?.results ?? [], [data])
@@ -234,7 +233,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
 
   const scopeBadge = (testSubj, label, key) => (
     <Badge size="lg" variant="light" data-test-subj={testSubj}
-      rightSection={<CloseButton size="xs" aria-label={t('sian.filters.clear')} onClick={() => setParam(key, '')} />}>
+      rightSection={<CloseButton size="xs" aria-label={t('sian.filters.clear')} onClick={() => setParam(key, '')} data-test-subj={`${testSubj}-clear`} />}>
       {label}
     </Badge>
   )
@@ -315,11 +314,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         </ErrorAlert>
       )}
 
-      {error && (
-        <ErrorAlert error={error} data-test-subj="sian-load-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="sian-retry" data-test-subj="sian-load-error" />
 
       <SianOperationsTable
         tableId={`sian-operations-${tab}`}

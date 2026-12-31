@@ -130,6 +130,22 @@ def test_the_tmc_proposal_endpoint_follows_the_policy(office):
     assert office.get("/api/v1/labels/tmc-proposal/", {"performed_on": "20/11/2026"}).json()["code"] == "invalid_date"
 
 
+@pytest.mark.parametrize(("value", "expected"), [
+    (None, None), ("", None), (date(2026, 11, 20), date(2026, 11, 20)), (" 2026-11-20 ", date(2026, 11, 20)),
+    ("20261120", date(2026, 11, 20)), ("2099-01-31", date(2099, 1, 31)),
+])
+def test_a_day_of_the_labels_is_an_iso_date_and_may_be_in_the_future(value, expected):
+    assert labels.parse_day(value, "performed_on") == expected
+
+
+@pytest.mark.parametrize("value", ["20/11/2026", "2026-1-5", "2026-02-30", "2026-11-20 10:00:00", "domani"])
+def test_a_day_of_the_labels_that_is_not_a_zero_padded_iso_date_is_refused(value):
+    with pytest.raises(labels.LabelError) as refused:
+        labels.parse_day(value, "performed_on")
+    assert (refused.value.status, refused.value.code, refused.value.detail, refused.value.extra) == (
+        400, "invalid_date", "Indica una data AAAA-MM-GG.", {"field": "performed_on"})
+
+
 def test_a_tmc_before_the_bottling_day_is_refused_and_beyond_24_months_only_warns():
     storage = mill_oil()
     fmt = three_quarter()

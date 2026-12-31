@@ -102,10 +102,20 @@ jobs:
               - 'docs/manuale/**'
               - .github/workflows/ci.yml
             docs:
+              # what scripts/build-docs-site.sh reads: the paths of docs-deploy.yml, which
+              # publishes the same build from main
               - 'docs/**'
               - mkdocs.yml
               - README.md
+              - ENV_CONFIG.md
+              - ADVANCED_FEATURES.md
+              - RELEASE.md
+              - requirements-docs.txt
+              - requirements-docs.lock
               - scripts/build-docs-site.sh
+              - scripts/mkdocs_hooks.py
+              - scripts/test_mkdocs_hooks.py
+              - .github/workflows/docs-deploy.yml
               - .github/workflows/ci.yml
             helm:
               - 'charts/**'
@@ -121,6 +131,12 @@ jobs:
               - .dockerignore
               - docker-compose.prod.yml
               - .env.example
+              # and what the job runs on them
+              - scripts/_compose.sh
+              - scripts/backup.sh
+              - scripts/restore.sh
+              - scripts/release/smoke-test-image.sh
+              - 'scripts/ci/**'
               - .github/workflows/ci.yml
             e2e:
               - 'apps/**'
@@ -133,7 +149,7 @@ jobs:
               - package-lock.json
               - .github/workflows/ci.yml
 
-  # --- Backend: Django on PostgreSQL 16 and Redis 7, as docker-compose.yml --------------------
+  # --- Backend: Django on PostgreSQL 16, as the backend-test service of docker-compose.yml ------
 
   backend-lint:
     name: Backend lint (ruff, migrations)
@@ -191,16 +207,39 @@ jobs:
       - name: Migrations match the models
         run: python manage.py makemigrations --check --dry-run
 
+  # The durations of the tests: the latest set saved by a run outside the pull requests (main, the
+  # nightly), looked up once so that the 4 shards split the same list in the same way (two
+  # different sets would run some tests twice and others never).
+  backend-durations:
+    name: Backend test durations
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      key: ${{ steps.lookup.outputs.cache-matched-key }}
+    steps:
+      - name: Latest saved durations
+        id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-durations.json
+          key: test-durations-${{ github.run_id }}
+          restore-keys: test-durations-
+          lookup-only: true
+
   # The suite is about 1h30 in a single process, almost all of it in some twenty migration tests
-  # (back and forward through the migrations: 2 to 9 minutes each, transaction=True). 4 shards,
+  # (back and forward through the migrations: 2 to 11 minutes each, transaction=True). 4 shards,
   # each on the 4 cores of its runner with pytest-xdist (one test database per worker,
-  # test_oilmill_gw0...; creating it takes about 2 minutes). pytest-django runs the
-  # transactional tests last, so pytest-split's default contiguous chunks would put every
-  # migration test in the last shard (27 minutes): least_duration without a durations file deals
-  # the tests out one per shard in turn instead, and worksteal keeps the 4 workers busy.
+  # test_oilmill_gw0...; creating it takes about 2 minutes), and worksteal keeps the 4 workers
+  # busy. pytest-split's least_duration gives each test, longest first, to the shard with the
+  # least time so far, from the durations of backend-durations. Without them (none saved yet, or
+  # a new test) it counts the average, which deals the tests out one per shard in turn: the
+  # migration tests then land where they happen to, and a shard can take twice another.
+  # Outside the pull requests every shard stores the durations of its tests, and
+  # backend-durations-save merges and saves them for the next runs.
   backend-tests:
     name: Backend tests (shard ${{ matrix.shard }}/4)
-    needs: changes
+    needs: [changes, backend-durations]
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -221,23 +260,19 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U oilmill -d oilmill"
           --health-interval 5s --health-timeout 5s --health-retries 20
-      redis:
-        image: redis:7@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     defaults:
       run:
         working-directory: apps/backend
     env:
-      # the backend-test service of docker-compose.yml (settings_test: in-memory channel layer,
-      # eager Celery, locmem cache), with the Redis of the stack at its default address
+      # the backend-test service of docker-compose.yml, without Redis as there: settings_test has
+      # an in-memory channel layer, eager Celery and a locmem cache, and the tests of an
+      # unreachable Redis open their own ports
       DJANGO_SETTINGS_MODULE: config.settings_test
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@localhost:5432/oilmill
-      OILMILL_REDIS_URL: redis://localhost:6379/0
       PYTHONDONTWRITEBYTECODE: "1"
       SHARD: ${{ matrix.shard }}
+      DURATIONS: ${{ github.workspace }}/test-durations.json
+      STORE_DURATIONS: ${{ github.event_name != 'pull_request' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -266,17 +301,80 @@ jobs:
           uv export --locked --format requirements-txt --no-emit-project --extra dev -o "$RUNNER_TEMP/requirements.txt"
           uv pip install --require-hashes -r "$RUNNER_TEMP/requirements.txt"
 
+      # the very set that backend-durations found (fail-on-cache-miss: never another one)
+      - name: Test durations
+        if: needs.backend-durations.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-durations.json
+          key: ${{ needs.backend-durations.outputs.key }}
+          fail-on-cache-miss: true
+
+      # --store-durations rewrites the file with the durations of this shard's tests only
+      # (--clean-durations), setup and teardown included, as the xdist controller receives them.
       - name: pytest (shard ${{ matrix.shard }}/4)
         run: |
+          store=()
+          if [ "$STORE_DURATIONS" = true ]; then
+            store=(--store-durations --clean-durations)
+          fi
           pytest -q -p no:cacheprovider --splits 4 --group "$SHARD" --splitting-algorithm least_duration \
+            --durations-path "$DURATIONS" "${store[@]}" \
             -n auto --dist worksteal --durations=30 --durations-min=10
+
+      - name: Upload the durations of the shard
+        if: ${{ !cancelled() && env.STORE_DURATIONS == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-durations-${{ matrix.shard }}
+          path: test-durations.json
+          retention-days: 1
+          if-no-files-found: warn
+
+  # Outside the pull requests: the durations of the 4 shards merged and saved for the next runs,
+  # under a new key each time (the cache entries are immutable; the old ones expire unused). A
+  # shard without its file (it stopped before pytest) leaves the saved set as it is.
+  backend-durations-save:
+    name: Backend test durations (save)
+    needs: backend-tests
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.backend-tests.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Download the durations of the shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-durations-*
+          path: ${{ runner.temp }}/durations
+
+      - name: Merge them
+        id: merge
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/durations/test-durations-*/test-durations.json)
+          if [ "${#files[@]}" -ne 4 ]; then
+            echo "::notice::durations of ${#files[@]} shards out of 4: the saved set stays as it is"
+            exit 0
+          fi
+          jq -s 'add' "${files[@]}" > test-durations.json
+          echo "durations of $(jq 'length' test-durations.json) tests"
+          echo "complete=true" >> "$GITHUB_OUTPUT"
+
+      - name: Save them for the next runs
+        if: steps.merge.outputs.complete == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-durations.json
+          key: test-durations-${{ github.run_id }}-${{ github.run_attempt }}
 
   # One stable, non-matrix check for the ruleset (the names of a skipped matrix job are never
   # reported, so they would stay pending): skipped backend jobs pass, a failed or cancelled one
   # fails it.
+  # backend-durations is here too: if it failed, the shards would be skipped and pass.
   backend:
     name: Backend (ruff, migrations, pytest)
-    needs: [changes, backend-lint, backend-tests]
+    needs: [changes, backend-durations, backend-lint, backend-tests]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -453,33 +551,24 @@ jobs:
         with:
           persist-credentials: false
 
-      # The site of GitHub Pages (docs-deploy.yml) is built by scripts/build-docs-site.sh: until
-      # the script is on the branch there is nothing to build.
-      - name: Is there a docs site script?
-        id: script
-        run: |
-          if [ -f scripts/build-docs-site.sh ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::scripts/build-docs-site.sh does not exist yet: nothing to build"
-          fi
-
+      # The build of docs-deploy.yml, which publishes it from main: the same Python (the
+      # --python-version of requirements-docs.lock) and the same caches.
       - name: Set up Python
-        if: steps.script.outputs.present == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-docs.lock
 
       - name: Set up Node.js
-        if: steps.script.outputs.present == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: docs/manuale/package-lock.json
 
       - name: Build the docs site
-        if: steps.script.outputs.present == 'true'
-        run: bash scripts/build-docs-site.sh
+        run: scripts/build-docs-site.sh "$RUNNER_TEMP/site"
 
   # --- Deployment: the Helm chart and the production images --------------------------------
 
@@ -501,24 +590,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Is there a chart?
-        id: chart
-        run: |
-          if [ -f "$CHART/Chart.yaml" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::$CHART does not exist yet: nothing to check"
-          fi
-
       - name: Set up Helm
-        if: steps.chart.outputs.present == 'true'
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
       - name: Helm lint (default and CI values)
-        if: steps.chart.outputs.present == 'true'
         run: |
           shopt -s nullglob
           if grep -q '^dependencies:' "$CHART/Chart.yaml"; then
@@ -529,16 +606,30 @@ jobs:
             helm lint "$CHART" --strict -f "$values"
           done
 
+      # The archive of the release, checked against the checksums published with it, unpacked
+      # into Helm's plugin folder: `helm plugin install` from git takes a movable tag and, with
+      # Helm 4, only with --verify=false; from this archive it would run an install hook that
+      # the archive does not contain.
       - name: Helm unit tests (helm-unittest)
-        if: steps.chart.outputs.present == 'true'
         run: |
-          # Helm 4 cannot verify plugins installed from git (see the helm-unittest README).
-          helm plugin install https://github.com/helm-unittest/helm-unittest.git \
-            --version "$HELM_UNITTEST_VERSION" --verify=false
+          base="https://github.com/helm-unittest/helm-unittest/releases/download/v${HELM_UNITTEST_VERSION}"
+          archive="helm-unittest-linux-amd64-${HELM_UNITTEST_VERSION}.tgz"
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 3 -o "$archive" "$base/$archive"
+          curl -sSfL --retry 3 -o helm-unittest-checksum.sha "$base/helm-unittest-checksum.sha"
+          sed -n "s|^\([0-9a-f]\{64\}\) \*\./_dist/$archive\$|\1  $archive|p" helm-unittest-checksum.sha \
+            | sha256sum --check --strict -
+          plugin="$(helm env HELM_PLUGINS)/unittest"
+          mkdir -p "$plugin"
+          tar -xzf "$archive" -C "$plugin" plugin.yaml untt-linux-amd64
+          cd "$GITHUB_WORKSPACE"
+          helm plugin list
           helm unittest "$CHART"
 
+      # Against the schemas of the lowest Kubernetes the chart supports (kubeVersion of
+      # Chart.yaml) and of the latest one. Every resource must have a schema: a wrong apiVersion
+      # or kind fails instead of being skipped.
       - name: Validate the rendered manifests (helm template, kubeconform)
-        if: steps.chart.outputs.present == 'true'
         run: |
           shopt -s nullglob
           base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
@@ -548,27 +639,33 @@ jobs:
           grep ' kubeconform-linux-amd64.tar.gz$' CHECKSUMS | sha256sum --check --strict -
           tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
           cd "$GITHUB_WORKSPACE"
-          for values in "" "$CHART"/ci/*-values.yaml; do
-            echo "::group::helm template ${values:-(default values and the host)}"
-            if [ -n "$values" ]; then args=(-f "$values"); else args=(--set "host=$HOST"); fi
-            helm template oilmillsoft "$CHART" "${args[@]}" \
-              | "$RUNNER_TEMP/kubeconform" -strict -summary -ignore-missing-schemas \
-                  -schema-location default \
-                  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-            echo "::endgroup::"
+          lowest="$(sed -nE 's/^kubeVersion: *"?>= *v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$CHART/Chart.yaml")"
+          if [ -z "$lowest" ]; then
+            echo "::error::no kubeVersion \">=X.Y.Z\" in $CHART/Chart.yaml"
+            exit 1
+          fi
+          for kubernetes in "$lowest" master; do
+            for values in "" "$CHART"/ci/*-values.yaml; do
+              echo "::group::Kubernetes $kubernetes, helm template ${values:-(default values and the host)}"
+              if [ -n "$values" ]; then args=(-f "$values"); else args=(--set "host=$HOST"); fi
+              helm template oilmillsoft "$CHART" "${args[@]}" \
+                | "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version "$kubernetes" \
+                    -schema-location default
+              echo "::endgroup::"
+            done
           done
 
       # release.yml publishes the chart with the version of the release (0.0.0 in the repository).
       - name: Package the chart as the release does
-        if: steps.chart.outputs.present == 'true'
         run: |
           helm package "$CHART" --version 0.0.1-ci --app-version 0.0.1-ci --destination "$RUNNER_TEMP/chart"
           helm template oilmillsoft "$RUNNER_TEMP"/chart/oilmillsoft-0.0.1-ci.tgz --set "host=$HOST" \
             > "$RUNNER_TEMP/rendered.yaml"
           grep -q ':0.0.1-ci' "$RUNNER_TEMP/rendered.yaml"
 
-  # What docker-compose.prod.yml builds and starts (docs/go-live.md). The only image builds with
-  # a cache: written on main, read by the pull requests. Nothing is pushed.
+  # What docker-compose.prod.yml builds and starts (docs/go-live.md), and its backup and restore.
+  # The only image builds with a cache: written on main, read by the pull requests. Nothing is
+  # pushed.
   production:
     name: Production stack (images, compose config, nginx -t, deploy check, Caddyfile)
     needs: changes
@@ -658,21 +755,25 @@ jobs:
             grep -qx "$image" "$RUNNER_TEMP/images"
           done
 
-      - name: Backend image without the development tools, deploy check
+      # What release.yml checks on every published image: the user, the production settings, no
+      # development tools, the commands of the chart, nginx -t read-only with OILMILL_NUM_PROXIES=2.
+      - name: Smoke test of the images, as the release runs it
         run: |
-          docker run --rm oilmill-backend:ci sh -c '! test -e oilmill_dev && ! test -e oilmill/tests && test "$(id -u)" = 1000'
+          for component in backend web ingestion; do
+            echo "::group::$component"
+            scripts/release/smoke-test-image.sh "$component" "oilmill-$component:ci"
+            echo "::endgroup::"
+          done
+
+      # What the stack of docker-compose.prod.yml adds: the env file, and nginx with its default
+      # upstream ("backend" resolves only inside compose: any address will do for the check).
+      - name: Deploy check with the env file, nginx as compose runs it
+        run: |
           docker run --rm --env-file "$OILMILL_ENV_FILE" -e OILMILL_DEBUG=false oilmill-backend:ci python manage.py check --deploy --fail-level ERROR
-
-      - name: nginx configuration of the web image
-        # "backend" resolves only inside compose: any address will do for the syntax check
-        run: |
           docker run --rm --add-host backend:127.0.0.1 oilmill-web:ci nginx -t
-          docker run --rm --add-host backend:127.0.0.1 -e OILMILL_NUM_PROXIES=2 oilmill-web:ci nginx -t
 
-      - name: The web, forklift and Caddy images run as non-root users
+      - name: The Caddy image runs as a non-root user
         run: |
-          docker run --rm oilmill-ingestion:ci sh -c 'test "$(id -u)" = 1000 && python -c "import ingestion.main"'
-          test "$(docker run --rm oilmill-web:ci id -u)" = 101
           # Caddy starts with NET_BIND_SERVICE alone, as infra/https/compose.yml runs it
           test "$(docker run --rm --cap-drop ALL --cap-add NET_BIND_SERVICE oilmill-caddy:ci id -u)" = 1000
           docker run --rm --cap-drop ALL --cap-add NET_BIND_SERVICE oilmill-caddy:ci caddy version
@@ -685,6 +786,11 @@ jobs:
               -e OILMILL_DNS_PROVIDER=cloudflare -e OILMILL_DNS_API_TOKEN="$(printf '0%.0s' {1..40})" \
               oilmill-caddy:ci caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           done
+
+      # scripts/backup.sh on a stack of these images, scripts/restore.sh into a second, empty one,
+      # and the two databases and uploads compared: the restore test of docs/go-live.md §3.
+      - name: Backup and restore round trip
+        run: scripts/ci/backup-restore-roundtrip.sh
 
   # --- End to end ----------------------------------------------------------------------------
 

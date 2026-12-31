@@ -15,7 +15,7 @@ from django.utils import timezone
 from .. import realtime
 from ..errors import DomainError
 from ..models import DeliveryReceipt, QueueTicket, Weighing
-from ..permissions import ADMINS, STAFF, user_role
+from ..permissions import ADMINS, user_role
 from ..preconditions import check_version
 from . import pins
 from .audit import record as audit
@@ -423,12 +423,9 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
 def invalidate(pk, *, actor):
     with transaction.atomic():
         weighing = _locked(pk)
-        role = user_role(actor)
-        if role not in STAFF:
-            raise LifecycleError("Solo l'ufficio può annullare una validazione.", 403, code="forbidden")
         if not weighing.is_validated:
             return weighing
-        if role not in ADMINS and (weighing.validated_at is None or timezone.now() - weighing.validated_at > VALIDATION_UNDO_WINDOW):
+        if user_role(actor) not in ADMINS and (weighing.validated_at is None or timezone.now() - weighing.validated_at > VALIDATION_UNDO_WINDOW):
             raise LifecycleError("Annullare una validazione dopo 15 minuti spetta a un amministratore.", 403, code="validation_window_expired")
         fields = ["is_validated", "validated_at", "validated_by", "queue_ticket"]
         before = _snapshot(weighing, fields)
@@ -458,10 +455,7 @@ def invalidate(pk, *, actor):
 def delete(pk, *, actor):
     with transaction.atomic():
         weighing = _locked(pk)
-        role = user_role(actor)
-        if role not in STAFF:
-            raise LifecycleError("Solo l'ufficio può eliminare una pesata.", 403, code="forbidden")
-        if weighing.is_validated and role not in ADMINS:
+        if weighing.is_validated and user_role(actor) not in ADMINS:
             raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403, code="weighing_validated")
         if weighing.account == Weighing.ACCOUNT_OWN and hasattr(weighing, "olive_intake"):
             # the intake (PROTECT) is the olives' history and its A1: invalidate the weighing instead

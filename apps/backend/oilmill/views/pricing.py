@@ -233,7 +233,13 @@ class PriceListDetailView(APIView):
                 raise _in_use()
             if day is not None and PriceList.objects.filter(valid_from=day).exclude(pk=pk).exists():
                 return _valid_from_taken()
-            price_list = serializer.save()
+            try:
+                # two lists moved to one date at once both pass the check above, each under the lock of its own
+                # row: the unique index of valid_from, the only one the row has, decides
+                with transaction.atomic():
+                    price_list = serializer.save()
+            except IntegrityError:
+                return _valid_from_taken()
             audit("price_list.updated", {"price_list_id": price_list.id}, actor=request.user, target=price_list,
                   before=before, after=_snapshot(price_list))
         return Response(_list_payload(price_list))

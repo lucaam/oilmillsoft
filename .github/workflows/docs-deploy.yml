@@ -2,7 +2,8 @@ name: Deploy Docs to GitHub Pages
 
 # https://lucaam.github.io/oilmillsoft/: the project documentation (mkdocs.yml, docs/) and,
 # under manuale/, the user manual (docs/manuale), both built by scripts/build-docs-site.sh.
-# Deploys only from main; on a pull request it only builds the site.
+# Deploys from main only. On pull requests the same build is the required check "Docs site" of
+# ci.yml, whose docs filter lists these paths: keep the two lists equal.
 on:
   push:
     branches: [main]
@@ -13,18 +14,7 @@ on:
       - 'ADVANCED_FEATURES.md'
       - 'RELEASE.md'
       - 'requirements-docs.txt'
-      - 'scripts/build-docs-site.sh'
-      - 'scripts/mkdocs_hooks.py'
-      - 'scripts/test_mkdocs_hooks.py'
-      - '.github/workflows/docs-deploy.yml'
-  pull_request:
-    paths:
-      - 'docs/**'
-      - 'mkdocs.yml'
-      - 'ENV_CONFIG.md'
-      - 'ADVANCED_FEATURES.md'
-      - 'RELEASE.md'
-      - 'requirements-docs.txt'
+      - 'requirements-docs.lock'
       - 'scripts/build-docs-site.sh'
       - 'scripts/mkdocs_hooks.py'
       - 'scripts/test_mkdocs_hooks.py'
@@ -34,11 +24,10 @@ on:
 permissions: {}
 
 concurrency:
-  # On main the latest push wins, but a deployment that started is never cut short.
-  # A pull request or a run from another branch has its own group, where a new run
-  # cancels the old build.
-  group: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'pages' || format('docs-{0}', github.event.pull_request.number || github.ref) }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' || github.event_name == 'pull_request' }}
+  # On main the latest push wins, but a deployment that started is never cut short. A manual
+  # run from another branch has its own group, where a new run cancels the old build.
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('docs-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
@@ -46,7 +35,9 @@ defaults:
     shell: bash
 
 env:
-  PYTHON_VERSION: "3.15"
+  # The --python-version of requirements-docs.lock, and the PYTHON_VERSION of ci.yml that builds
+  # the site on pull requests: keep them equal.
+  PYTHON_VERSION: "3.12"
   # The Node of the manual's stage in apps/web-ui/Dockerfile.
   NODE_VERSION: "24"
 
@@ -68,7 +59,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: requirements-docs.txt
+          cache-dependency-path: requirements-docs.lock
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -81,7 +72,7 @@ jobs:
         run: scripts/build-docs-site.sh site
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ./site/
@@ -89,7 +80,7 @@ jobs:
   deploy:
     name: Deploy
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

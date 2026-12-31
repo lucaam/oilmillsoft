@@ -1,54 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Modal, SimpleGrid, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
-import { FOUR_DIGIT_YEAR, averageDecimal, formatDate, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
+import { saveBlob } from '../lib/download'
+import { FOUR_DIGIT_YEAR, addDays, averageDecimal, formatDate, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, notify } from '../ui'
+import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, StatTile, notify } from '../ui'
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const MAX_RANGE_DAYS = 366 // the server's limit (views/settings_dashboard.py _revenue_range)
 const PRICE_INPUT = /^\d{1,6}(?:[.,]\d{1,4})?$/ // €/kg, 4 decimals like the column
 const RELOAD_DELAY_MS = 500
 
-// YYYY-MM-DD shifted by whole days (noon UTC: no time zone or daylight saving edge)
-export function shiftDay(iso, days) {
-  const date = new Date(`${iso}T12:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().slice(0, 10)
-}
 // an API decimal string for an Italian spreadsheet: the decimal comma, the places as they are (never a float)
 const decimalCell = (value) => (value === null || value === undefined ? '' : String(value).replace('.', ','))
 const dayCount = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
 
 // The period presets of the toolbar: today, yesterday, the last 7 days (as on the dashboard).
 export function periodRange(period, today = millToday()) {
-  if (period === 'yesterday') return [shiftDay(today, -1), shiftDay(today, -1)]
-  if (period === 'week') return [shiftDay(today, -6), today]
+  if (period === 'yesterday') return [addDays(today, -1), addDays(today, -1)]
+  if (period === 'week') return [addDays(today, -6), today]
   return [today, today]
 }
 const PERIODS = ['today', 'yesterday', 'week']
 
-// One row per customer, with the price the weighings were billed at:
-//   - the backend says it (`mixed_prices` in the row): `price_per_kg` is the applied price, or
-//     null with `mixed_prices: true` ("prezzi diversi");
-//   - an older backend (no `mixed_prices`): the row's price_per_kg is the customer's default
-//     price, so the price comes from the lines (a repricing changes only those).
+// One row per customer: `price_per_kg` is the price applied to every weighing of the period, null
+// with `mixed_prices` when they differ ("prezzi diversi").
 export function revenueRow(row) {
   const lines = Array.isArray(row.weighings) ? row.weighings : []
-  const linePrices = [...new Set(lines.map((line) => priceText(line.price_per_kg)).filter((price) => price !== ''))]
-  const fromServer = typeof row.mixed_prices === 'boolean'
-  const mixed = fromServer ? row.mixed_prices : linePrices.length > 1
-  let price
-  if (mixed) price = null
-  else if (fromServer) price = row.price_per_kg == null ? (linePrices[0] ?? null) : priceText(row.price_per_kg)
-  else price = linePrices.length === 1 ? linePrices[0] : priceText(row.price_per_kg)
+  const price = row.mixed_prices || row.price_per_kg == null ? null : priceText(row.price_per_kg)
   const priced = lines.some((line) => (toNumber(line.price_per_kg) ?? 0) > 0)
-    || (lines.length === 0 && (mixed || (toNumber(price) ?? 0) > 0))
+    || (lines.length === 0 && (row.mixed_prices || (toNumber(price) ?? 0) > 0))
   return {
     ...row,
     // numeric copies for sorting only (the cells show the API's strings through format.js)
@@ -56,7 +42,6 @@ export function revenueRow(row) {
     amount_value: toNumber(row.amount_due) ?? 0,
     price_value: price === null ? null : (toNumber(price) ?? 0),
     price_text: price,
-    mixed_prices: mixed,
     missing_price: !priced,
     has_weighings: lines.length > 0,
   }
@@ -193,15 +178,7 @@ export default function RevenueTodayPage({ user }) {
     const header = [t('revenue_today.csv.customer_number'), t('revenue_today.csv.customer'), t('revenue_today.csv.total_kg'), t('revenue_today.csv.price_per_kg'), t('revenue_today.csv.amount')]
     const lines = list.map((row) => [row.customer_number || '', row.customer_name || '', decimalCell(row.total_kg), decimalCell(row.price_text), decimalCell(row.amount_due)])
     // ";" and decimal comma with a UTF-8 BOM: Italian Excel opens it in columns
-    const blob = new Blob([toCsv([header, ...lines])], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = dateFrom === dateTo ? `ricavi_${dateFrom}.csv` : `ricavi_${dateFrom}_${dateTo}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
+    saveBlob(new Blob([toCsv([header, ...lines])], { type: 'text/csv;charset=utf-8;' }), dateFrom === dateTo ? `ricavi_${dateFrom}.csv` : `ricavi_${dateFrom}_${dateTo}.csv`)
   }
 
   const openPrice = (row) => {
@@ -346,12 +323,12 @@ export default function RevenueTodayPage({ user }) {
   )
 
   const noData = !current && !loading
-  const stat = (key, value, description) => (
-    <Paper withBorder p="md" data-test-subj={`revenue-stat-${key}`}>
-      {statsLoading ? <Skeleton height={28} width="60%" /> : <Text fz={24} fw={700} lh={1.2}>{value}</Text>}
-      <Text size="sm" c="dimmed">{description}</Text>
-    </Paper>
-  )
+  const stats = [
+    ['total', noData ? '—' : formatEuro(totalAmount)],
+    ['olives', noData ? '—' : formatKg(totalKg, 1)],
+    ['with_price', noData ? '—' : String(pricedRows.length)],
+    ['avg_price', noData || averagePrice === null ? '—' : formatPricePerKg(averagePrice)],
+  ]
 
   return (
     <Page
@@ -367,10 +344,9 @@ export default function RevenueTodayPage({ user }) {
       )}
     >
       <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
-        {stat('total', noData ? '—' : formatEuro(totalAmount), t('revenue_today.stats.total'))}
-        {stat('olives', noData ? '—' : formatKg(totalKg, 1), t('revenue_today.stats.olives'))}
-        {stat('with_price', noData ? '—' : String(pricedRows.length), t('revenue_today.stats.with_price'))}
-        {stat('avg_price', noData || averagePrice === null ? '—' : formatPricePerKg(averagePrice), t('revenue_today.stats.avg_price'))}
+        {stats.map(([key, value]) => (
+          <StatTile key={key} title={t(`revenue_today.stats.${key}`)} value={value} titlePosition="bottom" loading={statsLoading} testSubj={`revenue-stat-${key}`} />
+        ))}
       </SimpleGrid>
       {rangeInvalid && (
         <Notice tone="warning" title={t('revenue_today.range_invalid', { days: MAX_RANGE_DAYS })}
