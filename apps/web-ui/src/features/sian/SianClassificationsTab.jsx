@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Stack, Text, Tooltip } from '@mantine/core'
 import { IconArrowBackUp, IconTag } from '@tabler/icons-react'
@@ -81,10 +81,9 @@ export default function SianClassificationsTab({ user, policy, params, setParams
     return () => controller.abort()
   }, [load])
   useEffect(() => onDataChanged(['sian.', 'stock.'], () => load()), [load])
-  const loadRef = useRef(load)
-  loadRef.current = load
+  const reload = useEffectEvent(() => load())
   useEffect(() => {
-    if (refreshKey > 0) loadRef.current()
+    if (refreshKey > 0) reload()
   }, [refreshKey])
 
   const items = useMemo(() => data?.results ?? [], [data])

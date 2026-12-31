@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Box, Button, CloseButton, Group, List, NativeSelect, Stack, Switch, Text } from '@mantine/core'
@@ -157,10 +157,9 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
   }, [load])
   useEffect(() => onDataChanged(SIAN_EVENTS, () => load()), [load])
   // a change made on this page (the flyout, the rebuild): reload now, on the same page
-  const loadRef = useRef(load)
-  loadRef.current = load
+  const reload = useEffectEvent(() => load())
   useEffect(() => {
-    if (refreshKey > 0) loadRef.current()
+    if (refreshKey > 0) reload()
   }, [refreshKey])
 
   const items = useMemo(() => data?.results ?? [], [data])

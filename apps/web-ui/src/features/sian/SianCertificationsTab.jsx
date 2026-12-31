@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core'
 import { IconArrowBackUp, IconCheck } from '@tabler/icons-react'
@@ -133,10 +133,9 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
     return () => controller.abort()
   }, [load])
   useEffect(() => onDataChanged(['sian.', 'stock.'], () => load()), [load])
-  const loadRef = useRef(load)
-  loadRef.current = load
+  const reload = useEffectEvent(() => load())
   useEffect(() => {
-    if (refreshKey > 0) loadRef.current()
+    if (refreshKey > 0) reload()
   }, [refreshKey])
   const items = useMemo(() => data?.results ?? [], [data])
 

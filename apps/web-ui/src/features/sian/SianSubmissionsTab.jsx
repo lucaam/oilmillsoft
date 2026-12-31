@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Code, Group, NativeSelect, Stack, Text, Tooltip } from '@mantine/core'
 import { IconDownload, IconFileImport, IconList, IconUpload } from '@tabler/icons-react'
@@ -56,10 +56,9 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
     return () => controller.abort()
   }, [load])
   useEffect(() => onDataChanged(SIAN_EVENTS, () => load()), [load])
-  const loadRef = useRef(load)
-  loadRef.current = load
+  const reload = useEffectEvent(() => load())
   useEffect(() => {
-    if (refreshKey > 0) loadRef.current()
+    if (refreshKey > 0) reload()
   }, [refreshKey])
 
   const download = async (submission) => {

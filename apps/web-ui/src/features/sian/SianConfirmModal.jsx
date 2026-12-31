@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Skeleton, Stack, Text, Textarea } from '@mantine/core'
 import { IconCheck, IconCircleX, IconUsers } from '@tabler/icons-react'
@@ -90,17 +90,18 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
     return () => controller.abort()
   }, [runChecks])
 
-  // another selection (other ids) is a new review: its lines, read through a ref so that a reload
-  // of the same lines changes nothing here
-  const linesRef = useRef(lines)
-  linesRef.current = lines
+  // another selection (other ids) is a new review of its lines; a reload of the same lines changes
+  // nothing here
+  const startReview = useEffectEvent(() => {
+    setPending(lines)
+    setResults(new Map())
+    setAcknowledged(new Set())
+  })
   const reviewedIds = useRef(idsKey)
   useEffect(() => {
     if (reviewedIds.current === idsKey) return
     reviewedIds.current = idsKey
-    setPending(linesRef.current)
-    setResults(new Map())
-    setAcknowledged(new Set())
+    startReview()
   }, [idsKey])
 
   const review = useMemo(() => reviewOf(pending, results, username), [pending, results, username])
