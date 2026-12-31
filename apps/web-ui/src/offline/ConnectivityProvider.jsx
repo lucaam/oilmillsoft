@@ -236,13 +236,13 @@ export function ConnectivityProvider({ children, user = null, refreshUser }) {
   }), [status, base, summary, network.realtime, network.lastSuccessAt, sessionUnverified, staleSince, items, user, openOutbox, closeOutbox, resolveConflict, probe])
 
   return (
-    <ConnectivityContext.Provider value={value}>
+    <ConnectivityContext value={value}>
       {inRouter && <StaleMarksOnNavigation />}
       {children}
       {outboxOpen && <OutboxFlyout onClose={closeOutbox} onResolve={resolveConflict} />}
       {conflictId && <ConflictModal opId={conflictId} onClose={() => setConflictId(null)} />}
       <LogoutDialog />
-    </ConnectivityContext.Provider>
+    </ConnectivityContext>
   )
 }
 

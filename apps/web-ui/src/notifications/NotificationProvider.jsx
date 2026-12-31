@@ -606,7 +606,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
   )
 
   return (
-    <NotificationContext.Provider value={contextValue}>
+    <NotificationContext value={contextValue}>
       {children}
       {enabled && inRouter && <RouterBridge navigateRef={navigateRef} />}
       {enabled && (
@@ -635,7 +635,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
           />
         </>
       )}
-    </NotificationContext.Provider>
+    </NotificationContext>
   )
 }
 
