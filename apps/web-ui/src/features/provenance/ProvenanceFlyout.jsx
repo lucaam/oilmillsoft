@@ -282,13 +282,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
       footer={footer}
       data-test-subj="prov-flyout"
     >
-      {loadError && (
-        <ErrorAlert error={loadError} data-test-subj="prov-load-error">
-          <Button display="block" mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="prov-retry">
-            {t('provenance.retry')}
-          </Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={loadError} onRetry={load} retryTestSubj="prov-retry" data-test-subj="prov-load-error" />
       {!loadError && !form && <Loader data-test-subj="prov-loading" />}
       {form && (
         <>

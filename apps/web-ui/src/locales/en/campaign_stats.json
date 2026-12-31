@@ -11,7 +11,6 @@
     "current": "current",
     "same_date": "At the same date (up to {{date}})",
     "load_failed": "The campaign statistics could not be loaded.",
-    "retry": "Retry",
     "no_campaigns": "No campaign recorded.",
     "period": "{{campaign}}: {{from}} to {{to}}",
     "period_compare": "{{campaign}}: {{from}} to {{to}}",
