@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import i18n from '../../i18n'
@@ -119,7 +119,8 @@ describe('PublicWeighingPage', () => {
     fireEvent.change(pin, { target: { value: '654321' } })
     fireEvent.click(screen.getByTestId('portal-unlock'))
 
-    expect(await screen.findByTestId('portal-title')).toHaveTextContent('Partita n. 12 – campagna 2026/27')
+    // «Area cliente» while the portal loads, then the partita
+    await waitFor(() => expect(screen.getByTestId('portal-title')).toHaveTextContent('Partita n. 12 – campagna 2026/27'))
     expect(screen.getByTestId('portal-step-milling')).toHaveAttribute('data-step-status', 'current')
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/v1/public/links/token-abc/',
