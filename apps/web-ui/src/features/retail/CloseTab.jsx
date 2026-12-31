@@ -28,7 +28,12 @@ export default function CloseTab({ user }) {
   const [quarantine, setQuarantine] = useState([])
   const [form, setForm] = useState(emptyClose)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  // the read's error and an action's apart: a reload must not clear why an action was refused
+  const [loadError, setLoadError] = useState('')
+  const [refusal, setRefusal] = useState(null) // { day, text }
+  // a refusal speaks of its day: another day does not show it
+  const error = refusal?.day === day ? refusal.text : ''
+  const setError = (text) => setRefusal(text ? { day, text } : null)
   const [warnings, setWarnings] = useState([])
   const [saved, setSaved] = useState(null)
   const [voiding, setVoiding] = useState(null)
@@ -36,7 +41,7 @@ export default function CloseTab({ user }) {
   const keys = useRef(attemptKeys())
 
   const load = useCallback(async (signal) => {
-    setError('')
+    setLoadError('')
     try {
       const [daySummary, closeRows, s0Rows, quarantineRows] = await Promise.all([
         loadDay(day, { signal }), loadCloses({ date_from: day, date_to: day }, { signal }), loadS0({}, { signal }), loadQuarantine({ signal }),
@@ -47,7 +52,7 @@ export default function CloseTab({ user }) {
       setQuarantine(quarantineRows.results || [])
       setForm((previous) => ({ ...previous, closed_on: day, rt_serial: previous.rt_serial || daySummary.registers?.[0]?.rt_serial || '' }))
     } catch (failure) {
-      if (failure.name !== 'AbortError') setError(retailErrorText(t, failure, 'retail.close.load_failed'))
+      if (failure.name !== 'AbortError') setLoadError(retailErrorText(t, failure, 'retail.close.load_failed'))
     }
   }, [day, t])
 
@@ -162,7 +167,7 @@ export default function CloseTab({ user }) {
   return (
     <Stack gap="md" data-test-subj="retail-close-tab">
       <DateField w={200} label={t('retail.close.day')} max={millToday()} value={day} onChange={setDay} data-test-subj="retail-close-day" />
-      <ErrorAlert error={error} data-test-subj="retail-close-error" />
+      <ErrorAlert error={error || loadError} data-test-subj="retail-close-error" />
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
         <Paper withBorder p="md" data-test-subj="retail-day">
           <Stack gap="sm">

@@ -17,12 +17,17 @@ export default function ContributionsTab({ user, campaign }) {
   const { t } = useTranslation()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  // the read's error and an action's apart: a reload must not clear why an action was refused
+  const [loadError, setLoadError] = useState('')
+  const [refusal, setRefusal] = useState(null) // { campaignId, text }
   const [weighing, setWeighing] = useState('')
   const [recording, setRecording] = useState(false)
   const controller = useRef(null)
   const admin = can(user, 'cooperative.members')
   const campaignId = campaign?.id
+  // a refusal speaks of its campaign: another campaign does not show it
+  const error = refusal?.campaignId === campaignId ? refusal.text : ''
+  const setError = (text) => setRefusal(text ? { campaignId, text } : null)
 
   const load = useCallback(async () => {
     controller.current?.abort()
@@ -31,10 +36,10 @@ export default function ContributionsTab({ user, campaign }) {
     setLoading(true)
     try {
       setRows(await loadContributions(campaignId, { signal: request.signal }))
-      setError('')
+      setLoadError('')
     } catch (failure) {
       if (failure?.name === 'AbortError' || request.signal.aborted) return
-      setError(cooperativeErrorText(t, failure, 'cooperative.contributions.load_failed'))
+      setLoadError(cooperativeErrorText(t, failure, 'cooperative.contributions.load_failed'))
     } finally {
       if (!request.signal.aborted) setLoading(false)
     }
@@ -97,7 +102,7 @@ export default function ContributionsTab({ user, campaign }) {
           </OnlineOnly>
         </Group>
       </form>
-      <ErrorAlert error={error} data-test-subj="cooperative-contributions-error" />
+      <ErrorAlert error={error || loadError} data-test-subj="cooperative-contributions-error" />
       <DataTable
         tableId="cooperative-contributions"
         items={rows}

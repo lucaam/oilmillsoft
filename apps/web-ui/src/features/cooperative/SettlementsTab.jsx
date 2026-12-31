@@ -73,7 +73,9 @@ export default function SettlementsTab({ campaign, overview }) {
   const [settlements, setSettlements] = useState([])
   const [members, setMembers] = useState([])
   const [loaded, setLoaded] = useState(false)
-  const [error, setError] = useState('')
+  // the read's error and an action's apart: a reload must not clear why an action failed
+  const [loadError, setLoadError] = useState('')
+  const [refusal, setRefusal] = useState(null) // { campaignId, text }
   const [paying, setPaying] = useState(null)
   const [voiding, setVoiding] = useState(null)
   const [invoicing, setInvoicing] = useState(null)
@@ -85,6 +87,9 @@ export default function SettlementsTab({ campaign, overview }) {
   const invoiceDue = (row) => !memberIssues && invoiced(row)
   const controller = useRef(null)
   const campaignId = campaign?.id
+  // a failure speaks of its campaign: another campaign does not show it
+  const error = refusal?.campaignId === campaignId ? refusal.text : ''
+  const setError = (text) => setRefusal(text ? { campaignId, text } : null)
 
   const load = useCallback(async () => {
     controller.current?.abort()
@@ -98,10 +103,10 @@ export default function SettlementsTab({ campaign, overview }) {
       setPlans(planData?.results ?? [])
       setSettlements(settlementRows)
       setMembers(memberRows)
-      setError('')
+      setLoadError('')
     } catch (failure) {
       if (failure?.name === 'AbortError' || request.signal.aborted) return
-      setError(cooperativeErrorText(t, failure, 'cooperative.settlements.load_failed'))
+      setLoadError(cooperativeErrorText(t, failure, 'cooperative.settlements.load_failed'))
     } finally {
       if (!request.signal.aborted) setLoaded(true)
     }
@@ -121,6 +126,7 @@ export default function SettlementsTab({ campaign, overview }) {
 
   // the statement is the member's personal data: downloaded with the server's name (lib/download.js)
   const download = async (member) => {
+    setError('')
     try {
       await downloadApiFile(statementPdfPath(member.id, campaignId), `prospetto-socio-${member.number}.pdf`)
     } catch (failure) {
@@ -211,7 +217,7 @@ export default function SettlementsTab({ campaign, overview }) {
 
   return (
     <Stack gap="md">
-      <ErrorAlert error={error} data-test-subj="cooperative-settlements-error" />
+      <ErrorAlert error={error || loadError} data-test-subj="cooperative-settlements-error" />
       {loaded && !regular && <PlanForm campaignId={campaignId} onSaved={load} />}
       {regular && <PlanView plan={regular} onChanged={load} />}
       {adjustments.map((plan) => <PlanView key={plan.id} plan={plan} onChanged={load} />)}

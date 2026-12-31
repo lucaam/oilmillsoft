@@ -144,16 +144,21 @@ export default function SalesTab({ user }) {
   }, { replace: true })
   const [status, setStatus] = useState('')
   const [sales, setSales] = useState(null)
-  const [error, setError] = useState('')
+  // the read's error and an action's apart: a reload must not clear why an action was refused
+  const [loadError, setLoadError] = useState('')
+  const [refusal, setRefusal] = useState(null) // { day, status, text }
+  // a refusal speaks of the list it was made in: another day or status does not show it
+  const error = refusal?.day === day && refusal?.status === status ? refusal.text : ''
+  const setError = (text) => setRefusal(text ? { day, status, text } : null)
   const [action, setAction] = useState(null)
   const [result, setResult] = useState(null)
 
   const load = useCallback(async (signal) => {
-    setError('')
+    setLoadError('')
     try {
       setSales(await loadSales({ date: day, status }, { signal }))
     } catch (failure) {
-      if (failure.name !== 'AbortError') setError(retailErrorText(t, failure, 'retail.sales.load_failed'))
+      if (failure.name !== 'AbortError') setLoadError(retailErrorText(t, failure, 'retail.sales.load_failed'))
     }
   }, [day, status, t])
 
@@ -168,6 +173,7 @@ export default function SalesTab({ user }) {
   }, [load])
 
   const discard = async (sale) => {
+    setError('')
     try {
       await cancelSale(sale.id)
       load()
@@ -230,9 +236,9 @@ export default function SalesTab({ user }) {
           </Stack>
         </Notice>
       )}
-      <ErrorAlert error={error} data-test-subj="retail-sales-error" />
+      <ErrorAlert error={error || loadError} data-test-subj="retail-sales-error" />
       {/* a failed read is never "no sales": without an answer the list is not drawn */}
-      {(sales || !error) && (
+      {(sales || !loadError) && (
         <Box data-test-subj="retail-sales-table">
           <DataTable items={sales || []} itemId="id" columns={columns} loading={sales === null} searchable={false} noItemsMessage={t('retail.sales.empty')} />
         </Box>
