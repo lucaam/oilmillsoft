@@ -365,7 +365,7 @@
       "allocation_exceeds_payment": "The allocations exceed the payment's amount.",
       "credit_not_open": "The credit is not open.",
       "note_required": "Write a note to confirm.",
-      "invalid_date": "Invalid or future date.",
+      "invalid_date": "Invalid date.",
       "date_in_future": "The date cannot be in the future.",
       "confirmation_required": "A confirmation is needed.",
       "payment_voided": "The payment is voided.",
