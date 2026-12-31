@@ -17,6 +17,20 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: OILMILL_NUM_PROXIES, value: "2"}
 
+  - it: probes the worker's heartbeat file, not the broker
+    template: templates/worker.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command
+          value: [python, -c, "from oilmill.worker_liveness import health_check; health_check()"]
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 60
+      # the file is in the /tmp emptyDir (read-only root filesystem)
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: tmp, mountPath: /tmp}
+
   - it: keeps beat at one replica, never two at once
     template: templates/beat.yaml
     asserts:
@@ -75,12 +89,50 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: noeviction
-      - contains:
+      # the password from stdin, never on the command line
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - sh
+            - -c
+            - |
+              exec valkey-server - "$@" <<CONF
+              requirepass $REDISCLI_AUTH
+              CONF
+            - valkey-server
+            - --maxmemory
+            - 256mb
+            - --maxmemory-policy
+            - noeviction
+            - --appendonly
+            - "yes"
+            - --dir
+            - /data
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --requirepass
+      - notContains:
           path: spec.template.spec.containers[0].args
           content: $(REDISCLI_AUTH)
+      - notExists:
+          path: spec.template.spec.containers[0].command
       - equal:
           path: spec.template.spec.securityContext.runAsUser
           value: 999
+
+  - it: starts Valkey with its options alone when it has no password
+    template: templates/redis.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      redis.auth.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [valkey-server, --maxmemory, 256mb, --maxmemory-policy, noeviction, --appendonly, "yes", --dir, /data]
+      - notExists:
+          path: spec.template.spec.containers[0].env
 
   - it: deploys no Valkey for an external Redis
     template: templates/redis.yaml

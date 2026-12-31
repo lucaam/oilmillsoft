@@ -6,15 +6,15 @@ name: Release
 # see scripts/release/version.py), released with no manual step. One version for the whole
 # monorepo: three images and one chart.
 #
-#   gate (ci.yml) --> version --+--> image (3 components x amd64, arm64) --> index (3) --+--> publish
-#                               +--> chart ----------------------------------------------+
+#   gate (ci.yml) --> version --> image (3 components x amd64, arm64) --> index (3) --> chart --> publish
 #
 #   image    each component and platform built natively, with no build cache, pushed by
-#            digest only (no tag) and smoke-tested (scripts/release/smoke-test-image.sh);
+#            digest only (no tag, up to 3 attempts on a registry error) and smoke-tested
+#            (scripts/release/smoke-test-image.sh);
 #   index    one image index of both platforms per component, pushed by digest, attested
 #            and signed;
-#   chart    packaged with the release version (it deploys the images of that version), the
-#            archive attested;
+#   chart    packaged with the release version and the digests of the signed indexes (it
+#            deploys the images of that version as tag@digest), the archive attested;
 #   publish  the only job that makes anything public, once every other one succeeded: the
 #            image tags (on the signed indexes), the OCI chart (attested and signed), then the
 #            tag and the GitHub release.
@@ -25,17 +25,21 @@ name: Release
 # oci://ghcr.io/lucaam/charts/oilmillsoft. Tags X.Y.Z, X.Y, X (from 1.0.0), latest, sha-<commit>.
 #
 # A failure before publish leaves nothing public but untagged digests (with their signatures
-# and attestations). Every job that pushes starts with the same guard, which fails closed: it
-# reads the release tags from GitHub and stops when the planned tag, or a higher release tag,
-# exists. "Re-run failed jobs" reuses the plan of the first attempt: a run older than a release
-# publishes nothing, and never moves `latest` back.
+# and attestations). Every job that pushes starts with the same guard, scripts/release/guard.sh,
+# which fails closed: it reads the release tags from GitHub and stops when the planned tag, or a
+# higher release tag, exists. "Re-run failed jobs" reuses the plan of the first attempt: a run
+# older than a release publishes nothing, and never moves `latest` back.
 #
 # The tag vX.Y.Z is the only record of a release: nothing is committed back to main (its
 # ruleset allows pull requests only), the version is injected at build time (the OCI labels of
 # the images; helm package --version/--app-version). publish creates the tag last: after a
-# failure no tag exists, and the next push to main (or "Re-run failed jobs" on that same run)
-# releases that version again. Events of GITHUB_TOKEN start no other workflow, so everything
+# failure no tag exists, and the next push to main, the nightly run or "Re-run failed jobs" on
+# that same run releases that version again. Events of GITHUB_TOKEN start no other workflow, so everything
 # happens in this run. RELEASE.md explains it all, with the rollback.
+#
+# Nightly, the same as a push with no new commit: the safety net when the gate of the last run of
+# a burst of merges failed (e.g. a flaky test), so the merged fixes do not wait silently for the
+# next push. Nothing releasable since the latest tag: the plan says so and the run ends there.
 #
 # Manual runs (Actions > Release > Run workflow, branch main):
 #   bump: release at least this level, also without releasable commits;
@@ -43,6 +47,8 @@ name: Release
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "29 3 * * *"
   workflow_dispatch:
     inputs:
       bump:
@@ -59,9 +65,9 @@ permissions: {}
 
 concurrency:
   # One release at a time, never cancelled midway. A newer run waits; when another one arrives
-  # the waiting run is replaced. A replaced push run loses nothing when its replacement cuts a
-  # release (it reads every commit since the latest tag); a manual `tag` run does not, so its
-  # commits wait for the next push (or a manual run with bump=auto).
+  # the waiting run is replaced. A replaced push or nightly run loses nothing when its
+  # replacement cuts a release (it reads every commit since the latest tag); a manual `tag` run
+  # does not, so its commits wait for the next push or the nightly run.
   group: release
   cancel-in-progress: false
 
@@ -88,7 +94,7 @@ jobs:
   gate:
     name: Gate
     # A republished tag passed the gate when it was released.
-    if: github.event_name == 'push' || inputs.tag == ''
+    if: github.event_name != 'workflow_dispatch' || inputs.tag == ''
     # The checks of the pull requests (ci.yml, called with workflow_call).
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
     permissions:
@@ -156,7 +162,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # Stops (publishing nothing) for a commit that a newer release already contains, and for
-      # a release tag in the way outside main.
+      # a release tag in the way outside main. Without the gate this job only runs with a `tag`,
+      # and a republish plan is never a new release (scripts/release/version.py, blanks refused).
       - name: Plan the release
         id: plan
         env:
@@ -171,12 +178,6 @@ jobs:
             --chart "$CHART" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \
             --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"
-
-      - name: A new release needs the gate
-        if: steps.plan.outputs.new == 'true' && needs.gate.result != 'success'
-        run: |
-          echo "::error::the gate did not run: refusing to cut a new release"
-          exit 1
 
       # Computed once per component, for both platforms, the index and its tags (the same
       # creation time everywhere). Tags: X.Y.Z always; X.Y, X (from 1.0.0 on) and latest only
@@ -318,39 +319,23 @@ jobs:
       digest-ingestion-amd64: ${{ steps.digest.outputs.ingestion-amd64 }}
       digest-ingestion-arm64: ${{ steps.digest.outputs.ingestion-arm64 }}
     steps:
-      # The same guard opens every job that pushes (keep the three copies equal). Fails closed:
-      # no tag list, no publishing.
+      # Every job that pushes opens with the same guard (scripts/release/guard.sh), from the
+      # commit of this workflow: a republished tag may predate the script. Fails closed.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: No release in the way
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           NEW: ${{ needs.version.outputs.new }}
           LATEST: ${{ needs.version.outputs.latest }}
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::no release tag in the plan ('$TAG')"
-            exit 1
-          fi
-          if ! refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref')"; then
-            echo "::error::cannot read the tags of $GITHUB_REPOSITORY: refusing to publish"
-            exit 1
-          fi
-          releases="$(sed -En 's#^refs/tags/(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$#\1#p' <<< "$refs")"
-          highest="$(printf '%s\n' "$TAG" "$releases" | sed '/^$/d' | sort -V | tail -n 1)"
-          if [ "$NEW" = true ] && grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG exists already (released by another run): nothing to publish"
-            exit 1
-          fi
-          if [ "$NEW" != true ] && ! grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG is no longer a release tag: nothing to publish again"
-            exit 1
-          fi
-          # A new release must be the highest; a republished one only when it moves `latest`.
-          if [ "$highest" != "$TAG" ] && { [ "$NEW" = true ] || [ "$LATEST" = true ]; }; then
-            echo "::error::$highest is a higher release than $TAG (cut after this run was planned): nothing to publish"
-            exit 1
-          fi
-          echo "No release tag in the way of $TAG (highest release: $highest)"
+        run: release-scripts/scripts/release/guard.sh
 
       - name: Checkout the released commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -372,12 +357,32 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # From scratch: no build cache in or out (a cache is writable by other runs). Pushed by
-      # digest only: no tag points at the image before it passed the smoke test and is signed.
-      - name: Build and push by digest (${{ matrix.component }}, ${{ matrix.platform }})
-        id: build
+      # From scratch: no build cache in or out (a cache is writable by other runs). Not pushed
+      # yet: a build error stops the job here and is never retried.
+      - name: Build (${{ matrix.component }}, ${{ matrix.platform }})
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          platforms: ${{ matrix.platform }}
+          tags: ${{ env.IMAGE }}
+          outputs: type=image,push-by-digest=true,name-canonical=true,push=false
+          labels: ${{ needs.version.outputs[format('labels-{0}', matrix.component)] }}
+          annotations: ${{ needs.version.outputs[format('annotations-{0}', matrix.component)] }}
+          provenance: mode=max
+          attests: type=sbom,generator=${{ env.SBOM_GENERATOR }}
+          no-cache: true
+
+      # The same build again, from the job's own BuildKit (every step cached: a few seconds),
+      # pushed by digest only: no tag points at the image before it passed the smoke test and is
+      # signed. GHCR sometimes refuses a push (`denied`, `blob unknown to registry`): two more
+      # attempts, 30 and 90 seconds later. The digest is the one of the push that worked.
+      - name: Push by digest (attempt 1)
+        id: push1
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: &push
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
@@ -388,7 +393,41 @@ jobs:
           annotations: ${{ needs.version.outputs[format('annotations-{0}', matrix.component)] }}
           provenance: mode=max
           attests: type=sbom,generator=${{ env.SBOM_GENERATOR }}
-          no-cache: true
+
+      - name: Wait before attempt 2
+        if: steps.push1.outcome == 'failure'
+        run: sleep 30
+
+      - name: Push by digest (attempt 2)
+        id: push2
+        if: steps.push1.outcome == 'failure'
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: *push
+
+      - name: Wait before attempt 3
+        if: steps.push2.outcome == 'failure'
+        run: sleep 90
+
+      - name: Push by digest (attempt 3)
+        id: push3
+        if: steps.push2.outcome == 'failure'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: *push
+
+      - name: Digest of the push
+        id: build
+        env:
+          DIGEST: >-
+            ${{ steps.push1.outcome == 'success' && steps.push1.outputs.digest ||
+            steps.push2.outcome == 'success' && steps.push2.outputs.digest ||
+            steps.push3.outputs.digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::no digest from the push ('$DIGEST')"
+            exit 1
+          fi
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Smoke test the pushed image
         env:
@@ -431,39 +470,23 @@ jobs:
       digest-web: ${{ steps.index.outputs.web }}
       digest-ingestion: ${{ steps.index.outputs.ingestion }}
     steps:
-      # The same guard opens every job that pushes (keep the three copies equal). Fails closed:
-      # no tag list, no publishing.
+      # Every job that pushes opens with the same guard (scripts/release/guard.sh), from the
+      # commit of this workflow: a republished tag may predate the script. Fails closed.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: No release in the way
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           NEW: ${{ needs.version.outputs.new }}
           LATEST: ${{ needs.version.outputs.latest }}
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::no release tag in the plan ('$TAG')"
-            exit 1
-          fi
-          if ! refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref')"; then
-            echo "::error::cannot read the tags of $GITHUB_REPOSITORY: refusing to publish"
-            exit 1
-          fi
-          releases="$(sed -En 's#^refs/tags/(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$#\1#p' <<< "$refs")"
-          highest="$(printf '%s\n' "$TAG" "$releases" | sed '/^$/d' | sort -V | tail -n 1)"
-          if [ "$NEW" = true ] && grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG exists already (released by another run): nothing to publish"
-            exit 1
-          fi
-          if [ "$NEW" != true ] && ! grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG is no longer a release tag: nothing to publish again"
-            exit 1
-          fi
-          # A new release must be the highest; a republished one only when it moves `latest`.
-          if [ "$highest" != "$TAG" ] && { [ "$NEW" = true ] || [ "$LATEST" = true ]; }; then
-            echo "::error::$highest is a higher release than $TAG (cut after this run was planned): nothing to publish"
-            exit 1
-          fi
-          echo "No release tag in the way of $TAG (highest release: $highest)"
+        run: release-scripts/scripts/release/guard.sh
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -530,11 +553,15 @@ jobs:
           DIGEST: ${{ steps.index.outputs.digest }}
         run: cosign sign --yes "$IMAGE@$DIGEST"
 
-  # Packaged while the images build; publish pushes it.
+  # Packaged after the indexes, with their digests: the published chart deploys the very images
+  # that were tested, attested and signed (repository:X.Y.Z@digest), even if the tag X.Y.Z moves
+  # later. publish pushes it.
   chart:
     name: Chart
-    needs: version
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.release == 'true' }}
+    needs: [version, index]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' &&
+      needs.version.outputs.release == 'true' && needs.index.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -544,11 +571,24 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       PREFIX: ${{ needs.version.outputs.image-prefix }}
+      DIGEST_BACKEND: ${{ needs.index.outputs.digest-backend }}
+      DIGEST_WEB: ${{ needs.index.outputs.digest-web }}
+      DIGEST_INGESTION: ${{ needs.index.outputs.digest-ingestion }}
     steps:
+      # The pinning script of this workflow's commit: a republished tag may predate it.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: Checkout the released commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.sha }}
+          path: released
           persist-credentials: false
 
       - name: Set up Helm
@@ -556,10 +596,22 @@ jobs:
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - name: Package the chart (version and appVersion of the release)
+      # The chart of a release older than the pins (no releaseDigest in its values) is packaged
+      # as it was, with the images by tag.
+      - name: Package the chart (version and appVersion of the release, images by digest)
         id: package
         run: |
-          helm package "$CHART_PATH" --version "$VERSION" --app-version "$VERSION" \
+          chart="released/$CHART_PATH"
+          pinned=false
+          if grep -q '^    releaseDigest: ""$' "$chart/values.yaml"; then
+            python3 release-scripts/scripts/release/pin_chart_images.py "$chart/values.yaml" \
+              --digest "backend=$DIGEST_BACKEND" --digest "web=$DIGEST_WEB" \
+              --digest "ingestion=$DIGEST_INGESTION"
+            pinned=true
+          else
+            echo "::warning::the chart of $VERSION predates the digest pins: its images by tag only"
+          fi
+          helm package "$chart" --version "$VERSION" --app-version "$VERSION" \
             --destination "$RUNNER_TEMP/chart"
           tgz="$RUNNER_TEMP/chart/$CHART_NAME-$VERSION.tgz"
           # The chart must deploy the images of its own release.
@@ -567,7 +619,15 @@ jobs:
             --set ingestion.enabled=true --set ingestion.logVolume.emptyDir.medium=Memory \
             > "$RUNNER_TEMP/rendered.yaml"
           for component in backend web ingestion; do
-            grep -q "image: \"$PREFIX-$component:$VERSION\"" "$RUNNER_TEMP/rendered.yaml"
+            image="$PREFIX-$component:$VERSION"
+            if [ "$pinned" = true ]; then
+              digest_var="DIGEST_${component^^}"
+              image="$image@${!digest_var}"
+            fi
+            if ! grep -qF "image: \"$image\"" "$RUNNER_TEMP/rendered.yaml"; then
+              echo "::error::the chart does not deploy $image"
+              exit 1
+            fi
           done
           echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
 
@@ -609,39 +669,23 @@ jobs:
       DIGEST_WEB: ${{ needs.index.outputs.digest-web }}
       DIGEST_INGESTION: ${{ needs.index.outputs.digest-ingestion }}
     steps:
-      # The same guard opens every job that pushes (keep the three copies equal). Fails closed:
-      # no tag list, no publishing.
+      # Every job that pushes opens with the same guard (scripts/release/guard.sh), from the
+      # commit of this workflow: a republished tag may predate the script. Fails closed.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: No release in the way
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           NEW: ${{ needs.version.outputs.new }}
           LATEST: ${{ needs.version.outputs.latest }}
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::no release tag in the plan ('$TAG')"
-            exit 1
-          fi
-          if ! refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref')"; then
-            echo "::error::cannot read the tags of $GITHUB_REPOSITORY: refusing to publish"
-            exit 1
-          fi
-          releases="$(sed -En 's#^refs/tags/(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$#\1#p' <<< "$refs")"
-          highest="$(printf '%s\n' "$TAG" "$releases" | sed '/^$/d' | sort -V | tail -n 1)"
-          if [ "$NEW" = true ] && grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG exists already (released by another run): nothing to publish"
-            exit 1
-          fi
-          if [ "$NEW" != true ] && ! grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG is no longer a release tag: nothing to publish again"
-            exit 1
-          fi
-          # A new release must be the highest; a republished one only when it moves `latest`.
-          if [ "$highest" != "$TAG" ] && { [ "$NEW" = true ] || [ "$LATEST" = true ]; }; then
-            echo "::error::$highest is a higher release than $TAG (cut after this run was planned): nothing to publish"
-            exit 1
-          fi
-          echo "No release tag in the way of $TAG (highest release: $highest)"
+        run: release-scripts/scripts/release/guard.sh
 
       - name: Download the chart archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

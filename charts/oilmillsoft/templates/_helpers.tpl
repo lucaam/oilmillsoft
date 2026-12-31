@@ -70,20 +70,35 @@ app.kubernetes.io/component: {{ index . 1 }}
 {{- end -}}
 
 {{/*
-Image reference "repository:tag[@digest]"; the tag defaults to the chart's appVersion.
+Image reference "repository:tag[@digest]"; the tag defaults to the chart's appVersion. A tag that
+carries its digest ("1.2.3@sha256:...", as the cluster's repository pins them) is used as it is.
+With neither tag nor digest, the releaseDigest of the published chart pins its own image.
 Usage: include "oilmillsoft.image" (list $ .Values.images.backend)
 */}}
 {{- define "oilmillsoft.image" -}}
 {{- $root := index . 0 -}}
 {{- $image := index . 1 -}}
-{{- $ref := printf "%s:%s" $image.repository ($image.tag | default $root.Chart.AppVersion | toString) -}}
-{{- if $image.digest -}}
-{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $image.digest) -}}
+{{- $tag := $image.tag | default "" | toString -}}
+{{- $digest := $image.digest | default "" -}}
+{{- if contains "@" $tag -}}
+{{- if $digest -}}
+{{- fail (printf "the image %s has a digest in its tag and in digest: set only one" $image.repository) -}}
+{{- end -}}
+{{- printf "%s:%s" $image.repository $tag -}}
+{{- else -}}
+{{- if not (or $tag $digest) -}}
+{{- /* the image of the chart's own release, pinned by the release workflow */ -}}
+{{- $digest = $image.releaseDigest | default "" -}}
+{{- end -}}
+{{- $ref := printf "%s:%s" $image.repository ($tag | default $root.Chart.AppVersion | toString) -}}
+{{- if $digest -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $digest) -}}
 {{- fail (printf "the digest of %s must be sha256:<64 hex digits>" $image.repository) -}}
 {{- end -}}
-{{- $ref = printf "%s@%s" $ref $image.digest -}}
+{{- $ref = printf "%s@%s" $ref $digest -}}
 {{- end -}}
 {{- $ref -}}
+{{- end -}}
 {{- end -}}
 
 {{/* The host (required). */}}
