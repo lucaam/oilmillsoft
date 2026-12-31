@@ -5,7 +5,7 @@ are invented (the E2E dataset's renamed, usernames included), tax codes and VAT 
 provider an example. It turns global rules on (cooperative, bookings, two lines): never on the E2E suite's stack."""
 
 import hashlib
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -34,6 +34,7 @@ from oilmill.models import (
     ProcessingLine,
     PublicLink,
     QueueTicket,
+    RegulatoryThreshold,
     SianOperation,
     StorageTank,
     TankMovement,
@@ -76,6 +77,8 @@ PORTAL_PIN = "246810"
 # the reason of the opening stocks, shown as their document
 REASON = "Giacenza di inizio campagna"
 RESOLUTION = "Delibera del CdA n. 3"
+# the threshold with a version ahead (Correggi la soglia, regole amministrative)
+FUTURE_THRESHOLD = "COOP_RISTORNO_WITHHOLDING_PERCENT"
 SDI_IDS = ("4410001", "4410002", "4410003")
 RT_SERIAL = "99MEX000001"
 MESSAGES_NS = "http://www.fatturapa.gov.it/sdi/messaggi/v1.0"
@@ -225,6 +228,7 @@ class _Manuale:
         self.previous_campaign()
         self.einvoices()
         self.sian_submission()
+        self.future_threshold()
         self.neutral_names()
         self.partite_before_their_milling()
         return {
@@ -240,6 +244,15 @@ class _Manuale:
             "discarded_invoice_id": self.fixed["discarded_invoice_id"],
             "previous_campaign": self.fixed["previous_campaign"],
         }
+
+    def future_threshold(self):
+        """A version not in force yet, the only kind whose value the superuser corrects (Correggi la soglia): the one of
+        the migrations is in force from 1 January 2027, this one stays ahead whatever today is."""
+        valid_from = date(self.today.year + 2, 1, 1)
+        if not RegulatoryThreshold.objects.filter(code=FUTURE_THRESHOLD, valid_from=valid_from).exists():
+            compliance.create_threshold({"code": FUTURE_THRESHOLD, "value": "12.50", "valid_from": valid_from.isoformat(),
+                                         "source_title": "Esempio di una versione futura",
+                                         "notes": "Versione di esempio, non ancora in vigore."}, actor=self.admin)
 
     def partite_before_their_milling(self):
         """The services stamp a partita with the seed's hour, also one milled hours before: it formed with its last

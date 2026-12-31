@@ -91,10 +91,10 @@
         "click": "data-table-page-2"
       },
       {
-        "attendi": "thresholds-row-COOP_RISTORNO_WITHHOLDING_PERCENT-25"
+        "attendi": "thresholds-row-COOP_RISTORNO_WITHHOLDING_PERCENT-27"
       },
       {
-        "click": "thresholds-edit-25"
+        "click": "thresholds-edit-27"
       },
       {
         "attendi": "thresholds-edit-flyout"
