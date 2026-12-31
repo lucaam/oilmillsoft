@@ -206,11 +206,7 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
           </OnlineOnly>
         )}
       </Group>
-      {error && (
-        <ErrorAlert error={error} data-test-subj="sian-certifications-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-certifications-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="sian-certifications-retry" data-test-subj="sian-certifications-error" />
       <DataTable
         caption={t('sian.certifications.caption')}
         items={items}

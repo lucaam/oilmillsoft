@@ -134,11 +134,7 @@ export default function SianOutcomeModal({ submission, onDone, onCancel }) {
             fileInputProps={{ 'data-test-subj': 'sian-outcome-file' }} />
         ) : (
           <>
-            {loadError && (
-              <ErrorAlert error={loadError} data-test-subj="sian-outcome-load-error">
-                <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-outcome-retry">{t('sian.retry')}</Button>
-              </ErrorAlert>
-            )}
+            <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="sian-outcome-retry" data-test-subj="sian-outcome-load-error" />
             {!lines && !loadError && <Stack gap="xs">{[0, 1, 2, 3].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>}
             {lines && rows.length === 0 && <Text size="sm" c="dimmed" data-test-subj="sian-outcome-none">{t('sian.outcome.none_pending')}</Text>}
             {rows.map((row) => {

@@ -314,11 +314,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         </ErrorAlert>
       )}
 
-      {error && (
-        <ErrorAlert error={error} data-test-subj="sian-load-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="sian-retry" data-test-subj="sian-load-error" />
 
       <SianOperationsTable
         tableId={`sian-operations-${tab}`}

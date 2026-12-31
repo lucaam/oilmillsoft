@@ -181,11 +181,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
           data-test-subj="sian-submissions-filter-status" />
         <Text size="xs" c="dimmed" flex={1}>{t('sian.submissions.help')}</Text>
       </Group>
-      {error && (
-        <ErrorAlert error={error} data-test-subj="sian-submissions-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-submissions-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="sian-submissions-retry" data-test-subj="sian-submissions-error" />
       <DataTable
         caption={t('sian.submissions.caption')}
         items={rows}

@@ -655,7 +655,6 @@
     "check_failed": "Check failed.",
     "table_caption": "Lines of the SIAN register",
     "open": "Open",
-    "retry": "Retry",
     "cancel": "Cancel",
     "close": "Close",
     "load_failed": "Loading the SIAN register failed.",

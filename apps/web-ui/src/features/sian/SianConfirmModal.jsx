@@ -196,9 +196,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
           </Stack>
         )}
         {phase === 'error' && (
-          <ErrorAlert error={error} data-test-subj="sian-confirm-check-error">
-            <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => runChecks()} data-test-subj="sian-confirm-retry">{t('sian.retry')}</Button>
-          </ErrorAlert>
+          <ErrorAlert error={error} onRetry={() => runChecks()} retryTestSubj="sian-confirm-retry" data-test-subj="sian-confirm-check-error" />
         )}
         {phase === 'review' && (
           <>

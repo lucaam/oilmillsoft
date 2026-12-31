@@ -197,11 +197,7 @@ export default function SianClassificationsTab({ user, policy, params, setParams
         )}
       </Group>
 
-      {error && (
-        <ErrorAlert error={error} data-test-subj="sian-classifications-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-classifications-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="sian-classifications-retry" data-test-subj="sian-classifications-error" />
 
       <DataTable
         caption={t('sian.classifications.caption')}

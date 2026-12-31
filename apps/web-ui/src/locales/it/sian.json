@@ -655,7 +655,6 @@
     "check_failed": "Verifica non riuscita.",
     "table_caption": "Righe del registro SIAN",
     "open": "Apri",
-    "retry": "Riprova",
     "cancel": "Annulla",
     "close": "Chiudi",
     "load_failed": "Caricamento del registro SIAN non riuscito.",
