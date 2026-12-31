@@ -177,11 +177,7 @@ function DocumentFlyout({ documentId, onClose }) {
   }, [load])
   return (
     <FormDrawer size="sm" title={document ? documentLabel(t, document) : t('reconciliation.document.title')} onClose={onClose} data-test-subj="recon-document-flyout">
-      {error && (
-        <ErrorAlert error={error} data-test-subj="recon-document-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="recon-document-retry">{t('table.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="recon-document-retry" data-test-subj="recon-document-error" />
       {!document && !error && <Stack gap="xs">{[0, 1, 2].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>}
       {document && (
         <Stack gap="xs">

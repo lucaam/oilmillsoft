@@ -1,6 +1,5 @@
 {
   "haccp": {
-    "retry": "Riprova",
     "close": "Chiudi",
     "cancel": "Annulla",
     "download_failed": "Impossibile scaricare il file.",

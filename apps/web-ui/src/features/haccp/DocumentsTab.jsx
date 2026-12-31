@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Checkbox, Divider, Group, Pagination, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core'
-import { IconDownload, IconPlus, IconRefresh } from '@tabler/icons-react'
+import { IconDownload, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
@@ -134,11 +134,7 @@ export default function DocumentsTab({ user }) {
 
   if (error && !data) {
     return (
-      <ErrorAlert error={error} data-test-subj="haccp-documents-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="haccp-documents-retry">
-          {t('haccp.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="haccp-documents-retry" data-test-subj="haccp-documents-error" />
     )
   }
   if (!data) return <Stack gap="xs">{[0, 1, 2, 3, 4, 5].map((row) => <Skeleton key={row} height={14} radius="sm" />)}</Stack>
