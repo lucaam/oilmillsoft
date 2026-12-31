@@ -227,6 +227,14 @@ describe('FormDrawer', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a margin of the theme between a field it scrolls to and its header or footer', () => {
+    renderUi(<FormDrawer title="Nuovo cliente" onSubmit={() => {}} onClose={() => {}} data-test-subj="customer-drawer"><input aria-label="name" /></FormDrawer>)
+    // the box that scrolls around the fields
+    let body = screen.getByLabelText('name')
+    while (body && body.style.overflowY !== 'auto') body = body.parentElement
+    expect(body.style.scrollPaddingBlock).toBe('var(--mantine-spacing-md)')
+  })
+
   it('does not submit while busy', () => {
     const onSubmit = vi.fn()
     renderUi(<FormDrawer title="x" onSubmit={onSubmit} busy onClose={() => {}} data-test-subj="d"><span /></FormDrawer>)

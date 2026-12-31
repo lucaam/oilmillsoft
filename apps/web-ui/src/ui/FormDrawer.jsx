@@ -74,7 +74,8 @@ export default function FormDrawer({
           </Box>
           <Drawer.CloseButton aria-label={t('ui.close')} data-test-subj="drawer-close" />
         </Drawer.Header>
-        <Drawer.Body style={{ flex: 1, minHeight: 0, overflowY: 'auto', position: 'relative', overscrollBehavior: 'contain' }} pt="md">
+        {/* the browser scrolls a focused field just into view: the padding keeps it clear of header and footer */}
+        <Drawer.Body style={{ flex: 1, minHeight: 0, overflowY: 'auto', position: 'relative', overscrollBehavior: 'contain', scrollPaddingBlock: 'var(--mantine-spacing-md)' }} pt="md">
           {onSubmit
             ? <form id={formId} onSubmit={submit} noValidate>{body}</form>
             : body}
