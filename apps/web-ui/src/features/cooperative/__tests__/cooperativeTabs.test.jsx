@@ -533,6 +533,25 @@ describe('RistorniTab', () => {
     await act(pause)
     expect(screen.getByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
   })
+
+  it('never lets an earlier read of the same campaign replace a later one', async () => {
+    const first = held()
+    let listReads = 0
+    server([['/cooperative/ristorni/?campaign_id=4', () => ((listReads += 1) === 1
+      ? first.promise
+      : { results: [{ ...RISTORNO, id: 8, resolution_ref: 'Lettura recente' }] })]])
+    wrap(<RistorniTab campaign={CAMPAIGN} />)
+    await waitFor(() => expect(listReads).toBe(1))
+    // a change announced while the first read is still out: the list read again
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'cooperative.updated', id: 8 } })) })
+    expect(await screen.findByTestId('cooperative-ristorno-8')).toBeInTheDocument()
+    await act(async () => {
+      first.release({ results: [RISTORNO] })
+      await pause()
+    })
+    expect(screen.getByTestId('cooperative-ristorno-8')).toBeInTheDocument()
+    expect(screen.queryByTestId('cooperative-ristorno-3')).toBeNull()
+  })
 })
 
 describe('SettlementsTab', () => {
