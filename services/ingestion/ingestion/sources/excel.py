@@ -59,7 +59,7 @@ def parse_lavoro_workbook(path: str, sheet_name: str = "LAVORO") -> tuple[list[W
         try:
             if movement_value is not None:
                 movement = int(float(movement_value))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # OverflowError: int() of an infinite float
             movement = 1
 
         customer_code = None

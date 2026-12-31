@@ -54,11 +54,15 @@ def parse_extrim_log_line(
     parts = payload[9:].split(",")
     # The K54 field the old code called "netto" is the GROSS weight; "tara" is the tare it
     # measured (0 = none). net = gross - tare is computed by the backend.
-    gross = parse_kg(parts[0] if parts else None)
-    tara = parse_kg(parts[1] if len(parts) > 1 else None)
+    gross = parse_kg(parts[0])
+    tare_text = parts[1].strip() if len(parts) > 1 else ""
+    tara = parse_kg(tare_text)
 
     if gross is None:
         return None, ImportIssue(source="forklift.log", line_number=line_number, reason="missing_gross_weight", raw_line=raw_line)
+    # a tare written but unreadable is no "no tare": None would let the backend subtract the crates
+    if tare_text and tara is None:
+        return None, ImportIssue(source="forklift.log", line_number=line_number, reason="invalid_tare_weight", raw_line=raw_line)
 
     occurred_at = datetime.combine(parsed_date, parsed_time)
     customer_code = _extract_customer_code(tokens)
@@ -111,6 +115,11 @@ def parse_extrim_backup(path: str) -> tuple[list[WeighingRecord], list[ImportIss
         if parsed_date is None or parsed_time is None or gross is None:
             issues.append(
                 ImportIssue(source="forklift.backup", line_number=line_number, reason="missing_required_fields", raw_line=raw_line)
+            )
+            continue
+        if fields[6].strip() and tara is None:
+            issues.append(
+                ImportIssue(source="forklift.backup", line_number=line_number, reason="invalid_tare_weight", raw_line=raw_line)
             )
             continue
 

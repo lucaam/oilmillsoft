@@ -4,20 +4,17 @@ from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 
-def parse_decimal(value: str | int | float | None) -> float | None:
+def parse_decimal(value: str | int | float | None) -> Decimal | None:
+    """The number as written, through no float: "1 234,5" -> Decimal("1234.5"); None if empty or not finite."""
     if value is None:
         return None
-    if isinstance(value, (int, float)):
-        return float(value)
-
     cleaned = str(value).strip().replace(" ", "").replace(",", ".")
-    if not cleaned:
-        return None
-
     try:
-        return float(cleaned)
-    except ValueError:
+        number = Decimal(cleaned)
+    except InvalidOperation:
         return None
+    # NaN and infinity are Decimals too, but no quantity: the records refuse them
+    return number if number.is_finite() else None
 
 
 def parse_date_ddmmyyyy(value: str | None) -> date | None:
@@ -58,7 +55,6 @@ def parse_kg(value: str | int | float | None) -> Decimal | None:
     if number is None:
         return None
     try:
-        return Decimal(str(number)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
-    except InvalidOperation:
+        return number.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    except InvalidOperation:  # more digits than the context holds
         return None
-
