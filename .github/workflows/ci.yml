@@ -149,7 +149,7 @@ jobs:
               - package-lock.json
               - .github/workflows/ci.yml
 
-  # --- Backend: Django on PostgreSQL 16 and Redis 7, as docker-compose.yml --------------------
+  # --- Backend: Django on PostgreSQL 16, as the backend-test service of docker-compose.yml ------
 
   backend-lint:
     name: Backend lint (ruff, migrations)
@@ -260,21 +260,15 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U oilmill -d oilmill"
           --health-interval 5s --health-timeout 5s --health-retries 20
-      redis:
-        image: redis:7@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     defaults:
       run:
         working-directory: apps/backend
     env:
-      # the backend-test service of docker-compose.yml (settings_test: in-memory channel layer,
-      # eager Celery, locmem cache), with the Redis of the stack at its default address
+      # the backend-test service of docker-compose.yml, without Redis as there: settings_test has
+      # an in-memory channel layer, eager Celery and a locmem cache, and the tests of an
+      # unreachable Redis open their own ports
       DJANGO_SETTINGS_MODULE: config.settings_test
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@localhost:5432/oilmill
-      OILMILL_REDIS_URL: redis://localhost:6379/0
       PYTHONDONTWRITEBYTECODE: "1"
       SHARD: ${{ matrix.shard }}
       DURATIONS: ${{ github.workspace }}/test-durations.json
