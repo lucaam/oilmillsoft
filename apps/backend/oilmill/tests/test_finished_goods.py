@@ -343,6 +343,80 @@ def test_a_lampante_lot_emptied_into_its_own_tank_is_sold_in_bulk_to_an_oil_comp
     assert stock.balance(only_lampante, owner=None) == D("3.74")
 
 
+# --- a lampante lot emptied into oil of another category: a confirmation, then the O1 of the tank ------
+
+
+def _empty(client, run, fmt, storage, **options):
+    return post(client, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "emptying", "units": 2, "tank_id": storage.id,
+                                    "reason": "Svuotamento del lotto lampante", **options})
+
+
+def _mismatch(storage, categories):
+    return {"detail": "La botte contiene olio di un'altra categoria: conferma lo svuotamento.", "code": "confirmation_required",
+            "warnings": [{"code": "emptying_category_mismatch", "severity": "warning", "tank_id": storage.id,
+                          "tank_categories": categories}]}
+
+
+def test_a_lampante_lot_emptied_into_extra_virgin_oil_asks_a_confirmation_then_warns_of_the_o1(office):
+    run, fmt = _unsellable_lot("lampante")
+    evo = mill_oil("300.00", category="evo")
+
+    asked = _empty(office, run, fmt, evo)
+    other_confirmation = _empty(office, run, fmt, evo, acknowledge=["tank_mixed_origin"])
+
+    assert (asked.status_code, asked.json()) == (409, _mismatch(evo, ["evo"]))
+    assert (other_confirmation.status_code, other_confirmation.json()) == (409, _mismatch(evo, ["evo"]))
+    assert list(FGM.objects.filter(run=run).values_list("kind", flat=True)) == ["production"]
+    assert stock.balance(evo, owner=None) == D("300.00")
+    assert not SianOperation.objects.filter(source_key__startswith="fg_movement:").exists()
+    assert not AuditEvent.objects.filter(event_type="finished_goods.movement_recorded", payload__kind="emptying").exists()
+
+    confirmed = _empty(office, run, fmt, evo, acknowledge=["emptying_category_mismatch"])
+
+    assert confirmed.status_code == 201, confirmed.content
+    assert confirmed.json()["warnings"] == [{"code": "tank_reclassification_needed", "severity": "warning", "tank_id": evo.id}]
+    assert stock.balance(evo, owner=None) == D("301.37")
+    x = SianOperation.objects.get(source_key=sources.fg_movement_key(confirmed.json()["movement"]["id"]))
+    assert (x.code.code, x.category, x.category_end, x.tank_id) == ("X", "lampante", "lampante", evo.id)
+    assert _stock(run, fmt) == 18
+    # until the O1 the tank still holds its extra vergine: the next emptying asks again
+    assert _empty(office, run, fmt, evo).json() == _mismatch(evo, ["evo", "lampante"])
+
+
+def test_the_category_of_the_tank_is_the_registers_and_any_owners(office):
+    run, fmt = _unsellable_lot("lampante")
+    emptied_evo, _warnings, evo_fmt = mill_lot(units=20, kg="13.74")
+    registered = tank()
+    _move(emptied_evo, evo_fmt, "emptying", 4, tank_id=registered.id, reason="Svuotamento del lotto extravergine")
+    customers = tank()
+    stock.opening_balance(tank=customers, owner=CustomerFactory(), kg=D("200.00"), reason="Giacenza di avvio del cliente",
+                          actor=None, category="virgin")
+
+    assert _empty(office, run, fmt, registered).json() == _mismatch(registered, ["evo"])
+    assert _empty(office, run, fmt, customers).json() == _mismatch(customers, ["virgin"])
+
+
+@pytest.mark.parametrize("contents", ["empty", "lampante"])
+def test_a_lampante_lot_emptied_into_an_empty_tank_or_lampante_oil_needs_no_confirmation(office, contents):
+    run, fmt = _unsellable_lot("lampante")
+    storage = tank() if contents == "empty" else mill_oil("300.00", category="lampante")
+
+    emptied = _empty(office, run, fmt, storage)
+
+    assert emptied.status_code == 201, emptied.content
+    assert emptied.json()["warnings"] == []
+    assert _stock(run, fmt) == 18
+
+
+def test_an_extra_virgin_lot_emptied_into_extra_virgin_oil_needs_no_confirmation(office):
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+
+    emptied = _empty(office, run, fmt, mill_oil("300.00", category="evo"))
+
+    assert emptied.status_code == 201, emptied.content
+    assert emptied.json()["warnings"] == []
+
+
 def test_a_return_waits_in_quarantine_and_never_exceeds_what_left():
     run, _warnings, fmt = mill_lot(units=20, kg="13.74")
     _move(run, fmt, "gift", 3)

@@ -78,6 +78,8 @@
     "warnings": {
       "tank_multiple_owners": "La botte contiene olio di più proprietari.",
       "tank_mixed_origin": "La botte contiene olio di provenienza diversa (BIO, DOP/IGP).",
+      "emptying_category_mismatch": "La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.",
+      "tank_reclassification_needed": "La botte ha ora olio di più categorie: omogeneizzala con un'operazione O1 (cambio di categoria).",
       "stock_negative_legacy": "Giacenza negativa dai dati precedenti: {{customer}} {{kg}}.",
       "late_registration": "Registrazione tardiva: {{days}} giorni dal fatto (termine {{term}}). Il motivo è annotato.",
       "tank_reserved_mismatch": "La botte scelta è riservata all'olio dei clienti.",
