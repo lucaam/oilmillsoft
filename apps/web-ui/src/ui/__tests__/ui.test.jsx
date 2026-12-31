@@ -147,6 +147,15 @@ describe('ErrorAlert', () => {
     expect(retry).toHaveBeenCalledTimes(1)
   })
 
+  it('names its retry button with the retryTestSubj a page gives', () => {
+    const retry = vi.fn()
+    renderUi(<ErrorAlert error="Impossibile caricare le botti" onRetry={retry} retryTestSubj="tanks-retry" data-test-subj="tanks-error" />)
+    fireEvent.click(screen.getByTestId('tanks-retry'))
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('tanks-retry')).toHaveTextContent('Riprova')
+    expect(screen.queryByTestId('tanks-error-retry')).not.toBeInTheDocument()
+  })
+
   it('renders nothing without an error', () => {
     renderUi(<ErrorAlert error={null} />)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
