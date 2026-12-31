@@ -5,7 +5,7 @@ import { describeError } from '../lib/api'
 
 // A failure the user has to see where it happened (a load, a refused save). `error` is an
 // ApiError, an Error or a text; nothing renders without one. With `onRetry`, a "Retry" button
-// named `retryTestSubj`, `<data-test-subj>-retry` by default.
+// on its own line, named `retryTestSubj`, `<data-test-subj>-retry` by default.
 export default function ErrorAlert({ error, fallback, title, onRetry, retryTestSubj, children, 'data-test-subj': testSubj = 'error-alert', ...rest }) {
   const { t } = useTranslation()
   if (!error) return null
@@ -23,7 +23,7 @@ export default function ErrorAlert({ error, fallback, title, onRetry, retryTestS
       {title && text}
       {children}
       {onRetry && (
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={onRetry} data-test-subj={retryTestSubj ?? `${testSubj}-retry`}>
+        <Button display="block" mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={onRetry} data-test-subj={retryTestSubj ?? `${testSubj}-retry`}>
           {t('table.retry')}
         </Button>
       )}

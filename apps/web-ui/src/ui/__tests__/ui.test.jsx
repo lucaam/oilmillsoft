@@ -156,6 +156,12 @@ describe('ErrorAlert', () => {
     expect(screen.queryByTestId('tanks-error-retry')).not.toBeInTheDocument()
   })
 
+  it('puts the retry button on a line of its own, under a message that follows a title', () => {
+    renderUi(<ErrorAlert title="Incasso di oggi non letto" error="Errore del server (500)" onRetry={() => {}} data-test-subj="cash-error" />)
+    expect(screen.getByTestId('cash-error')).toHaveTextContent('Errore del server (500)')
+    expect(screen.getByTestId('cash-error-retry')).toHaveStyle({ display: 'block' })
+  })
+
   it('renders nothing without an error', () => {
     renderUi(<ErrorAlert error={null} />)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
