@@ -4,10 +4,11 @@ import { ActionIcon, Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Tab
 import { IconDownload, IconFileTypePdf } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, apiFetchBlob, onDataChanged } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { openPdf } from '../../lib/print'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
-import { downloadCsv, useSubmissionKeys } from '../credits/creditsApi'
+import { useSubmissionKeys } from '../credits/creditsApi'
 import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, downloadFile, errorText, haText, m3Text, warningsText } from './pomaceApi'
 import { EventModal, NoticeFlyout, OrdinanceModal, ParcelFlyout, ReportModal, SendModal } from './SpreadingForms'
 import { formatDate } from '../../lib/format'
@@ -105,7 +106,7 @@ export default function SpreadingTab({ user }) {
 
   const exportCsv = async () => {
     try {
-      await downloadCsv(SPREADING.export, 'registro-spandimenti.csv')
+      await downloadApiFile(SPREADING.export, 'registro-spandimenti.csv')
     } catch (err) {
       notify.error(errorText(err, 'pomace.spreading.export_failed'))
     }
