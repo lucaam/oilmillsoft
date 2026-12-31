@@ -60,7 +60,11 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
 
   const open = !nc || nc.status === 'open'
   const editable = canWrite && open
-  const set = (name) => (event) => setForm((previous) => ({ ...previous, [name]: event.currentTarget.value }))
+  // the value read in the handler: React 19 runs the updater later, without the event's target
+  const set = (name) => (event) => {
+    const { value } = event.currentTarget
+    setForm((previous) => ({ ...previous, [name]: value }))
+  }
   const future = !nc && isFuture(day, clock)
   const descriptionMissing = !form.description.trim()
 
