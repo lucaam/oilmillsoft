@@ -246,6 +246,18 @@ describe('ProvenanceFlyout', () => {
     expect(JSON.parse(calls.find((c) => c.init.method === 'PUT').init.body).parcels).toEqual([{ comune_code: '072004', sezione: 'B', foglio: '13', particella: '346' }])
   })
 
+  it("lets the harvest date go up to the mill's tomorrow, also in the first hour of the 25-hour day", async () => {
+    // 00:30 in Rome on 25 October 2026, the day the clocks go back: 24 hours later it is still the 25th
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-24T22:30:00Z'))
+    try {
+      show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={vi.fn()} />)
+      expect(await screen.findByTestId('prov-harvest-date')).toHaveAttribute('max', '2026-10-26')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('is read-only when the server says the role can no longer edit', async () => {
     fetch.mockImplementation((url) => {
       const path = String(url)

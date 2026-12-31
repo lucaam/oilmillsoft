@@ -21,7 +21,7 @@ import {
 import { IconLock, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, apiRequest, describeError } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { addDays, formatDateTime, millToday } from '../../lib/format'
 import undoStore, { withUndo } from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
@@ -43,7 +43,6 @@ import {
 const MILLED = new Set(['milling', 'completed', 'collected'])
 const CREATE = '__create__'
 const SEARCH_DELAY_MS = 250
-const DAY_MS = 24 * 60 * 60 * 1000
 const weighedOn = (occurredAt) => (occurredAt ? millToday(new Date(occurredAt)) : millToday())
 // the server already filtered the communes: no second filter on the label
 const KEEP_ALL = ({ options }) => options
@@ -256,7 +255,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   const cultivarOptions = offerCreate ? [...cultivarData, { value: CREATE, label: t('provenance.cultivar_create', { name: typed }) }] : cultivarData
 
   const parcelRowErrors = form ? form.parcels.map((_parcel, index) => fieldError(`parcels[${index}]`) || fieldError(`parcels[${index}].comune_code`)).filter(Boolean) : []
-  const tomorrow = millToday(new Date(Date.now() + DAY_MS))
+  const tomorrow = addDays(millToday(), 1)
 
   const footer = (
     <Group justify="space-between" gap="sm">
