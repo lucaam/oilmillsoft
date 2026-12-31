@@ -6,7 +6,7 @@ const { okJson } = require('./helpers/lists')
 // typed by hand for C0054 (reserved to WP8) and removed in `finally` if the undo did not.
 
 async function openTypeFilter(page) {
-  await page.locator('[data-test-subj="data-table-toolbar"]').getByRole('button', { name: /^(Event type|Tipo evento)/ }).click()
+  await page.locator('[data-test-subj="data-table-toolbar"]').getByRole('combobox', { name: /^(Event type|Tipo evento)/ }).click()
   const listbox = page.getByRole('listbox')
   await expect(listbox).toBeVisible()
   return listbox

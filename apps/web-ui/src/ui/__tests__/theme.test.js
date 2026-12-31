@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_THEME, mergeMantineTheme, v8CssVariablesResolver } from '@mantine/core'
 import { contrastRatio, mix } from '../color'
 import { DARK, NEUTRAL, actionColor, buildTheme, statusLookalikes, surfaceVariables } from '../theme'
 
@@ -114,6 +115,15 @@ describe('the buttons', () => {
   })
 })
 
+// what Mantine 9 changed by default and the theme keeps as it was
+it('keeps the labels at 500, closed panels mounted and hidden, and dialogs without a border', () => {
+  const theme = buildTheme()
+  expect(theme.fontWeights.medium).toBe('500')
+  expect(theme.components.Accordion.defaultProps.keepMountedMode).toBe('display-none')
+  expect(theme.components.Collapse.defaultProps.keepMountedMode).toBe('display-none')
+  expect(theme.components.Dialog.defaultProps.withBorder).toBe(false)
+})
+
 describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name, colors) => {
   const theme = buildTheme({ colors })
   const { light, dark } = surfaceVariables(theme)
@@ -128,7 +138,19 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
         expect(contrastRatio(text, mix(surface, shade6, 0.1)), `${name} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
       expect(light[`--mantine-color-${name}-outline`]).toBe(text)
+      // the tint the text is measured on is the one the theme sets (Mantine 9's own is solid)
+      const [r, g, b] = [1, 3, 5].map((at) => parseInt(shade6.slice(at, at + 2), 16))
+      expect(light[`--mantine-color-${name}-light`]).toBe(`rgba(${r}, ${g}, ${b}, 0.1)`)
     }
+  })
+
+  it('draw the neutral light variant as Mantine 8 did, in both schemes', () => {
+    const v8 = v8CssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme))
+    for (const variable of ['light', 'light-hover', 'light-color', 'outline']) {
+      expect(light[`--mantine-color-gray-${variable}`]).toBe(v8.light[`--mantine-color-gray-${variable}`])
+      expect(dark[`--mantine-color-gray-${variable}`]).toBe(v8.dark[`--mantine-color-gray-${variable}`])
+    }
+    expect(light['--mantine-color-gray-light']).toMatch(/^rgba\(/)
   })
 
   it('write them readable in dark mode too, on the cards and the page with their tint', () => {

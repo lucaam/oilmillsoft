@@ -1,4 +1,4 @@
-import { createTheme, defaultVariantColorsResolver, parseThemeColor, rem } from '@mantine/core'
+import { DEFAULT_THEME, createTheme, defaultVariantColorsResolver, mergeMantineTheme, parseThemeColor, rem, v8CssVariablesResolver } from '@mantine/core'
 import { contrastRatio, isHexColor, mix, scale } from './color'
 import classes from './theme.module.css'
 
@@ -219,6 +219,8 @@ export function buildTheme({ colors: given, touch = false } = {}) {
       fontWeight: '650',
     },
     defaultRadius: 'md',
+    // Mantine 9 made its medium weight 600: the labels keep the 500 they had
+    fontWeights: { medium: '500' },
     cursorType: 'pointer',
     focusRing: 'auto',
     components: {
@@ -226,6 +228,11 @@ export function buildTheme({ colors: given, touch = false } = {}) {
       // also on keyboard focus and on touch: a tablet has no hover (WCAG 2.1.1, 1.4.13)
       Tooltip: { defaultProps: { withArrow: true, openDelay: 300, multiline: true, maw: 320, events: { hover: true, focus: true, touch: true } } },
       Drawer: { defaultProps: { position: 'right', size: 'lg', padding: 'lg' } },
+      // a closed panel stays mounted and hidden, as in Mantine 8: Mantine 9's <Activity> ran its
+      // effects again at each opening (a fresh read of the push settings in the notifications)
+      Accordion: { defaultProps: { keepMountedMode: 'display-none' } },
+      Collapse: { defaultProps: { keepMountedMode: 'display-none' } },
+      Dialog: { defaultProps: { withBorder: false } },
       Modal: { defaultProps: { centered: true, padding: 'lg' } },
       Paper: { defaultProps: { radius: 'md' } },
       // a state is read whole: a crowded table or header row gives the room to the other columns
@@ -289,10 +296,21 @@ function accentVariables(theme, scheme) {
   return variables
 }
 
+// The light and outline variants of gray, the neutrals' (a neutral badge, a subtle icon's hover),
+// as Mantine 8 drew them: Mantine 9 made them solid, with a darker text.
+const NEUTRAL_VARIANTS = /^--mantine-color-gray-(light|light-hover|light-color|outline|outline-hover)$/
+function neutralVariants(theme) {
+  // the resolver reads the whole theme: Mantine's defaults under ours, as the provider merges them
+  const v8 = v8CssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme))
+  const pick = (scheme) => Object.fromEntries(Object.entries(v8[scheme]).filter(([name]) => NEUTRAL_VARIANTS.test(name)))
+  return { light: pick('light'), dark: pick('dark') }
+}
+
 // The page, surfaces, borders and muted text: neutral. The mill's background tints only the
 // panel of the login page.
 export function surfaceVariables(theme) {
   const { background } = theme.other.brand
+  const neutral = neutralVariants(theme)
   return {
     variables: {},
     light: {
@@ -312,6 +330,7 @@ export function surfaceVariables(theme) {
       '--app-selection': theme.other.selection,
       '--app-brand-surface': background,
       ...accentVariables(theme, 'light'),
+      ...neutral.light,
     },
     dark: {
       '--mantine-color-default-border': DARK[5],
@@ -327,6 +346,7 @@ export function surfaceVariables(theme) {
       // a progress bar's track: the darkest neutral, so the bars' lighter fills stand out (WCAG 1.4.11)
       '--app-progress-track': DARK[9],
       ...accentVariables(theme, 'dark'),
+      ...neutral.dark,
     },
   }
 }

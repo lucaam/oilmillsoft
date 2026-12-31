@@ -30,7 +30,9 @@ export default function UiProvider({ brandColors, colorScheme = 'light', env, ch
     >
       {/* our own portal: in tests too the toasts stay out of the rendered container. The top
           containers open below the shell's header (notifications.css) */}
-      {createPortal(<Notifications position="top-right" limit={4} zIndex={4000} classNames={{ root: 'app-notifications' }} />, document.body)}
+      {/* as in Mantine 8: a hover pauses the toast under it, and a toast goes by its close button or by itself */}
+      {createPortal(<Notifications position="top-right" limit={4} zIndex={4000} classNames={{ root: 'app-notifications' }}
+        pauseResetOnHover="notification" allowDragDismiss={false} allowScrollDismiss={false} />, document.body)}
       {children}
     </MantineProvider>
   )
