@@ -7,12 +7,42 @@ import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { objectStore } from '../../offline/db'
 import { resetNetworkForTests } from '../../offline/network'
 import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
+import { outboxEditorFor } from '../../offline/operations'
+import { DATA_CHANGED_EVENT } from '../../lib/api'
 import { typeInto } from '../../test/type'
 
-const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast, focusTarget: null, clearFocusTarget: vi.fn() }),
-}))
+// The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
+const { addToast, focus } = vi.hoisted(() => {
+  const listeners = new Set()
+  let target = null
+  const set = (next) => {
+    target = next
+    listeners.forEach((listener) => listener())
+  }
+  return {
+    addToast: vi.fn(),
+    focus: {
+      get: () => target,
+      set,
+      clear: () => set(null),
+      reset: () => { target = null },
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  }
+})
+vi.mock('../../notifications/NotificationProvider', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useNotificationContext: () => ({
+      addToast,
+      focusTarget: useSyncExternalStore(focus.subscribe, focus.get),
+      clearFocusTarget: focus.clear,
+    }),
+  }
+})
 
 // The "Contabilità" tab (fase-2-pagamenti-e-limiti.md §2.8): no tab today; here a feature
 // that has one, to check how the flyout hosts it.
@@ -118,6 +148,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks()
   undoStore.setLastAction(null)
+  focus.reset()
 })
 
 describe('customer edit flyout and the Phase 2 tabs', () => {
@@ -571,5 +602,106 @@ describe('deleting', () => {
     await waitFor(() => expect(writes()).toEqual([expect.objectContaining({ method: 'DELETE', path: '/customers/7/' })]))
     // the undo of the creation of a customer that is gone is gone too; no "recreate"
     await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+  })
+})
+
+describe('the link of a notification', () => {
+  const searchBox = () => screen.getByTestId('data-table-search')
+  const pointAt = (id, type = 'customer') => act(() => focus.set({ type, page: 'customers', id }))
+  afterEach(() => vi.useRealTimers())
+
+  it('searches the registry for the customer and marks its row, then releases the target 6 s later', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage()
+    await screen.findByTestId('customer-row-C0008')
+    pointAt(7)
+    await waitFor(() => expect(searchBox()).toHaveValue('C0007'))
+    await waitFor(() => expect(screen.queryByTestId('customer-row-C0008')).toBeNull())
+    const row = screen.getByTestId('customer-row-C0007')
+    expect(row.style.background).toBe('var(--app-selection)')
+    expect(focus.get()).not.toBeNull()
+
+    act(() => { vi.advanceTimersByTime(6000) })
+    await waitFor(() => expect(focus.get()).toBeNull())
+    await waitFor(() => expect(screen.getByTestId('customer-row-C0007').style.background).toBe(''))
+  })
+
+  it('searches again for a later notification about the same customer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage()
+    await screen.findByTestId('customer-row-C0008')
+    pointAt(7)
+    await waitFor(() => expect(searchBox()).toHaveValue('C0007'))
+    act(() => { vi.advanceTimersByTime(6000) })
+    await waitFor(() => expect(focus.get()).toBeNull())
+
+    fireEvent.change(searchBox(), { target: { value: '' } })
+    expect(await screen.findByTestId('customer-row-C0008')).toBeInTheDocument()
+    pointAt(7)
+    await waitFor(() => expect(searchBox()).toHaveValue('C0007'))
+    await waitFor(() => expect(screen.queryByTestId('customer-row-C0008')).toBeNull())
+  })
+
+  it('waits for a customer the list does not have yet, and finds it once a reload brings it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage()
+    await screen.findByTestId('customer-row-C0008')
+    pointAt(9)
+    act(() => { vi.advanceTimersByTime(6000) })
+    expect(focus.get()).toEqual({ type: 'customer', page: 'customers', id: 9 })
+    expect(searchBox()).toHaveValue('')
+
+    const created = { ...CUSTOMER, id: 9, version: 1, customer_number: 'C0009', first_name: 'Anna', last_name: 'Bianchi', full_name: 'Anna Bianchi' }
+    routes['GET /customers/'] = () => json({ results: [CUSTOMER, COMPANY, created], next: null })
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'customer.created', id: 9 } })) })
+    await waitFor(() => expect(searchBox()).toHaveValue('C0009'))
+    expect((await screen.findByTestId('customer-row-C0009')).style.background).toBe('var(--app-selection)')
+  })
+
+  it('leaves alone the targets of other pages', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage()
+    await screen.findByTestId('customer-row-C0008')
+    pointAt(7, 'weighing')
+    act(() => { vi.advanceTimersByTime(6000) })
+    expect(searchBox()).toHaveValue('')
+    expect(screen.getByTestId('customer-row-C0007').style.background).toBe('')
+    expect(focus.get()).toEqual({ type: 'weighing', page: 'customers', id: 7 })
+  })
+})
+
+describe('"Modifica" of an operation the outbox could not send', () => {
+  const failed = (type, path, body, customer) => ({ id: `op-${type}`, type, state: 'failed', label: { params: { customer } }, request: { method: type === 'customer.create' ? 'POST' : 'PATCH', path, body } })
+  const openedForm = () => waitFor(() => {
+    expect(flyout()).not.toBeNull()
+    return flyout()
+  })
+
+  it('opens the form again with what was sent, and stops when the page goes', async () => {
+    const { unmount } = renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    act(() => outboxEditorFor('customer.update')(failed('customer.update', '/customers/7/', { mobile: '+393339990000' }, 'C0007')))
+    const edit = await openedForm()
+    expect(field(edit, 'mobile')).toHaveValue('+393339990000')
+    expect(field(edit, 'last_name')).toHaveValue('Rossi')
+    fireEvent.click(within(edit).getByText('Annulla'))
+    await waitFor(() => expect(flyout()).toBeNull())
+
+    act(() => outboxEditorFor('customer.create')(failed('customer.create', '/customers/', { last_name: 'Rete', first_name: 'Offline' })))
+    const create = await openedForm()
+    expect(field(create, 'last_name')).toHaveValue('Rete')
+    expect(field(create, 'first_name')).toHaveValue('Offline')
+
+    unmount()
+    expect(outboxEditorFor('customer.update')).toBeNull()
+    expect(outboxEditorFor('customer.create')).toBeNull()
+  })
+
+  it('says when the customer of the operation is not in the list', async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    act(() => outboxEditorFor('customer.update')(failed('customer.update', '/customers/99/', { mobile: '+393339990000' }, 'C0099')))
+    expect(await screen.findByTestId('toast')).toHaveTextContent("Il cliente C0099 non è nell'elenco: aggiorna l'elenco e riprova.")
+    expect(flyout()).toBeNull()
   })
 })

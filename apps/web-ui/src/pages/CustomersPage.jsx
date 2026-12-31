@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { ActionIcon, Button, Group, TextInput, UnstyledButton } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconClock, IconPencil, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +30,6 @@ const UNREACHABLE = new Set([502, 503, 504])
 const isUnreachable = (error) => error instanceof NetworkError || error instanceof OfflineError || UNREACHABLE.has(error?.status)
 const SESSION_LIMIT = 20_000
 const RELOAD_DEBOUNCE_MS = 300
-const HIGHLIGHT = 'var(--app-selection)'
 // when this page last read the whole registry (memory only): the date of a list shown while
 // the server cannot be reached
 let lastLoadedAt = null
@@ -155,9 +154,6 @@ export default function CustomersPage({ user }) {
   const [confirmDelete, setConfirmDelete] = useState(null) // { rows, done }
   const [form, setForm] = useState(null) // { mode, original, initialForm, replacesOpId, key }
   const [revisions, setRevisions] = useState({})
-  // a notification about a customer: search the registry for it and highlight the row
-  const [searchQuery, setSearchQuery] = useState(undefined)
-  const [highlightedCustomerId, setHighlightedCustomerId] = useState(null)
 
   // ── data ──
   const loadSeq = useRef(0)
@@ -223,19 +219,10 @@ export default function CustomersPage({ user }) {
     previousWaiting.current = waiting
   }, [waiting, fetchCustomers])
 
-  useEffect(() => {
-    if (!focusTarget || focusTarget.type !== 'customer') return undefined
-    const target = customers.find((customer) => customer.id === focusTarget.id)
-    if (!target) return undefined // not loaded yet: the refresh brings it
-    setSearchQuery(target.customer_number || target.full_name || '')
-    setHighlightedCustomerId(target.id)
-    const timer = window.setTimeout(() => {
-      setHighlightedCustomerId(null)
-      setSearchQuery(undefined) // a later notification for the same customer applies again
-      clearFocusTarget()
-    }, 6000)
-    return () => window.clearTimeout(timer)
-  }, [focusTarget, customers, clearFocusTarget])
+  // a notification about a customer: once the list has it (a reload brings a new one), the
+  // registry is searched for it and its row marked; undefined leaves the search to the user
+  const focusedCustomer = focusTarget?.type === 'customer' ? customers.find((customer) => customer.id === focusTarget.id) : undefined
+  const searchQuery = focusedCustomer ? focusedCustomer.customer_number || focusedCustomer.full_name || '' : undefined
 
   // ── the flyout ──
   const serverRecord = (id) => customersRef.current.find((customer) => customer.id === id) || null
@@ -262,10 +249,9 @@ export default function CustomersPage({ user }) {
     }
     setForm({ mode: 'edit', original, initialForm: customerToForm({ ...original, ...body }), replacesOpId: item.id, key: Date.now() })
   }
-  const openFromOutboxRef = useRef(openFromOutbox)
-  openFromOutboxRef.current = openFromOutbox
+  const editFromOutbox = useEffectEvent((item) => openFromOutbox(item))
   useEffect(() => {
-    const editor = (item) => openFromOutboxRef.current(item)
+    const editor = (item) => editFromOutbox(item)
     const stopCreate = registerOutboxEditor('customer.create', editor)
     const stopUpdate = registerOutboxEditor('customer.update', editor)
     return () => {
@@ -534,12 +520,13 @@ export default function CustomersPage({ user }) {
         caption={t('customers.caption')}
         searchProps={{ placeholder: t('customers.search'), 'aria-label': t('customers.search') }}
         searchQuery={searchQuery}
+        highlightId={focusedCustomer?.id ?? null}
+        onHighlightEnd={clearFocusTarget}
         noItemsMessage={t('customers.none')}
         initialSort={{ field: 'customer_number', direction: 'asc' }}
         rowProps={(row) => ({
           'data-customer-id': row.provisional ? undefined : row.id,
           'data-test-subj': row.provisional ? 'customer-row-provisional' : `customer-row-${row.customer_number}`,
-          bg: highlightedCustomerId === row.id ? HIGHLIGHT : undefined,
         })}
       />
     </Page>
