@@ -220,11 +220,15 @@ it('fills the secondary progress bars of the default palette with secondary.8 in
 describe('the progress bars of dark mode', () => {
   it('stand out at 3:1 from their track and the cards with the default palette, the shades the pages pick included', () => {
     const theme = buildTheme()
-    const track = surfaceVariables(theme).dark['--app-progress-track']
-    // brand.5: the dashboard and the capacity of the queue; secondary.8: a partita milling
-    for (const fill of [theme.colors.brand[5], theme.colors.secondary[8], theme.colors.brand[theme.primaryShade.dark]]) {
+    const { dark } = surfaceVariables(theme)
+    const track = dark['--app-progress-track']
+    // brand.5: the dashboard and the capacity of the queue; the secondary progress: a partita
+    // milling and the TV's pages
+    for (const fill of [theme.colors.brand[5], dark['--app-progress-secondary'], theme.colors.brand[theme.primaryShade.dark]]) {
       expect(contrastRatio(fill, track), fill).toBeGreaterThanOrEqual(3)
     }
-    expect(contrastRatio(theme.colors.brand[5], DARK[7])).toBeGreaterThanOrEqual(3)
+    for (const fill of [theme.colors.brand[5], dark['--app-progress-secondary']]) {
+      expect(contrastRatio(fill, DARK[7]), `${fill} on the card`).toBeGreaterThanOrEqual(3)
+    }
   })
 })

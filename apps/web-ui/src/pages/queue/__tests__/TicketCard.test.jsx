@@ -119,6 +119,14 @@ describe('TicketCard of a partita on the board', () => {
     expect(screen.getByTestId('queue-card-details')).not.toHaveTextContent('09:29')
   })
 
+  // the theme gives the variable 3:1 on the track and on the cards in both schemes (theme.test.js)
+  it('fills the progress of a milling with the secondary progress colour of the scheme', () => {
+    renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00' } }), avgMillingMinutes: '50.00', now: NOW })
+    const progress = screen.getByRole('progressbar', { name: 'Avanzamento della molitura' })
+    expect(progress).toHaveAttribute('aria-valuenow', '60')
+    expect(progress.style.getPropertyValue('--progress-section-color')).toBe('var(--app-progress-secondary)')
+  })
+
   it('names the line that mills the partita, when the batch has one', () => {
     renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00', line: { id: 2, code: 'L2', name: 'Linea 2' } } }), avgMillingMinutes: '50.00', now: NOW })
     expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg · linea L2 · da 30 min')
@@ -157,6 +165,23 @@ describe('TicketCard of a partita on the board', () => {
     fireEvent.click(within(error).getByTestId('queue-card-error-dismiss'))
     expect(retry).toHaveBeenCalledTimes(1)
     expect(onDismissError).toHaveBeenCalledWith(ticket)
+  })
+
+  it('names the actions inside the error of a card: «Riprova» and «Chiudi» for its own, «Riprova ora» and «Scarta» for the outbox', () => {
+    const retry = vi.fn()
+    const { unmount } = renderCard({ ticket: base('queued'), error: { message: 'Cambio di stato non riuscito.', retry } })
+    const own = screen.getByTestId('queue-card-error')
+    expect(within(own).getByRole('button', { name: 'Riprova' })).toHaveAttribute('data-test-subj', 'queue-card-retry')
+    expect(within(own).getByRole('button', { name: 'Chiudi' })).toHaveAttribute('data-test-subj', 'queue-card-error-dismiss')
+    expect(within(own).getAllByRole('button').map((button) => button.getAttribute('data-test-subj')).sort()).toEqual(['queue-card-error-dismiss', 'queue-card-retry'])
+    fireEvent.click(within(own).getByRole('button', { name: 'Riprova' }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    unmount()
+
+    renderCard({ ticket: base('queued', { sync: { state: 'pending', opId: 'op-3', item: { id: 'op-3', lastError: { status: 503 } } } }) })
+    const outboxError = screen.getByTestId('queue-card-error')
+    expect(within(outboxError).getByRole('button', { name: 'Riprova ora' })).toHaveAttribute('data-test-subj', 'queue-card-retry')
+    expect(within(outboxError).getAllByRole('button').map((button) => button.getAttribute('data-test-subj')).sort()).toEqual(['queue-card-discard', 'queue-card-retry'])
   })
 
   it('shows the oil still waiting to be sent from this device', () => {

@@ -39,7 +39,6 @@
       "eta_start": "estimated start {{time}}",
       "pending_oil": "Oil waiting to be sent: {{value}}",
       "resolve": "Resolve",
-      "retry": "Retry",
       "retry_now": "Retry now",
       "discard": "Discard",
       "dismiss": "Close",
