@@ -1,8 +1,6 @@
 // What the user chose in a list, and the rows that match it.
 //   query: { text, chips: [chipId], filters: { [field]: [value as text] } }
 
-export const EMPTY_QUERY = Object.freeze({ text: '', chips: Object.freeze([]), filters: Object.freeze({}) })
-
 export const fieldValue = (row, field) => (
   typeof field === 'string' ? field.split('.').reduce((value, key) => (value == null ? value : value[key]), row) : undefined
 )
