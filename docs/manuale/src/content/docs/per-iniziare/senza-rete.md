@@ -64,6 +64,8 @@ della connessione o dal riquadro in alto.
 
 <!-- screenshot: operazioni-in-attesa | /queue | tablet | Il pannello delle operazioni in attesa -->
 
+![Il pannello delle operazioni in attesa](../../../assets/screenshot/operazioni-in-attesa.png)
+
 Per ogni operazione vedi cosa è, su quale partita, pesata o cliente (con il numero, mai il
 nome), quando l'hai fatta e lo stato: **In attesa di invio**, **In invio**,
 **Bloccata da un'operazione precedente**, **Da risolvere**, **Non riuscita**, **Scaduta**,
