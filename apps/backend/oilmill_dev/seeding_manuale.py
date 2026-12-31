@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction
-from django.db.models import Value
+from django.db.models import Max, Value
 from django.db.models.functions import Replace
 from django.utils import timezone
 
@@ -73,7 +73,8 @@ D = Decimal
 # services.pins.issue_pin
 PORTAL_TOKEN = "ManualeAreaCliente2026"
 PORTAL_PIN = "246810"
-REASON = "Dati di esempio del manuale utente"
+# the reason of the opening stocks, shown as their document
+REASON = "Giacenza di inizio campagna"
 RESOLUTION = "Delibera del CdA n. 3"
 SDI_IDS = ("4410001", "4410002", "4410003")
 RT_SERIAL = "99MEX000001"
@@ -225,6 +226,7 @@ class _Manuale:
         self.einvoices()
         self.sian_submission()
         self.neutral_names()
+        self.partite_before_their_milling()
         return {
             "line_choice_ticket": self.fixed["line_choice_ticket"],
             "public_partita_token": self.fixed["public_partita_token"],
@@ -238,6 +240,16 @@ class _Manuale:
             "discarded_invoice_id": self.fixed["discarded_invoice_id"],
             "previous_campaign": self.fixed["previous_campaign"],
         }
+
+    def partite_before_their_milling(self):
+        """The services stamp a partita with the seed's hour, also one milled hours before: it formed with its last
+        weighing, and never after its milling started ("Creata il" of the own partite)."""
+        milled = QueueTicket.objects.filter(batch__started_at__isnull=False).select_related("batch")
+        for ticket in milled.annotate(last_weighing=Max("weighings__occurred_at")):
+            started = ticket.batch.started_at
+            formed = min(ticket.last_weighing or started, started)
+            if ticket.created_at > formed:
+                QueueTicket.objects.filter(pk=ticket.pk).update(created_at=formed)
 
     def neutral_names(self):
         """The E2E dataset's texts on screen renamed, last: the specs search for them on their own stack."""

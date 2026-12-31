@@ -9,6 +9,7 @@ from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db.models import F
 from django.utils import timezone
 
 from oilmill.models import (
@@ -669,6 +670,10 @@ def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manu
     assert AuditEvent.objects.filter(actor_username__in=["amministratore", "ufficio"]).exists()
     assert not AuditEvent.objects.filter(actor_username__startswith="e2e.").exists()
     assert [event.payload for event in AuditEvent.objects.all() if "e2e." in json.dumps(event.payload)] == []
+    # a milled partita was created before its milling started, never at the seed's hour after it
+    milled = QueueTicket.objects.filter(batch__started_at__isnull=False)
+    assert milled.exists()
+    assert not milled.filter(created_at__gt=F("batch__started_at")).exists()
     # the named customers of the E2E dataset are recognisably invented, without a phone or an email
     from oilmill_dev.seeding_manuale import FICTIONAL_CUSTOMERS, MANUAL_USERNAMES
 
