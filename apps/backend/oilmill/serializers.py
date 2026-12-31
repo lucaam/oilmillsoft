@@ -203,9 +203,7 @@ class CustomerSerializer(serializers.ModelSerializer):
 
         street_fields_changed = any(field in data for field in ("street_type", "street_name", "street_number", "street_snc"))
         if street_fields_changed:
-            # The address follows the structured fields: rebuilt from them, or emptied when the
-            # street is wiped (the old composed address used to survive the wipe, and the street
-            # type alone, "Via", passed for an address).
+            # rebuilt from the structured fields; without a street name it is empty ("Via" alone is no address)
             street_name = (merged.get("street_name") or "").strip()
             if street_name:
                 street_number = "SNC" if merged.get("street_snc") else (merged.get("street_number") or "")
@@ -231,8 +229,7 @@ class CustomerSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"address": "Manca l'indirizzo: indica via e numero civico (o SNC)."}
                 )
-            # the number is checked on the structured fields as soon as they change (the address
-            # rebuilt without it used to satisfy the check)
+            # the number is checked on the structured fields once they change: the address rebuilt is never empty
             if street_name and not has_number and (street_fields_changed or not address_field):
                 raise serializers.ValidationError(
                     {"address": "Manca il numero civico: indicalo oppure scegli SNC."}
@@ -1119,7 +1116,7 @@ class WeighingIngestItemSerializer(serializers.Serializer):
     def validate_raw(self, value):
         if value is None:
             return {}
-        if not isinstance(value, dict):  # dict(raw) used to crash with a 500
+        if not isinstance(value, dict):  # the ingest adds its own keys to it: a JSON object
             raise serializers.ValidationError("raw deve essere un oggetto JSON.")
         return value
 
