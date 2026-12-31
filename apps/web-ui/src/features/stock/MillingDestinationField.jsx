@@ -35,29 +35,26 @@ function ThirdPartyDestinationField({ ticket, value, onChange, user, isInvalid =
   const allowed = can(user, 'milling.destination')
   const { active, loading, error: tanksError } = useStockTanks({ enabled: allowed })
   const [policyFailed, setPolicyFailed] = useState(false)
-  const [fallback, setFallback] = useState(null)
+  const [policyDefault, setPolicyDefault] = useState(null)
   const batch = ticket?.batch
+  const previous = previousDestination(batch)
+  // a boolean: a poll that brings the same partita again reads nothing
+  const needsPolicy = allowed && !previous
 
   useEffect(() => {
-    if (!allowed) return undefined
-    const previous = previousDestination(batch)
-    if (previous) {
-      setFallback(previous)
-      return undefined
-    }
+    if (!needsPolicy) return undefined
     const controller = new AbortController()
     apiFetch('/admin-policy/stock/', { signal: controller.signal })
-      .then((policy) => setFallback({ destination: policy?.default_milling_destination === 't0b' ? 't0b' : 't0a', tank_id: null }))
+      .then((policy) => setPolicyDefault({ destination: policy?.default_milling_destination === 't0b' ? 't0b' : 't0a', tank_id: null }))
       .catch((loadError) => {
         if (loadError?.name === 'AbortError' || controller.signal.aborted) return
         setPolicyFailed(true)
       })
     return () => controller.abort()
-    // once per dialog: a poll that brings the same partita again changes nothing
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowed])
+  }, [needsPolicy])
 
   // what the operator chose, else what the server will apply (shown, not sent)
+  const fallback = previous ?? policyDefault
   const shown = value?.destination ? value : (fallback ?? value)
 
   if (!allowed) return null
