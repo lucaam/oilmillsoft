@@ -46,20 +46,21 @@ export const loadRegisters = (options) => apiFetch(REGISTERS_PATH, options)
 export const loadTanks = () => fetchAll('/storage-tanks/')
 export const loadLots = () => apiFetch('/bottling/lots/?page_size=200').then((data) => data?.results ?? data ?? [])
 
-// The rows a form offers to choose from, read when it opens: { rows, error, retry }. A failed read
-// is an error with its retry, never an empty choice. `read` must keep its identity between renders.
+// The rows a form offers to choose from, read when it opens: { rows, loading, error, retry }. A
+// failed read is an error with its retry, never an empty choice. `read` must keep its identity
+// between renders.
 export function useChoices(read) {
-  const [state, setState] = useState({ rows: [], error: null })
+  const [state, setState] = useState({ rows: [], loading: true, error: null })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let alive = true
     read()
-      .then((rows) => { if (alive) setState({ rows, error: null }) })
-      .catch((error) => { if (alive) setState({ rows: [], error }) })
+      .then((rows) => { if (alive) setState({ rows, loading: false, error: null }) })
+      .catch((error) => { if (alive) setState({ rows: [], loading: false, error }) })
     return () => { alive = false }
   }, [read, attempt])
   const retry = useCallback(() => {
-    setState((previous) => ({ ...previous, error: null }))
+    setState((previous) => ({ ...previous, loading: true, error: null }))
     setAttempt((count) => count + 1)
   }, [])
   return { ...state, retry }

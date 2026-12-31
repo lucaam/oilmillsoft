@@ -227,7 +227,8 @@
     },
     "documents": {
       "load_failed": "Impossibile caricare i documenti.",
-      "supersedes_failed": "Impossibile caricare i documenti in vigore: il nuovo non ne sostituirà nessuno.",
+      "supersedes_failed": "Impossibile caricare i documenti in vigore, che il nuovo può sostituire.",
+      "save_waits_in_force": "Si salva dopo aver letto i documenti in vigore.",
       "save_failed": "Impossibile salvare il documento.",
       "new_title": "Nuovo documento",
       "fields": {

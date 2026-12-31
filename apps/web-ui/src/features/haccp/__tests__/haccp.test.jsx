@@ -411,6 +411,7 @@ describe('documents', () => {
 
     fireEvent.click(screen.getByTestId('haccp-document-new'))
     const flyout = await screen.findByTestId('haccp-document-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('haccp-document-save')).toBeEnabled())
     fireEvent.change(within(flyout).getByTestId('haccp-document-title'), { target: { value: 'Piano di autocontrollo' } })
     fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
     // the plan wants its version and its date
@@ -796,6 +797,7 @@ describe('the documents tab, its writes', () => {
     wrap(<DocumentsTab user={admin} />)
     fireEvent.click(await screen.findByTestId('haccp-training-new'))
     const flyout = await screen.findByTestId('haccp-document-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('haccp-document-save')).toBeEnabled())
     expect(within(flyout).getByTestId('haccp-training-notice')).toBeInTheDocument()
     expect(within(flyout).queryByTestId('haccp-document-kind')).toBeNull()
     fireEvent.change(within(flyout).getByTestId('haccp-document-person-name'), { target: { value: 'Mario Rossi' } })
@@ -983,18 +985,68 @@ describe('the choices of the HACCP forms', () => {
     expect(screen.queryByTestId('haccp-entry-tank-error')).toBeNull()
   })
 
-  it('a new document says when the documents in force could not be read, since it supersedes none of them, and reads again on retry', async () => {
+  describe('a new document and the documents in force it may supersede', () => {
     const plan = { id: 2, kind: 'self_control_plan', title: 'Piano 2026', version: '3', valid_from: '2026-01-01', valid_to: null,
       voided_at: null, superseded_at: null }
-    server([[/^GET \/haccp\/documents\/\?include_voided=false&include_superseded=false/, flaky({ count: 1, next: null, previous: null, results: [plan] })]])
-    wrap(<DocumentFlyout onClose={vi.fn()} onSaved={vi.fn()} />)
-    const failure = await screen.findByTestId('haccp-document-supersedes-error')
-    expect(failure).toHaveTextContent('Impossibile caricare i documenti in vigore: il nuovo non ne sostituirà nessuno.')
-    expect(failure).toHaveTextContent('Database non raggiungibile.')
-    expect(screen.queryByTestId('haccp-document-supersedes')).toBeNull()
-    fireEvent.click(screen.getByTestId('haccp-document-supersedes-error-retry'))
-    const supersedes = await screen.findByTestId('haccp-document-supersedes')
-    expect([...supersedes.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['—', 'Piano 2026 (3)'])
-    expect(screen.queryByTestId('haccp-document-supersedes-error')).toBeNull()
+    const IN_FORCE = /^GET \/haccp\/documents\/\?include_voided=false&include_superseded=false/
+    const fill = () => {
+      fireEvent.change(screen.getByTestId('haccp-document-title'), { target: { value: 'Piano 2027' } })
+      fireEvent.change(screen.getByTestId('haccp-document-version'), { target: { value: '4' } })
+      fireEvent.change(screen.getByTestId('haccp-document-valid-from'), { target: { value: '2026-07-01' } })
+    }
+    const saveButton = () => screen.getByTestId('haccp-document-save')
+
+    it('cannot be saved while they are read, and says why', async () => {
+      // an answer that never comes
+      const { writes } = server([[IN_FORCE, { __raw: { ok: true, status: 200, headers: new Headers(), json: () => new Promise(() => {}) } }]])
+      wrap(<DocumentFlyout onClose={vi.fn()} onSaved={vi.fn()} />)
+      fill()
+      expect(saveButton()).toBeDisabled()
+      expect(screen.getByTestId('haccp-document-save-waiting')).toHaveTextContent('Si salva dopo aver letto i documenti in vigore.')
+      expect(saveButton()).toHaveAccessibleDescription('Si salva dopo aver letto i documenti in vigore.')
+      expect(screen.getByTestId('haccp-document-cancel')).toBeEnabled()
+      fireEvent.click(saveButton())
+      fireEvent.submit(screen.getByTestId('haccp-document-flyout').querySelector('form'))
+      expect(writes).toEqual([])
+    })
+
+    it('cannot be saved when their read failed: the failure says so, and nothing is sent', async () => {
+      const { writes } = server([[IN_FORCE, [{ detail: 'Database non raggiungibile.' }, 500]]])
+      wrap(<DocumentFlyout onClose={vi.fn()} onSaved={vi.fn()} />)
+      const failure = await screen.findByTestId('haccp-document-supersedes-error')
+      expect(failure).toHaveTextContent('Impossibile caricare i documenti in vigore, che il nuovo può sostituire.')
+      expect(failure).toHaveTextContent('Database non raggiungibile.')
+      expect(screen.queryByTestId('haccp-document-supersedes')).toBeNull()
+      fill()
+      expect(saveButton()).toBeDisabled()
+      expect(screen.getByTestId('haccp-document-save-waiting')).toBeInTheDocument()
+      fireEvent.click(saveButton())
+      fireEvent.submit(screen.getByTestId('haccp-document-flyout').querySelector('form'))
+      expect(writes).toEqual([])
+    })
+
+    it('is saved again after a retry that reads them, superseding the one chosen', async () => {
+      const { writes } = server([
+        [IN_FORCE, flaky({ count: 1, next: null, previous: null, results: [plan] })],
+        [/^POST \/haccp\/documents\/$/, () => [{ ...plan, id: 5, title: 'Piano 2027', version: '4' }, 201]],
+      ])
+      const onSaved = vi.fn()
+      wrap(<DocumentFlyout onClose={vi.fn()} onSaved={onSaved} />)
+      const retry = await screen.findByTestId('haccp-document-supersedes-error-retry')
+      expect(saveButton()).toBeDisabled()
+      fireEvent.click(retry)
+      const supersedes = await screen.findByTestId('haccp-document-supersedes')
+      expect([...supersedes.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['—', 'Piano 2026 (3)'])
+      expect(screen.queryByTestId('haccp-document-supersedes-error')).toBeNull()
+      expect(saveButton()).toBeEnabled()
+      expect(screen.queryByTestId('haccp-document-save-waiting')).toBeNull()
+      fill()
+      fireEvent.change(supersedes, { target: { value: '2' } })
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(writes).toHaveLength(1)
+      expect(writes[0]).toMatchObject({ method: 'POST', path: '/haccp/documents/' })
+      expect(writes[0].body).toEqual({ kind: 'self_control_plan', title: 'Piano 2027', version: '4', valid_from: '2026-07-01', supersedes_id: 2 })
+    })
   })
 })

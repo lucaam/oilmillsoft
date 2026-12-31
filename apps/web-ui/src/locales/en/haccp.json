@@ -227,7 +227,8 @@
     },
     "documents": {
       "load_failed": "Could not load the documents.",
-      "supersedes_failed": "Could not load the documents in force: the new one will not supersede any.",
+      "supersedes_failed": "Could not load the documents in force, which the new one may supersede.",
+      "save_waits_in_force": "Saving waits for the documents in force to be read.",
       "save_failed": "Could not save the document.",
       "new_title": "New document",
       "fields": {

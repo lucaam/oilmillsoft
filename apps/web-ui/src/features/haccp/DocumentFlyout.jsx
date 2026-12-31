@@ -1,10 +1,10 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { Button, FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import { apiDecimal, millToday } from '../../lib/format'
-import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
-import FormPanel from '../byproducts/FormPanel'
+import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, DecimalInput, ErrorAlert, FormDrawer, Notice } from '../../ui'
 import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce, useChoices } from './haccpApi'
 
 // What each kind asks besides the title and the validity
@@ -34,6 +34,9 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
   // what a new document may supersede: every one in force, not only the page of the list
   const readInForce = useCallback(() => fetchAll(`${personal ? TRAINING_PATH : DOCUMENTS_PATH}?include_voided=false&include_superseded=false`), [personal])
   const inForceDocuments = useChoices(readInForce)
+  // saved before they are read, the new document would leave the one it replaces in force too
+  const waiting = inForceDocuments.loading || Boolean(inForceDocuments.error)
+  const waitingId = useId()
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -49,6 +52,7 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
   const candidates = inForceDocuments.rows.filter((document) => document.kind === kind && inForce(document))
 
   const save = async () => {
+    if (waiting) return
     setSubmitted(true)
     if (!valid || busy) return
     const body = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value !== ''))
@@ -82,9 +86,26 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
     return area ? <Textarea key={key} autosize minRows={2} {...props} /> : <TextInput key={key} maxLength={LIMITS[name]} {...props} />
   }
 
+  const footer = (
+    <Stack gap={4}>
+      {waiting && (
+        <Text id={waitingId} size="xs" c="dimmed" ta="right" data-test-subj="haccp-document-save-waiting">{t('haccp.documents.save_waits_in_force')}</Text>
+      )}
+      <Group justify="flex-end" gap="sm">
+        <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="haccp-document-cancel">{t('common.cancel')}</Button>
+        <OnlineOnly>
+          <Button variant="filled" loading={busy} disabled={waiting} aria-describedby={waiting ? waitingId : undefined} onClick={() => save()}
+            data-test-subj="haccp-document-save">
+            {t('haccp.documents.save')}
+          </Button>
+        </OnlineOnly>
+      </Group>
+    </Stack>
+  )
+
   return (
-    <FormPanel title={personal ? t('haccp.training.new_title') : t('haccp.documents.new_title')} size="md" testSubj="haccp-document" panelTestSubj="haccp-document-flyout"
-      busy={busy} error={error} saveLabel={t('haccp.documents.save')} onSave={save} onClose={onClose} submitOnEnter>
+    <FormDrawer title={personal ? t('haccp.training.new_title') : t('haccp.documents.new_title')} size="md" onClose={onClose}
+      onSubmit={() => save()} busy={busy} submitDisabled={waiting} footer={footer} data-test-subj="haccp-document-flyout">
       <Stack gap="sm">
         {personal && <Notice tone="info" title={t('haccp.training.personal_notice')} data-test-subj="haccp-training-notice" />}
         {!personal && (
@@ -123,6 +144,7 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
           fileInputProps={{ 'data-test-subj': 'haccp-document-file' }} />
         <Text size="xs" c="dimmed">{t('haccp.documents.immutable')}</Text>
       </Stack>
-    </FormPanel>
+      <ErrorAlert error={error || null} data-test-subj="haccp-document-error" />
+    </FormDrawer>
   )
 }
