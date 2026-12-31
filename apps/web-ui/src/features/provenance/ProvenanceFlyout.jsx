@@ -360,7 +360,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
             aria-checked={form.is_organic}
             data-test-subj="prov-organic"
           />
-          <Grid gutter="md">
+          <Grid gap="md">
             <Grid.Col span={{ base: 12, sm: 4 }}>
               <NativeSelect
                 label={t('provenance.certification')}
@@ -394,7 +394,7 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
               {form.parcels.map((parcel, index) => (
                 <Paper key={index} withBorder p="xs" data-test-subj={`prov-parcel-row-${index}`}>
                   <Group gap="xs" wrap="nowrap" align="flex-start">
-                    <Grid columns={24} gutter="xs" flex={1}>
+                    <Grid columns={24} gap="xs" flex={1}>
                       <Grid.Col span={{ base: 24, sm: 10 }}>
                         <CommuneField parcel={parcel} index={index} disabled={readOnly} error={Boolean(errors[`parcels[${index}].comune_code`])} onChange={updateParcel} />
                       </Grid.Col>

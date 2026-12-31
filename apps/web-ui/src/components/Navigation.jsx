@@ -89,7 +89,7 @@ export default function Navigation({ currentPage, user, onNavigate }) {
                     )}
                   </Group>
                 </UnstyledButton>
-                <Collapse in={open}>
+                <Collapse expanded={open}>
                   <Stack gap={2} mt={2}>{entries.map(item)}</Stack>
                 </Collapse>
               </Box>

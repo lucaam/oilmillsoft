@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { typeInto } from '../../test/type'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { objectStore } from '../../offline/db'
@@ -30,7 +31,7 @@ describe('CustomerPicker', () => {
     renderUi(<Probe />)
     const input = screen.getByTestId('picker')
     fireEvent.click(input)
-    fireEvent.change(input, { target: { value: 'ross' } })
+    typeInto(input, 'ross')
     fireEvent.click(await screen.findByRole('option', { name: 'C0007 - Mario Rossi' }))
     expect(screen.getByTestId('value')).toHaveTextContent('7')
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/v1/customers/?search=ross&page_size=20')
@@ -50,11 +51,11 @@ describe('CustomerPicker', () => {
     renderUi(<Probe />)
     const input = screen.getByTestId('picker')
     fireEvent.click(input)
-    fireEvent.change(input, { target: { value: 'luca' } })
+    typeInto(input, 'luca')
     await waitFor(async () => expect(await shownOptions()).toEqual(['C0002 - Anna De Luca']))
-    fireEvent.change(input, { target: { value: '1' } })
+    typeInto(input, '1')
     await waitFor(async () => expect(await shownOptions()).toEqual(['C0001', 'C0012']))
-    fireEvent.change(input, { target: { value: 'rossi' } })
+    typeInto(input, 'rossi')
     expect(await screen.findByText('Nessun cliente trovato')).toBeInTheDocument() // his name never reached the disk
     expect(screen.queryAllByRole('option')).toEqual([])
   })
@@ -70,7 +71,7 @@ describe('CustomerPicker', () => {
     expect(JSON.stringify(await objectStore('snapshots').getAll())).not.toMatch(/Mario|Rossi|RSSMRA|Anna/)
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    fireEvent.change(input, { target: { value: 'mario' } })
+    typeInto(input, 'mario')
     await waitFor(async () => expect(await shownOptions()).toEqual(['C0001 - Mario Rossi']))
   })
 })

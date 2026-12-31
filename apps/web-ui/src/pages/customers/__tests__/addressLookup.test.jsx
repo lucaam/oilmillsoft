@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 import CustomerForm from '../CustomerForm'
+import { typeInto } from '../../../test/type'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
@@ -20,7 +21,7 @@ describe('the address lookup of the customer form', () => {
   it('goes away without an error when the installation turned it off', async () => {
     const lookups = stubLookup(() => reply(404, { code: 'address_lookup_disabled', detail: 'Ricerca indirizzi disattivata.' }))
     renderUi(<CustomerForm user={OFFICE} mode="create" onSaved={vi.fn()} onClose={vi.fn()} />)
-    fireEvent.change(screen.getByTestId('customer-form-address_search'), { target: { value: 'Via Roma 12 Bari' } })
+    typeInto(screen.getByTestId('customer-form-address_search'), 'Via Roma 12 Bari')
     await waitFor(() => expect(screen.queryByTestId('customer-form-address_search')).not.toBeInTheDocument())
     expect(lookups()).toBe(1)
     expect(screen.queryByText(/non riuscit|Ricerca indirizzi disattivata/i)).not.toBeInTheDocument()
@@ -30,7 +31,7 @@ describe('the address lookup of the customer form', () => {
   it('says when a lookup fails for another reason, and keeps the field', async () => {
     stubLookup(() => reply(503, { detail: 'Servizio non raggiungibile.' }))
     renderUi(<CustomerForm user={OFFICE} mode="create" onSaved={vi.fn()} onClose={vi.fn()} />)
-    fireEvent.change(screen.getByTestId('customer-form-address_search'), { target: { value: 'Via Roma 12 Bari' } })
+    typeInto(screen.getByTestId('customer-form-address_search'), 'Via Roma 12 Bari')
     expect(await screen.findByText('Servizio non raggiungibile.')).toBeInTheDocument()
     expect(screen.getByTestId('customer-form-address_search')).toBeInTheDocument()
   })
@@ -41,13 +42,13 @@ describe('the address lookup of the customer form', () => {
     await i18n.changeLanguage('en')
     try {
       renderUi(<CustomerForm user={OFFICE} mode="create" onSaved={vi.fn()} onClose={vi.fn()} />)
-      fireEvent.change(screen.getByTestId('customer-form-address_search'), { target: { value: 'Via Roma 12 Bari' } })
+      typeInto(screen.getByTestId('customer-form-address_search'), 'Via Roma 12 Bari')
       // its own text in the language of the page, never the server's Italian detail
       expect(await screen.findByText('The address service is not available now: type the address by hand.')).toBeInTheDocument()
       expect(screen.queryByText(/non è disponibile/)).toBeNull()
       // the field stays, and the manual fields with it: the service may be back at the next search
       expect(screen.getByTestId('customer-form-street_name')).toBeInTheDocument()
-      fireEvent.change(screen.getByTestId('customer-form-address_search'), { target: { value: 'Via Roma 14 Bari' } })
+      typeInto(screen.getByTestId('customer-form-address_search'), 'Via Roma 14 Bari')
       await waitFor(() => expect(lookups()).toBe(2), { timeout: 3000 })
     } finally {
       await i18n.changeLanguage('it')

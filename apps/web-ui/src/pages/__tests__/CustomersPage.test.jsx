@@ -7,6 +7,7 @@ import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { objectStore } from '../../offline/db'
 import { resetNetworkForTests } from '../../offline/network'
 import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
+import { typeInto } from '../../test/type'
 
 const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
 vi.mock('../../notifications/NotificationProvider', () => ({
@@ -101,7 +102,7 @@ async function openEdit(number = 'C0007') {
 }
 
 const field = (container, name) => container.querySelector(`[data-test-subj="customer-form-${name}"]`)
-const type = (input, value) => fireEvent.change(input, { target: { value } })
+const type = typeInto
 const saveButton = (container) => within(container).queryByText('Salva cliente')
 
 beforeEach(() => {

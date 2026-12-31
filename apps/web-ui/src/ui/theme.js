@@ -238,7 +238,7 @@ export function buildTheme({ colors: given, touch = false } = {}) {
 
 // The colours with variants of their own; gray is the neutrals'.
 const ACCENTS = Object.freeze(['brand', 'secondary', 'highlight', 'red', 'green', 'yellow', 'blue'])
-const LIGHT_TINT = 0.1 // Mantine's light background: shade 6 at 10 %
+const LIGHT_TINT = 0.1 // the light background: shade 6 at 10 %
 const DARK_TINT = 0.22
 
 function rgba(hex, alpha) {
@@ -269,7 +269,13 @@ function accentVariables(theme, scheme) {
     const shades = theme.colors[name]
     if (scheme === 'light') {
       const color = variantText(shades, ['#ffffff', NEUTRAL[0], theme.other.selection], LIGHT_TINT, [6, 7, 8, 9], '#000000')
-      Object.assign(variables, { [`--mantine-color-${name}-light-color`]: color, [`--mantine-color-${name}-outline`]: color })
+      // the tint the text is measured on (Mantine 9's own light background is the solid shade 1)
+      Object.assign(variables, {
+        [`--mantine-color-${name}-light`]: rgba(shades[6], LIGHT_TINT),
+        [`--mantine-color-${name}-light-hover`]: rgba(shades[6], LIGHT_TINT + 0.02),
+        [`--mantine-color-${name}-light-color`]: color,
+        [`--mantine-color-${name}-outline`]: color,
+      })
     } else {
       const color = variantText(shades, [DARK[7], DARK[8]], DARK_TINT, [5, 4, 3, 2, 1, 0], '#ffffff')
       Object.assign(variables, {
