@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 6
+aggiornato: 2026-12-31
+codice: a7df9405
 ---
 
 # UC-CTR-05 · Archivio dei documenti
@@ -23,7 +23,7 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 - Tutto l'anno, quando arriva un documento.
 
 ## Prima di iniziare
-- Il file deve essere di un tipo ammesso (R2) e non più grande di 10 MB (R5).
+- Il file deve essere di un tipo ammesso (R2) e non più grande di 10 MB (R5); il logo biologico al massimo di 4096 pixel per lato (R18).
 
 ## Come si svolge
 1. Nella pagina dove serve (per esempio un'analisi nella pagina «Qualità»), si sceglie il file dal computer.
@@ -68,6 +68,7 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 | R15 | Per ogni file il sistema calcola un'impronta digitale che ne prova l'integrità: due file con la stessa impronta sono identici. | Calcolo |
 | R16 | La conservazione a norma delle fatture elettroniche non la fa il gestionale: la fanno l'intermediario o l'Agenzia delle Entrate. | Permesso |
 | R17 | Le voci «File archiviato (archivio protetto)» e «File scaricato (archivio protetto)» non si cancellano mai da sole: la cancellazione notturna del registro tocca solo le voci tecniche ([UC-CTR-03](UC-CTR-03-registro-attivita.md) R17, R18). Solo l'installatore le può cancellare a mano, dopo almeno 10 anni solari interi ([UC-CTR-03](UC-CTR-03-registro-attivita.md) R28). | Registro · cambiata il 29/12/2026 |
+| R18 | Il logo biologico ha al massimo 4096 pixel per lato: un'immagine più grande si rifiuta con «L'immagine è troppo grande: al massimo 4096 pixel per lato.» | Blocco · cambiata il 31/12/2026 |
 
 ## Che cosa resta registrato
 - Ogni file con tipo di documento, nome ripulito, dimensione, impronta, data e chi l'ha caricato.
@@ -100,10 +101,10 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 - Servizio: `apps/backend/oilmill/services/archive.py` (`store`, `download`, `sniff`, `clean_filename`, `content_type_for`; `CONTENT_TYPES` con 9 estensioni, `_SIGNATURES`, `_SNIFF_ORDER`, `MAX_NAME=200`); limite `archive.max_bytes()` da `settings.PROTECTED_FILE_MAX_BYTES` (`OILMILL_PROTECTED_FILE_MAX_BYTES`, default 10 MiB in `config/settings.py:112`; da cd9bd8f7 senza il default ripetuto in `archive.py`). Errori 400 `file_empty`, `file_too_large`, `invalid_kind`, `invalid_file`, `file_type_not_allowed` (con `allowed`), `file_content_mismatch`.
 - Modello: `ProtectedFile` (`content` binario nel database, mai sotto `MEDIA_ROOT`; `KIND_CHOICES`: `quality_certificate`, `einvoice_xml`, `sdi_receipt`, `technical_report`, `fir`, `inventory_report`, `haccp_attachment`, `compliance_document`, `contract`, `member_document`, `purchase_document`, `label_asset`, `other`; `sha256`, `size_bytes`; `PROTECT` dalle righe che lo citano).
 - Download: `views/archive.py` (`file_response`: `Content-Disposition: attachment`, `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`; `ProtectedFileView` STAFF). Sottoclassi: `views/quality.AnalysisCertificateView`, `views/einvoicing.EInvoiceXmlView`, `TransmissionXmlView`, `ReceiptFileView`, `views/spreading.NoticeReportView`, `views/pomace.MovementFirView`, `InventoryReportView`, `WaterFirView`, `views/haccp.EntryAttachmentView`, `DocumentFileView`, `TrainingFileView` (`haccp.training`, ADMINS), `views/purchases.ContractFileView`, `DocumentFileView`, `views/cooperative.MemberDocumentView` (`cooperative.members`, ADMINS), `views/labels.ArticleLogoView`.
-- Chiamate a `archive.store`: `services/quality.py`, `services/einvoicing/issue.py`, `services/pomace.store_file`, `services/haccp.py`, `services/purchases.py`, `services/cooperative.py`, `services/labels.py` (`LOGO_EXTENSIONS`).
+- Chiamate a `archive.store`: `services/quality.py`, `services/einvoicing/issue.py`, `services/pomace.store_file`, `services/haccp.py`, `services/purchases.py`, `services/cooperative.py`, `services/labels.py` (`LOGO_EXTENSIONS`; da 9a74fd41 `attach_organic_logo` chiama prima `services/images.check_size`, che legge solo l'intestazione dell'immagine e risponde 400 `image_too_large` `{field, max_side}` oltre `MAX_SIDE = 4096`, R18; la pagina mostra il testo del server). Da a12780c5 `store` non riceve più `content_type`, che ignorava: il tipo è sempre quello dell'estensione (R8).
 - UI: `apps/web-ui/src/lib/download.js` (`downloadApiFile`, `saveBlob` con `application/octet-stream`), `lib/print.js` (`openPdf` solo per `application/pdf` generati dal servizio); filtri `accept` dei `FileInput` e `FileButton` di Mantine nelle feature.
 - Conservazione: `AdminPolicy.quality_document_retention_years=5`, `einvoice_retention_years=10`, `haccp_retention_years=5` (vincolo ≥ 1), nessun codice li usa per cancellare. Conteggi senza cancellazione: `haccp.retention_report` (UI in `HaccpPolicyPanel.jsx`), `quality.retention_report` (92c0335, `GET /api/v1/quality/retention/`, ADMINS; da c2e337a mostrato agli ADMINS sotto le regole da `features/quality/QualityPolicyPanel.jsx`, `policy-quality-retention`, riletto dopo ogni salvataggio, chiavi `quality.policy.retention_*`); data mostrata nella fattura: `einvoicing.issue.retention_until`.
-- Registro: `archive.stored` e `archive.downloaded` non sono in `audit_retention.TECHNICAL_EVENT_TYPES` (`audit_retention.py:15-28`, commit ce8cc93): `retention_class=regulatory`, mai cancellati da `purge_expired_audit_events`; da df7d0430 li può cancellare solo `manage.py purge_regulatory_audit`, oltre almeno 10 anni solari. Da d54ca920 la famiglia `archive` è dello STAFF (`services/audit.AUDIT_FAMILIES`): l'ufficio legge anche le voci dei documenti dei soci e degli attestati HACCP, che non scarica (tipo e impronta, senza nome).
+- Registro: `archive.stored` e `archive.downloaded` non sono in `audit_retention.TECHNICAL_EVENT_TYPES` (`audit_retention.py:19-31`, commit ce8cc93): `retention_class=regulatory`, mai cancellati da `purge_expired_audit_events`; da df7d0430 li può cancellare solo `manage.py purge_regulatory_audit`, oltre almeno 10 anni solari. Da d54ca920 la famiglia `archive` è dello STAFF (`services/audit.AUDIT_FAMILIES`): l'ufficio legge anche le voci dei documenti dei soci e degli attestati HACCP, che non scarica (tipo e impronta, senza nome).
 - Test: `apps/backend/oilmill/tests/test_archive.py`.
 - Specifica: `docs/specs/parere-ondata-g.md` G0-8 (§0), §3.5 (conservazione delle fatture), §4 (HACCP). I termini di conservazione sono domande per commercialista e consulente HACCP (piano-ripresa §7).
 

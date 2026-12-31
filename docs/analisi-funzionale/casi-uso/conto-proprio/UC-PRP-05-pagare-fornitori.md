@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 8
+aggiornato: 2026-12-31
+codice: a7df9405
 ---
 
 # UC-PRP-05 · Pagare i fornitori e le autofatture
@@ -69,7 +69,7 @@ Il sistema calcola le scadenze, segnala quelle vicine e scadute, controlla il li
 | R18 | Un documento registrato per un produttore esonerato lo segnala: «Il fornitore è un produttore esonerato: l'autofattura la emette il frantoio (Fatture elettroniche).» | Avviso |
 | R19 | «Consegne senza documento»: dal 16 del mese dopo la consegna più 7 giorni, per i fornitori in regime ordinario, speciale o forfettario. | Avviso · configurabile |
 | R20 | Nessun documento si aspetta da esonerati, privati, fornitori con «Regime IVA» «Non indicato», olive proprie e conferimenti dei soci. | Automatico |
-| R21 | L'autofattura vale solo per un produttore esonerato: «L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).» | Blocco |
+| R21 | L'autofattura vale solo per un produttore esonerato: «L'autofattura vale solo per un produttore agricolo esonerato.» | Blocco · cambiata il 31/12/2026 |
 | R22 | Un'autofattura è di un solo produttore: TD01 nella serie AF, con le percentuali di compensazione di olive e olio. | Calcolo |
 | R23 | Senza la percentuale di compensazione l'autofattura è rifiutata: «Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).» All'installazione le percentuali non ci sono: la tabella «Soglie di legge» le mostra per prime come «Da impostare», e un amministratore le inserisce con «Imposta il valore», con le regole R27 e R28. | Blocco · cambiata il 29/12/2026 |
 | R24 | Un'autofattura oltre 12 giorni dalla consegna (o dal pagamento, se prima) dà l'avviso «Autofattura in ritardo». | Avviso |
@@ -121,8 +121,8 @@ Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito 
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `services/purchases.py` `record_purchase_document` (400 `amounts_mismatch`, `invalid_intake`, `invalid_oil_purchase`; 409 `document_exists`), `void_purchase_document` (motivo minimo 3), `document_due_day`, `needs_purchase_document` (solo `ordinary`, `agri_special`, `flat_rate`), `missing_documents`, `legal_terms_days`, `payable_of` e `payables` (da 02303d5 solo `kind=purchase`), `_plan` (da 02303d5 `_purchase` sull'assunzione indicata, 409 `intake_not_purchase`; da df3a5b6 403 `member_settlement_admins_only` per una liquidazione di un socio senza `cooperative.settlement`), `record_supplier_payment` (409 `cash_limit`, `intake_not_approved`, `threshold_missing`; 400 `invalid_method`, `allocation_exceeds_residual`, `allocation_exceeds_payment`), `void_supplier_payment` (`void_kind_required`).
-- Autofattura: `services/einvoicing/drafts.py` `_purchase_candidates` (da 31eb1180 solo `kind=purchase` tra le assunzioni approvate; `_purchase_lines` non guarda il tipo, ma da 02303d5 un conferimento non si approva più), `_purchase_lines`, `compensation_rate` (409 `compensation_rate_missing`), `SELF_INVOICE_SERIES = "AF"`; avviso `self_invoice_late` in `services/einvoicing/issue.py` (`purchase_term_start`).
+- Servizio: `services/purchases.py` `record_purchase_document` (400 `amounts_mismatch`, `invalid_intake`, `invalid_oil_purchase`; 409 `document_exists`), `void_purchase_document` (motivo minimo 3), `document_due_day`, `needs_purchase_document` (solo `ordinary`, `agri_special`, `flat_rate`), `missing_documents`, `legal_terms_days`, `payable_of` e `payables` (da 02303d5 solo `kind=purchase`), `_plan` (da 02303d5 `_purchase` sull'assunzione indicata, 409 `intake_not_purchase`; da df3a5b6 403 `member_settlement_admins_only` per una liquidazione di un socio senza `cooperative.settlement`), `record_supplier_payment` (409 `intake_not_approved`, `threshold_missing`; 400 `invalid_method`, `allocation_exceeds_residual`, `allocation_exceeds_payment` e, da 6e8c1216, `cash_limit`, prima 409; un «Pagato il» futuro 400 `date_in_future`), `void_supplier_payment` (`void_kind_required`).
+- Autofattura: `services/einvoicing/drafts.py` `_purchase_candidates` (da 31eb1180 solo `kind=purchase` tra le assunzioni approvate; `_purchase_lines` non guarda il tipo, ma da 02303d5 un conferimento non si approva più), `_purchase_lines`, `compensation_rate` (409 `compensation_rate_missing`), `SELF_INVOICE_SERIES = "AF"`; da 40c741c5 `einvoicing.codes.self_invoice_not_exempt` (R21), come il testo del server, non cita più l'art. 34; avviso `self_invoice_late` in `services/einvoicing/issue.py` (`purchase_term_start`).
 - Percentuali: `AGRI_COMPENSATION_OLIVE_OIL` e `AGRI_COMPENSATION_OLIVES` non seminate (migrazioni `0093`, `0101`, `0112`); da ac19302 `services/thresholds.UNSEEDED` dà loro unità `PERCENT` e periodo `operation`, e `services/compliance.create_threshold` (`POST /regulatory-thresholds/`, ADMINS) ne accetta la prima versione con `source_title` e `source_url` obbligatori e valore in (0, 100]; `thresholds_to_set` le elenca in `to_set` del `GET` finché non hanno versioni. Da 0669142 `features/compliance/ThresholdsPanel.jsx` legge `to_set`: righe `thresholds-row-<code>` con lo stato `compliance.thresholds.to_set`, azione `thresholds-set-<code>` (`thresholds.create`) che apre `NewVersionFlyout` con quel codice e `source_title`/`source_url` obbligatori. Da 763ba61 `einvoicing.codes.compensation_rate_missing` e `cooperative.errors.compensation_rate_missing` dicono dove inserirle. Bloccano anche l'autofattura della molenda ([UC-OLI-02](../olio/UC-OLI-02-molenda.md)) e le fatture per conto dei soci esonerati o in regime speciale.
 - Viste: `views/purchases.py` `purchases/documents/…`, `supplier-payments/…` (`supplier_payments.write`, storno `policy_roles("supplier_payment_void_roles")`); pagamenti ai soci filtrati da `_payments(user)` e `payables(include_members=…)`; `cooperative_settlement.on_payment_voided` chiede sempre `cooperative.settlement`.
 - Politiche: `perishable_olives` (true), `supplier_payment_due_warning_days` (5), `supplier_payment_void_roles` (`admins`), `self_invoice_deferred` (da 5b5361a solo `off`: `choices=[(OFF, "Off")]` in `0141`, data migration `0142` da `on` a `off`; PATCH con `on` → 400 `invalid_policy`; letta da nessun servizio), `document_unmatched_grace_days` (7). Soglie `CASH_LIMIT`=5000 (`0061`), `AGRI_PAYMENT_DAYS_*` 30/60, `AGRI_LATE_PAYMENT_EXTRA_POINTS`=4, `INVOICE_ISSUE_DAYS`=12.

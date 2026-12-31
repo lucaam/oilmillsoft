@@ -90,6 +90,7 @@ Vendere a una ditta le bottiglie di lampante così come sono (S1 in litri) resta
 ### 2.4 Impatto sul codice e sul modello
 - **`services/finished_goods.py`**:
   - `require_classified` (righe 185-196) va chiamata per tutte le uscite verso altri, cioè `RETURNABLE_KINDS` (riga 27: wholesale, gift, shop_transfer, retail_sale), non solo per `SALE_KINDS` (righe 29 e 286-287).
+    - **Attuato in 85cd8eb1 (#62).** A a7df9405 `record_movement` chiama `require_classified` (righe 184-196, con `kind` tra gli extra) per ogni uscita di `EXIT_TO_OTHERS_KINDS` (riga 28, riga 285). È lo stesso insieme, rinominato da `RETURNABLE_KINDS` in a12780c5 (#96). `SALE_KINDS` non c'è più.
   - I codici restano `category_unclassified_sale` e `category_lampante_sale`, con `kind` tra gli extra.
   - Testi nuovi: «Il lotto … è in attesa di classificazione: non si vende, non si regala e non va al punto vendita.» e «Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.».
 - **UI**:

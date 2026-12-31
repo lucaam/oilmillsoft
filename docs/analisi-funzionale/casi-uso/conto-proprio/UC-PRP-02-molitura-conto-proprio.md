@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Molitura, Titolare]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 8
+aggiornato: 2026-12-31
+codice: a7df9405
 ---
 
 # UC-PRP-02 · Molire le olive del frantoio
@@ -114,7 +114,7 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Partite: `services/purchases.py` `create_own_partita`, `attach_to_own_partita`, `_own_weighings`, `pooling_check`, `_check_groups` (da 55b71553 `partita.group_identity`, la chiave della coda: denominazione senza maiuscole e a spazi compattati; `partita_group_key` resta in `bulk_oil.py:313` e `stock.py:301`, che leggono la provenienza dell'olio e non confrontano gruppi); ripristino `services/queue.py` `_restore_removed` / `_own_restorable`. Endpoint `POST purchases/partite/`, `POST purchases/partite/{id}/weighings/` (`purchases.write`).
+- Partite: `services/purchases.py` `create_own_partita`, `attach_to_own_partita`, `_own_weighings`, `pooling_check`, `_check_groups` (da 55b71553 `partita.group_identity`, la chiave della coda: denominazione senza maiuscole e a spazi compattati; `partita_group_key` resta in `bulk_oil.py:305` e `stock.py:299`, che leggono la provenienza dell'olio e non confrontano gruppi); ripristino `services/queue.py` `_restore_removed` / `_own_restorable`. Endpoint `POST purchases/partite/`, `POST purchases/partite/{id}/weighings/` (`purchases.write`).
 - Completamento: `services/stock.py` `on_milling_completed` → `purchases.on_own_milling_completed` (400 `invalid_destination`, `tank_required`, `invalid_tank`; avviso `tank_reserved_mismatch`; info `dop_requires_b3`), `load_milling` (`KIND_OWN_MILLING_LOAD`); riapertura `on_own_milling_reopened`.
 - Guardie conto terzi: `services/partita.py` `is_third_party`, `require_third_party`, `require_third_party_weighing`, `OwnPartitaNotSupported` (409 `own_partita_not_supported`); usate da `molenda.py`, `credits.py`, `views/pricing.py`, `portal.py`, `receipts.py`, `notices.py`, `compliance.py`.
 - Prezzo: `services/weighings.validate` non fissa `applied_price_per_kg` per `own`; ricavi `services/analytics.py` filtrano `ACCOUNT_THIRD_PARTY`.

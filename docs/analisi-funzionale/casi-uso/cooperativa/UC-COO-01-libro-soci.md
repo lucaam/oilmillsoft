@@ -5,9 +5,9 @@ area: Cooperativa
 attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 5
+aggiornato: 2026-12-31
+codice: a7df9405
 ---
 
 # UC-COO-01 · Libro soci e quote
@@ -115,10 +115,10 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/cooperative.py` `require_mode` (409 `cooperative_mode_off`), `admit_member` (409 `member_exists`, `member_number_taken`; `numbering.allocate("member")`), `update_member` (`MEMBER_EDITABLE`), `exit_member` (409 `member_not_active`, `member_has_later_contributions`), `attach_member_document` (`member_document`), `record_share_movement` (400 `share_amount_mismatch`; 409 `share_payment_exceeds_subscribed`, `share_refund_exceeds_paid`), `statute_warnings`, `void_share_movement` (409 `share_movement_from_ristorno`), `save_commitment` (409 `commitment_exists`), `commitment_status`. Modello `Member.active_on`.
+- Servizio: `apps/backend/oilmill/services/cooperative.py` `require_mode` (409 `cooperative_mode_off`), `admit_member` (409 `member_exists`, `member_number_taken`; `numbering.allocate("member")`), `update_member` (`MEMBER_EDITABLE`), `exit_member` (409 `member_not_active`, `member_has_later_contributions`), `attach_member_document` (`member_document`), `record_share_movement` (400 `share_amount_mismatch`; 409 `share_payment_exceeds_subscribed`, `share_refund_exceeds_paid`), `statute_warnings`, `void_share_movement` (409 `share_movement_from_ristorno`), `save_commitment` (409 `commitment_exists`), `commitment_status`. Modello `Member.active_on`. Le date (R7, R8) le legge `purchases.parse_day` (`partial(common.parse_day, error=PurchaseError)`, 445ca836): una data futura è 400 `date_in_future` (6e8c1216, che toglie il doppio controllo `_not_future` della data della delibera di uscita), una data malformata 400 `invalid_date`; testo `cooperative.errors.date_in_future`.
 - Viste: `views/cooperative.py` `cooperative/members/…`, `share-movements/{id}/void/`, `commitments/…` (`cooperative.members`, ADMINS anche in lettura), `overview/` (STAFF); documenti `no-store`.
 - Politiche: sezione `cooperative` di `AdminPolicy` (`cooperative_mode=off`, `share_nominal_value`, `share_value_min`, `share_value_max` null).
-- UI: `apps/web-ui/src/pages/CooperativePage.jsx`, `features/cooperative/MembersTab.jsx` (solo `withholding_eligible` con `updateMember`), `SharesTab.jsx`, `ContributionsTab.jsx` (impegni: `saveCommitment`; da 7cc2198 `updateCommitment` con i soli campi cambiati, `cooperative-commitment-edit-<numero>`), `CooperativePolicyPanel.jsx`.
+- UI: `apps/web-ui/src/pages/CooperativePage.jsx` (da f3671735 ogni scheda ha la `key` di scheda e campagna: un'altra campagna riparte senza righe, errori, rifiuti o risposte tardive della precedente), `features/cooperative/MembersTab.jsx` (solo `withholding_eligible` con `updateMember`), `SharesTab.jsx`, `ContributionsTab.jsx` (impegni: `saveCommitment`; da 7cc2198 `updateCommitment` con i soli campi cambiati, `cooperative-commitment-edit-<numero>`; da f3671735 `Commitments` azzera l'errore di lettura quando la lettura riesce), `CooperativePolicyPanel.jsx`.
 - Anagrafica: `Customer.is_member` scritto da `admit_member`/`exit_member`, ma non in `read_only_fields` di `CustomerSerializer`: `pages/customers/CustomerForm.jsx` ha lo switch «Socio». Da c15f6fa `services/customers._refuse_membership_change` rifiuta in creazione e modifica un cambio di `is_member` con `cooperative_mode=on` (409 `member_book_managed`, `field: is_member`; lo stesso valore passa); da f03cf06 `CustomerForm.jsx` legge `loadOverview` (in linea, `customers.manage`) e blocca lo switch con `customers.form.is_member_book`; da 2f120f3 l'outbox tratta `member_book_managed` come rifiuto, non come conflitto; da 53da6218 senza rete lo switch è bloccato (`disabled={memberBook || !online}`, `customers.form.is_member_offline`), anche con la cooperativa spenta.
 - Import: da 459a6611 `services/ingestion/ingestion/legacy_customers.create_customer` rimanda il cliente senza `is_member` dopo un 409 `member_book_managed` e aggiunge l'avviso `MEMBER_BOOK_WARNING` (stage `member_book`); il backend tiene la regola (test in `test_customers_registry.py`). Scelta provvisoria 33 dei seguiti del backend.
 - Prezzo: da dd708f7 `services/weighings._priced_as` (con la cooperativa accesa `is_member` = `member_of(...).active_on(day)` del giorno della pesata) e `_follow_the_list` (prezzo `auto` ricalcolato all'assegnazione del cliente e alla validazione; `price_source=manual` mai).

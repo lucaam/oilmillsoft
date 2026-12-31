@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Molitura]
 revisori: [Ufficio, Molitura]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 8
+aggiornato: 2026-12-31
+codice: a7df9405
 ---
 
 # UC-QUA-03 · Lotti e cartello della botte
@@ -110,7 +110,7 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/quality_tanks.py` (`due_date`, `due_state` con `DUE_SOON_DAYS=3`, `feeding_tanks`, `lots_by_owner`, `_classify`, `owner_lots`, `_stage`, `_owner_view` (riga 214) con `category = sorted(present.items(), key=-kg)[0]` e `categories` per categoria, `_sign_owner` (riga 258) con `categories` (daab4d3), `_as_printed` (riga 272, commit 4ae21202: le `categories` di un proprietario contano solo se sono più di una), `tank_view` con `outdated = _as_printed(printed) != _as_printed(content)` (riga 307), `_categories` (riga 390: una riga «Categoria» con i kg per ciascuna quando sono più di una), `sign_content`, `tank_view`, `tank_views`, `visible`, `sign_pdf`, `print_sign`). Categorie da `services/sian/ledger.Simulation`; etichette in `apps/backend/oilmill/oil_categories.py`.
-- Linee: `services/quality_cold.py` (`save_line`, `LINE_FIELDS`, `PLANT_FIELDS`, `line_warnings`); `ProcessingLine.for_batch` (`models.py:5323`); `MillingBatch.line` scritta da `services/queue._line` (commit 7a07237, dbfa16f; linea della prenotazione solo se attiva dal commit 402f2a1b) e da `queue.advance` (commit 13623d1c, ebef8fd7, b6798dd8; la UI chiede la linea dal commit eb99f2fb; vedi UC-QUA-02); il tablet le legge nella coda dal commit 43c5eedb (`useMillingLines` con `queue.manage`); linea `L1` seminata da `migrations/0089_g0_seed_line_cold_quality_limits.py`. `wet_pomace_kg_per_kg` non è letto da nessun servizio; `pomace.ESTIMATES` ha la sansa umida ma non è usata.
+- Linee: `services/quality_cold.py` (`save_line`, `LINE_FIELDS`, `PLANT_FIELDS`, `line_warnings`); `ProcessingLine.for_batch` (`models.py:5311`); `MillingBatch.line` scritta da `services/queue._line` (commit 7a07237, dbfa16f; linea della prenotazione solo se attiva dal commit 402f2a1b) e da `queue.advance` (commit 13623d1c, ebef8fd7, b6798dd8; la UI chiede la linea dal commit eb99f2fb; vedi UC-QUA-02); il tablet le legge nella coda dal commit 43c5eedb (`useMillingLines` con `queue.manage`); linea `L1` seminata da `migrations/0089_g0_seed_line_cold_quality_limits.py`. `wet_pomace_kg_per_kg` non è letto da nessun servizio; `pomace.ESTIMATES` ha la sansa umida ma non è usata.
 - Viste: `apps/backend/oilmill/views/quality.py` (`quality/tanks/` con `due_state` e `outdated`, `quality/tanks/{id}/`, `quality/tanks/{id}/sign/` POST, `processing-lines/` con `capability("quality.policy", read=QUEUE_OPERATORS)`: chi non è STAFF riceve solo `id`, `code`, `name`, commit d462fbad).
 - UI: `apps/web-ui/src/features/quality/QualityTanksTab.jsx`, `LinesTab.jsx`.
 - Test: `apps/backend/oilmill/tests/test_quality_tanks.py`; E2E `tests/e2e/quality.spec.js` (Q-16).

@@ -10,21 +10,21 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-ACC-01 | [Accedere al gestionale](casi-uso/accesso/UC-ACC-01-accedere.md) | Titolare, Ufficio | 33 | 6 | da revisionare |
 | UC-ACC-02 | [Gestire utenti e ruoli](casi-uso/accesso/UC-ACC-02-utenti-ruoli.md) | Titolare | 37 | 7 | da revisionare |
 | UC-ACC-03 | [Lavorare senza rete](casi-uso/accesso/UC-ACC-03-lavorare-senza-rete.md) | Ufficio, Pesatore, Molitura | 35 | 5 | da revisionare |
-| UC-ACC-04 | [Impostare i dati del frantoio](casi-uso/accesso/UC-ACC-04-dati-frantoio.md) | Titolare, Amministrazione | 59 | 9 | da revisionare |
-| UC-ACC-05 | [Collegare e controllare i dispositivi](casi-uso/accesso/UC-ACC-05-dispositivi.md) | Titolare, Pesatore, Mulettista | 34 | 6 | da revisionare |
+| UC-ACC-04 | [Impostare i dati del frantoio](casi-uso/accesso/UC-ACC-04-dati-frantoio.md) | Titolare, Amministrazione | 60 | 9 | da revisionare |
+| UC-ACC-05 | [Collegare e controllare i dispositivi](casi-uso/accesso/UC-ACC-05-dispositivi.md) | Titolare, Pesatore, Mulettista | 35 | 6 | da revisionare |
 
 ## Clienti
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
 | UC-CLI-01 | [Registrare un cliente](casi-uso/clienti/UC-CLI-01-registrare-cliente.md) | Ufficio, Titolare | 34 | 7 | da revisionare |
 | UC-CLI-02 | [Unire due clienti doppi](casi-uso/clienti/UC-CLI-02-unire-clienti.md) | Ufficio, Titolare | 29 | 9 | da revisionare |
-| UC-CLI-03 | [Importare i clienti dal gestionale precedente](casi-uso/clienti/UC-CLI-03-importare-clienti.md) | Titolare, Ufficio | 35 | 10 | da revisionare |
+| UC-CLI-03 | [Importare i clienti dal gestionale precedente](casi-uso/clienti/UC-CLI-03-importare-clienti.md) | Titolare, Ufficio | 36 | 10 | da revisionare |
 | UC-CLI-04 | [Consensi e dati personali del cliente](casi-uso/clienti/UC-CLI-04-consensi-privacy.md) | Titolare, Ufficio | 31 | 8 | da revisionare |
 
 ## Conferimento e pesate
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
 |---|---|---|---|---|---|
-| UC-CON-01 | [Registrare la pesata delle olive](casi-uso/conferimento/UC-CON-01-registrare-pesata.md) | Pesatore, Mulettista, Ufficio, Titolare | 29 | 11 | da revisionare |
+| UC-CON-01 | [Registrare la pesata delle olive](casi-uso/conferimento/UC-CON-01-registrare-pesata.md) | Pesatore, Mulettista, Ufficio, Titolare | 30 | 11 | da revisionare |
 | UC-CON-02 | [Validare, correggere o eliminare una pesata](casi-uso/conferimento/UC-CON-02-validare-correggere-pesata.md) | Ufficio, Titolare | 53 | 12 | da revisionare |
 | UC-CON-03 | [Indicare la provenienza delle olive](casi-uso/conferimento/UC-CON-03-provenienza.md) | Ufficio, Pesatore | 31 | 6 | da revisionare |
 | UC-CON-04 | [Stampare la ricevuta di conferimento](casi-uso/conferimento/UC-CON-04-ricevuta-conferimento.md) | Ufficio, Pesatore | 29 | 8 | da revisionare |
@@ -54,7 +54,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 |---|---|---|---|---|---|
 | UC-PAG-01 | [Gestire il listino](casi-uso/pagamenti/UC-PAG-01-listino.md) | Titolare, Amministrazione | 39 | 10 | da revisionare |
 | UC-PAG-02 | [Calcolare gli addebiti della partita](casi-uso/pagamenti/UC-PAG-02-addebiti-partita.md) | Ufficio, Amministrazione, Titolare | 29 | 7 | da revisionare |
-| UC-PAG-03 | [Registrare incassi e crediti](casi-uso/pagamenti/UC-PAG-03-incassi-crediti.md) | Ufficio, Amministrazione, Titolare | 38 | 7 | da revisionare |
+| UC-PAG-03 | [Registrare incassi e crediti](casi-uso/pagamenti/UC-PAG-03-incassi-crediti.md) | Ufficio, Amministrazione, Titolare | 39 | 7 | da revisionare |
 | UC-PAG-04 | [Sollecitare i pagamenti](casi-uso/pagamenti/UC-PAG-04-solleciti.md) | Amministrazione, Titolare, Ufficio | 23 | 5 | da revisionare |
 | UC-PAG-05 | [Registrare i documenti fiscali](casi-uso/pagamenti/UC-PAG-05-documenti-fiscali.md) | Amministrazione, Ufficio | 38 | 7 | da revisionare |
 | UC-PAG-06 | [Riconciliare molitura, incassi, documenti e SIAN](casi-uso/pagamenti/UC-PAG-06-riconciliazione.md) | Amministrazione, Titolare | 30 | 6 | da revisionare |
@@ -73,8 +73,8 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 |---|---|---|---|---|---|
 | UC-PRO-01 | [Confezionare l'olio su richiesta del cliente](casi-uso/prodotto/UC-PRO-01-confezionamento.md) | Ufficio, Amministrazione, Titolare | 51 | 14 | da revisionare |
 | UC-PRO-02 | [Emettere un DDT](casi-uso/prodotto/UC-PRO-02-ddt.md) | Amministrazione, Ufficio, Titolare | 43 | 10 | da revisionare |
-| UC-PRO-03 | [Preparare e stampare le etichette](casi-uso/prodotto/UC-PRO-03-etichette.md) | Titolare, Amministrazione | 52 | 13 | da revisionare |
-| UC-PRO-04 | [Gestire il magazzino del confezionato](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md) | Ufficio, Banco | 40 | 11 | da revisionare |
+| UC-PRO-03 | [Preparare e stampare le etichette](casi-uso/prodotto/UC-PRO-03-etichette.md) | Titolare, Amministrazione | 53 | 13 | da revisionare |
+| UC-PRO-04 | [Gestire il magazzino del confezionato](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md) | Ufficio, Banco | 41 | 12 | da revisionare |
 | UC-PRO-05 | [Vendere al banco](casi-uso/prodotto/UC-PRO-05-vendita-banco.md) | Banco, Amministrazione, Titolare | 46 | 10 | da revisionare |
 
 ## Sottoprodotti
@@ -125,7 +125,7 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 |---|---|---|---|---|---|
 | UC-COM-01 | [Il portale del cliente dal QR](casi-uso/comunicazione/UC-COM-01-portale-cliente.md) | Titolare, Ufficio | 39 | 7 | da revisionare |
 | UC-COM-02 | [Avvisare il cliente](casi-uso/comunicazione/UC-COM-02-avvisi-cliente.md) | Ufficio, Titolare | 34 | 7 | da revisionare |
-| UC-COM-03 | [Notifiche per l'ufficio](casi-uso/comunicazione/UC-COM-03-notifiche-ufficio.md) | Ufficio | 29 | 5 | da revisionare |
+| UC-COM-03 | [Notifiche per l'ufficio](casi-uso/comunicazione/UC-COM-03-notifiche-ufficio.md) | Ufficio | 30 | 5 | da revisionare |
 
 ## Controllo e regole
 | ID | Caso d'uso | Revisori | Regole | Domande | Stato |
@@ -133,10 +133,10 @@ Ogni riga è un lavoro del frantoio. «Revisori» dice chi deve leggerlo e confe
 | UC-CTR-01 | [La dashboard](casi-uso/controllo/UC-CTR-01-dashboard.md) | Titolare, Ufficio | 27 | 7 | da revisionare |
 | UC-CTR-02 | [Statistiche della campagna](casi-uso/controllo/UC-CTR-02-statistiche-campagna.md) | Titolare | 24 | 4 | da revisionare |
 | UC-CTR-03 | [Il registro attività](casi-uso/controllo/UC-CTR-03-registro-attivita.md) | Titolare, Amministrazione | 32 | 7 | da revisionare |
-| UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 28 | 5 | da revisionare |
-| UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 17 | 4 | da revisionare |
+| UC-CTR-04 | [Regole amministrative e soglie di legge](casi-uso/controllo/UC-CTR-04-regole-soglie.md) | Titolare, Amministrazione | 29 | 5 | da revisionare |
+| UC-CTR-05 | [Archivio dei documenti](casi-uso/controllo/UC-CTR-05-archivio-documenti.md) | Amministrazione | 18 | 4 | da revisionare |
 
-Totale: 72 casi d'uso, 2490 regole, 555 domande.
+Totale: 72 casi d'uso, 2500 regole, 556 domande.
 
 ## Documenti di supporto
 - [Regole configurabili](regole-configurabili.md): ogni impostazione delle «Regole amministrative», con il valore iniziale e i casi d'uso che cambia.

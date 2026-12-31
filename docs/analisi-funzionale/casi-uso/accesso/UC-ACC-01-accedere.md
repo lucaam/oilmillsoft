@@ -7,7 +7,7 @@ revisori: [Titolare, Ufficio]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: 66da5a92
+codice: a7df9405
 ---
 
 # UC-ACC-01 · Accedere al gestionale

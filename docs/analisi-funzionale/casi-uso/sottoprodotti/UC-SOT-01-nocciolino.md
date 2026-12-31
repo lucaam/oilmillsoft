@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 6
+aggiornato: 2026-12-31
+codice: a7df9405
 ---
 
 # UC-SOT-01 · Produrre e vendere il nocciolino
@@ -133,10 +133,10 @@ Con 50 sacchi prodotti e la prima vendita, la giacenza passa da 50 a 40 sacchi (
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/byproducts.py` (`create_product`, `update_product`, `_check_scope` con `NOT_SOLID_BYPRODUCT`, `record_movement`, `reverse_movement`, `quote`, `line_amounts`, `record_sale`, `record_counter_sale`, `link_document`, `void_sale`, `detect_items`, `sales_report`). Limiti: `MAX_UNITS=100_000`, `MAX_LINES=20`, `REASON_MIN=10`, `VOID_REASON_MIN=3`, `NOTE_MIN=10`/`NOTE_MAX=300`.
 - Viste: `apps/backend/oilmill/views/byproducts.py` (`byproducts/`, `.../movements/`, `byproducts/movements/{id}/reverse/`, `byproducts/price/`, `byproducts/sales/`, `.../fiscal-document/`, `.../void/`, `byproducts/report/`, `admin-policy/byproducts/`). Permessi: `roles_required(*ADMINS, read=STAFF)`, `policy_roles("stock_adjustment_roles")`; capability `byproducts.read|write|void|classify` in `apps/web-ui/src/capabilities.js`.
-- Prezzi: `services/pricing.py` (`applicable_price_list`, `item_price`, `vat_of`, `check_by_product_item` con 400 `vat_rate_required`, `by_product_unit`, `by_product_not_automatic`, `by_product_item_exists`).
-- Avviso `cash_split_suspect` da `credits.cash_split_warning` con `window_days`, `window_from`, `window_to` (72e5a278; testo `byproducts.warnings.cash_split_suspect`, 25bbad6f, e39b263f; da 2df7fafa il testo dice i giorni, `from` e `to` da `window_from` e `window_to` in `SaleFlyout.jsx`). Documento esistente: `_existing_document` con `einvoicing.common.visible_fiscal_documents` (5f42aa1c). Codici: 400 `kind_not_solid_byproduct`, `document_not_found`, `classification_note_required`, `price_missing`, `vat_rate_required`, `cash_limit`, `fiscal_document_required`, `customer_required_for_invoice`, `note_required`; 409 `stock_negative`, `product_in_use`, `product_inactive`, `product_is_waste`, `product_unverified`, `confirmation_required` (`byproduct_unverified`, `cash_split_suspect`), `already_reversed`, `not_reversible`, `use_source_action`, `sale_voided`, `sale_has_document`. Punto `SALE_WITHOUT_DOCUMENT`.
+- Prezzi: `services/pricing.py` (`applicable_price_list`, `item_price`, `vat_of`, `check_by_product_item` → `_check_article_item`, con 400 `vat_rate_required`, `by_product_unit`, `by_product_not_automatic` e 409 `by_product_item_exists`, una seconda voce attiva dello stesso articolo nel listino, dal commit 40d71018, prima 400).
+- Avviso `cash_split_suspect` da `credits.cash_split_warning` con `window_days`, `window_from`, `window_to` (72e5a278; testo `byproducts.warnings.cash_split_suspect`, 25bbad6f, e39b263f; da 2df7fafa il testo dice i giorni, `from` e `to` da `window_from` e `window_to` in `SaleFlyout.jsx`). Documento esistente: `_existing_document` con `einvoicing.common.visible_fiscal_documents` (5f42aa1c). Codici: 400 `kind_not_solid_byproduct`, `date_in_future` (un movimento o una vendita con data futura, dal commit 6e8c1216, prima `invalid_date`, che resta per una data malformata), `document_not_found`, `classification_note_required`, `price_missing`, `vat_rate_required`, `cash_limit`, `fiscal_document_required`, `customer_required_for_invoice`, `note_required`; 409 `code_taken` (codice dell'articolo già usato, dal commit 6e8c1216, prima 400), `stock_negative`, `product_in_use`, `product_inactive`, `product_is_waste`, `product_unverified`, `confirmation_required` (`byproduct_unverified`, `cash_split_suspect`), `already_reversed`, `not_reversible`, `use_source_action`, `sale_voided`, `sale_has_document`. Punto `SALE_WITHOUT_DOCUMENT`.
 - Impostazioni: `AdminPolicy.byproduct_unverified_sale` (`confirm`), `stock_adjustment_roles` (`admins`), `payment_document_policy` (`require`), `cash_split_window_days` (7), `price_list_vat_mode` (`included`); soglia `CASH_LIMIT` 5000 (migrazione `0061_e0_seed_thresholds.py`).
-- UI: `apps/web-ui/src/pages/ByProductsPage.jsx`, `apps/web-ui/src/features/byproducts/` (`SaleFlyout.jsx` invia una sola riga, `ProductFlyout.jsx` propone `'20'`); listino in uso in `apps/web-ui/src/pages/PriceListPage.jsx` (cc9af54b: `OUTSIDE_CHARGES` = `by_product`, `finished_product` restano modificabili, `itemEditable` riga 445; nuove voci solo di quei tipi, riga 117).
+- UI: `apps/web-ui/src/pages/ByProductsPage.jsx`, `apps/web-ui/src/features/byproducts/` (`SaleFlyout.jsx` invia una sola riga, `ProductFlyout.jsx` propone `'20'`); listino in uso in `apps/web-ui/src/pages/PriceListPage.jsx` (cc9af54b: `OUTSIDE_CHARGES` = `by_product`, `finished_product` restano modificabili, `itemEditable` riga 444; nuove voci solo di quei tipi, riga 116).
 - Test: `apps/backend/oilmill/tests/test_byproducts.py`, `test_byproduct_sales.py`; E2E `tests/e2e/byproducts.spec.js` (ADM6-1…5).
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §10 (ADM-6); `docs/specs/amministrazione-parere-ondata-f.md` §3 (decisioni che prevalgono). Domande esterne (piano-ripresa §7): aliquota IVA (commercialista), condizioni del 184-bis e voce dell'allegato X (consulente ambientale), nocciolino come movimento di sansa (ICQRF).
 
