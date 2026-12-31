@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
 import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import { renderUi } from '../../../test/renderUi'
+import { typeInto } from '../../../test/type'
 import ProvenanceFlyout from '../ProvenanceFlyout'
 import QueueProvenanceBadges from '../QueueProvenanceBadges'
 import useProvenanceActions from '../useProvenanceActions'
@@ -255,6 +256,30 @@ describe('ProvenanceFlyout', () => {
       expect(await screen.findByTestId('prov-harvest-date')).toHaveAttribute('max', '2026-10-26')
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('keeps the commune suggestions of a parcel with it when a row before it is removed', async () => {
+    fetch.mockImplementation((url) => {
+      const path = String(url)
+      if (path.includes('/istat/communes/?search=Bar')) return respond([{ code: '072006', name: 'Bari', province: 'BA' }, { code: '110001', name: 'Barletta', province: 'BT' }])
+      if (path.includes('/weighings/7/provenance/')) return respond({ ...body, parcels: [parcel('12', '345'), parcel('13', '346', { comune_code: '072004', comune_name: 'Altamura' })] })
+      return respond([])
+    })
+    // the open list scrolls to its option: jsdom has no scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
+    try {
+      show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={vi.fn()} />)
+      typeInto(await screen.findByTestId('prov-parcel-comune-0'), 'Bar')
+      expect(await screen.findByTestId('prov-comune-option-110001')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('prov-parcel-remove-0'))
+      // Altamura's row, now the first: its own list, not the communes searched in the removed row
+      fireEvent.click(screen.getByTestId('prov-parcel-comune-0'))
+      expect(await screen.findByTestId('prov-comune-option-072004')).toBeInTheDocument()
+      expect(screen.queryByTestId('prov-comune-option-110001')).toBeNull()
+      expect(screen.queryByTestId('prov-comune-option-072006')).toBeNull()
+    } finally {
+      delete Element.prototype.scrollIntoView
     }
   })
 
