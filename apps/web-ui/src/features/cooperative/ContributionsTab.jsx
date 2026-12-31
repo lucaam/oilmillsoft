@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
 import { FOUR_DIGIT_YEAR, formatDate, formatDateTime, formatNumber, formatPercent } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DataTable, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
+import { DataTable, DecimalInput, ErrorAlert, Notice, StatTile, StatusBadge, notify } from '../../ui'
 import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment, updateCommitment } from './cooperativeApi'
 import { cooperativeErrorText, cooperativeWarningText, decimalValue, euro, fieldRefusal, kg } from './cooperativeModel'
 
@@ -120,15 +120,6 @@ export default function ContributionsTab({ user, campaign }) {
   )
 }
 
-function Stat({ label, value, testSubj }) {
-  return (
-    <Box data-test-subj={testSubj}>
-      <Text fw={700} size="lg">{value}</Text>
-      <Text size="xs" c="dimmed">{label}</Text>
-    </Box>
-  )
-}
-
 function Prevalence({ campaignId }) {
   const { t } = useTranslation()
   const [data, setData] = useState(null)
@@ -155,13 +146,19 @@ function Prevalence({ campaignId }) {
         {data && (
           <>
             <SimpleGrid cols={{ base: 2, sm: 4, lg: 7 }} spacing="md">
-              <Stat value={percent(data.kg_ratio_percent)} label={t('cooperative.prevalence.by_kg')} testSubj="cooperative-prevalence-kg" />
-              <Stat value={percent(data.value_ratio_percent)} label={t('cooperative.prevalence.by_value')} testSubj="cooperative-prevalence-value" />
-              <Stat value={kg(data.members_kg)} label={t('cooperative.prevalence.members_kg')} />
-              <Stat value={kg(data.purchases_kg)} label={t('cooperative.prevalence.purchases_kg')} />
-              <Stat value={kg(data.own_kg)} label={t('cooperative.prevalence.own_kg')} testSubj="cooperative-prevalence-own" />
-              <Stat value={percent(data.services_ratio_percent)} label={t('cooperative.prevalence.by_services')} testSubj="cooperative-prevalence-services" />
-              <Stat value={percent(data.weighted_ratio_percent)} label={t('cooperative.prevalence.weighted')} testSubj="cooperative-prevalence-weighted" />
+              <StatTile title={t('cooperative.prevalence.by_kg')} value={percent(data.kg_ratio_percent)} testSubj="cooperative-prevalence-kg"
+                titlePosition="bottom" withBorder={false} p={0} />
+              <StatTile title={t('cooperative.prevalence.by_value')} value={percent(data.value_ratio_percent)} testSubj="cooperative-prevalence-value"
+                titlePosition="bottom" withBorder={false} p={0} />
+              <StatTile title={t('cooperative.prevalence.members_kg')} value={kg(data.members_kg)} titlePosition="bottom" withBorder={false} p={0} />
+              <StatTile title={t('cooperative.prevalence.purchases_kg')} value={kg(data.purchases_kg)}
+                titlePosition="bottom" withBorder={false} p={0} />
+              <StatTile title={t('cooperative.prevalence.own_kg')} value={kg(data.own_kg)} testSubj="cooperative-prevalence-own"
+                titlePosition="bottom" withBorder={false} p={0} />
+              <StatTile title={t('cooperative.prevalence.by_services')} value={percent(data.services_ratio_percent)} testSubj="cooperative-prevalence-services"
+                titlePosition="bottom" withBorder={false} p={0} />
+              <StatTile title={t('cooperative.prevalence.weighted')} value={percent(data.weighted_ratio_percent)} testSubj="cooperative-prevalence-weighted"
+                titlePosition="bottom" withBorder={false} p={0} />
             </SimpleGrid>
             <Text size="xs" c="dimmed" data-test-subj="cooperative-prevalence-period">{t('cooperative.prevalence.period', { from: formatDate(data.period_start, FOUR_DIGIT_YEAR), to: formatDate(data.period_end, FOUR_DIGIT_YEAR) })}</Text>
             {data.warnings.map((warning) => (

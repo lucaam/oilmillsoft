@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Paper, Skeleton, Stack, Table, Text, ThemeIcon, Title, VisuallyHidden } from '@mantine/core'
 import { IconCheck, IconDownload, IconLogout } from '@tabler/icons-react'
 import { formatDate, formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent, formatTime } from '../../lib/format'
-import { DetailList, ErrorAlert, StatusBadge } from '../../ui'
+import { DetailList, ErrorAlert, StatTile, StatusBadge } from '../../ui'
 
 // The steps of a partita as the customer sees them: delivered, in the queue, milling, ready,
 // collected (QueueTicket statuses; registered and accepted count as "in the queue").
@@ -17,15 +17,6 @@ export function stepStatuses(status) {
     if (index < reached || (index === reached && (index === 0 || status === 'collected'))) return 'complete'
     return index === reached ? 'current' : 'incomplete'
   })
-}
-
-function Stat({ title, value, testSubj }) {
-  return (
-    <Box data-test-subj={testSubj}>
-      <Text size="xl" fw={700} lh={1.2}>{value}</Text>
-      <Text size="xs" c="dimmed">{title}</Text>
-    </Box>
-  )
 }
 
 function Section({ title, children, testSubj }) {
@@ -173,7 +164,10 @@ function Delivery({ delivery }) {
         </Group>
         <Group gap="xl" align="flex-start" wrap="wrap">
           <Box flex={1} miw={240}><DetailList items={items} cols={{ base: 1, sm: 2 }} data-test-subj="portal-delivery-details" /></Box>
-          {deposit && <Stat title={t('portal.kept_kg')} value={formatKg(delivery.oil_kept_in_stock_kg)} testSubj="portal-kept-kg" />}
+          {deposit && (
+            <StatTile title={t('portal.kept_kg')} value={formatKg(delivery.oil_kept_in_stock_kg)} testSubj="portal-kept-kg"
+              titlePosition="bottom" withBorder={false} p={0} />
+          )}
         </Group>
       </Stack>
     </Paper>
@@ -186,9 +180,12 @@ function Oil({ oil }) {
   return (
     <Stack gap="xs">
       <Group gap="xl" wrap="wrap">
-        <Stat title={t('portal.oil_kg')} value={oil.oil_kg == null ? '—' : formatKg(oil.oil_kg)} testSubj="portal-oil-kg" />
-        <Stat title={t('portal.oil_liters')} value={formatLiters(oil.oil_liters)} testSubj="portal-oil-liters" />
-        <Stat title={t('portal.yield')} value={oil.yield_percent == null ? '—' : formatPercent(oil.yield_percent, 2)} testSubj="portal-oil-yield" />
+        <StatTile title={t('portal.oil_kg')} value={oil.oil_kg == null ? '—' : formatKg(oil.oil_kg)} testSubj="portal-oil-kg"
+          titlePosition="bottom" withBorder={false} p={0} />
+        <StatTile title={t('portal.oil_liters')} value={formatLiters(oil.oil_liters)} testSubj="portal-oil-liters"
+          titlePosition="bottom" withBorder={false} p={0} />
+        <StatTile title={t('portal.yield')} value={oil.yield_percent == null ? '—' : formatPercent(oil.yield_percent, 2)} testSubj="portal-oil-yield"
+          titlePosition="bottom" withBorder={false} p={0} />
       </Group>
       {oil.completed_at && <Text size="xs" c="dimmed">{t('portal.completed_at', { date: formatDateTime(oil.completed_at) })}</Text>}
     </Stack>

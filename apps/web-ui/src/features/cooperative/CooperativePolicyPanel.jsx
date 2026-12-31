@@ -32,8 +32,7 @@ const same = (left, right) => (left === null || left === '' ? '' : Number(left))
 
 // The `cooperative` section of the administrative rules, read by the STAFF (GET), saved by the ADMINS
 // (cooperative.policy) with a PATCH of the changed fields; 400 `invalid_policy` puts each message on
-// its field. A field the server does not send (an older backend) is neither shown, checked nor sent.
-// onSaved() after a saved PATCH.
+// its field. onSaved() after a saved PATCH.
 export default function CooperativePolicyPanel({ user, onSaved }) {
   if (!can(user, 'purchases.write')) return null
   return <Policy canWrite={can(user, 'cooperative.policy')} onSaved={onSaved} />
@@ -88,17 +87,12 @@ function Policy({ canWrite, onSaved }) {
   }, [withholdingOn, referenceRead])
 
   if (loadError && !saved) {
-    return (
-      <ErrorAlert error={loadError} data-test-subj="policy-cooperative-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="policy-cooperative-retry">{t('cooperative.retry')}</Button>
-      </ErrorAlert>
-    )
+    return <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-cooperative-retry" data-test-subj="policy-cooperative-error" />
   }
   if (!saved || !form) return <Loader data-test-subj="policy-cooperative-loading" />
 
   const values = {}
   const invalid = {}
-  const present = (field) => saved[field] !== undefined
   for (const field of Object.keys(CHOICES)) values[field] = form[field]
   for (const field of AMOUNTS) {
     values[field] = statuteValue(form[field])
@@ -110,13 +104,13 @@ function Policy({ canWrite, onSaved }) {
   }
   for (const field of MONTHS) {
     values[field] = monthValue(form[field])
-    invalid[field] = present(field) && values[field] === null
+    invalid[field] = values[field] === null
   }
   const order = values.share_value_min && values.share_value_max && Number(values.share_value_min) > Number(values.share_value_max)
   const nominalHigh = values.share_nominal_value && values.share_value_max && Number(values.share_nominal_value) > Number(values.share_value_max)
   const changes = {}
   for (const field of FIELDS) {
-    if (invalid[field] || !present(field)) continue
+    if (invalid[field]) continue
     const value = values[field]
     if (Object.keys(CHOICES).includes(field) ? value !== saved[field] : !same(value, saved[field])) {
       changes[field] = value === '' ? null : MONTHS.includes(field) ? Number(value) : value
@@ -158,7 +152,11 @@ function Policy({ canWrite, onSaved }) {
     withholdingHelp = (
       <span data-test-subj="policy-cooperative-withholding-reference">
         {withholdingReferenceText(t, reference)}
-        {reference.source_url && <> · <Anchor href={reference.source_url} target="_blank" rel="noopener noreferrer" size="xs">{t('cooperative.ristorni.source')}</Anchor></>}
+        {reference.source_url && (
+          <> · <Anchor href={reference.source_url} target="_blank" rel="noopener noreferrer" size="xs" data-test-subj="policy-cooperative-withholding-source">
+            {t('cooperative.ristorni.source')}
+          </Anchor></>
+        )}
       </span>
     )
   }
@@ -200,15 +198,14 @@ function Policy({ canWrite, onSaved }) {
               data-test-subj="policy-cooperative-withholding-reference-error" />
           )}
           {number('prevalence_warning_ratio')}
-          {present('social_year_start_month') && number('social_year_start_month', {
-            error: invalid.social_year_start_month ? t('cooperative.policy.invalid_month') : undefined })}
+          {number('social_year_start_month', { error: invalid.social_year_start_month ? t('cooperative.policy.invalid_month') : undefined })}
           <Stack gap={4}>
             <Title order={3} size="h5">{t('cooperative.policy.vat_title')}</Title>
             <Text size="xs" c="dimmed">{t('cooperative.policy.vat_note')}</Text>
           </Stack>
-          {present('member_price_vat_mode') && select('member_price_vat_mode')}
-          {present('cooperative_vat_regime') && select('cooperative_vat_regime')}
-          {present('cooperative_vat_regime') && form.cooperative_vat_regime === 'unknown' && (
+          {select('member_price_vat_mode')}
+          {select('cooperative_vat_regime')}
+          {form.cooperative_vat_regime === 'unknown' && (
             <Notice tone="warning" title={t('cooperative.policy.cooperative_vat_regime_unknown_warning')} data-test-subj="policy-cooperative-vat-regime-unknown" />
           )}
           <ErrorAlert error={saveError} data-test-subj="policy-cooperative-save-error" />

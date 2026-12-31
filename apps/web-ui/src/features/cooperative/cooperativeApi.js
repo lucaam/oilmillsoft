@@ -35,7 +35,6 @@ export const uploadMemberDocument = (id, slot, file, options = {}) => {
   return apiFetch(`${BASE}/members/${id}/documents/${slot}/`, { ...options, method: 'POST', body: form })
 }
 export const memberDocumentPath = (id, slot) => `${BASE}/members/${id}/documents/${slot}/`
-export const loadStatement = (id, campaignId, options) => apiFetch(`${BASE}/members/${id}/statement/${query({ campaign_id: campaignId })}`, options)
 // the statement's PDF: saved with lib/download.js downloadApiFile (personal data, `no-store`)
 export const statementPdfPath = (id, campaignId) => `${BASE}/members/${id}/statement/${query({ campaign_id: campaignId, output: 'pdf' })}`
 
@@ -53,7 +52,6 @@ export const loadPrevalence = (campaignId, options, year) => apiFetch(`${BASE}/p
 export const loadPlans = (campaignId, options) => apiFetch(`${BASE}/plans/${query({ campaign_id: campaignId })}`, options)
 export const createPlan = (body, options) => post(`${BASE}/plans/`, body, options)
 export const updatePlan = (id, changes, options = {}) => apiFetch(`${BASE}/plans/${id}/`, { ...options, method: 'PATCH', body: changes })
-export const deletePlan = (id, options = {}) => apiFetch(`${BASE}/plans/${id}/`, { ...options, method: 'DELETE' })
 export const computePlan = (id, options) => post(`${BASE}/plans/${id}/compute/`, {}, options)
 export const approvePlan = (id, body, options) => post(`${BASE}/plans/${id}/approve/`, body, options)
 export const createAdjustment = (id, body, options) => post(`${BASE}/plans/${id}/adjustment/`, body, options)
@@ -78,6 +76,3 @@ export const createRistorno = (body, options) => post(`${BASE}/ristorni/`, body,
 export const deleteRistorno = (id, options = {}) => apiFetch(`${BASE}/ristorni/${id}/`, { ...options, method: 'DELETE' })
 export const allocateRistorno = (id, body, options) => post(`${BASE}/ristorni/${id}/allocate/`, body, options)
 export const approveRistorno = (id, body, options) => post(`${BASE}/ristorni/${id}/approve/`, body, options)
-
-// the customers a member can be admitted from (STAFF: the customers' list)
-export const searchCustomers = (text, options) => apiFetch(`/customers/${query({ search: text, page_size: 20 })}`, options)

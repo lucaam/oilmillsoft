@@ -111,7 +111,8 @@ export default function RistorniTab({ campaign }) {
               <Text size="xs" c="dimmed" data-test-subj={`cooperative-ristorno-reference-${ristorno.id}`}>
                 {withholdingReferenceText(t, ristorno.withholding_reference)}
                 {ristorno.withholding_reference.source_url && (
-                  <> · <Anchor href={ristorno.withholding_reference.source_url} target="_blank" rel="noopener noreferrer" size="xs">{t('cooperative.ristorni.source')}</Anchor></>
+                  <> · <Anchor href={ristorno.withholding_reference.source_url} target="_blank" rel="noopener noreferrer" size="xs"
+                    data-test-subj={`cooperative-ristorno-source-${ristorno.id}`}>{t('cooperative.ristorni.source')}</Anchor></>
                 )}
               </Text>
             )}

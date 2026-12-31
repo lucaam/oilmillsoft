@@ -56,7 +56,8 @@ const OVERVIEW = { cooperative_mode: 'on', enabled: true, member_delivery_defaul
   campaign: CAMPAIGN, campaigns: [CAMPAIGN] }
 const POLICY = { cooperative_mode: 'off', member_delivery_default: 'contribution', share_nominal_value: null, share_value_min: null,
   share_value_max: null, advance_max_ratio: '0.80', member_invoice_mode: 'cooperative_issues', ristorno_withholding: 'off',
-  prevalence_warning_ratio: '0.50', updated_at: null, updated_by_username: null }
+  prevalence_warning_ratio: '0.50', member_price_vat_mode: 'net', cooperative_vat_regime: 'unknown', social_year_start_month: 7,
+  updated_at: null, updated_by_username: null }
 const MEMBER = { id: 9, number: 1, category: 'cooperator', status: 'active', customer: { id: 30, customer_number: 'C0030', full_name: 'Socio Uno' },
   admission_date: '2026-05-01', exit_date: null, admission_resolution: 'Delibera n. 1', shares: { shares: 4, subscribed: '100.00', paid: '100.00', outstanding: '0.00' },
   files: { application: null, admission: null, exit: null }, share_movements: [], commitments: [] }
@@ -113,7 +114,7 @@ describe('cooperative helpers', () => {
       .toBe('Parte a capitale (450,00 €): trattamento IVA e ritenuta da verificare.')
     expect(spaced(cooperativeWarningText(t, { code: 'commitment_shortfall', shortfall_kg: '120.500' }))).toBe('Mancano 120,5 kg rispetto all\'impegno.')
     expect(cooperativeWarningText(t, { code: 'prevalence_below_threshold', ratio_percent: '45.20', threshold_percent: '50.00' }))
-      .toBe('Prevalenza al 45,2\u00a0%, sotto la soglia del 50\u00a0% (solo informativa).')
+      .toBe('Prevalenza al 45,2%, sotto la soglia del 50% (solo informativa).')
     expect(spaced(cooperativeErrorText(t, new ApiError('x', 400, { code: 'cash_limit', limit: '5000.00', amount: '6000.00' }), 'cooperative.request_failed')))
       .toBe('Contanti non ammessi da 5000,00 € in su.')
     expect(spaced(cooperativeErrorText(t, new ApiError('x', 409, { code: 'share_payment_exceeds_subscribed', outstanding: '75.00', amount: '100.00' }),
@@ -201,6 +202,16 @@ describe('the cooperative policy panel', () => {
     unmount()
     const { container } = wrap(<CooperativePolicyPanel user={{ role: 'tablet' }} onSaved={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('says when the rules cannot be read, and reads them again on request', async () => {
+    let reads = 0
+    server([['/admin-policy/cooperative/', () => ((reads += 1) > 1 ? POLICY : [{ detail: 'Errore interno.' }, 500])]])
+    wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-cooperative-error')).toHaveTextContent('Errore interno.')
+    fireEvent.click(screen.getByTestId('policy-cooperative-retry'))
+    expect(await screen.findByTestId('policy-cooperative-panel')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-cooperative-error')).toBeNull()
   })
 })
 

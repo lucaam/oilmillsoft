@@ -1,6 +1,5 @@
 {
   "cooperative": {
-    "retry": "Riprova",
     "close": "Chiudi",
     "cancel": "Annulla",
     "save": "Salva",
@@ -57,12 +56,12 @@
       "share_value_max": "Capitale massimo del socio",
       "share_value_max_help": "Dallo statuto: nessun valore di legge precaricato.",
       "advance_max_ratio": "Rapporto massimo degli acconti",
-      "advance_max_ratio_help": "Quota del valore stimato oltre la quale un acconto chiede una conferma (0,80 = 80 %).",
+      "advance_max_ratio_help": "Quota del valore stimato oltre la quale un acconto chiede una conferma (0,80 = 80%).",
       "ristorno_withholding": "Ritenuta sui ristorni a capitale",
       "ristorno_withholding_off": "No",
       "ristorno_withholding_on": "Sì",
       "prevalence_warning_ratio": "Soglia di prevalenza",
-      "prevalence_warning_ratio_help": "Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50 %).",
+      "prevalence_warning_ratio_help": "Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50%).",
       "member_price_vat_mode": "IVA del prezzo deliberato",
       "member_price_vat_mode_help": "Da verificare con il commercialista. Imponibile: al socio si aggiunge l'IVA; IVA compresa: la fattura la scorpora.",
       "member_price_vat_mode_net": "Imponibile, IVA in aggiunta",
@@ -378,7 +377,7 @@
     "ristorni": {
       "load_failed": "Impossibile caricare i ristorni.",
       "title": "{{ref}} del {{date}}",
-      "summary": "Deliberati {{total}}, assegnati {{allocated}}; riparto per {{basis}}, {{capital}}\u00a0% a capitale.",
+      "summary": "Deliberati {{total}}, assegnati {{allocated}}; riparto per {{basis}}, {{capital}}% a capitale.",
       "legal_note": "Deduzione: {{reference}}.",
       "allocations": "Riparto",
       "no_allocations": "Non ancora ripartito.",
@@ -483,7 +482,7 @@
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} fuori dai valori dello statuto.",
       "commitment_shortfall": "Mancano {{shortfall_kg}} rispetto all'impegno.",
-      "prevalence_below_threshold": "Prevalenza al {{ratio_percent}}\u00a0%, sotto la soglia del {{threshold_percent}}\u00a0% (solo informativa).",
+      "prevalence_below_threshold": "Prevalenza al {{ratio_percent}}%, sotto la soglia del {{threshold_percent}}% (solo informativa).",
       "advance_exceeds_estimate": "Gli acconti ({{advances}} già dati + {{amount}}) superano {{limit}}, il limite sul valore stimato di {{estimate}}.",
       "negative_balance": "Saldo a debito del socio n. {{member_number}}: {{amount}} (gestione del conguaglio da verificare).",
       "pool_mismatch": "Un conferimento biologico o certificato finisce in un comparto diverso.",

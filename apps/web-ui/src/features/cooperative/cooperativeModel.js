@@ -6,7 +6,6 @@ import { FOUR_DIGIT_YEAR, formatDate, formatEuro, formatKg, formatNumber, format
 // to say before sending.
 
 export const EXIT_STATUSES = Object.freeze(['withdrawn', 'excluded', 'deceased'])
-export const MEMBER_STATUSES = Object.freeze(['active', ...EXIT_STATUSES])
 export const CATEGORIES = Object.freeze(['cooperator', 'investor'])
 export const SHARE_KINDS = Object.freeze(['subscription', 'payment', 'refund', 'revaluation'])
 export const METHODS = Object.freeze(['per_kg_olives', 'per_yield', 'per_quality', 'points'])
@@ -44,7 +43,7 @@ export const kg = (value, digits = 3) => (value === null || value === undefined 
 const EURO_KEYS = Object.freeze(['limit', 'estimate', 'advances', 'amount', 'outstanding', 'paid', 'expected_amount', 'allocated',
   'total_amount', 'residual', 'subscribed', 'share_value_min', 'share_value_max', 'expected', 'share_nominal_value', 'capital'])
 const KG_KEYS = Object.freeze(['shortfall_kg', 'expected_kg', 'delivered_kg'])
-// decimals the texts follow with their unit (« %»): the language's separator only
+// decimals the texts follow with their unit («%»): the language's separator only
 const DECIMAL_KEYS = Object.freeze(['ratio_percent', 'threshold_percent', 'kg_ratio_percent', 'value_ratio_percent', 'free_acidity'])
 
 // The values a translated code may name (numbers, dates, codes: never a name).
