@@ -56,7 +56,7 @@ const vatRateValue = (value) => {
 }
 
 const vatRateText = (rate, defaultRate, t) => {
-  if (rate !== null && rate !== undefined && rate !== '') return `${formatNumber(rate, { maximumFractionDigits: 2 })}\u00a0%`
+  if (rate !== null && rate !== undefined && rate !== '') return `${formatNumber(rate, { maximumFractionDigits: 2 })}%`
   return defaultRate ? t('price_list.page.vat_default', { rate: formatNumber(defaultRate, { maximumFractionDigits: 2 }) }) : '—'
 }
 

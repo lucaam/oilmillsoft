@@ -37,7 +37,7 @@ test.describe.serial('Listino servizi', () => {
     await page.goto('/price_list')
     // review C2: the list says whether its prices include VAT (the policy's default: included) and the default rate
     await expect(page.locator('[data-test-subj="price-vat-callout"]')).toContainText(/IVA inclusa|VAT included/)
-    await expect(page.locator('[data-test-subj="price-vat-callout"]')).toContainText(/4\s%/)
+    await expect(page.locator('[data-test-subj="price-vat-callout"]')).toContainText(/4%/)
     // the seed's list is there, in force
     await expect(page.locator('[data-test-subj="price-item-row-MOL"]')).toBeVisible()
 
@@ -69,7 +69,7 @@ test.describe.serial('Listino servizi', () => {
     await expect(row).toContainText(/13[.,]50/)
     await expect(row).toContainText(/15[.,]00/)
     await expect(row).toContainText(/2 (q\.li|q)\b/)
-    await expect(row.locator('[data-test-subj="price-item-vat"]')).toHaveText('10 %')
+    await expect(row.locator('[data-test-subj="price-item-vat"]')).toHaveText('10%')
 
     // the office: the same list, no edit controls, and the API refuses the PATCH
     await loginAs(page, 'office')

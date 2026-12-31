@@ -126,7 +126,7 @@ describe('CreditsPolicyPanel (C1, C2)', () => {
     ])
     const onSaved = vi.fn()
     wrap(<CreditsPolicyPanel user={admin} onSaved={onSaved} />)
-    expect(await screen.findByTestId('policy-credits-default-vat-rate')).toHaveTextContent('Aliquota predefinita 4 %')
+    expect(await screen.findByTestId('policy-credits-default-vat-rate')).toHaveTextContent('Aliquota predefinita 4%')
     expect(screen.getByTestId('policy-recon-item-MILLING_NOT_CERTIFIED')).toBeInTheDocument()
     fireEvent.change(screen.getByTestId('policy-credits-vat-mode'), { target: { value: 'excluded' } })
     fireEvent.change(screen.getByTestId('policy-recon-certification-grace'), { target: { value: '0' } })
