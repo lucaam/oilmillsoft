@@ -25,3 +25,14 @@ def test_a_profile_made_on_first_use_is_the_one_the_signal_makes(superuser, role
     assert (from_signal.role, from_signal.get_auto_close_fullscreen_views(), from_signal.is_active) == (role, auto_close, True)
     assert made.notification_preferences == from_signal.notification_preferences
 
+
+
+def test_a_profile_made_on_first_use_takes_the_auto_close_of_its_new_role_like_the_signals():
+    from_signal = User.objects.create_user(username="signal", password="Password123!").profile
+    made = _get_or_create_profile(_without_profile("first-use"))
+    for profile in (from_signal, made):
+        profile.role = UserProfile.ROLE_OFFICE
+        profile.save(update_fields=["role", "updated_at"])
+        profile.refresh_from_db()
+    assert from_signal.get_auto_close_fullscreen_views() is False
+    assert made.get_auto_close_fullscreen_views() is False
