@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { can } from '../capabilities'
 import { getApiConfig } from '../config'
 import { ApiError, DATA_CHANGED_EVENT, RESYNC_EVENT, apiFetch } from '../lib/api'
@@ -73,9 +73,6 @@ export function NotificationProvider({ children, user, enabled = true }) {
   // the types of notificationTypes.js this role may choose
   const notificationTypes = useMemo(() => typeMapFor(user?.role), [user?.role])
   const [preferences, setPreferences] = useState(() => [...NOTIFICATION_TYPES])
-  const preferencesRef = useRef(preferences)
-  const userIdRef = useRef(user?.id ?? null)
-  userIdRef.current = user?.id ?? null
   // True only after the user toggles a preference: the initial/hydrated values must never
   // be PATCHed back (that used to overwrite the server preferences on every page load).
   const userEditedPreferencesRef = useRef(false)
@@ -89,10 +86,6 @@ export function NotificationProvider({ children, user, enabled = true }) {
   }, [changePreferences])
   const shownToasts = useRef(new Set())
   const { t } = useTranslation()
-  // The websockets outlive the renders: they hand every event to the latest handler (current
-  // role, language and callbacks), assigned below.
-  const handleEventRef = useRef(() => {})
-  const handleStaffEventRef = useRef(() => {})
   const inRouter = useInRouterContext()
   const navigateRef = useRef(null)
   // A staff link: the focus target (the page highlights what it names), then the path.
@@ -209,7 +202,6 @@ export function NotificationProvider({ children, user, enabled = true }) {
   useEffect(() => {
     if (!enabled) return
     if (typeof window === 'undefined') return
-    preferencesRef.current = preferences
     window.localStorage.setItem(storageKey, JSON.stringify(preferences))
 
     // Persist per-user preferences to backend only when the user changed them.
@@ -241,7 +233,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
         // events sent while the socket was closed are lost: every page reloads (oilmill:resync)
         if (gap) window.dispatchEvent(new CustomEvent(RESYNC_EVENT, { detail: { source: 'websocket' } }))
       },
-      onMessage: (payload) => handleEventRef.current(payload),
+      onMessage: (payload) => handleEvent(payload),
       onClose: (event, { reconnect, isDisposed }) => {
         setRealtime('polling')
         const authLost = () => window.dispatchEvent(new CustomEvent('oilmill:auth-lost', { detail: { code: event.code } }))
@@ -274,7 +266,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
   }, [enabled])
 
   // The staff channel (/ws/staff/, STAFF only): the office's events, ids and states only, for the
-  // pages (onDataChanged) and the office's toasts (handleStaffEventRef).
+  // pages (onDataChanged) and the office's toasts (handleStaffEvent).
   // A secondary channel: it never moves the realtime indicator and never signs the user out
   // (the operations channel owns the session). A refusal (4403) stops it, any other close
   // reconnects with the backoff, and a reconnection after a gap emits `oilmill:resync`.
@@ -291,7 +283,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       onOpen: ({ gap }) => {
         if (gap) window.dispatchEvent(new CustomEvent(RESYNC_EVENT, { detail: { source: 'staff_websocket' } }))
       },
-      onMessage: (payload) => handleStaffEventRef.current(payload),
+      onMessage: (payload) => handleStaffEvent(payload),
       onClose: (event, { reconnect }) => {
         if (event.code === 4403) return
         reconnect()
@@ -379,8 +371,9 @@ export function NotificationProvider({ children, user, enabled = true }) {
   // Events of the staff channel: the pages' refetch signal (onDataChanged with the event's
   // prefix), with its ids; then, for the office's types the user chose, a toast with a generic
   // text and its link (staffEvents.js). The synchronisation events (credit.updated,
-  // stock.updated...) only refresh the pages.
-  handleStaffEventRef.current = (payload) => {
+  // stock.updated...) only refresh the pages. The websockets outlive the renders: an event meets
+  // the user, the preferences and the language of the latest one.
+  const handleStaffEvent = useEffectEvent((payload) => {
     if (!payload || typeof payload.event !== 'string' || !payload.event) {
       console.warn('[NotificationProvider] staff payload missing event')
       return
@@ -388,8 +381,8 @@ export function NotificationProvider({ children, user, enabled = true }) {
     window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: staffEventDetail(payload) }))
 
     if (!isStaffToastType(payload.event)) return
-    if (payload.actor_id != null && payload.actor_id === userIdRef.current) return
-    if (!preferencesRef.current.includes(payload.event)) return
+    if (payload.actor_id != null && payload.actor_id === user?.id) return
+    if (!preferences.includes(payload.event)) return
     const toast = staffToast(payload, t)
     notify({
       type: toast.kind,
@@ -401,10 +394,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
       onClick: toast.link ? () => openLink(toast.link) : null,
       openPanelOnClick: false,
     })
-  }
+  })
 
   // Events from the operations websocket (the effect above): refetch signal, then the toast.
-  handleEventRef.current = (payload) => {
+  const handleEvent = useEffectEvent((payload) => {
     if (!payload || !payload.event) {
       console.warn('[NotificationProvider] websocket payload missing event', payload)
       return
@@ -415,10 +408,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
     window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: payload.event, id: payload.id } }))
 
     // No toast for what this user just did.
-    if (payload.actor_id != null && payload.actor_id === userIdRef.current) {
+    if (payload.actor_id != null && payload.actor_id === user?.id) {
       return
     }
-    if (!preferencesRef.current.includes(payload.event)) {
+    if (!preferences.includes(payload.event)) {
       return
     }
 
@@ -515,7 +508,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
         })
         break
     }
-  }
+  })
 
   const activateNotification = useCallback((notification) => {
     if (!notification) return

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Group, Tooltip } from '@mantine/core'
 import { IconClock, IconDeviceMobile, IconMail } from '@tabler/icons-react'
@@ -58,8 +58,10 @@ function NoticeButtons({ ticket }) {
   const latest = latestNotice(state?.results)
   const pending = latest?.status === 'queued'
 
-  const pendingRef = useRef(false)
-  pendingRef.current = pending
+  // an outcome matters while a notice is queued (the latest state, not the subscription's)
+  const loadIfPending = useEffectEvent(() => {
+    if (pending) load()
+  })
 
   // outcomes (while one is queued) and consent changes from the websocket; a gap (resync); a
   // bulk send from this tab
@@ -67,7 +69,7 @@ function NoticeButtons({ ticket }) {
     const stop = onDataChanged(['customer_notification.', 'customer.'], (detail) => {
       const event = detail?.event || ''
       if (event === 'resync') load()
-      else if (event.startsWith('customer_notification.')) { if (pendingRef.current) load() }
+      else if (event.startsWith('customer_notification.')) loadIfPending()
       else if (detail?.id === customerId) load()
     })
     window.addEventListener(NOTICES_CHANGED_EVENT, load)
