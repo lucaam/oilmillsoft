@@ -547,9 +547,24 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
 # --- enqueue / remove -----------------------------------------------------------------------
 
 
-def _shifted(ticket):
-    """The partite a booking moved one place later to make room for ``ticket``: their positions, for the undo."""
-    shifts = getattr(ticket, "position_shifts", None)
+def make_room(position, *, exclude):
+    """The waiting partite from ``position`` on, one place later: ``[[id, position before], ...]`` by id."""
+    # under the queue's capacity lock, which every writer of the positions holds: the booked partita takes the place
+    # of the first one, never the same position as the one before it (the advance orders by position)
+    rows = list(Q.objects.select_for_update(of=("self",)).filter(status__in=REMOVABLE, position__gte=position)
+                .exclude(pk=exclude).order_by("id").values_list("id", "position"))
+    Q.objects.filter(pk__in=[pk for pk, _before in rows]).update(position=F("position") + 1)
+    return [[pk, before] for pk, before in rows]
+
+
+def restore_positions(shifted):
+    """The undo of ``make_room``: each partita still waiting one place later goes back to its position."""
+    for pk, before in shifted or []:
+        Q.objects.filter(pk=pk, status__in=REMOVABLE, position=before + 1).update(position=before)
+
+
+def _shifted(shifts):
+    """The partite a booking moved one place later (``make_room``): their positions, for the undo."""
     return {"shifted_positions": shifts} if shifts else {}
 
 
@@ -557,12 +572,12 @@ def enqueue_weighings(customer, weighings, *, actor, auto=False):
     """One partita with ``weighings`` (all of ``customer``, validated or manual, free)."""
     with transaction.atomic():
         ticket = create_partita(customer, weighings, require_eligible=True, status=Q.STATUS_QUEUED, milling_due_date=milling_due_date(weighings))
-        booking_service.on_partita_created(ticket, actor=actor)  # the customer's checked-in booking
+        _booking, shifts = booking_service.on_partita_created(ticket, actor=actor)  # the customer's checked-in booking
         event = audit(
             "queue.enqueued",
             {"ticket_id": ticket.id, "customer_number": customer.customer_number, "queue_number": ticket.queue_number,
              "weighing_ids": [w.id for w in weighings], "auto_enqueue": auto,
-             **({"booking_id": ticket.booking_id} if ticket.booking_id else {}), **_shifted(ticket)},
+             **({"booking_id": ticket.booking_id} if ticket.booking_id else {}), **_shifted(shifts)},
             actor=actor,
             target=ticket,
             after=_snapshot(ticket),
@@ -687,7 +702,7 @@ def _join(ticket_id, weighings, *, actor, auto=False):
     ticket.milling_due_date = milling_due_date(list(ticket.weighings.all()))
     ticket.save(update_fields=["milling_due_date", "updated_at"])
     # as at an enqueue: the customer's checked-in booking takes the partita, unless it has one
-    booking = booking_service.on_partita_created(ticket, actor=actor)
+    booking, _shifts = booking_service.on_partita_created(ticket, actor=actor)
     event = audit(
         "queue.weighings_attached",
         {"ticket_id": ticket.id, "customer_number": customer_number_of(ticket), "queue_number": ticket.queue_number,
@@ -838,17 +853,17 @@ def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=No
 def enqueue_manual(customer, olives_kg, *, actor):
     """A partita typed by hand (no weighings recorded, e.g. olives weighed elsewhere)."""
     with transaction.atomic():
-        lock_capacity()  # the booking it takes may move the waiting partite (booking._make_room)
+        lock_capacity()  # the booking it takes may move the waiting partite (make_room)
         ticket = Q.objects.create(
             customer=customer, status=Q.STATUS_QUEUED, olives_kg=olives_kg,
             milling_due_date=milling_due_date(free_weighings(customer)),
         )
-        booking_service.on_partita_created(ticket, actor=actor)  # the customer's checked-in booking
+        _booking, shifts = booking_service.on_partita_created(ticket, actor=actor)  # the customer's checked-in booking
         event = audit(
             "queue.enqueued",
             {"ticket_id": ticket.id, "customer_number": customer.customer_number, "queue_number": ticket.queue_number,
              "weighing_ids": [], "auto_enqueue": False, **({"booking_id": ticket.booking_id} if ticket.booking_id else {}),
-             **_shifted(ticket)},
+             **_shifted(shifts)},
             actor=actor,
             target=ticket,
             after=_snapshot(ticket),
@@ -1001,7 +1016,7 @@ def undo(event_id, *, actor):
             if not exists:
                 raise QueueError("La partita non è più in coda: non si può annullare l'inserimento.", code="stale_status")
             remove(ticket_id, actor=actor, event_type="queue.undo.enqueued", expect_status=Q.STATUS_QUEUED)
-            booking_service.restore_positions(payload.get("shifted_positions"))
+            restore_positions(payload.get("shifted_positions"))
             detail = "Inserimento in coda annullato."
         elif event.event_type == "queue.status_changed":
             if not exists:

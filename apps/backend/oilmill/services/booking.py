@@ -16,7 +16,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date, parse_datetime
@@ -1284,34 +1284,21 @@ def _slot_order_next(ticket, booking):
     return None
 
 
-def _make_room(position, *, exclude):
-    """The waiting partite from ``position`` on, one place later: ``[[id, position before], ...]`` by id."""
-    # under the queue's capacity lock, which every writer of the positions holds: the booked partita takes the place
-    # of the first one, never the same position as the one before it (the advance orders by position)
-    rows = list(QueueTicket.objects.select_for_update(of=("self",)).filter(status__in=WAITING, position__gte=position)
-                .exclude(pk=exclude).order_by("id").values_list("id", "position"))
-    QueueTicket.objects.filter(pk__in=[pk for pk, _before in rows]).update(position=F("position") + 1)
-    return [[pk, before] for pk, before in rows]
-
-
-def restore_positions(shifted):
-    """The undo of ``_make_room``: each partita still waiting one place later goes back to its position."""
-    for pk, before in shifted or []:
-        QueueTicket.objects.filter(pk=pk, status__in=WAITING, position=before + 1).update(position=before)
-
-
 def _convert(booking, ticket, *, actor, policy=None, now=None):
     """Link the partita to the checked-in booking (both locked by the caller, under the queue's capacity lock); with
-    ``slot_order`` it takes the place of the first partita after its slot, ``ticket.position_shifts`` the ones moved."""
+    ``slot_order`` it takes the place of the first partita after its slot. Returns the partite moved
+    (``queue.make_room``)."""
+    from . import queue
+
     policy = policy or _policy()
     now = now or timezone.now()
     fields = ["booking", "updated_at"]
     ticket.booking = booking
-    ticket.position_shifts = []
+    shifts = []
     if policy.booking_queue_priority == AdminPolicy.BOOKING_PRIORITY_SLOT and ticket.status in WAITING:
         other = _slot_order_next(ticket, booking)
         if other is not None and other.position < ticket.position:
-            ticket.position_shifts = _make_room(other.position, exclude=ticket.pk)
+            shifts = queue.make_room(other.position, exclude=ticket.pk)
             ticket.position = other.position
             fields.append("position")
     ticket.save(update_fields=fields)
@@ -1324,17 +1311,18 @@ def _convert(booking, ticket, *, actor, policy=None, now=None):
                                 "email_hmac", "updated_at"])
     audit("booking.converted", {**_booking_ids(booking), "ticket_id": ticket.id, "queue_number": ticket.queue_number,
                                 "queue_priority": policy.booking_queue_priority, "position": ticket.position,
-                                **({"shifted_positions": ticket.position_shifts} if ticket.position_shifts else {})},
+                                **({"shifted_positions": shifts} if shifts else {})},
           actor=actor, target=booking)
     publish(booking, actor=actor)
-    return ticket
+    return shifts
 
 
 def on_partita_created(ticket, *, actor):
     """Inside services.queue's enqueue, or the join of deliveries to a partita without a booking: the customer's
-    checked-in booking of today takes the partita; ``skip_locked`` leaves one being checked in to its check-in."""
+    checked-in booking of today takes the partita; ``skip_locked`` leaves one being checked in to its check-in.
+    Returns ``(booking or None, the partite moved)``."""
     if ticket.customer_id is None or ticket.booking_id is not None or ticket.account != QueueTicket.ACCOUNT_THIRD_PARTY:
-        return None
+        return None, []
     booking = (
         Booking.objects.select_for_update(of=("self",), skip_locked=True).select_related("slot")
         .filter(customer_id=ticket.customer_id, status=B.STATUS_CHECKED_IN, checked_in_at__gte=start_of(timezone.localdate()),
@@ -1342,9 +1330,8 @@ def on_partita_created(ticket, *, actor):
         .order_by("slot__starts_at", "id").first()
     )
     if booking is None:
-        return None
-    _convert(booking, ticket, actor=actor)
-    return booking
+        return None, []
+    return booking, _convert(booking, ticket, actor=actor)
 
 
 def on_partita_removed(ticket, *, actor):
@@ -1396,10 +1383,14 @@ def _attach_partita(booking, *, actor):
     customer = booking.customer
     open_ticket = _open_partita(customer)
     if open_ticket is not None:
-        return _convert(booking, open_ticket, actor=actor), None
+        _convert(booking, open_ticket, actor=actor)
+        return open_ticket, None
     if not queue.free_weighings(customer):
         late = _open_partita(customer)  # a new statement: it sees the partita the deliveries are in now
-        return (_convert(booking, late, actor=actor), None) if late is not None else (None, None)
+        if late is None:
+            return None, None
+        _convert(booking, late, actor=actor)
+        return late, None
     try:
         # a partita takes one booking: the deliveries never join one that has another
         ticket, _event = queue.enqueue_request(customer, actor=actor, unbooked_only=True)
@@ -1408,7 +1399,8 @@ def _attach_partita(booking, *, actor):
             held = QueueTicket.objects.select_for_update(of=("self",)).filter(
                 pk=exc.extra.get("queue_ticket_id"), booking__isnull=True, status__in=WAITING).first()
             if held is not None:
-                return _convert(booking, held, actor=actor), None
+                _convert(booking, held, actor=actor)
+                return held, None
         return None, {"code": exc.code}
     booking.refresh_from_db()
     if booking.status == B.STATUS_CONVERTED:
@@ -1416,7 +1408,10 @@ def _attach_partita(booking, *, actor):
     # the deliveries joined an existing partita (same day): the booking follows it, as it follows a new one
     joined = QueueTicket.objects.select_for_update(of=("self",)).filter(pk=ticket.pk, booking__isnull=True,
                                                                          status__in=WAITING).first()
-    return (_convert(booking, joined, actor=actor), None) if joined is not None else (None, None)
+    if joined is None:
+        return None, None
+    _convert(booking, joined, actor=actor)
+    return joined, None
 
 
 def _attachable(customer_id) -> bool:
