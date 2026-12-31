@@ -8,11 +8,11 @@ documents, the reconciliation items.
 
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import partial
 
 from django.db import IntegrityError, transaction
 from django.db.models import Min, Sum
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from ..errors import DomainError
 from ..models import (
@@ -34,7 +34,7 @@ from ..models import (
     QueueTicket,
     RetailSale,
 )
-from . import staff_alerts, thresholds
+from . import common, staff_alerts, thresholds
 from .audit import record as audit
 from .common import CENT, quantize, text, user_or_none
 from .einvoicing.common import visible_fiscal_documents
@@ -89,25 +89,7 @@ def parse_amount(value, field="amount", *, required=True, maximum=MAX_AMOUNT):
     return rounded
 
 
-def parse_day(value, field, *, default=None, allow_future=False):
-    """An ISO date (``YYYY-MM-DD``); ``default`` when absent; 400 ``invalid_date`` otherwise, or ``date_in_future``
-    when it is after today (Europe/Rome) and the future is not allowed."""
-    if value is None or value == "":
-        if default is not None:
-            return default
-        raise CreditError(400, "invalid_date", f"Data mancante ({field}).", field=field)
-    if isinstance(value, date):
-        day = value
-    else:
-        try:
-            day = parse_date(str(value).strip())
-        except ValueError:
-            day = None
-    if day is None:
-        raise CreditError(400, "invalid_date", f"Data non valida ({field}).", field=field)
-    if not allow_future and day > timezone.localdate():
-        raise CreditError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
-    return day
+parse_day = partial(common.parse_day, error=CreditError, details={"invalid": "Data non valida ({field})."})
 
 
 def is_choice(value, choices) -> bool:

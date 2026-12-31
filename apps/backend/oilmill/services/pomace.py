@@ -34,6 +34,7 @@ from ..models import (
 from . import archive, staff_alerts
 from .audit import record as audit
 from .common import MILLI, as_id, local_day, quantize, text, user_or_none
+from .credits import parse_day  # the dates of the pomace answer with the credits' error
 from .partita import is_third_party, require_third_party
 
 logger = logging.getLogger(__name__)
@@ -144,12 +145,6 @@ def parse_moment(value, field="occurred_at"):
     from . import byproducts
 
     return byproducts.parse_moment(value, field)
-
-
-def parse_day(value, field, *, default=None, allow_future=False):
-    from . import credits
-
-    return credits.parse_day(value, field, default=default, allow_future=allow_future)
 
 
 def text_field(data, field, maximum=TEXT_MAX, *, required=False, code=None):
