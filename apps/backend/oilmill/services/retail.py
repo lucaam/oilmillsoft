@@ -262,7 +262,7 @@ def _lot_category(run):
     return category or oc.PENDING  # a lot recorded without one: as "in attesa"
 
 
-def _check_lot(run, article, fmt, to_confirm):
+def _check_lot(run, article, fmt):
     finished_goods.require_mill_lot(run)
     if not any(line.format_id == fmt.id for line in run.lines.all()):
         raise RetailError(409, "article_format_mismatch", f"Il lotto {run.lot_code} non ha confezioni del formato dell'articolo {article.code}.",
@@ -342,7 +342,7 @@ def create_sale(data, *, actor):
                 if key in seen:
                     raise RetailError(400, "duplicate_line", "Lo stesso lotto e formato compare due volte.", index=index)
                 seen.add(key)
-                _check_lot(run, article, fmt, to_confirm)
+                _check_lot(run, article, fmt)
                 free = finished_goods.available(run.id, fmt.id)
                 if units > free:
                     raise RetailError(409, "lot_stock_negative", f"Il lotto {run.lot_code} ha {free} confezioni {fmt.code} disponibili.",
@@ -555,7 +555,7 @@ def _record(body, *, actor, sale=None):
 def confirm(sale_id, data, *, actor):
     data = data if isinstance(data, dict) else {}
     if _bool(data.get("rt_document_pending"), "rt_document_pending"):
-        return confirm_without_document(sale_id, data, actor=actor)
+        return confirm_without_document(sale_id, actor=actor)
     with transaction.atomic():
         credits.lock_customer(_customer_of(sale_id))  # 1, then the sale (rt.record locks it again: the same row)
         sale = _locked_sale(sale_id)
@@ -566,7 +566,7 @@ def confirm(sale_id, data, *, actor):
     return sale, warnings
 
 
-def confirm_without_document(sale_id, data, *, actor):
+def confirm_without_document(sale_id, *, actor):
     """A draft confirmed before its document ("emesso dopo"): ``RETAIL_WITHOUT_RT_DOCUMENT``."""
     with transaction.atomic():
         credits.lock_customer(_customer_of(sale_id))

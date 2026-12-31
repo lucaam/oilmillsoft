@@ -274,7 +274,7 @@ def conventional_end(contract):
     return date.fromisoformat(warning["conventional_end_date"]) if warning and warning["conventional_end_date"] else None
 
 
-def _contract_fields(data, contract, *, creating):
+def _contract_fields(data, *, creating):
     """The validated fields of a contract body (all of them at the creation, the editable ones after)."""
     values = {}
     if creating:
@@ -371,7 +371,7 @@ def contract_snapshot(contract) -> dict:
 def create_contract(data, *, actor):
     """A new contract (ADMINS): ``(contract, warnings)``; ``prices`` in the body are its first prices."""
     data = data if isinstance(data, dict) else {}
-    values = _contract_fields(data, None, creating=True)
+    values = _contract_fields(data, creating=True)
     contract = PurchaseContract(**values, created_by=user_or_none(actor))
     warnings = _check_contract(contract, acknowledged(data))
     prices = data.get("prices") or []
@@ -409,7 +409,7 @@ def update_contract(contract_id, data, *, actor):
         if contract.voided_at is not None:
             raise PurchaseError(409, "contract_voided", "Il contratto è annullato.", contract_id=contract.id)
         before = contract_snapshot(contract)
-        for field, value in _contract_fields(data, contract, creating=False).items():
+        for field, value in _contract_fields(data, creating=False).items():
             setattr(contract, field, value)
         codes = acknowledged(data)
         if not {"end_date", "derogation_reason"} & set(data):
