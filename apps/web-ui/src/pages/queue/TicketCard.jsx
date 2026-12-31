@@ -277,9 +277,8 @@ export default function TicketCard({
   }
 
   const errorBox = (error || problem) && (
-    <ErrorAlert error={error?.message ?? problem.message} data-test-subj="queue-card-error">
+    <ErrorAlert error={error?.message ?? problem.message} onRetry={error?.retry} retryTestSubj="queue-card-retry" data-test-subj="queue-card-error">
       <Group gap="xs" mt="xs" wrap="wrap">
-        {error?.retry && <Button variant="default" data-test-subj="queue-card-retry" onClick={error.retry}>{t('queue.board.retry')}</Button>}
         {!error && problem?.kind === 'retrying' && <Button variant="default" data-test-subj="queue-card-retry" onClick={() => act('retry-op')}>{t('queue.board.retry_now')}</Button>}
         {!error && problem && <Button variant="subtle" color="red" data-test-subj="queue-card-discard" onClick={() => act('discard-op')}>{t('queue.board.discard')}</Button>}
         {error && <Button variant="subtle" data-test-subj="queue-card-error-dismiss" onClick={() => onDismissError?.(ticket)}>{t('queue.board.dismiss')}</Button>}

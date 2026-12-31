@@ -60,11 +60,7 @@ export default function AddToQueueFlyout({
 
   let suggestionsBody
   if (suggestionsError && suggestions.length === 0) {
-    suggestionsBody = (
-      <ErrorAlert error={t('queue.board.suggestions_failed')} data-test-subj="queue-suggestions-error">
-        <Button mt="xs" variant="default" onClick={onRetry} data-test-subj="queue-suggestions-retry">{t('queue.board.retry')}</Button>
-      </ErrorAlert>
-    )
+    suggestionsBody = <ErrorAlert error={t('queue.board.suggestions_failed')} onRetry={onRetry} retryTestSubj="queue-suggestions-retry" data-test-subj="queue-suggestions-error" />
   } else if (suggestions.length === 0) {
     suggestionsBody = <EmptyState compact title={t('queue.board.suggestions_empty')} data-test-subj="queue-suggestions-empty" />
   } else {
