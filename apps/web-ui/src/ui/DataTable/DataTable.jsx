@@ -1,7 +1,7 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom'
 import { Box, Button, Group, Progress, Stack } from '@mantine/core'
-import { IconRefresh, IconSearchOff } from '@tabler/icons-react'
+import { IconSearchOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import EmptyState from '../EmptyState'
@@ -426,13 +426,8 @@ function DataTableView({
     const fallback = t('table.load_error')
     const node = isValidElement(error)
     errorAlert = (
-      <ErrorAlert error={error === true || node ? fallback : error} fallback={fallback} data-test-subj="data-table-error">
+      <ErrorAlert error={error === true || node ? fallback : error} fallback={fallback} onRetry={onRetry} retryTestSubj="data-table-retry" data-test-subj="data-table-error">
         {node && error}
-        {onRetry && (
-          <Button display="block" mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={onRetry} data-test-subj="data-table-retry">
-            {t('table.retry')}
-          </Button>
-        )}
       </ErrorAlert>
     )
   }
