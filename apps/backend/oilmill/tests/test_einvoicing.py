@@ -354,7 +354,9 @@ def test_f08_the_stamp_duty_starts_above_77_47(office, mill):
     assert taxed.stamp_duty_virtual is False  # VAT applied: no stamp duty
 
 
-def test_the_stamp_duty_charged_to_the_customer_is_an_n1_line(office, mill):
+def test_the_stamp_duty_charged_to_the_customer_is_an_n1_line(monkeypatch, office, mill):
+    # the references of DPR 633/72 and the schema 1.2.3: the files of 2026
+    _now(monkeypatch, 2026, 12, 14, 10, 0, client=office)
     AdminPolicyFactory(bollo_charged_to_customer=True)
     draft = h.free_draft(h.company_customer(), [{"description": "Operazione esente", "unit_price": "100.00", "vat_rate": "0",
                                                  "vat_nature": "N4"}])
@@ -404,14 +406,16 @@ def test_net_free_lines_compute_the_vat_per_rate(office, mill):
 
 def _molenda_partita(customer, kg="4.80", value="9.80"):
     ticket = h.closed_partita(customer)
-    OilSettlement.objects.create(ticket=ticket, payment_mode="oil", oil_produced_kg=D("80.00"), molenda_mode="value",
-                                 molenda_rate=D(value), molenda_kg_computed=D(kg), molenda_kg=D(kg),
-                                 oil_returned_kg=D("75.20"), amount_total=D("104.00"), amount_settled_in_oil=D("47.04"),
-                                 amount_due_cash=D("56.96"))
+    # delivered now by the test's clock (the field's default reads the real one)
+    OilSettlement.objects.create(ticket=ticket, delivered_at=timezone.now(), payment_mode="oil",
+                                 oil_produced_kg=D("80.00"), molenda_mode="value", molenda_rate=D(value),
+                                 molenda_kg_computed=D(kg), molenda_kg=D(kg), oil_returned_kg=D("75.20"),
+                                 amount_total=D("104.00"), amount_settled_in_oil=D("47.04"), amount_due_cash=D("56.96"))
     return ticket
 
 
-def test_f09_the_self_invoice_of_an_exempt_producer(office, mill):
+def test_f09_the_self_invoice_of_an_exempt_producer(monkeypatch, office, mill):
+    _now(monkeypatch, 2026, 12, 14, 10, 0, client=office)  # the self-invoice of art. 34 DPR 633/72, until 31/12/2026
     customer = h.producer()
     ticket = _molenda_partita(customer)
     missing = _draft_api(office, {"source": "self_invoice", "ticket_id": ticket.id})

@@ -136,7 +136,7 @@ test.describe('Bacheca della coda', () => {
     const q = queueApi(page)
     let ticket = null
     try {
-      // a partita milling since longer than the seeded #2 (started 30 minutes ago): Avanza
+      // a partita milling since longer than the seeded #2 (started in the half hour before the seed): Avanza
       // completes it; with the capacity at 1 it starts nothing
       ticket = await q.manualPartita('C0038', '250.00')
       await withAdminCapacity(2, () => q.setStatus(ticket, 'milling', { occurred_at: new Date(Date.now() - 90 * 60_000).toISOString() }))

@@ -445,6 +445,16 @@ def test_p13_the_writes_follow_the_matrix(client, role):
     assert post(client, "/api/v1/reconciliation/scan/").status_code == (202 if admin else 403)
 
 
+def test_the_factory_and_the_helper_never_give_two_documents_the_same_number():
+    from oilmill.tests import credit_helpers
+
+    # each counter runs on its own: at the same value both would give 0012-<n>, and a payment's new document
+    # would be refused as a duplicate of the factory's one (409 in test_p13_the_writes_follow_the_matrix)
+    upcoming = next(credit_helpers._numbers) + 1
+    made = FiscalDocumentFactory(__sequence=upcoming)
+    assert commercial()["number"] != made.number
+
+
 def test_p13_anonymous_users_get_403(client):
     customer = CustomerFactory()
     for url in (*STAFF_READS, f"/api/v1/customers/{customer.id}/account/"):

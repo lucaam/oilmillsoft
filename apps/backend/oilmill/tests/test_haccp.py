@@ -261,8 +261,11 @@ def test_the_entries_are_the_staffs(role):
     assert post(client, ENTRIES, water()).status_code == (201 if role in STAFF else 403)
 
 
+IN_AN_HOUR = "in an hour"  # read when the test runs: the collection may come long before it, or on another clock
+
+
 @pytest.mark.parametrize("changes, code, field", [
-    ({"occurred_at": (timezone.localtime() + timedelta(hours=1)).isoformat()}, "future_date", "occurred_at"),
+    ({"occurred_at": IN_AN_HOUR}, "future_date", "occurred_at"),
     ({"occurred_at": "ieri"}, "invalid_date", "occurred_at"),
     ({"values": {"report_number": "R-1"}}, "invalid_values", None),
     ({"values": {"laboratory": "Lab", "ph": "7"}}, "invalid_values", None),
@@ -279,6 +282,8 @@ def test_the_entries_are_the_staffs(role):
     ({"non_conformity_id": 999999}, "invalid_non_conformity", "non_conformity_id"),
 ])
 def test_an_entry_is_validated(office, changes, code, field):
+    if changes.get("occurred_at") == IN_AN_HOUR:
+        changes = {**changes, "occurred_at": (timezone.localtime() + timedelta(hours=1)).isoformat()}
     response = post(office, ENTRIES, water(**changes))
     assert (response.status_code, response.json()["code"]) == (400, code), response.json()
     assert response.json().get("field") == field
@@ -576,15 +581,16 @@ def test_a_closed_non_conformity_is_verified_once(office):
 
 
 def test_h04_the_non_conformity_of_a_lot_shows_the_ddt_of_its_recipients(office):
-    run = BottlingRunFactory(lot_year=2026, lot_number=3, lot_code="L26-0003")
+    # the factory's number: another lot of the test (the note below) never takes the same code
+    run = BottlingRunFactory()
     other_customer = CustomerFactory(full_name="Bottega degli Ulivi")
     first = DeliveryNoteLineFactory(run=run, note__customer=run.owner, units=10)
     DeliveryNoteLineFactory(run=run, note=first.note, units=5)  # another format, the same note
     second = DeliveryNoteLineFactory(run=run, note=DeliveryNoteFactory(customer=other_customer), units=20)
     DeliveryNoteLineFactory()  # another lot's note
-    nc = post(office, NCS, {"description": "Lotto con difetto di odore", "lot_codes": ["L26-0003"]}).json()
+    nc = post(office, NCS, {"description": "Lotto con difetto di odore", "lot_codes": [run.lot_code]}).json()
     trace = office.get(f"{NCS}{nc['id']}/").json()["traceability"]
-    assert [item["lot_code"] for item in trace] == ["L26-0003"]
+    assert [item["lot_code"] for item in trace] == [run.lot_code]
     notes = trace[0]["delivery_notes"]
     assert [(note["id"], note["customer"]["customer_number"], note["units"], note["liters"]) for note in notes] == [
         (first.note_id, run.owner.customer_number, 15, "75.00"),

@@ -22,6 +22,7 @@ from oilmill.models import (
     ProtectedFile,
     SpreadingEvent,
     SpreadingNotice,
+    SpreadingOrdinance,
     SpreadingRuleSet,
     UserProfile,
     VegetationWaterMovement,
@@ -40,6 +41,7 @@ from oilmill.tests.factories import (
     SpreadingParcelFactory,
     VegetationWaterContainerFactory,
 )
+from oilmill.tests.lock_helpers import interleave
 
 pytestmark = pytest.mark.django_db
 D = Decimal
@@ -173,8 +175,6 @@ def test_only_the_administrators_add_a_version_of_the_rules(office):
 
 @pytest.mark.django_db(transaction=True)
 def test_two_new_versions_of_the_rules_at_once_close_each_other_in_order(monkeypatch):
-    from oilmill.tests.lock_helpers import interleave
-
     h.setup(monkeypatch)
     january = ("january", lambda: spreading.create_rule_set(CAMPANIA_2027, actor=None), [(spreading, "lock_rule_sets")])
     february = ("february", lambda: spreading.create_rule_set({**CAMPANIA_2027, "valid_from": "2027-02-01"}, actor=None),
@@ -435,6 +435,44 @@ def test_two_events_at_once_never_exceed_the_limit(monkeypatch):
         thread.join()
     assert sorted(outcomes) == ["ok", "spreading_limit_exceeded"]
     assert SpreadingEvent.objects.filter(parcel=parcel).count() == 1
+
+
+# the first lock of an ordinance: the plots of its comune (the publication comes after it); of a
+# spreading: its plot (the ordinances are read after it)
+ORDINANCE_LOCKS = ((spreading, "publish"),)
+SPREADING_LOCKS = ((spreading, "suspension_of"),)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["ordinance", "spreading"])
+def test_a_suspension_recorded_while_a_spreading_is_recorded_on_its_comune(monkeypatch, first):
+    """The ordinance locks the comune's plots before it is written, the spreading its plot before it
+    reads the ordinances: the second waits for the first. A spreading after the ordinance is
+    refused; one before it stays, done before the suspension."""
+    h.setup(monkeypatch)
+    h.three_phase_line()
+    region()
+    parcel = SpreadingParcelFactory()
+    sent_notice(parcel)
+    actor = h.user(R.ROLE_OFFICE)
+    body = {"comune_code": parcel.comune_code, "reference": "Ord. 14/2026", "issued_on": "2026-11-24",
+            "valid_from": h.TODAY.isoformat(), "suspended": True}
+    ordinance = ("ordinance", lambda: spreading.create_ordinance(body, actor=actor), ORDINANCE_LOCKS)
+    spread = ("spreading", lambda: spreading.record_event({"parcel_id": parcel.id, "material": WATER, "m3": "10.000",
+                                                           **DECLARED}, actor=actor), SPREADING_LOCKS)
+    leader, follower = (ordinance, spread) if first == "ordinance" else (spread, ordinance)
+    result = interleave(monkeypatch, leader, follower, refusals=(PomaceError,))
+    assert result["errors"] == [], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the plot
+    suspension = SpreadingOrdinance.objects.get(reference="Ord. 14/2026")
+    events = list(SpreadingEvent.objects.filter(parcel=parcel).values_list("spread_on", "m3"))
+    if first == "ordinance":
+        assert result["outcomes"] == {"ordinance": "ok", "spreading": "spreading_suspended"}
+        assert events == []
+    else:
+        assert result["outcomes"] == {"spreading": "ok", "ordinance": "ok"}
+        assert events == [(h.TODAY, D("10.000"))]
+    assert (suspension.comune_code, suspension.suspended, suspension.revoked_at) == (parcel.comune_code, True, None)
 
 
 # --- the fix round of wave G (domain review S-1...S-8, backend review #5, #12) -----------------
