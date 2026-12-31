@@ -2,10 +2,13 @@
 (docs/specs/fase-2-funzioni-competitor.md §4 F3)."""
 
 import json
+import threading
 from datetime import date, datetime, time
 from decimal import Decimal
 
 import pytest
+from django.db import close_old_connections, connection
+from django.test import Client
 from django.utils import timezone
 
 from oilmill.models import AppConfiguration, AuditEvent, PriceList, PriceListItem, QueueTicket, UserProfile
@@ -264,6 +267,46 @@ def test_a_copy_and_a_deletion_keep_the_items_in_the_audit(client):
     assert deleted.after is None
     assert deleted.before["items"] == items  # what was dropped, as it was created
     assert deleted.before["valid_from"] == "2026-12-01"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_lists_moved_to_one_date_at_once_give_a_200_and_a_409(monkeypatch):
+    admins = [UserFactory(role=UserProfile.ROLE_ADMIN) for _ in range(2)]
+    october, november = PriceListFactory(valid_from=date(2026, 10, 1)), PriceListFactory(valid_from=date(2026, 11, 1))
+    barrier = threading.Barrier(2)
+    original = PriceList.save
+
+    def save_together(price_list, *args, **kwargs):
+        # both past the check of the date, each under the lock of its own list: only the unique index decides
+        barrier.wait(timeout=10)
+        return original(price_list, *args, **kwargs)
+
+    monkeypatch.setattr(PriceList, "save", save_together)
+    answers, errors = [], []
+
+    def move(admin, price_list):
+        close_old_connections()
+        try:
+            client = Client()
+            client.force_login(admin)
+            response = _json(client, "patch", f"/api/v1/price-lists/{price_list.id}/", {"valid_from": "2026-12-01"})
+            answers.append((response.status_code, response.json().get("code")))
+        except Exception as exc:  # a 500: the test client raises it
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=move, args=pair) for pair in zip(admins, (october, november), strict=True)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert errors == []
+    assert sorted(answers, key=lambda answer: answer[0]) == [(200, None), (409, "valid_from_taken")]
+    days = sorted(PriceList.objects.filter(pk__in=[october.id, november.id]).values_list("valid_from", flat=True))
+    assert days in ([date(2026, 10, 1), date(2026, 12, 1)], [date(2026, 11, 1), date(2026, 12, 1)])
+    assert AuditEvent.objects.filter(event_type="price_list.updated").count() == 1
 
 
 def test_a_new_empty_list_audits_no_items(client):

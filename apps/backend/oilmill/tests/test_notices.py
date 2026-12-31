@@ -3,6 +3,7 @@ docs/specs/fase-2-funzioni-competitor.md §4 F8, acceptance criteria)."""
 
 import json
 import smtplib
+import threading
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -10,6 +11,8 @@ from decimal import Decimal
 import pytest
 import requests
 from django.core import mail
+from django.db import close_old_connections, connection
+from django.test import Client
 from django.utils import timezone
 
 from oilmill.models import (
@@ -213,6 +216,47 @@ def test_a_new_template_needs_a_known_event_and_a_free_key(client):
     taken = _post(client, "/api/v1/notification-templates/", {"event": "oil_ready", "channel": "sms", "language": "it", "body": "x"})
     assert (taken.status_code, taken.json()["code"]) == (409, "template_exists")
     assert NotificationTemplate.objects.filter(event="oil_ready", channel="sms", language="it").count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_simultaneous_creations_of_one_template_give_a_201_and_a_409(monkeypatch):
+    admins = [UserFactory(role=UserProfile.ROLE_ADMIN) for _ in range(2)]
+    NotificationTemplate.objects.filter(event="oil_ready", channel="email", language="en").delete()  # seeded, or flushed
+    barrier = threading.Barrier(2)
+    original = NotificationTemplate.save
+
+    def save_together(template, *args, **kwargs):
+        # both past the check of the key before either inserts: only the unique index decides
+        barrier.wait(timeout=10)
+        return original(template, *args, **kwargs)
+
+    monkeypatch.setattr(NotificationTemplate, "save", save_together)
+    answers, errors = [], []
+
+    def create(admin, body):
+        close_old_connections()
+        try:
+            client = Client()
+            client.force_login(admin)
+            response = _post(client, "/api/v1/notification-templates/",
+                             {"event": "oil_ready", "channel": "email", "language": "en", "subject": "Oil ready", "body": body})
+            answers.append((response.status_code, response.json().get("code")))
+        except Exception as exc:  # a 500: the test client raises it
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    bodies = ("First", "Second")
+    threads = [threading.Thread(target=create, args=(admin, body)) for admin, body in zip(admins, bodies, strict=True)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert errors == []
+    assert sorted(answers, key=lambda answer: answer[0]) == [(201, None), (409, "template_exists")]
+    assert NotificationTemplate.objects.filter(event="oil_ready", channel="email", language="en").count() == 1
+    assert AuditEvent.objects.filter(event_type="notification_template.created").count() == 1
 
 
 def test_the_preview_renders_a_real_partita_in_the_template_language(client, settings):
