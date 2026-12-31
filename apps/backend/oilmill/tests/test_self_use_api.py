@@ -27,6 +27,7 @@ from oilmill.models import (
     RegulatoryThreshold,
     UserProfile,
 )
+from oilmill.services import compliance, thresholds
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     CustomerCampaignProfileFactory,
@@ -37,6 +38,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
+from oilmill.tests.lock_helpers import interleave
 
 pytestmark = pytest.mark.django_db
 ROME = ZoneInfo("Europe/Rome")
@@ -411,9 +413,8 @@ def test_p21_admins_read_the_thresholds_and_add_a_version():
     body = created.json()
     assert (body["value"], body["unit"], body["period"], body["valid_from"], body["in_force"], body["editable_value"]) == (
         "400", "KG", "campaign", "2027-07-01", False, True)
-    event = AuditEvent.objects.filter(event_type="threshold.changed").latest("id")
-    assert (event.actor, event.payload["action"], event.payload["retroactive"], event.after["value"]) == (
-        superuser.user, "created", False, "400.0000")
+    event = AuditEvent.objects.filter(event_type="threshold.changed", payload__action="created").latest("id")
+    assert (event.actor, event.payload["retroactive"], event.after["value"]) == (superuser.user, False, "400.0000")
     assert send(superuser, "post", "/api/v1/regulatory-thresholds/", new).json()["code"] == "threshold_exists"
     for bad in ({**new, "code": "NOPE"}, {**new, "value": "-1"}, {**new, "valid_from": "domani"}, {**new, "source_url": "ftp://x"}):
         refused = send(superuser, "post", "/api/v1/regulatory-thresholds/", bad)
@@ -472,6 +473,105 @@ def test_p21_the_value_of_a_threshold_in_force_is_never_patched():
     assert send(superuser, "patch", f"/api/v1/regulatory-thresholds/{future.id}/", {"valid_from": "2026-01-01"}).status_code == 400
 
 
+def _versions(code):
+    return list(RegulatoryThreshold.objects.filter(code=code).order_by("valid_from").values_list("valid_from", "valid_to", "value"))
+
+
+def test_a_new_version_closes_the_future_one_before_it_and_the_value_in_force_stays():
+    """The withholding as the migrations seed it: 12.50 % until 31/12/2026, then a version from 1/1/2027 left open
+    (13 % here, to tell them apart). A version from 1/1/2028 ends the 2027 one on 31/12/2027; only the last stays
+    open, and today's value is still 12.50 %."""
+    code = "COOP_RISTORNO_WITHHOLDING_PERCENT"
+    RegulatoryThreshold.objects.filter(code=code).delete()
+    RegulatoryThresholdFactory(code=code, value=D("12.5000"), unit="PERCENT", period="operation", valid_from=date(2021, 1, 1),
+                               valid_to=date(2026, 12, 31))
+    future = RegulatoryThresholdFactory(code=code, value=D("13.0000"), unit="PERCENT", period="operation",
+                                        valid_from=date(2027, 1, 1))
+    admin = login(R.ROLE_ADMIN)
+    created = send(admin, "post", "/api/v1/regulatory-thresholds/", {"code": code, "value": "15", "valid_from": "2028-01-01",
+                                                                     "source_title": "Legge di prova"})
+    assert created.status_code == 201, created.content
+    assert (created.json()["valid_to"], created.json()["in_force"]) == (None, False)
+    assert _versions(code) == [(date(2021, 1, 1), date(2026, 12, 31), D("12.5000")),
+                               (date(2027, 1, 1), date(2027, 12, 31), D("13.0000")),
+                               (date(2028, 1, 1), None, D("15.0000"))]
+    assert thresholds.value(code) == D("12.5000")
+    assert (thresholds.value(code, on=date(2027, 12, 31)), thresholds.value(code, on=date(2028, 1, 1))) == (
+        D("13.0000"), D("15.0000"))
+    closed = AuditEvent.objects.get(event_type="threshold.changed", payload__action="closed")
+    assert (closed.actor, closed.target_id, closed.payload["threshold_id"], closed.payload["code"]) == (
+        admin.user, str(future.id), future.id, code)
+    assert (closed.before["valid_to"], closed.after["valid_to"]) == (None, "2027-12-31")
+    assert AuditEvent.objects.filter(event_type="threshold.changed").count() == 2
+
+
+def test_a_version_between_two_others_ends_before_the_next_one_and_ends_the_one_before():
+    """350 kg from the seed until 30/6/2027, 380 kg from 1/7/2027: a version of 400 kg from 1/1/2027 ends the seed's
+    on 31/12/2026 and its own on 30/6/2027. Today (18/11/2026) the seed's value is still in force."""
+    code = "FASCICOLO_SELF_USE_MAX"
+    seeded = RegulatoryThreshold.objects.get(code=code)
+    RegulatoryThreshold.objects.filter(pk=seeded.pk).update(valid_to=date(2027, 6, 30))
+    RegulatoryThresholdFactory(code=code, value=D("380.0000"), unit="KG", period="campaign", valid_from=date(2027, 7, 1))
+    created = send(login(R.ROLE_SUPERUSER), "post", "/api/v1/regulatory-thresholds/",
+                   {"code": code, "value": "400", "valid_from": "2027-01-01", "source_title": "Legge di prova"})
+    assert created.status_code == 201, created.content
+    assert created.json()["valid_to"] == "2027-06-30"
+    assert _versions(code) == [(seeded.valid_from, date(2026, 12, 31), D("350.0000")),
+                               (date(2027, 1, 1), date(2027, 6, 30), D("400.0000")),
+                               (date(2027, 7, 1), None, D("380.0000"))]
+    assert thresholds.value(code) == D("350.0000")
+    created_event = AuditEvent.objects.get(event_type="threshold.changed", payload__action="created")
+    assert created_event.after["valid_to"] == "2027-06-30"
+    closed = AuditEvent.objects.get(event_type="threshold.changed", payload__action="closed")
+    assert (closed.target_id, closed.before["valid_to"], closed.after["valid_to"]) == (str(seeded.id), "2027-06-30", "2026-12-31")
+
+
+def test_a_refused_version_closes_nothing():
+    """The same date twice (409) or an invalid body (400): the version before it keeps its end."""
+    code = "FASCICOLO_SELF_USE_MAX"
+    RegulatoryThresholdFactory(code=code, value=D("380.0000"), unit="KG", period="campaign", valid_from=date(2027, 7, 1))
+    superuser = login(R.ROLE_SUPERUSER)
+    before = _versions(code)
+    body = {"code": code, "value": "400", "valid_from": "2027-07-01", "source_title": "Legge di prova"}
+    assert send(superuser, "post", "/api/v1/regulatory-thresholds/", body).json()["code"] == "threshold_exists"
+    refused = send(superuser, "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2028-01-01", "value": "-1"})
+    assert (refused.status_code, refused.json()["code"]) == (400, "invalid_threshold")
+    office = send(login(R.ROLE_OFFICE), "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2028-01-01"})
+    assert office.status_code == 403
+    assert _versions(code) == before
+    assert not AuditEvent.objects.filter(event_type="threshold.changed").exists()
+
+
+# the first lock of a new version: the versions' advisory lock, or without it the version before it
+VERSION_LOCKS = ((compliance, "_lock_versions"), (compliance, "_neighbours"))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["2028", "2029"])
+def test_two_versions_added_at_once_each_end_the_day_before_the_next_one(monkeypatch, first):
+    """After the open version from 1/1/2027, two administrators add those from 1/1/2028 and 1/1/2029 at once. The
+    second one waits for the first and reads its version: without the wait, the one from 2029 read the 2027 one as the
+    version before it and the 2028 one stayed open."""
+    code = "COOP_RISTORNO_WITHHOLDING_PERCENT"
+    RegulatoryThreshold.objects.filter(code=code).delete()
+    RegulatoryThresholdFactory(code=code, value=D("12.5000"), unit="PERCENT", period="operation", valid_from=date(2027, 1, 1))
+    admin = UserFactory(role=R.ROLE_ADMIN)
+
+    def version(day, value):
+        body = {"code": code, "value": value, "valid_from": day, "source_title": "Legge di prova"}
+        return day[:4], lambda: compliance.create_threshold(body, actor=admin), VERSION_LOCKS
+
+    leader, follower = (version("2028-01-01", "15"), version("2029-01-01", "16"))[:: 1 if first == "2028" else -1]
+    result = interleave(monkeypatch, leader, follower, refusals=(compliance.ComplianceError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result
+    assert result["outcomes"] == {"2028": "ok", "2029": "ok"}
+    assert _versions(code) == [(date(2027, 1, 1), date(2027, 12, 31), D("12.5000")),
+                               (date(2028, 1, 1), date(2028, 12, 31), D("15.0000")),
+                               (date(2029, 1, 1), None, D("16.0000"))]
+    connection.close()
+
+
 @pytest.mark.parametrize("role", ROLES)
 def test_p21_the_role_matrix_of_the_thresholds(role):
     client = login(role)
@@ -502,7 +602,7 @@ def test_a12_a_version_in_the_past_needs_a_reason_and_is_audited_as_retroactive(
     recorded = send(admin, "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-17", "reason": reason})
     assert recorded.status_code == 201, recorded.content
     assert recorded.json()["in_force"] is True
-    event = AuditEvent.objects.get(event_type="threshold.changed")
+    event = AuditEvent.objects.get(event_type="threshold.changed", payload__action="created")
     assert (event.actor, event.payload["retroactive"], event.payload["reason"]) == (admin.user, True, reason)
     today = send(login(R.ROLE_SUPERUSER), "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-18"})
     assert today.status_code == 201 and today.json()["in_force"] is True  # today needs no reason

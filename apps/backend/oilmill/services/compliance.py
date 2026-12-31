@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Coalesce, NullIf, Replace, Upper
 from django.utils import timezone
@@ -1510,17 +1510,47 @@ def create_threshold(data, *, actor):
     exists = ComplianceError(409, "threshold_exists", "Esiste già una versione di questa soglia con la stessa data.")
     try:
         with transaction.atomic():
+            _lock_versions()
             if RegulatoryThreshold.objects.filter(code=code, valid_from=valid_from).exists():
                 raise exists
-            row = RegulatoryThreshold.objects.create(code=code, value=value, unit=unit, period=period,
-                                                     valid_from=valid_from, **texts)
+            # the versions of a code follow one another: the new one ends the day before the next one
+            # and ends the one before it, which stayed open or ran past it
+            previous, following = _neighbours(code, valid_from)
+            row = RegulatoryThreshold.objects.create(
+                code=code, value=value, unit=unit, period=period, valid_from=valid_from,
+                valid_to=following.valid_from - timedelta(days=1) if following is not None else None, **texts)
             payload = {"threshold_id": row.id, "code": code, "action": "created", "retroactive": retroactive}
             if retroactive:
                 payload["reason"] = reason
             audit("threshold.changed", payload, actor=actor, target=row, before=None, after=_threshold_snapshot(row))
+            end = valid_from - timedelta(days=1)
+            if previous is not None and (previous.valid_to is None or previous.valid_to > end):
+                before = _threshold_snapshot(previous)
+                previous.valid_to = end
+                previous.save(update_fields=["valid_to"])
+                audit("threshold.changed", {"threshold_id": previous.id, "code": code, "action": "closed",
+                                            "next_threshold_id": row.id},
+                      actor=actor, target=previous, before=before, after=_threshold_snapshot(previous))
     except IntegrityError:  # a concurrent POST of the same version (uq_threshold_code_valid_from)
         raise exists from None
     return row
+
+
+# pg_advisory_xact_lock(int, int) class of the threshold versions (services.booking holds 72_011 and 72_012)
+THRESHOLD_VERSIONS_LOCK = 72_021
+
+
+def _lock_versions():
+    """One new version at a time: the second reads the version the first committed, even of a code without rows."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s, 0)", [THRESHOLD_VERSIONS_LOCK])
+
+
+def _neighbours(code, valid_from):
+    """The versions of ``code`` just before and just after ``valid_from``, locked."""
+    versions = RegulatoryThreshold.objects.select_for_update().filter(code=code)
+    return (versions.filter(valid_from__lt=valid_from).order_by("-valid_from").first(),
+            versions.filter(valid_from__gt=valid_from).order_by("valid_from").first())
 
 
 def _threshold_snapshot(row):
