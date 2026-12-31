@@ -50,9 +50,6 @@ export function centsOf(text) {
 // "12.50" of cents
 export const amountOfCents = (cents) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
 
-// An ISO instant of a datetime-local input ("2026-11-26T08:10") in the mill's zone: sent as typed
-// (a naive time is local for the server, services.purchases.parse_moment).
-export const localMoment = (value) => (value ? String(value).trim() : '')
 // "2026-11-26T08:10" of an ISO instant, in the mill's zone, for a datetime-local input
 export function momentInput(value) {
   if (!value) return ''
