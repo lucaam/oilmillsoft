@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { typeInto } from '../../test/type'
 
 const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
@@ -206,6 +207,33 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
     fireEvent.click(within(flyout).getByTestId('fiscal-save'))
     expect(await within(flyout).findByTestId('fiscal-error')).toHaveTextContent('sottotipo')
     expect(writes).toHaveLength(0)
+  })
+
+  it("says when the customer's credits to link could not be read, and reads them again on retry", async () => {
+    let reads = 0
+    server([
+      [/^GET \/fiscal-documents\/\?/, { count: 1, results: [other] }],
+      [/^GET \/customers\/\?search=/, { count: 1, results: [customer] }],
+      [/^GET \/customers\/7\/account\//, () => {
+        reads += 1
+        return reads === 1 ? [{ detail: 'Database non raggiungibile.' }, 500] : account
+      }],
+    ])
+    wrap(<FiscalDocumentsTab user={office} />)
+    await screen.findByTestId('fiscal-row-9')
+    fireEvent.click(screen.getByTestId('fiscal-new-open'))
+    const flyout = await screen.findByTestId('fiscal-new')
+    const picker = within(flyout).getByTestId('fiscal-customer')
+    fireEvent.click(picker)
+    typeInto(picker, 'F2REC')
+    fireEvent.click(await screen.findByRole('option', { name: 'F2REC01 - Fase Collaudo R' }))
+    const failure = await within(flyout).findByTestId('fiscal-link-credit-error')
+    expect(failure).toHaveTextContent('Impossibile caricare i crediti del cliente.')
+    expect(failure).toHaveTextContent('Database non raggiungibile.')
+    expect(within(flyout).queryByTestId('fiscal-link-credit')).toBeNull()
+    fireEvent.click(within(failure).getByTestId('fiscal-link-credit-error-retry'))
+    expect(await within(flyout).findByTestId('fiscal-link-credit-11')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('fiscal-link-credit-error')).toBeNull()
   })
 })
 

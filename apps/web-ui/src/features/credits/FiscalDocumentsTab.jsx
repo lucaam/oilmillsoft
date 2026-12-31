@@ -34,6 +34,8 @@ function NewDocumentFlyout({ onClose, onSaved }) {
   const [notes, setNotes] = useState('')
   const [customerId, setCustomerId] = useState('')
   const [credits, setCredits] = useState([])
+  const [creditsError, setCreditsError] = useState(null)
+  const [creditsRead, setCreditsRead] = useState(0)
   const [links, setLinks] = useState({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,17 +45,22 @@ function NewDocumentFlyout({ onClose, onSaved }) {
     setCustomerId(id)
     setLinks({})
     setCredits([])
+    setCreditsError(null)
+  }
+  const retryCredits = () => {
+    setCreditsError(null)
+    setCreditsRead((count) => count + 1)
   }
 
   useEffect(() => {
     if (!customerId) return undefined
     let cancelled = false
-    // without the customer's credits the document is still recorded, only unlinked
+    // without the customer's credits the document is still recorded, only unlinked: the failure says so
     loadAccount(customerId)
       .then((account) => !cancelled && setCredits(account.credits.filter((credit) => credit.status !== 'cancelled')))
-      .catch(() => {})
+      .catch((err) => !cancelled && setCreditsError(err))
     return () => { cancelled = true }
-  }, [customerId])
+  }, [customerId, creditsRead])
 
   const save = async () => {
     if (busy) return
@@ -132,6 +139,7 @@ function NewDocumentFlyout({ onClose, onSaved }) {
         <DecimalInput label={t('credits.payment.document_amount')} value={amount} unit="€" onChange={setAmount} data-test-subj="fiscal-amount" />
       </Group>
       <CustomerPicker label={t('credits.fiscal.customer')} value={customerId} onChange={chooseCustomer} data-test-subj="fiscal-customer" />
+      <ErrorAlert error={creditsError} title={t('credits.payment.load_failed')} onRetry={retryCredits} data-test-subj="fiscal-link-credit-error" />
       {credits.length > 0 && (
         <Stack gap="xs" data-test-subj="fiscal-link-credit">
           <Title order={3} size="h5">{t('credits.fiscal.links')}</Title>
