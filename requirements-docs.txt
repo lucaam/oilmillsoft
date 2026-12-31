@@ -1,4 +1,6 @@
-# Project documentation site (mkdocs.yml), built by scripts/build-docs-site.sh.
+# Project documentation site (mkdocs.yml), built by scripts/build-docs-site.sh from
+# requirements-docs.lock, with the hashes: after a change here compile it again with the command
+# in its header.
 mkdocs==1.6.1
 mkdocs-material==9.8.3
 # They read the blocks that scripts/mkdocs_hooks.py converts (scripts/test_mkdocs_hooks.py).
