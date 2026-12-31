@@ -7,7 +7,7 @@
 //   {"uscita": "<cartella relativa alla root del repo>",
 //    "voci": [{"id": "queue-tablet", "route": "/queue", "ruolo": "tablet", "viewport": "tablet",
 //              "attendi": "<data-test-subj>", "nascondi": ["<data-test-subj>"],
-//              "azioni": [{"click": "<subj>"}, {"fill": ["<subj>", "testo"]}, {"press": "Escape"},
+//              "azioni": [{"click": "<subj>"}, {"fill": ["<subj>", "testo, anche con {oggi+1}"]}, {"press": "Escape"},
 //                         {"hover": "<subj>"}, {"attendi": "<subj>"}],
 //              "pagina_intera": false}]}
 // Uscita 2 se l'elenco non è valido (con l'elenco degli errori su stderr).
@@ -101,6 +101,11 @@ const VIEWPORT = {
 }
 const ANONIMO = { cookies: [], origins: [] }
 const subj = (page, value) => page.locator(\`[data-test-subj="\${value}"]\`)
+// {oggi}, {oggi+N}, {oggi-N} in un fill: la data di Roma (AAAA-MM-GG) del giorno della cattura
+const testo = (value) => value.replace(/\\{oggi(?:([+-])(\\d+))?\\}/g, (_, sign, days) => {
+  const day = new Date(Date.now() + (sign === '-' ? -1 : 1) * Number(days || 0) * 86_400_000)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(day)
+})
 
 // Stabile = due catture consecutive identiche (font, immagini e transizioni finite), al massimo 8 prove.
 async function stableShot(page, options) {
@@ -144,7 +149,7 @@ for (const voce of VOCI) {
       for (const azione of voce.azioni) {
         const [tipo, valore] = Object.entries(azione)[0]
         if (tipo === 'click') await subj(page, valore).click()
-        else if (tipo === 'fill') await subj(page, valore[0]).fill(valore[1])
+        else if (tipo === 'fill') await subj(page, valore[0]).fill(testo(valore[1]))
         else if (tipo === 'press') await page.keyboard.press(valore)
         else if (tipo === 'hover') await subj(page, valore).hover()
         else if (tipo === 'attendi') await expect(subj(page, valore)).toBeVisible({ timeout: 15_000 })
