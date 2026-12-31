@@ -54,6 +54,8 @@ dispositivo.
 
 <!-- screenshot: notifiche-dispositivo | /dashboard | office | La scheda Notifiche su questo dispositivo nel Centro notifiche -->
 
+![La scheda Notifiche su questo dispositivo nel Centro notifiche](../../../assets/screenshot/notifiche-dispositivo.png)
+
 1. Apri il **Centro notifiche** e poi **Preferenze notifiche**.
 2. Nella scheda **Notifiche su questo dispositivo** premi **Attiva**.
 3. Il browser chiede il permesso di mostrare notifiche: consenti.
