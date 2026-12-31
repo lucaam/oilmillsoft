@@ -16,6 +16,7 @@ import pytest
 from django.apps import apps as django_apps
 from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import AnonymousUser
+from django.core import mail
 from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
@@ -982,6 +983,21 @@ def test_the_reminder_leaves_once_the_day_before(office, sms, django_capture_on_
     assert "domani" in sms.calls[-1]["message"] and booking.code in sms.calls[-1]["message"]
     assert service.send_reminders() == 0
     assert CustomerNotification.objects.filter(booking=booking, event="booking_reminder", status="sent").count() == 1
+
+
+@pytest.mark.django_db
+def test_an_english_booking_email_is_laid_out_in_english(office, django_capture_on_commit_callbacks):
+    config = AppConfiguration.get_current()
+    config.notification_email_enabled, config.notification_smtp_host, config.vat_number = True, "smtp.example.org", "01234567890"
+    config.save()
+    _enable()
+    booking, _token = _held(_calendar(), _start(days=1, hour=10), 300, office, contact_phone="", contact_email=EMAIL, language="en")
+    with django_capture_on_commit_callbacks(execute=True):
+        assert service.send_reminders() == 1
+    assert CustomerNotification.objects.get(booking=booking, event="booking_reminder").status == "sent"
+    [message] = mail.outbox
+    [(html, _kind)] = message.alternatives
+    assert '<html lang="en"' in html and "VAT no. 01234567890" in html and "P. IVA" not in html
 
 
 @pytest.mark.django_db
