@@ -270,8 +270,9 @@ function confirmationsOf(failure) {
   return warnings.filter((warning) => warning?.code).map((warning) => ({ detail, ...warning }))
 }
 
-// A warning to confirm: its stock text, else what the server said (a code the UI does not know yet).
-const confirmationText = (t, warning) => codeText(t, warning.code, ['stock.warnings'], warning)
+// A warning to confirm: what confirming does (the mix), else its stock text, else what the server
+// said (a code the UI does not know yet).
+const confirmationText = (t, warning) => codeText(t, warning.code, ['labels.stock.confirmations', 'stock.warnings'], warning)
   ?? warning.detail ?? t('labels.warning_generic', { code: warning.code })
 
 // A movement of a lot of the mill: a gift, a transfer to a shop, an emptying back to a tank (X), a

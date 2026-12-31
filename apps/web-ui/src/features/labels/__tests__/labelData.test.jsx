@@ -281,7 +281,9 @@ describe('StockTab: returns and emptyings', () => {
   it('shows the warning an emptying must confirm with its text, and sends it acknowledged', async () => {
     const { flyout, writes } = await emptying([asked([{ code: 'tank_mixed_origin', severity: 'warning', tank_id: 5 }])])
     const shown = await within(flyout).findByTestId('fg-movement-mix')
-    expect(within(shown).getByTestId('fg-movement-mix-tank_mixed_origin')).toHaveTextContent('La botte contiene olio di provenienza diversa (BIO, DOP/IGP).')
+    // what the confirmation does to the tank, said where it is confirmed
+    expect(within(shown).getByTestId('fg-movement-mix-tank_mixed_origin'))
+      .toHaveTextContent('La botte contiene olio di provenienza diversa (BIO, DOP/IGP): confermando, la botte perde il biologico o la DOP/IGP.')
     fireEvent.click(within(flyout).getByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1].body).toMatchObject({ kind: 'emptying', tank_id: 5, acknowledge: ['tank_mixed_origin'] })
