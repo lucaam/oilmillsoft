@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OilQuantityField from '../OilQuantityField'
 import OilSummary from '../OilSummary'
 import { OIL_UNIT_STORAGE_KEY, loadOilSettings, readOilUnit, resetOilSettingsForTests, writeOilUnit } from '../oilSettings'
-import { bothUnits, percentText, yieldPercent } from '../oilYield'
+import { bothUnits, yieldPercent } from '../oilYield'
 
 // Oil in kg or litres, the other unit and the yield % in the help text, the summary
-// "52,40 L · 48,00 kg · resa 14,39 %" and the low-yield badge.
+// "52,40 L · 48,00 kg · resa 14,39%" and the low-yield badge.
 const ticket = { id: 7, olives_kg: '333.50', status: 'completed' }
 const batch = { id: 41, oil_liters: '52.40', oil_kg: '48.00', oil_density_kg_per_l: '0.9160', oil_measured_unit: 'l', yield_percent: '14.39', oil_yield_l_per_kg: '0.157' }
 const wrap = (node) => renderUi(node, { router: false })
@@ -30,10 +30,6 @@ afterEach(() => {
 })
 
 describe('conversions (display only)', () => {
-  it('keeps the % with its number: a non-breaking space', () => {
-    expect(percentText(16.45)).toBe('16,45\u00a0%')
-  })
-
   it('gives the other unit with the density and the yield on the olives', () => {
     expect(bothUnits('52.4', 'l', 0.916)).toEqual({ kg: 48, liters: 52.4 })
     expect(bothUnits('48', 'kg', 0.916)).toEqual({ kg: 48, liters: 52.4 })
@@ -65,7 +61,7 @@ describe('OilQuantityField', () => {
     expect(field).toHaveDisplayValue('52,4')
     expect(field).toHaveAttribute('inputmode', 'decimal')
     expect(screen.getByLabelText('Litri di olio')).toBe(field)
-    await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 48,00 kg · resa 14,39 %'))
+    await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 48,00 kg · resa 14,39%'))
   })
 
   it('in kilos: the field queue-batch-kg, the litres with the configured density', async () => {
@@ -73,7 +69,7 @@ describe('OilQuantityField', () => {
     wrap(<OilQuantityField ticket={ticket} batch={null} value="48" unit="kg" onChange={() => {}} />)
     expect(screen.getByTestId('queue-batch-kg')).toHaveDisplayValue('48')
     expect(screen.queryByTestId('queue-batch-liters')).toBeNull()
-    await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 52,17 L · resa 14,39 %'))
+    await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 52,17 L · resa 14,39%'))
   })
 
   it('uses the density the tablet now receives with the public fields: no estimate', async () => {
@@ -87,7 +83,7 @@ describe('OilQuantityField', () => {
     settings = { mill_name: 'Frantoio' } // the public fields only
     wrap(<OilQuantityField ticket={ticket} batch={null} value="48" unit="kg" onChange={() => {}} />)
     await waitFor(() => expect(requests).toBe(1))
-    expect(screen.getByTestId('oil-help')).toHaveTextContent('circa 52,40 L (densità 0,9160 kg/L) · resa 14,39 %')
+    expect(screen.getByTestId('oil-help')).toHaveTextContent('circa 52,40 L (densità 0,9160 kg/L) · resa 14,39%')
   })
 
   it('switches the unit keeping the number, and remembers it', () => {
@@ -126,7 +122,7 @@ describe('OilQuantityField', () => {
 describe('OilSummary', () => {
   it('shows litres, kilos and the yield %, with the litres per kg under them', async () => {
     wrap(<OilSummary ticket={ticket} batch={batch} />)
-    expect(screen.getByTestId('oil-summary')).toHaveTextContent('52,40 L · 48,00 kg · resa 14,39 %')
+    expect(screen.getByTestId('oil-summary')).toHaveTextContent('52,40 L · 48,00 kg · resa 14,39%')
     expect(screen.getByText('Resa: 0,157 L/kg')).toBeInTheDocument()
     await act(async () => { await loadOilSettings() })
     expect(screen.queryByTestId('oil-yield-below')).toBeNull() // no expected yield configured
@@ -135,13 +131,13 @@ describe('OilSummary', () => {
   it('warns when the yield is below the expected one', async () => {
     settings = { oil_density_kg_per_l: '0.9160', expected_yield_percent: '16.00' }
     wrap(<OilSummary ticket={ticket} batch={batch} />)
-    expect(await screen.findByTestId('oil-yield-below')).toHaveTextContent("Resa sotto l'attesa (16,00 %)")
+    expect(await screen.findByTestId('oil-yield-below')).toHaveTextContent("Resa sotto l'attesa (16,00%)")
   })
 
   it('warns on the tablet too, with the expected yield it receives with the public fields', async () => {
     settings = { mill_name: 'Frantoio', oil_density_kg_per_l: '0.9160', expected_yield_percent: '15.5' }
     wrap(<OilSummary ticket={ticket} batch={batch} />)
-    expect(await screen.findByTestId('oil-yield-below')).toHaveTextContent("Resa sotto l'attesa (15,50 %)")
+    expect(await screen.findByTestId('oil-yield-below')).toHaveTextContent("Resa sotto l'attesa (15,50%)")
   })
 
   it('says when no oil was recorded, and shows nothing without a batch', () => {
@@ -153,6 +149,6 @@ describe('OilSummary', () => {
 
   it('computes the yield from the kilos when the server sent none', () => {
     wrap(<OilSummary ticket={ticket} batch={{ ...batch, yield_percent: null }} />)
-    expect(screen.getByTestId('oil-summary')).toHaveTextContent('resa 14,39 %')
+    expect(screen.getByTestId('oil-summary')).toHaveTextContent('resa 14,39%')
   })
 })

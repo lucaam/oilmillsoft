@@ -241,7 +241,7 @@ describe('AdvanceDialog', () => {
     }
     wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED] }} user={office} result={result} onConfirm={vi.fn()} onClose={vi.fn()} />)
     const row = within(screen.getByTestId('queue-advance-warnings')).getByTestId('queue-advance-warning-13-yield_out_of_range')
-    expect(row).toHaveTextContent("#9 (C0023): Resa 24,10 %, sopra la massima prevista (22,00 %): controlla l'olio registrato.")
+    expect(row).toHaveTextContent("#9 (C0023): Resa 24,10%, sopra la massima prevista (22,00%): controlla l'olio registrato.")
     expect(row).not.toHaveTextContent('yield_out_of_range')
   })
 })

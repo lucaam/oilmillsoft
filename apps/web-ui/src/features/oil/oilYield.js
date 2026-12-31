@@ -1,14 +1,12 @@
-import { formatNumber, toNumber } from '../../lib/format'
+import { formatNumber, formatPercent, toNumber } from '../../lib/format'
 
 // Oil quantities for people: kilos and litres with two decimals ("52,40 L", "48,00 kg"), the
-// yield % on the partita's olives ("14,39 %") and the litres per kg ("0,157 L/kg"). Display
+// yield % on the partita's olives ("14,39%") and the litres per kg ("0,157 L/kg"). Display
 // only: the backend converts and stores its own values; the page sends what was typed.
 
 const two = (value) => formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const litersText = (value) => `${two(value)} L`
 export const kilosText = (value) => `${two(value)} kg`
-// a non-breaking space: the % never goes to a line of its own («resa 16,45 %»)
-export const percentText = (value) => `${two(value)}\u00a0%`
 export const densityText = (value) => formatNumber(value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })
 const hundredths = (value) => Math.round(value * 100) / 100
 
@@ -50,7 +48,7 @@ export function yieldWarningText(t, warning) {
   if (warning?.code !== 'yield_out_of_range') return null
   const below = warning.min_percent != null && toNumber(warning.yield_percent) < toNumber(warning.min_percent)
   return t(below ? 'oil.warnings.yield_below' : 'oil.warnings.yield_above', {
-    yield: percentText(warning.yield_percent),
-    bound: percentText(below ? warning.min_percent : warning.max_percent),
+    yield: formatPercent(warning.yield_percent, 2),
+    bound: formatPercent(below ? warning.min_percent : warning.max_percent, 2),
   })
 }

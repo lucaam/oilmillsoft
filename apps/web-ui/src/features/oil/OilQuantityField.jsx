@@ -1,8 +1,9 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group } from '@mantine/core'
+import { formatPercent } from '../../lib/format'
 import { DecimalInput } from '../../ui'
-import { bothUnits, densityText, kilosText, litersText, percentText, yieldPercent } from './oilYield'
+import { bothUnits, densityText, kilosText, litersText, yieldPercent } from './oilYield'
 import { useOilSettings, writeOilUnit } from './oilSettings'
 
 const UNITS = ['l', 'kg']
@@ -41,7 +42,7 @@ export default function OilQuantityField({
       density: densityText(density),
     }))
   }
-  if (percent !== null) parts.push(t('oil.yield_percent', { value: percentText(percent) }))
+  if (percent !== null) parts.push(t('oil.yield_percent', { value: formatPercent(percent, 2) }))
   const helpText = parts.length > 0 ? parts.join(' · ') : t('oil.help_empty')
 
   const setUnit = (next) => {
