@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { FOUR_DIGIT_YEAR, averageDecimal, csvSafeText, formatDate, formatDateTime, readableDates, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
+import { FOUR_DIGIT_YEAR, addDays, averageDecimal, csvSafeText, formatDate, formatDateTime, readableDates, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
 
 describe('format', () => {
   it('parses the API decimal strings', () => {
@@ -150,5 +150,43 @@ describe('millToday', () => {
     expect(millToday(new Date('2026-11-12T23:30:00Z'))).toBe('2026-11-13') // 00:30 in Rome
     expect(millToday(new Date('2026-06-30T22:30:00Z'))).toBe('2026-07-01') // new campaign (CEST)
     expect(millToday(new Date('2026-03-28T23:30:00Z'))).toBe('2026-03-29') // the DST night
+  })
+})
+
+describe('addDays', () => {
+  it('moves a day across the ends of months, of February in a leap year and of the campaign', () => {
+    expect(addDays('2026-01-31', 1)).toBe('2026-02-01')
+    expect(addDays('2026-02-28', 1)).toBe('2026-03-01')
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29')
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+    expect(addDays('2026-04-30', 1)).toBe('2026-05-01')
+    expect(addDays('2026-06-30', 1)).toBe('2026-07-01')
+    expect(addDays('2026-11-29', 0)).toBe('2026-11-29')
+  })
+
+  it('moves a day across the end of the year, both ways', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addDays('2027-01-01', -1)).toBe('2026-12-31')
+    expect(addDays('2026-12-25', 10)).toBe('2027-01-04')
+    expect(addDays('2026-01-01', 365)).toBe('2027-01-01')
+  })
+
+  it('counts the 23 and 25 hour days of daylight saving as one day each', () => {
+    expect(addDays('2026-03-28', 1)).toBe('2026-03-29')
+    expect(addDays('2026-03-29', 1)).toBe('2026-03-30')
+    expect(addDays('2026-10-24', 2)).toBe('2026-10-26')
+    expect(addDays('2026-10-25', -1)).toBe('2026-10-24')
+    // the mill's tomorrow at 00:30 of the 25 hour day: now + 24 h would still be the 25th
+    expect(addDays(millToday(new Date('2026-10-24T22:30:00Z')), 1)).toBe('2026-10-26')
+    // at 23:30 before the 23 hour day: now + 24 h would already be the 30th
+    expect(addDays(millToday(new Date('2026-03-28T22:30:00Z')), 1)).toBe('2026-03-29')
+  })
+
+  it('refuses what is not a YYYY-MM-DD day or a whole number of days', () => {
+    expect(() => addDays('', 1)).toThrow(RangeError)
+    expect(() => addDays('29/12/2026', 1)).toThrow(RangeError)
+    expect(() => addDays('2026-1-5', 1)).toThrow(RangeError)
+    expect(() => addDays(null, 1)).toThrow(RangeError)
+    expect(() => addDays('2026-12-29', 1.5)).toThrow(RangeError)
   })
 })
