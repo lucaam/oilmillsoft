@@ -122,7 +122,7 @@ def parse_day(value, field, *, required=True, not_future=True):
     if day is None:
         raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG.", field=field)
     if not_future and day > timezone.localdate():
-        raise SianError(400, "invalid_date", "La data non può essere futura.", field=field)
+        raise SianError(400, "date_in_future", "La data non può essere futura.", field=field)
     return day
 
 

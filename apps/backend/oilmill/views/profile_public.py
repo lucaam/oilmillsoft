@@ -56,7 +56,7 @@ def current_user(request):
         prefs = request.data.get('notification_preferences')
         if prefs is not None:
             if not isinstance(prefs, (list, tuple)):
-                return error_response("notification_preferences must be a list.", "invalid_value", field="notification_preferences")
+                return error_response("Le preferenze di notifica sono un elenco.", "invalid_value", field="notification_preferences")
             # only the types of the user's role: the office ones (staff group) for the STAFF only
             allowed = types_for(profile.role)
             sanitized = [p for p in prefs if p in allowed]
@@ -68,8 +68,7 @@ def current_user(request):
             try:
                 profile.auto_close_fullscreen_views = _parse_bool(auto_close_fullscreen_views)
             except ValueError:
-                return error_response("auto_close_fullscreen_views must be a boolean.", "invalid_boolean",
-                                      field="auto_close_fullscreen_views")
+                return error_response("Indica vero o falso.", "invalid_boolean", field="auto_close_fullscreen_views")
             update_fields.append("auto_close_fullscreen_views")
 
         if update_fields:

@@ -80,7 +80,7 @@ class PriceListSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "valid_from", "notes", "molenda_mode", "molenda_percent", "oil_value_per_kg",
                   "molenda_kg_per_quintal"]
         read_only_fields = ["id"]
-        # valid_from is unique: the view answers 400 valid_from_taken itself
+        # valid_from is unique: the view answers 409 valid_from_taken itself
         extra_kwargs = {"valid_from": {"validators": []}}
 
     def validate_molenda_percent(self, value):
@@ -114,7 +114,7 @@ def _list_payload(price_list, *, items=True):
 
 
 def _valid_from_taken():
-    return error_response("Esiste già un listino con questa data di inizio.", code="valid_from_taken", http_status=status.HTTP_400_BAD_REQUEST)
+    return error_response("Esiste già un listino con questa data di inizio.", code="valid_from_taken", http_status=status.HTTP_409_CONFLICT)
 
 
 def _snapshot(price_list, *, items=False):
@@ -255,14 +255,14 @@ class PriceListDetailView(APIView):
 
 
 def _save_item(serializer, **extra):
-    """Save, or a 400 for the uniqueness constraints (code in the list, one active milling)."""
+    """Save, or a 409 for the uniqueness constraints (code in the list, one active milling)."""
     try:
         with transaction.atomic():
             return serializer.save(**extra), None
     except IntegrityError as exc:
         message = str(exc)
         if "uq_price_list_active_milling" in message:
-            return None, error_response("Il listino ha già una voce di molitura attiva.", code="milling_exists", http_status=status.HTTP_400_BAD_REQUEST)
+            return None, error_response("Il listino ha già una voce di molitura attiva.", code="milling_exists", http_status=status.HTTP_409_CONFLICT)
         return None, error_response("Codice già presente nel listino.", code="code_taken", http_status=status.HTTP_409_CONFLICT)
 
 

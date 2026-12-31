@@ -345,7 +345,7 @@ def create_container(data, *, actor):
         raise PomaceError(400, "invalid_value", "Un contenitore non attivo non è quello predefinito.", field="is_default")
     with transaction.atomic():
         if VegetationWaterContainer.objects.filter(code=values["code"]).exists():
-            raise PomaceError(400, "duplicate_code", "Codice già usato.", field="code")
+            raise PomaceError(409, "duplicate_code", "Codice già usato.", field="code")
         if values.get("is_default"):
             _clear_default(None)
         try:
@@ -372,7 +372,7 @@ def update_container(container_id, data, *, actor):
             raise PomaceError(409, "container_in_use", "Il codice di un contenitore con movimenti non cambia.",
                               container_id=container.pk)
         if "code" in values and VegetationWaterContainer.objects.filter(code=values["code"]).exclude(pk=container.pk).exists():
-            raise PomaceError(400, "duplicate_code", "Codice già usato.", field="code")
+            raise PomaceError(409, "duplicate_code", "Codice già usato.", field="code")
         before = _snapshot(container)
         for field, value in values.items():
             setattr(container, field, value)

@@ -670,16 +670,18 @@ def test_all_notifications_off_stays_off_and_reading_the_profile_never_writes(cl
     assert profile_writes == []  # the session may be saved; the profile never is
 
 
-@pytest.mark.parametrize("body, code, field", [
-    ({"notification_preferences": "queue.updated"}, "invalid_value", "notification_preferences"),
-    ({"auto_close_fullscreen_views": "forse"}, "invalid_boolean", "auto_close_fullscreen_views"),
+@pytest.mark.parametrize("body, code, field, detail", [
+    ({"notification_preferences": "queue.updated"}, "invalid_value", "notification_preferences",
+     "Le preferenze di notifica sono un elenco."),
+    ({"auto_close_fullscreen_views": "forse"}, "invalid_boolean", "auto_close_fullscreen_views", "Indica vero o falso."),
 ])
-def test_a_profile_patch_of_the_wrong_type_is_a_400_with_its_code(client, body, code, field):
+def test_a_profile_patch_of_the_wrong_type_is_a_400_with_its_code(client, body, code, field, detail):
     user = UserFactory(role=R.ROLE_OFFICE)
     client.force_login(user)
     before = UserProfile.objects.get(user=user)
     response = _patch(client, "/api/v1/me/", body)
-    assert (response.status_code, response.json()["code"], response.json()["field"]) == (400, code, field)
+    assert (response.status_code, response.json()["code"], response.json()["field"], response.json()["detail"]) == (
+        400, code, field, detail)
     after = UserProfile.objects.get(user=user)
     assert (after.notification_preferences, after.auto_close_fullscreen_views, after.updated_at) == (
         before.notification_preferences, before.auto_close_fullscreen_views, before.updated_at)

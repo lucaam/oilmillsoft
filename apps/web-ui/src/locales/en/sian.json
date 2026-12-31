@@ -672,6 +672,7 @@
       "invalid_category": "Category not allowed.",
       "invalid_code": "Unknown operation code.",
       "invalid_date": "Invalid date ({{field}}).",
+      "date_in_future": "The date cannot be in the future ({{field}}).",
       "nothing_to_change": "Nothing to change.",
       "draft_not_editable": "Only a draft can be edited: withdraw the confirmation first.",
       "line_immutable": "The line was already sent: it is corrected with a revision.",

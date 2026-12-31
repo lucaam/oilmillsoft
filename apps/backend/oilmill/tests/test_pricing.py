@@ -184,14 +184,19 @@ def test_list_validation(client):
     price_list = PriceListFactory(valid_from=date(2026, 10, 1))
     _milling(price_list)
     taken = _json(client, "post", "/api/v1/price-lists/", {"name": "Doppio", "valid_from": "2026-10-01"})
-    assert (taken.status_code, taken.json()["code"]) == (400, "valid_from_taken")
+    assert (taken.status_code, taken.json()["code"]) == (409, "valid_from_taken")
+    other = PriceListFactory(valid_from=date(2026, 11, 1))
+    moved = _json(client, "patch", f"/api/v1/price-lists/{other.id}/", {"valid_from": "2026-10-01"})
+    assert (moved.status_code, moved.json()["code"]) == (409, "valid_from_taken")
+    other.refresh_from_db()
+    assert other.valid_from == date(2026, 11, 1)
     url = f"/api/v1/price-lists/{price_list.id}/items/"
     base = {"kind": "container", "code": "X", "name": "X", "unit": "piece", "price_member": "1", "price_non_member": "1"}
     assert _json(client, "post", url, {**base, "price_member": "-1"}).status_code == 400
     assert _json(client, "post", url, {**base, "price_member": "1.00001"}).status_code == 400  # 4 decimals at most
     assert _json(client, "post", url, {**base, "auto_apply": True}).status_code == 400  # pieces are never automatic
     second_milling = _json(client, "post", url, {**base, "kind": "milling", "unit": "kg"})
-    assert (second_milling.status_code, second_milling.json()["code"]) == (400, "milling_exists")
+    assert (second_milling.status_code, second_milling.json()["code"]) == (409, "milling_exists")
     assert _json(client, "post", url, {**base, "kind": "milling", "unit": "piece", "is_active": False}).status_code == 400
     duplicate = _json(client, "post", url, {**base, "code": "MOL"})
     assert (duplicate.status_code, duplicate.json()["code"]) == (409, "code_taken")

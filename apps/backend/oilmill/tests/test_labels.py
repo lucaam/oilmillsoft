@@ -4,10 +4,12 @@ the TMC, figures of the quantity), the legibility from the font's metric, the pr
 snapshot, the lots of third parties, the permissions by role."""
 
 import struct
+import threading
 from datetime import date, timedelta
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import close_old_connections, connection
 from django.test import Client
 from django.utils import timezone
 
@@ -157,7 +159,7 @@ def test_a_text_is_entered_unverified_confirmed_by_an_admin_and_loses_its_verifi
     body = created.json()
     assert (body["verified"], body["category_label"], body["is_active"]) == (False, "Olio extra vergine di oliva", True)
     again = post(office, CATEGORY_TEXTS, {"category": "evo", "text": "Altro"})
-    assert again.status_code == 400 and again.json()["code"] == "label_text_exists"
+    assert (again.status_code, again.json()["code"]) == (409, "label_text_exists")
     url = f"{CATEGORY_TEXTS}{body['id']}/"
     assert patch(office, url, {"verified": True}).status_code == 403  # the confirmation is the ADMINS'
     verified = patch(admin, url, {"verified": True})
@@ -171,6 +173,42 @@ def test_a_text_is_entered_unverified_confirmed_by_an_admin_and_loses_its_verifi
     assert origin.status_code == 201 and origin.json()["origin_label"] == "Italia"
     wrong = post(office, ORIGIN_TEXTS, {"origin_code": "15", "text": "Altrove"})
     assert wrong.status_code == 400 and wrong.json()["code"] == "invalid_label_text"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_simultaneous_active_texts_of_one_category_give_one_text_and_a_409(monkeypatch):
+    barrier = threading.Barrier(2)
+    original = CategoryLabelText.save
+
+    def save_together(row, *args, **kwargs):
+        # both past the check of the active text before either inserts: only the unique index decides
+        barrier.wait(timeout=10)
+        return original(row, *args, **kwargs)
+
+    monkeypatch.setattr(CategoryLabelText, "save", save_together)
+    outcomes, errors = [], []
+
+    def create(text):
+        close_old_connections()
+        try:
+            labels.save_text("category", {"category": "evo", "text": text}, actor=None)
+            outcomes.append("created")
+        except labels.LabelError as exc:
+            outcomes.append((exc.status, exc.code))
+        except Exception as exc:  # an IntegrityError left to the caller: a 500
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=create, args=(text,)) for text in ("Olio extra vergine di oliva", "Altro")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert errors == []
+    assert sorted(outcomes, key=str) == [(409, "label_text_exists"), "created"]
+    assert CategoryLabelText.objects.filter(category="evo", is_active=True).count() == 1
 
 
 def test_a_template_keeps_the_denomination_on_the_front_and_a_printed_one_changes_into_a_new_version(office):

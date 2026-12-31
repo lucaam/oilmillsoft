@@ -552,7 +552,8 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
         # counterparty goes to the mill itself: the recipient is the mill's own site
         own_site = customer is None and movement.kind == PM.KIND_EXIT and movement.destination in OWN_SITE_DESTINATIONS
         if customer is None and not own_site:
-            raise BottlingError(409, "counterparty_required", "Il DDT richiede la controparte dell'uscita.", movement_id=movement.pk)
+            raise BottlingError(409, "movement_without_counterparty", "Il DDT richiede la controparte dell'uscita.",
+                                movement_id=movement.pk)
         if customer is not None and not (customer.full_name or customer.last_name or customer.first_name):
             raise BottlingError(409, "recipient_data_missing", "Il destinatario non ha un nominativo.", customer_id=customer.id)
         addressee = own_site_recipient(config) if own_site else recipient(customer)

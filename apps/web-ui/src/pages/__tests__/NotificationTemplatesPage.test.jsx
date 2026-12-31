@@ -170,7 +170,7 @@ describe('NotificationTemplatesPage', () => {
   })
 
   it('keeps the new template open with the refusal of the server', async () => {
-    answers['POST /notification-templates/'] = () => json({ detail: 'Esiste già un template per evento, canale e lingua.', code: 'template_exists' }, 400)
+    answers['POST /notification-templates/'] = () => json({ detail: 'Esiste già un template per evento, canale e lingua.', code: 'template_exists' }, 409)
     renderPage(ADMIN)
     await screen.findByTestId('notice-template-row-oil_ready-sms-it')
     fireEvent.click(screen.getByTestId('notice-template-new'))
