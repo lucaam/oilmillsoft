@@ -47,7 +47,6 @@ from ..services import weighings as lifecycle
 from ..services.ingest import ingest as ingest_records
 from ..services.partita import PartitaError
 from .common import (
-    _record_audit_event,
     error_response,
     int_param,
 )
@@ -199,7 +198,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         weighing = self.get_object()
         link = PublicLink.for_weighing(weighing)
         link.reissue()
-        _record_audit_event("public_link.reissued", {"weighing_id": weighing.id}, actor=request.user, target=link)
+        audit_service.record("public_link.reissued", {"weighing_id": weighing.id}, actor=request.user, target=link)
         return Response({"public_weighing_url": public_absolute_url(request, f"/public/weighing?t={link.token}")})
 
     @action(detail=True, methods=["post"], url_path="enqueue")

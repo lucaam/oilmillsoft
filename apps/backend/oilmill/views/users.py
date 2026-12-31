@@ -20,7 +20,6 @@ from ..serializers import (
 )
 from ..services import audit
 from .common import (
-    _record_audit_event,
     error_response,
 )
 
@@ -80,7 +79,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             new_user.is_staff = profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
             new_user.save(update_fields=["is_superuser", "is_staff"])
             profile.save(update_fields=["role", "notification_preferences", "updated_at"])
-            _record_audit_event("user.created", {"username": new_user.username, "role": profile.role, "performed_by": request.user.username}, actor=request.user)
+            audit.record("user.created", {"username": new_user.username, "role": profile.role, "performed_by": request.user.username}, actor=request.user)
         return Response(UserProfileSerializer(profile).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["patch"], url_path="update-role")
@@ -108,7 +107,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile.user.is_superuser = new_role == UserProfile.ROLE_SUPERUSER
             profile.user.is_staff = new_role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
             profile.user.save(update_fields=["is_superuser", "is_staff"])
-            _record_audit_event("user.role_changed", {"username": profile.user.username, "previous_role": previous_role, "new_role": new_role, "performed_by": request.user.username}, actor=request.user)
+            audit.record("user.role_changed", {"username": profile.user.username, "previous_role": previous_role, "new_role": new_role, "performed_by": request.user.username}, actor=request.user)
             disconnect_user(profile.user.id, code=CLOSE_RECONNECT)  # channel permissions re-evaluated
 
         if is_active is not None:
@@ -117,7 +116,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile.is_active = is_active
             profile.user.is_active = is_active
             profile.user.save(update_fields=["is_active"])
-            _record_audit_event("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": is_active, "performed_by": request.user.username}, actor=request.user)
+            audit.record("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": is_active, "performed_by": request.user.username}, actor=request.user)
             if not is_active:
                 disconnect_user(profile.user.id)
 
@@ -140,7 +139,7 @@ class UserManagementViewSet(viewsets.ViewSet):
         try:
             with transaction.atomic():
                 profile.user.delete()
-                _record_audit_event("user.deleted", {"username": username, "role": role, "performed_by": request.user.username}, actor=request.user)
+                audit.record("user.deleted", {"username": username, "role": role, "performed_by": request.user.username}, actor=request.user)
         except ProtectedError:
             return error_response("Utente collegato a dati che non possono essere eliminati: disattivalo invece.",
                                   "user_in_use", status.HTTP_409_CONFLICT)
@@ -163,7 +162,7 @@ class UserManagementViewSet(viewsets.ViewSet):
         profile.user.save(update_fields=["password"])
         # HTTP sessions die with the old password hash; open sockets must be closed too.
         disconnect_user(profile.user.id)
-        _record_audit_event("user.password_reset", {"username": profile.user.username, "performed_by": request.user.username}, actor=request.user)
+        audit.record("user.password_reset", {"username": profile.user.username, "performed_by": request.user.username}, actor=request.user)
         return Response({"detail": "Password aggiornata."})
 
 
