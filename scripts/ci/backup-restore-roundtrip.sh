@@ -106,6 +106,29 @@ OILMILL_SUPERUSER_PASSWORD=$(head -c 24 /dev/urandom | base64)
 export OILMILL_SUPERUSER_PASSWORD
 stack source exec -T -e OILMILL_SUPERUSER_USERNAME=ci-roundtrip -e OILMILL_SUPERUSER_PASSWORD \
   backend python manage.py ensure_superuser
+# What the app creates at first use, created here, before the backup: the restored stack starts
+# its worker and beat, the source only its backend, and the comparison must see the data, not
+# which of them came first. On a fresh database:
+# - the one-row configurations (AdminPolicy, AppConfiguration...) are created by their first
+#   get_current(), which a task of beat does (the no-shows, every 30 minutes);
+# - two tasks of beat create a row once (the reconciliation scan the current campaign, the staff
+#   digest the audit event of its day): run once here, each task finds nothing to do again when
+#   beat fires it in the target.
+stack source exec -T backend python manage.py shell -v 0 -c '
+from celery.utils.imports import symbol_by_name
+from django.apps import apps
+from django.conf import settings
+
+import config.celery  # noqa: F401 (the Celery app of the tasks)
+
+singletons = sorted((m for m in apps.get_models() if callable(getattr(m, "get_current", None))), key=lambda m: m.__name__)
+for model in singletons:
+    model.get_current()
+print("one-row configurations:", ", ".join(m.__name__ for m in singletons))
+for name, entry in settings.CELERY_BEAT_SCHEDULE.items():
+    symbol_by_name(entry["task"]).apply(args=entry.get("args", ()), kwargs=entry.get("kwargs", {}), throw=True)
+print("tasks of beat run once:", ", ".join(settings.CELERY_BEAT_SCHEDULE))
+'
 marker="roundtrip $(date -Iseconds) $RANDOM"
 # shellcheck disable=SC2016 # $1 belongs to the container's shell
 stack source exec -T backend sh -c 'mkdir -p /app/media/ci-roundtrip && printf "%s" "$1" > /app/media/ci-roundtrip/marker.txt' _ "$marker"
