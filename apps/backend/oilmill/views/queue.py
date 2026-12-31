@@ -318,8 +318,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             if not cust:
                 continue
             first_validated = item.get("first_validated")
-            # same deadline as the partita it becomes; none when no deadline is configured
-            # (0 days used to mark every suggestion overdue)
+            # same deadline as the partita it becomes; none when no deadline is configured (0 days)
             due_date = queue_service.due_date_after(first_validated, days=config.milling_due_days)
             results.append(
                 {

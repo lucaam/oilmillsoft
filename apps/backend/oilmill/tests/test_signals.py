@@ -87,3 +87,24 @@ def test_the_weighing_event_carries_the_kilos_as_a_decimal_string(monkeypatch, d
     assert payload["net_kg"] == "412.500"
     audit = AuditEvent.objects.get(event_type="weighing.created", target_id=str(weighing.pk))
     assert audit.payload["net_kg"] == "412.500"
+
+
+def test_the_signals_send_their_whole_payload_through_the_layer_not_the_slim_event(monkeypatch, django_capture_on_commit_callbacks):
+    """The signals' events keep their kilos and times on the socket: they are not restricted to
+    realtime.EVENT_KEYS as the services' events are."""
+    sent = []
+
+    class Layer:
+        async def group_send(self, group, message):
+            sent.append((group, message))
+
+    monkeypatch.setattr(realtime, "get_channel_layer", lambda alias="default": Layer())
+    monkeypatch.setattr(signals, "queue_push_event", lambda payload: None)
+    with django_capture_on_commit_callbacks(execute=True):
+        weighing = WeighingFactory(net_kg=Decimal("412.5"))
+
+    [(group, message)] = [item for item in sent if item[1]["payload"]["event"] == "weighing.created"]
+    assert (group, message["type"]) == ("operations", "event_message")
+    assert message["payload"]["net_kg"] == "412.500"
+    assert message["payload"]["occurred_at"] == weighing.occurred_at.isoformat()
+    assert message["payload"]["movement_type"] == weighing.movement_type

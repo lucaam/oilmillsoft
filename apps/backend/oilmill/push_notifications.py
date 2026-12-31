@@ -1,30 +1,8 @@
-"""Web push (VAPID): the texts, the recipients, the delivery, the subscriptions.
+"""Web push (VAPID): the texts, the recipients, the delivery and the subscriptions.
 
-Pushes go through third-party push services and appear on lock screens: generic text only,
-never names, tax codes, phone numbers or amounts. Customer and partita numbers are codes and
-may appear, as on the socket. ``data`` carries the event, ids, the status and a count: the app
-reads the details through the API.
-
-Recipients of an event (``recipients``): active users with an active profile, a role with the
-capability ``notifications.push`` (never the viewer), the event among the types of their role (``types_for``) and
-among their preferences; the actor is left out.
-
-- ``send_push_event(payload)``: the operational events that are pushed (``operations_message``):
-  ``weighing.created``; ``queue.created`` of a partita born ``queued``; ``queue.updated`` when the
-  status really moved to ``queued``, ``milling`` or ``completed`` (the signal adds the status
-  stored before the save, ``previous_status``). Every other event stays on the socket.
-- ``send_staff_push(payload)``: an office event (``STAFF_PUSH_TEXTS``), queued by
-  ``services.staff_alerts.publish`` while ``AdminPolicy.push_staff_events`` is on.
-- ``send_test_push(user, endpoint)``: the test push of the user's devices, from the request.
-
-Nothing is pushed while ``push_active`` is false: no VAPID keys, the outbound switch off, or the
-administrator's general switch ``AdminPolicy.push_enabled`` off (read by ``push_policy_enabled``
-only). ``push_staff_events`` counts only while the general switch is on.
-
-The events are sent by Celery tasks after the commit (``queue_push_event``, ``queue_staff_push``):
-a broker down is logged, never an error for the caller. Every ``webpush`` call has a timeout, a
-TTL, an ``Urgency`` and a ``Topic`` (RFC 8030), and only an endpoint that passes
-``check_subscription`` is ever contacted.
+Pushes appear on lock screens through third-party services: generic text, ids and codes only,
+never names, tax codes, phone numbers or amounts. Sent by Celery after the commit; every call has
+a timeout, a TTL, an ``Urgency`` and a ``Topic`` (RFC 8030).
 """
 
 import base64

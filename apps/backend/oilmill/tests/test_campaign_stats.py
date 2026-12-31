@@ -432,3 +432,38 @@ def test_staff_only(client, role, expected, path):
     assert response.status_code == expected
     if expected == 403:
         assert "results" not in response.json() and "campaigns" not in response.json()
+
+
+# --- the refused queries: the whole answer and no row written ------------------------------------
+
+ORDERS = ("weighed_kg, compare_weighed_kg, delta_kg, delta_percent, weighings, milled_kg, oil_kg, yield_percent, "
+          "customer_number")
+
+
+@pytest.mark.parametrize("path, query, body", [
+    ("", "ids=a,b", {"detail": "Le campagne sono id separati da virgola.", "code": "invalid_ids", "field": "ids"}),
+    ("", "ids=1,2,3", {"detail": "Indica da 1 a 2 campagne.", "code": "invalid_ids", "field": "ids"}),
+    ("", "as_of=13-01",
+     {"detail": "La data di confronto non è una data valida.", "code": "invalid_as_of", "field": "as_of"}),
+    ("{id}/daily/", "as_of=1112",
+     {"detail": "La data di confronto è nel formato MM-GG.", "code": "invalid_as_of", "field": "as_of"}),
+    ("{id}/customers/", "compare=0", {"detail": "Serve un numero almeno 1.", "code": "invalid_compare", "field": "compare"}),
+    ("{id}/customers/", "limit=x", {"detail": "Serve un numero intero.", "code": "invalid_limit", "field": "limit"}),
+    ("{id}/customers/", "limit=501", {"detail": "Serve un numero tra 1 e 500.", "code": "invalid_limit", "field": "limit"}),
+    ("{id}/customers/", "offset=-1", {"detail": "Serve un numero almeno 0.", "code": "invalid_offset", "field": "offset"}),
+    ("{id}/customers/", "as_of=02-30",
+     {"detail": "La data di confronto non è una data valida.", "code": "invalid_as_of", "field": "as_of"}),
+    ("{id}/customers/", "order=tax_code",
+     {"detail": f"L'ordinamento è uno di: {ORDERS} (con - per decrescente).", "code": "invalid_order", "field": "order"}),
+    ("{id}/zones/", "by=street", {"detail": "Il raggruppamento è uno di: customer_comune, customer_province, origin_comune.",
+                                  "code": "invalid_zone", "field": "by"}),
+    ("{id}/cultivars/", "as_of=1112",
+     {"detail": "La data di confronto è nel formato MM-GG.", "code": "invalid_as_of", "field": "as_of"}),
+])
+def test_a_refused_query_answers_400_with_detail_code_and_field_and_writes_nothing(office, path, query, body):
+    last = _campaign(LAST)
+    campaigns = list(Campaign.objects.values_list("id", "label"))
+    response = office.get(f"/api/v1/stats/campaigns/{path.format(id=last.id)}?{query}")
+    assert response.status_code == 400, response.content
+    assert response.json() == body
+    assert list(Campaign.objects.values_list("id", "label")) == campaigns
