@@ -168,6 +168,11 @@ export default function AdminPage({ user }) {
     }
   }
 
+  const retryAppSettings = () => {
+    setLoadError('')
+    fetchAppSettings()
+  }
+
   const fetchScale = async () => {
     setScaleLoading(true)
     try {
@@ -278,8 +283,8 @@ export default function AdminPage({ user }) {
   const setNotificationField = (key) => (event) => setNotifications({ ...notifications, [key]: event.currentTarget.value })
   const secretProps = (field) => ({ placeholder: secretPlaceholder(field), description: secretHint(field) })
 
-  // a failed read leaves the defaults to edit, as the other tabs do
-  const brandingTab = <BrandingSection settings={appData ?? (loadError ? {} : null)} onSaved={setAppData} />
+  // without the settings there is no branding to edit: a save would send the defaults
+  const brandingTab = loadError && !appData ? null : <BrandingSection settings={appData} onSaved={setAppData} />
 
   const scaleTab = (
     <form onSubmit={handleScaleSave} noValidate>
@@ -462,8 +467,8 @@ export default function AdminPage({ user }) {
       tab={tab}
       onTabChange={setTab}
     >
-      <ErrorAlert error={loadError} data-test-subj="admin-load-error" />
-      <Paper withBorder p="lg" maw={1100}>{content}</Paper>
+      <ErrorAlert error={loadError} onRetry={retryAppSettings} data-test-subj="admin-load-error" />
+      {content && <Paper withBorder p="lg" maw={1100}>{content}</Paper>}
     </Page>
   )
 }

@@ -161,6 +161,27 @@ describe('AdminPage', () => {
     expect(JSON.parse(patch.body)).toEqual({ ...SCALE, scale_port: 9123 })
   })
 
+  it('offers no save of the branding without the settings, and reads them again from the retry', async () => {
+    let failing = true
+    const calls = server({
+      'GET /app-settings/': () => (failing
+        ? { ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }
+        : { ok: true, status: 200, json: async () => SETTINGS }),
+    })
+    renderPage()
+    expect(await screen.findByTestId('admin-load-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('admin-mill-name')).toBeNull()
+    expect(screen.queryByTestId('admin-branding-save')).toBeNull()
+    failing = false
+    const retry = screen.getByTestId('admin-load-error-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('admin-mill-name')).toHaveValue('Frantoio')
+    expect(screen.queryByTestId('admin-load-error')).toBeNull()
+    expect(calls.filter((call) => call.method === 'GET' && call.path === '/app-settings/')).toHaveLength(2)
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([])
+  })
+
   it('shows a failed read of the settings', async () => {
     server({ 'GET /app-settings/': () => ({ ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }) })
     renderPage()
