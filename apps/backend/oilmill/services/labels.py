@@ -7,7 +7,7 @@ artt. 5-10, Reg. UE 2018/848 art. 32, L. 9/2013 art. 7.
 import logging
 import re
 import struct
-from datetime import date, datetime
+from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 from io import BytesIO
@@ -30,7 +30,7 @@ from ..models import (
     PackagingFormat,
     ProductArticle,
 )
-from . import bottling, finished_goods, pdf, staff_alerts, thresholds
+from . import bottling, common, finished_goods, pdf, staff_alerts, thresholds
 from .audit import record as audit
 from .common import CENT, as_id, text, user_or_none
 
@@ -1325,12 +1325,11 @@ def tmc_proposal(performed_on=None) -> date:
     return bottling.tmc_proposal(performed_on or timezone.localdate())
 
 
+def _iso_date(value):
+    return date.fromisoformat(value.strip())  # zero-padded only: 2026-1-5 is refused
+
+
 def parse_day(value, field):
-    if value in (None, ""):
-        return None
-    if isinstance(value, date) and not isinstance(value, datetime):
-        return value
-    try:
-        return date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise LabelError(400, "invalid_date", "Indica una data AAAA-MM-GG.", field=field) from None
+    """A day of the labels, future ones included; None when absent."""
+    return common.parse_day(value, field, error=LabelError, required=False, allow_future=True,
+                            details={"invalid": "Indica una data AAAA-MM-GG."}, parse=_iso_date)
