@@ -15,6 +15,8 @@ import { RISTORNO_BASES, amountValue, confirmationWarnings, cooperativeErrorText
 export default function RistorniTab({ campaign }) {
   const { t } = useTranslation()
   const [rows, setRows] = useState([])
+  // the read's error and an action's apart: the reload after a refused action must not clear why
+  const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
   const [notes, setNotes] = useState({})
   const [busy, setBusy] = useState(null)
@@ -26,9 +28,9 @@ export default function RistorniTab({ campaign }) {
   const load = useCallback(async () => {
     try {
       setRows((await loadRistorni(campaignId))?.results ?? [])
-      setError('')
+      setLoadError('')
     } catch (failure) {
-      setError(cooperativeErrorText(t, failure, 'cooperative.ristorni.load_failed'))
+      setLoadError(cooperativeErrorText(t, failure, 'cooperative.ristorni.load_failed'))
     }
   }, [campaignId, t])
 
@@ -77,7 +79,7 @@ export default function RistorniTab({ campaign }) {
   return (
     <Stack gap="md">
       <RistornoForm campaignId={campaignId} onSaved={load} />
-      <ErrorAlert error={error} data-test-subj="cooperative-ristorni-error" />
+      <ErrorAlert error={error || loadError} data-test-subj="cooperative-ristorni-error" />
       {rows.map((ristorno) => (
         <Paper key={ristorno.id} withBorder p="md" data-test-subj={`cooperative-ristorno-${ristorno.id}`}>
           <Stack gap="sm">
