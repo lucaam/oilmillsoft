@@ -335,14 +335,14 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - L'olio in attesa di classificazione non si vende, nemmeno con una conferma: il lotto non
   compare tra i prodotti in vendita (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Se il lotto
   torna in attesa dopo che l'hai messo in una bozza, la conferma è rifiutata con «Il lotto … è in
-  attesa di classificazione: non si vende finché non è classificato.». Quando classifichi l'olio
+  attesa di classificazione: non si vende, non si regala e non va al punto vendita.». Quando classifichi l'olio
   della botte, il lotto prende la categoria e compare tra i prodotti in vendita, se è stato
   confezionato dopo l'ultimo carico della botte e non oltre il giorno della classificazione. Se
   quella classificazione viene stornata, il lotto torna in attesa e non si vende più (vedi
   [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli)).
 - Il lampante non si vende al banco. Un lotto in attesa che la classificazione della botte rende
   lampante non compare tra i prodotti in vendita; se era già in una bozza, la conferma è rifiutata
-  con «Il lotto … è olio lampante: non si vende al banco.».
+  con «Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.».
   <!-- Decisa il 30/12 dall'integratore su delega del titolare, che può cambiarla (piano di ripresa §4.3, domanda 11): il lampante non si vende e non si regala: bloccato su vendita con DDT, omaggio e banco (services/finished_goods.py:193-196, require_classified). -->
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
   senza aliquota la vendita è rifiutata. Vale il **Prezzo socio** se la vendita ha un cliente socio,
@@ -455,10 +455,10 @@ vendita. Premi **Annulla** sulla riga della vendita. Per un reso il messaggio è
 vendita al banco n. …: registra il reso dal Banco, che registra anche il documento di reso.": premi
 **Reso** sulla riga.
 
-**«Il lotto … è olio lampante: non si vende al banco.» alla conferma.** Dopo la prenotazione
+**«Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.» alla conferma.** Dopo la prenotazione
 la classificazione della botte ha reso lampante l'olio del lotto. Scarta la bozza con **Scarta la
 bozza** e prepara una nuova vendita senza quel lotto. Con «Il lotto … è in attesa di
-classificazione: non si vende finché non è classificato.» la classificazione del lotto è stata
+classificazione: non si vende, non si regala e non va al punto vendita.» la classificazione del lotto è stata
 stornata: fai lo stesso.
 
 **Un punto di riconciliazione per una vendita con il non riscosso.** Il punto è **Vendita al banco

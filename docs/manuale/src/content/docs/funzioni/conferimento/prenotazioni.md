@@ -297,7 +297,7 @@ oltre solo con un motivo.
 | **Preavviso minimo (ore)** | 12 | slot più vicini non si prenotano online |
 | **Annullamento dal link fino a (ore prima)** | 6 | dopo, il cliente annulla solo chiamando il frantoio |
 | **Assenze dopo cui conferma l'ufficio** | 2 | assenze nella campagna con lo stesso contatto |
-| **Priorità in coda** | **Ordine di arrivo** | con **Ordine degli slot** la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo slot |
+| **Priorità in coda** | **Ordine di arrivo** | con **Ordine degli slot** la partita prenotata prende il posto della prima partita in coda arrivata dopo l'inizio del suo slot, che scala di un posto con le seguenti |
 | **Conservazione (giorni dopo lo slot)** | 90 | poi le prenotazioni non diventate partita perdono nome e contatto |
 
 Le regole si cambiano nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).

@@ -393,7 +393,9 @@ pulsante, mai da soli. Testi, consensi ed esiti sono in
 - L'ordine della corsia **In coda** è quello di arrivo in coda. Una partita rimessa in coda va in
   fondo. L'annullamento di un passaggio di stato la riporta al posto che aveva.
 - Con la prenotazione online e la regola **Priorità in coda** su **Ordine degli slot**, la
-  partita di un cliente prenotato passa davanti a chi è arrivato dopo l'inizio del suo slot: vedi
+  partita di un cliente prenotato prende il posto della prima partita in coda arrivata dopo l'inizio
+  del suo slot o con uno slot successivo: quella e le seguenti scalano di un posto. Annullando
+  l'accodamento, le partite spostate tornano al loro posto. Vedi
   [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 - Avvio stimato e fine stimata si calcolano dalla durata di una molitura e dalle **Moliture
   contemporanee** delle [Impostazioni](/manuale/amministrazione/impostazioni/): ogni partita in
