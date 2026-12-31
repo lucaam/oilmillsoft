@@ -24,6 +24,9 @@
     "next_page": "Next page",
     "filter_search": "Find a value",
     "filter_none": "No values",
+    "filter_label_zero": "{{name}}",
+    "filter_label_one": "{{name}}, {{count}} value selected",
+    "filter_label_other": "{{name}}, {{count}} values selected",
     "refreshing": "Updating"
   }
 }

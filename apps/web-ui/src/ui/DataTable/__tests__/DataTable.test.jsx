@@ -151,6 +151,28 @@ describe('DataTable filters', () => {
     expect(screen.queryByTestId('data-table-reset')).toBeNull()
   })
 
+  it('name their button with how many values are chosen, in the current language', async () => {
+    const button = () => screen.getByTestId('data-table-filter-province')
+    const choose = (...names) => {
+      fireEvent.click(button())
+      for (const name of names) fireEvent.click(screen.getByRole('option', { name }))
+    }
+    const multi = { ...provinceFilter, multiSelect: true }
+    const { unmount } = renderTable({ items: customers, filters: [multi] })
+    expect(button()).toHaveAccessibleName('Provincia')
+    choose('BA')
+    expect(button()).toHaveAccessibleName('Provincia, 1 valore selezionato')
+    fireEvent.click(screen.getByRole('option', { name: 'Foggia' }))
+    expect(button()).toHaveAccessibleName('Provincia, 2 valori selezionati')
+    unmount()
+
+    await i18n.changeLanguage('en')
+    renderTable({ items: customers, filters: [{ ...multi, name: 'Province' }] })
+    expect(button()).toHaveAccessibleName('Province')
+    choose('BA', 'BAT')
+    expect(button()).toHaveAccessibleName('Province, 2 values selected')
+  })
+
   it('search their options when there are many', () => {
     const many = Array.from({ length: 12 }, (_, index) => ({ value: `P${index}` }))
     renderTable({ items: customers, filters: [{ ...provinceFilter, options: [...many, { value: 'BA' }], searchThreshold: 8 }] })
