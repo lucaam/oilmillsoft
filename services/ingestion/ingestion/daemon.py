@@ -11,7 +11,7 @@ import requests
 from ingestion import health
 from ingestion.api_client import BackendClient
 from ingestion.models import WeighingRecord
-from ingestion.sources.forklift import parse_extrim_log_line
+from ingestion.sources.forklift import has_weighing_form, parse_extrim_log_line
 
 # HTTP statuses worth retrying: the request may succeed later as-is.
 # Only these mean "this record is wrong" (dead letter): anything else (401/403 token, 404
@@ -37,6 +37,8 @@ class ForkliftTailDaemon:
       (or dead-lettered), so a crash or outage never skips data;
     - only complete lines (terminated by a newline) are consumed; a line over MAX_LINE bytes is
       dead-lettered and skipped, never held in memory;
+    - a line with the form of a weighing that the parser cannot turn into a record is dead-lettered
+      at once: unlike a delivery, reading it again would fail again. Any other line is only logged;
     - log rotation is detected by inode change or truncation;
     - a record the backend rejects (4xx) goes to a dead-letter file instead of
       blocking the whole stream.
@@ -143,6 +145,16 @@ class ForkliftTailDaemon:
                     raise
                 self._dead_letter(record.model_dump(mode="json"), record.source_ref, f"HTTP {status}: {exc.response.text[:300]}")
 
+    @staticmethod
+    def _parse(text: str) -> tuple[WeighingRecord | None, str | None]:
+        """The line's record, or why the parser cannot build one."""
+        try:
+            # reference from the event content (parser default): stable across log rotations
+            record, issue = parse_extrim_log_line(text, line_number=None)
+        except Exception as exc:  # the parser reads the line alone: whatever it raises, it would raise again
+            return None, f"{exc.__class__.__name__}: {exc}"[:300]
+        return record, issue.reason if issue is not None else None
+
     def poll_once(self) -> None:
         batch: list[WeighingRecord] = []
         batch_end = self.offset
@@ -152,12 +164,15 @@ class ForkliftTailDaemon:
                 self._dead_letter({"line_start": start, "line_bytes": end - start}, f"line at {start}", "line_too_long")
                 batch_end = end
                 continue
-            # reference from the event content (parser default): stable across log rotations
-            record, issue = parse_extrim_log_line(text, line_number=None)
-            if issue is not None:
-                _log(f"skip line at {start}: {issue.reason}")
-            elif record is not None:
+            record, problem = self._parse(text)
+            if record is not None:
                 batch.append(record)
+            elif problem is not None and has_weighing_form(text):
+                entry = {"line_start": start, "line_bytes": end - start, "line": text, "detail": problem}
+                self._dead_letter(entry, f"line at {start} ({problem})", "invalid_record")
+            elif problem is not None:
+                # no weighing by its form: the real log may hold many such lines, the dead letter is for weighings
+                _log(f"skip line at {start}: {problem}")
             batch_end = end
             if len(batch) >= self.batch_size:
                 self._push(batch)

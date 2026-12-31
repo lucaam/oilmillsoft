@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 import requests
 
+from ingestion import daemon as daemon_module
 from ingestion.daemon import MAX_LINE, ForkliftTailDaemon
 
 # Extrim K54 "RX" line: date, time, ?, payload ("<9 chars>gross,tare")
@@ -115,6 +116,107 @@ def test_rejected_record_is_dead_lettered_and_does_not_block_the_stream(paths):
     dead = [json.loads(line) for line in daemon.dead_letter_path.read_text().splitlines()]
     assert [entry["gross_kg"] for entry in dead] == ["999.000"]
     assert _committed_offset(paths) == log.stat().st_size
+
+
+def _dead_letters(daemon):
+    return [json.loads(line) for line in daemon.dead_letter_path.read_text().splitlines()]
+
+
+@pytest.mark.parametrize(
+    ("bad", "detail"),
+    [
+        (_line("nan"), "missing_gross_weight"),
+        (_line("inf"), "missing_gross_weight"),
+        (_line("412.5", tare="nan"), "invalid_tare_weight"),
+        (_line("412.5", tare="inf"), "invalid_tare_weight"),
+        (_line("412.5").replace("11/11/2026", "31/02/2026"), "invalid_date_or_time"),
+        (_line(""), "missing_gross_weight"),
+    ],
+)
+def test_a_line_with_no_finite_weight_is_dead_lettered_and_the_next_one_delivered(paths, bad, detail):
+    log, _ = paths
+    log.write_text(bad + _line("300.0"))
+    client = FakeClient()
+    daemon = _daemon(paths, client)
+
+    daemon.poll_once()
+
+    assert [(str(r.gross_kg), str(r.tare_kg)) for r in client.received] == [("300.000", "22.000")]
+    assert _committed_offset(paths) == log.stat().st_size
+    assert _dead_letters(daemon) == [
+        {"line_start": 0, "line_bytes": len(bad), "line": bad.rstrip("\n"), "detail": detail, "reason": "invalid_record"}
+    ]
+
+
+def test_a_line_that_is_no_weighing_is_only_logged_and_a_weighing_with_nan_is_dead_lettered(paths, capsys):
+    log, _ = paths
+    # RX lines without the form of a weighing ("RX", 7-digit transmitter, gross,tare): the real log may
+    # hold many of them, so they are skipped as before
+    other = ["RX ready\n", "11/11/2026 09:15:02 01 RX\n", "11/11/2026 09:15:02 01 RX0000001STATUS 12345\n",
+             "12/11/2026 09:00:00 RX ABCDEFGHInan,0\n"]
+    poisoned = _line("nan")
+    log.write_text("".join(other) + poisoned + _line("300.0"))
+    client = FakeClient()
+    daemon = _daemon(paths, client)
+
+    daemon.poll_once()
+
+    assert [str(r.gross_kg) for r in client.received] == ["300.000"]
+    assert _committed_offset(paths) == log.stat().st_size
+    start = len("".join(other).encode())
+    assert _dead_letters(daemon) == [{"line_start": start, "line_bytes": len(poisoned), "line": poisoned.rstrip("\n"),
+                                      "detail": "missing_gross_weight", "reason": "invalid_record"}]
+    skipped = [line for line in capsys.readouterr().out.splitlines() if "skip line" in line]
+    assert skipped == [
+        "[ingestion-daemon] skip line at 0: line_too_short",
+        "[ingestion-daemon] skip line at 9: invalid_payload",
+        "[ingestion-daemon] skip line at 35: missing_gross_weight",
+        "[ingestion-daemon] skip line at 80: missing_gross_weight",
+    ]
+
+
+def test_a_poisoned_line_does_not_hold_back_the_weighings_after_it(paths):
+    log, state = paths
+    log.write_text(_line("nan") + _line("300.0"))
+    client = FakeClient()
+
+    class Stop(Exception):
+        pass
+
+    def fake_sleep(_seconds):
+        raise Stop()  # the end of the first round
+
+    daemon = ForkliftTailDaemon(str(log), str(state), "http://x", client=client, sleep=fake_sleep, poll_seconds=2,
+                                health_path=str(state.parent / "alive"))
+    with pytest.raises(Stop):
+        daemon.run_forever()
+
+    # the first round delivers the next weighing: a line that cannot be read is not retried
+    assert [str(r.gross_kg) for r in client.received] == ["300.000"]
+    assert _committed_offset(paths) == log.stat().st_size
+
+
+def test_a_line_the_parser_fails_on_is_dead_lettered_and_not_retried(paths, monkeypatch):
+    log, _ = paths
+    poisoned = _line("413.0")
+    log.write_text(poisoned + _line("300.0"))
+    parse = daemon_module.parse_extrim_log_line
+
+    def failing_parse(text, line_number):
+        if "413.0" in text:
+            raise ValueError("unexpected token")
+        return parse(text, line_number=line_number)
+
+    monkeypatch.setattr(daemon_module, "parse_extrim_log_line", failing_parse)
+    client = FakeClient()
+    daemon = _daemon(paths, client)
+
+    daemon.poll_once()
+
+    assert [str(r.gross_kg) for r in client.received] == ["300.000"]
+    assert _committed_offset(paths) == log.stat().st_size
+    assert _dead_letters(daemon) == [{"line_start": 0, "line_bytes": len(poisoned), "line": poisoned.rstrip("\n"),
+                                      "detail": "ValueError: unexpected token", "reason": "invalid_record"}]
 
 
 def test_truncated_or_rotated_log_restarts_from_the_beginning(paths):

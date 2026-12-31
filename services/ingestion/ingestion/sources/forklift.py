@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime
 from pathlib import Path
 
 from ingestion.models import ImportIssue, WeighingRecord
 from ingestion.normalize import parse_date_ddmmyyyy, parse_kg, parse_time_hhmmss
+
+# the payload of a weighing: "RX", the 7-digit transmitter, then gross,tare whatever their values
+WEIGHING_PAYLOAD = re.compile(r"RX\d{7}[^,]*,[^,]*")
 
 
 def event_ref(occurred_at: datetime, gross_kg, tare_kg, customer_code) -> str:
@@ -19,6 +23,16 @@ def event_ref(occurred_at: datetime, gross_kg, tare_kg, customer_code) -> str:
     # a weighing's identity, no security; another hash would change the references the backend
     # already stores
     return "k54:" + hashlib.sha1(key.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+
+
+def _tokens(raw_line: str) -> list[str]:
+    return [token for token in raw_line.split(" ") if token]
+
+
+def has_weighing_form(raw_line: str) -> bool:
+    """Whether a line that gives no record still has the form of a K54 weighing, so its values are wrong."""
+    tokens = _tokens(raw_line)
+    return len(tokens) >= 4 and WEIGHING_PAYLOAD.fullmatch(tokens[3]) is not None
 
 
 def _extract_customer_code(tokens: list[str]) -> str | None:
@@ -38,7 +52,7 @@ def parse_extrim_log_line(
     if "RX" not in raw_line:
         return None, None
 
-    tokens = [token for token in raw_line.split(" ") if token]
+    tokens = _tokens(raw_line)
     if len(tokens) < 4:
         return None, ImportIssue(source="forklift.log", line_number=line_number, reason="line_too_short", raw_line=raw_line)
 
@@ -54,11 +68,15 @@ def parse_extrim_log_line(
     parts = payload[9:].split(",")
     # The K54 field the old code called "netto" is the GROSS weight; "tara" is the tare it
     # measured (0 = none). net = gross - tare is computed by the backend.
-    gross = parse_kg(parts[0] if parts else None)
-    tara = parse_kg(parts[1] if len(parts) > 1 else None)
+    gross = parse_kg(parts[0])
+    tare_text = parts[1].strip() if len(parts) > 1 else ""
+    tara = parse_kg(tare_text)
 
     if gross is None:
         return None, ImportIssue(source="forklift.log", line_number=line_number, reason="missing_gross_weight", raw_line=raw_line)
+    # a tare written but unreadable is no "no tare": None would let the backend subtract the crates
+    if tare_text and tara is None:
+        return None, ImportIssue(source="forklift.log", line_number=line_number, reason="invalid_tare_weight", raw_line=raw_line)
 
     occurred_at = datetime.combine(parsed_date, parsed_time)
     customer_code = _extract_customer_code(tokens)
@@ -111,6 +129,11 @@ def parse_extrim_backup(path: str) -> tuple[list[WeighingRecord], list[ImportIss
         if parsed_date is None or parsed_time is None or gross is None:
             issues.append(
                 ImportIssue(source="forklift.backup", line_number=line_number, reason="missing_required_fields", raw_line=raw_line)
+            )
+            continue
+        if fields[6].strip() and tara is None:
+            issues.append(
+                ImportIssue(source="forklift.backup", line_number=line_number, reason="invalid_tare_weight", raw_line=raw_line)
             )
             continue
 
