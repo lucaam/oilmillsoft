@@ -38,7 +38,12 @@ from oilmill.models import (
     UserProfile,
 )
 from oilmill.notification_prefs import STAFF_TYPES
-from oilmill.public_payloads import BOOKING_CREATED_FIELDS, BOOKING_PUBLIC_FIELDS
+from oilmill.public_payloads import (
+    BOOKING_CREATED_FIELDS,
+    BOOKING_LINE_FIELDS,
+    BOOKING_PUBLIC_FIELDS,
+    BOOKING_SLOT_FIELDS,
+)
 from oilmill.services import booking as service
 from oilmill.services import booking_notices, notices, staff_alerts
 from oilmill.services import queue as queue_service
@@ -308,6 +313,25 @@ def test_b03_the_availability_is_only_a_state_per_slot(client, office):
     assert {item["availability"] for item in data["slots"]} <= {"available", "limited", "full"}
     _no_personal_data(data, "availability")
     assert "790" not in json.dumps(data) and "650" not in json.dumps(data)
+
+
+@pytest.mark.django_db
+def test_the_public_lines_and_slots_carry_only_the_fields_of_their_allow_lists(client, office):
+    _enable()
+    calendar = _calendar(min_kg=D("50"), max_kg=D("900"))
+    starts = _start()
+    _held(calendar, starts, 300, office, contact_name=NAME, contact_phone=PHONE, contact_email=EMAIL)
+    info = client.get(PUBLIC)
+    assert info.status_code == 200, info.content
+    lines = info.json()["lines"]
+    assert [line["id"] for line in lines] == [calendar.line_id]
+    assert all(set(line) == set(BOOKING_LINE_FIELDS) for line in lines), lines
+    availability = client.get(f"{PUBLIC}availability/", {"line": calendar.line_id, "from": starts.date().isoformat(),
+                                                          "to": starts.date().isoformat()})
+    assert availability.status_code == 200, availability.content
+    slots = availability.json()["slots"]
+    assert slots
+    assert all(set(slot) == set(BOOKING_SLOT_FIELDS) for slot in slots), slots[0]
 
 
 @pytest.mark.django_db
