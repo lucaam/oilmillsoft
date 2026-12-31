@@ -496,7 +496,9 @@ export default function PriceListPage({ user }) {
           {detail?.default_vat_rate ? ` · ${t('price_list.page.vat_default_text', { rate: formatNumber(detail.default_vat_rate, { maximumFractionDigits: 2 }) })}` : ''}
         </Text>
         <Tooltip label={`${detail?.prices_include_vat === false ? t('price_list.page.vat_excluded_text') : t('price_list.page.vat_included_text')} ${t('price_list.page.vat_mode_help')}`}>
-          <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('price_list.page.vat_mode_help')}><IconInfoCircle size={16} /></ActionIcon>
+          <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('price_list.page.vat_mode_help')} data-test-subj="price-vat-mode-help">
+            <IconInfoCircle size={16} />
+          </ActionIcon>
         </Tooltip>
       </Group>
       {!can(user, 'price_list.write') && <Text size="sm" c="dimmed" data-test-subj="price-list-read-only">{t('price_list.page.read_only')}</Text>}

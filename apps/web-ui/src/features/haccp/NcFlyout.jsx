@@ -234,7 +234,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
       {nc && nc.history?.length > 1 && (
         <Accordion variant="contained" data-test-subj="haccp-nc-history">
           <Accordion.Item value="history">
-            <Accordion.Control>{t('haccp.ncs.history.title', { count: nc.history.length })}</Accordion.Control>
+            <Accordion.Control data-test-subj="haccp-nc-history-toggle">{t('haccp.ncs.history.title', { count: nc.history.length })}</Accordion.Control>
             <Accordion.Panel>
               <Stack gap="xs">
                 {[...nc.history].reverse().map((version) => (
