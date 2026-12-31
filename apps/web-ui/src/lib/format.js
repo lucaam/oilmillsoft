@@ -132,6 +132,8 @@ export function addDays(day, days) {
   const match = typeof day === 'string' ? DAY.exec(day) : null
   if (!match || !Number.isInteger(days)) throw new RangeError(`addDays(${day}, ${days}): a YYYY-MM-DD day and whole days`)
   const [, year, month, date] = match.map(Number)
+  // a day that does not exist (2026-02-30, 2026-13-01) would roll into another month
+  if (new Date(Date.UTC(year, month - 1, date)).toISOString().slice(0, 10) !== day) throw new RangeError(`addDays(${day}, ${days}): no such day`)
   return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10)
 }
 // "HH:MM" of the mill (Europe/Rome), as an <input type="time"> value

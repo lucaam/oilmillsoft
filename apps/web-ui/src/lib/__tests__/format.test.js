@@ -189,4 +189,14 @@ describe('addDays', () => {
     expect(() => addDays(null, 1)).toThrow(RangeError)
     expect(() => addDays('2026-12-29', 1.5)).toThrow(RangeError)
   })
+
+  it('refuses a day that does not exist instead of rolling it into another month', () => {
+    expect(() => addDays('2026-02-30', 1)).toThrow(RangeError)
+    expect(() => addDays('2027-02-29', 0)).toThrow(RangeError)
+    expect(() => addDays('2026-04-31', -1)).toThrow(RangeError)
+    expect(() => addDays('2026-13-01', 1)).toThrow(RangeError)
+    expect(() => addDays('2026-00-10', 1)).toThrow(RangeError)
+    expect(() => addDays('2026-05-00', 1)).toThrow(RangeError)
+    expect(addDays('2028-02-29', 1)).toBe('2028-03-01')
+  })
 })
