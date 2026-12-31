@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Stack } from '@mantine/core'
 import { IconArrowBackUp, IconDeviceFloppy } from '@tabler/icons-react'
@@ -38,8 +38,6 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
   // what the edit started from: the server's price and version when the editor last synced
   const [base, setBase] = useState({ price: initialPrice, version: weighing.version ?? null })
   const dirty = price !== base.price
-  const dirtyRef = useRef(dirty)
-  dirtyRef.current = dirty
   const latest = useRef(weighing)
   latest.current = weighing
 
@@ -52,9 +50,12 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
   }, [])
 
   // a new version: an untouched editor follows the server, an edit in progress is left alone
+  const followServer = useEffectEvent(() => {
+    if (!dirty) startFromServer(weighing)
+  })
   useEffect(() => {
-    if (!dirtyRef.current) startFromServer(latest.current)
-  }, [weighing.version, weighing.applied_price_per_kg, weighing.net_kg, startFromServer])
+    followServer()
+  }, [weighing.version, weighing.applied_price_per_kg, weighing.net_kg])
 
   const priceValid = isDecimal(price, 4)
   // where the price in the field comes from: the saved one's source, or typed by hand

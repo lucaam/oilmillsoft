@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core'
@@ -217,8 +217,7 @@ export default function WeighingsPage({ user }) {
   const focusSearched = focusSearch !== null && focusSearch.id === focusId
   const searchedListLoaded = focusSearched && !data.loading && !data.error
     && data.params?.period === 'all' && data.params?.search === focusSearch.text
-  const showAllPeriods = useRef(null)
-  showAllPeriods.current = () => setPeriod('all')
+  const showAllPeriods = useEffectEvent(() => setPeriod('all'))
   useEffect(() => {
     if (!focusListed) return undefined
     setHighlightedId(focusId)
@@ -241,7 +240,7 @@ export default function WeighingsPage({ user }) {
     apiFetch(`/weighings/${focusId}/`, { signal: controller.signal })
       .then((weighing) => {
         setFocusSearch({ id: focusId, text: weighing?.source_ref || weighing?.customer?.customer_number || '' })
-        showAllPeriods.current()
+        showAllPeriods()
       })
       .catch((error) => {
         if (error?.name === 'AbortError') return

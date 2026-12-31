@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { ActionIcon, Button, Group, TextInput, UnstyledButton } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconClock, IconPencil, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
@@ -262,10 +262,9 @@ export default function CustomersPage({ user }) {
     }
     setForm({ mode: 'edit', original, initialForm: customerToForm({ ...original, ...body }), replacesOpId: item.id, key: Date.now() })
   }
-  const openFromOutboxRef = useRef(openFromOutbox)
-  openFromOutboxRef.current = openFromOutbox
+  const editFromOutbox = useEffectEvent((item) => openFromOutbox(item))
   useEffect(() => {
-    const editor = (item) => openFromOutboxRef.current(item)
+    const editor = (item) => editFromOutbox(item)
     const stopCreate = registerOutboxEditor('customer.create', editor)
     const stopUpdate = registerOutboxEditor('customer.update', editor)
     return () => {
