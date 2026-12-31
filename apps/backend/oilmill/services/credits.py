@@ -2,7 +2,8 @@
 of the payments not voided; every payment has a fiscal document or the reason it is still to be issued.
 Cash at or above ``CASH_LIMIT`` is refused, the customer's cash near it within the window asks a note
 (D.Lgs. 231/2007 art. 49). Amounts are gross, Decimal at the cent. Lock order (§1.4): the customer FOR NO
-KEY UPDATE first, then the payment, the credits by id, the documents, the reconciliation items.
+KEY UPDATE first, then the payment, the partite of its credits and documents, the credits by id, the
+documents, the reconciliation items.
 """
 
 from datetime import date, timedelta
@@ -583,7 +584,7 @@ def pickup_warnings(ticket, *, user) -> list:
 
 
 def _lock_partite_of(credit_ids, ticket_ids=()):
-    """The partite of ``credit_ids`` and ``ticket_ids`` locked by id, before their credits (§1.4)."""
+    """The partite of ``credit_ids`` and ``ticket_ids`` locked by id, after the payment, before the credits (§1.4)."""
     # a row citing a partita (a document's link, a reconciliation item) takes it FOR KEY SHARE at the
     # commit (deferred foreign keys), which would wait for the queue and the molenda that hold it FOR
     # UPDATE and then wait for its credit: a deadlock. FOR NO KEY UPDATE waits for theirs, and the
@@ -601,8 +602,20 @@ def _document_partite(document_id) -> set:
     return set(links.values_list("ticket_id", flat=True))
 
 
+def lock_document_payments(document_id) -> list:
+    """The payments of a document, locked by id."""
+    return list(Payment.objects.select_for_update(of=("self",)).filter(fiscal_document_id=document_id).order_by("id"))
+
+
+def document_customers(document_id) -> set:
+    """The customers of a document and of its payments, read without a lock: its void locks them first (§1.4)."""
+    found = set(Payment.objects.filter(fiscal_document_id=document_id).values_list("customer_id", flat=True))
+    found |= set(FiscalDocument.objects.filter(pk=document_id).values_list("customer_id", flat=True))
+    return {pk for pk in found if pk is not None}
+
+
 def _locked_credits(credit_ids, *, ticket_ids=()):
-    """The credits, locked by increasing id after their partite and ``ticket_ids`` (§1.4 point 9)."""
+    """The credits, locked by increasing id after their partite and ``ticket_ids`` (§1.4 point 10)."""
     ids = sorted(set(credit_ids))
     _lock_partite_of(ids, ticket_ids)
     if not ids:
@@ -1535,17 +1548,20 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
                           "dal banco.", document_id=document_id, retail_sale_id=sale["id"],
                           sold_on=sale["sold_on"].isoformat() if sale["sold_on"] else None, action="void_retail_sale")
     with transaction.atomic():
+        # §1.4: the customers first, as every path that locks a payment and then a partita (the generation of an
+        # invoice holds the customer, then the partite, then the payments it documents)
+        for customer_id in sorted(document_customers(document_id)):
+            lock_customer(customer_id)
         locked_sale = None
         if sale is not None:
             # a document entered wrong (the till's slip is right): the sale stays and waits for its document again;
-            # the sale first, as the counter takes it before its document
+            # the sale after its customer and before its document, as the counter takes them
             locked_sale = RetailSale.objects.select_for_update(of=("self",)).filter(pk=sale["id"]).first()
-        # lock order §1.4: the partite of its links, payments, then credits by id, then the document
-        _lock_partite_of((), _document_partite(document_id))
-        payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
+        # then the payments, the partite of their credits and of the links together by id, the credits, the document
+        payments = lock_document_payments(document_id)
         credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
             "credit_id", flat=True)
-        credits = _locked_credits(credit_ids)
+        credits = _locked_credits(credit_ids, ticket_ids=_document_partite(document_id))
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è già stornato.", document_id=document.id)
@@ -1587,7 +1603,7 @@ def confirm_document(document_id, *, actor):
     ``document_not_confirmable`` for a document that needs no confirmation, ``document_voided``,
     ``document_confirmed`` when it is already confirmed."""
     with transaction.atomic():
-        payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
+        payments = lock_document_payments(document_id)
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)

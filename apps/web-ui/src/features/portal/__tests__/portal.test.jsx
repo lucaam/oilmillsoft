@@ -340,6 +340,25 @@ describe('CustomerPortal', () => {
     expect(openPdf).not.toHaveBeenCalled()
   })
 
+  it('says the link is gone when the refresh finds it revoked after a failed receipt', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    writePortalKey(TOKEN, KEY)
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json(200, queued))
+      .mockResolvedValueOnce(json(500, {}))
+      .mockResolvedValueOnce(json(410, { detail: 'Link scaduto o revocato.', code: 'link_gone' })))
+    renderPortal()
+    fireEvent.click(await screen.findByTestId('portal-receipt'))
+    expect(await screen.findByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
+
+    await act(async () => { vi.advanceTimersByTime(PORTAL_REFRESH_MS) })
+    await waitFor(() => expect(screen.getByTestId('portal-error')).toHaveAttribute('data-code', 'link_gone'))
+    expect(screen.getByTestId('portal-error')).toHaveTextContent(/Link scaduto o revocato/)
+    expect(screen.getByTestId('portal-error')).not.toHaveTextContent('Impossibile scaricare la ricevuta.')
+    expect(screen.queryByTestId('portal-view')).not.toBeInTheDocument()
+    expect(readPortalKey(TOKEN)).toBeNull()
+  })
+
   it('leaves the failure of the receipt behind when another link is opened', async () => {
     writePortalKey(TOKEN, KEY)
     const fetchMock = vi.fn().mockResolvedValueOnce(json(200, queued)).mockResolvedValueOnce(json(500, {})).mockResolvedValueOnce(json(200, queued))

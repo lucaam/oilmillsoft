@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from ...models import AdminPolicy, FiscalDocument, FiscalDocumentCredit, PartitaCredit, Payment, QueueTicket
+from ...models import AdminPolicy, FiscalDocument, FiscalDocumentCredit, PartitaCredit, QueueTicket
 from .. import credits, reconciliation
 from ..audit import record as audit
 from ..common import quantize, text
@@ -90,20 +90,21 @@ def _retail_customer_id(data):
 
 
 def _locked_original(document_id):
-    """The original of a void or a return, locked in the order of §1.4: its payments,
-    then the credits it links, by id, then the document, as credits.void_document takes them."""
-    list(Payment.objects.select_for_update(of=("self",)).filter(fiscal_document_id=document_id).order_by("id"))
+    """The original of a void or a return, locked in the order of §1.4 after its customers: its payments, the
+    partite of its links, the credits it links by id, then the document, as credits.void_document takes them."""
+    credits.lock_document_payments(document_id)
     credits._locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
-                            .values_list("credit_id", flat=True))
+                            .values_list("credit_id", flat=True), ticket_ids=credits._document_partite(document_id))
     return FiscalDocument.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=document_id).first()
 
 
 def _customer_ids(customer_id, original_id, links):
-    """The customers a document will cite, read without a lock so that they are locked first."""
+    """The customers a document will cite, read without a lock so that they are locked first; of a void or a
+    return also those of the original and of its payments, which the void of the original locks."""
+    if original_id is not None:
+        return ({customer_id} - {None}) | credits.document_customers(original_id)
     if customer_id is not None:
         return {customer_id}
-    if original_id is not None:
-        return set(FiscalDocument.objects.filter(pk=original_id, customer__isnull=False).values_list("customer_id", flat=True))
     ticket_ids, credit_ids = set(), set()
     for entry in links if isinstance(links, list) else []:
         if not isinstance(entry, dict):
