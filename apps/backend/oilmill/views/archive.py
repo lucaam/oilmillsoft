@@ -16,6 +16,15 @@ def no_store(response):
     return response
 
 
+class NoStoreMixin:
+    """``Cache-Control: no-store`` on every answer of the view, replays and refusals included."""
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "no-store"
+        return response
+
+
 def file_response(protected_file, *, actor) -> HttpResponse:
     filename, data, content_type = archive.download(protected_file, actor=actor)
     response = HttpResponse(data, content_type=content_type)

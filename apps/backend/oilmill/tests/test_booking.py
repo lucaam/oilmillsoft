@@ -702,6 +702,42 @@ def test_the_undo_of_the_enqueue_of_a_booked_partita_puts_the_others_back_in_the
     assert (booking.status, getattr(booking, "queue_ticket", None)) == (B.STATUS_CHECKED_IN, None)
 
 
+@pytest.mark.django_db
+def test_with_the_slot_order_a_manual_partita_of_a_booked_customer_makes_room_and_its_undo_gives_it_back(office):
+    _enable(booking_queue_priority="slot_order")
+    slot_start = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    early, first, second = _waiting_partite(before_slot=1, after_slot=2, slot_start=slot_start)
+    customer = CustomerFactory()
+    booking = _row(_calendar(), slot_start, B.STATUS_CHECKED_IN, customer=customer, checked_in_at=timezone.now())
+    ticket, event = queue_service.enqueue_manual(customer, D("200.00"), actor=office)
+    assert _positions() == {early.id: 10, ticket.id: 11, first.id: 12, second.id: 13}
+    assert (event.payload["booking_id"], event.payload["shifted_positions"]) == (booking.id, [[first.id, 11], [second.id, 12]])
+    queue_service.undo(event.id, actor=office)
+    assert _positions() == {early.id: 10, first.id: 11, second.id: 12}
+
+
+@pytest.mark.django_db
+def test_with_the_slot_order_deliveries_joined_to_a_partita_link_the_booking_and_their_event_keeps_no_shifts(office):
+    _enable(booking_queue_priority="slot_order")
+    config = AppConfiguration.get_current()
+    config.partita_join_mode = AppConfiguration.JOIN_SAME_DAY
+    config.save()
+    today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    slot_start = max(timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=1), today)
+    early, first, second = _waiting_partite(before_slot=1, after_slot=2, slot_start=slot_start)
+    customer = CustomerFactory()
+    partita = QueueTicketFactory(customer=customer, weighings=[WeighingFactory(customer=customer, occurred_at=_earlier_today(2))])
+    QueueTicket.objects.filter(pk=partita.pk).update(position=20)
+    booking = _row(_calendar(), slot_start, B.STATUS_CHECKED_IN, customer=customer, checked_in_at=timezone.now())
+    WeighingFactory(customer=customer, occurred_at=_earlier_today(1))
+    ticket, event = queue_service.enqueue_request(customer, actor=office)
+    assert (ticket.id, event.event_type) == (partita.id, "queue.weighings_attached")
+    assert _positions() == {early.id: 10, partita.id: 11, first.id: 12, second.id: 13}
+    assert (event.payload["booking_id"], "shifted_positions" in event.payload) == (booking.id, False)
+    converted = AuditEvent.objects.get(event_type="booking.converted", target_id=str(booking.id))
+    assert converted.payload["shifted_positions"] == [[first.id, 11], [second.id, 12]]
+
+
 def _earlier_today(hours):
     """``hours`` before now, but on today's date: just after midnight a delivery two hours ago would be
     yesterday's, and the same-day join would not apply. The order of two calls stays (2 before 1)."""

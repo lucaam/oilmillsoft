@@ -159,9 +159,9 @@ def _read(content, limit):
     raise ArchiveError(400, "invalid_file", "File non leggibile.")
 
 
-def store(content, *, kind, filename, actor, content_type=None) -> ProtectedFile:
-    """Keep ``content`` in the protected archive (see the module): the new ``ProtectedFile``.
-    ``content_type`` is accepted for the callers' sake and ignored: the type is the extension's."""
+def store(content, *, kind, filename, actor) -> ProtectedFile:
+    """Keep ``content`` in the protected archive (see the module): the new ``ProtectedFile``, whose type is the
+    extension's."""
     if kind not in dict(ProtectedFile.KIND_CHOICES):
         raise ArchiveError(400, "invalid_kind", "Tipo di file non previsto.")
     limit = max_bytes()

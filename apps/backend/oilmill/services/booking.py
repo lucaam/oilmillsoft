@@ -16,7 +16,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date, parse_datetime
@@ -268,7 +268,7 @@ def active_calendar(line_id):
 
 
 def _slot_of(calendar, starts_at):
-    """``(starts_at, ends_at)`` of the calendar's slot that starts at ``starts_at``, or 400 ``invalid_slot``."""
+    """``(starts_at, ends_at)`` of the calendar's slot that starts at ``starts_at``."""
     local_day = timezone.localtime(starts_at).date()
     for starts, ends in calendar_slots(calendar, local_day, local_day):
         if starts == starts_at:
@@ -599,7 +599,7 @@ def parse_range(day_from, day_to, *, default_days=7, max_days=MAX_RANGE_DAYS):
     return start, end
 
 
-def slot_rows(calendar, day_from, day_to, *, policy=None, now=None):
+def slot_rows(calendar, day_from, day_to, *, policy=None):
     """The calendar's slots between two dates, materialised or not, with capacity, kilos and closures."""
     policy = policy or _policy()
     slots = calendar_slots(calendar, day_from, day_to)
@@ -646,7 +646,7 @@ def public_availability(line_id, day_from, day_to, *, now=None):
     result = []
     if end < start:
         return calendar, result
-    for row in slot_rows(calendar, max(start, today), end, policy=policy, now=now):
+    for row in slot_rows(calendar, max(start, today), end, policy=policy):
         if row["closed"] or row["starts_at"] < earliest:
             continue
         result.append({"starts_at": row["starts_at"], "ends_at": row["ends_at"],
@@ -695,7 +695,7 @@ def _amount(data, errors):
 
 
 def _contact(data, *, required):
-    """``(name, phone, email)`` normalised; 400 ``contact_required`` / ``invalid_contact``."""
+    """``(name, phone, email)`` normalised."""
     name = str(data.get("contact_name") or "").strip()
     raw_phone = str(data.get("contact_phone") or "").strip()
     raw_email = str(data.get("contact_email") or "").strip()
@@ -721,7 +721,7 @@ def _contact(data, *, required):
     return name, phone, email
 
 
-def _request_values(data, *, public):
+def _request_values(data):
     """The fields of a request checked: ``(calendar, starts, values)``."""
     data = data if isinstance(data, dict) else {}
     errors = {}
@@ -878,7 +878,7 @@ def _to_office(booking, scope, *, actor):
 
 
 class ContactThrottled(BookingError):
-    """429 ``throttled`` of the contact's limit of active bookings, answered as the throttle per IP."""
+    """The contact's limit of active bookings, answered as the throttle per IP."""
 
     def __init__(self):
         super().__init__(429, "throttled", "Troppe richieste.")
@@ -916,7 +916,7 @@ def request_public(data, *, actor, now=None):
         raise BookingError(404, "booking_disabled", "La prenotazione online non è attiva.")
     now = now or timezone.now()
     data = data if isinstance(data, dict) else {}
-    calendar, starts, values = _request_values(data, public=True)
+    calendar, starts, values = _request_values(data)
     if data.get("privacy_acknowledged") is not True or data.get("privacy_notice_version") != notice.version:
         raise BookingError(400, "privacy_notice_required", "Conferma di aver letto l'informativa sulla privacy.",
                            privacy_notice_version=notice.version)
@@ -978,7 +978,7 @@ def create_by_office(data, *, actor, now=None):
     policy = _policy()
     now = now or timezone.now()
     data = data if isinstance(data, dict) else {}
-    calendar, starts, values = _request_values(data, public=False)
+    calendar, starts, values = _request_values(data)
     customer = None
     if data.get("customer_id") not in (None, ""):
         customer_id = data.get("customer_id")
@@ -1028,7 +1028,7 @@ def _slot_full(slot, policy, *, overbookable=False):
 
 
 def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", notify=True):
-    """Confirm under the slot's lock: 409 ``slot_full`` unless it fits or the office gives ``overbook_reason``."""
+    """Confirm under the slot's lock: only if it fits, or the office gives ``overbook_reason``."""
     from . import booking_notices
 
     warnings = []
@@ -1284,34 +1284,21 @@ def _slot_order_next(ticket, booking):
     return None
 
 
-def _make_room(position, *, exclude):
-    """The waiting partite from ``position`` on, one place later: ``[[id, position before], ...]`` by id."""
-    # under the queue's capacity lock, which every writer of the positions holds: the booked partita takes the place
-    # of the first one, never the same position as the one before it (the advance orders by position)
-    rows = list(QueueTicket.objects.select_for_update(of=("self",)).filter(status__in=WAITING, position__gte=position)
-                .exclude(pk=exclude).order_by("id").values_list("id", "position"))
-    QueueTicket.objects.filter(pk__in=[pk for pk, _before in rows]).update(position=F("position") + 1)
-    return [[pk, before] for pk, before in rows]
-
-
-def restore_positions(shifted):
-    """The undo of ``_make_room``: each partita still waiting one place later goes back to its position."""
-    for pk, before in shifted or []:
-        QueueTicket.objects.filter(pk=pk, status__in=WAITING, position=before + 1).update(position=before)
-
-
 def _convert(booking, ticket, *, actor, policy=None, now=None):
     """Link the partita to the checked-in booking (both locked by the caller, under the queue's capacity lock); with
-    ``slot_order`` it takes the place of the first partita after its slot, ``ticket.position_shifts`` the ones moved."""
+    ``slot_order`` it takes the place of the first partita after its slot. Returns the partite moved
+    (``queue.make_room``)."""
+    from . import queue
+
     policy = policy or _policy()
     now = now or timezone.now()
     fields = ["booking", "updated_at"]
     ticket.booking = booking
-    ticket.position_shifts = []
+    shifts = []
     if policy.booking_queue_priority == AdminPolicy.BOOKING_PRIORITY_SLOT and ticket.status in WAITING:
         other = _slot_order_next(ticket, booking)
         if other is not None and other.position < ticket.position:
-            ticket.position_shifts = _make_room(other.position, exclude=ticket.pk)
+            shifts = queue.make_room(other.position, exclude=ticket.pk)
             ticket.position = other.position
             fields.append("position")
     ticket.save(update_fields=fields)
@@ -1324,17 +1311,18 @@ def _convert(booking, ticket, *, actor, policy=None, now=None):
                                 "email_hmac", "updated_at"])
     audit("booking.converted", {**_booking_ids(booking), "ticket_id": ticket.id, "queue_number": ticket.queue_number,
                                 "queue_priority": policy.booking_queue_priority, "position": ticket.position,
-                                **({"shifted_positions": ticket.position_shifts} if ticket.position_shifts else {})},
+                                **({"shifted_positions": shifts} if shifts else {})},
           actor=actor, target=booking)
     publish(booking, actor=actor)
-    return ticket
+    return shifts
 
 
 def on_partita_created(ticket, *, actor):
     """Inside services.queue's enqueue, or the join of deliveries to a partita without a booking: the customer's
-    checked-in booking of today takes the partita; ``skip_locked`` leaves one being checked in to its check-in."""
+    checked-in booking of today takes the partita; ``skip_locked`` leaves one being checked in to its check-in.
+    Returns ``(booking or None, the partite moved)``."""
     if ticket.customer_id is None or ticket.booking_id is not None or ticket.account != QueueTicket.ACCOUNT_THIRD_PARTY:
-        return None
+        return None, []
     booking = (
         Booking.objects.select_for_update(of=("self",), skip_locked=True).select_related("slot")
         .filter(customer_id=ticket.customer_id, status=B.STATUS_CHECKED_IN, checked_in_at__gte=start_of(timezone.localdate()),
@@ -1342,9 +1330,8 @@ def on_partita_created(ticket, *, actor):
         .order_by("slot__starts_at", "id").first()
     )
     if booking is None:
-        return None
-    _convert(booking, ticket, actor=actor)
-    return booking
+        return None, []
+    return booking, _convert(booking, ticket, actor=actor)
 
 
 def on_partita_removed(ticket, *, actor):
@@ -1396,10 +1383,14 @@ def _attach_partita(booking, *, actor):
     customer = booking.customer
     open_ticket = _open_partita(customer)
     if open_ticket is not None:
-        return _convert(booking, open_ticket, actor=actor), None
+        _convert(booking, open_ticket, actor=actor)
+        return open_ticket, None
     if not queue.free_weighings(customer):
         late = _open_partita(customer)  # a new statement: it sees the partita the deliveries are in now
-        return (_convert(booking, late, actor=actor), None) if late is not None else (None, None)
+        if late is None:
+            return None, None
+        _convert(booking, late, actor=actor)
+        return late, None
     try:
         # a partita takes one booking: the deliveries never join one that has another
         ticket, _event = queue.enqueue_request(customer, actor=actor, unbooked_only=True)
@@ -1408,7 +1399,8 @@ def _attach_partita(booking, *, actor):
             held = QueueTicket.objects.select_for_update(of=("self",)).filter(
                 pk=exc.extra.get("queue_ticket_id"), booking__isnull=True, status__in=WAITING).first()
             if held is not None:
-                return _convert(booking, held, actor=actor), None
+                _convert(booking, held, actor=actor)
+                return held, None
         return None, {"code": exc.code}
     booking.refresh_from_db()
     if booking.status == B.STATUS_CONVERTED:
@@ -1416,7 +1408,10 @@ def _attach_partita(booking, *, actor):
     # the deliveries joined an existing partita (same day): the booking follows it, as it follows a new one
     joined = QueueTicket.objects.select_for_update(of=("self",)).filter(pk=ticket.pk, booking__isnull=True,
                                                                          status__in=WAITING).first()
-    return (_convert(booking, joined, actor=actor), None) if joined is not None else (None, None)
+    if joined is None:
+        return None, None
+    _convert(booking, joined, actor=actor)
+    return joined, None
 
 
 def _attachable(customer_id) -> bool:

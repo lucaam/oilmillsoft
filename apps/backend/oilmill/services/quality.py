@@ -394,8 +394,7 @@ def _save_registry(model, pk, data, *, actor, parsers, kind, state_of, events):
 
 
 def save_laboratory(data, *, actor, pk=None):
-    """A laboratory created (``pk`` None) or changed: 400 ``invalid_value``, ``unknown_field``,
-    ``nothing_to_change``; 404."""
+    """A laboratory created (``pk`` None) or changed."""
     return _save_registry(Laboratory, pk, data, actor=actor, parsers=LAB_FIELDS, kind="laboratory", state_of=laboratory_state,
                           events=("quality.laboratory_created", "quality.laboratory_updated"))
 
@@ -590,7 +589,7 @@ def _sample_for_update(pk):
 
 
 def update_sample(pk, data, *, actor):
-    """The shipping fields of a sample (``SAMPLE_UPDATE_FIELDS``); 409 ``sample_voided``."""
+    """The shipping fields of a sample (``SAMPLE_UPDATE_FIELDS``)."""
     data = data if isinstance(data, dict) else {}
     unknown = sorted(set(data) - set(SAMPLE_UPDATE_FIELDS))
     if unknown:
@@ -632,7 +631,7 @@ def update_sample(pk, data, *, actor):
 
 
 def void_sample(pk, *, reason, actor):
-    """A sample voided with a reason: 409 ``already_voided``, ``sample_has_analyses``."""
+    """A sample voided with a reason."""
     reason = parse_reason(reason)
     with transaction.atomic():
         sample = _sample_for_update(pk)
@@ -835,8 +834,7 @@ def _analysis_for_update(pk):
 
 
 def attach_certificate(pk, upload, *, actor):
-    """The certificate of an analysis in the protected archive (once): 400 ``file_required`` and
-    the archive's refusals; 409 ``analysis_voided``, ``certificate_present``."""
+    """The certificate of an analysis in the protected archive (once)."""
     from . import archive
 
     if upload is None:
@@ -858,8 +856,7 @@ def attach_certificate(pk, upload, *, actor):
 
 
 def void_analysis(pk, *, reason, actor):
-    """An analysis voided with a reason: 409 ``already_voided``, ``analysis_in_use`` (with the
-    ``classification_ids`` that rest on it, to reverse first)."""
+    """An analysis voided with a reason, unless a classification rests on it (reverse it first)."""
     reason = parse_reason(reason)
     with transaction.atomic():
         analysis = _analysis_for_update(pk)

@@ -41,6 +41,7 @@ from ..throttling import (
     PublicUnlockRateThrottle,
     ThrottleFirstMixin,
 )
+from .archive import NoStoreMixin
 from .policy_sections import section_view
 
 MANAGE = capability("booking.manage")
@@ -55,7 +56,7 @@ def _ticket_of(booking):
 
 
 def _date_param(value):
-    """A query's date (AAAA-MM-GG), None when absent; 400 ``invalid_range`` when malformed or impossible."""
+    """A query's date (AAAA-MM-GG), None when absent."""
     if not value:
         return None
     try:
@@ -263,7 +264,7 @@ class SlotListView(APIView):
         now = timezone.now()
         results = []
         for calendar in calendars:
-            for row in service.slot_rows(calendar, start, end, policy=policy, now=now):
+            for row in service.slot_rows(calendar, start, end, policy=policy):
                 limit = quantize(Decimal(row["capacity_kg"]) * Decimal(policy.booking_overbooking_ratio), MILLI)
                 results.append({
                     "line_id": calendar.line_id,
@@ -401,7 +402,7 @@ class BookingStatsView(APIView):
 # --- public -----------------------------------------------------------------------------------
 
 
-class PublicBookingApiView(ThrottleFirstMixin, APIView):
+class PublicBookingApiView(NoStoreMixin, ThrottleFirstMixin, APIView):
     """The public pages: anonymous, ``no-store``, every refusal with its ``code``."""
 
     authentication_classes = []
@@ -413,11 +414,6 @@ class PublicBookingApiView(ThrottleFirstMixin, APIView):
         response = super().handle_exception(exc)
         if isinstance(exc, APIException) and isinstance(response.data, dict):
             response.data.setdefault("code", exc.default_code)
-        return response
-
-    def finalize_response(self, request, response, *args, **kwargs):
-        response = super().finalize_response(request, response, *args, **kwargs)
-        response["Cache-Control"] = "no-store"
         return response
 
 

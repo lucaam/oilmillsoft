@@ -19,12 +19,12 @@ from ..permissions import DisplayTokenRequired, PortalKeyRequired, PortalLinkGon
 from ..public_payloads import public_absolute_url
 from ..services import portal
 from ..throttling import PublicUnlockRateThrottle, ThrottleFirstMixin
+from .archive import NoStoreMixin
 
 
 class PortalLinkValid(BasePermission):
-    """The PIN endpoint: public, for a link that exists (404) and is still valid (410), as the
-    portal itself (``PortalKeyRequired``) answers. The link is left on
-    ``request.portal_link``."""
+    """The PIN endpoint: public, for a link that exists and is still valid, as the portal itself
+    (``PortalKeyRequired``) answers. The link is left on ``request.portal_link``."""
 
     def has_permission(self, request, view):
         token = (getattr(view, "kwargs", None) or {}).get("token")
@@ -37,7 +37,7 @@ class PortalLinkValid(BasePermission):
         return True
 
 
-class PortalView(ThrottleFirstMixin, APIView):
+class PortalView(NoStoreMixin, ThrottleFirstMixin, APIView):
     authentication_classes = []
 
     def handle_exception(self, exc):
@@ -49,11 +49,6 @@ class PortalView(ThrottleFirstMixin, APIView):
         response = super().handle_exception(exc)
         if isinstance(exc, APIException) and isinstance(response.data, dict):
             response.data.setdefault("code", exc.default_code)  # pin_required, link_gone, not_found, throttled
-        return response
-
-    def finalize_response(self, request, response, *args, **kwargs):
-        response = super().finalize_response(request, response, *args, **kwargs)
-        response["Cache-Control"] = "no-store"
         return response
 
 

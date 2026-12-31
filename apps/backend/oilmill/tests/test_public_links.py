@@ -218,6 +218,14 @@ def test_the_tv_payload_has_no_unlock_links(client):
     entry = client.get("/api/v1/public-queue/").json()["queue"][0]
     assert "public_unlock_url" not in entry and entry["public_token"]
 
+def test_the_tv_qr_is_cached_for_an_hour_while_its_page_is_never_cached(client):
+    ticket, _weighing = _ticket_with_weighing()
+    token = next(item for item in client.get("/api/v1/public-queue/").json()["queue"] if item["id"] == ticket.id)["public_token"]
+    qr, page = client.get(f"/api/v1/public/partite/{token}/qr/"), client.get(f"/api/v1/public/partite/{token}/")
+    assert (qr.status_code, qr["Content-Type"], qr["Cache-Control"]) == (200, "image/svg+xml", "public, max-age=3600")
+    assert (page.status_code, page["Cache-Control"]) == (200, "no-store")
+
+
 def test_the_tv_qr_answers_as_its_page_for_a_forged_token_or_a_partita_off_the_tv(client):
     ticket, _weighing = _ticket_with_weighing()
     token = next(item for item in client.get("/api/v1/public-queue/").json()["queue"] if item["id"] == ticket.id)["public_token"]
