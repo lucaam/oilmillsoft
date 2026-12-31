@@ -340,12 +340,16 @@ describe('RistorniTab', () => {
       ['/cooperative/ristorni/', { results: [{ ...RISTORNO, allocations: [{ id: 1, member: REF, amount: '1000.00', capital_amount: '0.00',
         cash_amount: '1000.00', withholding_amount: '0.00' }] }] }],
     ])
-    wrap(<RistorniTab campaign={CAMPAIGN} />)
+    const { rerender } = wrap(<RistorniTab campaign={CAMPAIGN} />)
     fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
     expect(await screen.findByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
     // the list read again after the action: the refusal stays on screen
     await waitFor(() => expect(reads.filter((path) => path.startsWith('/cooperative/ristorni/'))).toHaveLength(2))
     expect(screen.getByTestId('cooperative-ristorni-error')).toHaveTextContent('Le funzioni della cooperativa sono spente')
+    // another campaign: the refusal was about a ristorno of the first one
+    rerender(<RistorniTab campaign={EARLIER} />)
+    await waitFor(() => expect(reads.filter((path) => path.startsWith('/cooperative/ristorni/'))).toHaveLength(3))
+    expect(screen.queryByTestId('cooperative-ristorni-error')).toBeNull()
   })
 })
 
