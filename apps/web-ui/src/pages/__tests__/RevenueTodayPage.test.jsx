@@ -72,6 +72,13 @@ describe('revenue rows and periods', () => {
     expect(revenueRow({ ...ANNA, price_per_kg: '0.0000', mixed_prices: false })).toMatchObject({ missing_price: true })
   })
 
+  it('tells the rows with weighings from those with partita lines only, and the rows without a price', () => {
+    expect(revenueRow({ ...ANNA, price_per_kg: '0.0000', mixed_prices: false })).toMatchObject({ has_weighings: true, missing_price: true })
+    expect(revenueRow({ ...MARIO, price_per_kg: '0.1500', mixed_prices: false })).toMatchObject({ has_weighings: true, missing_price: false })
+    // a customer with only a partita line in the period: no weighing, no price
+    expect(revenueRow({ ...MARIO, total_kg: '0.000', price_per_kg: null, mixed_prices: false, weighings: [] })).toMatchObject({ has_weighings: false, missing_price: true, price_text: null })
+  })
+
   it('computes the presets in whole days', () => {
     expect(periodRange('today', '2026-11-13')).toEqual(['2026-11-13', '2026-11-13'])
     expect(periodRange('yesterday', '2026-03-01')).toEqual(['2026-02-28', '2026-02-28'])
