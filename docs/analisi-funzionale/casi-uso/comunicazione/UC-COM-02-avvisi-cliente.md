@@ -5,9 +5,9 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 6
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 7
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # UC-COM-02 · Avvisare il cliente
@@ -137,7 +137,7 @@ L'email italiana iniziale ha oggetto «Olio pronto per il ritiro - Frantoio» e 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/notices.py` (`check`, `availability`, `request_notifications`, `bulk_candidates`, `notify_ready`, `expire_stale`, `send_notification_task`, `deliver`; costanti `SMS_WARNING_LENGTH=480`, `QUEUED_EXPIRY=15 min`, `SEND_TIMEOUT_SECONDS=10`, `SEND_ATTEMPTS=3`, `BACKOFF_SECONDS=1`, `READY_STATUSES={completed, collected}`).
-- Viste: `views/notices.py` (`/notification-templates/` GET e POST, `/{id}/` GET e PATCH, `/{id}/preview/`: ADMINS; `POST /notifications/customer/` con `Idempotency-Key`, `/notifications/oil-ready/bulk/`, `/notifications/oil-ready/candidates/`, `/customer-notifications/`, `PUT /customers/{id}/notification-consent/`: STAFF).
+- Viste: `views/notices.py` (`/notification-templates/` GET e POST, `/{id}/` GET e PATCH, `/{id}/preview/`: ADMINS; un POST per evento, canale e lingua che hanno già un modello è 409 `template_exists`, «Esiste già un template per evento, canale e lingua.» (400 fino al commit 40d71018), anche quando due creazioni si incrociano: dal commit b5680022 il salvataggio è in un savepoint e l'`IntegrityError` del vincolo `uq_notification_template` diventa `_template_exists()`, non più un 500 (R20); `POST /notifications/customer/` con `Idempotency-Key`, `/notifications/oil-ready/bulk/`, `/notifications/oil-ready/candidates/`, `/customer-notifications/`, `PUT /customers/{id}/notification-consent/`: STAFF).
 - Modelli iniziali: migrazione `0056_seed_notification_templates` (oil_ready it/en × email/sms); riepiloghi `0067`, `0078`; prenotazioni `0119`. Segnaposto per evento: `PLACEHOLDERS_BY_EVENT`; `oil_ready`: `mill_name`, `customer_number`, `first_name`, `queue_number`, `campaign`, `oil_kg`, `oil_liters`, `yield_percent`, `completed_at`, `portal_url`.
 - Canali: `AppConfiguration.notification_*` (`models.py`), PATCH di `/app-settings/` solo superuser per i campi `notification_*` (`fields_require(SUPERUSER, prefixes=…)` in `views/settings_dashboard.AppSettingsView`, commit b6e8b53), UI `pages/AdminPage.jsx`. Testi `notices.reason.channel_disabled` e `notices.channel_not_configured` con `$t(nav.admin)` = «Configurazione» (commit 2799bc9b); dal commit cc015e9d anche il `detail` del server per `channel_disabled` (`views/notices.DETAILS`) dice «Canale non abilitato in Configurazione.», non più «in Amministrazione». SMS: POST JSON `{to, message, sender}` al webhook.
 - Indirizzo del link: `PUBLIC_BASE_URL` (`OILMILL_PUBLIC_BASE_URL`), altrimenti il primo `CSRF_TRUSTED_ORIGINS` (`notices.public_base_url`). Avvisi del modello (R23, R26): `notices.warnings_for(channel, body, rendered=…)`, `public_base_url_missing` se il testo contiene `{portal_url}` senza `PUBLIC_BASE_URL`; dal commit d9d826df l'anteprima (`NotificationTemplatePreviewView`) cerca i segnaposto sul testo prima della composizione e misura l'SMS sul testo composto (prima li cercava sul testo composto, dove il link è già scritto, e l'avviso non compariva mai; la pagina, con `warnings = preview?.warnings ?? template.warnings`, perdeva anche quello del modello). Link di esempio (R34, commit cdf13db0): `NotificationTemplatesPage.jsx` (`SAMPLE_LINK`, `sampleLinkShown`) sostituisce l'host del link `/public/weighing?t=esempio` con `notices.preview_public_host` («[indirizzo pubblico]»); il link di una partita vera resta com'è. Link della partita (R25): `notices.portal_url`, il link valido con il `pin_issued_at` più recente tra le pesate della partita, altrimenti `first_weighing` (commit 3b6760c3).

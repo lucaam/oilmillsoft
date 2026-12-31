@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 2
-aggiornato: 2026-12-29
-codice: 1c1ff7ee
+versione: 3
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # UC-PAG-08 · Gestire scadenze e termini di pagamento
@@ -108,7 +108,7 @@ Questo caso d'uso completa [UC-PAG-03](UC-PAG-03-incassi-crediti.md), dove nasco
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/credits.py` (`is_b2b`, `_base_date`, `terms_for`, `_refresh_due`, `change_due_date`, `set_payment_terms`, `terms_payload`, `overdue_days`, `summaries`). Soglia `B2B_TERMS_AGREEMENT_OVER` 60 giorni (`migrations/0061_e0_seed_thresholds.py`).
+- Servizio: `apps/backend/oilmill/services/credits.py` (`is_b2b`, `_base_date`, `terms_for`, `_refresh_due`, `change_due_date`, `set_payment_terms`, `terms_payload`, `overdue_days`, `summaries`). `change_due_date` accetta una data passata o futura (`parse_day(..., allow_future=True)`), dà 409 `credit_not_open` per un credito annullato (R18) e blocca la partita prima del credito (`_locked_credits`, 8dd0c3c3; ordine dei lock in UC-PAG-03). Soglia `B2B_TERMS_AGREEMENT_OVER` 60 giorni (`migrations/0061_e0_seed_thresholds.py`).
 - Viste: `views/credits.py` (`CreditDetailView` PATCH ADMINS con `idempotent`, `CustomerPaymentTermsView` STAFF, `CreditsPolicyView` con `_validate_policy`: `payment_terms_b2b_days` 0…60, `payment_terms_private_days` 0…365, `member_payment_terms_days` 0…365).
 - Politica `AdminPolicy` sezione `credits`: `payment_terms_b2b_days` 30, `payment_terms_private_days` 0, `member_due_rule` `campaign_end`, `member_payment_terms_days` null. `PartitaCredit.terms_basis`, `agreement_note`, `overdue_notified_at`.
 - Riepilogo del mattino: `services/staff_alerts.daily_digest` (07:30, `credit.overdue`), `AdminPolicy.staff_digest_enabled`.

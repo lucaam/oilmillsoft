@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 6
-aggiornato: 2026-12-30
-codice: 66da5a92
+versione: 7
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # Regole configurabili
@@ -199,7 +199,7 @@ Regole amministrative › «Spandimento». Le regole di ogni regione (limiti per
 
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
-| SPA1 | «Regione» | «Nessuna (spandimento disattivato)» | «Nazionale (L. 574/1996)», «Campania» (le regioni con regole caricate) | Quali limiti valgono per lo spandimento di acque di vegetazione e sanse umide. Senza regione lo spandimento è spento | UC-SOT-04, UC-SOT-03 |
+| SPA1 | «Regione» | «Nessuna (spandimento disattivato)» | «Nazionale», «Campania» (le regioni con regole caricate) | Quali limiti valgono per lo spandimento di acque di vegetazione e sanse umide. Senza regione lo spandimento è spento | UC-SOT-04, UC-SOT-03 |
 | SPA2 | «Avviso sulle acque stoccate dopo (giorni)» | 25 giorni | da 1 a 365 giorni | Dopo questi giorni di stoccaggio delle acque compare un avviso. Oltre i 30 giorni di legge si apre un punto della riconciliazione | UC-SOT-03, UC-PAG-06 |
 
 ## Fatturazione elettronica (FAT)
@@ -254,7 +254,7 @@ Regole amministrative › «Cooperativa».
 | COO8 | «Ritenuta sui ristorni a capitale» | No | Sì, No | Acceso: ritenuta del 12,50 % sulla parte a capitale dei soci persone fisiche | UC-COO-04 |
 | COO9 | «Soglia di prevalenza» | 0,50 (50 %) | da 0,01 a 1,00 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso | UC-COO-04 |
 | COO10 | «IVA del prezzo deliberato» | «Imponibile, IVA in aggiunta» · scelta provvisoria (n. 24) | «Imponibile, IVA in aggiunta», «IVA compresa» | Se al prezzo di liquidazione deliberato si aggiunge l'IVA o se la comprende (da verificare con il commercialista) | UC-COO-03 |
-| COO11 | «Regime IVA della cooperativa» | «Non indicato» · scelta provvisoria (n. 24) | «Non indicato», «Regime speciale (art. 34)», «Regime ordinario» | Se la compensazione IVA del socio vale; «Non indicato» la applica con un avviso | UC-COO-03 |
+| COO11 | «Regime IVA della cooperativa» | «Non indicato» · scelta provvisoria (n. 24) | «Non indicato», «Regime speciale», «Regime ordinario» | Se la compensazione IVA del socio vale; «Non indicato» la applica con un avviso | UC-COO-03 |
 | COO12 | «Mese di inizio dell'esercizio sociale» | 7 (luglio, come la campagna) · scelta provvisoria (n. 24) | da 1 a 12, il giorno 1 | Il periodo della prevalenza e della nota sulla deduzione dei ristorni | UC-COO-04, UC-COO-03 |
 
 ## Prenotazione online (PRE)
@@ -269,7 +269,7 @@ Regole amministrative › «Prenotazioni».
 | PRE5 | «Preavviso minimo (ore)» | 12 ore | da 0 a 720 ore | Quante ore prima dell'orario si chiude la prenotazione online | UC-CON-05 |
 | PRE6 | «Annullamento dal link fino a (ore prima)» | 6 ore | da 0 a 720 ore | Dopo, il cliente annulla solo contattando il frantoio | UC-CON-05 |
 | PRE7 | «Assenze dopo cui conferma l'ufficio» | 2 assenze | da 1 a 50 | Dopo queste assenze nella campagna con lo stesso contatto, le sue prenotazioni le conferma l'ufficio | UC-CON-05 |
-| PRE8 | «Priorità in coda» | «Ordine di arrivo» | «Ordine di arrivo», «Ordine degli slot» | Con l'ordine degli slot la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo orario | UC-CON-05, UC-MOL-02 |
+| PRE8 | «Priorità in coda» | «Ordine di arrivo» | «Ordine di arrivo», «Ordine degli slot» | Con l'ordine degli slot la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo orario, e le partite che sorpassa scendono di un posto | UC-CON-05, UC-MOL-02 |
 | PRE9 | «Sovraprenotazione ammessa» | 1,00 (mai oltre la capienza) | da 1,00 a 2,00 | Fino a quanto i kg confermati possono superare la capienza di un orario; l'ufficio la supera solo con un motivo | UC-CON-05 |
 | PRE10 | «Conservazione (giorni dopo lo slot)» | 90 giorni | da 1 a 3650 giorni | Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg | UC-CON-05, UC-CLI-04 |
 
@@ -318,9 +318,9 @@ Impostazioni › «Molitura e tempi attesi». Solo Titolare e Amministrazione.
 |---|---|---|---|---|---|
 | MOL1 | «Giorni di scadenza della molitura» | 4 giorni | da 0 in su (0: nessuna scadenza) | La data entro cui molire una partita, contata dalla prima pesata validata | UC-MOL-01, UC-MOL-02 |
 | MOL2 | «Moliture contemporanee» | 1 | da 1 in su | Quante partite possono essere in molitura nello stesso momento: oltre, l'avvio è rifiutato con «Capacità di molitura raggiunta» | UC-MOL-02, UC-CTR-01 |
-| MOL3 | «Durata di una molitura» | 50 minuti | da 0 in su (0: si usa la media misurata) | Il tempo usato per stimare l'attesa sulla vista pubblica e sul portale | UC-MOL-03, UC-COM-01, UC-CTR-01 |
-| MOL4 | «Pesata → coda» | 15 minuti | da 0 in su (0: si usa la media misurata) | Il tempo stimato tra la pesata e l'ingresso in coda | UC-MOL-03, UC-CTR-01 |
-| MOL5 | «Coda → molitura» | 25 minuti | da 0 in su (0: si usa la media misurata) | Il tempo stimato tra la coda e l'avvio della molitura | UC-MOL-03, UC-CTR-01 |
+| MOL3 | «Durata di una molitura» | 50 minuti | da 1 minuto in su; con almeno 3 operazioni misurate vale la media delle ultime 20 | Il tempo usato per stimare l'attesa sulla vista pubblica e sul portale | UC-MOL-03, UC-COM-01, UC-CTR-01 |
+| MOL4 | «Pesata → coda» | 15 minuti | da 1 minuto in su; con almeno 3 operazioni misurate vale la media delle ultime 20 | Il tempo stimato tra la pesata e l'ingresso in coda | UC-MOL-03, UC-CTR-01 |
+| MOL5 | «Coda → molitura» | 25 minuti | da 1 minuto in su; con almeno 3 operazioni misurate vale la media delle ultime 20 | Il tempo stimato tra la coda e l'avvio della molitura | UC-MOL-03, UC-CTR-01 |
 | MOL6 | «Kg moliti all'ora» | 0 | da 0 in su | Oggi nessuna pagina lo usa (vedi N4) | UC-CTR-01 |
 | MOL7 | «Kg moliti al giorno» | 0 | da 0 in su | Oggi nessuna pagina lo usa (vedi N4) | UC-CTR-01 |
 | MOL8 | «Densità dell'olio» | 0,9160 kg/L | da 0,8500 a 0,9500 | Converte in kg i litri registrati da ora in poi; le moliture già registrate tengono la loro densità | UC-MOL-04, UC-OLI-03, UC-SIA-01 |
@@ -394,7 +394,7 @@ Configurazione › «Branding del frantoio». Solo il Titolare.
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
 | MAR1 | «Nome del frantoio» | «OilMill» | testo, al massimo 120 caratteri | Il nome nella barra in alto, nella pagina di accesso, sulla vista pubblica, sulle ricevute e sui documenti | UC-ACC-04, UC-MOL-03, UC-CON-04 |
-| MAR2 | «Logo del frantoio» | nessuno | immagine PNG, JPEG, WebP o GIF, al massimo 2 MB | Il logo nella barra in alto, nelle viste pubbliche e nella dashboard | UC-ACC-04, UC-MOL-03 |
+| MAR2 | «Logo del frantoio» | nessuno | immagine PNG, JPEG, WebP o GIF, al massimo 2 MB e 4096 pixel per lato | Il logo nella barra in alto, nelle viste pubbliche e nella dashboard | UC-ACC-04, UC-MOL-03 |
 
 ## Canali email e SMS verso i clienti (CAN)
 Configurazione › «Email (SMTP)» e «SMS». Solo il Titolare. La password dell'email e il token degli SMS si scrivono qui ma non si rileggono mai: in questa pagina non sono riportati.
@@ -446,7 +446,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | N11 | La descrizione della scheda «Banco» parla ancora dello «sfuso al consumatore», ma quell'impostazione è stata tolta: la vendita di sfuso a un consumatore è sempre rifiutata. | Il testo della scheda è da correggere; la regola non è più configurabile. |
 | N12 | I limiti della prenotazione online sui codici (300 al giorno, 6 al giorno per contatto) e le 3 prenotazioni attive per contatto sono fissi: non si cambiano dalle «Regole amministrative». | Se servono valori diversi vanno chiesti a chi installa il programma. |
 | N13 | Se l'accesso esterno è impostato da chi installa il programma, le impostazioni ACC1-ACC11 si riscrivono a ogni avvio e la pagina le mostra come gestite dall'ambiente. | Una modifica fatta dalla pagina può sparire al riavvio successivo. |
-| N14 | Nome e logo (MAR1, MAR2) si cambiano solo dalla pagina «Configurazione», che vede solo il Titolare. | L'Amministrazione non li vede, anche se gli altri dati del frantoio li gestisce. |
+| N14 | Nome e logo (MAR1, MAR2) li cambiano gli amministratori, nel riquadro «Branding del frantoio» di «Impostazioni»; il Titolare anche da «Configurazione», che mostra lo stesso riquadro. | Vedi UC-ACC-04 R17. |
 | N15 | Le scelte provvisorie n. 4, 5, 8, 9, 10, 11, 13, 17, 18, 19, 20, 23 e 28 non sono impostazioni: si confermano nei casi d'uso che le descrivono. | Qui sono marcate solo le scelte che hanno un'impostazione. |
 | N16 | «Possono rettificare» (GIA3) vale per la giacenza iniziale e lo storno della sansa e per lo storno delle acque di vegetazione, ma **non** per la giacenza iniziale e le perdite delle acque di vegetazione: quelle le registra chiunque lavori in ufficio. | Con «Solo gli amministratori» ci si aspetta che anche le rettifiche delle acque siano riservate. |
 | N17 | La pagina «Regole amministrative» la vedono solo il Titolare e l'Amministrazione. L'ufficio non può consultare le regole che applica ogni giorno (per esempio il ritiro con saldo aperto o le regole del banco), anche se il programma gliele lascerebbe leggere. | Chi lavora al banco o alla consegna non sa quale regola lo sta fermando. |
@@ -610,7 +610,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | ARC2 | `AppConfiguration.archived_view_mode` | app-settings | `views/queue.py` |
 | ARC3 | `AppConfiguration.archived_view_limit` | app-settings | `views/queue.py` |
 | ARC4 | `AppConfiguration.audit_history_days` (`default=400`, solo `AuditEvent.retention_class=technical`) | app-settings | `oilmill/audit_retention.py` (`TECHNICAL_EVENT_TYPES`, `within_retention`), task `purge_audit_events`, `views/weighings.AuditEventsView`, `views/queue.py` (cronologia) |
-| ARC5 | `AppConfiguration.partita_join_mode` | app-settings (Impostazioni › Coda, archivio e storico) | `services/queue.py` (riga 549), `views/weighings.py` |
+| ARC5 | `AppConfiguration.partita_join_mode` | app-settings (Impostazioni › Coda, archivio e storico) | `services/queue._join_mode`, `views/weighings.py` |
 | CDA1 | `AppConfiguration.public_queue_carousel_enabled` | app-settings | UI vista pubblica |
 | CDA2 | `AppConfiguration.public_queue_max_cards_per_page` | app-settings | UI vista pubblica (1-100 solo lato UI) |
 | CDA3 | `AppConfiguration.public_queue_carousel_seconds` | app-settings | UI vista pubblica (1-300 solo lato UI) |
@@ -635,7 +635,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | FEL14 | `AppConfiguration.sdi_recipient_code` | app-settings | `services/einvoicing` |
 | FEL15 | `AppConfiguration.pec` | app-settings | `services/einvoicing` |
 | MAR1 | `AppConfiguration.mill_name` | app-settings | `public_payloads.py`, `services/pdf.py`, `receipts.py`, `notices.py`, `delivery_notes.py`, `labels.py` |
-| MAR2 | `AppConfiguration.mill_logo` | app-settings | `AppSettingsView` (dati pubblici) |
+| MAR2 | `AppConfiguration.mill_logo` | app-settings | `AppSettingsView` (dati pubblici); controlli `AppConfigurationSerializer.validate_mill_logo` e `services/images.check_size` (`MAX_SIDE` 4096) |
 | CAN1 | `AppConfiguration.notification_email_enabled` | app-settings (superuser) | `services/notices.py` |
 | CAN2 | `AppConfiguration.notification_smtp_host` | app-settings (superuser) | `services/notices.py` |
 | CAN3 | `AppConfiguration.notification_smtp_port` | app-settings (superuser) | `services/notices.py` |

@@ -7,7 +7,7 @@ revisori: [Amministrazione]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: 1c1ff7ee
+codice: f64fee8f
 ---
 
 # UC-SIA-01 · Preparare le registrazioni SIAN dagli eventi

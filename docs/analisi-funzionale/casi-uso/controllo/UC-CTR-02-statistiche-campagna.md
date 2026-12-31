@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 6
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # UC-CTR-02 · Statistiche della campagna
@@ -96,9 +96,9 @@ A pari data il 15 novembre 2026: la campagna 2026/27 conta dal 1/7/2026 al 15/11
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/campaign_stats.py` (`window`, `kpis`, `compare`, `daily`, `customers`, `zones`, `cultivars`, `ensure_campaigns`; `MAX_CAMPAIGNS=2`, `MAX_LIMIT=500`): pesate per intervallo di `occurred_at` (mai `__date`), moliture per `MillingBatch.completed_at`, nessun filtro sul conto (`Weighing.account`); ricavi da `services/analytics.revenue_by_customer` (solo `ACCOUNT_THIRD_PARTY`; da c00e98e7 un prezzo di listino di 0 € vale 0, non il prezzo della configurazione).
-- Viste: `views/campaign_stats.py` (`/campaigns/`, `/stats/campaigns/?ids=&as_of=MM-GG`, `/stats/campaigns/{id}/daily|customers|zones|cultivars/`), tutte `roles_required(*STAFF)`; 400 `invalid_as_of`, `invalid_order`, `invalid_zone`, 404 `not_found`. `GET /campaigns/` crea le righe `Campaign` mancanti dalla prima pesata (`ensure_campaigns`).
+- Viste: `views/campaign_stats.py` (`/campaigns/`, `/stats/campaigns/?ids=&as_of=MM-GG`, `/stats/campaigns/{id}/daily|customers|zones|cultivars/`), tutte `roles_required(*STAFF)`; 400 `invalid_as_of`, `invalid_order`, `invalid_zone`, 404 `not_found`. Da c6a6025a `StatsError` è un `DomainError` (400 con `field`) e lo risponde il gestore comune degli errori, senza i `try` delle viste. `GET /campaigns/` crea le righe `Campaign` mancanti dalla prima pesata (`ensure_campaigns`).
 - Scheda Operatività: `GET /operations/insights/` (`services/insights.py`, vedi UC-CTR-01); da 2f7fba00 `pages/StatsPage.jsx` mostrava in «Tempo medio molitura (min)» `kpis.avg_milling_minutes` con `stats.milling_from_settings` quando `estimates_source.milling` era `configured`, altrimenti `avg_milling_minutes_actual`, che da f8999afa è nullo senza misure (prima 50 fisso) e da ee895ff3 è la media delle ultime `MEASURED_RECENT` (20). Da ed72b6a8 il valore è sempre `avg_milling_minutes_actual` (nullo: «—»), con `stats.milling_measured` (`_one`/`_other`, `measured_counts.milling`, `stats-avg-milling-count`) quando c'è almeno una misura e, con `estimates_source.milling` `configured`, `stats.milling_from_settings` con i minuti di `kpis.avg_milling_minutes` (`stats-avg-milling-source`); da aa5eb195 `StatTile` e `Figures` stanno in `src/ui`; da 89aedbd `pages/StatsPage.jsx` mostra `kpis.expected_kg_per_hour` ed `expected_kg_per_day` sotto il riquadro dei kg/ora (`stats.expected_throughput`, `stats.expected_unset` se sono entrambi 0).
-- UI: `apps/web-ui/src/pages/StatsPage.jsx`, `features/campaign-stats/CampaignStatsTab.jsx` (da 40050ac1 l'unità `campaign_stats.metric_axis.<metric>` è un testo sopra il grafico, `cstats-chart-axis`, non più lo `yAxisLabel` ruotato che finiva sul titolo, R24; test `__tests__/CampaignStatsTab.test.jsx`; `fetchCustomers` pagina da 500 fino al totale; nella tabella dei clienti `partite` e `oil_kg` hanno `defaultHidden` da 24b01e2, il CSV le contiene; `toCsv` in `lib/format.js`: BOM, `;`, virgola decimale), `campaignStats.js`. La riga `mixed` delle zone arriva dal servizio ma la pagina non la mostra.
+- UI: `apps/web-ui/src/pages/StatsPage.jsx`, `features/campaign-stats/CampaignStatsTab.jsx` (da 40050ac1 l'unità `campaign_stats.metric_axis.<metric>` è un testo sopra il grafico, `cstats-chart-axis`, non più lo `yAxisLabel` ruotato che finiva sul titolo, R24; test `__tests__/CampaignStatsTab.test.jsx`; `fetchCustomers` pagina da 500 fino al totale; nella tabella dei clienti `partite` e `oil_kg` hanno `defaultHidden` da 24b01e2, il CSV le contiene; `toCsv` in `lib/format.js`: BOM, `;`, virgola decimale; da 0ebc50ce il file si scarica con `saveBlob` di `lib/download.js` e il «Riprova» di un errore è quello di `ErrorAlert`, `cstats-retry`), `campaignStats.js`. La riga `mixed` delle zone arriva dal servizio ma la pagina non la mostra.
 - Test: `apps/backend/oilmill/tests/test_campaign_stats.py`; E2E `tests/e2e/campaign-stats.spec.js`.
 - Specifica: `docs/specs/fase-2-funzioni-competitor.md` F7; data di molitura per campagna da `docs/specs/amministrazione-sian.md` §6.
 

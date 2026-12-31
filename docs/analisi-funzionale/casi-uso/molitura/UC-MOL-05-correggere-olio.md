@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 5
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # UC-MOL-05 · Correggere l'olio dopo la molitura
@@ -129,7 +129,7 @@ Due correzioni piccole non aggirano la seconda conferma (C). Gli addebiti della 
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R21 | `_apply` restituisce `warnings: [{code: "settlement_unchanged"}]` per una partita consegnata, ma la UI (`OilCorrectionFlyout.jsx`) non lo mostra. | Mostrare l'avviso; il ricalcolo della consegna da decidere con D4. |
-| X2 | R11 | Con `oil_correction_roles=admins` (`ADMINS` = superuser e admin, `permissions.py:26`) e un solo utente con uno di questi ruoli, nessun altro può confermare (`approve_correction`, `four_eyes_same_user`, `services/compliance.py:1954`): la correzione resta in attesa finché chi l'ha chiesta non la annulla o «Chi corregge» non passa a «Ufficio». La pagina delle regole non lo segnala. | Segnalarlo nella pagina delle regole quando gli utenti di «Chi corregge» sono meno di due; da decidere con D3. |
+| X2 | R11 | Con `oil_correction_roles=admins` (`ADMINS` = superuser e admin, `permissions.py:28`) e un solo utente con uno di questi ruoli, nessun altro può confermare (`approve_correction`, `four_eyes_same_user`, `services/compliance.py:1902`): la correzione resta in attesa finché chi l'ha chiesta non la annulla o «Chi corregge» non passa a «Ufficio». La pagina delle regole non lo segnala. | Segnalarlo nella pagina delle regole quando gli utenti di «Chi corregge» sono meno di due; da decidere con D3. |
 | X3 | R1 | La correzione richiede olio registrato (`_has_oil`): una partita ritirata senza olio non può più averlo (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) X1). **Risolta in eb1d519 il 29/12/2026.** Scarto dalla Proposta: la prima misura passa da «Modifica litri» (`oil_edit_allowed` la ammette su una `collected` senza olio né consegna), non dalla correzione formale, quindi senza motivo né seconda conferma. Da confermare con D6. | Ammettere la prima misura con la correzione formale. |
 | X4 | R8, R9 | La specifica ADM-1 (§3) chiede la seconda conferma solo per «scostamento > soglia»; il codice usa anche il cumulato e l'attraversamento della soglia del fascicolo (revisione di ondata E, A2 e A3). Il codice segue la revisione. | Aggiornare la specifica ADM-1. |
 | X5 | R24 | La specifica ADM-1 dà `oil_edit_lock` db_default `delivery`; il codice `completion` (scelta provvisoria n. 2). | Confermare con D5 e con [UC-MOL-04](UC-MOL-04-registrare-molitura.md) D4. |
