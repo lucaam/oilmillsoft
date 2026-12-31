@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch,
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, onDataChanged } from '../../lib/api'
-import { formatDate, formatDateTime, formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatEuro, formatTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
@@ -420,7 +420,7 @@ export default function SaleTab({ user }) {
                 <Stack gap="sm">
                   <div>
                     <Title order={4} size="h6">{t('retail.sale.draft_title', { id: draft.id, amount: formatEuro(draft.total_amount) })}</Title>
-                    <Text size="xs" c="dimmed">{t('retail.sale.draft_help', { until: formatDateTime(draft.expires_at) })}</Text>
+                    <Text size="xs" c="dimmed">{t('retail.sale.draft_help', { date: formatDate(draft.expires_at), time: formatTime(draft.expires_at) })}</Text>
                   </div>
                   <Warnings warnings={warnings.filter((warning) => warning.severity !== 'info')} testSubj="retail-draft-warnings" />
                   <RtDocumentFields value={rtDocument} onChange={setRtDocument} prefix="retail" disabled={busy} />

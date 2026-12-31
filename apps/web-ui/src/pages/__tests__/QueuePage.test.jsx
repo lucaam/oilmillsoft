@@ -815,7 +815,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.click(screen.getByTestId('queue-advance'))
     const dialog = await screen.findByTestId('queue-advance-dialog')
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
-    expect(await findToast('#9: Resa 6,00 %, sotto la minima prevista (8,00 %)')).toHaveAttribute('data-toast-color', 'yellow')
+    expect(await findToast('#9: Resa 6,00\u00a0%, sotto la minima prevista (8,00\u00a0%)')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('tells the warnings of "Avanza…" with the partita they are about', async () => {

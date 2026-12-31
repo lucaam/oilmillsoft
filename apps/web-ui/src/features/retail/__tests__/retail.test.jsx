@@ -198,6 +198,8 @@ describe('the counter page', () => {
     expect(screen.getByTestId('retail-pay-electronic')).toHaveValue('14,00')
     fireEvent.click(screen.getByTestId('retail-draft'))
     expect(await screen.findByTestId('retail-draft-panel')).toHaveTextContent('Bozza n. 21')
+    // a day, then a time: «fino al 26/11/26 alle 12:00»
+    expect(screen.getByTestId('retail-draft-panel')).toHaveTextContent('prenotata fino al 26/11/26 alle 12:00.')
     expect(writes[0].body).toMatchObject({ lines: [{ article_id: 4, run_id: 11, units: 2 }], amount_cash: '10.00', amount_electronic: '14.00',
       amount_not_collected: '0.00', invoice_requested: false })
     // the serial and the next number come from the last document recorded

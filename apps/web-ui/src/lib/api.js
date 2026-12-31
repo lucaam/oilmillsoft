@@ -106,7 +106,7 @@ export function describeError(error, fallback) {
   if (error instanceof ApiError) {
     const throttled = throttledMessage(error)
     if (throttled) return throttled
-    const known = errorCodeMessage(error.code)
+    const known = errorCodeMessage(error.code, error.data && typeof error.data === 'object' ? error.data : {})
     const detail = typeof error.data?.detail === 'string' ? error.data.detail.trim() : ''
     if (known && (!detail || !i18n.language?.startsWith('it'))) return known
   }
@@ -139,10 +139,11 @@ export function throttledMessage(error) {
 }
 
 // The translated text of a stable error code (offline.codes.<code>), or null.
-export function errorCodeMessage(code) {
+// `values`: the answer's fields, for the codes that name a number (image_too_large: max_side)
+export function errorCodeMessage(code, values = {}) {
   if (!code) return null
   const key = `offline.codes.${code}`
-  return i18n.exists(key) ? i18n.t(key) : null
+  return i18n.exists(key) ? i18n.t(key, values) : null
 }
 
 const isWriteMethod = (method) => !['GET', 'HEAD', 'OPTIONS'].includes(method)

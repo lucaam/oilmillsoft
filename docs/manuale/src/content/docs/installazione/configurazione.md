@@ -151,7 +151,7 @@ Decidi `OILMILL_ADDRESS_LOOKUP_ENABLED` con il titolare: è un dato che lascia i
 Una variabile vuota o assente spegne il dispositivo: al successivo avvio del backend la sua
 chiave viene revocata e nella **Dashboard** il dispositivo risulta **Revocato**. Imposta una
 chiave solo per i dispositivi che esistono davvero: un dispositivo con la chiave ma che non
-chiama mai il server resta **mai visto**. `OILMILL_PLANT_DEVICE_TOKEN` non serve più: il backend
+chiama mai il server resta su **nessun contatto**. `OILMILL_PLANT_DEVICE_TOKEN` non serve più: il backend
 la ignora e revoca un token dell'impianto emesso da una versione precedente. I dettagli sono in
 [Bilancia](/manuale/installazione/bilancia/) e [Muletto](/manuale/installazione/muletto/).
 

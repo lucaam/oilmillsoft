@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OilQuantityField from '../OilQuantityField'
 import OilSummary from '../OilSummary'
 import { OIL_UNIT_STORAGE_KEY, loadOilSettings, readOilUnit, resetOilSettingsForTests, writeOilUnit } from '../oilSettings'
-import { bothUnits, yieldPercent } from '../oilYield'
+import { bothUnits, percentText, yieldPercent } from '../oilYield'
 
 // Oil in kg or litres, the other unit and the yield % in the help text, the summary
 // "52,40 L · 48,00 kg · resa 14,39 %" and the low-yield badge.
@@ -30,6 +30,10 @@ afterEach(() => {
 })
 
 describe('conversions (display only)', () => {
+  it('keeps the % with its number: a non-breaking space', () => {
+    expect(percentText(16.45)).toBe('16,45\u00a0%')
+  })
+
   it('gives the other unit with the density and the yield on the olives', () => {
     expect(bothUnits('52.4', 'l', 0.916)).toEqual({ kg: 48, liters: 52.4 })
     expect(bothUnits('48', 'kg', 0.916)).toEqual({ kg: 48, liters: 52.4 })

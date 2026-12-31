@@ -118,7 +118,7 @@ poterlo aprire. Il compose ha solo un commento con le due righe che servono, `de
 4. Dal menu, in **Lavorazione**, apri **Pesate**: la pesata è nell'elenco, da assegnare a un cliente.
 5. Lascia il carico sulla piattaforma: non devono nascere altre pesate. Toglilo, rimettilo: nasce
    una seconda pesata.
-6. Nella **Dashboard**, riquadro **Dispositivi**, la riga **Bilancia** dice "visto N min fa", con
+6. Nella **Dashboard**, riquadro **Dispositivi**, la riga **Bilancia** dice "ultimo contatto N min fa", con
    pochi minuti.
 
 ## Come funziona la cattura
@@ -135,7 +135,7 @@ poterlo aprire. Il compose ha solo un commento con le due righe che servono, `de
 - **Tara.** Se il frame porta una tara maggiore di zero, il backend la usa; altrimenti calcola la
   tara delle cassette secondo le impostazioni delle pesate.
 - **Battito.** Ogni 5 minuti il lettore avvisa il backend che è vivo, anche senza pesate. Senza
-  segnali per più di 12 minuti la **Dashboard** mostra la bilancia ferma ("visto N min fa" oltre i 12 minuti).
+  segnali per più di 12 minuti la **Dashboard** mostra la bilancia ferma ("ultimo contatto N min fa" oltre i 12 minuti).
 
 ## Spool e pesate rifiutate
 

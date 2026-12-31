@@ -44,7 +44,7 @@ describe('PriceListPage, VAT', () => {
     expect(callout).toHaveTextContent('Prezzi IVA inclusa')
     expect(callout).toHaveTextContent('aliquota predefinita 4 %')
     const rates = screen.getAllByTestId('price-item-vat').map((cell) => cell.textContent)
-    expect(rates).toEqual(['predefinita (4 %)', '22 %'])
+    expect(rates).toEqual(['predefinita (4\u00a0%)', '22\u00a0%'])
   })
 
   it('says when they exclude VAT, and the admin sets an item rate (empty: the default)', async () => {

@@ -85,8 +85,8 @@ ogni dispositivo il riquadro dice, accanto a un pallino colorato, quando ha parl
 
 | Stato | Pallino | Significato |
 |---|---|---|
-| "visto N min fa", entro 12 minuti | verde | il dispositivo risponde |
-| "visto N min fa" oltre i 12 minuti, o "mai visto" | rosso | fermo: nessun contatto da più di 12 minuti (i dispositivi si fanno sentire ogni 5 minuti) |
+| "ultimo contatto N min fa", entro 12 minuti | verde | il dispositivo risponde |
+| "ultimo contatto N min fa" oltre i 12 minuti, o "nessun contatto" | rosso | fermo: nessun contatto da più di 12 minuti (i dispositivi si fanno sentire ogni 5 minuti) |
 | **Revocato** | grigio | il token del dispositivo è revocato e il server rifiuta il dispositivo: il tecnico ha svuotato la sua variabile, o il superuser lo ha disattivato (vedi [Dispositivi](/manuale/amministrazione/dispositivi/)) |
 
 Un dispositivo fermo non sta mandando pesate: controlla la bilancia o il muletto prima di

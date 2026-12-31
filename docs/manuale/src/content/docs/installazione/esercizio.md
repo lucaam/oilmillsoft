@@ -22,7 +22,7 @@ docker compose ps
 | `worker` | `healthy` | risponde sul broker (`celery inspect ping`) |
 | `beat` | `healthy` | ha aggiornato il file della pianificazione negli ultimi 15 minuti |
 | `web` | `healthy` | nginx serve la pagina |
-| `caddy`, `socket-reader`, `forklift-daemon` | `Up` | nessun controllo: per i dispositivi vale il "visto N min fa" della **Dashboard** |
+| `caddy`, `socket-reader`, `forklift-daemon` | `Up` | nessun controllo: per i dispositivi vale l'"ultimo contatto N min fa" della **Dashboard** |
 
 Un servizio che riparte in continuazione mostra `Restarting`, uno che non passa il controllo
 `unhealthy`: leggi il suo log.
@@ -146,12 +146,12 @@ anni. Fai prima un backup. La pulizia resta nel registro come evento `audit.regu
 ## Dispositivi
 
 Nella **Dashboard**, riquadro **Dispositivi**, ogni dispositivo mostra quando ha chiamato il server
-l'ultima volta ("visto … min fa"), **mai visto** o **Revocato**. **Revocato** vuol dire che la
+l'ultima volta ("ultimo contatto … min fa"), **nessun contatto** o **Revocato**. **Revocato** vuol dire che la
 sua variabile nel `.env` è vuota, o che un Superuser lo ha disattivato dall'admin di Django: il
 backend rifiuta le sue chiamate.
 
 - Bilancia e muletto inviano un segnale ogni 5 minuti anche senza pesate. Un dispositivo senza
-  segnali da più di 12 minuti, o mai visto, è fermo.
+  segnali da più di 12 minuti, o con **nessun contatto**, è fermo.
 - Le sonde di temperatura aggiornano l'ultimo contatto a ogni invio di letture. Il repository non
   contiene il programma che le collega: se quel programma non manda anche un segnale periodico, con
   `OILMILL_TEMPERATURE_DEVICE_TOKEN` impostato le sonde risultano ferme nei periodi senza molitura.

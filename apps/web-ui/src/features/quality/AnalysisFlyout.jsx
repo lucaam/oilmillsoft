@@ -127,7 +127,9 @@ export default function AnalysisFlyout({ samples = [], laboratories = [], panels
         <Title order={3} size="h6">{t('quality.analyses.parameters')}</Title>
         <Text size="xs" c="dimmed">{t('quality.analyses.parameters_help')}</Text>
       </div>
-      <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
+      {/* the fields at the bottom of their cells: a long name on two lines («Cere C40+C42+C44+C46») does
+          not lower its field below the others of the row */}
+      <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm" style={{ alignItems: 'end' }}>
         {PARAMETERS.map(({ field, decimals }) => (
           <DecimalInput
             key={field}

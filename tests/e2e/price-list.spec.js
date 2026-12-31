@@ -37,7 +37,7 @@ test.describe.serial('Listino servizi', () => {
     await page.goto('/price_list')
     // review C2: the list says whether its prices include VAT (the policy's default: included) and the default rate
     await expect(page.locator('[data-test-subj="price-vat-callout"]')).toContainText(/IVA inclusa|VAT included/)
-    await expect(page.locator('[data-test-subj="price-vat-callout"]')).toContainText(/4 %/)
+    await expect(page.locator('[data-test-subj="price-vat-callout"]')).toContainText(/4\s%/)
     // the seed's list is there, in force
     await expect(page.locator('[data-test-subj="price-item-row-MOL"]')).toBeVisible()
 

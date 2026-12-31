@@ -18,7 +18,8 @@ export default function QueueLane({ lane, tickets, capacity, header = true, open
       <Stack gap="xs">
         {header && (
           <Stack gap={6}>
-            <Group gap="xs" align="center" justify="space-between" wrap="wrap">
+            {/* as tall as a button in every lane: the toggle of the collected one does not lower its title */}
+            <Group gap="xs" align="center" justify="space-between" wrap="wrap" mih="var(--app-control-height)" data-test-subj={`queue-lane-header-${lane}`}>
               <Title order={2} size="h4">{t(`queue.board.lane.${lane}`)}</Title>
               <Group gap={4} align="center" wrap="nowrap">
                 {lane === 'milling' && capacityText && (

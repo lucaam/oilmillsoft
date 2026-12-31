@@ -198,7 +198,7 @@ Il dispositivo non chiama il server da più di 12 minuti, o non l'ha mai chiamat
   `docker compose ps` e il suo log.
 - **Revocato**: la sua variabile nel `.env` è vuota, o è stato disattivato dall'admin di
   Django. Imposta la chiave e applica con `docker compose up -d`, oppure riattivalo dall'admin.
-- **mai visto** per un dispositivo che non hai: svuota la sua variabile nel `.env` e applica con
+- **nessun contatto** per un dispositivo che non hai: svuota la sua variabile nel `.env` e applica con
   `docker compose up -d`; il backend lo revoca e risulta **Revocato**
   ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
 - **Impianto** **Revocato**: è il token dell'integrazione impianti (`plant`) di una versione

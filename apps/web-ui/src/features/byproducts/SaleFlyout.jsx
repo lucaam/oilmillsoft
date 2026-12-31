@@ -163,13 +163,12 @@ export default function SaleFlyout({ products, onClose, onSaved }) {
       {!sellable.length && <Notice title={t('byproducts.sale.no_products')} data-test-subj="byprod-sale-no-products" />}
       <CustomerPicker label={t('byproducts.sale.customer')} description={t('byproducts.sale.customer_help')} value={customerId}
         onChange={(value) => changed(setCustomerId)(value ? String(value) : '')} wrapperProps={{ 'data-test-subj': 'byprod-sale-customer' }} />
-      <Group grow align="flex-start" gap="sm">
-        <NativeSelect label={t('byproducts.sale.product')} value={productId} onChange={(event) => changed(setProductId)(event.currentTarget.value)}
-          data={sellable.map((item) => ({ value: String(item.id), label: `${item.code} · ${item.name}` }))} data-test-subj="byprod-sale-product" />
-        <TextInput label={t('byproducts.sale.units')} required inputMode="numeric" autoComplete="off" value={units} error={units !== '' && !unitsValue}
-          rightSection={t('byproducts.units_label')} rightSectionWidth={64} onChange={(event) => changed(setUnits)(event.currentTarget.value)}
-          data-test-subj="byprod-sale-units" />
-      </Group>
+      {/* the article on a line of its own: its name is long («NOC25 · Nocciolino in sacchi da 25 kg») */}
+      <NativeSelect label={t('byproducts.sale.product')} value={productId} onChange={(event) => changed(setProductId)(event.currentTarget.value)}
+        data={sellable.map((item) => ({ value: String(item.id), label: `${item.code} · ${item.name}` }))} data-test-subj="byprod-sale-product" />
+      <TextInput label={t('byproducts.sale.units')} required inputMode="numeric" autoComplete="off" value={units} error={units !== '' && !unitsValue}
+        rightSection={t('byproducts.units_label')} rightSectionWidth={64} onChange={(event) => changed(setUnits)(event.currentTarget.value)}
+        maw={220} data-test-subj="byprod-sale-units" />
       {product?.classification === 'unverified' && <Notice title={t('byproducts.unverified_callout')} data-test-subj="byprod-unverified-callout" />}
       <ErrorAlert error={quoteError || null} data-test-subj="byprod-sale-price-error" />
       {quote && (

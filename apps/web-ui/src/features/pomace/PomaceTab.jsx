@@ -273,7 +273,7 @@ export default function PomaceTab({ user }) {
           </Box>
           <Box data-test-subj="pomace-percent">
             <Text size="xs" c="dimmed">{t('pomace.percent')}</Text>
-            <Text fz="lg" fw={600}>{summary.sian_pomace_percent ? `${formatNumber(summary.sian_pomace_percent, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %` : '—'}</Text>
+            <Text fz="lg" fw={600}>{summary.sian_pomace_percent ? `${formatNumber(summary.sian_pomace_percent, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0%` : '—'}</Text>
           </Box>
           <Box>
             <Text size="xs" c="dimmed">{t('pomace.last_inventory')}</Text>

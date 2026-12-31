@@ -233,6 +233,9 @@ describe('describeError', () => {
       expect(errorCodeMessage('partita_has_notices')).toMatch(/already been notified/)
       // a code without a translation keeps the backend's explanation
       expect(describeError(refusal('customer_required'), 'x')).toBe('Dettaglio del server.')
+      // a code that names a number takes it from the answer: the logo too large for its side
+      const tooLarge = new ApiError('Immagine troppo grande.', 400, { code: 'image_too_large', field: 'mill_logo', max_side: 1024, detail: 'Immagine troppo grande.' })
+      expect(describeError(tooLarge, 'Save failed.')).toBe('The image is too large: at most 1024 px per side.')
 
       await i18n.changeLanguage('it')
       // Italian: the backend's own detail, which can say more than the code

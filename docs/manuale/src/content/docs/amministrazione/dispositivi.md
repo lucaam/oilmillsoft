@@ -33,9 +33,9 @@ Dal menu, in **Lavorazione**, apri **Dashboard**. Il riquadro **Dispositivi** mo
 
 | Stato | Pallino | Significato |
 |---|---|---|
-| "visto N min fa", entro 12 minuti | verde | Il dispositivo risponde. |
-| "visto N min fa", oltre 12 minuti | rosso | Fermo: nessun contatto da più di 12 minuti: il dispositivo, la sua rete o il programma che lo legge sono fermi. |
-| "mai visto" | rosso | Il token esiste ma il dispositivo non si è mai collegato. |
+| "ultimo contatto N min fa", entro 12 minuti | verde | Il dispositivo risponde. |
+| "ultimo contatto N min fa", oltre 12 minuti | rosso | Fermo: nessun contatto da più di 12 minuti: il dispositivo, la sua rete o il programma che lo legge sono fermi. |
+| "nessun contatto" | rosso | Il token esiste ma il dispositivo non si è mai collegato. |
 | **Revocato** | grigio | Il token è stato revocato e il server rifiuta il dispositivo: il tecnico ha svuotato la variabile del dispositivo, oppure il superuser lo ha disattivato dall'amministrazione tecnica di Django. Il dispositivo resta nell'elenco. |
 
 <!-- screenshot: dashboard-dispositivi | /dashboard | admin | Riquadro Dispositivi con lo stato della bilancia e del muletto -->

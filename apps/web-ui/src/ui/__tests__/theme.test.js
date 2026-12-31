@@ -115,6 +115,11 @@ describe('the buttons', () => {
   })
 })
 
+it('names the height of a control in each mode, for the rows that must line up with one', () => {
+  expect(surfaceVariables(buildTheme()).variables['--app-control-height']).toBe('calc(2.25rem * var(--mantine-scale))')
+  expect(surfaceVariables(buildTheme({ touch: true })).variables['--app-control-height']).toBe('calc(3rem * var(--mantine-scale))')
+})
+
 // what Mantine 9 changed by default and the theme keeps as it was
 it('keeps the labels at 500, closed panels mounted and hidden, and dialogs without a border', () => {
   const theme = buildTheme()

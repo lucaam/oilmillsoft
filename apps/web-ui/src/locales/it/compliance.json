@@ -324,7 +324,7 @@
         "DAYS_other": "{{value}} giorni",
         "KG_L": "{{value}} kg/L",
         "RATIO": "{{value}}",
-        "PERCENT": "{{value}} %",
+        "PERCENT": "{{value}}\u00a0%",
         "CELSIUS": "{{value}} °C",
         "M3_HA": "{{value}} m³/ha",
         "HOURS_one": "{{value}} ora",

@@ -112,7 +112,8 @@ export default function FreeLinesEditor({ lines, onChange, pricesIncludeVat, nat
                   onChange={(value) => update(line.key, 'quantity', value)} data-test-subj={subj('quantity')} />
                 <TextInput w={90} label={t('einvoicing.lines.unit')} maxLength={10} value={line.unit} disabled={disabled || !line.quantity.trim()}
                   onChange={(event) => update(line.key, 'unit', event.currentTarget.value)} data-test-subj={subj('unit')} />
-                <DecimalInput w={150} label={pricesIncludeVat ? t('einvoicing.lines.price_gross') : t('einvoicing.lines.price_net')} unit="€"
+                {/* «Prezzo unitario IVA inclusa» on one line: a label on two lowers its field */}
+                <DecimalInput w={210} label={pricesIncludeVat ? t('einvoicing.lines.price_gross') : t('einvoicing.lines.price_net')} unit="€"
                   value={line.unit_price} disabled={disabled} error={own.unit_price}
                   onChange={(value) => update(line.key, 'unit_price', value)} data-test-subj={subj('price')} />
                 <DecimalInput w={100} label={t('einvoicing.lines.vat_rate')} unit="%" value={line.vat_rate} disabled={disabled} error={own.vat_rate}

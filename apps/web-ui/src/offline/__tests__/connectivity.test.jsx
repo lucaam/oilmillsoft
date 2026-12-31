@@ -163,7 +163,7 @@ describe('ConnectivityProvider', () => {
     await saveSnapshot('queue', [])
     const { loadSnapshot } = await import('../readCache')
     await act(async () => { await loadSnapshot('queue') })
-    expect(screen.getByTestId('sync-banner')).toHaveTextContent(/Dati del \d\d:\d\d, non aggiornati\./)
+    expect(screen.getByTestId('sync-banner')).toHaveTextContent(/Dati delle \d\d:\d\d, non aggiornati\./)
     await act(async () => { await saveSnapshot('queue', []) })
     expect(screen.queryByTestId('sync-banner')).not.toBeInTheDocument()
   })

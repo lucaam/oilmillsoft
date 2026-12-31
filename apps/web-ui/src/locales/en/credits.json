@@ -180,7 +180,7 @@
       },
       "vat_title": "VAT of the price list",
       "vat_help": "With price list prices excluding VAT, credits and payments use the gross amount with the rate of each item.",
-      "default_vat_rate": "Default rate {{rate}} % since {{date}} ({{source}}), to be confirmed by the accountant.",
+      "default_vat_rate": "Default rate {{rate}}\u00a0% since {{date}} ({{source}}), to be confirmed by the accountant.",
       "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold \"Default VAT rate\"."
     },
     "terms": {

@@ -113,7 +113,7 @@ describe('cooperative helpers', () => {
       .toBe('Parte a capitale (450,00 €): trattamento IVA e ritenuta da verificare.')
     expect(spaced(cooperativeWarningText(t, { code: 'commitment_shortfall', shortfall_kg: '120.500' }))).toBe('Mancano 120,5 kg rispetto all\'impegno.')
     expect(cooperativeWarningText(t, { code: 'prevalence_below_threshold', ratio_percent: '45.20', threshold_percent: '50.00' }))
-      .toBe('Prevalenza al 45,2 %, sotto la soglia del 50 % (solo informativa).')
+      .toBe('Prevalenza al 45,2\u00a0%, sotto la soglia del 50\u00a0% (solo informativa).')
     expect(spaced(cooperativeErrorText(t, new ApiError('x', 400, { code: 'cash_limit', limit: '5000.00', amount: '6000.00' }), 'cooperative.request_failed')))
       .toBe('Contanti non ammessi da 5000,00 € in su.')
     expect(spaced(cooperativeErrorText(t, new ApiError('x', 409, { code: 'share_payment_exceeds_subscribed', outstanding: '75.00', amount: '100.00' }),

@@ -27,6 +27,17 @@ test.describe.configure({ timeout: 90_000 })
 const PRIMARY = { registered: 'queued', accepted: 'queued', queued: 'milling', milling: 'completed', completed: 'collected', collected: null }
 
 test.describe('Bacheca della coda', () => {
+  // the toggle of the collected lane is a button, taller than a title: every header is as tall
+  // as a button, so the four titles stay on one line
+  test('D5b: i titoli delle quattro corsie stanno alla stessa altezza', async ({ page }) => {
+    await page.goto('/queue')
+    await expect(board(page)).toHaveAttribute('data-layout', 'columns')
+    await expect(page.locator('[data-test-subj="queue-lane-toggle-collected"]')).toBeVisible()
+    const tops = await page.locator('[data-test-subj^="queue-lane-header-"] h2').evaluateAll((titles) => titles.map((title) => Math.round(title.getBoundingClientRect().top)))
+    expect(tops).toHaveLength(4)
+    expect(new Set(tops).size, `the titles' tops: ${tops.join(', ')}`).toBe(1)
+  })
+
   test('D5: conteggi delle corsie come l\'API, capienza piena e "Avvia" fermo con il motivo scritto', async ({ page }) => {
     const q = queueApi(page)
     const ticket = await q.manualPartita('C0036', '210.00')
@@ -76,7 +87,7 @@ test.describe('Bacheca della coda', () => {
 
       const ready = lane(page, 'completed').locator(`[data-ticket-id="${ticket.id}"]`)
       await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/52[.,]40 L/)
-      await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/14[.,]39 %/)
+      await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/14[.,]39\s%/)
       await expect(page.locator('[data-test-subj="queue-capacity"]')).toContainText('1/2')
       const completions = statusRequests.filter((sent) => sent.body.status === 'completed')
       expect(completions).toHaveLength(1)
