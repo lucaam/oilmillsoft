@@ -254,6 +254,14 @@ describe('BookingsPage', () => {
     expect(older).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('names the toggle of each privacy version', async () => {
+    server(routes([['/booking/privacy-notices/', [{ id: 1, version: 1, title: 'Informativa', body_it: 'Testo', body_en: '', published_at: '2026-11-26T10:00:00+01:00' }]]]))
+    wrap(<BookingsPage user={office} />, '/bookings?tab=privacy')
+    const toggle = await screen.findByTestId('bookings-privacy-version-1-toggle')
+    expect(toggle).toBe(within(screen.getByTestId('bookings-privacy-version-1')).getByRole('button', { name: /Informativa/ }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('keeps «Linea» and its number together in the day\'s slots and bookings', async () => {
     const two = [...LINES, { ...LINES[0], id: 5, code: 'L2', name: 'Linea 2', calendar_id: 10 }]
     server(routes([['/booking/overview/', overview({ lines: two })]]))
