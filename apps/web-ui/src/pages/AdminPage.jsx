@@ -90,7 +90,9 @@ export default function AdminPage({ user }) {
   const [tab, setTab] = useTabParam(TABS)
 
   const [scale, setScale] = useState(defaultScale)
-  const [scaleLoading, setScaleLoading] = useState(true)
+  // the configuration as read, the read's failure
+  const [scaleRead, setScaleRead] = useState(false)
+  const [scaleLoadError, setScaleLoadError] = useState('')
   const [scaleSaving, setScaleSaving] = useState(false)
   const [scaleError, setScaleError] = useState('')
 
@@ -170,7 +172,6 @@ export default function AdminPage({ user }) {
   }
 
   const fetchScale = async () => {
-    setScaleLoading(true)
     try {
       const d = await apiFetch('/admin/scale-config/')
       setScale({
@@ -185,7 +186,13 @@ export default function AdminPage({ user }) {
         stop_bits: String(d.stop_bits ?? 1),
         only_stable: d.only_stable !== false,
       })
-    } catch (e) { setScaleError(describeError(e, t('admin.scale.load_failed'))) } finally { setScaleLoading(false) }
+      setScaleRead(true)
+    } catch (e) { setScaleLoadError(describeError(e, t('admin.scale.load_failed'))) }
+  }
+
+  const retryScale = () => {
+    setScaleLoadError('')
+    fetchScale()
   }
 
   const patchAppSettings = (body) => apiFetch('/app-settings/', { method: 'PATCH', body })
@@ -287,7 +294,13 @@ export default function AdminPage({ user }) {
   }
   const brandingTab = loadError && !appData ? null : <BrandingSection settings={appData} onSaved={setAppData} />
 
-  const scaleTab = (
+  // the scale too is edited only on its configuration as read: a save of the defaults would
+  // overwrite the reader's real settings
+  const scaleTab = !scaleRead ? (
+    scaleLoadError
+      ? <ErrorAlert error={scaleLoadError} onRetry={retryScale} data-test-subj="admin-scale-error" />
+      : <Center py="md"><Loader size="sm" data-test-subj="admin-scale-loading" /></Center>
+  ) : (
     <form onSubmit={handleScaleSave} noValidate>
       <Stack gap="xl">
         <ErrorAlert error={scaleError} data-test-subj="admin-scale-error" />
@@ -298,7 +311,6 @@ export default function AdminPage({ user }) {
                 <Radio
                   key={mode}
                   value={mode}
-                  disabled={scaleLoading}
                   label={<Text fw={600} size="sm" span>{t(`admin.scale.transport.${mode}.title`)}</Text>}
                   description={t(`admin.scale.transport.${mode}.desc`)}
                   wrapperProps={{ 'data-test-subj': `admin-transport-${mode}` }}
@@ -346,7 +358,6 @@ export default function AdminPage({ user }) {
           <Checkbox
             label={t('admin.scale.only_stable')}
             description={t('admin.scale.only_stable_help')}
-            disabled={scaleLoading}
             checked={scale.only_stable}
             onChange={(event) => setScale({ ...scale, only_stable: event.currentTarget.checked })}
             data-test-subj="admin-scale-only-stable"

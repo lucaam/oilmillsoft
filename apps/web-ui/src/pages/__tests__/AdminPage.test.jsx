@@ -220,6 +220,45 @@ describe('AdminPage', () => {
     expect(screen.queryByTestId('admin-settings-loading')).toBeNull()
   })
 
+  it('offers no save of the scale without its configuration, and its form comes back with the retry', async () => {
+    let failing = true
+    const calls = server({
+      'GET /admin/scale-config/': () => (failing
+        ? { ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }
+        : { ok: true, status: 200, json: async () => ({ ...SCALE, scale_port: 9123 }) }),
+    })
+    renderPage()
+    fireEvent.click(screen.getByTestId('admin-tab-scale'))
+    expect(await screen.findByTestId('admin-scale-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('admin-scale-save')).toBeNull()
+    expect(screen.queryByTestId('admin-scale-port')).toBeNull()
+    failing = false
+    const retry = screen.getByTestId('admin-scale-error-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect((await screen.findByTestId('admin-scale-port')).value).toBe('9123')
+    expect(screen.getByTestId('admin-scale-save')).toBeEnabled()
+    expect(screen.queryByTestId('admin-scale-error')).toBeNull()
+    expect(calls.filter((call) => call.method === 'GET' && call.path === '/admin/scale-config/')).toHaveLength(2)
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
+  })
+
+  it('offers no save of the scale while its configuration is on its way', async () => {
+    let answer = null
+    const calls = server({ 'GET /admin/scale-config/': () => new Promise((resolve) => { answer = resolve }) })
+    renderPage()
+    await waitFor(() => expect(answer).not.toBeNull())
+    fireEvent.click(screen.getByTestId('admin-tab-scale'))
+    expect(screen.queryByTestId('admin-scale-save')).toBeNull()
+    expect(screen.queryByTestId('admin-scale-port')).toBeNull()
+    expect(screen.getByTestId('admin-scale-loading')).toBeInTheDocument()
+    answer({ ok: true, status: 200, json: async () => SCALE })
+    expect(await screen.findByTestId('admin-scale-save')).toBeEnabled()
+    expect(screen.getByTestId('admin-scale-port').value).toBe('9001')
+    expect(screen.queryByTestId('admin-scale-loading')).toBeNull()
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
+  })
+
   it('shows a failed read of the settings', async () => {
     server({ 'GET /app-settings/': () => ({ ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }) })
     renderPage()
