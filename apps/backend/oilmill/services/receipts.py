@@ -255,14 +255,13 @@ def _logo(max_width, max_height):
     from reportlab.platypus import Image
 
     logo = pdf.logo_data(AppConfiguration.get_current())
-    if logo is None:  # no logo, missing file, SVG, broken image: the receipt prints without it
+    if logo is None:  # no logo, missing file, SVG, broken or too large image: the receipt prints without it
         return None
     data, width, height = logo
-    try:
-        scale = min(max_width / width, max_height / height, 1)
-        return Image(BytesIO(data), width=width * scale, height=height * scale)
-    except Exception:
+    if not width or not height:
         return None
+    scale = min(max_width / width, max_height / height, 1)
+    return Image(BytesIO(data), width=width * scale, height=height * scale)
 
 
 def _qr(url, side):
