@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IconPencil } from '@tabler/icons-react'
 import i18n from '../../../i18n'
 import { renderUi } from '../../../test/renderUi'
@@ -311,6 +311,98 @@ describe('DataTable pages', () => {
     renderTable({ items: rows, tableId: 'tanks' })
     expect(shownIds()).toHaveLength(25)
     expect(screen.getByTestId('data-table-page-size')).toHaveValue('25')
+  })
+})
+
+describe('DataTable highlight', () => {
+  // jsdom's window is 768 px tall: 10 rows fit; jsdom has no scrollIntoView
+  const rows = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, name: `Botte ${String(index + 1).padStart(2, '0')}` }))
+  const byName = { field: 'name', direction: 'asc' }
+  const highlightedIds = () => screen.queryAllByTestId(/^row-\d+$/).filter((row) => row.getAttribute('data-highlighted') === 'true').map((row) => row.getAttribute('data-test-subj'))
+  const scrolled = vi.fn()
+  beforeEach(() => {
+    scrolled.mockClear()
+    Element.prototype.scrollIntoView = scrolled
+  })
+  afterEach(() => {
+    delete Element.prototype.scrollIntoView
+  })
+
+  it('goes once to the page of the row, marks it with the selection background and scrolls it into view', () => {
+    const table = (props) => <DataTable columns={columns} rowProps={rowProps} items={rows} initialSort={byName} {...props} />
+    const { rerender } = renderUi(table({ highlightId: '25' })) // an id as text marks the row of id 25
+    expect(shownIds()[0]).toBe(21)
+    expect(highlightedIds()).toEqual(['row-25'])
+    expect(screen.getByTestId('row-25').style.background).toBe('var(--app-selection)')
+    expect(screen.getByTestId('row-24').style.background).toBe('')
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled.mock.contexts[0]).toBe(screen.getByTestId('row-25'))
+    expect(scrolled).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+
+    // the user can still page away: a poll does not bring the list back
+    fireEvent.click(screen.getByTestId('data-table-page-1'))
+    rerender(table({ highlightId: '25', items: rows.map((row) => ({ ...row })) }))
+    expect(shownIds()[0]).toBe(1)
+    expect(highlightedIds()).toEqual([])
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('data-table-page-3'))
+    expect(highlightedIds()).toEqual(['row-25'])
+  })
+
+  it('marks the card of the row on a phone', () => {
+    renderTable({ items: rows, initialSort: byName, cards: true, highlightId: 12 })
+    expect(screen.getByTestId('row-12').tagName).toBe('LI')
+    expect(highlightedIds()).toEqual(['row-12'])
+    expect(screen.getByTestId('row-12').style.background).toBe('var(--app-selection)')
+    expect(scrolled.mock.contexts[0]).toBe(screen.getByTestId('row-12'))
+  })
+
+  it('waits for the rows to arrive, and goes to the row then', () => {
+    const table = (props) => <DataTable columns={columns} rowProps={rowProps} initialSort={byName} highlightId={17} {...props} />
+    const { rerender } = renderUi(table({ items: [], loading: true }))
+    rerender(table({ items: rows }))
+    expect(shownIds()[0]).toBe(11)
+    expect(highlightedIds()).toEqual(['row-17'])
+  })
+
+  it('ends the mark 6 s after the id is given and tells the page, which can point at the row again', () => {
+    vi.useFakeTimers()
+    const onHighlightEnd = vi.fn()
+    const table = (highlightId) => <DataTable columns={columns} rowProps={rowProps} items={rows} initialSort={byName} highlightId={highlightId} onHighlightEnd={onHighlightEnd} />
+    const { rerender } = renderUi(table(3))
+    act(() => { vi.advanceTimersByTime(5999) })
+    expect(highlightedIds()).toEqual(['row-3'])
+    expect(onHighlightEnd).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(highlightedIds()).toEqual([])
+    expect(onHighlightEnd).toHaveBeenCalledTimes(1)
+    expect(onHighlightEnd).toHaveBeenCalledWith(3)
+
+    rerender(table(null))
+    rerender(table(3))
+    expect(highlightedIds()).toEqual(['row-3'])
+    expect(scrolled).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes the mark off at once when the page clears the id, without telling it', () => {
+    vi.useFakeTimers()
+    const onHighlightEnd = vi.fn()
+    const table = (highlightId) => <DataTable columns={columns} rowProps={rowProps} items={rows} initialSort={byName} highlightId={highlightId} onHighlightEnd={onHighlightEnd} />
+    const { rerender } = renderUi(table(3))
+    rerender(table(undefined))
+    expect(highlightedIds()).toEqual([])
+    act(() => { vi.advanceTimersByTime(6000) })
+    expect(onHighlightEnd).not.toHaveBeenCalled()
+  })
+
+  it('marks the row on the page a server shows, and never asks it for another page', () => {
+    const onChange = vi.fn()
+    const pagination = { total: 30, pageIndex: 0, pageSize: 10, onChange }
+    const { rerender } = renderTable({ items: rows.slice(0, 10), pagination, highlightId: 4 })
+    expect(highlightedIds()).toEqual(['row-4'])
+    rerender(<DataTable columns={columns} rowProps={rowProps} items={rows.slice(0, 10)} pagination={pagination} highlightId={25} />)
+    expect(highlightedIds()).toEqual([])
+    expect(onChange).not.toHaveBeenCalled()
   })
 })
 

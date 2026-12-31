@@ -82,6 +82,8 @@ export default function TableView({
   actions,
   rowProps,
   expandedRows,
+  highlightKey,
+  highlightRef,
   skeletonRows = 0,
   touch,
 }) {
@@ -157,9 +159,16 @@ export default function TableView({
         const selected = selection?.selected.has(id) ?? false
         const primary = primaryAction ? primaryAction(row) : null
         const expanded = expandedRows?.[id]
+        const highlighted = highlightKey != null && String(id) === highlightKey
         return (
           <Fragment key={id}>
-            <Table.Tr bg={selected ? SELECTED_BG : undefined} data-selected={selected || undefined} {...rowAttributes(rowProps, row)}>
+            <Table.Tr
+              ref={highlighted ? highlightRef : undefined}
+              bg={selected || highlighted ? SELECTED_BG : undefined}
+              data-selected={selected || undefined}
+              data-highlighted={highlighted || undefined}
+              {...rowAttributes(rowProps, row)}
+            >
               {selection && (
                 <Table.Td onClick={stop}><RowCheckbox selection={selection} row={row} id={id} /></Table.Td>
               )}
