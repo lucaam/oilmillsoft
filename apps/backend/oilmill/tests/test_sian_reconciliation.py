@@ -129,6 +129,19 @@ def test_the_deadlines_api_and_its_roles(client):
         assert login(client, role).get("/api/v1/sian/deadlines/").status_code == 403
 
 
+def test_without_the_policy_row_the_reads_take_its_defaults_and_never_create_it(client):
+    ticket, _batch = _milled_without_hooks()
+    _line(1)
+    office = login(client, "office")
+    AdminPolicy.objects.all().delete()
+    assert office.get("/api/v1/sian/deadlines/").json() == {"due_soon": 1, "overdue": 0, "due_warning_days": 2,
+                                                             "day": TODAY.isoformat()}
+    assert office.get("/api/v1/sian/operations/?due_state=soon").json()["count"] == 1
+    assert review.due_counts(TODAY) == {"due_soon": 1, "overdue": 0}
+    assert [finding["code"] for finding in reconciliation_sian.detect([ticket])] == ["MILLING_WITHOUT_SIAN"]
+    assert not AdminPolicy.objects.exists()
+
+
 def test_p23_without_broadband_the_due_date_is_seven_days():
     AdminPolicy.objects.filter(pk=1).update(sian_no_broadband=True)
     _ticket, batch = complete()
