@@ -1,0 +1,44 @@
+{# The layout of a customer email (services.notice_email.layout): tables and inline styles only, the logo the only image. #}<!DOCTYPE html>
+<html lang="{{ language }}" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:{{ colors.background }};">
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="{{ colors.background }}" style="background-color:{{ colors.background }};">
+<tr>
+<td align="center" style="padding:24px 12px;">
+<!--[if mso]><table role="presentation" width="600" border="0" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;border-top:4px solid {{ colors.accent }};">
+<tr>
+<td style="padding:24px 32px 8px;">
+<h1 style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:22px;line-height:28px;font-weight:bold;color:{{ colors.text }};">{% if logo %}<img src="{{ logo.src }}" alt="{{ mill_name }}" width="{{ logo.width }}" height="{{ logo.height }}" style="display:block;border:0;outline:none;text-decoration:none;height:auto;max-width:100%;font-family:Arial,Helvetica,sans-serif;font-size:22px;line-height:28px;font-weight:bold;color:{{ colors.text }};">{% else %}{{ mill_name }}{% endif %}</h1>
+</td>
+</tr>
+<tr>
+<td style="padding:16px 32px 8px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:{{ colors.text }};">
+{% for block in blocks %}{% if block.button %}<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;">
+<tr>
+<td align="center" bgcolor="{{ colors.button }}" style="border-radius:6px;background-color:{{ colors.button }};"><a href="{{ block.button }}" target="_blank" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:20px;font-weight:bold;color:{{ colors.button_text }};text-decoration:none;border-radius:6px;word-break:break-word;">{{ block.label }}</a></td>
+</tr>
+</table>
+{% else %}<p style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:{{ colors.text }};">{% for line in block.lines %}{% for part in line %}{% if part.url %}<a href="{{ part.url }}" target="_blank" style="color:{{ colors.button }};text-decoration:underline;word-break:break-word;">{{ part.url }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>
+{% endif %}{% endfor %}</td>
+</tr>
+</table>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:600px;">
+<tr>
+<td style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:{{ colors.text }};">
+{% for line in footer %}<div>{{ line }}</div>
+{% endfor %}</td>
+</tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+</table>
+</body>
+</html>

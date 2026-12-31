@@ -17,7 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 import requests
 from celery import shared_task
 from django.conf import settings
-from django.core.mail import EmailMessage, get_connection
+from django.core.mail import get_connection
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -34,7 +34,7 @@ from ..models import (
     Payment,
     QueueTicket,
 )
-from . import oil
+from . import notice_email, oil
 from .audit import record as audit
 from .common import CENT
 from .partita import require_third_party
@@ -943,7 +943,10 @@ def _send_email(config, recipient, subject, body, *, language, portal_url):
         timeout=SEND_TIMEOUT_SECONDS,
     )
     try:
-        sent = EmailMessage(subject, body, config.notification_from_email or None, [recipient], connection=connection).send()
+        sent = notice_email.message(
+            config, subject, body, language=language, portal_url=portal_url,
+            from_email=config.notification_from_email or None, to=[recipient], connection=connection,
+        ).send()
     except PERMANENT_SMTP_ERRORS:
         return SMTP_ERROR
     except OSError as exc:  # refused, unreachable, timed out, disconnected (SMTPException is an OSError)

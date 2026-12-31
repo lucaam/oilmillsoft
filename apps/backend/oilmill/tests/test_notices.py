@@ -1,7 +1,9 @@
 """F8, "olio pronto" notices with templates and consent (services.notices, views.notices;
 docs/specs/fase-2-funzioni-competitor.md §4 F8, acceptance criteria)."""
 
+import base64
 import json
+import re
 import smtplib
 import uuid
 from datetime import timedelta
@@ -10,6 +12,7 @@ from decimal import Decimal
 import pytest
 import requests
 from django.core import mail
+from django.core.files.base import ContentFile
 from django.utils import timezone
 
 from oilmill.models import (
@@ -30,6 +33,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
+from oilmill.tests.label_helpers import bomb_png, png_bytes
 
 pytestmark = pytest.mark.django_db
 
@@ -125,6 +129,11 @@ def _send(client, ticket, channels, capture, **headers):
 
 def _template(channel="sms", language="it"):
     return NotificationTemplate.objects.get(event="oil_ready", channel=channel, language=language)
+
+
+def _inner(html, tag):
+    """The inner HTML of each ``<tag>`` of an email's HTML."""
+    return re.findall(rf"<{tag}\b[^>]*>(.*?)</{tag}>", html, re.S)
 
 
 @pytest.mark.parametrize("role", ROLES)
@@ -236,6 +245,42 @@ def test_the_preview_renders_a_real_partita_in_the_template_language(client, set
     assert _post(client, f"/api/v1/notification-templates/{_template().id}/preview/", {"ticket_id": 999999}).status_code == 404
 
 
+def test_the_preview_of_an_email_has_its_html_with_the_logo_and_an_sms_none(client, settings, tmp_path):
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"
+    _login(client, UserProfile.ROLE_ADMIN)
+    _enable()
+    _logo(settings, tmp_path, png_bytes())
+
+    email = _post(client, f"/api/v1/notification-templates/{_template('email').id}/preview/",
+                  {"body": "Olio pronto: {oil_kg} kg <b>.\n{portal_url}"}).json()
+    sms = _post(client, f"/api/v1/notification-templates/{_template('sms').id}/preview/", {}).json()
+
+    assert set(email) == set(sms) == {"subject", "body", "warnings", "html"}
+    assert email["subject"] == "Olio pronto per il ritiro - Frantoio Collaudo"
+    assert email["body"] == "Olio pronto: 37,79 kg <b>.\nhttps://coda.frantoio.example/public/weighing?t=esempio"
+    assert email["warnings"] == []
+    html = email["html"]
+    assert base64.b64decode(re.search(r'<img src="data:image/png;base64,([^"]+)"', html).group(1)) == png_bytes()
+    assert _inner(html, "p") == ["Olio pronto: 37,79 kg &lt;b&gt;."]
+    assert re.search(r'<a href="https://coda.frantoio.example/public/weighing\?t=esempio"[^>]*>Apri l&#x27;area cliente</a>', html)
+    assert sms["html"] is None
+    assert sms["body"].startswith("Frantoio Collaudo: olio pronto")
+
+
+def test_the_preview_html_of_a_partita_has_its_values_and_no_oversized_logo(client, settings, tmp_path):
+    _login(client, UserProfile.ROLE_ADMIN)
+    _enable()
+    _logo(settings, tmp_path, bomb_png(5000, 10))
+    ticket = _ready()
+
+    preview = _post(client, f"/api/v1/notification-templates/{_template('email', 'en').id}/preview/", {"ticket_id": ticket.id}).json()
+
+    assert "Hello Anna," in preview["body"]
+    assert '<html lang="en"' in preview["html"] and "Hello Anna,<br>" in preview["html"]
+    assert "<img" not in preview["html"]  # refused by the size check: the name instead
+    assert _inner(preview["html"], "h1") == ["Frantoio Collaudo"]
+
+
 def test_a_long_sms_or_a_disabled_channel_is_a_warning_not_an_error(client):
     _login(client, UserProfile.ROLE_ADMIN)
     template = _template()
@@ -333,6 +378,87 @@ def test_an_english_customer_gets_the_english_text(office, django_capture_on_com
     _enable()
     _send(office, _ready(language="en"), ["email"], django_capture_on_commit_callbacks)
     assert "37.79" in mail.outbox[0].body and mail.outbox[0].subject.startswith("Your oil is ready")
+
+
+def _parts(message):
+    return [part.get_content_type() for part in message.message().walk()]
+
+
+def _part(message, content_type):
+    part = next(part for part in message.message().walk() if part.get_content_type() == content_type)
+    return part, part.get_payload(decode=True)
+
+
+def _logo(settings, tmp_path, data):
+    settings.MEDIA_ROOT = tmp_path
+    config = AppConfiguration.get_current()
+    config.mill_logo.save("logo.png", ContentFile(data), save=True)
+    return config
+
+
+def test_an_email_goes_as_its_text_and_as_html_in_the_mill_layout(office, settings, django_capture_on_commit_callbacks):
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"
+    _enable()
+    ticket = _ready(language="en")
+    NotificationTemplate.objects.filter(event="oil_ready", channel="email", language="en").update(
+        body="Hello {first_name},\noil: {oil_kg} kg.\n\n{portal_url}\n")
+
+    _send(office, ticket, ["email"], django_capture_on_commit_callbacks)
+
+    portal = f"https://coda.frantoio.example/public/weighing?t={PublicLink.objects.get(weighing__queue_ticket=ticket).token}"
+    message = mail.outbox[0]
+    text = f"Hello Anna,\noil: 37.79 kg.\n\n{portal}\n"
+    assert message.body == text
+    assert _parts(message) == ["multipart/alternative", "text/plain", "text/html"]  # no logo: no image
+    assert _part(message, "text/plain")[1].decode() == text
+    html = _part(message, "text/html")[1].decode()
+    assert '<html lang="en"' in html
+    assert _inner(html, "p") == ["Hello Anna,<br>oil: 37.79 kg."]
+    assert re.search(rf'<a href="{re.escape(portal)}"[^>]*>Open your area</a>', html)
+    assert _inner(html, "h1") == ["Frantoio Collaudo"]
+
+
+def test_the_mill_logo_goes_inline_with_the_email(office, settings, tmp_path, django_capture_on_commit_callbacks):
+    _enable()
+    _logo(settings, tmp_path, png_bytes())
+
+    _send(office, _ready(), ["email"], django_capture_on_commit_callbacks)
+
+    message = mail.outbox[0]
+    assert _parts(message) == ["multipart/related", "multipart/alternative", "text/plain", "text/html", "image/png"]
+    image, data = _part(message, "image/png")
+    assert (image["Content-ID"], image.get_content_disposition(), data) == ("<mill-logo@oilmill>", "inline", png_bytes())
+    html = _part(message, "text/html")[1].decode()
+    assert re.search(r'<img src="cid:mill-logo@oilmill" alt="Frantoio Collaudo" width="30" height="20"', html)
+
+
+@pytest.mark.parametrize("logo", ["missing", "too_large"])
+def test_a_logo_that_cannot_be_used_leaves_the_name_and_the_email_still_leaves(office, settings, tmp_path, logo,
+                                                                               django_capture_on_commit_callbacks):
+    _enable()
+    config = _logo(settings, tmp_path, png_bytes() if logo == "missing" else bomb_png(5000, 10))
+    if logo == "missing":
+        (tmp_path / config.mill_logo.name).unlink()
+
+    result = _send(office, _ready(), ["email"], django_capture_on_commit_callbacks).json()["results"]["email"]
+
+    assert CustomerNotification.objects.get(pk=result["notification_id"]).status == "sent"
+    message = mail.outbox[0]
+    assert _parts(message) == ["multipart/alternative", "text/plain", "text/html"]
+    html = _part(message, "text/html")[1].decode()
+    assert "<img" not in html and _inner(html, "h1") == ["Frantoio Collaudo"]
+
+
+def test_the_html_carries_no_customer_data_beyond_the_text(office, django_capture_on_commit_callbacks):
+    _enable()
+    ticket = _ready()
+
+    _send(office, ticket, ["email"], django_capture_on_commit_callbacks)
+
+    html = _part(mail.outbox[0], "text/html")[1].decode()
+    assert "Anna" in html  # the text names the customer by her first name, the HTML too
+    for secret in (EMAIL, MOBILE, ticket.customer.last_name, ticket.customer.full_name, "Roma", "70121"):
+        assert secret not in html
 
 
 def test_an_sms_is_sent_when_the_webhook_answers_200(office, sms, django_capture_on_commit_callbacks):
