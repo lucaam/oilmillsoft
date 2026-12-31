@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_THEME, mergeMantineTheme, v8CssVariablesResolver } from '@mantine/core'
 import { contrastRatio, mix } from '../color'
 import { DARK, NEUTRAL, actionColor, buildTheme, statusLookalikes, surfaceVariables } from '../theme'
 
@@ -149,15 +148,6 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
-  it('draw the neutral light variant as Mantine 8 did, in both schemes', () => {
-    const v8 = v8CssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme))
-    for (const variable of ['light', 'light-hover', 'light-color', 'outline']) {
-      expect(light[`--mantine-color-gray-${variable}`]).toBe(v8.light[`--mantine-color-gray-${variable}`])
-      expect(dark[`--mantine-color-gray-${variable}`]).toBe(v8.dark[`--mantine-color-gray-${variable}`])
-    }
-    expect(light['--mantine-color-gray-light']).toMatch(/^rgba\(/)
-  })
-
   it('write them readable in dark mode too, on the cards and the page with their tint', () => {
     for (const name of accents) {
       const text = dark[`--mantine-color-${name}-light-color`]
@@ -180,6 +170,26 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
       const fill = theme.colors[name][theme.primaryShade.dark]
       expect(contrastRatio(dark['--app-on-filled'], fill), name).toBeGreaterThanOrEqual(4.5)
     }
+  })
+})
+
+// Mantine 9 made them solid with a darker text: a neutral badge, a subtle icon's hover
+it('draws the neutral light and outline variants as Mantine 8 did, a tint of gray.6 or of gray.2 in dark mode', () => {
+  const { light, dark } = surfaceVariables(buildTheme())
+  const grays = (variables) => Object.fromEntries(Object.entries(variables).filter(([name]) => name.startsWith('--mantine-color-gray-')))
+  expect(grays(light)).toEqual({
+    '--mantine-color-gray-light': 'rgba(101, 92, 84, 0.1)',
+    '--mantine-color-gray-light-hover': 'rgba(101, 92, 84, 0.12)',
+    '--mantine-color-gray-light-color': 'var(--mantine-color-gray-6)',
+    '--mantine-color-gray-outline': 'var(--mantine-color-gray-6)',
+    '--mantine-color-gray-outline-hover': 'rgba(101, 92, 84, 0.05)',
+  })
+  expect(grays(dark)).toEqual({
+    '--mantine-color-gray-light': 'rgba(226, 221, 214, 0.15)',
+    '--mantine-color-gray-light-hover': 'rgba(226, 221, 214, 0.2)',
+    '--mantine-color-gray-light-color': 'var(--mantine-color-gray-0)',
+    '--mantine-color-gray-outline': 'var(--mantine-color-gray-0)',
+    '--mantine-color-gray-outline-hover': 'rgba(246, 245, 242, 0.05)',
   })
 })
 
