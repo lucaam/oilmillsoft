@@ -17,7 +17,7 @@
 // and the transitions (in `settings`) to the read cache; offline or with the server out of
 // reach the board starts from them. Realtime events (`queue.*`, `weighing.*`) and every resync
 // reload it, as does a slow poll; so does an operation of this device once answered.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchAll, onDataChanged, onResync } from '../../lib/api'
 import { readThrough } from '../../offline/readCache'
@@ -129,19 +129,19 @@ export default function useQueueData({ user }) {
     }
   }, [canManage])
 
-  const loadRef = useRef(load)
-  loadRef.current = load
+  // the subscriptions below stay, and read with the user's rights of the latest render
+  const loadLatest = useEffectEvent(() => load())
   useEffect(() => {
     alive.current = true
-    loadRef.current()
+    loadLatest()
     let timer = null
     const scheduleReload = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => loadRef.current(), RELOAD_DELAY_MS)
+      timer = window.setTimeout(() => loadLatest(), RELOAD_DELAY_MS)
     }
     const stop = onDataChanged(['queue.', 'weighing.'], scheduleReload)
     const poll = window.setInterval(() => {
-      if (document.visibilityState === 'visible') loadRef.current()
+      if (document.visibilityState === 'visible') loadLatest()
     }, POLL_MS)
     return () => {
       alive.current = false
@@ -179,7 +179,7 @@ export default function useQueueData({ user }) {
       // state too: an item the outbox marked done before removing it would be skipped as done
       setSettled((previous) => [...previous, ...answered.map((item) => ({ ...item, state: SETTLED, displayState: SETTLED, afterRun, at }))])
     }
-    loadRef.current()
+    loadLatest()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitingKey])
   // a read the server answered after them settles them; a queue that cannot be read gives them up
@@ -206,7 +206,6 @@ export default function useQueueData({ user }) {
 
   const enqueuing = useMemo(() => customersBeingEnqueued(enqueueItems), [waitingKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reload = useCallback(() => loadRef.current(), [])
   // a move the server just answered, kept on its card until the read that follows is back (call
   // it before that read): an answer quicker than a render never shows the old lane either
   const settle = useCallback((ticketId, status) => {
@@ -225,7 +224,7 @@ export default function useQueueData({ user }) {
     serverTickets: state.tickets,
     enqueuing,
     transitions,
-    reload,
+    reload: load,
     settle,
   }
 }

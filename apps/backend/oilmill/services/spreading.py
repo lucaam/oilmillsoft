@@ -464,7 +464,7 @@ def _check_parcel(parcel):
             comune_code=parcel.comune_code, section=parcel.section, sheet=parcel.sheet, parcel=parcel.parcel, is_active=True,
         ).exclude(pk=parcel.pk)
         if clash.exists():
-            raise PomaceError(400, "duplicate_parcel", "Terreno già presente (stesso comune, foglio e particella).",
+            raise PomaceError(409, "duplicate_parcel", "Terreno già presente (stesso comune, foglio e particella).",
                               field="parcel")
 
 

@@ -3,7 +3,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -20,11 +20,11 @@ from ..serializers import (
 )
 from ..services import audit
 from .common import (
-    _record_audit_event,
     error_response,
 )
 
 NOT_FOUND = "Utente non trovato."
+USERNAME_TAKEN = "Username già in uso."
 LAST_SUPERUSER = "Deve restare almeno un superuser attivo."
 
 User = get_user_model()
@@ -57,23 +57,29 @@ class UserManagementViewSet(viewsets.ViewSet):
 
         requested_role = data.get("role", UserProfile.ROLE_VIEWER)
         if User.objects.filter(username=data["username"]).exists():
-            return error_response("Username già in uso.", "username_taken", field="username")
+            return _username_taken()
 
-        new_user = User.objects.create_user(
-            username=data["username"],
-            password=data["password"],
-            first_name=data.get("first_name", ""),
-            last_name=data.get("last_name", ""),
-            email=data.get("email", ""),
-        )
-        profile, _ = UserProfile.objects.get_or_create(user=new_user, defaults={"role": UserProfile.ROLE_VIEWER})
-        profile.role = requested_role
-        profile.notification_preferences = default_preferences_for(requested_role)
-        new_user.is_superuser = profile.role == UserProfile.ROLE_SUPERUSER
-        new_user.is_staff = profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
-        new_user.save(update_fields=["is_superuser", "is_staff"])
-        profile.save(update_fields=["role", "notification_preferences", "updated_at"])
-        _record_audit_event("user.created", {"username": new_user.username, "role": profile.role, "performed_by": request.user.username}, actor=request.user)
+        with transaction.atomic():
+            try:
+                # two creations of one username can both pass the check above: the unique index decides
+                with transaction.atomic():
+                    new_user = User.objects.create_user(
+                        username=data["username"],
+                        password=data["password"],
+                        first_name=data.get("first_name", ""),
+                        last_name=data.get("last_name", ""),
+                        email=data.get("email", ""),
+                    )
+            except IntegrityError:
+                return _username_taken()
+            profile = new_user.profile  # created as a viewer by the post_save signal
+            profile.role = requested_role
+            profile.notification_preferences = default_preferences_for(requested_role)
+            new_user.is_superuser = profile.role == UserProfile.ROLE_SUPERUSER
+            new_user.is_staff = profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
+            new_user.save(update_fields=["is_superuser", "is_staff"])
+            profile.save(update_fields=["role", "notification_preferences", "updated_at"])
+            audit.record("user.created", {"username": new_user.username, "role": profile.role, "performed_by": request.user.username}, actor=request.user)
         return Response(UserProfileSerializer(profile).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["patch"], url_path="update-role")
@@ -101,7 +107,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile.user.is_superuser = new_role == UserProfile.ROLE_SUPERUSER
             profile.user.is_staff = new_role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
             profile.user.save(update_fields=["is_superuser", "is_staff"])
-            _record_audit_event("user.role_changed", {"username": profile.user.username, "previous_role": previous_role, "new_role": new_role, "performed_by": request.user.username}, actor=request.user)
+            audit.record("user.role_changed", {"username": profile.user.username, "previous_role": previous_role, "new_role": new_role, "performed_by": request.user.username}, actor=request.user)
             disconnect_user(profile.user.id, code=CLOSE_RECONNECT)  # channel permissions re-evaluated
 
         if is_active is not None:
@@ -110,7 +116,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile.is_active = is_active
             profile.user.is_active = is_active
             profile.user.save(update_fields=["is_active"])
-            _record_audit_event("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": is_active, "performed_by": request.user.username}, actor=request.user)
+            audit.record("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": is_active, "performed_by": request.user.username}, actor=request.user)
             if not is_active:
                 disconnect_user(profile.user.id)
 
@@ -133,7 +139,7 @@ class UserManagementViewSet(viewsets.ViewSet):
         try:
             with transaction.atomic():
                 profile.user.delete()
-                _record_audit_event("user.deleted", {"username": username, "role": role, "performed_by": request.user.username}, actor=request.user)
+                audit.record("user.deleted", {"username": username, "role": role, "performed_by": request.user.username}, actor=request.user)
         except ProtectedError:
             return error_response("Utente collegato a dati che non possono essere eliminati: disattivalo invece.",
                                   "user_in_use", status.HTTP_409_CONFLICT)
@@ -156,7 +162,7 @@ class UserManagementViewSet(viewsets.ViewSet):
         profile.user.save(update_fields=["password"])
         # HTTP sessions die with the old password hash; open sockets must be closed too.
         disconnect_user(profile.user.id)
-        _record_audit_event("user.password_reset", {"username": profile.user.username, "performed_by": request.user.username}, actor=request.user)
+        audit.record("user.password_reset", {"username": profile.user.username, "performed_by": request.user.username}, actor=request.user)
         return Response({"detail": "Password aggiornata."})
 
 
@@ -167,6 +173,10 @@ def _parse_bool(value):
     if isinstance(value, bool):
         return value
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _username_taken():
+    return error_response(USERNAME_TAKEN, "username_taken", status.HTTP_409_CONFLICT, field="username")
 
 
 def _is_last_active_superuser(profile):

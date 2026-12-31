@@ -23,9 +23,9 @@ from .common import CENT, as_id, text, user_or_none
 FGM = FinishedGoodsMovement
 EVENT = "finished_goods.updated"
 MAX_UNITS = 1_000_000
-# the exits to others (S1-S3, S6, S9, the counter's S0), only of a classified lot that is not lampante;
-# a return brings them back (an emptying and a breakage never left the mill)
-RETURNABLE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE)
+# the exits to others (S1-S3, S6, S9, the counter's S0): only of a classified and labelled lot that is not
+# lampante, and the only ones a return brings back (an emptying and a breakage never left the mill)
+EXIT_TO_OTHERS_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE)
 # the kinds the office records through ``record`` (the wholesale has its DDT, the counter sale its own)
 OFFICE_KINDS = (FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE, FGM.KIND_RETURN)
 # the kinds that need a reason (the SIAN notes of an X and of a breakage, the C8 of a return)
@@ -112,7 +112,7 @@ def _returnable(run_id, format_id) -> int:
             .exclude(kind=FGM.KIND_REVERSAL).values_list("kind", "units"))
     for kind, units in rows:
         signed[kind] = signed.get(kind, 0) + units
-    return sum(signed.get(kind, 0) for kind in RETURNABLE_KINDS) - signed.get(FGM.KIND_RETURN, 0)
+    return sum(signed.get(kind, 0) for kind in EXIT_TO_OTHERS_KINDS) - signed.get(FGM.KIND_RETURN, 0)
 
 
 # --- validation -----------------------------------------------------------------------------------
@@ -282,13 +282,13 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
             raise FinishedGoodsError(404, "not_found", "Lotto non trovato.")
         run = BottlingRun.objects.prefetch_related("lines").get(pk=run_id)
         require_mill_lot(run)
-        if kind in RETURNABLE_KINDS:
+        if kind in EXIT_TO_OTHERS_KINDS:
             require_classified(run, kind=kind)  # the category read under the lot's lock
         _run_line(run, fmt)
         if moment < run.performed_at:
             raise FinishedGoodsError(400, "invalid_date", f"Il movimento non può precedere il confezionamento del lotto {run.lot_code}.",
                                      field="occurred_at", not_before=timezone.localtime(run.performed_at).isoformat())
-        if kind in RETURNABLE_KINDS and not run.labelled and run.labelled_at is None:
+        if kind in EXIT_TO_OTHERS_KINDS and not run.labelled and run.labelled_at is None:
             # an L1 lot (packaged, not labelled) leaves the mill only once labelled (its L2, guida v6 p. 81)
             raise FinishedGoodsError(409, "lot_unlabelled", f"Le confezioni del lotto {run.lot_code} non sono etichettate: registra prima l'etichettatura.",
                                      run_id=run.id, lot_code=run.lot_code)

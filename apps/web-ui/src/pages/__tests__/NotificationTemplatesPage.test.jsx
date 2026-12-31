@@ -25,7 +25,7 @@ beforeEach(() => {
     calls.push({ method, path, body })
     const answer = answers[`${method} ${path}`]
     if (!answer) throw new Error(`richiesta non prevista: ${method} ${path}`)
-    return answer(body)
+    return answer(body, init)
   }))
 })
 
@@ -170,7 +170,7 @@ describe('NotificationTemplatesPage', () => {
   })
 
   it('keeps the new template open with the refusal of the server', async () => {
-    answers['POST /notification-templates/'] = () => json({ detail: 'Esiste già un template per evento, canale e lingua.', code: 'template_exists' }, 400)
+    answers['POST /notification-templates/'] = () => json({ detail: 'Esiste già un template per evento, canale e lingua.', code: 'template_exists' }, 409)
     renderPage(ADMIN)
     await screen.findByTestId('notice-template-row-oil_ready-sms-it')
     fireEvent.click(screen.getByTestId('notice-template-new'))
@@ -178,6 +178,124 @@ describe('NotificationTemplatesPage', () => {
     fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Olio pronto' } })
     fireEvent.click(within(flyout).getByTestId('notice-template-save'))
     expect(await within(flyout).findByTestId('notice-template-error')).toHaveTextContent('Esiste già un template')
+  })
+
+  it('previews a row\'s email on the sample values without the editor: the subject, then the HTML in a sandboxed frame', async () => {
+    const html = '<!DOCTYPE html><html lang="en"><body><h1>Frantoio Esempio</h1><p>Ready: 37.79 kg</p></body></html>'
+    let answer
+    answers['POST /notification-templates/3/preview/'] = () => new Promise((resolve) => { answer = resolve })
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-preview-oil_ready-email-en'))
+    const drawer = await screen.findByTestId('notice-template-preview-flyout')
+    expect(within(drawer).getByTestId('notice-preview')).toHaveAttribute('data-state', 'loading')
+    expect(within(drawer).queryByTestId('notice-preview-html')).toBeNull()
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([{ method: 'POST', path: '/notification-templates/3/preview/', body: undefined }])
+    answer(json({ subject: 'Your oil', body: 'Ready: 37.79 kg', warnings: [], html }))
+    const frame = await within(drawer).findByTestId('notice-preview-html')
+    expect(frame.tagName).toBe('IFRAME')
+    expect(frame).toHaveAttribute('srcdoc', html)
+    expect(frame).toHaveAttribute('sandbox', '')
+    expect(frame).toHaveAccessibleName('Anteprima dell\'email')
+    expect(within(drawer).getByTestId('notice-preview-subject')).toHaveTextContent('Oggetto: Your oil')
+    expect(within(drawer).getByTestId('notice-preview-sample')).toHaveTextContent('Dati di esempio, non di un cliente reale.')
+    expect(within(drawer).queryByTestId('notice-preview-bubble')).toBeNull()
+    expect(screen.queryByTestId('notice-template-flyout')).toBeNull()
+  })
+
+  it('opens the editor from the preview', async () => {
+    answers['POST /notification-templates/3/preview/'] = () => json({ subject: 'Your oil', body: 'Ready: 37.79 kg', warnings: [], html: '<p>Ready</p>' })
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-preview-oil_ready-email-en'))
+    const drawer = await screen.findByTestId('notice-template-preview-flyout')
+    await within(drawer).findByTestId('notice-preview-html')
+    fireEvent.click(within(drawer).getByTestId('notice-template-preview-edit'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    expect(within(flyout).getByTestId('notice-template-subject')).toHaveValue('Your oil')
+    expect(screen.queryByTestId('notice-template-preview-flyout')).toBeNull()
+  })
+
+  it('shows the placeholder host in the HTML of the sample link too', async () => {
+    const link = 'http://localhost:5173/public/weighing?t=esempio'
+    answers['POST /notification-templates/3/preview/'] = () => json({ subject: 'Your oil', body: `Status: ${link}`, warnings: [],
+      html: `<p>Status: <a href="${link}">${link}</a></p>` })
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-preview-oil_ready-email-en'))
+    const frame = await screen.findByTestId('notice-preview-html')
+    const shown = 'https://[indirizzo pubblico]/public/weighing?t=esempio'
+    expect(frame).toHaveAttribute('srcdoc', `<p>Status: <a href="${shown}">${shown}</a></p>`)
+  })
+
+  it('previews a row\'s SMS as a message bubble with its length and the preview\'s warnings, without a frame', async () => {
+    const body = `Olio pronto: 37,79 kg. ${'x'.repeat(470)}`
+    answers['POST /notification-templates/2/preview/'] = () => json({ subject: '', body, warnings: [{ code: 'sms_too_long', length: body.length }, { code: 'channel_disabled' }], html: null })
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-preview-oil_ready-sms-it'))
+    const drawer = await screen.findByTestId('notice-template-preview-flyout')
+    expect(await within(drawer).findByTestId('notice-preview-bubble')).toHaveTextContent(body)
+    expect(within(drawer).getByTestId('notice-preview-body')).toHaveTextContent(body)
+    expect(within(drawer).getByTestId('notice-preview-length')).toHaveTextContent('493 caratteri (avviso oltre 480)')
+    expect(within(drawer).getByTestId('notice-sms-long')).toBeInTheDocument()
+    expect(within(drawer).getByTestId('notice-channel-disabled')).toBeInTheDocument()
+    expect(within(drawer).queryByTestId('notice-preview-html')).toBeNull()
+    expect(within(drawer).queryByTestId('notice-preview-subject')).toBeNull()
+    expect(drawer.querySelector('iframe')).toBeNull()
+  })
+
+  it('shows a failed preview as an error with a retry, and the preview once the retry succeeds', async () => {
+    answers['POST /notification-templates/2/preview/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-preview-oil_ready-sms-it'))
+    const drawer = await screen.findByTestId('notice-template-preview-flyout')
+    await waitFor(() => expect(within(drawer).getByTestId('notice-preview')).toHaveAttribute('data-state', 'error'))
+    expect(within(drawer).getByTestId('notice-preview')).toHaveTextContent('Anteprima non disponibile')
+    expect(within(drawer).getByTestId('notice-preview')).toHaveTextContent('Servizio non disponibile.')
+    expect(within(drawer).queryByTestId('notice-preview-bubble')).toBeNull()
+    let answer
+    answers['POST /notification-templates/2/preview/'] = () => new Promise((resolve) => { answer = resolve })
+    fireEvent.click(within(drawer).getByTestId('notice-preview-retry'))
+    // while the retry is pending, its skeleton: never the error of the attempt before
+    expect(within(drawer).getByTestId('notice-preview')).toHaveAttribute('data-state', 'loading')
+    expect(within(drawer).queryByText('Servizio non disponibile.')).toBeNull()
+    answer(json({ subject: '', body: 'Olio pronto: 37,79 kg', warnings: [], html: null }))
+    expect(await within(drawer).findByTestId('notice-preview-body')).toHaveTextContent('Olio pronto: 37,79 kg')
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2)
+  })
+
+  it('stops the request of a preview closed before its answer', async () => {
+    let signal
+    answers['POST /notification-templates/2/preview/'] = (_body, init) => new Promise((_resolve, reject) => {
+      signal = init.signal
+      signal.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')))
+    })
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-preview-oil_ready-sms-it'))
+    const drawer = await screen.findByTestId('notice-template-preview-flyout')
+    await waitFor(() => expect(signal).toBeDefined())
+    expect(signal.aborted).toBe(false)
+    fireEvent.click(within(drawer).getByTestId('notice-template-preview-close'))
+    await waitFor(() => expect(screen.queryByTestId('notice-template-preview-flyout')).toBeNull())
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('previews the editor\'s email draft as its HTML, on the partita chosen', async () => {
+    const html = '<!DOCTYPE html><html><body><p>Collect 37.79 kg</p></body></html>'
+    answers['POST /notification-templates/3/preview/'] = () => json({ subject: 'Oil ready', body: 'Collect 37.79 kg', warnings: [], html })
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-email-en'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    const ticket = within(flyout).getByTestId('notice-preview-ticket')
+    await waitFor(() => expect(within(ticket).getAllByRole('option')).toHaveLength(2))
+    fireEvent.change(ticket, { target: { value: '41' } })
+    fireEvent.change(within(flyout).getByTestId('notice-template-subject'), { target: { value: 'Oil ready' } })
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Collect {oil_kg} kg' } })
+    fireEvent.click(within(flyout).getByTestId('notice-preview-run'))
+    const frame = await within(flyout).findByTestId('notice-preview-html')
+    expect(frame).toHaveAttribute('srcdoc', html)
+    expect(frame).toHaveAttribute('sandbox', '')
+    expect(within(flyout).getByTestId('notice-preview-subject')).toHaveTextContent('Oggetto: Oil ready')
+    // a real partita's values: no "sample data" line
+    expect(within(flyout).queryByTestId('notice-preview-sample')).toBeNull()
+    expect(calls.find((call) => call.method === 'POST').body).toEqual({ subject: 'Oil ready', body: 'Collect {oil_kg} kg', ticket_id: 41 })
   })
 
   it('offers no new template to who cannot write them', async () => {

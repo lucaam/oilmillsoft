@@ -3,6 +3,7 @@ extracted from the receipts (F4) for the delivery notes of ADM-3: the DejaVu fon
 sizes, the mill's header and the tables drawn on a canvas. The receipts' own output is covered by
 test_receipts (unchanged by the extraction)."""
 
+import logging
 import re
 from io import BytesIO
 from types import SimpleNamespace
@@ -134,6 +135,30 @@ def test_logo_data_reads_the_configured_logo():
     assert pdf.logo_data(_config(logo=data)) == (data, 200, 50)
     assert pdf.logo_data(_config()) is None
     assert pdf.logo_data(_config(logo=b"not an image")) is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("width", "height"), [(4097, 300), (20000, 20000)])  # under and over Pillow's own limit
+def test_a_stored_logo_over_the_side_limit_prints_no_logo_and_is_never_decoded(plain, settings, tmp_path, monkeypatch,
+                                                                                caplog, width, height):
+    from django.core.files.base import ContentFile
+    from PIL import ImageFile
+
+    from oilmill.tests.label_helpers import bomb_png
+
+    settings.MEDIA_ROOT = tmp_path
+    # stored without the upload's check, as a logo uploaded before it
+    AppConfiguration.get_current().mill_logo.save("logo.png", ContentFile(bomb_png(width, height)))
+    decoded = []
+    load = ImageFile.ImageFile.load
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda image: decoded.append(image.size) or load(image))
+    with caplog.at_level(logging.WARNING, logger="oilmill.services.pdf"):
+        document, _ = _document(lambda canvas: pdf.mill_header(canvas, AppConfiguration.get_current(), title="Copia cliente"))
+    assert b"/Subtype /Image" not in document and b"Copia cliente" in document
+    assert decoded == []
+    assert [record.getMessage() for record in caplog.records] == [
+        "The mill's logo is over 4096 pixels per side: the documents print without it"
+    ]
 
 
 @pytest.mark.django_db

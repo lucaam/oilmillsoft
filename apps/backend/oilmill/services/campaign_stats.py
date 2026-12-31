@@ -13,6 +13,7 @@ from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..istat_data import ISTAT_COMMUNES, ITALIAN_PROVINCES
 from ..models import AppConfiguration, Campaign, MillingBatch, Weighing, WeighingParcel
 from .analytics import revenue_by_customer
@@ -33,13 +34,11 @@ CUSTOMER_ORDERS = (
 _AS_OF = re.compile(r"^(\d{2})-(\d{2})$")
 
 
-class StatsError(ValueError):
-    """A bad query (400): ``code`` is stable for the client."""
+class StatsError(DomainError):
+    """A bad query: 400 with ``field``, the query parameter, when there is one."""
 
     def __init__(self, message, code="invalid", field=None):
-        super().__init__(message)
-        self.code = code
-        self.field = field
+        super().__init__(400, code, message, **({"field": field} if field else {}))
 
 
 def _q(value, quantum) -> str:

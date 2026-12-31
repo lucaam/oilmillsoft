@@ -119,7 +119,7 @@ Si trovano in **Regole amministrative**, scheda **Cooperativa**. Le modifica un 
 | **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50 %). |
 | **Mese di inizio dell'esercizio sociale** | 7 | Da 1 a 12, dal giorno 1: il periodo della prevalenza e della nota sulla deduzione dei ristorni. Il 7 fa coincidere l'esercizio con la campagna (1/7-30/6). |
 | **IVA del prezzo deliberato** | **Imponibile, IVA in aggiunta** | Se il prezzo che delibera la cooperativa è un imponibile (al socio si paga anche l'IVA) o è **IVA compresa** (la fattura la scorpora). |
-| **Regime IVA della cooperativa** | **Non indicato** | **Regime speciale (art. 34)** o **Regime ordinario**: decide l'aliquota della fattura per conto del socio in regime speciale. |
+| **Regime IVA della cooperativa** | **Non indicato** | **Regime speciale** (art. 34 del DPR 633/72) o **Regime ordinario**: decide l'aliquota della fattura per conto del socio in regime speciale. |
 
 Il programma controlla che il minimo non superi il massimo e che il valore nominale non superi il massimo.
 

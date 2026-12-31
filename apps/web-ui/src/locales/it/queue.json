@@ -39,7 +39,6 @@
       "eta_start": "avvio stimato {{time}}",
       "pending_oil": "Olio in attesa di invio: {{value}}",
       "resolve": "Risolvi",
-      "retry": "Riprova",
       "retry_now": "Riprova ora",
       "discard": "Scarta",
       "dismiss": "Chiudi",

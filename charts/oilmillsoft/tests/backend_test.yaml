@@ -41,6 +41,62 @@ tests:
       - failedTemplate:
           errorPattern: "must be sha256"
 
+  - it: a published chart deploys its own image by the digest the release wrote
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      images.backend.releaseDigest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lucaam/oilmillsoft-backend:1.2.3@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+  - it: an install that sets only its tag gets that tag, not the release's digest
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      images.backend.tag: 1.2.0
+      images.backend.releaseDigest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lucaam/oilmillsoft-backend:1.2.0
+
+  - it: a digest given by the install wins over the release's
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      images.backend.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      images.backend.releaseDigest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lucaam/oilmillsoft-backend:1.2.3@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  # the format of the cluster's HelmRelease (and of its Renovate regex manager)
+  - it: takes a tag that carries its digest as it is
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      images.backend.tag: 1.2.0@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+      images.backend.releaseDigest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lucaam/oilmillsoft-backend:1.2.0@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+
+  - it: refuses a digest both in the tag and in digest
+    set:
+      images.backend.tag: 1.2.0@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+      images.backend.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - failedTemplate:
+          errorPattern: "a digest in its tag and in digest"
+
   - it: starts without migrate, the start commands then daphne
     documentSelector:
       path: kind

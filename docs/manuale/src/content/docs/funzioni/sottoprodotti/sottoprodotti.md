@@ -91,7 +91,7 @@ di sansa o acque è rifiutato.
 
 L'articolo mostra "Classificato da ... il ..." con la nota. Finché un articolo attivo è **Da
 verificare**, le schede del nocciolino mostrano l'avviso "Prima di venderlo come combustibile
-verifica che sia un sottoprodotto (art. 184-bis)." con la riga "Da verificare: ...", che elenca i
+verifica che sia un sottoprodotto." con la riga "Da verificare: ...", che elenca i
 codici degli articoli.
 
 ## Registrare la produzione

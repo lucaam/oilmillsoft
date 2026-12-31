@@ -1,0 +1,14 @@
+/* the email in its own document: it is fluid up to 600 px and scrolls inside the frame */
+.frame {
+  display: block;
+  width: 100%;
+  height: 32rem;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* an SMS keeps its line breaks, and a long link wraps inside the bubble */
+.message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

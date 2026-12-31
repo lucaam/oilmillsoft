@@ -524,6 +524,49 @@ describe('PaymentFlyout', () => {
     expect(writes[1].body).toMatchObject({ acknowledge: ['cash_split_suspect'], notes: 'Due partite diverse' })
     expect(writes[1].headers['Idempotency-Key']).not.toBe(writes[0].headers['Idempotency-Key'])
   })
+
+  it('brings the fields of the document chosen into view, since they open below the radios', async () => {
+    server(routes({}))
+    const original = Element.prototype.scrollIntoView
+    const scrolled = []
+    Element.prototype.scrollIntoView = vi.fn(function scrollIntoView(options) { scrolled.push({ element: this, options }) })
+    try {
+      await open()
+      expect(scrolled).toEqual([])
+      fireEvent.click(screen.getByLabelText('Documento commerciale'))
+      expect(scrolled).toHaveLength(1)
+      expect(scrolled[0].options).toEqual({ block: 'nearest' })
+      expect(scrolled[0].element).toContainElement(screen.getByTestId('payment-document-number'))
+      expect(scrolled[0].element).toContainElement(screen.getByTestId('payment-document-amount'))
+      fireEvent.click(screen.getByLabelText('Documento da emettere'))
+      expect(scrolled).toHaveLength(2)
+      expect(scrolled[1].element).toContainElement(screen.getByTestId('payment-document-pending-reason'))
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  it('says when the documents to link could not be read, and reads them again on retry', async () => {
+    let reads = 0
+    server([
+      ['/customers/7/account/', account()],
+      ['/admin-policy/credits/', policy],
+      ['/fiscal-documents/', () => {
+        reads += 1
+        return reads === 1 ? [{ detail: 'Database non raggiungibile.' }, 500]
+          : { count: 1, results: [{ id: 51, kind: 'invoice', number: 'FT 9', issued_on: '2026-11-12', amount: '228.52', rt_serial: '' }] }
+      }],
+    ])
+    await open()
+    fireEvent.click(screen.getByLabelText('Collega documento esistente'))
+    const failure = await screen.findByTestId('payment-document-existing-error')
+    expect(failure).toHaveTextContent('Impossibile leggere i documenti del cliente.')
+    expect(failure).toHaveTextContent('Database non raggiungibile.')
+    fireEvent.click(screen.getByTestId('payment-document-existing-error-retry'))
+    await waitFor(() => expect(screen.queryByTestId('payment-document-existing-error')).toBeNull())
+    fireEvent.click(screen.getByTestId('payment-document-existing'))
+    expect(await screen.findByRole('option', { name: /FT 9/ })).toBeInTheDocument()
+  })
 })
 
 describe('CreditsPolicyPanel', () => {

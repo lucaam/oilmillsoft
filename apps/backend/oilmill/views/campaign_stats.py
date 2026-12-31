@@ -14,11 +14,6 @@ from .common import error_response
 StaffOnly = roles_required(*STAFF)
 
 
-def _error(error):
-    return Response({"detail": str(error), "code": error.code, **({"field": error.field} if error.field else {})},
-                    status=status.HTTP_400_BAD_REQUEST)
-
-
 def _not_found():
     return error_response("Campagna non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
 
@@ -57,25 +52,22 @@ def campaign_list(request):
 def campaign_comparison(request):
     """``?ids=3,2&as_of=11-12``: the KPIs of each campaign and the delta to the next one.
     Without ``ids``: the current campaign and the one before it."""
-    try:
-        as_of = _as_of(request)
-        raw = (request.query_params.get("ids") or "").strip()
-        if raw:
-            try:
-                ids = [int(part) for part in raw.split(",") if part.strip()]
-            except ValueError:
-                raise stats.StatsError("Le campagne sono id separati da virgola.", "invalid_ids", "ids") from None
-            if not ids or len(ids) > stats.MAX_CAMPAIGNS:
-                raise stats.StatsError(f"Indica da 1 a {stats.MAX_CAMPAIGNS} campagne.", "invalid_ids", "ids")
-            found = Campaign.objects.in_bulk(ids)
-            if len(found) != len(set(ids)):
-                return _not_found()
-            campaigns = [found[campaign_id] for campaign_id in ids]
-        else:
-            current = Campaign.current()
-            campaigns = [current, *Campaign.objects.filter(start_date__lt=current.start_date).order_by("-start_date")[:1]]
-    except stats.StatsError as error:
-        return _error(error)
+    as_of = _as_of(request)
+    raw = (request.query_params.get("ids") or "").strip()
+    if raw:
+        try:
+            ids = [int(part) for part in raw.split(",") if part.strip()]
+        except ValueError:
+            raise stats.StatsError("Le campagne sono id separati da virgola.", "invalid_ids", "ids") from None
+        if not ids or len(ids) > stats.MAX_CAMPAIGNS:
+            raise stats.StatsError(f"Indica da 1 a {stats.MAX_CAMPAIGNS} campagne.", "invalid_ids", "ids")
+        found = Campaign.objects.in_bulk(ids)
+        if len(found) != len(set(ids)):
+            return _not_found()
+        campaigns = [found[campaign_id] for campaign_id in ids]
+    else:
+        current = Campaign.current()
+        campaigns = [current, *Campaign.objects.filter(start_date__lt=current.start_date).order_by("-start_date")[:1]]
     return Response(stats.compare(campaigns, as_of))
 
 
@@ -85,10 +77,7 @@ def campaign_daily(request, campaign_id):
     campaign = _campaign(campaign_id)
     if campaign is None:
         return _not_found()
-    try:
-        return Response(stats.daily(campaign, _as_of(request)))
-    except stats.StatsError as error:
-        return _error(error)
+    return Response(stats.daily(campaign, _as_of(request)))
 
 
 @api_view(["GET"])
@@ -98,23 +87,20 @@ def campaign_customers(request, campaign_id):
     campaign = _campaign(campaign_id)
     if campaign is None:
         return _not_found()
-    try:
-        compare_id = _int(request, "compare", None, minimum=1)
-        compare = None
-        if compare_id is not None:
-            compare = _campaign(compare_id)
-            if compare is None:
-                return _not_found()
-        return Response(stats.customers(
-            campaign,
-            compare,
-            as_of=_as_of(request),
-            order=(request.query_params.get("order") or "-weighed_kg").strip(),
-            limit=_int(request, "limit", stats.DEFAULT_LIMIT, minimum=1, maximum=stats.MAX_LIMIT),
-            offset=_int(request, "offset", 0),
-        ))
-    except stats.StatsError as error:
-        return _error(error)
+    compare_id = _int(request, "compare", None, minimum=1)
+    compare = None
+    if compare_id is not None:
+        compare = _campaign(compare_id)
+        if compare is None:
+            return _not_found()
+    return Response(stats.customers(
+        campaign,
+        compare,
+        as_of=_as_of(request),
+        order=(request.query_params.get("order") or "-weighed_kg").strip(),
+        limit=_int(request, "limit", stats.DEFAULT_LIMIT, minimum=1, maximum=stats.MAX_LIMIT),
+        offset=_int(request, "offset", 0),
+    ))
 
 
 @api_view(["GET"])
@@ -124,10 +110,7 @@ def campaign_zones(request, campaign_id):
     campaign = _campaign(campaign_id)
     if campaign is None:
         return _not_found()
-    try:
-        return Response(stats.zones(campaign, request.query_params.get("by") or "customer_comune", as_of=_as_of(request)))
-    except stats.StatsError as error:
-        return _error(error)
+    return Response(stats.zones(campaign, request.query_params.get("by") or "customer_comune", as_of=_as_of(request)))
 
 
 @api_view(["GET"])
@@ -136,10 +119,7 @@ def campaign_cultivars(request, campaign_id):
     campaign = _campaign(campaign_id)
     if campaign is None:
         return _not_found()
-    try:
-        return Response(stats.cultivars(campaign, as_of=_as_of(request)))
-    except stats.StatsError as error:
-        return _error(error)
+    return Response(stats.cultivars(campaign, as_of=_as_of(request)))
 
 
 urlpatterns = [

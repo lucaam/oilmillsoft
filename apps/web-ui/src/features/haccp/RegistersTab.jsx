@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Paper, Skeleton, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
-import { IconAlertTriangle, IconFolderOpen, IconRefresh, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconFolderOpen, IconX } from '@tabler/icons-react'
 import { onDataChanged } from '../../lib/api'
 import { formatDate } from '../../lib/format'
 import { DataTable, ErrorAlert, Notice, StatusBadge } from '../../ui'
@@ -42,11 +42,7 @@ export default function RegistersTab({ user, onOpenTab }) {
 
   if (error && !registers) {
     return (
-      <ErrorAlert error={error} data-test-subj="haccp-registers-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="haccp-registers-retry">
-          {t('haccp.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="haccp-registers-retry" data-test-subj="haccp-registers-error" />
     )
   }
   if (!registers) {

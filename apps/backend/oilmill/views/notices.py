@@ -3,7 +3,7 @@ customers' consents. An own partita (conto proprio) has no customer to write to:
 409 ``own_partita_not_supported`` and the bulk notice leaves it out.
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.urls import path
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from ..idempotency import CUSTOMER_PROJECTION, idempotent
 from ..models import Customer, CustomerNotification, NotificationTemplate, QueueTicket
 from ..permissions import ADMINS, STAFF, roles_required
-from ..services import notices
+from ..services import notice_email, notices
 from ..services.audit import record as audit
 from ..services.partita import require_third_party
 from .common import error_response
@@ -66,6 +66,10 @@ class NotificationTemplateSerializer(serializers.ModelSerializer):
         return attrs
 
 
+def _template_exists():
+    return error_response("Esiste già un template per evento, canale e lingua.", "template_exists", status.HTTP_409_CONFLICT)
+
+
 def _template_response(template, http_status=status.HTTP_200_OK):
     data = NotificationTemplateSerializer(template).data
     data["warnings"] = notices.warnings_for(template.channel, template.body)
@@ -93,13 +97,20 @@ class NotificationTemplateListView(APIView):
     def post(self, request):
         key = {field: request.data.get(field) for field in ("event", "channel", "language")}
         if all(isinstance(value, str) for value in key.values()) and NotificationTemplate.objects.filter(**key).exists():
-            return error_response("Esiste già un template per evento, canale e lingua.", "template_exists")
+            return _template_exists()
         serializer = NotificationTemplateSerializer(data=request.data)
         data, refused = _validated(serializer)
         if refused:
             return refused
         with transaction.atomic():
-            template = serializer.save(updated_by=request.user)
+            try:
+                # two creations of one key can both pass the check above: the unique index decides
+                with transaction.atomic():
+                    template = serializer.save(updated_by=request.user)
+            except IntegrityError as exc:
+                if "uq_notification_template" not in str(exc):
+                    raise
+                return _template_exists()
             audit(
                 "notification_template.created",
                 {"template_id": template.id, "event": template.event, "channel": template.channel, "language": template.language},
@@ -144,8 +155,9 @@ class NotificationTemplateDetailView(APIView):
 
 
 class NotificationTemplatePreviewView(APIView):
-    """``{ticket_id?, subject?, body?}`` -> ``{subject, body, warnings}``: the stored template, or
-    the draft texts of the editor, with the values of a real partita or sample values."""
+    """``{ticket_id?, subject?, body?}`` -> ``{subject, body, warnings, html}``: the stored template, or
+    the draft texts of the editor, with the values of a real partita or sample values; ``html`` is
+    the email as it leaves (the logo as a data: URI), null for an SMS."""
 
     permission_classes = [roles_required(*ADMINS)]
 
@@ -181,11 +193,16 @@ class NotificationTemplatePreviewView(APIView):
         else:
             values = notices.sample_values(template.language, base_url=base_url)
         rendered = notices.render_text(body, values)
+        rendered_subject = notices.render_text(subject, values)
+        html = None
+        if template.channel == notices.EMAIL:
+            html = notice_email.preview(rendered_subject, rendered, language=template.language, portal_url=values["portal_url"])
         return Response({
-            "subject": notices.render_text(subject, values),
+            "subject": rendered_subject,
             "body": rendered,
             # the length of the SMS that would leave; the placeholders on the text before its rendering
             "warnings": notices.warnings_for(template.channel, body, rendered=rendered),
+            "html": html,
         })
 
 

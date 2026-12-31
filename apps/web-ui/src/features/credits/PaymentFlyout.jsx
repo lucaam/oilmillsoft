@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Button, Divider, Group, NativeSelect, Radio, Select, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
@@ -12,10 +13,10 @@ import {
   errorText,
   loadAccount,
   loadPolicy,
-  loadUsableDocuments,
   newIdempotencyKey,
   parseAmount,
   sumAmounts,
+  useUsableDocuments,
   warningText,
 } from './creditsApi'
 
@@ -37,7 +38,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   const { t } = useTranslation()
   const [account, setAccount] = useState(null)
   const [policy, setPolicy] = useState(null)
-  const [documents, setDocuments] = useState([])
+  const usable = useUsableDocuments(customer.id)
   const [loadError, setLoadError] = useState('')
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState('cash')
@@ -59,16 +60,16 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   const [confirmation, setConfirmation] = useState(null)
   const [busy, setBusy] = useState(false)
   const keyRef = useRef(null)
+  const documentFieldsRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
-    // the policy and the documents only refine the form: without them it still records
-    Promise.all([loadAccount(customer.id), loadPolicy().catch(() => null), loadUsableDocuments(customer.id).catch(() => [])])
-      .then(([accountData, policyData, documentList]) => {
+    // the policy only refines the form: without it a document is required, the stricter rule
+    Promise.all([loadAccount(customer.id), loadPolicy().catch(() => null)])
+      .then(([accountData, policyData]) => {
         if (cancelled) return
         setAccount(accountData)
         setPolicy(policyData)
-        setDocuments(documentList)
         const open = (accountData?.credits || []).filter((credit) => credit.status === 'open' && Number(credit.residual) > 0)
         const preset = open.find((credit) => credit.id === presetCreditId || (presetTicketId && credit.ticket_id === presetTicketId))
         if (preset) {
@@ -99,10 +100,10 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   }, [allocationMode, openCredits, shares])
   const documentPolicy = policy?.payment_document_policy ?? 'require'
 
-  const documentOptions = useMemo(() => documents.map((document) => ({
+  const documentOptions = useMemo(() => usable.documents.map((document) => ({
     label: `${documentLabel(t, document)} · ${formatEuro(document.amount)}`,
     value: String(document.id),
-  })), [documents, t])
+  })), [usable.documents, t])
 
   // the document part of the body, or a message when it is incomplete (nothing is sent)
   const documentBody = () => {
@@ -205,6 +206,16 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
 
   const allocatedManually = sumAmounts(Object.values(shares).map((value) => parseAmount(value) || '0'))
 
+  // the fields of the kind open below the radios, often under the drawer's fold: rendered at once
+  // so that they can be brought into view
+  const chooseDocumentMode = (mode) => {
+    flushSync(() => {
+      setDocumentMode(mode)
+      setDocumentError('')
+    })
+    documentFieldsRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }
+
   return (
     <FormDrawer
       title={t('credits.payment.title')}
@@ -280,7 +291,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
           )}
           <Radio.Group
             value={documentMode ?? ''}
-            onChange={(mode) => { setDocumentMode(mode); setDocumentError('') }}
+            onChange={chooseDocumentMode}
             name="payment-document-mode"
             data-test-subj="payment-document-mode"
           >
@@ -290,31 +301,39 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
               ))}
             </Stack>
           </Radio.Group>
-          {(documentMode === 'commercial' || documentMode === 'invoice') && (
-            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-              <TextInput label={t('credits.payment.document_number')} value={documentNumber} maxLength={40}
-                onChange={(event) => setDocumentNumber(event.currentTarget.value)} data-test-subj="payment-document-number" />
-              <DateField label={t('credits.payment.document_date')} value={documentDate} max={millToday()} onChange={setDocumentDate}
-                data-test-subj="payment-document-date" />
-              {documentMode === 'commercial' && (
-                <TextInput label={t('credits.payment.document_rt')} value={documentRt} maxLength={20}
-                  onChange={(event) => setDocumentRt(event.currentTarget.value)} data-test-subj="payment-document-rt" />
+          {documentMode && (
+            <Stack gap="md" ref={documentFieldsRef}>
+              {(documentMode === 'commercial' || documentMode === 'invoice') && (
+                <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+                  <TextInput label={t('credits.payment.document_number')} value={documentNumber} maxLength={40}
+                    onChange={(event) => setDocumentNumber(event.currentTarget.value)} data-test-subj="payment-document-number" />
+                  <DateField label={t('credits.payment.document_date')} value={documentDate} max={millToday()} onChange={setDocumentDate}
+                    data-test-subj="payment-document-date" />
+                  {documentMode === 'commercial' && (
+                    <TextInput label={t('credits.payment.document_rt')} value={documentRt} maxLength={20}
+                      onChange={(event) => setDocumentRt(event.currentTarget.value)} data-test-subj="payment-document-rt" />
+                  )}
+                  <DecimalInput label={t('credits.payment.document_amount')} description={documentMode === 'commercial' ? t('credits.payment.document_amount_help') : undefined}
+                    value={documentAmount} unit="€" onChange={setDocumentAmount} data-test-subj="payment-document-amount" />
+                </SimpleGrid>
               )}
-              <DecimalInput label={t('credits.payment.document_amount')} description={documentMode === 'commercial' ? t('credits.payment.document_amount_help') : undefined}
-                value={documentAmount} unit="€" onChange={setDocumentAmount} data-test-subj="payment-document-amount" />
-            </SimpleGrid>
-          )}
-          {documentMode === 'existing' && (
-            <Select label={t('credits.payment.document_existing')} data={documentOptions} value={existing} onChange={setExisting} searchable
-              data-test-subj="payment-document-existing" />
-          )}
-          {documentMode === 'pending' && (
-            <>
-              <Notice tone="warning" title={t('credits.payment.pending_callout')}
-                data-test-subj="payment-document-pending-callout" />
-              <Textarea label={t('credits.payment.pending_reason')} description={t('credits.no_personal_data')} autosize minRows={2} maxLength={200}
-                value={pendingReason} onChange={(event) => setPendingReason(event.currentTarget.value)} data-test-subj="payment-document-pending-reason" />
-            </>
+              {documentMode === 'existing' && (
+                <>
+                  <Select label={t('credits.payment.document_existing')} data={documentOptions} value={existing} onChange={setExisting} searchable
+                    data-test-subj="payment-document-existing" />
+                  <ErrorAlert error={usable.error} title={t('credits.link_existing.load_failed')} onRetry={usable.retry}
+                    data-test-subj="payment-document-existing-error" />
+                </>
+              )}
+              {documentMode === 'pending' && (
+                <>
+                  <Notice tone="warning" title={t('credits.payment.pending_callout')}
+                    data-test-subj="payment-document-pending-callout" />
+                  <Textarea label={t('credits.payment.pending_reason')} description={t('credits.no_personal_data')} autosize minRows={2} maxLength={200}
+                    value={pendingReason} onChange={(event) => setPendingReason(event.currentTarget.value)} data-test-subj="payment-document-pending-reason" />
+                </>
+              )}
+            </Stack>
           )}
           <ErrorAlert error={documentError} data-test-subj="payment-document-required-error" />
 

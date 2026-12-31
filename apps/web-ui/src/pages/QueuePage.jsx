@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
-import { IconCirclePlus, IconPlayerPlay, IconRefresh, IconSearch } from '@tabler/icons-react'
+import { IconCirclePlus, IconPlayerPlay, IconSearch } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import undoStore, { withUndo } from '../lib/undoStore'
 import { apiFetch, describeError, errorCodeMessage } from '../lib/api'
@@ -690,11 +690,7 @@ export default function QueuePage({ user }) {
       </SimpleGrid>
     )
   } else if (data.error) {
-    board = (
-      <ErrorAlert error={data.error} fallback={t('queue.load_failed')} data-test-subj="queue-error">
-        <Button mt="xs" variant="default" leftSection={<IconRefresh size={16} />} onClick={data.reload} data-test-subj="queue-retry">{t('queue.board.retry')}</Button>
-      </ErrorAlert>
-    )
+    board = <ErrorAlert error={data.error} fallback={t('queue.load_failed')} onRetry={data.reload} retryTestSubj="queue-retry" data-test-subj="queue-error" />
   } else {
     board = (
       <Stack gap="sm">

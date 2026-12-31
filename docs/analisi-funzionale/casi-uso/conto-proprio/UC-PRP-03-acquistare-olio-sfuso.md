@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-29
-codice: 1c1ff7ee
+versione: 4
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # UC-PRP-03 · Comprare olio sfuso
@@ -53,7 +53,7 @@ Il sistema registra il carico nella botte del frantoio, prepara la riga SIAN (C0
 | R4 | Se l'ultima analisi del frantoio su quella botte propone un'altra categoria compare «La categoria dichiarata (…) è diversa dall'ultima analisi della botte (…).» | Avviso |
 | R5 | L'origine, se non indicata, è quella del paese del fornitore: Italia la macro-area predefinita del frantoio, un Paese UE «2», un Paese extra UE «4». | Calcolo |
 | R6 | Se la botte ha già olio del frantoio di un'altra origine serve una conferma con motivo; la riga C prende l'origine proposta della miscela. Non vale per l'olio DOP/IGP. | Conferma |
-| R7 | L'olio DOP/IGP da un fornitore extra UE è rifiutato: «Il codice non è ammesso per l'olio DOP/IGP (guida SIAN v6 §11.2).» | Blocco |
+| R7 | L'olio DOP/IGP da un fornitore extra UE è rifiutato: «Il codice non è ammesso per l'olio DOP/IGP.» | Blocco · cambiata il 31/12/2026 |
 | R8 | Una botte riservata all'olio dei clienti chiede una conferma con motivo. | Conferma |
 | R9 | Valgono i controlli della botte: capienza, botte dismessa, olio di altri proprietari ([UC-OLI-03](../olio/UC-OLI-03-botti-giacenze.md)). | Blocco |
 | R10 | Il motivo di una conferma ha da 10 a 200 caratteri. | Conferma |
@@ -72,7 +72,7 @@ Il sistema registra il carico nella botte del frantoio, prepara la riga SIAN (C0
 | R23 | Lo storno annulla i movimenti della botte (prima il carico del frantoio, poi lo scarico del cliente) e la riga SIAN. | Automatico |
 | R24 | Registrano e stornano gli acquisti l'ufficio e gli amministratori. | Permesso |
 | R25 | Documento della riga C: il DDT del fornitore, se indicato. Per l'olio di un cliente «vedasi note». | Automatico |
-| R26 | «Data e ora dell'acquisto» non può essere nel futuro (la scelta arriva fino a oggi): altrimenti, sotto il campo, «Data non valida.». | Blocco · cambiata il 29/12/2026 |
+| R26 | «Data e ora dell'acquisto» non può essere nel futuro (la scelta arriva fino a oggi): altrimenti, sotto il campo, «La data non può essere futura.». | Blocco · cambiata il 31/12/2026 |
 
 ## Esempio
 Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio ne compra 200,00 kg a 7,5000 €/kg, nella stessa botte.
@@ -109,8 +109,8 @@ Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio n
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/bulk_oil.py` `record_oil_purchase` → `_from_supplier` / `_from_customer`, `tank_mill_origins`, `last_mill_category`, `_reserved_warning` (conferma), `_confirmations`, `_contract`, `_finish_purchase`, `void_oil_purchase`. Movimenti `stock._move` con `KIND_PURCHASE_LOAD`, `KIND_SOLD_TO_MILL_UNLOAD`.
-- Errori: 400 `invalid_category`, `invalid_contract`, `invalid_ticket`; 409 `confirmation_required` (`origin_tank_mismatch`, `tank_reserved_mismatch`), `dop_code_not_allowed`, `stock_negative`, `not_t0a`, `contract_voided`, `contract_supplier_mismatch`, `oil_purchase_paid`, `oil_purchase_invoiced`; info `category_declared_unverified`.
-- Viste: `views/purchases.py` `purchases/oil-purchases/` GET/POST, `{id}/void/` (`purchases.write`). Il servizio accetta `purchased_at` (`purchases.parse_moment`: un'ora senza fuso è locale, mai oltre 2 minuti nel futuro, 400 `invalid_date` con `field`), che da a28ea79 `OilPurchasesTab.jsx` invia dal campo `oil-purchase-purchased-at` (`DateField withTime`, `max` oggi alle 23:59) e mostra il rifiuto sotto il campo; vale per `purchased_at`, `occurred_at` del movimento, `campaign` e `amount_fixed_on`.
+- Errori: 400 `invalid_category`, `invalid_contract`, `invalid_ticket`; 409 `confirmation_required` (`origin_tank_mismatch`, `tank_reserved_mismatch`), `dop_code_not_allowed` (da 40c741c5 `purchases.errors.dop_code_not_allowed` senza il rimando alla guida SIAN, R7), `stock_negative`, `not_t0a`, `contract_voided`, `contract_supplier_mismatch`, `oil_purchase_paid`, `oil_purchase_invoiced`; info `category_declared_unverified`.
+- Viste: `views/purchases.py` `purchases/oil-purchases/` GET/POST, `{id}/void/` (`purchases.write`). Il servizio accetta `purchased_at` (`purchases.parse_moment`: un'ora senza fuso è locale, mai oltre 2 minuti nel futuro: da 6e8c1216 400 `date_in_future` con `field`, letto in `purchases.errors.date_in_future`, e 400 `invalid_date` solo per una data mancante o malformata), che da a28ea79 `OilPurchasesTab.jsx` invia dal campo `oil-purchase-purchased-at` (`DateField withTime`, `max` oggi alle 23:59) e mostra il rifiuto sotto il campo; vale per `purchased_at`, `occurred_at` del movimento, `campaign` e `amount_fixed_on`.
 - SIAN: `services/sian/sources.py` `purchase_load_spec` (`PURCHASE_CODES`), `sold_to_mill_spec` (T6, `PURCHASE_T6_NOTE`, `INVOICE_PLACEHOLDER`).
 - Scadenza: `services/purchases.py` `payable_of` (olio: `AGRI_PAYMENT_DAYS_NON_PERISHABLE` = 60).
 - UI: `features/purchases/OilPurchasesTab.jsx` (da 2a1e9b4 `source`, `origin_code` e `unit_price` hanno `defaultHidden`, lo stato stornato sta accanto al numero, `VoidedNumber`); etichette `purchases.oil.*`.

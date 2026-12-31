@@ -127,6 +127,15 @@ export function readableDates(values) {
 // Today in the mill's time zone as YYYY-MM-DD (date inputs, API date filters): the device's
 // own date was a day off around midnight on a PC set to another zone.
 export const millToday = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: MILL_TIME_ZONE }).format(now)
+// Calendar days, so a 23 or 25 hour DST day counts as one: addDays(millToday(), 1) is the mill's tomorrow.
+export function addDays(day, days) {
+  const match = typeof day === 'string' ? DAY.exec(day) : null
+  if (!match || !Number.isInteger(days)) throw new RangeError(`addDays(${day}, ${days}): a YYYY-MM-DD day and whole days`)
+  const [, year, month, date] = match.map(Number)
+  // a day that does not exist (2026-02-30, 2026-13-01) would roll into another month
+  if (new Date(Date.UTC(year, month - 1, date)).toISOString().slice(0, 10) !== day) throw new RangeError(`addDays(${day}, ${days}): no such day`)
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10)
+}
 // "HH:MM" of the mill (Europe/Rome), as an <input type="time"> value
 export const millTimeNow = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: MILL_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
 

@@ -53,8 +53,7 @@ def detect(tickets) -> list:
     tickets = {getattr(ticket, "pk", ticket): ticket for ticket in tickets}
     if not tickets:
         return []
-    policy = AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-    start = policy.sian_registry_start_date
+    start = AdminPolicy.read_current().sian_registry_start_date
     batches = _batches(tickets.values())
     lines_by_batch = _lines_of([batch.id for batch in batches.values()])
     customers = dict(

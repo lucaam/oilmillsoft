@@ -185,7 +185,7 @@ def test_the_digest_counts_and_marks_the_same_items_at_its_own_time(sent, django
 
 
 def test_the_sian_deadlines_are_counted_together(sent, monkeypatch, django_capture_on_commit_callbacks):
-    monkeypatch.setattr("oilmill.services.sian_hooks.due_counts", lambda day: {"due_soon": 1, "overdue": 2})
+    monkeypatch.setattr("oilmill.services.sian.review.due_counts", lambda day: {"due_soon": 1, "overdue": 2})
     with django_capture_on_commit_callbacks(execute=True):
         counts = staff_alerts.run_digest()
     assert counts == {"credit.overdue": 0, "oil_correction.reminder": 0, "reconciliation.digest": 0, "sian.due": 3,

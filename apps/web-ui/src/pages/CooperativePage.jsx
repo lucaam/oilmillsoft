@@ -13,13 +13,13 @@ import { loadOverview } from '../features/cooperative/cooperativeApi'
 import { cooperativeErrorText } from '../features/cooperative/cooperativeModel'
 import { EmptyState, ErrorAlert, Page, useTabParam } from '../ui'
 
-// [tab, the capability that shows it, its content]
+// [tab, the capability that shows it, its content, whether it reads the campaign]
 const TABS = Object.freeze([
-  ['members', 'cooperative.members', MembersTab],
-  ['shares', 'cooperative.members', SharesTab],
-  ['contributions', 'purchases.write', ContributionsTab],
-  ['settlements', 'cooperative.settlement', SettlementsTab],
-  ['ristorni', 'cooperative.settlement', RistorniTab],
+  ['members', 'cooperative.members', MembersTab, false],
+  ['shares', 'cooperative.members', SharesTab, false],
+  ['contributions', 'purchases.write', ContributionsTab, true],
+  ['settlements', 'cooperative.settlement', SettlementsTab, true],
+  ['ristorni', 'cooperative.settlement', RistorniTab, true],
 ])
 
 // The cooperative for the STAFF, one tab each (`?tab=`): the members' book and the shares, the
@@ -57,7 +57,7 @@ export default function CooperativePage({ user }) {
   const enabled = overview?.enabled
   const campaigns = overview?.campaigns ?? []
   const campaign = campaigns.find((item) => item.id === campaignId) ?? overview?.campaign
-  const Content = enabled ? tabs.find(([id]) => id === tab)?.[2] ?? null : null
+  const [, , Content = null, byCampaign = false] = (enabled ? tabs.find(([id]) => id === tab) : null) ?? []
 
   return (
     <Page
@@ -73,11 +73,7 @@ export default function CooperativePage({ user }) {
       help="cooperative"
       data-test-subj="cooperative-page"
     >
-      {error && (
-        <ErrorAlert error={error} data-test-subj="cooperative-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="cooperative-retry">{t('cooperative.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="cooperative-retry" data-test-subj="cooperative-error" />
       {!overview && !error && <Loader data-test-subj="cooperative-loading" />}
       {overview && !enabled && (
         <EmptyState
@@ -92,8 +88,8 @@ export default function CooperativePage({ user }) {
           data-test-subj="cooperative-off"
         />
       )}
-      {/* another campaign gets fresh tabs: no row, error, refusal or late answer of the previous one */}
-      {Content && <Content key={`${tab}-${campaign?.id}`} user={user} overview={overview} campaign={campaign} onOverviewChanged={load} />}
+      {/* another campaign gets fresh campaign tabs: no row, error, refusal or late answer of the previous one */}
+      {Content && <Content key={byCampaign ? `${tab}-${campaign?.id}` : tab} user={user} overview={overview} campaign={campaign} onOverviewChanged={load} />}
     </Page>
   )
 }

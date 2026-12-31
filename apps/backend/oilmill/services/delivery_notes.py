@@ -23,7 +23,7 @@ from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLi
 from . import bottling, numbering, pdf, sian_hooks, staff_alerts, stock
 from .audit import record as audit
 from .bottling import BottlingError
-from .common import MILLI, as_id, text, user_or_none
+from .common import MILLI, as_id, parse_day, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -83,21 +83,15 @@ def allocate_number(day) -> int:
 # --- what the request says ------------------------------------------------------------------------
 
 
-def parse_day(value, field="issued_on"):
-    if value in (None, ""):
-        return None
-    if isinstance(value, date) and not isinstance(value, datetime):
-        return value
-    try:
-        return date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise BottlingError(400, "invalid_date", "Indica una data AAAA-MM-GG.", field=field) from None
+def _iso_date(value):
+    return date.fromisoformat(value.strip())  # zero-padded only: 2026-1-5 is refused
 
 
 def issue_day(value, backdate_reason) -> tuple:
     """``(issued_on, backdate_reason, warnings)``: today by default, never future nor over a year back; a past day with a reason."""
     today = timezone.localdate()
-    day = parse_day(value) or today
+    day = parse_day(value, "issued_on", error=BottlingError, required=False, allow_future=True,
+                    details={"invalid": "Indica una data AAAA-MM-GG."}, parse=_iso_date) or today
     if day > today:
         raise BottlingError(400, "date_in_future", "Il DDT non può avere una data futura.", field="issued_on")
     if day < today - timedelta(days=MAX_BACK_DAYS):
@@ -552,7 +546,8 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
         # counterparty goes to the mill itself: the recipient is the mill's own site
         own_site = customer is None and movement.kind == PM.KIND_EXIT and movement.destination in OWN_SITE_DESTINATIONS
         if customer is None and not own_site:
-            raise BottlingError(409, "counterparty_required", "Il DDT richiede la controparte dell'uscita.", movement_id=movement.pk)
+            raise BottlingError(409, "movement_without_counterparty", "Il DDT richiede la controparte dell'uscita.",
+                                movement_id=movement.pk)
         if customer is not None and not (customer.full_name or customer.last_name or customer.first_name):
             raise BottlingError(409, "recipient_data_missing", "Il destinatario non ha un nominativo.", customer_id=customer.id)
         addressee = own_site_recipient(config) if own_site else recipient(customer)

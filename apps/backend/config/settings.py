@@ -107,7 +107,7 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-# wave G (G0-8): the largest file of the protected archive (certificates, e-invoice XML and receipts,
+# the largest file of the protected archive (certificates, e-invoice XML and receipts,
 # FIR, technical reports), kept in the database and never under MEDIA_ROOT (services.archive)
 PROTECTED_FILE_MAX_BYTES = int(os.getenv("OILMILL_PROTECTED_FILE_MAX_BYTES", str(10 * 1024 * 1024)))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -271,9 +271,8 @@ CELERY_BEAT_SCHEDULE = {
         "task": "oilmill.tasks.purge_idempotency_keys",
         "schedule": crontab(hour=4, minute=0),
     },
-    # Wave E and F (docs/specs/amministrazione-sian-pacchetti.md §5.3, §7.3, §9.3), Europe/Rome
-    # (CELERY_TIMEZONE): the SIAN deadlines, the reconciliation scan before the office opens,
-    # then the staff digest.
+    # Europe/Rome (CELERY_TIMEZONE): the SIAN deadlines, the reconciliation scan before the office
+    # opens, then the staff digest (docs/specs/amministrazione-sian-pacchetti.md §5.3, §7.3, §9.3)
     "sian-deadline-refresh": {
         "task": "oilmill.services.sian_hooks.deadline_refresh",
         "schedule": crontab(hour=6, minute=30),
@@ -286,8 +285,8 @@ CELERY_BEAT_SCHEDULE = {
         "task": "oilmill.services.staff_alerts.daily_digest",
         "schedule": crontab(hour=7, minute=30),
     },
-    # Wave H (WH-B, parere-ondata-h.md §3.2 points 4, 8 and 9): the no-shows two hours after a slot,
-    # the reminders of tomorrow's bookings, the retention of the bookings never converted
+    # the no-shows two hours after a slot, the reminders of tomorrow's bookings, the retention of
+    # the bookings never converted
     "booking-no-shows": {
         "task": "oilmill.services.booking.mark_no_shows",
         "schedule": crontab(minute="*/30"),
@@ -347,7 +346,7 @@ REST_FRAMEWORK = {
         "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),
         # SSO start and callback per client IP (oilmill.throttling.SSORateThrottle)
         "sso": os.getenv("OILMILL_THROTTLE_SSO", "30/min"),
-        # wave H (WH-B): the public booking per client IP, requests and resends, and reads
+        # the public booking per client IP, requests and resends, and reads
         "public_booking": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING", "10/hour"),
         "public_booking_read": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING_READ", "120/min"),
         # the push subscriptions and the test push per user (oilmill.throttling)
@@ -356,14 +355,14 @@ REST_FRAMEWORK = {
     },
     # Trusted reverse proxies in front of Django (nginx, Vite) that append to X-Forwarded-For.
     # 0 = use REMOTE_ADDR only: a client-supplied X-Forwarded-For must never pick its own
-    # throttling bucket (rotating the header used to reset the login limit).
+    # throttling bucket, or rotating the header would reset the login limit.
     "NUM_PROXIES": int(os.getenv("OILMILL_NUM_PROXIES", "0")),
 }
 if not DEBUG:
     # the browsable API is an HTML page with forms and the serializers' metadata on the app's origin
     REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = ["rest_framework.renderers.JSONRenderer"]
 
-# Wave H (WH-B, privacy review): the verification codes the public booking may send in a local day,
+# the verification codes the public booking may send in a local day,
 # by SMS or e-mail (a cost and an abuse of the channels): every contact together, and one contact (its
 # HMAC). Above either, the booking waits for the office and the office gets ``booking.requested``
 # (services.booking.verification_cap).

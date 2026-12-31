@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Anchor, Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { onDataChanged } from '../../lib/api'
@@ -23,20 +23,32 @@ export default function RistorniTab({ campaign }) {
   // the approval's warnings to confirm with a reason (409 confirmation_required): { id, warnings }
   const [confirming, setConfirming] = useState(null)
   const [reason, setReason] = useState('')
+  const controller = useRef(null)
   const campaignId = campaign?.id
 
   const load = useCallback(async () => {
+    // a reload stops the one before: an earlier answer never replaces a later one
+    controller.current?.abort()
+    const request = new AbortController()
+    controller.current = request
     try {
-      setRows((await loadRistorni(campaignId))?.results ?? [])
+      const data = await loadRistorni(campaignId, { signal: request.signal })
+      if (request.signal.aborted) return
+      setRows(data?.results ?? [])
       setLoadError('')
     } catch (failure) {
+      if (failure?.name === 'AbortError' || request.signal.aborted) return
       setLoadError(cooperativeErrorText(t, failure, 'cooperative.ristorni.load_failed'))
     }
   }, [campaignId, t])
 
   useEffect(() => {
     load()
-    return onDataChanged(['cooperative.'], () => load())
+    const stop = onDataChanged(['cooperative.'], () => load())
+    return () => {
+      stop()
+      controller.current?.abort()
+    }
   }, [load])
 
   const act = async (ristorno, name, call, successKey) => {
@@ -99,7 +111,8 @@ export default function RistorniTab({ campaign }) {
               <Text size="xs" c="dimmed" data-test-subj={`cooperative-ristorno-reference-${ristorno.id}`}>
                 {withholdingReferenceText(t, ristorno.withholding_reference)}
                 {ristorno.withholding_reference.source_url && (
-                  <> · <Anchor href={ristorno.withholding_reference.source_url} target="_blank" rel="noopener noreferrer" size="xs">{t('cooperative.ristorni.source')}</Anchor></>
+                  <> · <Anchor href={ristorno.withholding_reference.source_url} target="_blank" rel="noopener noreferrer" size="xs"
+                    data-test-subj={`cooperative-ristorno-source-${ristorno.id}`}>{t('cooperative.ristorni.source')}</Anchor></>
                 )}
               </Text>
             )}

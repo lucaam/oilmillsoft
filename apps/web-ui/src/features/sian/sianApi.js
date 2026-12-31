@@ -4,14 +4,12 @@ import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatDate, formatKg, formatLiters, millToday, readableDates } from '../../lib/format'
+import { formatDate, formatKg, formatLiters, readableDates } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
 export const STATUSES = Object.freeze([
   'draft', 'awaiting_second', 'confirmed', 'exported', 'accepted', 'accepted_with_errors', 'rejected', 'cancelled',
 ])
-export const OPEN_STATUSES = Object.freeze(['draft', 'awaiting_second', 'confirmed'])
-export const SENT_STATUSES = Object.freeze(['exported', 'accepted', 'accepted_with_errors', 'rejected'])
 // the tone of StatusBadge for each state of a line, of its deadline and of its checks
 export const STATUS_TONES = Object.freeze({
   draft: 'neutral',
@@ -249,8 +247,6 @@ export function categoryCodes(policy, only = null) {
   return only ? all.filter((code) => only.includes(code)) : all
 }
 
-export const categoryOptions = (policy, t, only = null) => categoryCodes(policy, only).map((code) => ({ value: code, text: categoryText(code, policy, t) }))
-
 // The categories a draft of a milling's oil cannot take without the analysis: those the quality
 // policy blocks (409 category_requires_classification). None while that policy is unknown.
 export function analysisBlockedCategories(qualityPolicy) {
@@ -301,19 +297,6 @@ export const codeLabel = (line) => line?.code?.code || (line?.needs_code ? '?' :
 export const lineName = (t, line) => `${codeLabel(line)} · ${subjectLabel(line, t)} · ${formatDate(line.operation_date)}`
 export const kgText = (value) => (value === null || value === undefined || value === '' ? '—' : formatKg(value))
 export const litersText = (value) => (value === null || value === undefined || value === '' ? '—' : formatLiters(value))
-
-// The yesterday of the mill as YYYY-MM-DD (the "overdue" filter: due before today).
-export function millYesterday(now = new Date()) {
-  const [year, month, day] = millToday(now).split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day - 1))
-  return date.toISOString().slice(0, 10)
-}
-
-// The day `days` after today of the mill, as YYYY-MM-DD.
-export function millDayPlus(days, now = new Date()) {
-  const [year, month, day] = millToday(now).split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
-}
 
 // The failed checks of a line, blocks first, in the backend's order.
 export function failedChecks(results) {

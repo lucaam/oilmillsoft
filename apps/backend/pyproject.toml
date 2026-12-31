@@ -25,6 +25,8 @@ dependencies = [
   "pyserial>=3.5",
   # PDF engine (F4 delivery receipts; later the Phase 3 documents)
   "reportlab>=4.2,<6",
+  # services.images reads the uploads' size with it, before any decoding
+  "pillow>=13.0.0",
   # OpenID Connect client (SSO): authorization code with PKCE, ID token checks (joserfc)
   "authlib>=1.9.5,<2",
 ]

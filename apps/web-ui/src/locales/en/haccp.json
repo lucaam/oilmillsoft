@@ -1,9 +1,10 @@
 {
   "haccp": {
-    "retry": "Retry",
     "close": "Close",
     "cancel": "Cancel",
     "download_failed": "Could not download the file.",
+    "tanks_failed": "Could not load the tanks.",
+    "lots_failed": "Could not load the lots.",
     "page": {
       "description": "Self-control registers, non-conformities and corrective actions, documents with their expiry, temperatures.",
       "tab_registers": "Registers",
@@ -226,6 +227,8 @@
     },
     "documents": {
       "load_failed": "Could not load the documents.",
+      "supersedes_failed": "Could not load the documents in force, which the new one may supersede.",
+      "save_waits_in_force": "Saving waits for the documents in force to be read.",
       "save_failed": "Could not save the document.",
       "new_title": "New document",
       "fields": {

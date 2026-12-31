@@ -7,7 +7,7 @@ const { partitaLines } = vi.hoisted(() => ({ partitaLines: vi.fn(() => null) }))
 vi.mock('../../features/pricing/RevenuePartitaLines', () => ({ default: partitaLines }))
 
 import { notifications } from '@mantine/notifications'
-import RevenueTodayPage, { periodRange, revenueRow, shiftDay } from '../RevenueTodayPage'
+import RevenueTodayPage, { periodRange, revenueRow } from '../RevenueTodayPage'
 import UiProvider from '../../ui/UiProvider'
 
 const MARIO = {
@@ -55,15 +55,6 @@ const renderPage = (role = 'admin', entry = '/revenue_today?date_from=2026-11-13
 )
 
 describe('revenue rows and periods', () => {
-  it('shows the price the weighings were billed at, not the default price of the row', () => {
-    expect(revenueRow(MARIO)).toMatchObject({ price_text: '0.15', mixed_prices: false, missing_price: false })
-    const repriced = revenueRow({ ...MARIO, weighings: MARIO.weighings.map((line) => ({ ...line, price_per_kg: '0.1350' })) })
-    expect(repriced).toMatchObject({ price_text: '0.135', price_value: 0.135 })
-    const mixed = revenueRow({ ...MARIO, weighings: [MARIO.weighings[0], { ...MARIO.weighings[1], price_per_kg: '0.2000' }] })
-    expect(mixed).toMatchObject({ mixed_prices: true, price_text: null })
-    expect(revenueRow(ANNA)).toMatchObject({ missing_price: true, has_weighings: true })
-  })
-
   it('uses the price the backend applied, or "prezzi diversi" when it says mixed_prices', () => {
     // new shape: price_per_kg is the applied price (here unlike the lines, to tell them apart)
     expect(revenueRow({ ...MARIO, price_per_kg: '0.1400', mixed_prices: false })).toMatchObject({ price_text: '0.14', mixed_prices: false, missing_price: false })
@@ -72,11 +63,19 @@ describe('revenue rows and periods', () => {
     expect(revenueRow({ ...ANNA, price_per_kg: '0.0000', mixed_prices: false })).toMatchObject({ missing_price: true })
   })
 
+  it('tells the rows with weighings from those with partita lines only, and the rows without a price', () => {
+    expect(revenueRow({ ...ANNA, price_per_kg: '0.0000', mixed_prices: false })).toMatchObject({ has_weighings: true, missing_price: true })
+    expect(revenueRow({ ...MARIO, price_per_kg: '0.1500', mixed_prices: false })).toMatchObject({ has_weighings: true, missing_price: false })
+    // a customer with only a partita line in the period: no weighing, no price
+    expect(revenueRow({ ...MARIO, total_kg: '0.000', price_per_kg: null, mixed_prices: false, weighings: [] })).toMatchObject({ has_weighings: false, missing_price: true, price_text: null })
+  })
+
   it('computes the presets in whole days', () => {
     expect(periodRange('today', '2026-11-13')).toEqual(['2026-11-13', '2026-11-13'])
     expect(periodRange('yesterday', '2026-03-01')).toEqual(['2026-02-28', '2026-02-28'])
     expect(periodRange('week', '2026-11-13')).toEqual(['2026-11-07', '2026-11-13'])
-    expect(shiftDay('2026-03-29', -1)).toBe('2026-03-28') // the night of daylight saving time
+    expect(periodRange('yesterday', '2026-03-29')).toEqual(['2026-03-28', '2026-03-28']) // the night of daylight saving time
+    expect(periodRange('week', '2026-03-31')).toEqual(['2026-03-25', '2026-03-31'])
   })
 })
 
@@ -92,6 +91,25 @@ describe('RevenueTodayPage', () => {
     // the details start open (grouped weighings), with the partita lines under the weighings
     expect(screen.getAllByTestId('revenue-details-panel')).toHaveLength(2)
     expect(partitaLines.mock.calls.some(([props]) => props.lines === MARIO.partita_lines)).toBe(true)
+  })
+
+  it('sums the period in four figures, each value above its name', async () => {
+    renderPage()
+    await screen.findByTestId('revenue-row-C0001')
+    expect(screen.getByTestId('revenue-stat-total')).toHaveTextContent(/^74,97 €Totale stimato$/)
+    expect(screen.getByTestId('revenue-stat-olives')).toHaveTextContent(/^697,8 kgOlive pesate \(validate\)$/)
+    // Anna's weighing has no price: one customer of two is priced
+    expect(screen.getByTestId('revenue-stat-with_price')).toHaveTextContent(/^1Clienti con prezzo$/)
+    expect(screen.getByTestId('revenue-stat-avg_price')).toHaveTextContent(/^0,15 €\/kgPrezzo medio$/)
+  })
+
+  it('shows a dash in the figures when the revenue could not be read, never a zero', async () => {
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 500, json: async () => null }))
+    renderPage()
+    await screen.findByTestId('data-table-error')
+    for (const [key, name] of [['total', 'Totale stimato'], ['olives', 'Olive pesate (validate)'], ['with_price', 'Clienti con prezzo'], ['avg_price', 'Prezzo medio']]) {
+      expect(screen.getByTestId(`revenue-stat-${key}`)).toHaveTextContent(`—${name}`)
+    }
   })
 
   it('is titled as its menu entry, the period and its totals in the line under it', async () => {

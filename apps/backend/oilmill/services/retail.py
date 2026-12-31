@@ -4,9 +4,9 @@ close (Z) against the documents, the weekly S0 of the SIAN. Bulk oil is never so
 2022/2104 art. 4 par. 1); cash at or above CASH_LIMIT is refused (D.Lgs. 231/2007 art. 49).
 """
 
-# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the customer FOR NO KEY UPDATE, the
-# counter sale, the by-products by id, the fiscal documents, the reconciliation items, the lots by id, the
-# SIAN lines, the counters.
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the customer FOR NO KEY UPDATE (of a void
+# and a return also those of the document's payments), the counter sale, the by-products by id, the fiscal
+# documents, the reconciliation items, the lots by id, the SIAN lines, the counters.
 
 import logging
 import re
@@ -17,7 +17,6 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from .. import oil_categories as oc
 from ..errors import DomainError
@@ -41,7 +40,7 @@ from ..models import (
 )
 from . import byproducts, credits, finished_goods, pricing, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .common import CENT, as_id, quantize, text, user_or_none
+from .common import CENT, acknowledged, as_id, parse_day, quantize, refresh_reconciliation, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -132,29 +131,6 @@ def _reason(value):
         raise RetailError(exc.status, exc.code, str(exc), field="reason", **exc.extra) from None
 
 
-def _day(value, field, *, default=None):
-    if value in (None, ""):
-        if default is not None:
-            return default
-        raise RetailError(400, "invalid_date", f"Data mancante ({field}).", field=field)
-    day = value if isinstance(value, date) else None
-    if day is None:
-        try:
-            day = parse_date(str(value).strip())
-        except ValueError:
-            day = None
-    if day is None:
-        raise RetailError(400, "invalid_date", f"Data non valida, AAAA-MM-GG ({field}).", field=field)
-    if day > timezone.localdate():
-        raise RetailError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
-    return day
-
-
-def _acknowledged(data):
-    raw = data.get("acknowledge") or []
-    return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
-
-
 def _publish(actor, sale=None, **ids):
     if sale is not None:
         ids.setdefault("id", sale.id)
@@ -162,14 +138,8 @@ def _publish(actor, sale=None, **ids):
     staff_alerts.publish(EVENT, actor=actor, **ids)
 
 
-def _refresh(**subjects):
-    from . import reconciliation  # at call time: reconciliation imports this module
-
-    reconciliation.refresh(**subjects)
-
-
 def check_cash(amount_cash, day):
-    """400 ``cash_limit {limit, amount_cash}`` for cash at or above ``CASH_LIMIT`` in force on ``day``."""
+    """No cash at or above ``CASH_LIMIT`` in force on ``day``."""
     if amount_cash is None or amount_cash <= 0:
         return None
     limit = credits._cash_limit(day)
@@ -292,7 +262,7 @@ def _lot_category(run):
     return category or oc.PENDING  # a lot recorded without one: as "in attesa"
 
 
-def _check_lot(run, article, fmt, to_confirm):
+def _check_lot(run, article, fmt):
     finished_goods.require_mill_lot(run)
     if not any(line.format_id == fmt.id for line in run.lines.all()):
         raise RetailError(409, "article_format_mismatch", f"Il lotto {run.lot_code} non ha confezioni del formato dell'articolo {article.code}.",
@@ -341,7 +311,7 @@ def create_sale(data, *, actor):
         raise RetailError(400, "customer_required_for_invoice", "Una fattura richiede il cliente: indicalo nella vendita.",
                           field="customer_id")
     notes = _optional_text(data.get("notes"), "notes")
-    acknowledge = _acknowledged(data)
+    acknowledge = acknowledged(data)
     today = timezone.localdate()
     with transaction.atomic():
         customer = None
@@ -372,7 +342,7 @@ def create_sale(data, *, actor):
                 if key in seen:
                     raise RetailError(400, "duplicate_line", "Lo stesso lotto e formato compare due volte.", index=index)
                 seen.add(key)
-                _check_lot(run, article, fmt, to_confirm)
+                _check_lot(run, article, fmt)
                 free = finished_goods.available(run.id, fmt.id)
                 if units > free:
                     raise RetailError(409, "lot_stock_negative", f"Il lotto {run.lot_code} ha {free} confezioni {fmt.code} disponibili.",
@@ -464,8 +434,22 @@ def _customer_of(sale_id):
     return row["customer_id"]
 
 
+def _lock_document_customers(sale_id):
+    """The customers of the sale, of its document and of the document's payments, locked by id before the sale."""
+    row = RetailSale.objects.filter(pk=sale_id).values("customer_id", "fiscal_document_id").first()
+    if row is None:
+        raise RetailError(404, "not_found", "Vendita non trovata.")
+    customer_ids = {row["customer_id"]} - {None}
+    if row["fiscal_document_id"] is not None:
+        # the RT void or return locks them (§1.4); an anonymous sale's document may certify a payment of another
+        # customer, who, taken after the sale, deadlocks with the document's void (customers, then the sale)
+        customer_ids |= credits.document_customers(row["fiscal_document_id"])
+    for customer_id in sorted(customer_ids):
+        credits.lock_customer(customer_id)
+
+
 def cancel(sale_id, *, actor):
-    """A draft dropped (its booking with it): 409 ``sale_not_draft``."""
+    """A draft dropped (its booking with it)."""
     with transaction.atomic():
         credits.lock_customer(_customer_of(sale_id))
         sale = _locked_sale(sale_id)
@@ -585,7 +569,7 @@ def _record(body, *, actor, sale=None):
 def confirm(sale_id, data, *, actor):
     data = data if isinstance(data, dict) else {}
     if _bool(data.get("rt_document_pending"), "rt_document_pending"):
-        return confirm_without_document(sale_id, data, actor=actor)
+        return confirm_without_document(sale_id, actor=actor)
     with transaction.atomic():
         credits.lock_customer(_customer_of(sale_id))  # 1, then the sale (rt.record locks it again: the same row)
         sale = _locked_sale(sale_id)
@@ -596,7 +580,7 @@ def confirm(sale_id, data, *, actor):
     return sale, warnings
 
 
-def confirm_without_document(sale_id, data, *, actor):
+def confirm_without_document(sale_id, *, actor):
     """A draft confirmed before its document ("emesso dopo"): ``RETAIL_WITHOUT_RT_DOCUMENT``."""
     with transaction.atomic():
         credits.lock_customer(_customer_of(sale_id))
@@ -605,7 +589,7 @@ def confirm_without_document(sale_id, data, *, actor):
             raise RetailError(409, "sale_not_draft", "La vendita non è in bozza.", current_status=sale.status)
         check_cash(sale.amount_cash, timezone.localdate())
         warnings = _confirm(sale, document=None, day=timezone.localdate(), actor=actor)
-        _refresh(retail_sale=sale)
+        refresh_reconciliation(retail_sale=sale)
     policy = AdminPolicy.get_current()
     severity = "high" if policy.retail_require_rt_document == AdminPolicy.DOCUMENT_REQUIRE else "warning"
     return sale, [{"code": RETAIL_WITHOUT_RT_DOCUMENT, "severity": severity, "retail_sale_id": sale.id}, *warnings]
@@ -663,7 +647,7 @@ def attach_document(document, sale_id, *, actor):
     ByProductSale.objects.filter(retail_sale=sale, voided_at__isnull=True).update(fiscal_document=document, document_pending_reason="")
     audit("retail.document_recorded", {"retail_sale_id": sale.id, "document_id": document.id, "previous_document_id": previous,
                                        "amount": text(document.amount)}, actor=actor, target=sale)
-    _refresh(retail_sale=sale)
+    refresh_reconciliation(retail_sale=sale)
     _publish(actor, sale)
     return []
 
@@ -789,7 +773,7 @@ def void(sale_id, data, *, actor):
     data = data if isinstance(data, dict) else {}
     reason = _reason(data.get("reason"))
     with transaction.atomic():
-        credits.lock_customer(_customer_of(sale_id))
+        _lock_document_customers(sale_id)
         sale = _locked_sale(sale_id)
         if sale.status == RetailSale.STATUS_VOIDED:
             raise RetailError(409, "sale_voided", "La vendita è già annullata.", retail_sale_id=sale.id)
@@ -840,7 +824,7 @@ def void(sale_id, data, *, actor):
                                      "void_document_id": void_document.id if void_document else None,
                                      "reversal_ids": reversal_ids, "byproduct_sale_ids": bp_sales, "reason": reason},
               actor=actor, target=sale)
-        _refresh(retail_sale=sale)
+        refresh_reconciliation(retail_sale=sale)
         _publish(actor, sale)
     return sale
 
@@ -890,7 +874,7 @@ def return_sale(sale_id, data, *, actor):
     reason = _reason(data.get("reason"))
     requested = _parse_return_lines(data.get("lines"))
     with transaction.atomic():
-        credits.lock_customer(_customer_of(sale_id))
+        _lock_document_customers(sale_id)
         sale = _locked_sale(sale_id)
         if sale.status == RetailSale.STATUS_VOIDED:
             raise RetailError(409, "sale_voided", "La vendita è annullata.", retail_sale_id=sale.id)
@@ -951,7 +935,7 @@ def return_sale(sale_id, data, *, actor):
             "lines": [{"line_id": line.id, "units": units, "amount_gross": text(refund)} for line, units, refund in planned],
             "movement_ids": movement_ids, "restock_movement_ids": restock_ids, "restocked": restock, "reason": reason,
         }, actor=actor, target=sale)
-        _refresh(retail_sale=sale)
+        refresh_reconciliation(retail_sale=sale)
         _publish(actor, sale)
     return retail_return, warnings
 
@@ -1061,7 +1045,7 @@ def close_difference(close) -> dict:
 def record_close(data, *, actor):
     """The daily close (Z) of a register: ``(close, warnings)``, ``RT_DAILY_TOTAL_MISMATCH`` when its day differs."""
     data = data if isinstance(data, dict) else {}
-    closed_on = _day(data.get("closed_on"), "closed_on", default=timezone.localdate())
+    closed_on = parse_day(data.get("closed_on"), "closed_on", error=RetailError, default=timezone.localdate())
     serial = data.get("rt_serial").strip().upper() if isinstance(data.get("rt_serial"), str) else ""
     if not SERIAL_RE.fullmatch(serial):
         raise RetailError(400, "rt_serial_required", "Matricola del registratore: 1-20 lettere e cifre.", field="rt_serial")
@@ -1093,7 +1077,7 @@ def record_close(data, *, actor):
                                               "closed_on": closed_on.isoformat(), "total_amount": text(total), "amount_cash": text(cash),
                                               "amount_electronic": text(electronic), "amount_not_collected": text(not_collected),
                                               **difference}, actor=actor, target=close)
-        _refresh(rt_daily_close=close)
+        refresh_reconciliation(rt_daily_close=close)
         staff_alerts.publish(EVENT, actor=actor, close_id=close.id)
     warnings = [] if difference["matches"] else [{"code": RT_DAILY_TOTAL_MISMATCH, "severity": "warning", "close_id": close.id,
                                                   "difference": difference["difference_total"]}]
@@ -1116,7 +1100,7 @@ def void_close(close_id, data, *, actor):
         close.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("retail.daily_close_voided", {"close_id": close.id, "rt_serial": close.rt_serial, "closed_on": close.closed_on.isoformat(),
                                             "reason": reason}, actor=actor, target=close)
-        _refresh(rt_daily_close=close)
+        refresh_reconciliation(rt_daily_close=close)
         staff_alerts.publish(EVENT, actor=actor, close_id=close.id)
     return close
 

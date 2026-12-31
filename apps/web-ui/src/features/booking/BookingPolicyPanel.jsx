@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Center, Checkbox, Group, Input, Loader, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconLock, IconRefresh } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError } from '../../lib/api'
 import { apiDecimal, formatDateTime } from '../../lib/format'
@@ -85,11 +85,7 @@ function Policy({ canWrite, onSaved }) {
   }, [load])
 
   if (loadError && !saved) {
-    return (
-      <ErrorAlert error={loadError} data-test-subj="policy-booking-error">
-        <Button mt="xs" variant="default" leftSection={<IconRefresh size={16} />} onClick={load} data-test-subj="policy-booking-retry">{t('booking.retry')}</Button>
-      </ErrorAlert>
-    )
+    return <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-booking-retry" data-test-subj="policy-booking-error" />
   }
   if (!saved || !draft) return <Center py="xl"><Loader data-test-subj="policy-booking-loading" /></Center>
 

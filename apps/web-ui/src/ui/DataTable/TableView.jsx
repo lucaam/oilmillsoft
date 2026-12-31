@@ -3,7 +3,7 @@ import { Checkbox, Flex, Group, Skeleton, Table, UnstyledButton, VisuallyHidden 
 import { IconArrowDown, IconArrowUp, IconSelector } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { columnKey } from './columns'
-import { RowCheckbox, canSelectRow, cellContent, columnAlign, keepsWhole, rowAttributes, truncated } from './cells'
+import { RowCheckbox, canSelectRow, cellContent, columnAlign, highlightAttributes, keepsWhole, rowAttributes, truncated } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 import classes from './TableView.module.css'
 
@@ -82,6 +82,8 @@ export default function TableView({
   actions,
   rowProps,
   expandedRows,
+  highlightKey,
+  highlightRef,
   skeletonRows = 0,
   touch,
 }) {
@@ -157,9 +159,15 @@ export default function TableView({
         const selected = selection?.selected.has(id) ?? false
         const primary = primaryAction ? primaryAction(row) : null
         const expanded = expandedRows?.[id]
+        const highlighted = highlightKey != null && String(id) === highlightKey
         return (
           <Fragment key={id}>
-            <Table.Tr bg={selected ? SELECTED_BG : undefined} data-selected={selected || undefined} {...rowAttributes(rowProps, row)}>
+            <Table.Tr
+              bg={selected ? SELECTED_BG : undefined}
+              data-selected={selected || undefined}
+              {...rowAttributes(rowProps, row)}
+              {...highlightAttributes(highlighted, highlightRef)}
+            >
               {selection && (
                 <Table.Td onClick={stop}><RowCheckbox selection={selection} row={row} id={id} /></Table.Td>
               )}

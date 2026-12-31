@@ -434,6 +434,32 @@ def test_a_read_never_creates_the_policy_row():
     assert not Policy.objects.exists()
 
 
+@pytest.mark.parametrize("saved", [False, True])
+def test_the_compliance_and_sian_reads_take_the_saved_policy_or_its_defaults_and_never_create_it(client, saved):
+    from oilmill.tests.credit_helpers import login
+
+    AdminPolicy.objects.all().delete()
+    if saved:
+        AdminPolicyFactory(self_use_policy="block", sian_due_warning_days=5)
+    office = login(client, "office")
+    assert office.get("/api/v1/admin-policy/compliance/").json()["self_use_policy"] == ("block" if saved else "confirm")
+    assert office.get("/api/v1/sian/deadlines/").json()["due_warning_days"] == (5 if saved else 2)
+    assert AdminPolicy.objects.count() == (1 if saved else 0)
+
+
+def test_read_current_is_the_saved_row_or_its_defaults_and_never_writes(django_assert_num_queries):
+    AdminPolicy.objects.all().delete()
+    with django_assert_num_queries(1):
+        unsaved = AdminPolicy.read_current()
+    assert (unsaved.pk, unsaved._state.adding, unsaved.self_use_policy, unsaved.sian_due_warning_days) == (1, True, "confirm", 2)
+    assert not AdminPolicy.objects.exists()
+    AdminPolicyFactory(self_use_policy="block", sian_due_warning_days=5)
+    with django_assert_num_queries(1):
+        saved = AdminPolicy.read_current()
+    assert (saved.pk, saved._state.adding, saved.self_use_policy, saved.sian_due_warning_days) == (1, False, "block", 5)
+    assert AdminPolicy.objects.count() == 1
+
+
 # --- advisories of an oil transfer (R8, R9) ------------------------------------------------------------
 
 

@@ -4,7 +4,7 @@
 //
 // The office (STAFF writes, the tablet reads; the check-in for the STAFF and the tablet):
 //   /booking/overview/, /booking/calendars/, /booking/closures/, /booking/privacy-notices/,
-//   /booking/slots/, /booking/bookings/ (+ <id>/confirm|cancel|check-in|reissue-link/), /booking/stats/
+//   /booking/slots/, /booking/bookings/ (+ <id>/confirm|cancel|check-in|reissue-link/)
 // The public pages (anonymous, while the booking is on; a booking's own page by its token):
 //   /public/booking/, /public/booking/availability/, /public/booking/<token>/ (+ verify|resend|cancel/)
 import i18n from '../../i18n'
@@ -19,7 +19,6 @@ export const CLOSURES_PATH = '/booking/closures/'
 export const NOTICES_PATH = '/booking/privacy-notices/'
 export const SLOTS_PATH = '/booking/slots/'
 export const BOOKINGS_PATH = '/booking/bookings/'
-export const STATS_PATH = '/booking/stats/'
 export const PUBLIC_PATH = '/public/booking/'
 export const PUBLIC_AVAILABILITY_PATH = '/public/booking/availability/'
 
@@ -41,8 +40,6 @@ export const STATUS_TONES = Object.freeze({
   cancelled_by_customer: 'neutral',
   cancelled_by_mill: 'neutral',
 })
-// the bookings the tablet checks in during the day
-export const ARRIVAL_STATUSES = Object.freeze(['confirmed', 'checked_in', 'no_show', 'converted'])
 export const DESTINATIONS = Object.freeze(['', 'self_use', 'sale'])
 export const CERTIFICATIONS = Object.freeze(['', 'dop', 'igp'])
 export const AVAILABILITY_TONES = Object.freeze({ available: 'success', limited: 'warning', full: 'danger' })
@@ -71,7 +68,6 @@ export const createClosure = (body) => apiFetch(CLOSURES_PATH, { method: 'POST',
 export const deleteClosure = (id) => apiFetch(closurePath(id), { method: 'DELETE' })
 export const loadNotices = (options) => apiFetch(NOTICES_PATH, options)
 export const publishNotice = (body) => apiFetch(NOTICES_PATH, { method: 'POST', body })
-export const loadStats = (query = {}, options) => apiFetch(`${STATS_PATH}${queryString(query)}`, options)
 
 export function queryString(query) {
   const params = new URLSearchParams()
@@ -122,13 +118,6 @@ export const millDate = (value) => millToday(new Date(value))
 export const millTime = (value) => millTimeNow(new Date(value))
 // "09:00-10:00"
 export const slotLabel = (slot) => `${millTime(slot.starts_at)}-${millTime(slot.ends_at)}`
-
-// "2026-11-29" plus `days`, as dates (no time zone involved)
-export function addDays(day, days) {
-  const [year, month, date] = day.split('-').map(Number)
-  const next = new Date(Date.UTC(year, month - 1, date + days))
-  return next.toISOString().slice(0, 10)
-}
 
 // "08:00-12:00, 14:00-18:00" <-> [["08:00","12:00"],["14:00","18:00"]] (the calendar's editor)
 export function rangesToText(ranges) {

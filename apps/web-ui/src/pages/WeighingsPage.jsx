@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core'
@@ -64,8 +64,6 @@ import {
 const kg = (value) => (value === null || value === undefined || value === '' ? '—' : formatWeight(value))
 const SOURCES = ['manual', 'scale', 'forklift', 'import']
 const AUDIT_ROUTE = ROUTES.find((route) => route.id === 'audit')
-// the row a notification points at
-const HIGHLIGHT = { background: 'var(--app-selection)' }
 
 // The customer of a row: number and name (masked when the data come from the device's cache),
 // the weighing's number, and the customer's credit and compliance badges.
@@ -164,7 +162,6 @@ export default function WeighingsPage({ user }) {
   const [detailId, setDetailId] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [actionError, setActionError] = useState('')
-  const [highlightedId, setHighlightedId] = useState(null)
   // the confirmation on screen: confirm() resolves true or false when it closes
   const [dialog, setDialog] = useState(null)
   const answerDialog = useRef(null)
@@ -208,40 +205,23 @@ export default function WeighingsPage({ user }) {
     return registerOutboxEditor('weighing.create_manual', (item) => setManual({ initialForm: formFromBody(item.request?.body), replaceOpId: item.id }))
   }, [perms.manage])
 
-  // A notification about a weighing (focus target { type: 'weighing', id }): its row is
-  // highlighted and scrolled into view. One the list has not loaded (another day) is read by id,
-  // then the list shows every period, searched for its reference or its customer's number.
+  // A notification about a weighing (focus target { type: 'weighing', id }): the table marks its
+  // row (highlightId). One the list has not loaded (another day) is read by id, then the list
+  // shows every period, searched for its reference or its customer's number.
   const focusId = focusTarget?.type === 'weighing' && focusTarget.id != null ? String(focusTarget.id) : null
   const focusListed = focusId !== null && data.weighings.some((weighing) => String(weighing.id) === focusId)
   const [focusSearch, setFocusSearch] = useState(null) // { id, text }
   const focusSearched = focusSearch !== null && focusSearch.id === focusId
   const searchedListLoaded = focusSearched && !data.loading && !data.error
     && data.params?.period === 'all' && data.params?.search === focusSearch.text
-  const showAllPeriods = useRef(null)
-  showAllPeriods.current = () => setPeriod('all')
-  useEffect(() => {
-    if (!focusListed) return undefined
-    setHighlightedId(focusId)
-    const scroll = window.setTimeout(() => {
-      document.querySelector(`[data-weighing-id="${focusId}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-    }, 100)
-    const timer = window.setTimeout(() => {
-      setHighlightedId(null)
-      setFocusSearch(null)
-      clearFocusTarget()
-    }, 6000)
-    return () => {
-      window.clearTimeout(scroll)
-      window.clearTimeout(timer)
-    }
-  }, [focusListed, focusId, clearFocusTarget])
+  const showAllPeriods = useEffectEvent(() => setPeriod('all'))
   useEffect(() => {
     if (focusId === null || focusListed || focusSearched || data.loading) return undefined
     const controller = new AbortController()
     apiFetch(`/weighings/${focusId}/`, { signal: controller.signal })
       .then((weighing) => {
         setFocusSearch({ id: focusId, text: weighing?.source_ref || weighing?.customer?.customer_number || '' })
-        showAllPeriods.current()
+        showAllPeriods()
       })
       .catch((error) => {
         if (error?.name === 'AbortError') return
@@ -887,6 +867,11 @@ export default function WeighingsPage({ user }) {
         searchMode="server"
         onQueryChange={({ text }) => setSearch(text.trim())}
         searchQuery={focusSearch?.text}
+        highlightId={focusListed ? focusId : null}
+        onHighlightEnd={() => {
+          setFocusSearch(null)
+          clearFocusTarget()
+        }}
         searchProps={{ placeholder: t('weighings.search'), 'aria-label': t('weighings.search') }}
         toolbar={periodToolbar}
         quickFilters={quickFilters}
@@ -911,15 +896,10 @@ export default function WeighingsPage({ user }) {
             data-test-subj="weighings-empty"
           />
         )}
-        rowProps={(weighing) => {
-          const highlighted = highlightedId !== null && String(highlightedId) === String(weighing.id)
-          return {
-            'data-weighing-id': weighing.id,
-            'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
-            'data-highlighted': highlighted || undefined,
-            style: highlighted ? HIGHLIGHT : undefined,
-          }
-        }}
+        rowProps={(weighing) => ({
+          'data-weighing-id': weighing.id,
+          'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
+        })}
       />
 
       {manual && perms.manage && (

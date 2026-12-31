@@ -15,7 +15,15 @@ from ..idempotency import idempotent
 from ..models import AdminPolicy, QueueTicket, SianOperation, SianOperationCode, SianSubmission
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, SUPERUSER, policy_roles, roles_required
-from ..services.sian import SianError, bodies, certifications, classifications, register, review, submissions
+from ..services.sian import (
+    SianError,
+    bodies,
+    certifications,
+    classifications,
+    register,
+    review,
+    submissions,
+)
 from ..services.sian.review import LINE_RELATED, parse_day
 from .common import error_response, request_body
 
@@ -26,10 +34,6 @@ STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
 
 
-def _policy():
-    return AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-
-
 def _context(lines, policy):
     return {"tolerance": policy.sian_measured_tolerance_percent, "measured": bodies.measured_kg(lines)}
 
@@ -38,8 +42,8 @@ def _lines(day, policy):
     return review.with_due_state(SianOperation.objects.select_related(*LINE_RELATED), day, policy)
 
 
-def _line(pk, request, *, detail=True):
-    policy = _policy()
+def _line(pk, *, detail=True):
+    policy = AdminPolicy.read_current()
     line = _lines(timezone.localdate(), policy).filter(pk=pk).first()
     if line is None:
         return None
@@ -75,7 +79,7 @@ def _int_param(value, field):
 
 def filtered_lines(params):
     """The lines of the list with the filters of ``params``, each with its ``due_state``."""
-    day, policy = timezone.localdate(), _policy()
+    day, policy = timezone.localdate(), AdminPolicy.read_current()
     queryset = _lines(day, policy)
     raw = (params.get("status") or "").strip()
     if raw:
@@ -125,7 +129,7 @@ class SianOperationListView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
-        context = _context(page, _policy())
+        context = _context(page, AdminPolicy.read_current())
         response = paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
         ticket_id = (request.query_params.get("ticket_id") or "").strip()
         if ticket_id:
@@ -141,14 +145,14 @@ class SianOperationDetailView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        body = _line(pk, request)
+        body = _line(pk)
         if body is None:
             return error_response("Riga SIAN non trovata.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
         return Response(body)
 
     def patch(self, request, pk):
         review.patch(pk, request_body(request), actor=request.user)
-        return Response(_line(pk, request))
+        return Response(_line(pk))
 
 
 class SianCheckView(APIView):
@@ -189,7 +193,7 @@ class _LineActionView(APIView):
     @idempotent(projection=_ids_status)
     def post(self, request, pk):
         line = self.run(request, pk, request_body(request))
-        return Response(_line(line.id, request), status=status.HTTP_201_CREATED if self.action == "rettifica" else status.HTTP_200_OK)
+        return Response(_line(line.id), status=status.HTTP_201_CREATED if self.action == "rettifica" else status.HTTP_200_OK)
 
 
 class SianUnconfirmView(_LineActionView):
@@ -230,7 +234,7 @@ class SianManualView(APIView):
     @idempotent(projection=_ids_status)
     def post(self, request):
         line = review.record_manual(request_body(request), actor=request.user)
-        return Response(_line(line.id, request), status=status.HTTP_201_CREATED)
+        return Response(_line(line.id), status=status.HTTP_201_CREATED)
 
 
 class SianRebuildView(APIView):
@@ -373,7 +377,7 @@ class SianDeadlinesView(APIView):
 
     def get(self, request):
         day = timezone.localdate()
-        policy = _policy()
+        policy = AdminPolicy.read_current()
         return Response({**review.due_counts(day, policy), "due_warning_days": policy.sian_due_warning_days or 0,
                          "day": day.isoformat()})
 

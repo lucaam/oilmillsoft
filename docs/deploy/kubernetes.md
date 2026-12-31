@@ -39,7 +39,11 @@ Il backend all'avvio esegue ancora `ensure_device_tokens`, `configure_sso` e `fi
 - **Tutto il traffico passa da nginx.** L'HTTPRoute manda tutti i percorsi dell'host al Service `oilmillsoft-web`: `/`, `/api/`, `/ws/`, `/admin/`, `/static/`, `/media/`, `/manuale/`, `/sw.js`, `/manifest.webmanifest`. Mai `/api/` o `/ws/` direttamente al backend: CSP, cache e header di sicurezza li mette nginx, e Traefik non deve cambiarli (HSTS su Traefik invece va bene).
 - **Proxy: `numProxies`** (`OILMILL_NUM_PROXIES` di web, backend, worker e beat) conta i proxy davanti al backend che aggiungono un indirizzo a `X-Forwarded-For`, nginx del chart compreso: il default 2 è Traefik più nginx. Un proxy in più per ogni CDN fidata davanti: Cloudflare → Traefik → nginx → backend = **3**, come nella UAT. Con 2 dietro Cloudflare l'app leggerebbe l'IP del nodo edge di Cloudflare, uno solo per molti client, nel throttling e nell'audit. Mai più dei proxy davvero presenti: un client sceglierebbe il proprio IP scrivendolo nell'header.
 - **Uscita sulla 443** da backend e worker verso Authentik (`auth.${DOMAIN}`, con certificato valido: con il debug spento il provider deve essere HTTPS), verso i servizi push (`fcm.googleapis.com`, `*.push.services.mozilla.com`, `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`), verso `nominatim.openstreetmap.org` (i suggerimenti degli indirizzi, `OILMILL_ADDRESS_LOOKUP_ENABLED`) e verso il DNS. Oggi flannel non applica le NetworkPolicy; se un giorno ce ne sarà una di egress, va aperta per queste destinazioni.
-- **Immagini come `tag@digest`**: il conftest del cluster rifiuta le immagini senza digest. Il chart le rende come `repository:tag@digest` quando `images.*.digest` è impostato; Valkey è già fissato per digest nel chart.
+- **Immagini come `tag@digest`**: il conftest del cluster rifiuta le immagini senza digest. Un chart pubblicato fissa già le sue immagini: il rilascio scrive in `images.*.releaseDigest` il digest degli indici firmati, e senza altri valori il chart installa `repository:X.Y.Z@digest`. `releaseDigest` vale solo finché `images.*.tag` e `images.*.digest` sono vuoti (non va impostato a mano): chi imposta il proprio tag ottiene quel tag, mai il digest di un'altra versione. Valkey è già fissato per digest nel chart. Nei values dell'installazione le immagini si possono fissare in due modi, tutti e due validi:
+    - `tag: "X.Y.Z"` più `digest: sha256:...`, reso come `repository:X.Y.Z@sha256:...`;
+    - `tag: "X.Y.Z@sha256:..."`, preso così com'è. È la forma della UAT, quella che legge il regex manager di Renovate del repository Flux. Con un digest nel tag, `digest` resta vuoto: con tutti e due il chart si rifiuta di rendere.
+
+    Con il chart che fissa i digest da solo, le chiavi `images.*` dell'`HelmRelease` sono facoltative. Nel repository Flux vanno tenute: il regex manager di Renovate le aggiorna insieme al chart, nella stessa pull request, e restano il riferimento esplicito `tag@digest` delle immagini installate, quello che serve per un rollback.
 - **Storage**: il PVC dell'archivio lo crea il cluster (`nfs-flash`, `ReadWriteMany`): backend, worker e web lo montano insieme. Tutti i pod chiedono l'`fsGroup` 1000; se lo storage non lo applica, la cartella del volume deve essere scrivibile dall'utente 1000 (il backend scrive il logo, nginx lo legge).
 
 ## Secret
@@ -186,6 +190,7 @@ spec:
     # Cloudflare, Traefik and nginx append to X-Forwarded-For: one proxy more than the default 2
     numProxies: 3
     # tag@digest, from the "Artifacts" of the GitHub release (the same release as the chart).
+    # Optional (the chart pins its own images); "0.1.0@sha256:<digest>" in tag works too.
     images:
       backend:
         tag: "0.1.0"
@@ -341,4 +346,4 @@ Spenti di default: in UAT non servono.
 
 ## Aggiornamenti
 
-Ogni rilascio pubblica chart e immagini con la stessa versione. Per aggiornare, nel repository Flux porta a quella versione `spec.ref` dell'`OCIRepository` (tag e digest del chart) e `images.*.tag`/`images.*.digest` dell'`HelmRelease`, con i valori della sezione *Artifacts* della release GitHub. Il Job delle migrazioni gira prima dei pod nuovi. Rollback: [RELEASE.md](../../RELEASE.md#rollback).
+Ogni rilascio pubblica chart e immagini con la stessa versione. Per aggiornare, nel repository Flux porta a quella versione `spec.ref` dell'`OCIRepository` (tag e digest del chart) e `images.*.tag`/`images.*.digest` dell'`HelmRelease` (o il solo `tag` nella forma `X.Y.Z@sha256:...`), con i valori della sezione *Artifacts* della release GitHub. Il Job delle migrazioni gira prima dei pod nuovi. Rollback: [RELEASE.md](../../RELEASE.md#rollback).

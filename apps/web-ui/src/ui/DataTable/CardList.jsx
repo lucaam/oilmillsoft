@@ -1,6 +1,6 @@
 import { Box, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
 import { columnKey } from './columns'
-import { RowCheckbox, cellContent, isEmptyContent, rowAttributes } from './cells'
+import { RowCheckbox, cellContent, highlightAttributes, isEmptyContent, rowAttributes } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
 
 const SELECTED_BG = 'var(--app-selection)'
@@ -24,13 +24,20 @@ export function cardLayout(columns, rowHeader) {
   }
 }
 
-function Card({ row, id, layout, selection, primaryAction, actions, rowProps, expanded, touch }) {
+function Card({ row, id, layout, selection, primaryAction, actions, rowProps, expanded, highlighted, highlightRef, touch }) {
   const selected = selection?.selected.has(id) ?? false
   const primary = primaryAction ? primaryAction(row) : null
   const inline = layout.inline.map((column) => ({ column, content: cellContent(column, row) })).filter(({ content }) => !isEmptyContent(content))
   const pairs = layout.pairs.map((column) => ({ column, content: cellContent(column, row) })).filter(({ content }) => !isEmptyContent(content))
   return (
-    <Paper component="li" withBorder p="sm" bg={selected ? SELECTED_BG : undefined} {...rowAttributes(rowProps, row)}>
+    <Paper
+      component="li"
+      withBorder
+      p="sm"
+      bg={selected ? SELECTED_BG : undefined}
+      {...rowAttributes(rowProps, row)}
+      {...highlightAttributes(highlighted, highlightRef)}
+    >
       <Group gap="xs" wrap="nowrap" align="flex-start">
         {selection && (
           <Box onClick={(event) => event.stopPropagation()} pt={2}>
@@ -73,7 +80,7 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
 }
 
 // A list on a phone: one compact card per row, each a list item.
-export default function CardList({ columns, rows, idOf, rowHeader, caption, selection, primaryAction, actions, rowProps, expandedRows, skeletonRows = 0, touch }) {
+export default function CardList({ columns, rows, idOf, rowHeader, caption, selection, primaryAction, actions, rowProps, expandedRows, highlightKey, highlightRef, skeletonRows = 0, touch }) {
   const listProps = { component: 'ul', direction: 'column', gap: 'xs', p: 0, m: 0, role: 'list', 'aria-label': typeof caption === 'string' ? caption : undefined, style: { listStyle: 'none' } }
   if (skeletonRows > 0) {
     return (
@@ -104,6 +111,8 @@ export default function CardList({ columns, rows, idOf, rowHeader, caption, sele
             actions={actions}
             rowProps={rowProps}
             expanded={expandedRows?.[id]}
+            highlighted={highlightKey != null && String(id) === highlightKey}
+            highlightRef={highlightRef}
             touch={touch}
           />
         )

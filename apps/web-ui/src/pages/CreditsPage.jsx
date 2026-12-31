@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActionIcon, Box, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, Tooltip } from '@mantine/core'
 import { IconChevronDown, IconChevronRight, IconDownload, IconMail } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -7,13 +7,14 @@ import { can } from '../capabilities'
 import CustomerAccountPanel from '../features/credits/CustomerAccountPanel'
 import FiscalDocumentsTab from '../features/credits/FiscalDocumentsTab'
 import PaymentFlyout from '../features/credits/PaymentFlyout'
-import { downloadCsv, errorText, warningText } from '../features/credits/creditsApi'
+import { errorText, warningText } from '../features/credits/creditsApi'
 import { SEVERITY_TONE } from '../features/compliance/complianceModel'
 import PaymentReminderAction from '../features/notifications/PaymentReminderAction'
 import { apiFetch, onDataChanged } from '../lib/api'
+import { downloadApiFile } from '../lib/download'
 import { formatDate, formatEuro, millToday } from '../lib/format'
 import { useConnectivity } from '../offline/ConnectivityProvider'
-import { DataTable, DecimalInput, EmptyState, ErrorAlert, Page, StatusBadge, notify, useTabParam } from '../ui'
+import { DataTable, DecimalInput, EmptyState, ErrorAlert, Page, StatTile, StatusBadge, notify, useTabParam } from '../ui'
 
 const TABS = ['credits', 'documents']
 const STATUSES = ['with_residual', 'overdue', 'not_overdue', 'all']
@@ -65,16 +66,6 @@ function WarningBadge({ warning }) {
   return text ? badge : <Tooltip label={warning.code}>{badge}</Tooltip>
 }
 
-function Stat({ label, value, color, children, ...rest }) {
-  return (
-    <Paper withBorder p="sm" {...rest}>
-      <Text size="xs" c="dimmed">{label}</Text>
-      <Text fw={700} size="lg" c={color}>{value}</Text>
-      {children}
-    </Paper>
-  )
-}
-
 // Today's cash by method, a tile of the header: { summary, error, reload }. A failed read leaves
 // the tile at "—" and the list unaffected; the page shows the error.
 function useCashToday() {
@@ -92,7 +83,7 @@ function useCashToday() {
 function CashToday({ summary }) {
   const { t } = useTranslation()
   return (
-    <Stat label={t('credits.page.today')} value={summary ? formatEuro(summary.total) : '—'} data-test-subj="credits-stat-today">
+    <StatTile title={t('credits.page.today')} value={summary ? formatEuro(summary.total) : '—'} testSubj="credits-stat-today">
       {summary && summary.methods.length > 0 && (
         <Stack gap={0}>
           {summary.methods.map((entry) => (
@@ -101,7 +92,7 @@ function CashToday({ summary }) {
           {Number(summary.undocumented) > 0 && <Text size="xs" c="dimmed">{t('credits.page.undocumented', { amount: formatEuro(summary.undocumented) })}</Text>}
         </Stack>
       )}
-    </Stat>
+    </StatTile>
   )
 }
 
@@ -182,7 +173,7 @@ function CreditsTab({ user }) {
     const params = new URLSearchParams(query)
     if (search.trim()) params.set('q', search.trim())
     try {
-      await downloadCsv(`/credits/export.csv?${params}`, 'crediti.csv')
+      await downloadApiFile(`/credits/export.csv?${params}`, 'crediti.csv')
     } catch (err) {
       notify.error(errorText(err, 'credits.page.export_failed'))
     }
@@ -272,9 +263,9 @@ function CreditsTab({ user }) {
   return (
     <Stack gap="md">
       <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
-        <Stat label={t('credits.page.total_residual')} value={formatEuro(totals?.residual)} data-test-subj="credits-stat-residual" />
-        <Stat label={t('credits.page.total_overdue')} value={formatEuro(totals?.overdue)} color="red" data-test-subj="credits-stat-overdue" />
-        <Stat label={t('credits.page.customers_overdue')} value={String(totals?.customers_overdue ?? '—')} data-test-subj="credits-stat-customers-overdue" />
+        <StatTile title={t('credits.page.total_residual')} value={formatEuro(totals?.residual)} testSubj="credits-stat-residual" />
+        <StatTile title={t('credits.page.total_overdue')} value={formatEuro(totals?.overdue)} color="red" testSubj="credits-stat-overdue" />
+        <StatTile title={t('credits.page.customers_overdue')} value={String(totals?.customers_overdue ?? '—')} testSubj="credits-stat-customers-overdue" />
         <CashToday summary={cash.summary} />
       </SimpleGrid>
       <ErrorAlert error={cash.error} title={t('credits.page.cash_failed')} onRetry={cash.reload} data-test-subj="credits-cash-error" />

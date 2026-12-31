@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button, Group, Radio, Select, Stack, TextInput } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
-import { documentLabel, errorText, loadUsableDocuments, newIdempotencyKey, parseAmount } from './creditsApi'
+import { documentLabel, errorText, newIdempotencyKey, parseAmount, useUsableDocuments } from './creditsApi'
 
 const MODES = ['commercial', 'invoice', 'existing']
 
@@ -20,24 +20,15 @@ export default function LinkDocumentFlyout({ payment, customerLabel, onClose, on
   const [issuedOn, setIssuedOn] = useState(millToday())
   const [rtSerial, setRtSerial] = useState('')
   const [amount, setAmount] = useState('')
-  const [documents, setDocuments] = useState([])
+  const usable = useUsableDocuments(payment.customer_id)
   const [selected, setSelected] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const keyRef = useRef(null)
 
-  useEffect(() => {
-    let cancelled = false
-    if (payment.customer_id) {
-      // without the list the other two modes still work: an empty choice is the only loss
-      loadUsableDocuments(payment.customer_id).then((list) => !cancelled && setDocuments(list)).catch(() => {})
-    }
-    return () => { cancelled = true }
-  }, [payment.customer_id])
-
-  const options = useMemo(() => documents.map((document) => ({
+  const options = useMemo(() => usable.documents.map((document) => ({
     label: `${documentLabel(t, document)} · ${formatEuro(document.amount)}`, value: String(document.id),
-  })), [documents, t])
+  })), [usable.documents, t])
 
   const body = () => {
     if (mode === 'existing') return selected ? { fiscal_document_id: Number(selected) } : null
@@ -103,8 +94,11 @@ export default function LinkDocumentFlyout({ payment, customerLabel, onClose, on
         </Stack>
       </Radio.Group>
       {mode === 'existing' ? (
-        <Select label={t('credits.payment.document_existing')} data={options} value={selected} onChange={setSelected} searchable
-          data-test-subj="recon-link-existing" />
+        <>
+          <Select label={t('credits.payment.document_existing')} data={options} value={selected} onChange={setSelected} searchable
+            data-test-subj="recon-link-existing" />
+          <ErrorAlert error={usable.error} title={t('credits.link_existing.load_failed')} onRetry={usable.retry} data-test-subj="recon-link-existing-error" />
+        </>
       ) : (
         <>
           <TextInput label={t('credits.payment.document_number')} value={number} maxLength={40}

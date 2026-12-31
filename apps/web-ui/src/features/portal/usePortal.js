@@ -37,15 +37,13 @@ export function unlockErrorMessage(t, error, fallback) {
 // The portal of one QR token: the key of this tab, the data it opens, unlock, logout, the
 // receipt and the refresh every 60 s while the partita waits or mills. `notice`: why the PIN is
 // asked again ('session_ended' after a 401: the key expired, or a reprint issued a new PIN).
+// One token per instance: CustomerPortal mounts another one for another token.
 export default function usePortal(token) {
   const { t, i18n } = useTranslation()
   const [key, setKey] = useState(() => readPortalKey(token))
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(Boolean(key))
-  const [refusal, setRefusal] = useState(null) // { token, error: { message, code } }
-  // a refusal speaks of its link: another link does not show it
-  const error = refusal?.token === token ? refusal.error : null
-  const setError = useCallback((value) => setRefusal(value ? { token, error: value } : null), [token])
+  const [error, setError] = useState(null) // { message, code }
   // the read's error and an action's apart: the refresh must not clear why the receipt failed
   const [readError, setReadError] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -61,7 +59,7 @@ export default function usePortal(token) {
     setKey(null)
     setData(null)
     setLoading(false)
-    setRefusal(null)
+    setError(null)
     setNotice(reason)
   }, [token])
 
@@ -121,7 +119,7 @@ export default function usePortal(token) {
     } finally {
       setUnlocking(false)
     }
-  }, [token, t, setError])
+  }, [token, t])
 
   const logout = useCallback(() => {
     setReadError(null)
@@ -142,7 +140,7 @@ export default function usePortal(token) {
     } finally {
       setDownloading(false)
     }
-  }, [token, i18n.language, t, endSession, setError])
+  }, [token, i18n.language, t, endSession])
 
   return { key, data, loading, error: error ?? readError, notice, unlocking, downloading, unlock, logout, downloadReceipt, reload: load }
 }

@@ -380,7 +380,7 @@ def lock_key(source_key) -> list:
     )
 
 
-def _cancel(line, *, actor, reason, event="sian.draft_cancelled"):
+def _cancel(line, *, actor, reason):
     """A line never sent cancelled by the system (its fact is gone, or a revision no longer
     needed): the reason of the revision is kept aside, so that the line restored has it again."""
     before = audit_data(line)

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { createRef, useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, TextInput, mergeMantineTheme } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, TextInput, Tooltip, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
@@ -122,6 +122,22 @@ describe('theme', () => {
   })
 })
 
+describe('StatusBadge', () => {
+  it('gives its ref the badge element', () => {
+    const ref = createRef()
+    renderUi(<StatusBadge ref={ref} tone="success" data-test-subj="state">Validata</StatusBadge>)
+    expect(ref.current).toBe(screen.getByTestId('state'))
+  })
+
+  // the hover listeners of a tooltip go on the element its ref reaches
+  it('is the target of a Tooltip, which opens on hover', async () => {
+    renderUi(<Tooltip label="Manca il codice fiscale"><StatusBadge tone="warning" data-test-subj="state">Incompleto</StatusBadge></Tooltip>)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByTestId('state'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Manca il codice fiscale')
+  })
+})
+
 describe('ErrorAlert', () => {
   it('shows the message of an API refusal and offers a retry', () => {
     const retry = vi.fn()
@@ -129,6 +145,21 @@ describe('ErrorAlert', () => {
     expect(screen.getByTestId('save-error')).toHaveTextContent('Cliente già presente')
     fireEvent.click(screen.getByTestId('save-error-retry'))
     expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('names its retry button with the retryTestSubj a page gives', () => {
+    const retry = vi.fn()
+    renderUi(<ErrorAlert error="Impossibile caricare le botti" onRetry={retry} retryTestSubj="tanks-retry" data-test-subj="tanks-error" />)
+    fireEvent.click(screen.getByTestId('tanks-retry'))
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('tanks-retry')).toHaveTextContent('Riprova')
+    expect(screen.queryByTestId('tanks-error-retry')).not.toBeInTheDocument()
+  })
+
+  it('puts the retry button on a line of its own, under a message that follows a title', () => {
+    renderUi(<ErrorAlert title="Incasso di oggi non letto" error="Errore del server (500)" onRetry={() => {}} data-test-subj="cash-error" />)
+    expect(screen.getByTestId('cash-error')).toHaveTextContent('Errore del server (500)')
+    expect(screen.getByTestId('cash-error-retry')).toHaveStyle({ display: 'block' })
   })
 
   it('renders nothing without an error', () => {
@@ -194,6 +225,14 @@ describe('FormDrawer', () => {
     expect(panel.parentElement.style.flexDirection).toBe('')
     fireEvent.click(screen.getByTestId('customer-drawer-submit'))
     expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a margin of the theme between a field it scrolls to and its header or footer', () => {
+    renderUi(<FormDrawer title="Nuovo cliente" onSubmit={() => {}} onClose={() => {}} data-test-subj="customer-drawer"><input aria-label="name" /></FormDrawer>)
+    // the box that scrolls around the fields
+    let body = screen.getByLabelText('name')
+    while (body && body.style.overflowY !== 'auto') body = body.parentElement
+    expect(body.style.scrollPaddingBlock).toBe('var(--mantine-spacing-md)')
   })
 
   it('does not submit while busy', () => {

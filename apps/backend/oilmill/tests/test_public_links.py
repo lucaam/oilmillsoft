@@ -5,7 +5,7 @@ import pytest
 from django.core.cache import cache
 from django.utils import timezone
 
-from oilmill.models import PublicLink, QueueTicket, UserProfile
+from oilmill.models import AuditEvent, PublicLink, QueueTicket, UserProfile
 from oilmill.services import receipts
 from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
 
@@ -140,6 +140,16 @@ def test_unlock_reveals_the_name_and_locks_after_repeated_failures(client):
     assert (locked.status_code, locked.json()["code"], "disabled" in locked.json()) == (429, "too_many_attempts", False)
 
 
+def test_a_successful_unlock_is_audited_with_ids_only(client):
+    _, weighing = _ticket_with_weighing(birth_year=1975)  # born 1975-05-04
+    token = PublicLink.for_weighing(weighing).token
+    assert _unlock(client, token, "1975-05-04").status_code == 200
+    event = AuditEvent.objects.get(event_type="public.unlock")
+    assert (event.actor_id, event.target_type, event.target_id) == (None, "weighing", str(weighing.id))
+    assert {key: value for key, value in event.payload.items() if key != "client"} == {
+        "weighing_id": weighing.id, "customer_number": weighing.customer.customer_number}
+
+
 def test_the_year_alone_no_longer_unlocks(client):
     # The token is shown as a QR code on the public TV: the year could be guessed in a few tries.
     _, weighing = _ticket_with_weighing(birth_year=1975)
@@ -207,6 +217,14 @@ def test_the_tv_payload_has_no_unlock_links(client):
     _ticket_with_weighing()
     entry = client.get("/api/v1/public-queue/").json()["queue"][0]
     assert "public_unlock_url" not in entry and entry["public_token"]
+
+def test_the_tv_qr_is_cached_for_an_hour_while_its_page_is_never_cached(client):
+    ticket, _weighing = _ticket_with_weighing()
+    token = next(item for item in client.get("/api/v1/public-queue/").json()["queue"] if item["id"] == ticket.id)["public_token"]
+    qr, page = client.get(f"/api/v1/public/partite/{token}/qr/"), client.get(f"/api/v1/public/partite/{token}/")
+    assert (qr.status_code, qr["Content-Type"], qr["Cache-Control"]) == (200, "image/svg+xml", "public, max-age=3600")
+    assert (page.status_code, page["Cache-Control"]) == (200, "no-store")
+
 
 def test_the_tv_qr_answers_as_its_page_for_a_forged_token_or_a_partita_off_the_tv(client):
     ticket, _weighing = _ticket_with_weighing()

@@ -11,7 +11,6 @@
     "title": "Provenance of the weighing",
     "subtitle": "{{customer}} · {{when}}",
     "load_failed": "Could not load the provenance",
-    "retry": "Retry",
     "read_only_validated": "Validated weighing: the office corrects its provenance.",
     "read_only_milling": "The partita is already being milled: an administrator corrects its provenance.",
     "conflict": "The weighing changed in the meantime: reload to see the current data.",

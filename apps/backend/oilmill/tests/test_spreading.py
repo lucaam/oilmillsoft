@@ -365,7 +365,8 @@ def test_parcels_validation_and_privacy(office, monkeypatch, django_capture_on_c
     assert response.status_code == 201, response.content
     assert (response.json()["holder"]["full_name"], response.json()["check_stale"]) == ("Vito Lacatena", False)
     assert office.get(PARCELS)["Cache-Control"] == "no-store"  # the holders: never cached
-    assert h.post(office, PARCELS, body).json()["code"] == "duplicate_parcel"
+    taken = h.post(office, PARCELS, body)
+    assert (taken.status_code, taken.json()["code"], taken.json()["field"]) == (409, "duplicate_parcel", "parcel")
     assert h.post(office, PARCELS, {**body, "parcel": "89", "area_ha": "1.00001"}).json()["code"] == "invalid_decimal"
     assert h.post(office, PARCELS, {**body, "parcel": "89", "utilized_area_ha": "2"}).json()["code"] == "invalid_area"
     assert h.post(office, PARCELS, {**body, "parcel": "89", "comune_code": "BARI"}).json()["code"] == "invalid_comune_code"

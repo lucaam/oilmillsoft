@@ -419,7 +419,7 @@ def test_one_active_item_per_article_in_a_list_and_the_copy_keeps_the_article(ad
     url = f"/api/v1/price-lists/{price_list.id}/items/"
     assert post(admin, url, _item_body(product)).status_code == 201
     second = post(admin, url, _item_body(product, code="NOC20B"))
-    assert (second.status_code, second.json()["code"]) == (400, "by_product_item_exists")
+    assert (second.status_code, second.json()["code"]) == (409, "by_product_item_exists")
     assert post(admin, url, _item_body(product, code="NOC20B", is_active=False)).status_code == 201
     copy = post(admin, "/api/v1/price-lists/", {"name": "Listino copiato", "valid_from": "2030-01-01", "copy_from": price_list.id})
     assert copy.status_code == 201

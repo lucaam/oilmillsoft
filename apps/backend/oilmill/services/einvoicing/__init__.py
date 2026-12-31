@@ -46,6 +46,6 @@ def adapter(name=None):
     return adapter_class() if adapter_class is not None else None
 
 
-from .manual import ManualXmlV1Adapter  # noqa: E402 (the registry above first)
+from .manual import ManualXmlV1Adapter  # after the registry: manual imports it
 
 register(ManualXmlV1Adapter)

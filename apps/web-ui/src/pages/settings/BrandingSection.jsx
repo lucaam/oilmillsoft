@@ -48,7 +48,7 @@ function BrandingForm({ settings, onSaved }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
-  // the colours come with the server's fields: an older backend has none, and no colour section
+  // after a failed read (settings {}) there are no colours to show: a save would reset them
   const withColors = COLOR_KEYS.every((key) => Object.prototype.hasOwnProperty.call(settings, colorField(key)))
   const setColor = (key, value) => {
     setBranding((previous) => ({ ...previous, colors: { ...previous.colors, [key]: value } }))

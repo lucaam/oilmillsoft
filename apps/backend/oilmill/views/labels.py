@@ -29,7 +29,7 @@ from ..services import bottling, delivery_notes, finished_goods, labels
 from ..services.common import iso, text, username
 from ..services.labels import LabelError
 from . import bottling as bottling_views
-from .archive import ProtectedFileView
+from .archive import NoStoreMixin, ProtectedFileView
 from .common import acknowledged, flag, id_param, paginate, request_body
 from .policy_sections import section_view
 
@@ -582,7 +582,7 @@ class MovementReverseView(APIView):
                          "reversal": movement_payload(_movements().get(pk=reversal.pk))})
 
 
-class SalesView(bottling_views.NoStoreMixin, APIView):
+class SalesView(NoStoreMixin, APIView):
     """POST (``labels.write``): the DDT ``product_sale`` of packages of the mill's lots."""
 
     permission_classes = [capability("labels.write")]

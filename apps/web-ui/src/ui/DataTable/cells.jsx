@@ -9,6 +9,9 @@ export function rowAttributes(rowProps, row) {
   return { ...given }
 }
 
+// the mark of the row a page points at, spread after the page's own attributes so they cannot undo it
+export const highlightAttributes = (highlighted, ref) => (highlighted ? { ref, bg: 'var(--app-selection)', 'data-highlighted': true } : null)
+
 const hasField = (column) => typeof column.field === 'string' && column.field !== ''
 
 // A column with a field renders render(value, row), one without render(row).

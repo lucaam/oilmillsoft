@@ -1,17 +1,8 @@
 """Data seeding of the development tools: the debug endpoints and ``manage.py seed_e2e``.
 
-- ``wipe_operational_data`` removes customers, weighings (with parcels and receipts), queue
-  (with charges, deliveries and notices), batches, tanks, price lists, audit events,
-  campaigns and numbering counters, the wave E data (credits, payments, fiscal documents,
-  reconciliation items, oil corrections, campaign profiles), the wave F data (SIAN lines and
-  submissions, delivery notes, bottling runs and requests, by-products with their movements and
-  sales) and the wave G data (e-invoices with their lines and receipts, the spreading register,
-  notices and plots, the vegetation water and its containers, the pomace movements and
-  inventories, the HACCP entries, non-conformities and compliance documents, the temperature
-  readings, samples and analyses, the protected files); users, configuration, administrative
-  policies, legal thresholds, cultivars, notice templates, packaging formats, SIAN operation
-  codes, processing lines, laboratories and panels, quality limits, spreading rule sets, HACCP
-  register types, e-invoice series and code tables are kept.
+- ``wipe_operational_data`` removes the operational data (customers, weighings, partite, stock,
+  documents, registers, audit events, campaigns and counters); users, configuration and reference
+  data are kept.
 - ``seed_extended`` builds the large pseudo-random history used by the
   "seed test data" debug button (270 days, 180 customers).
 - ``seed_e2e`` builds the small *deterministic* dataset the Playwright suite
@@ -134,14 +125,14 @@ E2E_SSO_EMAIL_USERS = [
     ("e2e.link", UserProfile.ROLE_VIEWER, "link@oilmill.test"),
     ("e2e.unverified", UserProfile.ROLE_VIEWER, "unverified@oilmill.test"),
 ]
-E2E_FILLER_CUSTOMERS = 55  # > one API page (25); reserved ranges per WP:
-# C0006-C0035 general filler, C0036-C0040 WP5 (queue), C0041-C0045 WP6 (weighings),
-# C0046-C0050 WP7 (customers), C0051-C0055 WP8 (other lists), C0056-C0060 WP3 (offline)
+E2E_FILLER_CUSTOMERS = 55  # > one API page (25); ranges reserved to the E2E specs:
+# C0006-C0035 general filler, C0036-C0040 queue, C0041-C0045 weighings,
+# C0046-C0050 customers, C0051-C0055 other lists, C0056-C0060 offline
 
 
 def _legacy_movement(**fields):
     """A tank movement as the generic API writes it (litres, type, batch), in the form the stock
-    of wave E reads (services.tanks.to_stock_form: direction, kg, owner and partita)."""
+    reads (services.tanks.to_stock_form: direction, kg, owner and partita)."""
     movement = TankMovement(**fields)
     tank_service.to_stock_form(movement)
     movement.save()
@@ -149,30 +140,11 @@ def _legacy_movement(**fields):
 
 
 def wipe_operational_data():
-    """Delete the operational data, children before parents (PROTECT relations).
-
-    Reconciliation items first; then wave F: SIAN lines (their revisions unlinked first),
-    submissions and oil classifications, delivery notes, bottling runs and requests (their lines with them), by-product
-    movements (reversals first) and sales. Then wave E: allocations, payments, document links and
-    fiscal documents, credits, tank movements (reversals before what they reverse; they hold the
-    oil corrections), oil corrections and campaign profiles. Then deliveries, charges, notices,
-    receipts and parcels before batches, tanks, partite, weighings, customers and campaigns; the
-    price lists and the by-products they price too. Reference data and configuration stay
-    (cultivars, notice templates, settings, administrative policies, legal thresholds, packaging
-    formats, SIAN operation codes).
-
-    Wave G, after the reconciliation items: the e-invoices (their credit notes unlinked first;
-    their lines PROTECT partite, charges and DDT, they PROTECT their fiscal document) and receipts;
-    the spreading events, notices and plots; the vegetation water movements (reversals first) and
-    containers; the pomace movements (reversals first) and inventories; the HACCP entries,
-    non-conformities and compliance documents; the temperature readings. The analyses and samples
-    after the oil classifications that cite them, the protected files after every row that cites
-    them, and the RT originals unlinked before the fiscal documents. Kept: processing lines,
-    laboratories, panels, quality limits, spreading rule sets, HACCP register types, e-invoice series
-    and code tables."""
+    """Delete the operational data, children before parents (PROTECT relations); reference data
+    and configuration stay."""
     ReconciliationItem.objects.all().delete()  # PROTECT on payments, documents, partite, SIAN lines, sales, containers
     EInvoiceReceipt.objects.all().delete()  # PROTECT on the e-invoice, its file and its transmission
-    EInvoiceTransmission.objects.all().delete()  # WG-F: PROTECT on the e-invoice and its file
+    EInvoiceTransmission.objects.all().delete()  # PROTECT on the e-invoice and its file
     # a credit note PROTECTs the invoice it corrects and cannot lose it (a TD04 names its original),
     # a replacement the discarded invoice it replaces: the e-invoices nobody corrects nor replaces
     # first, until none is left (the chains are short)
@@ -197,7 +169,7 @@ def wipe_operational_data():
     SianOperation.objects.update(corrects=None)  # a revision PROTECTs the line it corrects
     SianOperation.objects.all().delete()  # PROTECT on runs, notes, batches, movements, tanks, submissions
     SianSubmission.objects.all().delete()
-    # wave H (WH-C), before WH-P's rows: the payments to the members (their e-invoice lines went with the
+    # before the purchases: the payments to the members (their e-invoice lines went with the
     # e-invoices), what the cooperative owes them (PROTECT on members, plans, ristorni, the members'
     # documents), the ristorni (their allocations PROTECT the shares' movements), the plans' lines (PROTECT
     # on intakes, analyses, pools, members), the pools, the plans (adjustments first), the commitments, the
@@ -212,14 +184,14 @@ def wipe_operational_data():
     MemberCommitment.objects.all().delete()
     MemberShareMovement.objects.all().delete()
     Member.objects.all().delete()
-    # wave H (WH-P): what cites the analyses, the files, the DDT, the movements and the contracts first
+    # the purchases: what cites the analyses, the files, the DDT, the movements and the contracts first
     PurchaseDocumentLink.objects.all().delete()
     PurchaseDocument.objects.all().delete()  # PROTECT on the supplier and the file
     SupplierPaymentAllocation.objects.all().delete()  # PROTECT on the intakes and the oil purchases
     PaymentAllocation.objects.filter(bulk_sale__isnull=False).delete()  # PROTECT on the bulk sale
     BulkOilSale.objects.all().delete()  # its lines with it (PROTECT on movements, tanks, analyses, DDT)
     OilPurchase.objects.all().delete()  # PROTECT on movements, tanks, files, partite, contracts
-    OliveIntake.objects.update(contract=None, analysis=None)  # deleted below with the other wave H rows
+    OliveIntake.objects.update(contract=None, analysis=None)  # the intakes are deleted below
     PurchaseContractPrice.objects.all().delete()
     PurchaseContract.objects.all().delete()  # PROTECT on the counterparty and the signed file
     OilClassification.objects.all().delete()  # PROTECT on tanks, owners and analyses
@@ -227,16 +199,16 @@ def wipe_operational_data():
     OilSample.objects.all().delete()  # PROTECT on tanks, owners, partite and lots
     ProductArticle.objects.update(organic_logo=None)  # the articles are deleted below, the logo is a file
     ProtectedFile.objects.all().delete()  # after every row that cites one
-    # wave H (H0): the payments to the suppliers and their allocations, the olive intakes (PROTECT on
+    # the payments to the suppliers and their allocations, the olive intakes (PROTECT on
     # weighings, suppliers, campaigns), the movements of the finished product (reversals first; PROTECT
     # on lots, formats and DDT)
     SupplierPaymentAllocation.objects.all().delete()
     SupplierPayment.objects.all().delete()
     OliveIntake.objects.all().delete()
-    # WH-E: the prints of labels PROTECT their lots, articles and templates (the texts and the templates
+    # the prints of labels PROTECT their lots, articles and templates (the texts and the templates
     # stay: the mill's configuration, as the formats)
     LabelPrint.objects.all().delete()
-    # WH-R: the counter's returns (their lines PROTECT the sale's lines and the movements, their RT
+    # the counter's returns (their lines PROTECT the sale's lines and the movements, their RT
     # document), the movements of the finished product (below), then the counter's sales (their lines
     # PROTECT lots, articles, formats, by-products and price items; they PROTECT their RT documents)
     # once their by-product sales let them go, and the daily closes
@@ -255,7 +227,7 @@ def wipe_operational_data():
     PaymentAllocation.objects.all().delete()
     Payment.objects.all().delete()  # PROTECT on its fiscal document
     FiscalDocumentCredit.objects.all().delete()
-    # a void or a return of the RT PROTECTs its original and cannot lose it (wave G): the documents
+    # a void or a return of the RT PROTECTs its original and cannot lose it: the documents
     # nobody voids or returns first, until none is left
     while FiscalDocument.objects.filter(rt_corrections__isnull=True).delete()[0]:
         pass
@@ -275,7 +247,7 @@ def wipe_operational_data():
     StorageTank.objects.all().delete()
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
-    # wave H (WH-B): the bookings (PROTECT on customers, slots and privacy notices; their codes with them)
+    # the bookings (PROTECT on customers, slots and privacy notices; their codes with them)
     # and their slots; the calendars, the closures and the privacy notices are configuration and stay
     Booking.objects.all().delete()
     BookingSlot.objects.all().delete()
@@ -283,7 +255,7 @@ def wipe_operational_data():
     PriceListItem.objects.all().delete()  # before the by-products and the articles they price (PROTECT)
     PriceList.objects.all().delete()
     ByProduct.objects.all().delete()
-    ProductArticle.objects.all().delete()  # wave H (H0-10): the articles of the mill, their formats stay
+    ProductArticle.objects.all().delete()  # the articles of the mill, their formats stay
     AuditEvent.objects.all().delete()
     # numbering restarts too (ticket numbers per campaign, positions, customer numbers)
     Counter.objects.all().delete()
@@ -430,7 +402,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         # WG4: dedicated weighing for the G4 public-unlock lockout test (C0009 / Giovanna Quarti).
         # Do NOT reuse in other specs — G4 mutates the public_token and unlock_failures.
         ("WG4", "C0009", 85, "320.000", True),
-        # Four weighings without a customer, reserved for WP6 (C1 assign-customer flow).
+        # Four weighings without a customer, reserved to the weighings specs (assign a customer).
         # Via the API, manual weighings require a customer; these are created directly here.
         ("W9",  None, 160, "180.000", False),
         ("W10", None, 180, "220.000", False),
@@ -539,7 +511,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     )
     customers["C0061"] = quick_customer
 
-    # sian_code: the containers of the SIAN register (ANAGSILO, wave E): S1 and S2
+    # sian_code: the containers of the SIAN register (ANAGSILO): S1 and S2
     north = StorageTank.objects.create(
         code="T001", name="Botte Nord", capacity_liters=Decimal("1200.00"), material="Acciaio inox",
         location="Magazzino nord", status=StorageTank.STATUS_IN_USE, sian_code="S1",

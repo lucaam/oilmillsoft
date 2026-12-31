@@ -3,9 +3,14 @@ the mill's header with its logo, wrapped tables. Coordinates are points from the
 every text is escaped. Nothing here writes to the database.
 """
 
+import logging
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
+
+from . import images
+
+logger = logging.getLogger(__name__)
 
 FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
 FONT = "DejaVuSans"
@@ -76,7 +81,7 @@ def paragraph_style(name, *, size, font=FONT, align=0, leading=None, space=0):
 
 
 def logo_data(config):
-    """``(bytes, width, height)`` of the mill's logo, or None (none, unreadable, SVG or broken)."""
+    """``(bytes, width, height)`` of the mill's logo, or None (none, unreadable, SVG, broken or too large)."""
     from reportlab.lib.utils import ImageReader
 
     if not config.mill_logo:
@@ -84,7 +89,12 @@ def logo_data(config):
     try:
         with config.mill_logo.open("rb") as handle:
             data = handle.read()
+        # a logo stored before the upload's check would be decoded, hundreds of MB, at every print
+        images.check_size(BytesIO(data), field="mill_logo")
         width, height = ImageReader(BytesIO(data)).getSize()  # raster images only (no SVG)
+    except images.ImageError:
+        logger.warning("The mill's logo is over %s pixels per side: the documents print without it", images.MAX_SIDE)
+        return None
     except Exception:  # missing file, SVG, broken image: the document prints without the logo
         return None
     return data, width, height

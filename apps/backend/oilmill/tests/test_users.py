@@ -1,9 +1,13 @@
 """User management (/api/v1/users/): who manages which accounts, and what a refused request leaves."""
 
 import json
+import threading
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import UserManager
+from django.db import close_old_connections, connection
+from django.test import Client
 
 from oilmill.models import AuditEvent, UserProfile
 from oilmill.tests.factories import UserFactory
@@ -61,6 +65,28 @@ def test_the_admins_manage_the_accounts_of_people(client, role):
     assert User.objects.get(username="nuovo").profile.role == R.ROLE_OFFICE
     assert set(AuditEvent.objects.values_list("event_type", flat=True)) == {
         "user.created", "user.role_changed", "user.password_reset", "user.deleted"}
+
+
+def test_each_account_change_is_audited_with_its_actor_and_payload(client):
+    target = UserFactory(role=R.ROLE_OFFICE).profile
+    admin = login(client, R.ROLE_ADMIN).user
+    name, by = target.user.username, admin.username
+    assert _json(client, "post", URL, {"username": "nuovo", "password": NEW_PASSWORD, "role": "office"}).status_code == 201
+    assert _json(client, "patch", f"{URL}{target.pk}/update-role/", {"role": "viewer"}).status_code == 200
+    assert _json(client, "patch", f"{URL}{target.pk}/update-role/", {"is_active": False}).status_code == 200
+    assert _json(client, "post", f"{URL}{target.pk}/reset-password/", {"password": NEW_PASSWORD}).status_code == 200
+    assert client.delete(f"{URL}{target.pk}/delete/").status_code == 204
+
+    events = AuditEvent.objects.filter(event_type__startswith="user.").order_by("id")
+    assert [(event.event_type, event.actor_id, {key: value for key, value in event.payload.items() if key != "client"})
+            for event in events] == [
+        ("user.created", admin.id, {"username": "nuovo", "role": "office", "performed_by": by}),
+        ("user.role_changed", admin.id, {"username": name, "previous_role": "office", "new_role": "viewer", "performed_by": by}),
+        ("user.active_changed", admin.id, {"username": name, "previous_is_active": True, "new_is_active": False,
+                                           "performed_by": by}),
+        ("user.password_reset", admin.id, {"username": name, "performed_by": by}),
+        ("user.deleted", admin.id, {"username": name, "role": "viewer", "performed_by": by}),
+    ]
 
 
 def test_an_admin_never_touches_a_superuser_account_and_the_refusal_changes_nothing(client):
@@ -126,8 +152,62 @@ def test_every_refusal_of_the_user_management_has_its_code(client):
     }
 
     assert {name: (response.status_code, response.json()["code"]) for name, response in answers.items()} == {
-        "not_found": (404, "not_found"), "username_taken": (400, "username_taken"), "invalid_role": (400, "invalid_role"),
+        "not_found": (404, "not_found"), "username_taken": (409, "username_taken"), "invalid_role": (400, "invalid_role"),
         "own_account": (400, "own_account"), "own_account_delete": (400, "own_account"),
         "invalid_password": (400, "invalid_password"),
     }
     assert other.user.check_password(NEW_PASSWORD) is False
+
+
+def test_a_creation_failing_after_the_insert_leaves_no_account(client, monkeypatch):
+    login(client, R.ROLE_ADMIN)
+
+    def broken(role):
+        raise RuntimeError("preferences unavailable")
+
+    monkeypatch.setattr("oilmill.views.users.default_preferences_for", broken)
+    with pytest.raises(RuntimeError):
+        _json(client, "post", URL, {"username": "nuovo", "password": NEW_PASSWORD, "role": "office"})
+
+    assert (User.objects.filter(username="nuovo").exists(), UserProfile.objects.filter(user__username="nuovo").exists()) == (
+        False, False)
+    assert not AuditEvent.objects.filter(event_type="user.created").exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_simultaneous_creations_of_one_username_give_a_201_and_a_409(monkeypatch):
+    admins = [UserFactory(role=R.ROLE_ADMIN) for _ in range(2)]
+    barrier = threading.Barrier(2)
+    original = UserManager.create_user
+
+    def create_user_together(manager, *args, **kwargs):
+        # both past the check of the username before either inserts: only the unique index decides
+        barrier.wait(timeout=10)
+        return original(manager, *args, **kwargs)
+
+    monkeypatch.setattr(UserManager, "create_user", create_user_together)
+    answers, errors = [], []
+
+    def create(admin):
+        close_old_connections()
+        try:
+            client = Client()
+            client.force_login(admin)
+            response = _json(client, "post", URL, {"username": "doppio", "password": NEW_PASSWORD, "role": "office"})
+            answers.append((response.status_code, response.json().get("code")))
+        except Exception as exc:  # a 500: the test client raises it
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=create, args=(admin,)) for admin in admins]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert errors == []
+    assert sorted(answers, key=lambda answer: answer[0]) == [(201, None), (409, "username_taken")]
+    assert (User.objects.filter(username="doppio").count(), UserProfile.objects.filter(user__username="doppio").count()) == (1, 1)
+    assert User.objects.get(username="doppio").profile.role == R.ROLE_OFFICE
+    assert AuditEvent.objects.filter(event_type="user.created").count() == 1

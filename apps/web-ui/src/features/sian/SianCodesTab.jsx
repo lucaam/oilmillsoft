@@ -115,11 +115,7 @@ export default function SianCodesTab({ user, codes, loading, error, onRetry, onC
           <Text size="sm">{t('sian.codes.read_only')}</Text>
         </Group>
       )}
-      {error && (
-        <ErrorAlert error={error} data-test-subj="sian-codes-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={onRetry} data-test-subj="sian-codes-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={onRetry} retryTestSubj="sian-codes-retry" data-test-subj="sian-codes-error" />
       <div data-test-subj="sian-codes-table">
         <DataTable
           caption={t('sian.codes.caption')}

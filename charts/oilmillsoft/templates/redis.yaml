@@ -27,8 +27,19 @@ spec:
         - name: valkey
           image: {{ include "oilmillsoft.image" (list . $redis.image) | quote }}
           imagePullPolicy: {{ .Values.images.pullPolicy }}
-          # A Celery broker: never evict keys.
+          # A Celery broker: never evict keys. The image's entrypoint (tini) stays.
           args:
+            {{- if $redis.auth.enabled }}
+            # The password reaches valkey-server as configuration on stdin, never on a command
+            # line (/proc/<pid>/cmdline is readable by every process of the node). The options
+            # are the script's arguments.
+            - sh
+            - -c
+            - |
+              exec valkey-server - "$@" <<CONF
+              requirepass $REDISCLI_AUTH
+              CONF
+            {{- end }}
             - valkey-server
             - --maxmemory
             - {{ $redis.maxmemory | quote }}
@@ -38,10 +49,6 @@ spec:
             - "yes"
             - --dir
             - /data
-            {{- if $redis.auth.enabled }}
-            - --requirepass
-            - $(REDISCLI_AUTH)
-            {{- end }}
           {{- if $redis.auth.enabled }}
           env:
             # read by valkey-cli too (the probe)

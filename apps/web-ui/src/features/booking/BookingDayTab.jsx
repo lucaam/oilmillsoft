@@ -5,13 +5,13 @@ import { IconAlertTriangle, IconArrowLeft, IconArrowRight, IconCirclePlus } from
 import { can } from '../../capabilities'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import { onDataChanged } from '../../lib/api'
-import { formatKg, millToday } from '../../lib/format'
+import { addDays, formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
 import BookingFlyout from './BookingFlyout'
 import CheckInModal from './CheckInModal'
 import NewBookingFlyout from './NewBookingFlyout'
-import { AVAILABILITY_TONES, STATUS_TONES, addDays, errorText, loadBookings, loadSlots, slotLabel } from './bookingApi'
+import { AVAILABILITY_TONES, STATUS_TONES, errorText, loadBookings, loadSlots, slotLabel } from './bookingApi'
 
 const REFRESH_MS = 60_000
 const PROGRESS_COLORS = { available: 'green', limited: 'yellow', full: 'red' }

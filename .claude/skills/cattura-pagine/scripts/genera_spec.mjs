@@ -154,8 +154,8 @@ for (const voce of VOCI) {
         else if (tipo === 'hover') await subj(page, valore).hover()
         else if (tipo === 'attendi') await expect(subj(page, valore)).toBeVisible({ timeout: 15_000 })
       }
-      // best effort: nessun indicatore di caricamento visibile
-      await expect(page.locator('[role="progressbar"]:visible')).toHaveCount(0, { timeout: 10_000 }).catch(() => {})
+      // best effort: nessun indicatore di caricamento visibile (una barra con aria-valuenow è un valore, non un caricamento)
+      await expect(page.locator('[role="progressbar"]:not([aria-valuenow]):visible')).toHaveCount(0, { timeout: 10_000 }).catch(() => {})
       await page.evaluate(() => document.fonts.ready)
       const shot = await stableShot(page, {
         fullPage: voce.pagina_intera,

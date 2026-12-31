@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import re
+import signal
 import socket
 import threading
 import time
@@ -330,13 +331,35 @@ def _build_config(remote: dict) -> dict:
 # ─── Core reader ──────────────────────────────────────────────────────────────
 
 UNRECOGNIZED_WARNING_SECONDS = 60.0
+# the orchestrator's stop (a rollout, docker stop) and Ctrl+C
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+# a scale's connection that sends nothing is read again this often, a pause looks at a stop this often
+READ_TIMEOUT_SECONDS = 2.0
+STOP_CHECK_SECONDS = 0.5
+# the sender's delivery in progress (one request, 10 s at most) before the process ends
+SENDER_STOP_SECONDS = 12.0
+
+
+class StopFlag:
+    """``set``/``is_set`` without the lock of threading.Event: the signal handler sets it, and a lock
+    held by the code the signal interrupted (or by a first handler, at a second Ctrl+C) would hang it."""
+
+    def __init__(self):
+        self._set = False
+
+    def set(self) -> None:
+        self._set = True
+
+    def is_set(self) -> bool:
+        return self._set
+
 
 class ScaleReader:
     def __init__(self, cfg: dict, backend_url: str, spool_path: Optional[str] = None, health_path: str = HEALTH_FILE):
         self._cfg = cfg
         self._health_path = health_path
         self._backend_url = backend_url
-        self._stop = threading.Event()
+        self._stop = StopFlag()
         self._spool = Spool(spool_path or os.getenv("SCALE_SPOOL_PATH", "/var/lib/oilmill/scale-spool.jsonl"))
         self._wake = threading.Event()
         self._dead_letter_path = os.getenv("SCALE_DEAD_LETTER_PATH", os.path.join(os.path.dirname(self._spool.path) or ".", "scale-rejected.jsonl"))
@@ -363,18 +386,35 @@ class ScaleReader:
             return True
         return ip in (self._cfg.get("allowed_ips") or set())
 
+    def stop(self, *_signal) -> None:
+        """Stop reading and accepting; also the handler of STOP_SIGNALS."""
+        self._stop.set()
+
+    def _pause(self, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
+        while not self._stop.is_set() and (left := deadline - time.monotonic()) > 0:
+            time.sleep(min(left, STOP_CHECK_SECONDS))
+
     def run(self) -> None:
         mode = self._cfg["transport_mode"]
         logger.info(f"Starting in mode={mode!r}")
-        threading.Thread(target=self._send_forever, daemon=True).start()
-        if mode == "tcp_listen":
-            self._tcp_listen()
-        elif mode == "tcp_connect":
-            self._tcp_connect()
-        elif mode == "serial":
-            self._serial()
-        else:
-            logger.error(f"Unknown transport_mode: {mode!r}")
+        sender = threading.Thread(target=self._send_forever, daemon=True)
+        sender.start()
+        try:
+            if mode == "tcp_listen":
+                self._tcp_listen()
+            elif mode == "tcp_connect":
+                self._tcp_connect()
+            elif mode == "serial":
+                self._serial()
+            else:
+                logger.error(f"Unknown transport_mode: {mode!r}")
+        finally:
+            # also when the transport ended on its own: the process ends with it
+            self._stop.set()
+            self._wake.set()
+            sender.join(timeout=SENDER_STOP_SECONDS)
+            logger.info("Stopped: the weighings not delivered yet wait in the spool for the next start")
 
     def _tcp_listen(self) -> None:
         # Every interface of the container, where the published port arrives: the reader accepts
@@ -399,6 +439,7 @@ class ScaleReader:
                 "SCALE_ALLOWED_IPS not set: every connection is refused. Set it to the scale "
                 "indicator's IP (comma-separated list, or '*' to accept any host)."
             )
+        connections = []
         try:
             while not self._stop.is_set():
                 try:
@@ -410,10 +451,15 @@ class ScaleReader:
                     conn.close()
                     continue
                 logger.info(f"Scale connected from {addr}")
+                conn.settimeout(READ_TIMEOUT_SECONDS)  # its thread sees a stop also while the scale is silent
                 t = threading.Thread(target=self._handle_conn, args=(conn,), daemon=True)
                 t.start()
+                connections = [thread for thread in connections if thread.is_alive()] + [t]
         finally:
             srv.close()
+            # the frame being read reaches the spool before the process ends
+            for thread in connections:
+                thread.join(timeout=READ_TIMEOUT_SECONDS + 1)
 
     def _tcp_connect(self) -> None:
         host = self._cfg.get("scale_host", "")
@@ -432,7 +478,7 @@ class ScaleReader:
                 self._handle_conn(sock)
             except Exception as exc:
                 logger.error(f"Connection failed: {exc} — retrying in 5s")
-            time.sleep(5)
+            self._pause(5)
 
     def _serial(self) -> None:
         try:
@@ -471,7 +517,7 @@ class ScaleReader:
                             self._on_frame(line)
             except Exception as exc:
                 logger.error(f"Serial error: {exc} — retrying in 5s")
-                time.sleep(5)
+                self._pause(5)
 
     def _handle_conn(self, conn: socket.socket) -> None:
         buf = ""
@@ -573,8 +619,8 @@ class ScaleReader:
 
     def deliver_pending(self) -> None:
         """Send the spool in chunks, in order, until it is empty or the backend is not
-        available (then the rest waits for the next attempt)."""
-        while True:
+        available (then the rest waits for the next attempt), or the reader stops."""
+        while not self._stop.is_set():
             with self._spool.lock:
                 chunk = self._spool.load()[:SEND_CHUNK]
             if not chunk:
@@ -648,6 +694,8 @@ class ScaleReader:
             self._mark_alive()
             self._wake.wait(every_seconds)
             self._wake.clear()
+            if self._stop.is_set():
+                break
             try:
                 self.deliver_pending()
             except Exception:
@@ -659,7 +707,13 @@ class ScaleReader:
 
 # ─── Entry point ──────────────────────────────────────────────────────────────
 
+def _exit_while_booting(_signum, _frame) -> None:
+    raise SystemExit(0)  # nothing read yet, nothing to save
+
+
 def main() -> None:
+    for signum in STOP_SIGNALS:
+        signal.signal(signum, _exit_while_booting)
     backend_url = os.getenv("BACKEND_URL", "http://backend:8010/api/v1")
     logger.info(f"Booting — backend={backend_url}")
 
@@ -679,7 +733,10 @@ def main() -> None:
         f"zero_band={cfg['zero_band_kg']}kg (one weighing per load)"
     )
 
-    ScaleReader(cfg=cfg, backend_url=backend_url).run()
+    reader = ScaleReader(cfg=cfg, backend_url=backend_url)
+    for signum in STOP_SIGNALS:
+        signal.signal(signum, reader.stop)
+    reader.run()  # returns after a stop: the process exits with 0
 
 
 if __name__ == "__main__":

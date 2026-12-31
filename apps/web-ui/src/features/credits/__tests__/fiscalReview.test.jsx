@@ -26,7 +26,9 @@ function server(routes) {
     const method = init.method || 'GET'
     if (method !== 'GET') writes.push({ method, path, body: init.body ? JSON.parse(init.body) : null })
     for (const [pattern, answer] of routes) {
-      if (pattern.test(`${method} ${path}`)) return Array.isArray(answer) ? response(answer[0], answer[1]) : response(answer)
+      if (!pattern.test(`${method} ${path}`)) continue
+      const value = typeof answer === 'function' ? answer() : answer
+      return Array.isArray(value) ? response(value[0], value[1]) : response(value)
     }
     return response({ detail: 'not mocked' }, 404)
   })
@@ -147,5 +149,25 @@ describe('PartitaDocumentFlyout', () => {
     fireEvent.click(screen.getByTestId('recon-partita-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toEqual({ method: 'POST', path: '/fiscal-documents/51/credits/', body: { ticket_id: 3, amount: '55.00' } })
+  })
+
+  it('says when the documents to link could not be read, and reads them again on retry', async () => {
+    let reads = 0
+    server([
+      [/^GET \/fiscal-documents\//, () => {
+        reads += 1
+        return reads === 1 ? [{ detail: 'Database non raggiungibile.' }, 500]
+          : { count: 1, results: [{ id: 51, kind: 'invoice', number: 'FT 9', issued_on: '2026-11-12', amount: '55.00', rt_serial: '' }] }
+      }],
+    ])
+    wrap(<PartitaDocumentFlyout ticket={ticket} customer={customer} details={details} onClose={vi.fn()} onLinked={vi.fn()} />)
+    fireEvent.click(screen.getByLabelText('Documento già registrato'))
+    const failure = await screen.findByTestId('recon-partita-existing-error')
+    expect(failure).toHaveTextContent('Impossibile leggere i documenti del cliente.')
+    expect(failure).toHaveTextContent('Database non raggiungibile.')
+    fireEvent.click(screen.getByTestId('recon-partita-existing-error-retry'))
+    await waitFor(() => expect(screen.queryByTestId('recon-partita-existing-error')).toBeNull())
+    fireEvent.click(screen.getByTestId('recon-partita-existing'))
+    expect(await screen.findByRole('option', { name: /FT 9/ })).toBeInTheDocument()
   })
 })

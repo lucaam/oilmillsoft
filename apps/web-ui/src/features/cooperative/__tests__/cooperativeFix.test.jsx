@@ -326,6 +326,7 @@ describe('the policy and the contributions', () => {
     const reference = await screen.findByTestId('policy-cooperative-withholding-reference')
     expect(reference).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
     expect(within(reference).getByRole('link')).toHaveAttribute('href', 'https://example.org/tuir')
+    expect(within(reference).getByRole('link')).toHaveAttribute('data-test-subj', 'policy-cooperative-withholding-source')
     expect(screen.queryByText(/art\. 266 c\. 2 TU/)).toBeNull()
     unmount()
     server([['/admin-policy/cooperative/', { ...POLICY, ristorno_withholding: 'on' }], ['/cooperative/overview/', answer(null)]])

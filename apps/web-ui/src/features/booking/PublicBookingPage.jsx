@@ -4,12 +4,11 @@ import { useNavigate } from 'react-router-dom'
 import { Box, Button, Checkbox, Container, Group, Image, NativeSelect, Paper, ScrollArea, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconCalendar } from '@tabler/icons-react'
 import { ApiError } from '../../lib/api'
-import { apiDecimal, formatNumber, millToday } from '../../lib/format'
+import { addDays, apiDecimal, formatNumber, millToday } from '../../lib/format'
 import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
 import {
   CERTIFICATIONS,
   DESTINATIONS,
-  addDays,
   errorText,
   loadAvailability,
   loadPublicInfo,

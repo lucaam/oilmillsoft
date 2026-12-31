@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Code, Group, NativeSelect, Stack, Text, Tooltip } from '@mantine/core'
 import { IconDownload, IconFileImport, IconList, IconUpload } from '@tabler/icons-react'
@@ -56,10 +56,9 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
     return () => controller.abort()
   }, [load])
   useEffect(() => onDataChanged(SIAN_EVENTS, () => load()), [load])
-  const loadRef = useRef(load)
-  loadRef.current = load
+  const reload = useEffectEvent(() => load())
   useEffect(() => {
-    if (refreshKey > 0) loadRef.current()
+    if (refreshKey > 0) reload()
   }, [refreshKey])
 
   const download = async (submission) => {
@@ -182,11 +181,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
           data-test-subj="sian-submissions-filter-status" />
         <Text size="xs" c="dimmed" flex={1}>{t('sian.submissions.help')}</Text>
       </Group>
-      {error && (
-        <ErrorAlert error={error} data-test-subj="sian-submissions-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-submissions-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="sian-submissions-retry" data-test-subj="sian-submissions-error" />
       <DataTable
         caption={t('sian.submissions.caption')}
         items={rows}

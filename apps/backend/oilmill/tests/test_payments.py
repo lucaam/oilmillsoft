@@ -117,6 +117,22 @@ def test_ac12_cash_split_over_two_partite_asks_a_confirmation_with_a_note(office
     assert event.payload["acknowledged"] == ["cash_split_suspect"] and event.actor == office.user
 
 
+@pytest.mark.parametrize("acknowledge, answer", [
+    ("cash_split_suspect", (409, "confirmation_required")),
+    ({"cash_split_suspect": True}, (409, "confirmation_required")),
+    ([7, None, {"cash_split_suspect": 1}], (409, "confirmation_required")),
+    (["cash_split_suspect", 7], (400, "note_required")),
+])
+def test_the_acknowledge_of_a_payment_counts_only_the_strings_of_a_list(office, acknowledge, answer):
+    customer = CustomerFactory()
+    _x, first = _big_partita(customer, 3000)
+    _y, second = _big_partita(customer, 2500)
+    assert pay(office, customer, "3000.00", allocations=allocation(first, "3000.00")).status_code == 201
+    response = pay(office, customer, "2500.00", acknowledge=acknowledge, allocations=allocation(second, "2500.00"))
+    assert (response.status_code, response.json()["code"]) == answer
+    assert Payment.objects.count() == 1
+
+
 def test_ac12_the_cash_window_runs_before_and_after_the_day_of_the_payment(office):
     customer = CustomerFactory()
     today = timezone.localdate()

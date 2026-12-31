@@ -7,7 +7,7 @@ artt. 5-10, Reg. UE 2018/848 art. 32, L. 9/2013 art. 7.
 import logging
 import re
 import struct
-from datetime import date, datetime
+from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 from io import BytesIO
@@ -30,7 +30,7 @@ from ..models import (
     PackagingFormat,
     ProductArticle,
 )
-from . import bottling, finished_goods, pdf, staff_alerts, thresholds
+from . import bottling, common, finished_goods, pdf, staff_alerts, thresholds
 from .audit import record as audit
 from .common import CENT, as_id, text, user_or_none
 
@@ -590,7 +590,7 @@ def save_text(kind, data, *, actor, pk=None):
         elif verify is False:
             row.verified, row.verified_at, row.verified_by = False, None, None
         if row.is_active and model.objects.filter(is_active=True, **{key: getattr(row, key)}).exclude(pk=row.pk).exists():
-            raise LabelError(400, "label_text_exists", "Esiste già un testo attivo per questo codice: modificalo o disattivalo.",
+            raise LabelError(409, "label_text_exists", "Esiste già un testo attivo per questo codice: modificalo o disattivalo.",
                              field=key, **{key: getattr(row, key)})
         if pk is not None:
             row.updated_at = timezone.now()
@@ -598,7 +598,7 @@ def save_text(kind, data, *, actor, pk=None):
             with transaction.atomic():
                 row.save()
         except IntegrityError:
-            raise LabelError(400, "label_text_exists", "Esiste già un testo attivo per questo codice.", field=key) from None
+            raise LabelError(409, "label_text_exists", "Esiste già un testo attivo per questo codice.", field=key) from None
         after = text_snapshot(kind, row)
         if before is None:
             audit("label_text.created", after, actor=actor, target=row, after=after)
@@ -898,7 +898,7 @@ def acidity_lines(run) -> list:
 
 
 def check_maxima_against(run, analysis, values=None):
-    """409 ``tmc_max_below_analysis`` when a maximum at the TMC is below the analysis' value."""
+    """A maximum at the TMC below the analysis' value is refused."""
     if analysis is None:
         return
     for field, analysis_field, label, _unit, _places in TMC_MAXIMA:
@@ -1325,12 +1325,11 @@ def tmc_proposal(performed_on=None) -> date:
     return bottling.tmc_proposal(performed_on or timezone.localdate())
 
 
+def _iso_date(value):
+    return date.fromisoformat(value.strip())  # zero-padded only: 2026-1-5 is refused
+
+
 def parse_day(value, field):
-    if value in (None, ""):
-        return None
-    if isinstance(value, date) and not isinstance(value, datetime):
-        return value
-    try:
-        return date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise LabelError(400, "invalid_date", "Indica una data AAAA-MM-GG.", field=field) from None
+    """A day of the labels, future ones included; None when absent."""
+    return common.parse_day(value, field, error=LabelError, required=False, allow_future=True,
+                            details={"invalid": "Indica una data AAAA-MM-GG."}, parse=_iso_date)

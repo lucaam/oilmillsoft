@@ -384,6 +384,20 @@ describe('QueuePage board', () => {
     expect(await screen.findByTestId('queue-board')).toBeInTheDocument()
   })
 
+  it('offers «Riprova» inside the error of a board that did not load, and reads the queue again with it', async () => {
+    failQueue = true
+    render(<UiProvider env="test"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></UiProvider>)
+    const error = await screen.findByTestId('queue-error')
+    expect(error).toHaveAttribute('role', 'alert')
+    const retry = within(error).getByRole('button', { name: 'Riprova' })
+    expect(retry).toHaveAttribute('data-test-subj', 'queue-retry')
+    const reads = () => fetch.mock.calls.filter(([url]) => String(url).includes('scope=active')).length
+    const before = reads()
+    fireEvent.click(retry)
+    await waitFor(() => expect(reads()).toBe(before + 1))
+    expect(await screen.findByTestId('queue-error')).toBeInTheDocument()
+  })
+
   it('shows the server archive of the collected partite in its own tab and drops the per-device archive', async () => {
     window.localStorage.setItem('oilmill.archivedQueueTickets', '[11]')
     archived = [ticket(20, 5, 'collected', 'C0001', { updated_at: '2026-11-10T10:00:00+01:00', batch: { id: 40, oil_liters: '13.75', oil_kg: '12.60' } })]

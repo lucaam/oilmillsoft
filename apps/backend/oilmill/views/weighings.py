@@ -22,7 +22,15 @@ from ..models import (
     Weighing,
     WeighingParcel,
 )
-from ..permissions import INTAKE, STAFF, ForkliftSetsNoPrices, device_scope_or_roles, has_role, roles_required
+from ..permissions import (
+    INTAKE,
+    STAFF,
+    ForkliftSetsNoPrices,
+    OfficeUndoesWeighings,
+    device_scope_or_roles,
+    has_role,
+    roles_required,
+)
 from ..preconditions import expected_version, with_etag
 from ..public_payloads import public_absolute_url
 from ..serializers import (
@@ -39,7 +47,6 @@ from ..services import weighings as lifecycle
 from ..services.ingest import ingest as ingest_records
 from ..services.partita import PartitaError
 from .common import (
-    _record_audit_event,
     error_response,
     int_param,
 )
@@ -86,6 +93,8 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     def get_permissions(self):
         if self.action in ("partial_update", "manual_create"):  # the writes that save a price
             return [*super().get_permissions(), ForkliftSetsNoPrices()]
+        if self.action in ("destroy", "invalidate_weighing"):
+            return [*super().get_permissions(), OfficeUndoesWeighings()]
         return super().get_permissions()
 
     def _lifecycle(self, operation, *args, **kwargs):
@@ -147,8 +156,8 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         return with_etag(Response(body), weighing)
 
     def destroy(self, request, *args, **kwargs):
-        _, error = self._lifecycle(lifecycle.delete, self.get_object().pk, actor=request.user)
-        return error or Response(status=status.HTTP_204_NO_CONTENT)
+        lifecycle.delete(self.get_object().pk, actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["post"], url_path="manual")
     @idempotent(projection=weighing_projection)
@@ -180,8 +189,8 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
-        weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
-        return error or with_etag(Response(self._output(weighing)), weighing)
+        weighing = lifecycle.invalidate(self.get_object().pk, actor=request.user)
+        return with_etag(Response(self._output(weighing)), weighing)
 
     @action(detail=True, methods=["post"], url_path="reissue-public-link", permission_classes=[roles_required(*STAFF)])
     def reissue_public_link(self, request, pk=None):
@@ -189,7 +198,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         weighing = self.get_object()
         link = PublicLink.for_weighing(weighing)
         link.reissue()
-        _record_audit_event("public_link.reissued", {"weighing_id": weighing.id}, actor=request.user, target=link)
+        audit_service.record("public_link.reissued", {"weighing_id": weighing.id}, actor=request.user, target=link)
         return Response({"public_weighing_url": public_absolute_url(request, f"/public/weighing?t={link.token}")})
 
     @action(detail=True, methods=["post"], url_path="enqueue")
@@ -203,7 +212,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         except ValueError as exc:
             return exc.response()
         try:
-            # under the capacity and the weighing's lock: two concurrent clicks used to race into a 500
+            # under the capacity's and the weighing's locks: of two concurrent clicks the second gets already_enqueued
             ticket, event = queue_service.enqueue_request(weighing.customer, weighing_ids=[weighing.id], target=target,
                                                           actor=request.user)
         except queue_service.QueueError as exc:

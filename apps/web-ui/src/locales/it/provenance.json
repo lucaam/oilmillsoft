@@ -11,7 +11,6 @@
     "title": "Provenienza della pesata",
     "subtitle": "{{customer}} · {{when}}",
     "load_failed": "Impossibile caricare la provenienza",
-    "retry": "Riprova",
     "read_only_validated": "Pesata validata: la provenienza la corregge l'ufficio.",
     "read_only_milling": "La partita è già in molitura: la provenienza la corregge un amministratore.",
     "conflict": "La pesata è stata modificata nel frattempo: ricarica per vedere i dati attuali.",

@@ -33,7 +33,7 @@ Il valore di una versione già in vigore, o superata, non si corregge: si crea u
 |---|---|
 | **Soglia** | Il nome della soglia. |
 | **Valore** | Il valore con l'unità, per esempio «5000 €», «30 giorni», «4 %», «12 mesi», «8 °C», «170 m³/ha». Per una soglia **Da impostare**, un trattino. |
-| **Validità** | "dal" la data di inizio, oppure l'intervallo quando la versione ha una fine. Per una soglia **Da impostare**, un trattino. |
+| **Validità** | "dal" la data di inizio, oppure l'intervallo quando la versione ha una fine: una versione finisce il giorno prima della versione che la segue, e l'ultima resta senza fine. Per una soglia **Da impostare**, un trattino. |
 | **Stato** | **In vigore**: la versione applicata oggi. **Futura**: inizia dopo oggi. **Superata**: sostituita da una versione più recente. **Da impostare**: una soglia senza nessuna versione, in testa all'elenco (vedi [Impostare una percentuale di compensazione](#impostare-una-percentuale-di-compensazione)). |
 | **Fonte** | Il riferimento normativo, con il link alla fonte ufficiale quando c'è. |
 
@@ -48,6 +48,12 @@ La versione in vigore in un giorno è quella con la data di inizio più recente 
 5. Se la data è già passata, scrivi il **Motivo della data passata**, da 10 a 300 caratteri, per esempio "Legge pubblicata il 2 marzo, registrata in ritardo". Non inserire dati personali.
 6. Compila **Titolo della fonte** (per esempio "D.Lgs. 231/2007 art. 49 c. 3-bis") e, se c'è, **Indirizzo della fonte**, un link http o https. Le **Note** sono facoltative.
 7. Seleziona **Salva**. Compare "Nuova versione salvata." e la tabella si aggiorna.
+
+La versione che precede la nuova, in vigore o futura, finisce il giorno prima della nuova data: la
+sua **Validità** diventa un intervallo. Se la nuova data cade fra due versioni esistenti, la nuova
+finisce il giorno prima di quella successiva. La chiusura resta nel
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/), come **Soglia normativa
+modificata**.
 
 L'unità e il periodo vengono dalle versioni precedenti della stessa soglia: non si scelgono.
 L'elenco **Soglia** propone le soglie che hanno già almeno una versione e quelle **Da impostare**.
@@ -91,7 +97,8 @@ nuova versione.
 
 ![La finestra Correggi la soglia di una versione futura, con il valore modificabile](../../../assets/screenshot/admin-policies-correggi-soglia.png)
 
-La data di inizio non si corregge dalla pagina. Il programma salva solo i campi che hai cambiato; se
+La data di inizio non si corregge dalla pagina, e nemmeno quella di fine, che viene dalla versione
+successiva. Il programma salva solo i campi che hai cambiato; se
 ne rifiuta uno, il motivo compare sotto il campo. Chi ha corretto e quali campi restano nel
 [Registro attività](/manuale/funzioni/controllo/registro-attivita/). Serve la rete.
 

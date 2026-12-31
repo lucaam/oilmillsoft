@@ -17,7 +17,7 @@ class ImageError(DomainError):
 def check_size(upload, *, field):
     """400 ``image_too_large`` when a side of ``upload`` exceeds MAX_SIDE; what Pillow cannot read is left to the
     caller's format checks. The upload is read from where it was, and left there."""
-    from PIL import Image  # reportlab's dependency
+    from PIL import Image
 
     position = upload.tell()
     try:

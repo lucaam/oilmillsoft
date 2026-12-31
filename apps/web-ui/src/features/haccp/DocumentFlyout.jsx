@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { Button, FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import { apiDecimal, millToday } from '../../lib/format'
-import { DateField, DecimalInput, Notice } from '../../ui'
-import FormPanel from '../byproducts/FormPanel'
-import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce } from './haccpApi'
+import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, DecimalInput, ErrorAlert, FormDrawer, Notice } from '../../ui'
+import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce, useChoices } from './haccpApi'
 
 // What each kind asks besides the title and the validity
 const KIND_FIELDS = Object.freeze({
@@ -31,20 +31,15 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
     person_name: '', course: '', hours: '', valid_from: '', valid_to: '', notes: '' })
   const [supersedes, setSupersedes] = useState('')
   const [file, setFile] = useState(null)
-  const [inForceDocuments, setInForceDocuments] = useState([])
+  // what a new document may supersede: every one in force, not only the page of the list
+  const readInForce = useCallback(() => fetchAll(`${personal ? TRAINING_PATH : DOCUMENTS_PATH}?include_voided=false&include_superseded=false`), [personal])
+  const inForceDocuments = useChoices(readInForce)
+  // saved before they are read, the new document would leave the one it replaces in force too
+  const waiting = inForceDocuments.loading || Boolean(inForceDocuments.error)
+  const waitingId = useId()
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  // what a new document may supersede: every one in force, not only the page of the list
-  useEffect(() => {
-    let alive = true
-    fetchAll(`${personal ? TRAINING_PATH : DOCUMENTS_PATH}?include_voided=false&include_superseded=false`)
-      .then((rows) => { if (alive) setInForceDocuments(rows) })
-      // unread, nothing is offered to supersede: the document is saved on its own
-      .catch(() => {})
-    return () => { alive = false }
-  }, [personal])
 
   const set = (name) => (value) => setForm((previous) => ({ ...previous, [name]: value }))
   const fields = personal ? ['issuer'] : KIND_FIELDS[kind] ?? []
@@ -54,9 +49,10 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
   const futureCourse = personal && form.valid_from && form.valid_from > millToday()
   const badHours = personal && form.hours && !/^\d{1,3}([.,]\d)?$/.test(form.hours.trim())
   const valid = missing.length === 0 && !badValidity && !futureCourse && !badHours
-  const candidates = inForceDocuments.filter((document) => document.kind === kind && inForce(document))
+  const candidates = inForceDocuments.rows.filter((document) => document.kind === kind && inForce(document))
 
   const save = async () => {
+    if (waiting) return
     setSubmitted(true)
     if (!valid || busy) return
     const body = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value !== ''))
@@ -90,9 +86,26 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
     return area ? <Textarea key={key} autosize minRows={2} {...props} /> : <TextInput key={key} maxLength={LIMITS[name]} {...props} />
   }
 
+  const footer = (
+    <Stack gap={4}>
+      {waiting && (
+        <Text id={waitingId} size="xs" c="dimmed" ta="right" data-test-subj="haccp-document-save-waiting">{t('haccp.documents.save_waits_in_force')}</Text>
+      )}
+      <Group justify="flex-end" gap="sm">
+        <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="haccp-document-cancel">{t('common.cancel')}</Button>
+        <OnlineOnly>
+          <Button variant="filled" loading={busy} disabled={waiting} aria-describedby={waiting ? waitingId : undefined} onClick={() => save()}
+            data-test-subj="haccp-document-save">
+            {t('haccp.documents.save')}
+          </Button>
+        </OnlineOnly>
+      </Group>
+    </Stack>
+  )
+
   return (
-    <FormPanel title={personal ? t('haccp.training.new_title') : t('haccp.documents.new_title')} size="md" testSubj="haccp-document" panelTestSubj="haccp-document-flyout"
-      busy={busy} error={error} saveLabel={t('haccp.documents.save')} onSave={save} onClose={onClose} submitOnEnter>
+    <FormDrawer title={personal ? t('haccp.training.new_title') : t('haccp.documents.new_title')} size="md" onClose={onClose}
+      onSubmit={() => save()} busy={busy} submitDisabled={waiting} footer={footer} data-test-subj="haccp-document-flyout">
       <Stack gap="sm">
         {personal && <Notice tone="info" title={t('haccp.training.personal_notice')} data-test-subj="haccp-training-notice" />}
         {!personal && (
@@ -123,12 +136,15 @@ export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
               label: personal ? `${document.person_name} · ${document.course}` : `${document.title}${document.version ? ` (${document.version})` : ''}` }))]}
             data-test-subj="haccp-document-supersedes" />
         )}
+        <ErrorAlert error={inForceDocuments.error} title={t('haccp.documents.supersedes_failed')} onRetry={inForceDocuments.retry}
+          data-test-subj="haccp-document-supersedes-error" />
         {row('notes', { area: true })}
         <FileInput label={t('haccp.documents.fields.file')} description={t('haccp.entry.attachment_help')} placeholder={t('haccp.entry.attachment_prompt')}
           accept=".pdf,.png,.jpg,.jpeg,.xml,.p7m,.zip,.txt,.csv" clearable value={file} onChange={(next) => setFile(next ?? null)}
           fileInputProps={{ 'data-test-subj': 'haccp-document-file' }} />
         <Text size="xs" c="dimmed">{t('haccp.documents.immutable')}</Text>
       </Stack>
-    </FormPanel>
+      <ErrorAlert error={error || null} data-test-subj="haccp-document-error" />
+    </FormDrawer>
   )
 }

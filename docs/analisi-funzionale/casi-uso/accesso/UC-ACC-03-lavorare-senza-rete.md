@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Ufficio, Pesatore, Mulettista, Molitura]
 revisori: [Ufficio, Pesatore, Molitura]
 stato: da revisionare
-versione: 8
-aggiornato: 2026-12-30
-codice: 66da5a92
+versione: 9
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # UC-ACC-03 · Lavorare senza rete
@@ -72,7 +72,7 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | R17 | All'uscita le operazioni con dati dei clienti vengono sempre cancellate, anche scegliendo «Esci e conserva». | Automatico |
 | R18 | Modificando senza rete un cliente si invia solo ciò che è cambiato. Due modifiche dello stesso cliente ancora in attesa diventano una sola. | Calcolo |
 | R19 | Nell'elenco delle operazioni in attesa compaiono solo numeri e codici (partita n. 12, pesata P-182, cliente C0012), mai nomi. | Automatico |
-| R20 | Senza rete si vedono gli ultimi dati letti dal dispositivo, con l'avviso «Dati del 10:42, non aggiornati.». I dati salvati sul dispositivo valgono al massimo 24 ore. | Automatico |
+| R20 | Senza rete si vedono gli ultimi dati letti dal dispositivo, con l'avviso «Dati delle 10:42, non aggiornati.». I dati salvati sul dispositivo valgono al massimo 24 ore. | Automatico · cambiata il 31/12/2026 |
 | R21 | Senza rete i nomi dei clienti si vedono per intero solo se erano già comparsi nella stessa sessione senza ricaricare la pagina; altrimenti compaiono abbreviati (per esempio «M*** R***») e il cliente si cerca per numero. | Automatico |
 | R22 | Delle pesate, senza rete si vedono solo le ultime 50 lette, senza prezzo. | Automatico |
 | R23 | Le operazioni di una persona le invia solo quella persona: se sullo stesso dispositivo entra un altro utente, l'invio si ferma con «Su questo dispositivo è entrato un altro utente: invio sospeso finché la sessione non è verificata.» | Blocco |
@@ -128,7 +128,7 @@ Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore comple
 - Catalogo delle operazioni offline: `apps/web-ui/src/offline/operations.js` (`OPERATIONS`: `queue.set_status`, `queue.enqueue_weighings`, `queue.enqueue_manual`, `batch.record_oil`, `weighing.create_manual`, `weighing.assign_customer`, `weighing.validate`, `customer.create`, `customer.update`); `persistCapability` `offline.customer_ops` (STAFF) e `weighings.manage` (INTAKE) in `src/capabilities.js`.
 - Outbox: `apps/web-ui/src/offline/outbox.js` (`OUTBOX_LIMIT=500`, `MAX_ATTEMPTS=20`, `backoffMs` 2-60 s, `TTL_MS=48 h`, `PERSONAL_TTL_MS=24 h`, `OCCURRED_AT_MARGIN_MS=10 min`, `DONE_RETENTION_MS=10 min`, `classify`, `REFUSAL_CODES` (dal commit 2f120f35 anche `member_book_managed`, che prima apriva il `ConflictModal`; dal commit bc33fccd anche `charges_closed`, `sian_line_sent`, `partita_without_weighings`, `partita_other_campaign` di un accodamento in una partita scelta), `expiryFor`, `retry`, `replace`, `discard`). Il contatore dei tentativi si azzera solo per gli elementi `pending` (`resync`); un `failed` resta tale.
 - Accodamento senza rete (V10, R32; commit 6d42907a, ffa40160): `queue.enqueue_weighings` porta `target` (`enqueueTarget`: `{target: 'new'}` o `{target_ticket_id}`, niente per la regola del server); `pages/weighings/EnqueueTargetModal.jsx` con `offline` (righe da `data.savedAt`, solo `perms.queue`) offre la regola (`weighings_lifecycle.enqueue_rule`) o `new`. «Socio» senza rete (R31, commit 53da6218): `CustomerForm.jsx` spegne lo `Switch` con `!online` e `customers.form.is_member_offline`, perché `GET /cooperative/overview/` si legge solo con la rete.
-- Rifiuto locale delle scritture non `offlineCapable`: `refuseOffline` in `apps/web-ui/src/lib/api.js`; pulsanti: `offline/OnlineOnly.jsx`. Connettività e sonda ogni 10 s su `/auth/state/`: `offline/ConnectivityProvider.jsx`, `offline/network.js` (`isBrowserOffline`; `reportResponse` segna `unreachable` per 502/503/504 solo se la risposta non è JSON: dal commit 20878074 ogni 5xx in JSON, non più solo il 503 `idempotency_in_progress`, è il backend che risponde, R35). Stato in alto: `offline/SyncIndicator.jsx`, sul telefono un'icona per stato (`IconWifi`, `IconWifiOff`, `IconServerOff`, `sync-indicator-icon`) al posto del solo pallino colorato dal commit e32892aa.
+- Rifiuto locale delle scritture non `offlineCapable`: `refuseOffline` in `apps/web-ui/src/lib/api.js`; pulsanti: `offline/OnlineOnly.jsx`. Connettività e sonda ogni 10 s su `/auth/state/`: `offline/ConnectivityProvider.jsx`, `offline/network.js` (`isBrowserOffline`; `reportResponse` segna `unreachable` per 502/503/504 solo se la risposta non è JSON: dal commit 20878074 ogni 5xx in JSON, non più solo il 503 `idempotency_in_progress`, è il backend che risponde, R35). Avviso dei dati vecchi (R20): `offline.banner.stale`, «Dati delle …» dal commit fde74027 (prima «Dati del …»). Stato in alto: `offline/SyncIndicator.jsx`, sul telefono un'icona per stato (`IconWifi`, `IconWifiOff`, `IconServerOff`, `sync-indicator-icon`) al posto del solo pallino colorato dal commit e32892aa.
 - Conflitti: `offline/ConflictModal.jsx`, `applyMine`, `mergeFields`, `autoResolve` (412 sui clienti, fusione a tre vie con le impronte di `offline/fingerprint.js`).
 - Uscita: `offline/logoutGuard.js`, `offline/LogoutDialog.jsx` (`clearUser(..., { personalOnly: true })`). Cache: `offline/readCache.js` (`SNAPSHOT_TTL_MS=24 h`), `offline/projections.js`, `offline/sessionCache.js`; avvio con sessione da verificare in `hooks/useCurrentUser.js`.
 - Backend: `apps/backend/oilmill/idempotency.py` (`@idempotent`, `STORED`, `X-Outbox-User` → 409 `outbox_user_mismatch`, 422 `idempotency_key_reused`, 503 `idempotency_in_progress`, con il testo `offline.codes.idempotency_in_progress` per chi non usa l'italiano, 68c6ac0d), `preconditions.py` (412 `version_mismatch`, 400 `invalid_precondition`), finestra `occurred_at` in `views/queue.py:_occurred_at` (`OFFLINE_MAX_AGE_HOURS=48`, `OCCURRED_AT_MAX_AHEAD=2 min`), chiavi conservate `IDEMPOTENCY_TTL_HOURS=72` (`config/settings.py`). Audit `payload.client = {queued_at, op}`: `services/audit.py`.

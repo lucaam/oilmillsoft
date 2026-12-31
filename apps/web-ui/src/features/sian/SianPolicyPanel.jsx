@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Fieldset, Group, Input, NativeSelect, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
-import { IconLock, IconRefresh } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { apiDecimal, formatDateTime } from '../../lib/format'
@@ -154,11 +154,7 @@ export default function SianPolicyPanel({ user, onSaved }) {
     <Paper withBorder p="md" data-test-subj="policy-sian">
       <Title order={2} size="h4">{t('sian.policy.title')}</Title>
       <Text size="sm" c="dimmed" mt={4} mb="md">{t('sian.policy.description')}</Text>
-      {loadError && (
-        <ErrorAlert error={loadError} data-test-subj="policy-sian-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-sian-retry">{t('sian.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="policy-sian-retry" data-test-subj="policy-sian-error" />
       {!form && !loadError && (
         <Stack gap="xs" data-test-subj="policy-sian-loading">{[0, 1, 2, 3, 4].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>
       )}

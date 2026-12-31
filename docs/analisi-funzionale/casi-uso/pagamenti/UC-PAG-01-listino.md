@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 6
-aggiornato: 2026-12-30
-codice: 1c1ff7ee
+versione: 7
+aggiornato: 2026-12-31
+codice: f64fee8f
 ---
 
 # UC-PAG-01 · Gestire il listino
@@ -138,11 +138,11 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/pricing.py` (`applicable_price_list`, `milling_item`, `item_price`, `price_per_kg`, `default_milling_price`, `_config_price`, `check_by_product_item`, `check_product_article_item`, `price_list_in_use`, `frozen_for`, `OUTSIDE_CHARGES_KINDS`, `price_list_referenced`, `VatContext`, `vat_of`).
-- Viste: `apps/backend/oilmill/views/pricing.py` (`PriceListsView` con `copy_from`, `CurrentPriceListView`, `PriceListDetailView` PATCH/DELETE, `PriceListItemsView`, `PriceListItemDetailView`; errori `valid_from_taken`, `milling_exists`, `code_taken`, `price_list_in_use`, `item_in_use`; `MAX_KG_PER_QUINTAL = 60`). Permessi `roles_required(*ADMINS, read=STAFF)`.
+- Viste: `apps/backend/oilmill/views/pricing.py` (`PriceListsView` con `copy_from`, `CurrentPriceListView`, `PriceListDetailView` PATCH/DELETE, `PriceListItemsView`, `PriceListItemDetailView`; errori, tutti 409: `valid_from_taken` e `milling_exists` (da 400 in 40d71018), `code_taken` (da 400 in 6e8c1216), `price_list_in_use`, `item_in_use`; `MAX_KG_PER_QUINTAL = 60`). Il PATCH che sposta la data salva in un `transaction.atomic()` e trasforma l'IntegrityError dell'indice unico in 409 `valid_from_taken`: due listini spostati insieme allo stesso giorno danno 200 e 409, mai 500 (b5680022). Permessi `roles_required(*ADMINS, read=STAFF)`.
 - Modelli: `PriceList` (`molenda_mode` percent/value/quintal), `PriceListItem` (vincoli `uq_price_list_item_code`, `uq_price_list_active_milling`), `AppConfiguration.member_price_per_kg`/`non_member_price_per_kg` (default 0, 2 decimali).
 - IVA: `AdminPolicy.price_list_vat_mode` (default `included`, sezione `credits`, validazione in `views/credits._validate_policy`); soglia `DEFAULT_VAT_RATE` 4 % dal 1973 (`migrations/0077_fiscal_review_seed_vat_rate.py`). Scelte provvisorie 1, 9 e 28 di `docs/piano-ripresa.md` §4; l'aliquota è una domanda per il commercialista (piano-ripresa §7).
 - Molenda alla consegna: `services/molenda.py` legge i parametri dal listino di `pricing.summary(ticket)["price_list"]`.
-- UI: `apps/web-ui/src/pages/PriceListPage.jsx` (`ITEM_KINDS` con `finished_product` e l'articolo da `loadArticles`, 9f94894; `OUTSIDE_CHARGES` e `itemEditable`: su un listino `in_use` «Nuova voce» offre solo sottoprodotto e prodotto finito e «Modifica» solo su quelle voci, cc9af54; `ListFormModal` solo nuovo/duplica, `MolendaPanel` scrivibile anche in uso; testo `price_list.page.vat_mode_help`); `features/pricing/pricingFormat.js`; capability `price_list.write` (ADMINS). Regole del prodotto finito: `pricing._check_article_item` (codici `product_article_*` in `price_list.by_product_errors`; `vat_rate_required` è comune ai due tipi e il suo testo li nomina entrambi, 2feecde9). I testi italiani dicono «predefinita», mai «default» (e7979156, con un test sulle traduzioni).
+- UI: `apps/web-ui/src/pages/PriceListPage.jsx` (`ITEM_KINDS` con `finished_product` e l'articolo da `loadArticles`, 9f94894; `OUTSIDE_CHARGES` e `itemEditable`: su un listino `in_use` «Nuova voce» offre solo sottoprodotto e prodotto finito e «Modifica» solo su quelle voci, cc9af54; `ListFormModal` solo nuovo/duplica, `MolendaPanel` scrivibile anche in uso; testo `price_list.page.vat_mode_help`); `features/pricing/pricingFormat.js`; capability `price_list.write` (ADMINS). Regole del prodotto finito: `pricing._check_article_item` (codici `product_article_*` in `price_list.by_product_errors`, 400; il doppione attivo `by_product_item_exists` / `product_article_item_exists` è 409 da 40d71018; `vat_rate_required` è comune ai due tipi e il suo testo li nomina entrambi, 2feecde9). I testi italiani dicono «predefinita», mai «default» (e7979156, con un test sulle traduzioni).
 - Test: `apps/backend/oilmill/tests/test_pricing.py`, `test_charges.py`; E2E `tests/e2e/price-list.spec.js`, `weighings-price.spec.js`.
 - Specifica: `docs/specs/fase-2-funzioni-competitor.md` F3; `docs/specs/parere-ondata-h.md` §5.2 (H0-10).
 
@@ -156,6 +156,6 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 | X5 | R30 | Il server permette di cambiare nome, data e note di un listino non in uso (PATCH), la pagina no. | Aggiungere la modifica in UI, oppure togliere il PATCH di questi campi. |
 | X6 | R13 | Il testo della pagina dice che la modalità IVA «si cambia in Regole amministrative > Crediti», ma la scheda si chiama «Crediti e incassi» (`price_list.page.vat_default_text`). **Risolta in ef9ee42 il 29/12/2026** (`price_list.page.vat_mode_help`: «… le Regole amministrative, scheda Crediti e incassi.»). | Correggere il testo. |
 
-Nota della verifica del 28/12/2026: R36 viene da `views/pricing.py:258-274` (`price_list_referenced` guarda solo le righe salvate) e dal calcolo delle righe automatiche con `applicable_price_list(day)`.
+Nota della verifica del 28/12/2026: R36 viene da `PriceListDetailView.delete` (`views/pricing.py:247-260` al 31/12/2026) (`price_list_referenced` guarda solo le righe salvate) e dal calcolo delle righe automatiche con `applicable_price_list(day)`.
 
 Nota del 30/12/2026: dal commit 474db228 anche i messaggi del server per `vat_rate_required` (`services/pricing.py:235`, `:243`) dicono «predefinita».

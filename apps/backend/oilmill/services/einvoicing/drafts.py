@@ -317,7 +317,7 @@ def invoiced_line(ticket_id):
 
 
 def check_partite_free(ticket_ids, *, exclude=None, override_reason=""):
-    """409 ``already_invoiced`` / ``already_certified`` (see the module) for ``ticket_ids``."""
+    """``ticket_ids`` in no live invoice and, without ``override_reason``, certified by no other document (see the module)."""
     busy = _active_lines(ticket_ids, kinds=[EInvoiceLine.KIND_CHARGE], exclude=exclude).filter(
         einvoice__document_type__in=BILLING_TYPES).order_by("ticket_id", "einvoice_id").first()
     if busy is not None:
@@ -459,8 +459,8 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
 
 
 def _lock_tickets(ticket_ids):
-    """The partite locked by id; 409 ``own_partita_not_supported`` for an own one (the
-    mill invoices no charge and no molenda of its own olives)."""
+    """The partite locked by id; an own one is refused (the mill invoices no charge and no molenda
+    of its own olives)."""
     tickets = {ticket.id: ticket for ticket in QueueTicket.objects.select_for_update(of=("self",)).filter(
         pk__in=list(ticket_ids)).select_related("customer", "campaign", "charges_closed_by").order_by("id")}
     for ticket in tickets.values():
@@ -596,7 +596,7 @@ def oil_value_per_kg(settlement):
 
 def compensation_rate(day, code=thresholds.AGRI_COMPENSATION_OLIVE_OIL):
     """The compensation rate ``code`` in force on ``day`` (the oil's by default, or the olives'
-    ``AGRI_COMPENSATION_OLIVES``): 409 ``compensation_rate_missing {threshold}`` while it is not set."""
+    ``AGRI_COMPENSATION_OLIVES``), refused while it is not set."""
     try:
         value = thresholds.value(code, on=day)
     except thresholds.ThresholdMissing:
@@ -617,8 +617,8 @@ SELF_INVOICE_RATES = {
 
 
 def self_invoice_rates(lines, day) -> dict:
-    """``{line kind: rate}`` of the kinds of ``lines`` (409 ``compensation_rate_missing`` for one not
-    set); the oil's alone for a self-invoice without lines yet."""
+    """``{line kind: rate}`` of the kinds of ``lines``; the oil's alone for a self-invoice without lines
+    yet."""
     codes = {SELF_INVOICE_RATES[line.kind] for line in lines if line.kind in SELF_INVOICE_RATES} or {
         thresholds.AGRI_COMPENSATION_OLIVE_OIL}
     rates = {code: compensation_rate(day, code) for code in sorted(codes)}
@@ -730,7 +730,7 @@ def _ticket_ids(data):
     return ids
 
 
-def _build_source(einvoice, data, *, policy, actor):
+def _build_source(einvoice, data, *, policy):
     """The lines of ``einvoice`` from its source (``data``: the creation's body)."""
     source = einvoice.source
     if source == EInvoice.SOURCE_PARTITA:
@@ -807,8 +807,8 @@ def _build_source(einvoice, data, *, policy, actor):
 
 
 def bulk_sale_document_type(data, policy):
-    """TD01 or TD24 of a bulk sale: the body's, else the policy ``bulk_sale_invoice_mode`` (``ask``: 400
-    ``document_type_required`` with the choices)."""
+    """TD01 or TD24 of a bulk sale: the body's, else the policy ``bulk_sale_invoice_mode`` (``ask``: the
+    body must say it)."""
     kind = data.get("document_type")
     if kind in (None, ""):
         kind = {AdminPolicy.INVOICE_TD01: EInvoice.TD01, AdminPolicy.INVOICE_TD24: EInvoice.TD24}.get(
@@ -1031,7 +1031,7 @@ def create(data, *, actor):
             einvoice.prices_include_vat = mode
             lines = _free_lines(data.get("lines"), customer, prices_include_vat=mode, day=_day(einvoice))
         else:
-            lines = _build_source(einvoice, data, policy=policy, actor=actor)
+            lines = _build_source(einvoice, data, policy=policy)
         if not lines:
             raise EInvoiceError(400, "lines_required", "Niente da fatturare: nessuna riga con un importo.")
         einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice,
@@ -1207,7 +1207,7 @@ def _with_date_warning(einvoice, lines, warnings):
 
 def _apply_descriptions(data, lines):
     """``descriptions`` (``{line number: text}``) of a PATCH on ``lines`` (numbered, or in their order for
-    lines not saved yet): 400 ``invalid_line``."""
+    lines not saved yet)."""
     if "descriptions" not in data:
         return
     raw = data.get("descriptions")
@@ -1242,7 +1242,7 @@ def update(einvoice_id, data, *, actor):
             # TD01 ↔ TD24: the lines again from the sales, a TD24's with their DDT in
             # DatiDDT (409 ddt_required without one), a TD01's without; the descriptions of this PATCH
             # apply to the new lines, and the new type's default date reads them
-            lines = _build_source(einvoice, {}, policy=policy, actor=actor)
+            lines = _build_source(einvoice, {}, policy=policy)
         if einvoice.source == EInvoice.SOURCE_FREE:
             if "customer_id" in data:
                 customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
@@ -1318,7 +1318,7 @@ def refresh(einvoice_id, *, actor):
             data = {"ticket_ids": [line.ticket_id], "unit_price": str(line.unit_price)} if line else {}
         else:
             data = {}
-        lines = _build_source(einvoice, data, policy=policy, actor=actor)
+        lines = _build_source(einvoice, data, policy=policy)
         lines, warnings = apply_amounts(einvoice, lines, policy)
         warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()

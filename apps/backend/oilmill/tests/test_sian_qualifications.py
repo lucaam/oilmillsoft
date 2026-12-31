@@ -241,6 +241,25 @@ def test_a2_a_certification_needs_dop_oil_of_the_mill_and_its_stock():
     assert not DopCertification.objects.exists()
 
 
+def test_a2_a_certification_in_the_future_has_its_own_code_and_a_malformed_date_keeps_invalid_date():
+    storage = _dop_oil("100.00")
+    client = login(Client(), "office")
+    body = {"tank_id": storage.id, "kg": "10.00", "certificate_number": "C-1", "certificate_date": timezone.localdate().isoformat(),
+            "certifying_body": "OdC Prova"}
+    answers = {
+        "certified_at": post(client, CERTIFICATIONS, {**body, "certified_at": (timezone.now() + timedelta(hours=2)).isoformat()}),
+        "certificate_date": post(client, CERTIFICATIONS,
+                                 {**body, "certificate_date": (timezone.localdate() + timedelta(days=1)).isoformat()}),
+        "malformed": post(client, CERTIFICATIONS, {**body, "certified_at": "domani"}),
+    }
+    assert {name: (answer.status_code, answer.json()["code"], answer.json()["field"]) for name, answer in answers.items()} == {
+        "certified_at": (400, "date_in_future", "certified_at"),
+        "certificate_date": (400, "date_in_future", "certificate_date"),
+        "malformed": (400, "invalid_date", "certified_at"),
+    }
+    assert not DopCertification.objects.exists()
+
+
 @pytest.mark.parametrize("role", ROLES)
 def test_a2_the_certifications_api_by_role(role):
     storage = _dop_oil("100.00")

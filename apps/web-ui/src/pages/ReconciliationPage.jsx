@@ -10,8 +10,9 @@ import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import VoidModal from '../features/credits/VoidModal'
 import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
-import { REASON_MIN, RECON_CODES, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
+import { REASON_MIN, RECON_CODES, documentLabel, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
 import { apiFetch, fetchAll, fetchPage, onDataChanged } from '../lib/api'
+import { downloadApiFile } from '../lib/download'
 import { formatDate, formatEuro, formatKg, formatNumber } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
@@ -72,7 +73,7 @@ function PartiteTab({ user }) {
   }
   const exportCsv = async () => {
     try {
-      await downloadCsv(`/reconciliation/partite/export.csv?${params()}`, 'riconciliazione.csv')
+      await downloadApiFile(`/reconciliation/partite/export.csv?${params()}`, 'riconciliazione.csv')
     } catch (err) {
       notify.error(errorText(err, 'reconciliation.export_failed', 'reconciliation'))
     }
@@ -177,11 +178,7 @@ function DocumentFlyout({ documentId, onClose }) {
   }, [load])
   return (
     <FormDrawer size="sm" title={document ? documentLabel(t, document) : t('reconciliation.document.title')} onClose={onClose} data-test-subj="recon-document-flyout">
-      {error && (
-        <ErrorAlert error={error} data-test-subj="recon-document-error">
-          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="recon-document-retry">{t('table.retry')}</Button>
-        </ErrorAlert>
-      )}
+      <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="recon-document-retry" data-test-subj="recon-document-error" />
       {!document && !error && <Stack gap="xs">{[0, 1, 2].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>}
       {document && (
         <Stack gap="xs">
@@ -582,6 +579,7 @@ function ItemsTab({ user }) {
       {confirmingDocument && (
         <ConfirmModal
           title={t('reconciliation.actions.confirm_document')}
+          confirmLabel={t('reconciliation.actions.confirm_document')}
           onClose={() => setConfirmingDocument(null)}
           onConfirm={() => {
             const item = confirmingDocument

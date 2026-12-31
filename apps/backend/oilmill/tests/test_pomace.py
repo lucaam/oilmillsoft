@@ -219,7 +219,8 @@ def test_s03_s04_the_code_of_each_destination(office, destination, code):
 
 def test_refusals_of_an_exit(office):
     opening()
-    assert exit_(office, "pomace_plant").json()["code"] == "counterparty_required"
+    missing = exit_(office, "pomace_plant")
+    assert (missing.status_code, missing.json()["code"], missing.json()["field"]) == (400, "counterparty_required", "counterparty_id")
     assert exit_(office, "nowhere").json()["code"] == "invalid_destination"
     assert exit_(office, "own_reuse", "10.005").json()["code"] == "invalid_decimal"
     assert exit_(office, "own_reuse", "0").json()["code"] == "invalid_quantity"
@@ -408,7 +409,11 @@ def test_no_ddt_for_a_waste_nor_for_a_sale_without_a_counterparty(office):
     mill_data()
     opening()
     sale = PomaceMovementFactory(exit=True, counterparty=None, kg=D("10.00"))  # a G3 recorded without its company
-    assert h.post(office, f"/api/v1/pomace/movements/{sale.id}/ddt/", {}).json()["code"] == "counterparty_required"
+    refused = h.post(office, f"/api/v1/pomace/movements/{sale.id}/ddt/", {})
+    assert (refused.status_code, refused.json()["code"], refused.json()["movement_id"]) == (
+        409, "movement_without_counterparty", sale.id)
+    sale.refresh_from_db()
+    assert sale.delivery_note_id is None
     upload = SimpleUploadedFile("fir.pdf", b"%PDF fir", content_type="application/pdf")
     waste = office.post(EXITS, {"destination": "waste", "kg": "1.00", "eer_code": "020301", "fir_number": "9",
                                 "fir_file": upload}).json()

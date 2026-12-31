@@ -10,7 +10,7 @@ import os
 # The base settings refuse to start without a strong key when DEBUG is off.
 os.environ.setdefault("OILMILL_SECRET_KEY", "test-secret-key")
 
-from .settings import *  # noqa: E402,F401,F403
+from .settings import *  # noqa: F403
 
 SECRET_KEY = "test-secret-key"
 DEBUG = False

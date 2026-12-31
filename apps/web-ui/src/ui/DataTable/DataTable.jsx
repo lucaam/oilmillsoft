@@ -1,7 +1,7 @@
-import { isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isValidElement, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom'
 import { Box, Button, Group, Progress, Stack } from '@mantine/core'
-import { IconRefresh, IconSearchOff } from '@tabler/icons-react'
+import { IconSearchOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import EmptyState from '../EmptyState'
@@ -30,6 +30,7 @@ import { readUrlState, sameSort, urlSignature, writeUrlState } from './urlState'
 
 const QUERY_DEBOUNCE_MS = 300 // onQueryChange (server and external searches)
 const URL_DEBOUNCE_MS = 300 // the list state into the address
+const HIGHLIGHT_MS = 6000 // how long the row a page points at stays marked
 const NONE = Object.freeze([])
 
 const queryFrom = (state, text, withText) => ({
@@ -78,6 +79,8 @@ function DataTableView({
   sort: sortProp,
   onSortChange,
   url,
+  highlightId,
+  onHighlightEnd,
   'data-test-subj': testSubj = 'data-table',
 }) {
   const { t } = useTranslation()
@@ -106,6 +109,14 @@ function DataTableView({
   const [preferences, setPreferences] = useState(() => readPreferences(tableId))
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [fittedSize] = useState(() => autoPageSize())
+  // the row a page points at: whether the list went to its page and whether its time is over
+  const highlightKey = highlightId === null || highlightId === undefined ? null : String(highlightId)
+  const [highlight, setHighlight] = useState({ key: null, paged: false, over: false })
+  let pointed = highlight
+  if (pointed.key !== highlightKey) {
+    pointed = { key: highlightKey, paged: false, over: false }
+    setHighlight(pointed)
+  }
 
   const changeQuery = useCallback((update) => {
     setQuery((previous) => (typeof update === 'function' ? update(previous) : update))
@@ -182,6 +193,14 @@ function DataTableView({
   const rowCount = serverPages ? (pagination.total ?? 0) : sorted.length
   const pageCount = Math.max(1, Math.ceil(rowCount / pageSize))
   const safePage = Math.min(currentPage, pageCount - 1)
+  // once, while marked, the page of the row: the user can still page away (a server-paged list: its page only)
+  if (pointed.key !== null && !pointed.paged && !pointed.over && !serverPages) {
+    const index = sorted.findIndex((row) => String(idOf(row)) === pointed.key)
+    if (index >= 0) {
+      setHighlight({ ...pointed, paged: true })
+      setPageIndex(Math.floor(index / pageSize))
+    }
+  }
   const pageRows = serverPages ? items : sorted.slice(safePage * pageSize, (safePage + 1) * pageSize)
   const goToPage = useCallback((index, size) => {
     const paging = external.current.pagination
@@ -192,6 +211,21 @@ function DataTableView({
     const nextSize = size ?? paging.pageSize
     if (index !== paging.pageIndex || nextSize !== paging.pageSize) paging.onChange?.({ pageIndex: index, pageSize: nextSize })
   }, [])
+  const markedKey = pointed.key !== null && !pointed.over ? pointed.key : null
+  const markedRow = useRef(null)
+  const markedOnPage = markedKey !== null && pageRows.some((row) => String(idOf(row)) === markedKey)
+  useEffect(() => {
+    if (markedOnPage) markedRow.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }, [markedOnPage, markedKey, safePage])
+  const endHighlight = useEffectEvent(() => onHighlightEnd?.(highlightId))
+  useEffect(() => {
+    if (highlightKey === null) return undefined
+    const timer = window.setTimeout(() => {
+      setHighlight((previous) => (previous.key === highlightKey ? { ...previous, over: true } : previous))
+      endHighlight()
+    }, HIGHLIGHT_MS)
+    return () => window.clearTimeout(timer)
+  }, [highlightKey])
   // rows went away (a delete, a poll): back to the last page there is, once the rows are in
   useEffect(() => {
     if (!waiting && !(serverPages && loading) && currentPage !== safePage) goToPage(safePage)
@@ -426,13 +460,8 @@ function DataTableView({
     const fallback = t('table.load_error')
     const node = isValidElement(error)
     errorAlert = (
-      <ErrorAlert error={error === true || node ? fallback : error} fallback={fallback} data-test-subj="data-table-error">
+      <ErrorAlert error={error === true || node ? fallback : error} fallback={fallback} onRetry={onRetry} retryTestSubj="data-table-retry" data-test-subj="data-table-error">
         {node && error}
-        {onRetry && (
-          <Button display="block" mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={onRetry} data-test-subj="data-table-retry">
-            {t('table.retry')}
-          </Button>
-        )}
       </ErrorAlert>
     )
   }
@@ -447,6 +476,8 @@ function DataTableView({
     actions,
     rowProps,
     expandedRows: itemIdToExpandedRowMap,
+    highlightKey: markedKey,
+    highlightRef: markedRow,
     touch,
   }
   const Rows = cards ? CardList : TableView
@@ -541,6 +572,9 @@ function RoutedDataTable({ urlText, ...props }) {
 // selection={{ selected (a Set of ids), onChange(Set), isSelectable(row), notSelectableLabel }}:
 // the page keeps the chosen rows for actions of its own (no bulkActions); a row isSelectable
 // refuses is shown disabled, with the label in a tooltip.
+// highlightId: the row a page points at (a notification's). The list goes once to its page, marks
+// it (data-highlighted, the selection's background) and scrolls it into view; 6 s later the mark
+// ends and onHighlightEnd(highlightId) tells the page. A list the server pages marks it on its page.
 // urlState: true (chips, filters, sort and page in the address) or { text: true } (the free
 // text too: never on lists with personal data). `data-test-subj` names the root (data-table).
 export default function DataTable({ urlState = false, ...props }) {

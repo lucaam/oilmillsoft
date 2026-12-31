@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
 import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import { renderUi } from '../../../test/renderUi'
+import { typeInto } from '../../../test/type'
 import ProvenanceFlyout from '../ProvenanceFlyout'
 import QueueProvenanceBadges from '../QueueProvenanceBadges'
 import useProvenanceActions from '../useProvenanceActions'
@@ -221,6 +222,65 @@ describe('ProvenanceFlyout', () => {
     expect(calls.some((c) => c.init.method === 'PUT')).toBe(false)
     expect(onClose).not.toHaveBeenCalled()
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('removes a parcel row: the rows after it move up with what was typed in them, and the PUT has the rest', async () => {
+    const onClose = vi.fn()
+    fetch.mockImplementation((url, init = {}) => {
+      const path = String(url)
+      calls.push({ url: path, init })
+      if (path.includes('/weighings/7/provenance/') && init.method === 'PUT') return respond({ ...body, ...JSON.parse(init.body), version: 4, changed: true })
+      if (path.includes('/weighings/7/provenance/')) return respond({ ...body, parcels: [parcel('12', '345'), parcel('13', '346', { comune_code: '072004', comune_name: 'Altamura' })] })
+      if (path.includes('/cultivars/')) return respond([])
+      return respond([])
+    })
+    show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={onClose} />)
+    expect(await screen.findByTestId('prov-parcel-foglio-1')).toHaveValue('13')
+    fireEvent.change(screen.getByTestId('prov-parcel-sezione-1'), { target: { value: 'b' } })
+    fireEvent.click(screen.getByTestId('prov-parcel-remove-0'))
+    expect(screen.queryByTestId('prov-parcel-row-1')).toBeNull()
+    expect(screen.getByTestId('prov-parcel-foglio-0')).toHaveValue('13')
+    expect(screen.getByTestId('prov-parcel-sezione-0')).toHaveValue('b')
+    expect(screen.getByTestId('prov-parcel-comune-0')).toHaveValue('Altamura')
+    fireEvent.click(screen.getByTestId('prov-save'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
+    expect(JSON.parse(calls.find((c) => c.init.method === 'PUT').init.body).parcels).toEqual([{ comune_code: '072004', sezione: 'B', foglio: '13', particella: '346' }])
+  })
+
+  it("lets the harvest date go up to the mill's tomorrow, also in the first hour of the 25-hour day", async () => {
+    // 00:30 in Rome on 25 October 2026, the day the clocks go back: 24 hours later it is still the 25th
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-24T22:30:00Z'))
+    try {
+      show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={vi.fn()} />)
+      expect(await screen.findByTestId('prov-harvest-date')).toHaveAttribute('max', '2026-10-26')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the commune suggestions of a parcel with it when a row before it is removed', async () => {
+    fetch.mockImplementation((url) => {
+      const path = String(url)
+      if (path.includes('/istat/communes/?search=Bar')) return respond([{ code: '072006', name: 'Bari', province: 'BA' }, { code: '110001', name: 'Barletta', province: 'BT' }])
+      if (path.includes('/weighings/7/provenance/')) return respond({ ...body, parcels: [parcel('12', '345'), parcel('13', '346', { comune_code: '072004', comune_name: 'Altamura' })] })
+      return respond([])
+    })
+    // the open list scrolls to its option: jsdom has no scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
+    try {
+      show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={vi.fn()} />)
+      typeInto(await screen.findByTestId('prov-parcel-comune-0'), 'Bar')
+      expect(await screen.findByTestId('prov-comune-option-110001')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('prov-parcel-remove-0'))
+      // Altamura's row, now the first: its own list, not the communes searched in the removed row
+      fireEvent.click(screen.getByTestId('prov-parcel-comune-0'))
+      expect(await screen.findByTestId('prov-comune-option-072004')).toBeInTheDocument()
+      expect(screen.queryByTestId('prov-comune-option-110001')).toBeNull()
+      expect(screen.queryByTestId('prov-comune-option-072006')).toBeNull()
+    } finally {
+      delete Element.prototype.scrollIntoView
+    }
   })
 
   it('is read-only when the server says the role can no longer edit', async () => {

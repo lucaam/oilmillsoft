@@ -7,13 +7,14 @@ file, rates at the cent. The API gives them as strings.
 
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import partial
 
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from ...errors import DomainError
 from ...models import EInvoice
 from ...permissions import has_capability
+from .. import common as shared
 
 GRAM = Decimal("0.001")
 PRICE_STEP = Decimal("0.00000001")  # PrezzoUnitario: Amount8DecimalType
@@ -68,8 +69,8 @@ def iso(value):
 
 
 def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=True, code="invalid_decimal"):
-    """A decimal of at most ``places`` decimals: 400 ``invalid_decimal`` otherwise, or outside
-    ``minimum``/``maximum``. None when absent and not ``required``."""
+    """A decimal of at most ``places`` decimals within ``minimum``/``maximum``; None when absent and
+    not ``required``."""
     if value is None or value == "":
         if required:
             raise EInvoiceError(400, code, "Valore mancante.", field=field)
@@ -94,25 +95,8 @@ def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=
     return rounded
 
 
-def parse_day(value, field, *, default=None, allow_future=False):
-    """An ISO date; ``default`` when absent; 400 ``invalid_date``, or ``date_in_future`` when it is
-    after today (Europe/Rome) and the future is not allowed."""
-    if value is None or value == "":
-        if default is not None:
-            return default
-        raise EInvoiceError(400, "invalid_date", "Data mancante.", field=field)
-    if isinstance(value, date):
-        day = value
-    else:
-        try:
-            day = parse_date(str(value).strip())
-        except ValueError:
-            day = None
-    if day is None:
-        raise EInvoiceError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=field)
-    if not allow_future and day > timezone.localdate():
-        raise EInvoiceError(400, "date_in_future", "La data non può essere futura.", field=field)
-    return day
+parse_day = partial(shared.parse_day, error=EInvoiceError, details={
+    "missing": "Data mancante.", "invalid": "Data non valida (AAAA-MM-GG).", "future": "La data non può essere futura."})
 
 
 def parse_id(value, field):
