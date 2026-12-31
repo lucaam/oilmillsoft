@@ -203,9 +203,9 @@ def portal_delivery(settlement, batch, amounts=None):
     return delivery
 
 
-# --- Online booking (docs/specs/parere-ondata-h.md §3.2 point 7) -------------------------------------
+# --- Online booking ----------------------------------------------------------------------------------
 # What the public booking pages show to anybody. The availability is a state per slot, never a count,
-# kilos or anybody's data (B-03). A booking's own page (behind its management token) shows its state,
+# kilos or anybody's data. A booking's own page (behind its management token) shows its state,
 # slot, line and kilos with the name and the contact masked, and once it became a partita the
 # partita's number and state as on the public screen; never the tax code, the VAT number, the full
 # name, the phone, the e-mail or the customer. Kilos to the gram as strings, times local ISO.

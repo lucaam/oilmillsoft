@@ -68,8 +68,8 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
             "customer_number": customer.customer_number if customer else None,
             "customer_name": customer.full_name if customer else None,
             "total_kg": str(sum((w.net_kg for w in weighings), Decimal("0")).quantize(GRAM)),
-            # the price applied to every weighing of the period; null with mixed_prices when
-            # they differ (it used to be the customer's default price, not the billed one)
+            # the price applied to every weighing of the period, not the customer's default price;
+            # null with mixed_prices when they differ
             "price_per_kg": str(prices[0]) if len(set(prices)) == 1 else None,
             "mixed_prices": len(set(prices)) > 1,
             "amount_due": str(amount_due),
