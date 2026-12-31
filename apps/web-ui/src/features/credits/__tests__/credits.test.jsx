@@ -525,6 +525,27 @@ describe('PaymentFlyout', () => {
     expect(writes[1].headers['Idempotency-Key']).not.toBe(writes[0].headers['Idempotency-Key'])
   })
 
+  it('brings the fields of the document chosen into view, since they open below the radios', async () => {
+    server(routes({}))
+    const original = Element.prototype.scrollIntoView
+    const scrolled = []
+    Element.prototype.scrollIntoView = vi.fn(function scrollIntoView(options) { scrolled.push({ element: this, options }) })
+    try {
+      await open()
+      expect(scrolled).toEqual([])
+      fireEvent.click(screen.getByLabelText('Documento commerciale'))
+      expect(scrolled).toHaveLength(1)
+      expect(scrolled[0].options).toEqual({ block: 'nearest' })
+      expect(scrolled[0].element).toContainElement(screen.getByTestId('payment-document-number'))
+      expect(scrolled[0].element).toContainElement(screen.getByTestId('payment-document-amount'))
+      fireEvent.click(screen.getByLabelText('Documento da emettere'))
+      expect(scrolled).toHaveLength(2)
+      expect(scrolled[1].element).toContainElement(screen.getByTestId('payment-document-pending-reason'))
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   it('says when the documents to link could not be read, and reads them again on retry', async () => {
     let reads = 0
     server([
