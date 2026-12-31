@@ -1061,7 +1061,7 @@ def _check(policy_value, warning):
     return {**warning, "severity": "warning" if policy_value == AdminPolicy.QUALITY_CONFIRM else "info"}
 
 
-def classification_check(data, *, tank, owner, day, category_to, category_from, policy):
+def classification_check(data, *, tank, owner, day, category_to, policy):
     """The quality checks of a classification (module doc), inside its transaction and under the
     tank's lock. Returns a ``ClassificationQuality``; raises ``QualityError``."""
     from ..models import AdminPolicy

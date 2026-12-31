@@ -457,6 +457,15 @@ def test_a_sale_refuses_the_lots_of_customers_and_more_than_the_stock(office):
     assert not DeliveryNote.objects.filter(kind="product_sale").exists()
 
 
+def test_the_sale_answers_are_never_cached(office):
+    mill_data()
+    run, _warnings, fmt = mill_lot(units=10, kg="6.87")
+    buyer = CustomerFactory(full_name="Bottega degli Ulivi")
+    made = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 1}]})
+    refused = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 99}]})
+    assert [(answer.status_code, answer["Cache-Control"]) for answer in (made, refused)] == [(201, "no-store"), (409, "no-store")]
+
+
 # --- the API --------------------------------------------------------------------------------------
 
 

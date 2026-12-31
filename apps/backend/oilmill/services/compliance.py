@@ -151,12 +151,6 @@ class ComplianceError(DomainError):
     default_detail = "Operazione non consentita dalle regole di conformità."
 
 
-def current_policy():
-    """The AdminPolicy for a read: the row, or its defaults while it was never saved (a read
-    never writes; the PATCH creates the row)."""
-    return AdminPolicy.objects.filter(pk=1).first() or AdminPolicy(pk=1)
-
-
 def read_density():
     """The configured oil density for a read (the default while the configuration was never
     saved: a read never creates the row)."""
@@ -312,7 +306,7 @@ class Context:
         self.current = Campaign.current()
         self.campaign = campaign or self.current
         self.is_current = self.campaign.pk == self.current.pk
-        self.policy = policy or current_policy()
+        self.policy = policy or AdminPolicy.read_current()
         # the milling start guard: a manual yield never below the history's
         self.guard = guard
         self.density = read_density()
@@ -839,7 +833,7 @@ def guard_milling_start(ticket, *, actor, reason=None) -> list:
     writes its audit in the caller's transaction. The guard's yield is never a manual one below the history."""
     if not is_third_party(ticket):
         return []
-    policy_row = current_policy()
+    policy_row = AdminPolicy.read_current()
     try:
         ctx = Context(policy=policy_row, guard=True)
         position = evaluate(ticket.customer_id, ctx=ctx)
@@ -902,7 +896,7 @@ def oil_edit_allowed(batch) -> tuple:
     if moved.exists():
         return False, "oil_locked"  # the oil left the milling's own load (molenda, a withdrawal, a transfer)
     if (ticket.status == QueueTicket.STATUS_COMPLETED and _has_oil(batch)
-            and current_policy().oil_edit_lock == AdminPolicy.OIL_LOCK_COMPLETION):
+            and AdminPolicy.read_current().oil_edit_lock == AdminPolicy.OIL_LOCK_COMPLETION):
         return False, "oil_locked"
     return True, ""
 
@@ -934,7 +928,7 @@ def advisories_for_oil_transfer(customer, *, kind, campaign=None) -> list:
         return advisories
     advisory = {"code": FASCICOLO_NO_SALE, "severity": "warning", "kind": kind, "campaign_id": campaign.id}
     if kind == "molenda":
-        policy = current_policy().self_use_policy
+        policy = AdminPolicy.read_current().self_use_policy
         advisory["policy"] = policy
         if policy == AdminPolicy.SELF_USE_BLOCK:
             raise ComplianceError(409, "fascicolo_no_sale",
@@ -952,7 +946,7 @@ def record_transfer_override(ticket, reason, *, kind, actor, policy=None, **data
     ids and kg only."""
     audit("compliance.override", {
         "ticket_id": ticket.id, "customer_number": ticket.customer.customer_number, "codes": [FASCICOLO_NO_SALE],
-        "kind": kind, "policy": policy or current_policy().self_use_policy, **data, **reason_payload(reason),
+        "kind": kind, "policy": policy or AdminPolicy.read_current().self_use_policy, **data, **reason_payload(reason),
     }, actor=actor, target=ticket)
     staff_alerts.publish("compliance.override", actor=actor, ticket_id=ticket.id)
 
@@ -1255,7 +1249,7 @@ def update_profile(customer_id, data, *, campaign=None, actor):
 
 
 def policy_body(policy=None):
-    policy = policy or current_policy()
+    policy = policy or AdminPolicy.read_current()
     ctx = Context(policy=policy)
     mill, batches = ctx.mill_history()
     return {
@@ -1853,7 +1847,7 @@ def request_correction(batch_id, data, *, actor):
         # step above the threshold needs it too (back to the measure after an approved correction)
         baseline = _baseline_kg(batch, before_kg)
         cumulative = quantize(abs(after.oil_kg - baseline) / baseline * HUNDRED) if baseline > 0 else deviation
-        policy = current_policy()
+        policy = AdminPolicy.read_current()
         threshold = policy.oil_correction_four_eyes_percent
         crossing = _threshold_crossing(ticket, batch, before_kg, after.oil_kg)
         # a correction across the fascicolo threshold of a producer without one: always two users
