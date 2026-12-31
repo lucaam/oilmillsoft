@@ -115,11 +115,6 @@ export function setRealtime(mode) {
   update({ realtime: mode })
 }
 
-// Now on the server's clock.
-export function serverNow() {
-  return new Date(Date.now() + state.clockOffsetMs)
-}
-
 // ISO 8601 with the device's own offset (+01:00), as the backend expects for occurred_at.
 export function toServerIso(localMs = Date.now()) {
   const date = new Date(localMs + state.clockOffsetMs)

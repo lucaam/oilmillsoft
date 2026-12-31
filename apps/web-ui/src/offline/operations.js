@@ -261,8 +261,6 @@ export const OPERATIONS = Object.freeze({
   },
 })
 
-export const OPERATION_TYPES = Object.freeze(Object.keys(OPERATIONS))
-
 // Field by field against the server's current record: a field the server did not touch since
 // my starting value merges by itself; one it changed too is an overlap for the dialog; one it
 // already has is dropped. Without starting values (an operation stored before the JavaScript

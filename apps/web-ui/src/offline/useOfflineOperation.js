@@ -40,15 +40,4 @@ export function usePendingOperations(prefix = '') {
   return (items || []).filter((item) => item.state !== 'done' && String(item.resource).startsWith(prefix))
 }
 
-// The last operation still waiting for each resource ({ 'ticket:12': item }): what the page
-// shows optimistically (the status it will have, "waiting" or "to resolve").
-export function pendingByResource(items) {
-  const byResource = {}
-  for (const item of items || []) {
-    if (item.state === 'done') continue
-    byResource[item.resource] = item
-  }
-  return byResource
-}
-
 export default useOfflineOperation
