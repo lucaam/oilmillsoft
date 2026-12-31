@@ -109,8 +109,14 @@ describe('TanksPage', () => {
     const sud = screen.getByTestId('tanks-row-T002')
     expect(within(sud).getByTestId('tanks-badge-retired')).toHaveTextContent('Ritirata')
     expect(screen.getByTestId('tanks-table')).not.toHaveTextContent('NaN')
-    // movements are immutable: nothing to create by hand, nothing to delete
-    expect(screen.queryByRole('button', { name: /nuovo movimento/i })).toBeNull()
+    // movements are immutable: nothing to create by hand, nothing to delete. The page's actions are
+    // the stock operations and the new tank; the rows of the latest movements have no button
+    const tables = [screen.getByTestId('tanks-table'), screen.getByTestId('tanks-recent-movements')]
+    const actions = screen.getAllByRole('button').filter((button) => !tables.some((table) => table.contains(button)))
+    expect(actions.map((button) => button.textContent)).toEqual(['Ritiro', 'Travaso', 'Perdita', 'Giacenza iniziale', 'Nuova botte'])
+    const recent = within(screen.getByTestId('tanks-recent-movements'))
+    await recent.findByTestId('tanks-recent-row-31')
+    for (const row of recent.getAllByTestId(/^tanks-recent-row-/)) expect(within(row).queryAllByRole('button')).toEqual([])
     expect(screen.queryByRole('button', { name: /elimina/i })).toBeNull()
   })
 
@@ -179,7 +185,11 @@ describe('TanksPage', () => {
     renderPage()
     const detail = await openDetail()
     await within(detail).findByTestId('tanks-movement-row-31')
-    expect(within(detail).queryByRole('button', { name: /carica altri/i })).toBeNull()
+    // the only buttons among the movements: a row's reversal and the server's pager
+    const buttons = within(within(detail).getByTestId('tanks-movements')).getAllByRole('button').map((button) => button.getAttribute('data-test-subj'))
+    expect(buttons.filter((subj) => subj !== 'tanks-reverse-movement')).toEqual([
+      'tanks-movements-pager-previous', 'tanks-movements-pager-1', 'tanks-movements-pager-2', 'tanks-movements-pager-3', 'tanks-movements-pager-next',
+    ])
     expect(within(detail).getByTestId('tanks-movements-pager-3')).toBeInTheDocument()
     expect(within(detail).queryByTestId('tanks-movements-pager-4')).toBeNull()
     fireEvent.click(within(detail).getByTestId('tanks-movements-pager-2'))
