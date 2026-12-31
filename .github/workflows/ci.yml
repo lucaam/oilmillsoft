@@ -207,16 +207,39 @@ jobs:
       - name: Migrations match the models
         run: python manage.py makemigrations --check --dry-run
 
+  # The durations of the tests: the latest set saved by a run outside the pull requests (main, the
+  # nightly), looked up once so that the 4 shards split the same list in the same way (two
+  # different sets would run some tests twice and others never).
+  backend-durations:
+    name: Backend test durations
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      key: ${{ steps.lookup.outputs.cache-matched-key }}
+    steps:
+      - name: Latest saved durations
+        id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-durations.json
+          key: test-durations-${{ github.run_id }}
+          restore-keys: test-durations-
+          lookup-only: true
+
   # The suite is about 1h30 in a single process, almost all of it in some twenty migration tests
-  # (back and forward through the migrations: 2 to 9 minutes each, transaction=True). 4 shards,
+  # (back and forward through the migrations: 2 to 11 minutes each, transaction=True). 4 shards,
   # each on the 4 cores of its runner with pytest-xdist (one test database per worker,
-  # test_oilmill_gw0...; creating it takes about 2 minutes). pytest-django runs the
-  # transactional tests last, so pytest-split's default contiguous chunks would put every
-  # migration test in the last shard (27 minutes): least_duration without a durations file deals
-  # the tests out one per shard in turn instead, and worksteal keeps the 4 workers busy.
+  # test_oilmill_gw0...; creating it takes about 2 minutes), and worksteal keeps the 4 workers
+  # busy. pytest-split's least_duration gives each test, longest first, to the shard with the
+  # least time so far, from the durations of backend-durations. Without them (none saved yet, or
+  # a new test) it counts the average, which deals the tests out one per shard in turn: the
+  # migration tests then land where they happen to, and a shard can take twice another.
+  # Outside the pull requests every shard stores the durations of its tests, and
+  # backend-durations-save merges and saves them for the next runs.
   backend-tests:
     name: Backend tests (shard ${{ matrix.shard }}/4)
-    needs: changes
+    needs: [changes, backend-durations]
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -254,6 +277,8 @@ jobs:
       OILMILL_REDIS_URL: redis://localhost:6379/0
       PYTHONDONTWRITEBYTECODE: "1"
       SHARD: ${{ matrix.shard }}
+      DURATIONS: ${{ github.workspace }}/test-durations.json
+      STORE_DURATIONS: ${{ github.event_name != 'pull_request' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -282,17 +307,80 @@ jobs:
           uv export --locked --format requirements-txt --no-emit-project --extra dev -o "$RUNNER_TEMP/requirements.txt"
           uv pip install --require-hashes -r "$RUNNER_TEMP/requirements.txt"
 
+      # the very set that backend-durations found (fail-on-cache-miss: never another one)
+      - name: Test durations
+        if: needs.backend-durations.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-durations.json
+          key: ${{ needs.backend-durations.outputs.key }}
+          fail-on-cache-miss: true
+
+      # --store-durations rewrites the file with the durations of this shard's tests only
+      # (--clean-durations), setup and teardown included, as the xdist controller receives them.
       - name: pytest (shard ${{ matrix.shard }}/4)
         run: |
+          store=()
+          if [ "$STORE_DURATIONS" = true ]; then
+            store=(--store-durations --clean-durations)
+          fi
           pytest -q -p no:cacheprovider --splits 4 --group "$SHARD" --splitting-algorithm least_duration \
+            --durations-path "$DURATIONS" "${store[@]}" \
             -n auto --dist worksteal --durations=30 --durations-min=10
+
+      - name: Upload the durations of the shard
+        if: ${{ !cancelled() && env.STORE_DURATIONS == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-durations-${{ matrix.shard }}
+          path: test-durations.json
+          retention-days: 1
+          if-no-files-found: warn
+
+  # Outside the pull requests: the durations of the 4 shards merged and saved for the next runs,
+  # under a new key each time (the cache entries are immutable; the old ones expire unused). A
+  # shard without its file (it stopped before pytest) leaves the saved set as it is.
+  backend-durations-save:
+    name: Backend test durations (save)
+    needs: backend-tests
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.backend-tests.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Download the durations of the shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-durations-*
+          path: ${{ runner.temp }}/durations
+
+      - name: Merge them
+        id: merge
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/durations/test-durations-*/test-durations.json)
+          if [ "${#files[@]}" -ne 4 ]; then
+            echo "::notice::durations of ${#files[@]} shards out of 4: the saved set stays as it is"
+            exit 0
+          fi
+          jq -s 'add' "${files[@]}" > test-durations.json
+          echo "durations of $(jq 'length' test-durations.json) tests"
+          echo "complete=true" >> "$GITHUB_OUTPUT"
+
+      - name: Save them for the next runs
+        if: steps.merge.outputs.complete == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-durations.json
+          key: test-durations-${{ github.run_id }}-${{ github.run_attempt }}
 
   # One stable, non-matrix check for the ruleset (the names of a skipped matrix job are never
   # reported, so they would stay pending): skipped backend jobs pass, a failed or cancelled one
   # fails it.
+  # backend-durations is here too: if it failed, the shards would be skipped and pass.
   backend:
     name: Backend (ruff, migrations, pytest)
-    needs: [changes, backend-lint, backend-tests]
+    needs: [changes, backend-durations, backend-lint, backend-tests]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
