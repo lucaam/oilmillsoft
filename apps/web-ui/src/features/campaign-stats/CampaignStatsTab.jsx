@@ -4,6 +4,7 @@ import { Box, Button, Checkbox, Group, NativeSelect, Paper, SegmentedControl, Si
 import { LineChart } from '@mantine/charts'
 import { IconArrowDownRight, IconArrowUpRight, IconDownload, IconRefresh } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
+import { saveBlob } from '../../lib/download'
 import { FOUR_DIGIT_YEAR, formatDate, formatKg, formatNumber, formatPercent, toCsv } from '../../lib/format'
 import { DataTable, EmptyState, ErrorAlert, StatTile, StatusBadge } from '../../ui'
 import { CHART_METRICS, KPIS, comparisonPath, csvRows, deltaBadge, overlaySeries, previousCampaignId, statsPath, todayAsOf, withSortValues } from './campaignStats'
@@ -48,18 +49,8 @@ const kg = (value) => formatKg(value, 3)
 const percent = (value) => (value === null || value === undefined ? '—' : formatPercent(value, 2))
 const wholeNumber = (value) => formatNumber(value, { maximumFractionDigits: 0 })
 
-function download(filename, rows) {
-  // ";" and decimal comma with a UTF-8 BOM (toCsv): Italian Excel opens it in columns
-  const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
+// ";" and decimal comma with a UTF-8 BOM (toCsv): Italian Excel opens it in columns
+const download = (filename, rows) => saveBlob(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8;' }), filename)
 
 function KpiTile({ kpi, current, previous, delta, loading, compareLabel }) {
   const { t } = useTranslation()

@@ -6,6 +6,7 @@ import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } fr
 import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
+import { saveBlob } from '../lib/download'
 import { FOUR_DIGIT_YEAR, averageDecimal, formatDate, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Notice, Page, notify } from '../ui'
@@ -193,15 +194,7 @@ export default function RevenueTodayPage({ user }) {
     const header = [t('revenue_today.csv.customer_number'), t('revenue_today.csv.customer'), t('revenue_today.csv.total_kg'), t('revenue_today.csv.price_per_kg'), t('revenue_today.csv.amount')]
     const lines = list.map((row) => [row.customer_number || '', row.customer_name || '', decimalCell(row.total_kg), decimalCell(row.price_text), decimalCell(row.amount_due)])
     // ";" and decimal comma with a UTF-8 BOM: Italian Excel opens it in columns
-    const blob = new Blob([toCsv([header, ...lines])], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = dateFrom === dateTo ? `ricavi_${dateFrom}.csv` : `ricavi_${dateFrom}_${dateTo}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
+    saveBlob(new Blob([toCsv([header, ...lines])], { type: 'text/csv;charset=utf-8;' }), dateFrom === dateTo ? `ricavi_${dateFrom}.csv` : `ricavi_${dateFrom}_${dateTo}.csv`)
   }
 
   const openPrice = (row) => {
