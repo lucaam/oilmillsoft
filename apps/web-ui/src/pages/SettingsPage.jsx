@@ -342,9 +342,13 @@ export default function SettingsPage({ user, refreshUser }) {
 
       {isMillSettingsAdmin && (
         <>
-          <Paper withBorder p="lg" maw={1100}>
-            <BrandingSection settings={appData ?? (appError && !appLoaded ? {} : null)} onSaved={setAppData} />
-          </Paper>
+          {/* the branding is edited only on the settings as read: without them a save would send
+              the default name; the failed read shows under the operational settings, with «Riprova» */}
+          {(appData || !appError) && (
+            <Paper withBorder p="lg" maw={1100}>
+              <BrandingSection settings={appData} onSaved={setAppData} />
+            </Paper>
+          )}
 
           <Paper withBorder p="lg" maw={1100}>
             <form onSubmit={handleSave} noValidate>
@@ -364,7 +368,7 @@ export default function SettingsPage({ user, refreshUser }) {
           <Paper withBorder p="lg" maw={1100}>
             <form onSubmit={handleAppSave} noValidate>
               <Stack gap="xl">
-                <ErrorAlert error={appError} data-test-subj="settings-operational-error" />
+                <ErrorAlert error={appError} onRetry={appLoaded ? undefined : fetchAppSettings} data-test-subj="settings-operational-error" />
                 <Section title={t('settings.milling_title')} description={t('settings.milling_description')}>
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
                     {integerField('milling_due_days', t('settings.milling_due_days'), { min: 0, description: t('settings.milling_due_days_help') })}

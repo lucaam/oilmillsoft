@@ -22,7 +22,6 @@
       "destination": "Destinazione del produttore (la più restrittiva del gruppo): {{destination}}."
     },
     "tab": "Conformità",
-    "retry": "Riprova",
     "no_personal_data": "Non inserire dati personali.",
     "campaign": "Campagna",
     "campaign_current": "{{label}} (in corso)",
@@ -324,7 +323,7 @@
         "DAYS_other": "{{value}} giorni",
         "KG_L": "{{value}} kg/L",
         "RATIO": "{{value}}",
-        "PERCENT": "{{value}}\u00a0%",
+        "PERCENT": "{{value}}%",
         "CELSIUS": "{{value}} °C",
         "M3_HA": "{{value}} m³/ha",
         "HOURS_one": "{{value}} ora",

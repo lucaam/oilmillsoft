@@ -111,6 +111,7 @@ export default function NotificationPanel({
                         event.stopPropagation()
                         onToggleRead(notification.id)
                       }}
+                      data-test-subj="notification-toggle-read"
                     >
                       {notification.read ? t('notifications_panel.mark_unread') : t('notifications_panel.mark_read')}
                     </Button>
@@ -123,6 +124,7 @@ export default function NotificationPanel({
                         event.stopPropagation()
                         onRemoveNotification(notification.id)
                       }}
+                      data-test-subj="notification-delete"
                     >
                       <IconTrash size={14} />
                     </ActionIcon>

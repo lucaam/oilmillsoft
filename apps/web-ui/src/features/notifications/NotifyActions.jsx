@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Group, Tooltip } from '@mantine/core'
+import { ActionIcon, Box, Group, Text, Tooltip } from '@mantine/core'
 import { IconClock, IconDeviceMobile, IconMail } from '@tabler/icons-react'
 import { NetworkError, apiFetch, describeError, onDataChanged } from '../../lib/api'
 import { uuidv4 } from '../../offline/ids'
@@ -58,8 +58,10 @@ function NoticeButtons({ ticket }) {
   const latest = latestNotice(state?.results)
   const pending = latest?.status === 'queued'
 
-  const pendingRef = useRef(false)
-  pendingRef.current = pending
+  // an outcome matters while a notice is queued (the latest state, not the subscription's)
+  const loadIfPending = useEffectEvent(() => {
+    if (pending) load()
+  })
 
   // outcomes (while one is queued) and consent changes from the websocket; a gap (resync); a
   // bulk send from this tab
@@ -67,7 +69,7 @@ function NoticeButtons({ ticket }) {
     const stop = onDataChanged(['customer_notification.', 'customer.'], (detail) => {
       const event = detail?.event || ''
       if (event === 'resync') load()
-      else if (event.startsWith('customer_notification.')) { if (pendingRef.current) load() }
+      else if (event.startsWith('customer_notification.')) loadIfPending()
       else if (detail?.id === customerId) load()
     })
     window.addEventListener(NOTICES_CHANGED_EVENT, load)
@@ -122,6 +124,8 @@ function NoticeButtons({ ticket }) {
 
   const loading = state === null
   const lastOf = latestByChannel(state?.results)
+  // why a notice did not go: on screen, not only in the tooltip (touch and keyboard have no hover)
+  const reason = latest && ['failed', 'skipped'].includes(latest.status) && latest.error_code ? reasonText(latest.error_code) : ''
   return (
     <>
       <Group gap="xs" wrap="wrap">
@@ -152,17 +156,22 @@ function NoticeButtons({ ticket }) {
         })}
         {latest && (
           <Tooltip label={latest.error_code ? reasonText(latest.error_code) : t(`notices.status.${latest.status}`)}>
-            <StatusBadge
-              tone={statusColor(latest.status)}
-              leftSection={pending ? <IconClock size={12} /> : null}
-              data-test-subj="notice-status"
-              data-status={latest.status}
-              data-channel={latest.channel}
-            >
-              {t(`notices.channel.${latest.channel}`)}: {t(`notices.status.${latest.status}`)}
-            </StatusBadge>
+            {/* one subject per partita: a list of ready partite has a notice-status each; focusable,
+                so the keyboard opens the tooltip too */}
+            <Box component="span" tabIndex={0} data-test-subj={`notice-status-${ticketId}`}>
+              <StatusBadge
+                tone={statusColor(latest.status)}
+                leftSection={pending ? <IconClock size={12} /> : null}
+                data-test-subj="notice-status"
+                data-status={latest.status}
+                data-channel={latest.channel}
+              >
+                {t(`notices.channel.${latest.channel}`)}: {t(`notices.status.${latest.status}`)}
+              </StatusBadge>
+            </Box>
           </Tooltip>
         )}
+        {reason && <Text size="xs" c="dimmed" data-test-subj={`notice-reason-${ticketId}`}>{reason}</Text>}
       </Group>
       {confirming && (
         <ConfirmModal

@@ -1,4 +1,5 @@
 import { Children, cloneElement, isValidElement } from 'react'
+import { Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { useConnectivity } from './ConnectivityProvider'
 
@@ -22,9 +23,9 @@ export default function OnlineOnly({ children, showReason = true, reason: custom
   const disabledChild = cloneElement(child, { disabled: true, title: text, 'aria-disabled': true })
   if (!showReason) return disabledChild
   return (
-    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+    <Stack display="inline-flex" gap={2} align="flex-start">
       {disabledChild}
-      <small style={{ fontSize: 12, color: 'var(--mantine-color-dimmed)' }} data-test-subj={subject ? `${subject}-offline-reason` : 'online-only-reason'}>{text}</small>
-    </span>
+      <Text size="xs" c="dimmed" data-test-subj={subject ? `${subject}-offline-reason` : 'online-only-reason'}>{text}</Text>
+    </Stack>
   )
 }

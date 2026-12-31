@@ -18,7 +18,6 @@
     "saved": "Regole delle notifiche salvate",
     "save_failed": "Salvataggio delle regole non riuscito",
     "load_failed": "Regole delle notifiche non disponibili",
-    "retry": "Riprova",
     "read_only": "Solo gli amministratori modificano queste regole",
     "updated": "Ultima modifica: {{when}} ({{who}})",
     "never_updated": "Valori predefiniti, mai modificati",

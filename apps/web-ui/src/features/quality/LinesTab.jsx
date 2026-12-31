@@ -172,9 +172,7 @@ export default function LinesTab({ user }) {
         </Group>
       )}
       {error && (
-        <ErrorAlert error={error} data-test-subj="quality-lines-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-lines-retry">{t('quality.retry')}</Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="quality-lines-retry" data-test-subj="quality-lines-error" />
       )}
       <Box data-test-subj="quality-lines-table">
         <DataTable

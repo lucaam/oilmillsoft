@@ -1,7 +1,6 @@
 {
   "quality": {
     "description": "Campioni, analisi, classificazione e menzioni «a freddo» dell'olio.",
-    "retry": "Riprova",
     "reload": "Aggiorna",
     "actions": "Azioni",
     "cancel": "Annulla",

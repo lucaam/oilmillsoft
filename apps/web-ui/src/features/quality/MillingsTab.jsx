@@ -300,9 +300,7 @@ export default function MillingsTab({ user }) {
         />
       </Group>
       {error && (
-        <ErrorAlert error={error} data-test-subj="quality-millings-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-millings-retry">{t('quality.retry')}</Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={() => load()} retryTestSubj="quality-millings-retry" data-test-subj="quality-millings-error" />
       )}
       {!(error && items.length === 0) && (
         <Box data-test-subj="quality-millings-table">

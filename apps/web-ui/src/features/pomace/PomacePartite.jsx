@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Radio, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
-import { IconInfoCircle, IconRefresh } from '@tabler/icons-react'
+import { IconInfoCircle } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatEuro, formatKg } from '../../lib/format'
@@ -92,7 +92,7 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     {
       name: t('pomace.partite.owner'),
       render: (row) => {
-        // informative (DPR 633/72 art. 11): the pomace left to the mill worth more than 5 % of the price
+        // informative (DPR 633/72 art. 11): the pomace left to the mill worth more than 5% of the price
         const overValue = (row.warnings ?? []).find((warning) => warning.code === 'pomace_value_over_5pct')
         const hint = overValue && t('pomace.warnings.pomace_value_over_5pct', {
           pomace_value: formatEuro(overValue.pomace_value), cash_amount: formatEuro(overValue.cash_amount),
@@ -132,11 +132,7 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     <Stack gap="sm">
       <Title order={3} size="h4">{t('pomace.partite.title')}</Title>
       {error && !partite ? (
-        <ErrorAlert error={error} data-test-subj="pomace-partite-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={read} data-test-subj="pomace-partite-retry">
-            {t('pomace.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={read} retryTestSubj="pomace-partite-retry" data-test-subj="pomace-partite-error" />
       ) : (
         <Box data-test-subj="pomace-partite">
           <DataTable items={partite ?? []} columns={columns} actions={actions} itemId="ticket_id" loading={loading}

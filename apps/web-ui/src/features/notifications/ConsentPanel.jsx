@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
@@ -39,14 +39,14 @@ function Consent({ customer, onChanged }) {
 
   // the list reloaded with newer values (another office, an undo): follow them, keeping what
   // is being edited
-  const savedRef = useRef(saved)
-  savedRef.current = saved
   const incomingKey = `${customer.id}:${customer.consent_email}:${customer.consent_sms}:${customer.preferred_language}:${customer.consent_updated_at ?? ''}`
-  useEffect(() => {
+  const followIncoming = useEffectEvent(() => {
     const next = fromCustomer(customer)
-    setForm((current) => (FIELDS.some((field) => current[field] !== savedRef.current[field]) ? current : next))
+    setForm((current) => (FIELDS.some((field) => current[field] !== saved[field]) ? current : next))
     setSaved({ ...next, consent_updated_at: customer.consent_updated_at ?? null })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    followIncoming()
   }, [incomingKey])
 
   const dirty = FIELDS.some((field) => form[field] !== saved[field])

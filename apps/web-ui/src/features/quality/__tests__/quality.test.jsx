@@ -252,6 +252,19 @@ describe('the quality policy panel', () => {
     expect(screen.queryByTestId('policy-quality-save')).toBeNull()
   })
 
+  it('reads the policy again from the retry of a failed read', async () => {
+    let calls = 0
+    const { reads } = server([[/^GET \/admin-policy\/quality\/$/, () => (calls++ === 0 ? [{ detail: 'Servizio non disponibile.' }, 503] : POLICY)]])
+    renderUi(<QualityPolicyPanel user={office} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-quality-error')).toHaveTextContent('Servizio non disponibile.')
+    const retry = screen.getByTestId('policy-quality-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('policy-quality-readonly')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-quality-error')).toBeNull()
+    expect(reads.filter((path) => path === '/admin-policy/quality/')).toHaveLength(2)
+  })
+
   // GET /quality/retention/ (ADMINS): the samples of the campaigns ended before the cutoff, their analyses and test reports
   const REPORT = { retention_years: 5, cutoff: '2021-11-25', samples: 1, analyses: 2, certificates: 1, automatic_purge: false }
   const items = (node) => within(node).getAllByRole('listitem').map((item) => item.textContent)

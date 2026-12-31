@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title, Tooltip, VisuallyHidden } from '@mantine/core'
-import { IconAlertTriangle, IconCircleX, IconDownload, IconRefresh } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCircleX, IconDownload } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, fetchPage, onDataChanged } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey, useSubmissionKeys } from '../credits/creditsApi'
-import { PAGE_SIZE, REASON_KINDS, REASON_MIN, WATER, WATER_KINDS, downloadFile, errorText, m3Text, parseM3, warningsText, writeBody } from './pomaceApi'
+import { PAGE_SIZE, REASON_KINDS, REASON_MIN, WATER, WATER_KINDS, errorText, m3Text, parseM3, warningsText, writeBody } from './pomaceApi'
 
 const AGE_TONES = { ok: 'success', warning: 'warning', over: 'danger' }
 // the warning and the limit passed apart by their shape too, not by the colour alone
@@ -74,7 +75,7 @@ export default function VegetationWaterTab({ user }) {
 
   const downloadFir = async (row) => {
     try {
-      await downloadFile(`${WATER.movements}${row.id}/fir/`, `fir-acque-${row.id}`)
+      await downloadApiFile(`${WATER.movements}${row.id}/fir/`, `fir-acque-${row.id}`)
     } catch (err) {
       notify.error(errorText(err, 'pomace.download_failed'))
     }
@@ -82,11 +83,7 @@ export default function VegetationWaterTab({ user }) {
 
   if (error && !containers) {
     return (
-      <ErrorAlert error={error} data-test-subj="vegwater-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="vegwater-retry">
-          {t('pomace.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="vegwater-retry" data-test-subj="vegwater-load-error" />
     )
   }
   if (!containers) {

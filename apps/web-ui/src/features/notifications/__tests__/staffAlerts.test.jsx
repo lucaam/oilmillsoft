@@ -347,6 +347,21 @@ describe('StaffAlertsPolicyPanel', () => {
     expect(calls.filter((call) => call.method === 'PATCH')).toEqual([])
   })
 
+  it('reads the policy again from the retry of a failed read, and shows its form', async () => {
+    let failing = true
+    const calls = routes({ 'GET /admin-policy/notifications/': () => (failing ? json({ detail: 'Servizio non disponibile.' }, 503) : json(POLICY)) })
+    wrap(<StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-notify-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('policy-notify-interval')).toBeNull()
+    failing = false
+    const retry = screen.getByTestId('policy-notify-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('policy-notify-interval')).toHaveValue(7)
+    expect(screen.queryByTestId('policy-notify-error')).toBeNull()
+    expect(calls.filter((call) => call.method === 'GET' && call.path === '/admin-policy/notifications/')).toHaveLength(2)
+  })
+
   it('offers a retry when the policy cannot be read, and is hidden from the other roles', async () => {
     routes({ 'GET /admin-policy/notifications/': () => json({ detail: 'down' }, 503) })
     const { container, rerender } = wrap(<StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} />)

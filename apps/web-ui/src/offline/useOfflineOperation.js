@@ -1,4 +1,4 @@
-// Hooks for the pages (wave C) on top of offline/operations.js:
+// Hooks for the pages on top of offline/operations.js:
 //   const { submit, busy } = useOfflineOperation()
 //   const result = await submit('queue.set_status', { ticketId, status, expectStatus, queueNumber })
 //     result.ok      -> the server answered: register the undo (result.data.event_id), refetch
@@ -38,17 +38,6 @@ export function useOfflineOperation() {
 export function usePendingOperations(prefix = '') {
   const { items } = useConnectivity()
   return (items || []).filter((item) => item.state !== 'done' && String(item.resource).startsWith(prefix))
-}
-
-// The last operation still waiting for each resource ({ 'ticket:12': item }): what the page
-// shows optimistically (the status it will have, "waiting" or "to resolve").
-export function pendingByResource(items) {
-  const byResource = {}
-  for (const item of items || []) {
-    if (item.state === 'done') continue
-    byResource[item.resource] = item
-  }
-  return byResource
 }
 
 export default useOfflineOperation

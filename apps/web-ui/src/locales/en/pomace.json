@@ -2,7 +2,6 @@
   "pomace": {
     "in_spreading_event": "In a spreading (no. {{id}}): reversed after voiding it.",
     "load_failed": "Could not load the pomace register.",
-    "retry": "Retry",
     "save": "Save",
     "optional": "Optional.",
     "yes": "Yes",
@@ -184,7 +183,7 @@
       "water_container_missing": "No default vegetation water container.",
       "pomace_percent_missing": "The pomace percentage declared to SIAN is missing.",
       "storage_notice_missing": "The container has no storage notice to the mayor.",
-      "pomace_value_over_5pct": "Pomace left to the mill worth {{pomace_value}}: over 5 % of the price ({{cash_amount}})."
+      "pomace_value_over_5pct": "Pomace left to the mill worth {{pomace_value}}: over 5% of the price ({{cash_amount}})."
     },
     "errors": {
       "pomace_percent_missing": "The pomace percentage declared to SIAN is missing in the by-products rules.",
@@ -205,6 +204,7 @@
       "already_voided": "Already voided.",
       "ddt_not_applicable": "This movement has no delivery note.",
       "movement_in_ddt": "The exit is already in an issued delivery note.",
+      "movement_without_counterparty": "The exit has no counterparty: no delivery note can be issued.",
       "ddt_before_exit": "The delivery note cannot precede the exit.",
       "mill_data_missing": "The mill's data (sender) are missing in the settings.",
       "recipient_data_missing": "The recipient has no name.",
@@ -523,7 +523,7 @@
       "owner": "Who keeps the pomace of third-party milling",
       "owner_help": "Usually the mill; a partita may say otherwise.",
       "value": "Pomace value",
-      "value_help": "Optional: a warning when the pomace left to the mill exceeds 5 % of the price.",
+      "value_help": "Optional: a warning when the pomace left to the mill exceeds 5% of the price.",
       "saved": "Rules saved",
       "updated": "Last changed {{when}} by {{who}}",
       "never_updated": "Never changed",

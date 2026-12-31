@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core'
-import { IconDownload, IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
+import { IconDownload, IconPrinter, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
-import { formatDate, formatDateTime, formatKg, formatNumber } from '../../lib/format'
+import { downloadApiFile } from '../../lib/download'
+import { formatDate, formatDateTime, formatKg, formatPercent } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { printDdt } from '../bottling/ddtPrint'
@@ -13,7 +14,7 @@ import PomaceExitFlyout from './PomaceExitFlyout'
 import PomaceMissing from './PomaceMissing'
 import PomacePartite from './PomacePartite'
 import { DdtModal, InventoryModal, OpeningModal, ReturnModal } from './PomaceForms'
-import { PAGE_SIZE, POMACE, REASON_MIN, downloadFile, errorText, movementPath, warningsText } from './pomaceApi'
+import { PAGE_SIZE, POMACE, REASON_MIN, errorText, movementPath, warningsText } from './pomaceApi'
 
 // The pomace register: the percentage declared to the SIAN (without it no production is recorded
 // and every exit is refused), the book stock, the exits, the customers' returns and the
@@ -87,7 +88,7 @@ export default function PomaceTab({ user }) {
 
   const download = async (path, fallbackName) => {
     try {
-      await downloadFile(path, fallbackName)
+      await downloadApiFile(path, fallbackName)
     } catch (err) {
       notify.error(errorText(err, 'pomace.download_failed'))
     }
@@ -103,11 +104,7 @@ export default function PomaceTab({ user }) {
 
   if (error && !summary) {
     return (
-      <ErrorAlert error={error} data-test-subj="pomace-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="pomace-retry">
-          {t('pomace.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="pomace-retry" data-test-subj="pomace-load-error" />
     )
   }
   if (!summary || !movements) {
@@ -273,7 +270,7 @@ export default function PomaceTab({ user }) {
           </Box>
           <Box data-test-subj="pomace-percent">
             <Text size="xs" c="dimmed">{t('pomace.percent')}</Text>
-            <Text fz="lg" fw={600}>{summary.sian_pomace_percent ? `${formatNumber(summary.sian_pomace_percent, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0%` : '—'}</Text>
+            <Text fz="lg" fw={600}>{summary.sian_pomace_percent ? formatPercent(summary.sian_pomace_percent, 2) : '—'}</Text>
           </Box>
           <Box>
             <Text size="xs" c="dimmed">{t('pomace.last_inventory')}</Text>

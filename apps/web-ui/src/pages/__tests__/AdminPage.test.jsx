@@ -55,8 +55,8 @@ describe('AdminPage SSO tab', () => {
     expect(screen.getByTestId('admin-sso-role-map').getAttribute('style')).toContain('font-family: var(--mantine-font-family-monospace)')
     expect(screen.getByText('Mappa gruppi → ruoli (JSON)').closest('.mantine-Textarea-root').getAttribute('style') ?? '').not.toMatch(/font-family/)
     // gone with the old flow: the role-sync button and the "link by email" policy
-    expect(screen.queryByTestId('admin-sso-sync')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('admin-sso-existing-user')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /sincronizza/i })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: /stessa email/i })).toBeNull()
     const options = [...screen.getByTestId('admin-sso-default-role').querySelectorAll('option')].map((option) => option.value)
     expect(options).toEqual(['', 'viewer', 'forklift', 'tablet', 'office']) // never admin or superuser
   })
@@ -159,6 +159,104 @@ describe('AdminPage', () => {
     const patch = calls.find((call) => call.method === 'PATCH')
     expect(patch.path).toBe('/admin/scale-config/')
     expect(JSON.parse(patch.body)).toEqual({ ...SCALE, scale_port: 9123 })
+  })
+
+  it('offers no save of the branding without the settings, and reads them again from the retry', async () => {
+    let failing = true
+    const calls = server({
+      'GET /app-settings/': () => (failing
+        ? { ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }
+        : { ok: true, status: 200, json: async () => SETTINGS }),
+    })
+    renderPage()
+    expect(await screen.findByTestId('admin-load-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('admin-mill-name')).toBeNull()
+    expect(screen.queryByTestId('admin-branding-save')).toBeNull()
+    failing = false
+    const retry = screen.getByTestId('admin-load-error-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('admin-mill-name')).toHaveValue('Frantoio')
+    expect(screen.queryByTestId('admin-load-error')).toBeNull()
+    expect(calls.filter((call) => call.method === 'GET' && call.path === '/app-settings/')).toHaveLength(2)
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([])
+  })
+
+  it.each([
+    ['sso', 'admin-sso-save', 'admin-sso-provider-url', 'http://localhost:5556/dex'],
+    ['notifications', 'admin-notifications-save', 'admin-smtp-host', 'smtp.frantoio.it'],
+  ])('offers no save on the %s tab without the settings, and its form comes back with the retry', async (tab, save, field, value) => {
+    let failing = true
+    const calls = server({
+      'GET /app-settings/': () => (failing
+        ? { ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }
+        : { ok: true, status: 200, json: async () => ({ ...SETTINGS, notification_smtp_host: 'smtp.frantoio.it' }) }),
+    })
+    renderPage()
+    fireEvent.click(screen.getByTestId(`admin-tab-${tab}`))
+    expect(await screen.findByTestId('admin-load-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId(save)).toBeNull()
+    expect(screen.queryByTestId(field)).toBeNull()
+    failing = false
+    fireEvent.click(screen.getByTestId('admin-load-error-retry'))
+    expect(await screen.findByTestId(field)).toHaveValue(value)
+    expect(screen.getByTestId(save)).toBeEnabled()
+    expect(screen.queryByTestId('admin-load-error')).toBeNull()
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([])
+  })
+
+  it('offers no save of the SSO or of the notices while the settings are on their way', async () => {
+    let answer = null
+    server({ 'GET /app-settings/': () => new Promise((resolve) => { answer = resolve }) })
+    renderPage()
+    await waitFor(() => expect(answer).not.toBeNull())
+    fireEvent.click(screen.getByTestId('admin-tab-sso'))
+    expect(screen.queryByTestId('admin-sso-save')).toBeNull()
+    fireEvent.click(screen.getByTestId('admin-tab-notifications'))
+    expect(screen.queryByTestId('admin-notifications-save')).toBeNull()
+    expect(screen.getByTestId('admin-settings-loading')).toBeInTheDocument()
+    answer({ ok: true, status: 200, json: async () => SETTINGS })
+    expect(await screen.findByTestId('admin-notifications-save')).toBeEnabled()
+    expect(screen.queryByTestId('admin-settings-loading')).toBeNull()
+  })
+
+  it('offers no save of the scale without its configuration, and its form comes back with the retry', async () => {
+    let failing = true
+    const calls = server({
+      'GET /admin/scale-config/': () => (failing
+        ? { ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }
+        : { ok: true, status: 200, json: async () => ({ ...SCALE, scale_port: 9123 }) }),
+    })
+    renderPage()
+    fireEvent.click(screen.getByTestId('admin-tab-scale'))
+    expect(await screen.findByTestId('admin-scale-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('admin-scale-save')).toBeNull()
+    expect(screen.queryByTestId('admin-scale-port')).toBeNull()
+    failing = false
+    const retry = screen.getByTestId('admin-scale-error-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect((await screen.findByTestId('admin-scale-port')).value).toBe('9123')
+    expect(screen.getByTestId('admin-scale-save')).toBeEnabled()
+    expect(screen.queryByTestId('admin-scale-error')).toBeNull()
+    expect(calls.filter((call) => call.method === 'GET' && call.path === '/admin/scale-config/')).toHaveLength(2)
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
+  })
+
+  it('offers no save of the scale while its configuration is on its way', async () => {
+    let answer = null
+    const calls = server({ 'GET /admin/scale-config/': () => new Promise((resolve) => { answer = resolve }) })
+    renderPage()
+    await waitFor(() => expect(answer).not.toBeNull())
+    fireEvent.click(screen.getByTestId('admin-tab-scale'))
+    expect(screen.queryByTestId('admin-scale-save')).toBeNull()
+    expect(screen.queryByTestId('admin-scale-port')).toBeNull()
+    expect(screen.getByTestId('admin-scale-loading')).toBeInTheDocument()
+    answer({ ok: true, status: 200, json: async () => SCALE })
+    expect(await screen.findByTestId('admin-scale-save')).toBeEnabled()
+    expect(screen.getByTestId('admin-scale-port').value).toBe('9001')
+    expect(screen.queryByTestId('admin-scale-loading')).toBeNull()
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
 
   it('shows a failed read of the settings', async () => {

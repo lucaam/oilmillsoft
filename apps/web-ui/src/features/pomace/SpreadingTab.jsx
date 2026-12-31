@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Tabs, Text, Tooltip } from '@mantine/core'
-import { IconDownload, IconFileTypePdf, IconRefresh } from '@tabler/icons-react'
+import { IconDownload, IconFileTypePdf } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, apiFetchBlob, onDataChanged } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { openPdf } from '../../lib/print'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
-import { downloadCsv, useSubmissionKeys } from '../credits/creditsApi'
-import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, downloadFile, errorText, haText, m3Text, warningsText } from './pomaceApi'
+import { useSubmissionKeys } from '../credits/creditsApi'
+import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, errorText, haText, m3Text, warningsText } from './pomaceApi'
 import { EventModal, NoticeFlyout, OrdinanceModal, ParcelFlyout, ReportModal, SendModal } from './SpreadingForms'
 import { formatDate } from '../../lib/format'
 
@@ -97,7 +98,7 @@ export default function SpreadingTab({ user }) {
 
   const downloadReport = async (notice) => {
     try {
-      await downloadFile(`${SPREADING.notices}${notice.id}/report/`, `relazione-tecnica-${notice.id}`)
+      await downloadApiFile(`${SPREADING.notices}${notice.id}/report/`, `relazione-tecnica-${notice.id}`)
     } catch (err) {
       notify.error(errorText(err, 'pomace.download_failed'))
     }
@@ -105,7 +106,7 @@ export default function SpreadingTab({ user }) {
 
   const exportCsv = async () => {
     try {
-      await downloadCsv(SPREADING.export, 'registro-spandimenti.csv')
+      await downloadApiFile(SPREADING.export, 'registro-spandimenti.csv')
     } catch (err) {
       notify.error(errorText(err, 'pomace.spreading.export_failed'))
     }
@@ -113,11 +114,7 @@ export default function SpreadingTab({ user }) {
 
   if (error && !status) {
     return (
-      <ErrorAlert error={error} data-test-subj="spreading-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="spreading-retry">
-          {t('pomace.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="spreading-retry" data-test-subj="spreading-load-error" />
     )
   }
   if (!status) {

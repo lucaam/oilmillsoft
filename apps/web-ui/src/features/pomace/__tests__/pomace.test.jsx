@@ -21,6 +21,7 @@ import { parseHa, parseKg, parseM3, subtractKg, writeBody } from '../pomaceApi'
 import { openPdf } from '../../../lib/print'
 import { findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
+import i18n from '../../../i18n'
 
 // Pomace, vegetation water and spreading, tabs of the by-products page next to the pit: the three
 // tabs with their reads and writes, the refusals by code, the policy panels.
@@ -134,7 +135,7 @@ describe('PomaceTab', () => {
   it('says the declared percentage and the last inventory\'s day as people write them', async () => {
     server({ 'GET /pomace/summary/': summary({ last_inventory: { id: 4, counted_on: '2026-11-25', counted_kg: '900.00' } }), 'GET /pomace/movements/': { results: [], count: 0 } })
     wrap(<PomaceTab user={office} />)
-    expect(await screen.findByTestId('pomace-percent')).toHaveTextContent('Percentuale dichiarata40,00 %')
+    expect(await screen.findByTestId('pomace-percent')).toHaveTextContent(/^Percentuale dichiarata40,00%$/)
     expect(screen.getByText('25/11/26')).toBeInTheDocument()
     expect(screen.queryByText('2026-11-25')).toBeNull()
   })
@@ -614,6 +615,29 @@ describe('the pomace tab, its writes', () => {
       issued_on: '2026-01-10', backdate_reason: 'Consegna del giorno dimenticata', transport_by: 'carrier', carrier_name: 'Trasporti Rossi',
       packages_count: 3, notes: 'Scarico al piazzale' } })
     expect(await findToast('DDT 5/2026 emesso')).toBeInTheDocument()
+  })
+
+  it('says in words that an exit without a counterparty has no DDT, never the code', async () => {
+    const refusal = [{ detail: "Il DDT richiede la controparte dell'uscita.", code: 'movement_without_counterparty' }, 409]
+    try {
+      for (const [language, text] of [
+        ['it', "L'uscita non ha la controparte: il DDT non si emette."],
+        ['en', 'The exit has no counterparty: no delivery note can be issued.'],
+      ]) {
+        await i18n.changeLanguage(language)
+        server(base({ 'POST /pomace/movements/7/ddt/': refusal }))
+        const view = wrap(<PomaceTab user={office} />)
+        fireEvent.click(await screen.findByTestId('pomace-ddt-7'))
+        const modal = await screen.findByTestId('pomace-ddt-form-modal')
+        fireEvent.click(within(modal).getByTestId('pomace-ddt-form-save'))
+        const error = await within(modal).findByTestId('pomace-ddt-form-error')
+        expect(error).toHaveTextContent(text)
+        expect(error).not.toHaveTextContent('movement_without_counterparty')
+        view.unmount()
+      }
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 
   it('prints the DDT of an exit, and says so when the print fails', async () => {
@@ -1228,7 +1252,7 @@ describe('who keeps the pomace of a partita', () => {
     await within(table).findByTestId('pomace-partita-row-100')
     fireEvent.click(within(table).getByTestId('data-table-page-2'))
     const row = await within(table).findByTestId('pomace-partita-row-5')
-    expect(within(row).getByTestId('pomace-partita-value-5')).toHaveAccessibleName(/oltre il 5 %/)
+    expect(within(row).getByTestId('pomace-partita-value-5')).toHaveAccessibleName(/oltre il 5% /)
     fireEvent.click(within(row).getByTestId('pomace-partita-owner-edit-5'))
     const modal = await screen.findByTestId('pomace-partita-owner-modal')
     fireEvent.click(within(screen.getByTestId('pomace-partita-owner-choice-customer')).getByRole('radio'))
@@ -1378,7 +1402,7 @@ describe('the millings completed without their pomace', () => {
 })
 
 describe('the value of the pomace left to the mill', () => {
-  it('marks the partita whose pomace is worth more than 5 % of the price', async () => {
+  it('marks the partita whose pomace is worth more than 5% of the price', async () => {
     const partita = (fields) => ({ ticket_id: 11, queue_number: 12, campaign: '2026/27', status: 'completed', customer: { id: 22, customer_number: 'C0012', full_name: 'Mario' },
       olives_kg: '1000.00', customer_keeps_pomace: null, customer_keeps: false, production_kg: '400.00', returned_kg: '0.00', kinds: {}, warnings: [], ...fields })
     server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 }, 'GET /pomace/partite/': { count: 2, results: [
@@ -1387,7 +1411,7 @@ describe('the value of the pomace left to the mill', () => {
     ] } })
     wrap(<PomaceTab user={office} />)
     const mark = await screen.findByTestId('pomace-partita-value-11')
-    expect(mark).toHaveAccessibleName(/Sansa lasciata al frantoio per 40,00\s€: oltre il 5 % del corrispettivo \(600,00\s€\)\./)
+    expect(mark).toHaveAccessibleName(/Sansa lasciata al frantoio per 40,00\s€: oltre il 5% del corrispettivo \(600,00\s€\)\./)
     expect(screen.queryByTestId('pomace-partita-value-13')).toBeNull()
   })
 })

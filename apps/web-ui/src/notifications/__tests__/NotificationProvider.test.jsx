@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { getNetworkState } from '../../offline/network'
-import { NotificationProvider } from '../NotificationProvider'
+import { NotificationProvider, useNotificationContext } from '../NotificationProvider'
 
 // A WebSocket the test opens and closes by hand.
 class FakeSocket {
@@ -289,6 +289,89 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
     const kept = stored.map(({ id: _id, createdAt: _createdAt, ...rest }) => rest)
     expect(JSON.stringify(kept)).not.toContain('customer_id')
     expect(JSON.stringify(kept)).not.toContain('77')
+    unmount()
+  })
+})
+
+// The websockets live as long as the provider: each event meets the user and the preferences of
+// the latest render, never those of the moment its socket opened.
+describe('NotificationProvider events and the latest render', () => {
+  const toastTexts = () => [...document.querySelectorAll('[data-test-subj="toast"]')].map((node) => node.textContent)
+
+  function Toggle({ type }) {
+    const { togglePreference } = useNotificationContext()
+    return <button type="button" data-test-subj="toggle" onClick={() => togglePreference(type)}>toggle</button>
+  }
+
+  function renderWith(user, toggleType = 'queue.created') {
+    FakeSocket.instances = []
+    window.localStorage.clear()
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
+    const tree = (current) => (
+      <UiProvider env="test">
+        <NotificationProvider user={current} enabled>
+          <Toggle type={toggleType} />
+        </NotificationProvider>
+      </UiProvider>
+    )
+    const view = render(tree(user))
+    const socket = (path) => FakeSocket.instances.find((candidate) => candidate.url.endsWith(path))
+    act(() => socket('/ws/operations/').emit('open'))
+    if (socket('/ws/staff/')) act(() => socket('/ws/staff/').emit('open'))
+    const send = (path, payload) => act(() => socket(path).emit('message', { data: JSON.stringify(payload) }))
+    return { ...view, send, rerenderWith: (next) => view.rerender(tree(next)) }
+  }
+  const office = (extra = {}) => ({ id: 3, username: 'e2e.office', role: 'office', notification_preferences: ['queue.created', 'credit.overdue'], ...extra })
+
+  it('shows no operations toast for its own action or for a type switched off, and the pages still refresh', async () => {
+    const changed = []
+    const listener = (event) => changed.push(event.detail.event)
+    window.addEventListener(DATA_CHANGED_EVENT, listener)
+    const { send, unmount } = renderWith(office())
+    send('/ws/operations/', { event: 'queue.created', id: 1, queue_number: 7, customer_number: 'C1', actor_id: 3 })
+    send('/ws/operations/', { event: 'queue.updated', id: 1, queue_number: 7, status: 'milling', actor_id: 8 })
+    send('/ws/operations/', { event: 'queue.created', id: 2, queue_number: 8, customer_number: 'C2', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Ticket #8 creato per cliente C2')
+    expect(changed).toEqual(['queue.created', 'queue.updated', 'queue.created'])
+    window.removeEventListener(DATA_CHANGED_EVENT, listener)
+    unmount()
+  })
+
+  it('reads a preference switched off after the operations socket opened', async () => {
+    const { send, getByTestId, unmount } = renderWith(office())
+    send('/ws/operations/', { event: 'queue.created', id: 1, queue_number: 7, customer_number: 'C1', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    fireEvent.click(getByTestId('toggle')) // queue.created off
+    send('/ws/operations/', { event: 'queue.created', id: 2, queue_number: 8, customer_number: 'C2', actor_id: 8 })
+    send('/ws/staff/', { event: 'credit.overdue', count: 2, actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(2))
+    expect(toastTexts().join(' ')).not.toContain('Ticket #8')
+    expect(toastTexts().join(' ')).toContain('Nuovi crediti scaduti: 2')
+    unmount()
+  })
+
+  it('reads a preference switched off after the staff socket opened', async () => {
+    const { send, getByTestId, unmount } = renderWith(office(), 'credit.overdue')
+    fireEvent.click(getByTestId('toggle')) // credit.overdue off
+    send('/ws/staff/', { event: 'credit.overdue', count: 4, actor_id: 8 })
+    send('/ws/operations/', { event: 'queue.created', id: 3, queue_number: 9, customer_number: 'C3', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Ticket #9 creato per cliente C3')
+    unmount()
+  })
+
+  it('takes the user of the latest render as the author to skip', async () => {
+    const { send, rerenderWith, unmount } = renderWith(office())
+    rerenderWith(office({ id: 4, username: 'e2e.office2' }))
+    send('/ws/operations/', { event: 'queue.created', id: 1, queue_number: 7, customer_number: 'C1', actor_id: 4 })
+    send('/ws/staff/', { event: 'credit.overdue', count: 5, actor_id: 4 })
+    send('/ws/operations/', { event: 'queue.created', id: 2, queue_number: 8, customer_number: 'C2', actor_id: 3 })
+    send('/ws/staff/', { event: 'credit.overdue', count: 6, actor_id: 3 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(2))
+    expect(toastTexts().join(' ')).toContain('Ticket #8 creato per cliente C2')
+    expect(toastTexts().join(' ')).toContain('Nuovi crediti scaduti: 6')
     unmount()
   })
 })

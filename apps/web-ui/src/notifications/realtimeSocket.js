@@ -1,6 +1,5 @@
-// One realtime websocket channel with the reconnection rules of WP3 (docs/specs/fase-2-ux-
-// offline.md §3.2), shared by the NotificationProvider's channels (/ws/operations/ and, for the
-// staff, /ws/staff/):
+// One realtime websocket channel, shared by the NotificationProvider's channels (/ws/operations/
+// and, for the staff, /ws/staff/):
 //   - an absolute URL (older tablet browsers throw on relative WebSocket URLs);
 //   - backoff 1 s, 2 s, 4 s ... up to 30 s; the browser's `online` event reconnects at once;
 //   - `onOpen({ gap })`: `gap` is false at the first open (the page loads its own data) and true

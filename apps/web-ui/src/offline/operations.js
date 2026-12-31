@@ -57,7 +57,7 @@ export const enqueueTarget = (target) => {
   return Number.isInteger(target) && target > 0 ? { target_ticket_id: target } : {}
 }
 
-// oil_kg or oil_liters, never both (the backend refuses both, F1)
+// oil_kg or oil_liters, never both (the backend refuses both)
 const oilBody = (params) => (params.oilKg !== undefined && params.oilKg !== null ? { oil_kg: params.oilKg } : { oil_liters: params.oilLiters })
 
 // A weighing known to the server, or one created offline (its id comes with the answer of the
@@ -78,7 +78,7 @@ const requireWeighing = (params) => {
   if (!params.weighingOpId) need(params, 'weighingId')
 }
 
-// The liters of a completion still waiting go into it (one request: I6), or replace the liters
+// The liters of a completion still waiting go into it (one request), or replace the liters
 // still waiting.
 function coalesceOil(existing, incoming) {
   const oil = incoming.request.body
@@ -138,9 +138,8 @@ export const OPERATIONS = Object.freeze({
   'queue.enqueue_weighings': {
     // the suggestion's deliveries: the server enqueues the free ones among them; 409
     // already_enqueued only when all of them are in one partita; 400 nothing_to_enqueue else
-    // Without the list (a suggestion read before WP1 sent `weighing_ids`) the operation is
-    // refused here, with a message: never the first `weighing_id` alone, which would leave the
-    // other deliveries out of the partita.
+    // Without the list (a suggestion without `weighing_ids`) the operation is refused here, with
+    // a message: never the first `weighing_id` alone, which would leave the other deliveries out.
     validate: (params) => {
       need(params, 'customerId')
       const ids = params.weighingIds
@@ -261,8 +260,6 @@ export const OPERATIONS = Object.freeze({
     conflict: 'customer',
   },
 })
-
-export const OPERATION_TYPES = Object.freeze(Object.keys(OPERATIONS))
 
 // Field by field against the server's current record: a field the server did not touch since
 // my starting value merges by itself; one it changed too is an overlap for the dialog; one it

@@ -55,7 +55,7 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       const after = await helper.summary()
       expect(Number(after.mill_book_kg) - Number(before.mill_book_kg)).toBeCloseTo(Number(produced), 2)
       await page.goto('/byproducts?tab=pomace')
-      await expect(page.locator('[data-test-subj="pomace-percent"]')).toContainText(/40[.,]00\s%/)
+      await expect(page.locator('[data-test-subj="pomace-percent"]')).toContainText(/40[.,]00%/)
       const listing = await helper.client.getJson('/pomace/movements/?kind=theoretical_production&page_size=5')
       const row = listing.results.find((item) => item.ticket?.id === ticket.id)
       expect(row.kg).toBe(produced)

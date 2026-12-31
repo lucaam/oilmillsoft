@@ -251,9 +251,7 @@ export default function ThresholdsPanel({ user, onSaved }) {
           )}
         </Group>
         {error && (
-          <ErrorAlert error={error} data-test-subj="thresholds-error">
-            <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="thresholds-retry">{t('compliance.retry')}</Button>
-          </ErrorAlert>
+          <ErrorAlert error={error} onRetry={load} retryTestSubj="thresholds-retry" data-test-subj="thresholds-error" />
         )}
         {!error && rows === null && <Loader size="md" data-test-subj="thresholds-loading" />}
         {rows !== null && (
