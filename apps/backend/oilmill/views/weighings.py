@@ -212,7 +212,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         except ValueError as exc:
             return exc.response()
         try:
-            # under the capacity and the weighing's lock: two concurrent clicks used to race into a 500
+            # under the capacity's and the weighing's locks: of two concurrent clicks the second gets already_enqueued
             ticket, event = queue_service.enqueue_request(weighing.customer, weighing_ids=[weighing.id], target=target,
                                                           actor=request.user)
         except queue_service.QueueError as exc:
