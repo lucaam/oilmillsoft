@@ -271,15 +271,35 @@ describe('SettingsPage, the mill settings', () => {
     }
   })
 
-  it('lets an administrator rename the mill after a failed read without sending the colours it did not read', async () => {
-    answers['GET /app-settings/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
+  it('offers no save of the branding without the read, and the form comes back with the retry', async () => {
+    let failing = true
+    answers['GET /app-settings/'] = () => (failing ? json({ detail: 'Servizio non disponibile.' }, 503) : json(APP_SETTINGS))
     renderPage()
-    const name = await screen.findByTestId('admin-mill-name')
-    expect(screen.queryByTestId('branding-color-primary')).toBeNull()
-    fireEvent.change(name, { target: { value: 'Frantoio del Colle' } })
-    fireEvent.click(screen.getByTestId('admin-branding-save'))
-    await waitFor(() => expect(writes('PATCH', '/app-settings/')).toHaveLength(1))
-    expect(writes('PATCH', '/app-settings/')[0].body).toEqual({ mill_name: 'Frantoio del Colle' })
+    expect(await screen.findByTestId('settings-operational-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('admin-mill-name')).toBeNull()
+    expect(screen.queryByTestId('admin-mill-logo')).toBeNull()
+    expect(screen.queryByTestId('admin-branding-save')).toBeNull()
+    failing = false
+    const retry = screen.getByTestId('settings-operational-error-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('admin-mill-name')).toHaveValue('Frantoio')
+    expect(screen.queryByTestId('settings-operational-error')).toBeNull()
+    await waitFor(() => expect(screen.getByTestId('settings-operational-save')).not.toBeDisabled())
+    expect(writes('GET', '/app-settings/')).toHaveLength(2)
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
+  })
+
+  it('offers no save of the branding while the settings are on their way', async () => {
+    let answer = null
+    answers['GET /app-settings/'] = () => new Promise((resolve) => { answer = resolve })
+    renderPage()
+    await waitFor(() => expect(answer).not.toBeNull())
+    expect(screen.getByTestId('branding-loading')).toBeInTheDocument()
+    expect(screen.queryByTestId('admin-branding-save')).toBeNull()
+    answer(json(APP_SETTINGS))
+    expect(await screen.findByTestId('admin-mill-name')).toHaveValue('Frantoio')
+    expect(screen.queryByTestId('branding-loading')).toBeNull()
   })
 
   it('mounts the legal and e-invoicing data of the mill for the administrators', async () => {
