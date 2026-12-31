@@ -1,6 +1,6 @@
 ---
 title: Backup e ripristino
-description: Backup cifrati e verificati del database, dei caricamenti, del .env e dei certificati, la prova mensile su una copia isolata e il ripristino, anche su un server nuovo.
+description: Backup cifrati e verificati del database, dei caricamenti, del .env e dei certificati, il dump ricaricato in un database temporaneo, la prova mensile su una copia isolata e il ripristino, anche su un server nuovo.
 sidebar:
   order: 11
 ---
@@ -59,16 +59,44 @@ Lo script:
 1. scrive `backup of project 'oilmill' (<file di COMPOSE_FILE>)`;
 2. fa il dump e lo rilegge con `pg_restore --list`: un dump illeggibile ferma tutto con
    `the database dump does not read back`;
-3. raccoglie caricamenti, `.env` e, con HTTPS, `caddy_data`;
-4. cifra l'archivio, poi lo decifra e controlla che contenga tutti i file. Un archivio che non
+3. solo con `OILMILL_BACKUP_VERIFY_RESTORE=1`, carica il dump in un database temporaneo (vedi
+   [Verificare che il dump si ricarichi](#verificare-che-il-dump-si-ricarichi));
+4. raccoglie caricamenti, `.env` e, con HTTPS, `caddy_data`;
+5. cifra l'archivio, poi lo decifra e controlla che contenga tutti i file. Un archivio che non
    passa la verifica non viene tenuto e lo script esce con errore;
-5. scrive `backup written and verified: /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg (...)`;
-6. cancella dalla cartella i backup `oilmill-*.tar.gpg` più vecchi di `OILMILL_BACKUP_KEEP_DAYS`
+6. scrive `backup written and verified: /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg (...)`;
+7. cancella dalla cartella i backup `oilmill-*.tar.gpg` più vecchi di `OILMILL_BACKUP_KEEP_DAYS`
    giorni (valore predefinito 30; `0` li tiene tutti), con una riga `removed (older than 30 days): ...` per
    ognuno.
 
 Senza argomento lo script scrive nella cartella `backups` della cartella da cui lo lanci. Il
 backup non ferma il lavoro: l'ufficio può continuare.
+
+### Verificare che il dump si ricarichi
+
+La lettura con `pg_restore --list` dice che il file è un dump valido, non che si ricarica. Con
+`OILMILL_BACKUP_VERIFY_RESTORE=1` lo script lo carica davvero, nello stesso Postgres:
+
+```sh
+OILMILL_BACKUP_VERIFY_RESTORE=1 OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass /opt/oilmillsoft/scripts/backup.sh /srv/backups
+```
+
+1. crea un database temporaneo `<POSTGRES_DB>_backup_verify_<numero del processo>`, per esempio
+   `oilmill_backup_verify_4242`, e ci carica il dump in una sola transazione;
+2. controlla che la copia contenga le migrazioni applicate: un dump vuoto o di un altro database
+   ferma tutto con `the restored dump has no applied migrations`;
+3. cancella il database temporaneo e scrive
+   `the dump restores (<N> migrations applied) into a scratch database, dropped`.
+
+Il database temporaneo viene cancellato anche se il backup fallisce o viene interrotto. Un dump
+che non si carica ferma il backup con `the database dump does not restore`, e l'archivio non viene
+scritto. Il valore predefinito è `0`, nessun caricamento; un valore diverso da `0` o `1` ferma lo
+script con `OILMILL_BACKUP_VERIFY_RESTORE must be 0 or 1`.
+
+Durante la verifica il volume `postgres_data` deve avere spazio per una seconda copia del
+database, e il backup dura di più. Non sostituisce la
+[prova mensile del ripristino](#provare-il-ripristino-ogni-mese): non controlla caricamenti,
+`.env` e certificati, né che il programma parta sui dati.
 
 ### Backup notturno
 
@@ -83,6 +111,9 @@ che partono alle 3:15.
 - Copia `/srv/backups` su un secondo supporto: un NAS o un disco esterno a rotazione.
 - Per tenere i backup più o meno di 30 giorni, aggiungi `OILMILL_BACKUP_KEEP_DAYS=<giorni>` alla
   riga del cron. Decidilo con il titolare.
+- Per ricaricare ogni notte il dump in un database temporaneo, aggiungi
+  `OILMILL_BACKUP_VERIFY_RESTORE=1` alla riga del cron, se il disco di Postgres ha spazio per una
+  seconda copia del database ([Verificare che il dump si ricarichi](#verificare-che-il-dump-si-ricarichi)).
 - Controlla ogni tanto `/var/log/oilmill-backup.log`: un errore di verifica non lascia un backup
   a metà, ma va visto.
 

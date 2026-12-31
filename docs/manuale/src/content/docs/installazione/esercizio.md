@@ -225,7 +225,9 @@ Le immagini vecchie degli aggiornamenti si liberano con `docker image prune`. `s
 cancella i backup più vecchi di 30 giorni, o di `OILMILL_BACKUP_KEEP_DAYS`
 ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#backup-notturno)). Dopo un
 ripristino il database sostituito resta in Postgres come `oilmill_before_restore` fino al
-ripristino successivo, e occupa spazio nel volume `postgres_data`.
+ripristino successivo, e occupa spazio nel volume `postgres_data`. Con
+`OILMILL_BACKUP_VERIFY_RESTORE=1`, durante il backup lo stesso volume ospita anche una copia
+temporanea del database.
 
 ## Il manuale
 

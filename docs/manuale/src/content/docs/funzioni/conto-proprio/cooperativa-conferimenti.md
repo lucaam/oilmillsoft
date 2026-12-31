@@ -110,7 +110,7 @@ Il riquadro **Prevalenza mutualistica** riguarda l'esercizio sociale che contien
 | **Servizi ai soci** | imponibile delle partite conto terzi dei soci con addebiti chiusi / imponibile di tutte le partite conto terzi |
 | **Media ponderata** | (valore dei conferimenti + servizi ai soci) / (valore acquisito + tutti i servizi), quando ci sono sia beni sia servizi |
 
-Sotto la **Soglia di prevalenza** compare "Prevalenza al … %, sotto la soglia del … % (solo informativa)." Il confronto si fa:
+Sotto la **Soglia di prevalenza** compare "Prevalenza al …%, sotto la soglia del …% (solo informativa)." Il confronto si fa:
 
 - sulla media ponderata, quando c'è;
 - altrimenti sui beni, solo se sia la quantità sia il valore sono sotto la soglia;

@@ -28,13 +28,13 @@ L'ufficio non vede le sezioni del frantoio, e il server rifiuta le sue modifiche
 
 Ogni riquadro ha il suo pulsante: **Salva branding** per nome, logo e colori, **Salva** per le pesate, **Salva impostazioni operative** per molitura, prezzi, coda e vista pubblica, poi i pulsanti dei dati del frantoio. Un riquadro salva solo i propri campi.
 
-Il pulsante resta disattivato finché i valori non sono stati caricati dal server: così un caricamento non riuscito non sovrascrive i valori salvati con quelli vuoti. Dopo il salvataggio l'ultima azione si può annullare con **Ripristina le impostazioni delle pesate** o **Ripristina le impostazioni operative**, che rimettono i valori letti prima della modifica.
+Il pulsante resta disattivato finché i valori non sono stati caricati dal server: così un caricamento non riuscito non sovrascrive i valori salvati con quelli vuoti. Il riquadro **Branding del frantoio** mostra un caricamento finché non ha letto i valori, e non compare se la lettura non riesce. Dopo il salvataggio l'ultima azione si può annullare con **Ripristina le impostazioni delle pesate** o **Ripristina le impostazioni operative**, che rimettono i valori letti prima della modifica.
 
 Un campo numerico lasciato vuoto viene rifiutato: non diventa 0. Se il server rifiuta un valore delle impostazioni operative, il motivo compare sotto il campo e in testa al riquadro compare "Alcuni valori non sono validi: correggi i campi segnati.". Finché non lo correggi, nessun campo del riquadro viene salvato.
 
 ## Branding del frantoio
 
-Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; i colori sono accenti dell'interfaccia. È la stessa sezione della scheda **Branding** del superuser, descritta campo per campo in [Configurazione](/manuale/amministrazione/configurazione/#branding).
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; i colori sono accenti dell'interfaccia. Nome, logo e colori danno anche l'aspetto alle email ai clienti (vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio)). È la stessa sezione della scheda **Branding** del superuser, descritta campo per campo in [Configurazione](/manuale/amministrazione/configurazione/#branding).
 
 1. Scrivi il **Nome del frantoio**.
 2. In **Logo del frantoio** scegli un'immagine PNG, JPEG, WebP o GIF, al massimo 2 MB e 4096 pixel per lato. Per togliere il logo attuale premi **Rimuovi logo**.
@@ -149,7 +149,7 @@ Le generalità del frantoio stampate sui documenti di trasporto. Senza **Ragione
 | **Partita IVA** | Obbligatorio per i DDT. 11 cifre. |
 | **Codice fiscale** | Se diverso dalla partita IVA: 16 caratteri o 11 cifre. |
 
-Salva con **Salva i dati del frantoio**. I DDT già emessi conservano i dati del giorno dell'emissione. Vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/).
+Salva con **Salva i dati del frantoio**. I DDT già emessi conservano i dati del giorno dell'emissione. **Ragione sociale**, **Indirizzo dello stabilimento** e **Partita IVA** compaiono anche in fondo alle email ai clienti (vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio)). Vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/).
 
 ## Dati del frantoio per la fattura elettronica
 
@@ -196,6 +196,8 @@ Il link **Apri la serie dei soci** porta qui (`/settings#einvoice-member-series`
 ## Problemi frequenti
 
 **Il pulsante di salvataggio è disattivato.** I valori non sono stati caricati: c'è un errore in cima al riquadro. Ricarica la pagina. Nei due riquadri dei dati del frantoio il pulsante resta disattivato anche finché non cambi un campo.
+
+**Il riquadro Branding del frantoio non c'è, e in cima alle impostazioni operative c'è un errore, per esempio "Impossibile caricare le impostazioni operative.".** Il programma non è riuscito a leggere le impostazioni del frantoio, e senza quelle non mostra il branding e non salva le impostazioni operative. Premi **Riprova** sotto l'errore.
 
 **Una partita non parte e compare "Capacità di molitura raggiunta".** Ci sono già tante partite **In molitura** quante **Moliture contemporanee**. Completa una molitura o alza il valore.
 

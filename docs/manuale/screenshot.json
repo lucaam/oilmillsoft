@@ -40,10 +40,27 @@
         "click": "notice-preview-run"
       },
       {
-        "attendi": "notice-preview-body"
+        "attendi": "notice-preview-html"
       },
       {
-        "hover": "notice-preview-body"
+        "hover": "notice-preview-html"
+      }
+    ]
+  },
+  "notification-template-anteprima": {
+    "attendi": "notice-template-row-oil_ready-email-it",
+    "azioni": [
+      {
+        "click": "notice-template-preview-oil_ready-email-it"
+      },
+      {
+        "attendi": "notice-template-preview-flyout"
+      },
+      {
+        "attendi": "notice-preview-html"
+      },
+      {
+        "hover": "notice-preview-html"
       }
     ]
   },

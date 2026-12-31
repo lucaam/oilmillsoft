@@ -304,6 +304,11 @@ persona: chiedi a un amministratore.
 **"La registrazione appartiene già a un'altra non conformità."** Una registrazione si collega a una
 sola non conformità.
 
+**Salva il documento è disattivato e sopra c'è "Si salva dopo aver letto i documenti in vigore.".**
+Il programma sta leggendo i documenti in vigore, da proporre in **Sostituisce**: senza, il documento
+nuovo lascerebbe in vigore anche quello che sostituisce. Se la lettura non riesce compare
+"Impossibile caricare i documenti in vigore, che il nuovo può sostituire.": premi **Riprova**.
+
 ## Vedi anche
 
 - [Qualità](/manuale/funzioni/molitura/qualita/)

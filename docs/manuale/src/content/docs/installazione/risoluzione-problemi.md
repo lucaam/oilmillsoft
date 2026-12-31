@@ -40,6 +40,13 @@ Un passo del comando di avvio è fallito. Leggi la causa con `docker compose log
 Per lanciare un comando di gestione mentre il backend non sta in piedi usa `run` al posto di
 `exec`: `docker compose run --rm --no-deps backend python manage.py showmigrations oilmill`.
 
+**Un servizio riparte, o un lavoro si interrompe, senza un errore nel log.**
+Può aver superato il suo limite di memoria ([I servizi dello stack](/manuale/installazione/#i-servizi-dello-stack)).
+Controlla con `docker inspect --format '{{.State.OOMKilled}}' oilmill-worker-1` (con il nome del
+container): `true` vuol dire memoria esaurita. Per alzare il limite scrivi `mem_limit` per quel
+servizio in un `compose.override.yml` aggiunto in fondo a `COMPOSE_FILE`, come per la
+[bilancia seriale](/manuale/installazione/bilancia/), e applica con `docker compose up -d`.
+
 **`worker` o `beat` risultano `unhealthy`.**
 Il worker non risponde sul broker, o beat non aggiorna la sua pianificazione da 15 minuti. Leggi
 `docker compose logs --tail 100 worker beat` e controlla Redis (`docker compose ps redis`).
@@ -314,6 +321,14 @@ stack di sviluppo; con `compose file '...' not found` nomina un file che non esi
 **`backup.sh` termina con `verification failed: ... missing from ...`.**
 L'archivio scritto non contiene tutti i file: non viene tenuto. Controlla lo spazio libero nella
 cartella dei backup e rilancia.
+
+**Con `OILMILL_BACKUP_VERIFY_RESTORE=1`, `backup.sh` si ferma con `the database dump does not restore` o con `the restored dump has no applied migrations`.**
+Il dump non si ricarica, oppure si ricarica senza le migrazioni del programma: l'archivio non
+viene scritto e il database temporaneo viene cancellato. I backup già nella cartella restano: i
+vecchi si cancellano solo dopo un backup riuscito. Con `does not restore` leggi le righe di
+`pg_restore` sopra l'errore, e controlla che il volume `postgres_data` abbia spazio per una seconda
+copia del database (`docker system df -v`). Con `no applied migrations` controlla che `POSTGRES_DB`
+del file d'ambiente sia il database del programma.
 
 **`restore.sh` si ferma con `This replaces the data of the target stack. Re-run with --yes to confirm.`**
 Aggiungi `--yes` come secondo argomento.

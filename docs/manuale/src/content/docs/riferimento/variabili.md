@@ -204,6 +204,7 @@ Non vanno nel `.env`: si impostano sulla riga di comando o nel cron.
 |---|---|---|
 | `OILMILL_BACKUP_PASSPHRASE_FILE` | `scripts/backup.sh`, `scripts/restore.sh` | Obbligatoria: file con la passphrase di gpg. |
 | `OILMILL_BACKUP_KEEP_DAYS` | `scripts/backup.sh` | Giorni dopo i quali i backup `oilmill-*.tar.gpg` della cartella di destinazione vengono cancellati. Valore predefinito `30`; `0` li tiene tutti. |
+| `OILMILL_BACKUP_VERIFY_RESTORE` | `scripts/backup.sh` | Con `1` il dump viene caricato in un database temporaneo dello stesso Postgres, poi cancellato ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#verificare-che-il-dump-si-ricarichi)). Valore predefinito `0`. |
 | `OILMILL_ENV_FILE` | `scripts/backup.sh`, `scripts/restore.sh` | File d'ambiente dello stack su cui lavorare. Valore predefinito: `.env` nella radice del repository. |
 | `OILMILL_MIGRATE_PASSWORD` | `scripts/migrate_customers.py` | Password dell'account, solo per esecuzioni non presidiate; senza, viene chiesta al prompt. |
 | `OILMILL_SUPERUSER_USERNAME`, `OILMILL_SUPERUSER_PASSWORD` | `manage.py ensure_superuser` | Credenziali se mancano `--username` e `--password`. Le usano gli stack di sviluppo ed E2E: in produzione non metterle nel `.env`. |
