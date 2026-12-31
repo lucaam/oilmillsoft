@@ -128,7 +128,8 @@ describe('WeighingsPage', () => {
     expect(screen.getByTestId('data-table-chip-no_customer')).toHaveTextContent('1')
     expect(screen.getByTestId('data-table-chip-validated')).toHaveTextContent('1')
     expect(screen.getByTestId('data-table-chip-queued')).toHaveTextContent('1')
-    expect(screen.queryByTestId('weighings-count-validated')).not.toBeInTheDocument()
+    // the counts are the chips' alone: no «Validata: 1» badges by the title any more
+    expect(screen.queryByText(/^(Da validare|Senza cliente|Validata): \d+$/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('data-table-chip-no_customer'))
     await waitFor(() => expect(screen.queryByTestId('weighing-row-S-11')).not.toBeInTheDocument())
