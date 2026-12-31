@@ -1,10 +1,11 @@
 name: E2E
 
-# The full Playwright suite on the isolated compose stack of dev/e2e/run.sh: about 30 minutes,
-# so not a required check (ci.yml runs its smoke on every pull request). It runs every night, on
-# a manual run and on a pull request with the label "e2e" (again on each push): three suites in
-# parallel, the standard projects (desktop, tablet, phone), the PWA stack (production build
-# behind Caddy, web push) and the first run on an empty database.
+# The full Playwright suite on the isolated compose stack of dev/e2e/run.sh: too long for a
+# required check (ci.yml runs its smoke on every pull request). It runs every night, on a manual
+# run and on a pull request with the label "e2e" (again on each push): five suites in parallel,
+# each on its own runner and stack, the projects of playwright.config.js chromium (desktop),
+# tablet and phone, the PWA stack (production build behind Caddy, web push) and the first run on
+# an empty database.
 # In its own workflow: a `labeled` trigger in ci.yml would run its required checks again, or
 # report them skipped on a commit they never checked.
 on:
@@ -17,7 +18,10 @@ on:
 permissions: {}
 
 concurrency:
-  group: e2e-${{ github.workflow_ref }}-${{ github.event_name }}
+  # A new push to a pull request cancels the suite of the previous one. A run for a label other
+  # than "e2e" starts nothing (see the job's if:), so it gets a group of its own: in the pull
+  # request's group it would cancel the suite in progress and then skip.
+  group: e2e-${{ github.workflow_ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'e2e') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -34,7 +38,7 @@ env:
 
 jobs:
   e2e:
-    # GitHub adds the suite: "E2E (Playwright, full suite) (standard)"; a skipped run shows the bare name
+    # GitHub adds the suite: "E2E (Playwright, full suite) (chromium)"; a skipped run shows the bare name
     name: E2E (Playwright, full suite)
     # pull requests: only with the label, and a label other than "e2e" starts nothing
     if: >-
@@ -42,13 +46,13 @@ jobs:
       (contains(github.event.pull_request.labels.*.name, 'e2e') &&
        (github.event.action != 'labeled' || github.event.label.name == 'e2e'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        suite: [standard, pwa, fresh]
+        suite: [chromium, tablet, phone, pwa, fresh]
     env:
       E2E_PROJECT: oilmill-ci-e2e
       SUITE: ${{ matrix.suite }}
@@ -80,9 +84,10 @@ jobs:
           CI: "true"
         run: |
           docker compose version
+          # one Playwright project each (its setup project comes with it), the fresh one on an
+          # empty database
           case "$SUITE" in
-            standard) dev/e2e/run.sh ;;
-            pwa) E2E_PROJECTS=pwa dev/e2e/run.sh ;;
+            chromium | tablet | phone | pwa) E2E_PROJECTS="$SUITE" dev/e2e/run.sh ;;
             fresh) E2E_FRESH=1 dev/e2e/run.sh ;;
             *) echo "::error::unknown suite $SUITE"; exit 2 ;;
           esac
