@@ -54,12 +54,14 @@ export default function usePortal(token) {
   const keyRef = useRef(key)
   keyRef.current = key
 
+  // an action's refusal ends with the session: the read's error says why (the link gone)
   const endSession = useCallback((reason) => {
     clearPortalKey(token)
     keyRef.current = null
     setKey(null)
     setData(null)
     setLoading(false)
+    setRefusal(null)
     setNotice(reason)
   }, [token])
 
@@ -122,10 +124,9 @@ export default function usePortal(token) {
   }, [token, t, setError])
 
   const logout = useCallback(() => {
-    setError(null)
     setReadError(null)
     endSession(null)
-  }, [endSession, setError])
+  }, [endSession])
 
   const downloadReceipt = useCallback(async () => {
     const current = keyRef.current
