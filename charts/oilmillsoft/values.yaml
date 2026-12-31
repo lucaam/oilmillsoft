@@ -35,20 +35,28 @@ tls: true
 numProxies: 2
 
 # Images of the release: the tag defaults to the chart's appVersion (the image of the same
-# release). `digest` (sha256:...) pins it: rendered as repository:tag@digest.
+# release). `digest` (sha256:...) pins it: rendered as repository:tag@digest; a tag that already
+# ends in @sha256:... is used as it is (then no `digest`).
+# `releaseDigest` is written by the release workflow when it packages the chart: the digest of
+# the signed image of the chart's own version, so a published chart deploys
+# repository:<appVersion>@<releaseDigest>. Used only while `tag` and `digest` are empty: an
+# install that sets its own tag gets that tag, never this digest. Leave it empty.
 images:
   backend:
     repository: ghcr.io/lucaam/oilmillsoft-backend
     tag: ""
     digest: ""
+    releaseDigest: ""
   web:
     repository: ghcr.io/lucaam/oilmillsoft-web
     tag: ""
     digest: ""
+    releaseDigest: ""
   ingestion:
     repository: ghcr.io/lucaam/oilmillsoft-ingestion
     tag: ""
     digest: ""
+    releaseDigest: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

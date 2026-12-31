@@ -6,15 +6,14 @@ name: Release
 # see scripts/release/version.py), released with no manual step. One version for the whole
 # monorepo: three images and one chart.
 #
-#   gate (ci.yml) --> version --+--> image (3 components x amd64, arm64) --> index (3) --+--> publish
-#                               +--> chart ----------------------------------------------+
+#   gate (ci.yml) --> version --> image (3 components x amd64, arm64) --> index (3) --> chart --> publish
 #
 #   image    each component and platform built natively, with no build cache, pushed by
 #            digest only (no tag) and smoke-tested (scripts/release/smoke-test-image.sh);
 #   index    one image index of both platforms per component, pushed by digest, attested
 #            and signed;
-#   chart    packaged with the release version (it deploys the images of that version), the
-#            archive attested;
+#   chart    packaged with the release version and the digests of the signed indexes (it
+#            deploys the images of that version as tag@digest), the archive attested;
 #   publish  the only job that makes anything public, once every other one succeeded: the
 #            image tags (on the signed indexes), the OCI chart (attested and signed), then the
 #            tag and the GitHub release.
@@ -27,8 +26,8 @@ name: Release
 # A failure before publish leaves nothing public but untagged digests (with their signatures
 # and attestations). Every job that pushes starts with the same guard, scripts/release/guard.sh,
 # which fails closed: it reads the release tags from GitHub and stops when the planned tag, or a
-# higher release tag, exists. "Re-run failed jobs" reuses the plan of the first attempt: a run older than a release
-# publishes nothing, and never moves `latest` back.
+# higher release tag, exists. "Re-run failed jobs" reuses the plan of the first attempt: a run
+# older than a release publishes nothing, and never moves `latest` back.
 #
 # The tag vX.Y.Z is the only record of a release: nothing is committed back to main (its
 # ruleset allows pull requests only), the version is injected at build time (the OCI labels of
@@ -499,11 +498,15 @@ jobs:
           DIGEST: ${{ steps.index.outputs.digest }}
         run: cosign sign --yes "$IMAGE@$DIGEST"
 
-  # Packaged while the images build; publish pushes it.
+  # Packaged after the indexes, with their digests: the published chart deploys the very images
+  # that were tested, attested and signed (repository:X.Y.Z@digest), even if the tag X.Y.Z moves
+  # later. publish pushes it.
   chart:
     name: Chart
-    needs: version
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.release == 'true' }}
+    needs: [version, index]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' &&
+      needs.version.outputs.release == 'true' && needs.index.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -513,11 +516,24 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       PREFIX: ${{ needs.version.outputs.image-prefix }}
+      DIGEST_BACKEND: ${{ needs.index.outputs.digest-backend }}
+      DIGEST_WEB: ${{ needs.index.outputs.digest-web }}
+      DIGEST_INGESTION: ${{ needs.index.outputs.digest-ingestion }}
     steps:
+      # The pinning script of this workflow's commit: a republished tag may predate it.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: Checkout the released commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.sha }}
+          path: released
           persist-credentials: false
 
       - name: Set up Helm
@@ -525,10 +541,22 @@ jobs:
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - name: Package the chart (version and appVersion of the release)
+      # The chart of a release older than the pins (no releaseDigest in its values) is packaged
+      # as it was, with the images by tag.
+      - name: Package the chart (version and appVersion of the release, images by digest)
         id: package
         run: |
-          helm package "$CHART_PATH" --version "$VERSION" --app-version "$VERSION" \
+          chart="released/$CHART_PATH"
+          pinned=false
+          if grep -q '^    releaseDigest: ""$' "$chart/values.yaml"; then
+            python3 release-scripts/scripts/release/pin_chart_images.py "$chart/values.yaml" \
+              --digest "backend=$DIGEST_BACKEND" --digest "web=$DIGEST_WEB" \
+              --digest "ingestion=$DIGEST_INGESTION"
+            pinned=true
+          else
+            echo "::warning::the chart of $VERSION predates the digest pins: its images by tag only"
+          fi
+          helm package "$chart" --version "$VERSION" --app-version "$VERSION" \
             --destination "$RUNNER_TEMP/chart"
           tgz="$RUNNER_TEMP/chart/$CHART_NAME-$VERSION.tgz"
           # The chart must deploy the images of its own release.
@@ -536,7 +564,15 @@ jobs:
             --set ingestion.enabled=true --set ingestion.logVolume.emptyDir.medium=Memory \
             > "$RUNNER_TEMP/rendered.yaml"
           for component in backend web ingestion; do
-            grep -q "image: \"$PREFIX-$component:$VERSION\"" "$RUNNER_TEMP/rendered.yaml"
+            image="$PREFIX-$component:$VERSION"
+            if [ "$pinned" = true ]; then
+              digest_var="DIGEST_${component^^}"
+              image="$image@${!digest_var}"
+            fi
+            if ! grep -qF "image: \"$image\"" "$RUNNER_TEMP/rendered.yaml"; then
+              echo "::error::the chart does not deploy $image"
+              exit 1
+            fi
           done
           echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
 

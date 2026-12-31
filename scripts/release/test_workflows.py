@@ -159,3 +159,23 @@ def test_a_nightly_run_releases_what_a_failed_gate_left_behind():
     assert RELEASE["jobs"]["gate"]["if"] == "github.event_name != 'workflow_dispatch' || inputs.tag == ''"
     plan = step(RELEASE["jobs"]["version"], "Plan the release")
     assert plan["env"]["BUMP"] == "${{ inputs.bump || 'auto' }}"
+
+
+def test_the_chart_pins_the_signed_indexes_of_its_release():
+    chart = RELEASE["jobs"]["chart"]
+
+    assert chart["needs"] == ["version", "index"]
+    assert "needs.index.result == 'success'" in chart["if"]
+    for component in COMPONENTS:
+        assert chart["env"][f"DIGEST_{component.upper()}"] == f"${{{{ needs.index.outputs.digest-{component} }}}}"
+        assert RELEASE["jobs"]["index"]["outputs"][f"digest-{component}"] == f"${{{{ steps.index.outputs.{component} }}}}"
+    scripts, released = chart["steps"][0], chart["steps"][1]
+    # the script of this workflow's commit, the chart of the released one
+    assert scripts == RELEASE["jobs"]["publish"]["steps"][0]
+    assert released["with"]["ref"] == "${{ needs.version.outputs.sha }}"
+    run = step(chart, "Package the chart")["run"]
+    assert f"python3 {scripts['with']['path']}/scripts/release/pin_chart_images.py" in run
+    for component in COMPONENTS:
+        assert f'--digest "{component}=$DIGEST_{component.upper()}"' in run
+    assert run.index("pin_chart_images.py") < run.index("helm package")
+    assert 'image="$image@${!digest_var}"' in run
