@@ -82,6 +82,13 @@ def slim_event(payload) -> dict:
     return slim
 
 
+def send(group, payload) -> None:
+    """``payload`` to the socket ``group`` now, through the publish layer; a Redis outage raises."""
+    layer = publish_layer()
+    if layer is not None:
+        async_to_sync(layer.group_send)(group, {"type": "event_message", "payload": payload})
+
+
 def publish_after_commit(groups, payload) -> None:
     """Send ``payload`` to the socket ``groups`` ("operations", "staff") once the current
     transaction commits. Only ids and states (``slim_event``); a Redis outage is logged, never an
@@ -90,14 +97,9 @@ def publish_after_commit(groups, payload) -> None:
     event = slim_event(payload)
 
     def _send():
-        try:
-            layer = publish_layer()
-        except Exception:
-            logger.exception("Realtime layer unavailable for %s", event.get("event"))
-            layer = None
-        for group in groups if layer is not None else ():
+        for group in groups:
             try:
-                async_to_sync(layer.group_send)(group, {"type": "event_message", "payload": event})
+                send(group, event)
             except Exception:
                 logger.exception("Realtime publish to '%s' failed for %s", group, event.get("event"))
 
