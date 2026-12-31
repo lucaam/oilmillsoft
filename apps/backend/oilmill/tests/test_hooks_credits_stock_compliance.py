@@ -31,6 +31,7 @@ from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, QueueTick
 from oilmill.services import compliance, credits, pricing, sian_hooks, staff_alerts, stock
 from oilmill.services import queue as queue_service
 from oilmill.services import weighings as lifecycle
+from oilmill.services.sian import review
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     CustomerCampaignProfileFactory,
@@ -695,7 +696,7 @@ def test_the_wave_f_seams_are_neutral_without_data():
 
     ticket = QueueTicketFactory()
     assert (reconciliation_sian.detect([ticket]), reconciliation_sian.oil_registered([ticket.id])) == ([], {})
-    assert sian_hooks.due_counts(date(2026, 11, 18)) == {"due_soon": 0, "overdue": 0}
+    assert review.due_counts(date(2026, 11, 18)) == {"due_soon": 0, "overdue": 0}
     assert sian_hooks.on_milling_completed(MillingBatchFactory(ticket=ticket), actor=None) is None
     assert not SianOperation.objects.exists()  # no oil, no draft
 

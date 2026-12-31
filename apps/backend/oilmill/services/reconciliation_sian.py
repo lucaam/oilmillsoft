@@ -17,6 +17,7 @@ from .sian import (
     DRAFT,
     EXPORTED,
     REJECTED,
+    current_policy,
 )
 
 SENT = (EXPORTED, ACCEPTED, ACCEPTED_WITH_ERRORS)
@@ -47,14 +48,13 @@ def _batches(tickets):
 def detect(tickets) -> list:
     from django.utils import timezone
 
-    from ..models import AdminPolicy, Campaign, MillingBatch
+    from ..models import Campaign, MillingBatch
     from .sian import sources
 
     tickets = {getattr(ticket, "pk", ticket): ticket for ticket in tickets}
     if not tickets:
         return []
-    policy = AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-    start = policy.sian_registry_start_date
+    start = current_policy().sian_registry_start_date
     batches = _batches(tickets.values())
     lines_by_batch = _lines_of([batch.id for batch in batches.values()])
     customers = dict(

@@ -5,7 +5,7 @@ import pytest
 from django.core.cache import cache
 from django.utils import timezone
 
-from oilmill.models import PublicLink, QueueTicket, UserProfile
+from oilmill.models import AuditEvent, PublicLink, QueueTicket, UserProfile
 from oilmill.services import receipts
 from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
 
@@ -138,6 +138,16 @@ def test_unlock_reveals_the_name_and_locks_after_repeated_failures(client):
     cache.clear()  # the lockout lives in the database: a restart (cache reset) keeps it
     locked = _unlock(client, token, "1975-05-04")  # locked even with the right date
     assert (locked.status_code, locked.json()["code"], "disabled" in locked.json()) == (429, "too_many_attempts", False)
+
+
+def test_a_successful_unlock_is_audited_with_ids_only(client):
+    _, weighing = _ticket_with_weighing(birth_year=1975)  # born 1975-05-04
+    token = PublicLink.for_weighing(weighing).token
+    assert _unlock(client, token, "1975-05-04").status_code == 200
+    event = AuditEvent.objects.get(event_type="public.unlock")
+    assert (event.actor_id, event.target_type, event.target_id) == (None, "weighing", str(weighing.id))
+    assert {key: value for key, value in event.payload.items() if key != "client"} == {
+        "weighing_id": weighing.id, "customer_number": weighing.customer.customer_number}
 
 
 def test_the_year_alone_no_longer_unlocks(client):

@@ -14,6 +14,7 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
+from .device_auth import device_has_scope
 from .errors import DomainError
 from .models import UserProfile
 
@@ -176,10 +177,7 @@ def device_required(scope):
         device_scope = scope
 
         def has_permission(self, request, view):
-            from .models import DeviceToken
-
-            token = getattr(request, "auth", None)
-            return isinstance(token, DeviceToken) and scope in (token.scopes or [])
+            return device_has_scope(request, scope)
 
     DeviceRequired.__name__ = f"DeviceRequired_{scope}"
     return DeviceRequired
@@ -310,7 +308,6 @@ def device_scope_or_roles(scope, *roles, message=None):
 
     class DeviceScopeOrRoles(BasePermission):
         def has_permission(self, request, view):
-            from .device_auth import device_has_scope
             from .models import DeviceToken
 
             if isinstance(getattr(request, "auth", None), DeviceToken):
@@ -338,6 +335,21 @@ class ForkliftSetsNoPrices(BasePermission):
             return True
         raise DomainError(status.HTTP_403_FORBIDDEN, "permission_denied", "Il mulettista non imposta i prezzi.",
                           field="applied_price_per_kg")
+
+
+class OfficeUndoesWeighings(BasePermission):
+    """Deleting a weighing and withdrawing its validation are the office's: the forklift records
+    weighings, never takes them back. Checked on the object, after its lookup: an id not found
+    stays a 404."""
+
+    roles = STAFF
+    details = {"destroy": "Solo l'ufficio può eliminare una pesata.",
+               "invalidate_weighing": "Solo l'ufficio può annullare una validazione."}
+
+    def has_object_permission(self, request, view, obj):
+        if user_role(request.user) in self.roles:
+            return True
+        raise DomainError(status.HTTP_403_FORBIDDEN, "forbidden", self.details[view.action])
 
 
 def public_read(*roles):
