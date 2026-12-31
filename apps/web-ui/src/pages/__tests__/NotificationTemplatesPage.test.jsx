@@ -25,7 +25,7 @@ beforeEach(() => {
     calls.push({ method, path, body })
     const answer = answers[`${method} ${path}`]
     if (!answer) throw new Error(`richiesta non prevista: ${method} ${path}`)
-    return answer(body)
+    return answer(body, init)
   }))
 })
 
@@ -250,10 +250,31 @@ describe('NotificationTemplatesPage', () => {
     expect(within(drawer).getByTestId('notice-preview')).toHaveTextContent('Anteprima non disponibile')
     expect(within(drawer).getByTestId('notice-preview')).toHaveTextContent('Servizio non disponibile.')
     expect(within(drawer).queryByTestId('notice-preview-bubble')).toBeNull()
-    answers['POST /notification-templates/2/preview/'] = () => json({ subject: '', body: 'Olio pronto: 37,79 kg', warnings: [], html: null })
+    let answer
+    answers['POST /notification-templates/2/preview/'] = () => new Promise((resolve) => { answer = resolve })
     fireEvent.click(within(drawer).getByTestId('notice-preview-retry'))
+    // while the retry is pending, its skeleton: never the error of the attempt before
+    expect(within(drawer).getByTestId('notice-preview')).toHaveAttribute('data-state', 'loading')
+    expect(within(drawer).queryByText('Servizio non disponibile.')).toBeNull()
+    answer(json({ subject: '', body: 'Olio pronto: 37,79 kg', warnings: [], html: null }))
     expect(await within(drawer).findByTestId('notice-preview-body')).toHaveTextContent('Olio pronto: 37,79 kg')
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2)
+  })
+
+  it('stops the request of a preview closed before its answer', async () => {
+    let signal
+    answers['POST /notification-templates/2/preview/'] = (_body, init) => new Promise((_resolve, reject) => {
+      signal = init.signal
+      signal.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')))
+    })
+    renderPage(ADMIN)
+    fireEvent.click(await screen.findByTestId('notice-template-preview-oil_ready-sms-it'))
+    const drawer = await screen.findByTestId('notice-template-preview-flyout')
+    await waitFor(() => expect(signal).toBeDefined())
+    expect(signal.aborted).toBe(false)
+    fireEvent.click(within(drawer).getByTestId('notice-template-preview-close'))
+    await waitFor(() => expect(screen.queryByTestId('notice-template-preview-flyout')).toBeNull())
+    expect(signal.aborted).toBe(true)
   })
 
   it('previews the editor\'s email draft as its HTML, on the partita chosen', async () => {
