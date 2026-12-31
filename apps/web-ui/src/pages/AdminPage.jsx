@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Button, Checkbox, Code, Group, NativeSelect, Paper, PasswordInput, Radio, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Button, Center, Checkbox, Code, Group, Loader, NativeSelect, Paper, PasswordInput, Radio, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconLock, IconSearch } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
 import { EmptyState, ErrorAlert, Notice, Page, notify, useTabParam } from '../ui'
@@ -102,7 +102,6 @@ export default function AdminPage({ user }) {
   const secretPlaceholder = (field) => (secretsSet[field] ? t('admin.secret_placeholder') : '')
   const secretHint = (field) => (secretsSet[field] ? t('admin.secret_hint') : undefined)
   const [notifications, setNotifications] = useState(defaultNotifications)
-  const [appLoading, setAppLoading] = useState(true)
   const [oidcSaving, setOidcSaving] = useState(false)
   const [oidcError, setOidcError] = useState('')
   const [oidcDiscovering, setOidcDiscovering] = useState(false)
@@ -123,7 +122,6 @@ export default function AdminPage({ user }) {
   }, [])
 
   const fetchAppSettings = async () => {
-    setAppLoading(true)
     try {
       const d = await apiFetch('/app-settings/')
       setAppData(d)
@@ -163,8 +161,6 @@ export default function AdminPage({ user }) {
       })
     } catch (e) {
       setLoadError(describeError(e, t('admin.load_failed')))
-    } finally {
-      setAppLoading(false)
     }
   }
 
@@ -283,7 +279,12 @@ export default function AdminPage({ user }) {
   const setNotificationField = (key) => (event) => setNotifications({ ...notifications, [key]: event.currentTarget.value })
   const secretProps = (field) => ({ placeholder: secretPlaceholder(field), description: secretHint(field) })
 
-  // without the settings there is no branding to edit: a save would send the defaults
+  // The tabs of GET /app-settings/ are edited only on the settings as read: without them a save
+  // would send the defaults (no name, SSO off, no email). A failed read leaves the page's error.
+  const withSettings = (form) => {
+    if (appData) return form
+    return loadError ? null : <Center py="md"><Loader size="sm" data-test-subj="admin-settings-loading" /></Center>
+  }
   const brandingTab = loadError && !appData ? null : <BrandingSection settings={appData} onSaved={setAppData} />
 
   const scaleTab = (
@@ -358,7 +359,7 @@ export default function AdminPage({ user }) {
     </form>
   )
 
-  const ssoTab = (
+  const ssoTab = withSettings(
     <form onSubmit={handleOidcSave} noValidate>
       <Stack gap="xl">
         <ErrorAlert error={oidcError} data-test-subj="admin-sso-error" />
@@ -375,7 +376,7 @@ export default function AdminPage({ user }) {
         <Section title={t('admin.sso.title')} description={t('admin.sso.description')}>
           <Checkbox
             label={t('admin.sso.enable')}
-            disabled={appLoading || !user?.sso_available}
+            disabled={!user?.sso_available}
             checked={oidc.oidc_enabled}
             onChange={(event) => setOidc({ ...oidc, oidc_enabled: event.currentTarget.checked })}
             data-test-subj="admin-sso-enabled"
@@ -415,14 +416,12 @@ export default function AdminPage({ user }) {
         <Section order={3} title={t('admin.sso.policy_title')} description={t('admin.sso.policy_description')}>
           <Checkbox
             label={t('admin.sso.allow_local')}
-            disabled={appLoading}
             checked={oidc.oidc_allow_local_login}
             onChange={(event) => setOidc({ ...oidc, oidc_allow_local_login: event.currentTarget.checked })}
             data-test-subj="admin-sso-allow-local"
           />
           <Checkbox
             label={t('admin.sso.auto_create')}
-            disabled={appLoading}
             checked={oidc.oidc_auto_create_users}
             onChange={(event) => setOidc({ ...oidc, oidc_auto_create_users: event.currentTarget.checked })}
             data-test-subj="admin-sso-auto-create"
@@ -433,21 +432,21 @@ export default function AdminPage({ user }) {
     </form>
   )
 
-  const notificationsTab = (
+  const notificationsTab = withSettings(
     <form onSubmit={handleNotificationsSave} noValidate>
       <Stack gap="xl">
         <ErrorAlert error={notificationsError} data-test-subj="admin-notifications-error" />
         <Section title={t('admin.notifications.email_title')} description={t('admin.notifications.email_description')}>
-          <Checkbox label={t('admin.notifications.email_enable')} disabled={appLoading} checked={notifications.notification_email_enabled} onChange={(event) => setNotifications({ ...notifications, notification_email_enabled: event.currentTarget.checked })} data-test-subj="admin-email-enabled" />
+          <Checkbox label={t('admin.notifications.email_enable')} checked={notifications.notification_email_enabled} onChange={(event) => setNotifications({ ...notifications, notification_email_enabled: event.currentTarget.checked })} data-test-subj="admin-email-enabled" />
           <TextInput label={t('admin.notifications.smtp_host')} value={notifications.notification_smtp_host} onChange={setNotificationField('notification_smtp_host')} data-test-subj="admin-smtp-host" />
           <TextInput type="number" label={t('admin.notifications.smtp_port')} value={notifications.notification_smtp_port} onChange={setNotificationField('notification_smtp_port')} data-test-subj="admin-smtp-port" />
           <TextInput label={t('admin.notifications.smtp_username')} value={notifications.notification_smtp_username} onChange={setNotificationField('notification_smtp_username')} data-test-subj="admin-smtp-username" />
           <PasswordInput label={t('admin.notifications.smtp_password')} {...secretProps('notification_smtp_password')} value={notifications.notification_smtp_password} onChange={setNotificationField('notification_smtp_password')} data-test-subj="admin-smtp-password" />
           <TextInput type="email" label={t('admin.notifications.from_email')} value={notifications.notification_from_email} onChange={setNotificationField('notification_from_email')} data-test-subj="admin-from-email" />
-          <Checkbox label={t('admin.notifications.use_tls')} disabled={appLoading} checked={notifications.notification_smtp_use_tls} onChange={(event) => setNotifications({ ...notifications, notification_smtp_use_tls: event.currentTarget.checked })} data-test-subj="admin-smtp-tls" />
+          <Checkbox label={t('admin.notifications.use_tls')} checked={notifications.notification_smtp_use_tls} onChange={(event) => setNotifications({ ...notifications, notification_smtp_use_tls: event.currentTarget.checked })} data-test-subj="admin-smtp-tls" />
         </Section>
         <Section title={t('admin.notifications.sms_title')} description={t('admin.notifications.sms_description')}>
-          <Checkbox label={t('admin.notifications.sms_enable')} disabled={appLoading} checked={notifications.notification_sms_enabled} onChange={(event) => setNotifications({ ...notifications, notification_sms_enabled: event.currentTarget.checked })} data-test-subj="admin-sms-enabled" />
+          <Checkbox label={t('admin.notifications.sms_enable')} checked={notifications.notification_sms_enabled} onChange={(event) => setNotifications({ ...notifications, notification_sms_enabled: event.currentTarget.checked })} data-test-subj="admin-sms-enabled" />
           <TextInput type="url" label={t('admin.notifications.sms_webhook')} value={notifications.notification_sms_webhook_url} onChange={setNotificationField('notification_sms_webhook_url')} data-test-subj="admin-sms-webhook" />
           <PasswordInput label={t('admin.notifications.sms_token')} {...secretProps('notification_sms_auth_token')} value={notifications.notification_sms_auth_token} onChange={setNotificationField('notification_sms_auth_token')} data-test-subj="admin-sms-token" />
           <TextInput label={t('admin.notifications.sms_sender')} value={notifications.notification_sms_sender} onChange={setNotificationField('notification_sms_sender')} data-test-subj="admin-sms-sender" />

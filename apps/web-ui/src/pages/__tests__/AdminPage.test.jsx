@@ -182,6 +182,44 @@ describe('AdminPage', () => {
     expect(calls.filter((call) => call.method === 'PATCH')).toEqual([])
   })
 
+  it.each([
+    ['sso', 'admin-sso-save', 'admin-sso-provider-url', 'http://localhost:5556/dex'],
+    ['notifications', 'admin-notifications-save', 'admin-smtp-host', 'smtp.frantoio.it'],
+  ])('offers no save on the %s tab without the settings, and its form comes back with the retry', async (tab, save, field, value) => {
+    let failing = true
+    const calls = server({
+      'GET /app-settings/': () => (failing
+        ? { ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }
+        : { ok: true, status: 200, json: async () => ({ ...SETTINGS, notification_smtp_host: 'smtp.frantoio.it' }) }),
+    })
+    renderPage()
+    fireEvent.click(screen.getByTestId(`admin-tab-${tab}`))
+    expect(await screen.findByTestId('admin-load-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId(save)).toBeNull()
+    expect(screen.queryByTestId(field)).toBeNull()
+    failing = false
+    fireEvent.click(screen.getByTestId('admin-load-error-retry'))
+    expect(await screen.findByTestId(field)).toHaveValue(value)
+    expect(screen.getByTestId(save)).toBeEnabled()
+    expect(screen.queryByTestId('admin-load-error')).toBeNull()
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([])
+  })
+
+  it('offers no save of the SSO or of the notices while the settings are on their way', async () => {
+    let answer = null
+    server({ 'GET /app-settings/': () => new Promise((resolve) => { answer = resolve }) })
+    renderPage()
+    await waitFor(() => expect(answer).not.toBeNull())
+    fireEvent.click(screen.getByTestId('admin-tab-sso'))
+    expect(screen.queryByTestId('admin-sso-save')).toBeNull()
+    fireEvent.click(screen.getByTestId('admin-tab-notifications'))
+    expect(screen.queryByTestId('admin-notifications-save')).toBeNull()
+    expect(screen.getByTestId('admin-settings-loading')).toBeInTheDocument()
+    answer({ ok: true, status: 200, json: async () => SETTINGS })
+    expect(await screen.findByTestId('admin-notifications-save')).toBeEnabled()
+    expect(screen.queryByTestId('admin-settings-loading')).toBeNull()
+  })
+
   it('shows a failed read of the settings', async () => {
     server({ 'GET /app-settings/': () => ({ ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }) })
     renderPage()
