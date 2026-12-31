@@ -37,12 +37,14 @@ const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { config
 const initialWidth = window.innerWidth
 
 const renderPage = () => renderUi(<PublicQueueViewPage />, { router: false })
+const initialHeight = window.innerHeight
 
 afterEach(() => {
   vi.useRealTimers()
   readCache.saveSnapshot.mockReset()
   readCache.loadSnapshot.mockReset()
   setWidth(initialWidth)
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: initialHeight })
 })
 
 describe('PublicQueueViewPage', () => {
@@ -225,5 +227,66 @@ describe('PublicQueueViewPage', () => {
     fireEvent.click(screen.getByTestId('public-refresh'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     expect(String(fetchMock.mock.calls[1][0])).toContain('/public-queue/')
+  })
+})
+
+// jsdom's window (1024×768) fits two cards a page: five in milling or ready make three pages
+describe('PublicQueueViewPage carousel', () => {
+  const spotlight = (count) => ({
+    ...payload,
+    queue: Array.from({ length: count }, (_, index) => ticket(index + 1, index < 2 ? 'milling' : 'completed')),
+    // no page turns by itself during a test
+    public_queue: { carousel_enabled: true, max_cards_per_page: 8, carousel_seconds: 600 },
+  })
+  const shownNumbers = () => screen.getAllByTestId('public-ticket-card').map((card) => card.textContent.match(/^#(\d+)/)[1])
+  const pageText = () => screen.getByTestId('public-carousel-page').textContent
+  // the cards on screen, and the effects of the render that showed them run
+  const shown = async () => {
+    await screen.findAllByTestId('public-ticket-card')
+    await act(async () => {})
+  }
+
+  it('turns its pages with the arrows, keeps the page on a refresh with the same cards, and starts again from the first with another number of cards', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    // every answer a new payload, as the network's
+    let count = 5
+    const fetchMock = vi.fn(async () => ok(spotlight(count)))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await shown()
+    expect(pageText()).toMatch(/^Pagina 1\/3/)
+    expect(shownNumbers()).toEqual(['1', '2'])
+
+    fireEvent.click(screen.getByTestId('public-carousel-next'))
+    expect(pageText()).toMatch(/^Pagina 2\/3/)
+    expect(shownNumbers()).toEqual(['3', '4'])
+
+    fireEvent.click(screen.getByTestId('public-refresh'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByTestId('public-refresh')).not.toHaveAttribute('data-loading'))
+    expect(pageText()).toMatch(/^Pagina 2\/3/)
+    expect(shownNumbers()).toEqual(['3', '4'])
+
+    // six cards: still three pages, but the carousel starts again from the first
+    count = 6
+    fireEvent.click(screen.getByTestId('public-refresh'))
+    await waitFor(() => expect(pageText()).toMatch(/^Pagina 1\/3/))
+    expect(shownNumbers()).toEqual(['1', '2'])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('starts again from the first page when the screen fits another number of cards', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(spotlight(5))))
+    renderPage()
+    await shown()
+    fireEvent.click(screen.getByTestId('public-carousel-next'))
+    expect(pageText()).toMatch(/^Pagina 2\/3/)
+
+    // a taller screen: three cards a page, two pages
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 1100 })
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(pageText()).toMatch(/^Pagina 1\/2/)
+    expect(shownNumbers()).toEqual(['1', '2', '3'])
   })
 })
