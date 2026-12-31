@@ -157,8 +157,8 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         return with_etag(Response(body), weighing)
 
     def destroy(self, request, *args, **kwargs):
-        _, error = self._lifecycle(lifecycle.delete, self.get_object().pk, actor=request.user)
-        return error or Response(status=status.HTTP_204_NO_CONTENT)
+        lifecycle.delete(self.get_object().pk, actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["post"], url_path="manual")
     @idempotent(projection=weighing_projection)
@@ -190,8 +190,8 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
-        weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
-        return error or with_etag(Response(self._output(weighing)), weighing)
+        weighing = lifecycle.invalidate(self.get_object().pk, actor=request.user)
+        return with_etag(Response(self._output(weighing)), weighing)
 
     @action(detail=True, methods=["post"], url_path="reissue-public-link", permission_classes=[roles_required(*STAFF)])
     def reissue_public_link(self, request, pk=None):
