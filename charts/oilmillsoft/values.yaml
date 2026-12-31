@@ -253,12 +253,15 @@ worker:
       memory: 256Mi
     limits:
       memory: 768Mi
-  # `celery inspect ping` of this worker (a stuck worker or a lost broker connection fail).
+  # The worker's event heartbeat (every 2 seconds, from its main loop) touches a file in /tmp
+  # (oilmill/worker_liveness.py): an exec probe fails when the mark is older than 5 minutes, a
+  # stuck worker or a broker connection lost for that long. It starts no Celery process and asks
+  # the broker nothing, so a slow broker does not restart a healthy worker.
   livenessProbe:
     enabled: true
     initialDelaySeconds: 60
-    periodSeconds: 120
-    timeoutSeconds: 30
+    periodSeconds: 60
+    timeoutSeconds: 10
     failureThreshold: 3
   terminationGracePeriodSeconds: 60
   nodeSelector: {}

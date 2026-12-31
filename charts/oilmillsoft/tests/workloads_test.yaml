@@ -17,6 +17,20 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: OILMILL_NUM_PROXIES, value: "2"}
 
+  - it: probes the worker's heartbeat file, not the broker
+    template: templates/worker.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command
+          value: [python, -c, "from oilmill.worker_liveness import health_check; health_check()"]
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 60
+      # the file is in the /tmp emptyDir (read-only root filesystem)
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: tmp, mountPath: /tmp}
+
   - it: keeps beat at one replica, never two at once
     template: templates/beat.yaml
     asserts:
