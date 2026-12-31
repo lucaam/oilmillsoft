@@ -74,8 +74,8 @@ def years_before(day, years):
         return day.replace(year=day.year - years, day=28)
 
 
-def _iso_day(text):
-    return parse_date(text.strip())
+def _iso_day(value):
+    return parse_date(value.strip())
 
 
 def parse_day(value, field, *, error, required=True, default=None, allow_future=False, details=None, parse=_iso_day):

@@ -23,7 +23,7 @@ from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLi
 from . import bottling, numbering, pdf, sian_hooks, staff_alerts, stock
 from .audit import record as audit
 from .bottling import BottlingError
-from .common import MILLI, as_id, text, user_or_none
+from .common import MILLI, as_id, parse_day, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -83,21 +83,15 @@ def allocate_number(day) -> int:
 # --- what the request says ------------------------------------------------------------------------
 
 
-def parse_day(value, field="issued_on"):
-    if value in (None, ""):
-        return None
-    if isinstance(value, date) and not isinstance(value, datetime):
-        return value
-    try:
-        return date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise BottlingError(400, "invalid_date", "Indica una data AAAA-MM-GG.", field=field) from None
+def _iso_date(value):
+    return date.fromisoformat(value.strip())  # zero-padded only: 2026-1-5 is refused
 
 
 def issue_day(value, backdate_reason) -> tuple:
     """``(issued_on, backdate_reason, warnings)``: today by default, never future nor over a year back; a past day with a reason."""
     today = timezone.localdate()
-    day = parse_day(value) or today
+    day = parse_day(value, "issued_on", error=BottlingError, required=False, allow_future=True,
+                    details={"invalid": "Indica una data AAAA-MM-GG."}, parse=_iso_date) or today
     if day > today:
         raise BottlingError(400, "date_in_future", "Il DDT non può avere una data futura.", field="issued_on")
     if day < today - timedelta(days=MAX_BACK_DAYS):

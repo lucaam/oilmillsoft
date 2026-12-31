@@ -17,7 +17,6 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from .. import oil_categories as oc
 from ..errors import DomainError
@@ -41,7 +40,7 @@ from ..models import (
 )
 from . import byproducts, credits, finished_goods, pricing, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .common import CENT, as_id, quantize, text, user_or_none
+from .common import CENT, as_id, parse_day, quantize, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -130,24 +129,6 @@ def _reason(value):
         return stock.clean_reason(value, required=True)
     except stock.StockError as exc:
         raise RetailError(exc.status, exc.code, str(exc), field="reason", **exc.extra) from None
-
-
-def _day(value, field, *, default=None):
-    if value in (None, ""):
-        if default is not None:
-            return default
-        raise RetailError(400, "invalid_date", f"Data mancante ({field}).", field=field)
-    day = value if isinstance(value, date) else None
-    if day is None:
-        try:
-            day = parse_date(str(value).strip())
-        except ValueError:
-            day = None
-    if day is None:
-        raise RetailError(400, "invalid_date", f"Data non valida, AAAA-MM-GG ({field}).", field=field)
-    if day > timezone.localdate():
-        raise RetailError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
-    return day
 
 
 def _acknowledged(data):
@@ -1061,7 +1042,7 @@ def close_difference(close) -> dict:
 def record_close(data, *, actor):
     """The daily close (Z) of a register: ``(close, warnings)``, ``RT_DAILY_TOTAL_MISMATCH`` when its day differs."""
     data = data if isinstance(data, dict) else {}
-    closed_on = _day(data.get("closed_on"), "closed_on", default=timezone.localdate())
+    closed_on = parse_day(data.get("closed_on"), "closed_on", error=RetailError, default=timezone.localdate())
     serial = data.get("rt_serial").strip().upper() if isinstance(data.get("rt_serial"), str) else ""
     if not SERIAL_RE.fullmatch(serial):
         raise RetailError(400, "rt_serial_required", "Matricola del registratore: 1-20 lettere e cifre.", field="rt_serial")

@@ -12,11 +12,12 @@ import calendar
 import logging
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import partial
 
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.dateparse import parse_datetime
 
 from .. import oil_categories
 from ..errors import DomainError
@@ -44,7 +45,7 @@ from ..models import (
     SupplierPaymentAllocation,
     Weighing,
 )
-from . import credits, numbering, staff_alerts, thresholds
+from . import common, credits, numbering, staff_alerts, thresholds
 from .audit import record as audit
 from .common import CENT, local_day, quantize, text, user_or_none
 from .partita import KG, group_identity
@@ -142,23 +143,7 @@ def parse_ids(value, field):
     return ids
 
 
-def parse_day(value, field, *, default=None, allow_future=False, required=True):
-    if value in (None, ""):
-        if default is not None or not required:
-            return default
-        raise PurchaseError(400, "invalid_date", f"Data mancante ({field}).", field=field)
-    if isinstance(value, date) and not isinstance(value, datetime):
-        day = value
-    else:
-        try:
-            day = parse_date(str(value).strip())
-        except ValueError:
-            day = None
-    if day is None:
-        raise PurchaseError(400, "invalid_date", f"Data non valida, AAAA-MM-GG ({field}).", field=field)
-    if not allow_future and day > timezone.localdate():
-        raise PurchaseError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
-    return day
+parse_day = partial(common.parse_day, error=PurchaseError)
 
 
 def parse_moment(value, field, *, default=None):
