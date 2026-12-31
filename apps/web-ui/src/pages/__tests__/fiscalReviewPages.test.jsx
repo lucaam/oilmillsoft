@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { typeInto } from '../../test/type'
 
 const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
@@ -81,7 +82,7 @@ describe('PaymentFlyout (B2, C1, C2)', () => {
     const method = await screen.findByTestId('payment-method')
     expect([...method.querySelectorAll('option')].map((option) => option.value)).toEqual(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
     expect(screen.getByTestId('payment-vat-note')).toHaveTextContent('Importi IVA inclusa')
-    expect(screen.queryByTestId('payment-oil-kg')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: /olio/i })).toBeNull()
     expect(screen.getByTestId('payment-document-molenda-hint')).toHaveTextContent('55,00')
   })
 })
@@ -126,7 +127,7 @@ describe('CreditsPolicyPanel (C1, C2)', () => {
     ])
     const onSaved = vi.fn()
     wrap(<CreditsPolicyPanel user={admin} onSaved={onSaved} />)
-    expect(await screen.findByTestId('policy-credits-default-vat-rate')).toHaveTextContent('Aliquota predefinita 4 %')
+    expect(await screen.findByTestId('policy-credits-default-vat-rate')).toHaveTextContent('Aliquota predefinita 4%')
     expect(screen.getByTestId('policy-recon-item-MILLING_NOT_CERTIFIED')).toBeInTheDocument()
     fireEvent.change(screen.getByTestId('policy-credits-vat-mode'), { target: { value: 'excluded' } })
     fireEvent.change(screen.getByTestId('policy-recon-certification-grace'), { target: { value: '0' } })
@@ -207,6 +208,33 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
     expect(await within(flyout).findByTestId('fiscal-error')).toHaveTextContent('sottotipo')
     expect(writes).toHaveLength(0)
   })
+
+  it("says when the customer's credits to link could not be read, and reads them again on retry", async () => {
+    let reads = 0
+    server([
+      [/^GET \/fiscal-documents\/\?/, { count: 1, results: [other] }],
+      [/^GET \/customers\/\?search=/, { count: 1, results: [customer] }],
+      [/^GET \/customers\/7\/account\//, () => {
+        reads += 1
+        return reads === 1 ? [{ detail: 'Database non raggiungibile.' }, 500] : account
+      }],
+    ])
+    wrap(<FiscalDocumentsTab user={office} />)
+    await screen.findByTestId('fiscal-row-9')
+    fireEvent.click(screen.getByTestId('fiscal-new-open'))
+    const flyout = await screen.findByTestId('fiscal-new')
+    const picker = within(flyout).getByTestId('fiscal-customer')
+    fireEvent.click(picker)
+    typeInto(picker, 'F2REC')
+    fireEvent.click(await screen.findByRole('option', { name: 'F2REC01 - Fase Collaudo R' }))
+    const failure = await within(flyout).findByTestId('fiscal-link-credit-error')
+    expect(failure).toHaveTextContent('Impossibile caricare i crediti del cliente.')
+    expect(failure).toHaveTextContent('Database non raggiungibile.')
+    expect(within(flyout).queryByTestId('fiscal-link-credit')).toBeNull()
+    fireEvent.click(within(failure).getByTestId('fiscal-link-credit-error-retry'))
+    expect(await within(flyout).findByTestId('fiscal-link-credit-11')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('fiscal-link-credit-error')).toBeNull()
+  })
 })
 
 describe('ReconciliationPage (C1, C3, C5, C6)', () => {
@@ -266,7 +294,9 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
     fireEvent.click(within(flyout).getByTestId('recon-partita-cancel'))
 
     fireEvent.click(within(posRow).getByTestId('recon-action-confirm_document'))
-    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    const confirm = await screen.findByTestId('confirmModalConfirmButton')
+    expect(confirm).toHaveTextContent('Conferma documento')
+    fireEvent.click(confirm)
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/fiscal-documents/9/confirm/' })
   })

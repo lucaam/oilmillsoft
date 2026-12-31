@@ -1,7 +1,7 @@
 // The credits' shared helpers: the Idempotency-Key of a submission, the translated error of a
 // refusal, the codes of methods, documents and reconciliation items, and the money arithmetic on
 // decimal strings (never floats: amounts are cents).
-import { useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
@@ -115,6 +115,26 @@ export const loadPolicy = () => apiFetch('/admin-policy/credits/')
 export async function loadUsableDocuments(customerId) {
   const rows = await fetchAll(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
   return rows.filter((document) => document.linkable !== false)
+}
+
+// The usable documents a form offers to choose from, read when it opens: { documents, error, retry }.
+// A failed read is an error with its retry, never an empty choice.
+export function useUsableDocuments(customerId) {
+  const [state, setState] = useState({ documents: [], error: null })
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!customerId) return undefined
+    let alive = true
+    loadUsableDocuments(customerId)
+      .then((documents) => { if (alive) setState({ documents, error: null }) })
+      .catch((error) => { if (alive) setState({ documents: [], error }) })
+    return () => { alive = false }
+  }, [customerId, attempt])
+  const retry = useCallback(() => {
+    setState((previous) => ({ ...previous, error: null }))
+    setAttempt((count) => count + 1)
+  }, [])
+  return { ...state, retry }
 }
 
 // the documents a partita may be linked to: the usable ones that are not an e-invoice of the SdI

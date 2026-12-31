@@ -56,7 +56,7 @@ const vatRateValue = (value) => {
 }
 
 const vatRateText = (rate, defaultRate, t) => {
-  if (rate !== null && rate !== undefined && rate !== '') return `${formatNumber(rate, { maximumFractionDigits: 2 })}\u00a0%`
+  if (rate !== null && rate !== undefined && rate !== '') return `${formatNumber(rate, { maximumFractionDigits: 2 })}%`
   return defaultRate ? t('price_list.page.vat_default', { rate: formatNumber(defaultRate, { maximumFractionDigits: 2 }) }) : '—'
 }
 
@@ -307,7 +307,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
         </form>
       </FormDrawer>
       {confirming && (
-        <ConfirmModal title={t('price_list.page.item_delete')} danger onClose={() => setConfirming(false)}
+        <ConfirmModal title={t('price_list.page.item_delete')} confirmLabel={t('price_list.page.item_delete')} danger onClose={() => setConfirming(false)}
           onConfirm={() => { setConfirming(false); remove() }}>
           {t('price_list.page.item_delete_confirm', { code: item.code })}
         </ConfirmModal>
@@ -496,7 +496,9 @@ export default function PriceListPage({ user }) {
           {detail?.default_vat_rate ? ` · ${t('price_list.page.vat_default_text', { rate: formatNumber(detail.default_vat_rate, { maximumFractionDigits: 2 }) })}` : ''}
         </Text>
         <Tooltip label={`${detail?.prices_include_vat === false ? t('price_list.page.vat_excluded_text') : t('price_list.page.vat_included_text')} ${t('price_list.page.vat_mode_help')}`}>
-          <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('price_list.page.vat_mode_help')}><IconInfoCircle size={16} /></ActionIcon>
+          <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('price_list.page.vat_mode_help')} data-test-subj="price-vat-mode-help">
+            <IconInfoCircle size={16} />
+          </ActionIcon>
         </Tooltip>
       </Group>
       {!can(user, 'price_list.write') && <Text size="sm" c="dimmed" data-test-subj="price-list-read-only">{t('price_list.page.read_only')}</Text>}
@@ -572,7 +574,8 @@ export default function PriceListPage({ user }) {
         />
       )}
       {deleting && (
-        <ConfirmModal title={t('price_list.page.delete')} danger onClose={() => setDeleting(false)} onConfirm={() => { setDeleting(false); deleteList() }}>
+        <ConfirmModal title={t('price_list.page.delete')} confirmLabel={t('price_list.page.delete')} danger onClose={() => setDeleting(false)}
+          onConfirm={() => { setDeleting(false); deleteList() }}>
           {t('price_list.page.delete_confirm', { name: detail?.name })}
         </ConfirmModal>
       )}

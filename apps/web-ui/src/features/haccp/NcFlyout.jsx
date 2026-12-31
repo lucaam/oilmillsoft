@@ -6,7 +6,7 @@ import { apiFetch } from '../../lib/api'
 import { formatDate, formatDateTime, millTimeNow, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
-import { NCS_PATH, OUTCOME_TONES, errorText, instantOf, isFuture, loadLots, loadTanks, ncLabel, ncPath } from './haccpApi'
+import { NCS_PATH, OUTCOME_TONES, errorText, instantOf, isFuture, loadLots, loadTanks, ncLabel, ncPath, useChoices } from './haccpApi'
 
 const TEXT_MAX = 4000
 const TEXTS = Object.freeze(['description', 'immediate_action', 'cause', 'corrective_action'])
@@ -27,8 +27,8 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
   }))
   const [day, setDay] = useState(() => (proposal?.opened_at ?? '').slice(0, 10) || millToday())
   const [clock, setClock] = useState(() => (proposal?.opened_at ?? '').slice(11, 16) || millTimeNow())
-  const [tanks, setTanks] = useState([])
-  const [lots, setLots] = useState([])
+  const tanks = useChoices(loadTanks)
+  const lots = useChoices(loadLots)
   const [tankIds, setTankIds] = useState(proposal?.tank_ids ?? [])
   const [lotIds, setLotIds] = useState(proposal?.lot_ids ?? [])
   const [ticketIds, setTicketIds] = useState([])
@@ -48,13 +48,9 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
   }, [])
 
   useEffect(() => {
+    if (!ncId) return undefined
     let alive = true
-    if (ncId) {
-      apiFetch(ncPath(ncId)).then((data) => { if (alive) fill(data) }).catch((err) => { if (alive) setLoadError(errorText(err, 'haccp.ncs.load_failed')) })
-    }
-    // unread, the tanks and lots offer only what the non-conformity already names
-    loadTanks().then((rows) => { if (alive) setTanks(rows) }).catch(() => {})
-    loadLots().then((rows) => { if (alive) setLots(rows) }).catch(() => {})
+    apiFetch(ncPath(ncId)).then((data) => { if (alive) fill(data) }).catch((err) => { if (alive) setLoadError(errorText(err, 'haccp.ncs.load_failed')) })
     return () => { alive = false }
   }, [ncId, fill])
 
@@ -68,9 +64,11 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
   const future = !nc && isFuture(day, clock)
   const descriptionMissing = !form.description.trim()
 
-  const tankOptions = tanks.map((tank) => ({ label: `${tank.code} · ${tank.name}`, value: String(tank.id) }))
-  const lotOptions = [...lots.map((lot) => ({ label: lot.lot_code, value: String(lot.id) })),
-    ...(nc?.lots ?? []).filter((lot) => !lots.some((row) => row.id === lot.id)).map((lot) => ({ label: lot.lot_code, value: String(lot.id) }))]
+  // the tanks and lots read, plus those the non-conformity already names (unread, or not offered any more)
+  const tankOptions = [...tanks.rows, ...(nc?.tanks ?? []).filter((tank) => !tanks.rows.some((row) => row.id === tank.id))]
+    .map((tank) => ({ label: `${tank.code} · ${tank.name}`, value: String(tank.id) }))
+  const lotOptions = [...lots.rows, ...(nc?.lots ?? []).filter((lot) => !lots.rows.some((row) => row.id === lot.id))]
+    .map((lot) => ({ label: lot.lot_code, value: String(lot.id) }))
   // the partite: the ones the non-conformity names, and the numbers typed in (of the opening's campaign)
   const ticketLabel = (ticket) => t('haccp.ncs.ticket', { number: ticket.queue_number, campaign: ticket.campaign })
   const ticketsByLabel = new Map([
@@ -210,8 +208,10 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
           ))}
           <MultiSelect label={t('haccp.ncs.fields.tanks')} searchable disabled={!editable} data={tankOptions} value={tankIds.map(String)}
             onChange={(values) => setTankIds(values.map(Number))} wrapperProps={{ 'data-test-subj': 'haccp-nc-tanks' }} data-test-subj="haccp-nc-tanks-search" />
+          {editable && <ErrorAlert error={tanks.error} title={t('haccp.tanks_failed')} onRetry={tanks.retry} data-test-subj="haccp-nc-tanks-error" />}
           <MultiSelect label={t('haccp.ncs.fields.lots')} searchable disabled={!editable} data={lotOptions} value={lotIds.map(String)}
             onChange={(values) => setLotIds(values.map(Number))} wrapperProps={{ 'data-test-subj': 'haccp-nc-lots' }} data-test-subj="haccp-nc-lots-search" />
+          {editable && <ErrorAlert error={lots.error} title={t('haccp.lots_failed')} onRetry={lots.retry} data-test-subj="haccp-nc-lots-error" />}
           <TagsInput label={t('haccp.ncs.fields.tickets')} description={t('haccp.ncs.tickets_help')} disabled={!editable} data={[...ticketsByLabel.keys()]}
             value={selectedTickets} onChange={changeTickets} wrapperProps={{ 'data-test-subj': 'haccp-nc-tickets' }} data-test-subj="haccp-nc-tickets-search" />
         </Stack>
@@ -234,7 +234,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
       {nc && nc.history?.length > 1 && (
         <Accordion variant="contained" data-test-subj="haccp-nc-history">
           <Accordion.Item value="history">
-            <Accordion.Control>{t('haccp.ncs.history.title', { count: nc.history.length })}</Accordion.Control>
+            <Accordion.Control data-test-subj="haccp-nc-history-toggle">{t('haccp.ncs.history.title', { count: nc.history.length })}</Accordion.Control>
             <Accordion.Panel>
               <Stack gap="xs">
                 {[...nc.history].reverse().map((version) => (

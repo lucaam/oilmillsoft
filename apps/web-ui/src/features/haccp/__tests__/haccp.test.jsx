@@ -6,7 +6,9 @@ import HaccpPage from '../../../pages/HaccpPage'
 import i18n from '../../../i18n'
 import { ROUTES, pathFor } from '../../../routes'
 import { SUMMARY_COUNTS, staffLink, staffToast } from '../../notifications/staffEvents'
+import DocumentFlyout from '../DocumentFlyout'
 import DocumentsTab from '../DocumentsTab'
+import EntryFlyout from '../EntryFlyout'
 import HaccpPolicyPanel from '../HaccpPolicyPanel'
 import NcFlyout from '../NcFlyout'
 import TemperaturesTab from '../TemperaturesTab'
@@ -289,8 +291,10 @@ describe('non-conformities', () => {
     ])
     wrap(<NcFlyout user={office} ncId={7} onClose={vi.fn()} onSaved={vi.fn()} />)
     const panel = await screen.findByTestId('haccp-nc-history')
-    expect(panel).toHaveTextContent('Storico delle versioni (2)')
-    fireEvent.click(within(panel).getByText('Storico delle versioni (2)'))
+    const toggle = within(panel).getByRole('button', { name: 'Storico delle versioni (2)' })
+    expect(toggle).toHaveAttribute('data-test-subj', 'haccp-nc-history-toggle')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const versions = within(panel).getAllByTestId(/^haccp-nc-version-/)
     expect(versions.map((node) => node.getAttribute('data-test-subj'))).toEqual(['haccp-nc-version-2', 'haccp-nc-version-1'])
     expect(versions[0]).toHaveTextContent('Versione 2')
@@ -407,6 +411,7 @@ describe('documents', () => {
 
     fireEvent.click(screen.getByTestId('haccp-document-new'))
     const flyout = await screen.findByTestId('haccp-document-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('haccp-document-save')).toBeEnabled())
     fireEvent.change(within(flyout).getByTestId('haccp-document-title'), { target: { value: 'Piano di autocontrollo' } })
     fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
     // the plan wants its version and its date
@@ -792,6 +797,7 @@ describe('the documents tab, its writes', () => {
     wrap(<DocumentsTab user={admin} />)
     fireEvent.click(await screen.findByTestId('haccp-training-new'))
     const flyout = await screen.findByTestId('haccp-document-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('haccp-document-save')).toBeEnabled())
     expect(within(flyout).getByTestId('haccp-training-notice')).toBeInTheDocument()
     expect(within(flyout).queryByTestId('haccp-document-kind')).toBeNull()
     fireEvent.change(within(flyout).getByTestId('haccp-document-person-name'), { target: { value: 'Mario Rossi' } })
@@ -932,5 +938,115 @@ describe('the documents paged on the server', () => {
     fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ kind: 'moca_declaration', supersedes_id: 3 })
+  })
+})
+
+describe('the choices of the HACCP forms', () => {
+  // a read that fails the first `failures` times, then answers
+  const flaky = (answer, failures = 1) => {
+    let left = failures
+    return () => {
+      if (left === 0) return answer
+      left -= 1
+      return [{ detail: 'Database non raggiungibile.' }, 500]
+    }
+  }
+
+  it('a non-conformity says when its tanks and lots could not be read, still shows its own, and reads again on retry', async () => {
+    server([
+      [/^GET \/haccp\/non-conformities\/7\//, NC],
+      ['/storage-tanks/', flaky([{ id: 5, code: 'B05', name: 'Botte 5' }, { id: 6, code: 'B06', name: 'Botte 6' }])],
+      ['/bottling/lots/', flaky(page([{ id: 9, lot_code: 'L26-0003' }]))],
+    ])
+    wrap(<NcFlyout user={office} ncId={7} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const tanksFailure = await screen.findByTestId('haccp-nc-tanks-error')
+    expect(tanksFailure).toHaveTextContent('Impossibile caricare le botti.')
+    expect(tanksFailure).toHaveTextContent('Database non raggiungibile.')
+    expect(await screen.findByTestId('haccp-nc-lots-error')).toHaveTextContent('Impossibile caricare i lotti.')
+    // what the non-conformity names stays in view
+    expect(screen.getByTestId('haccp-nc-tanks')).toHaveTextContent('B05 · Botte 5')
+    expect(screen.getByTestId('haccp-nc-lots')).toHaveTextContent('L26-0003')
+
+    fireEvent.click(screen.getByTestId('haccp-nc-tanks-error-retry'))
+    await waitFor(() => expect(screen.queryByTestId('haccp-nc-tanks-error')).toBeNull())
+    expect(screen.getByTestId('haccp-nc-lots-error')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('haccp-nc-tanks-search'))
+    expect(await screen.findByRole('option', { name: 'B06 · Botte 6' })).toBeInTheDocument()
+  })
+
+  it('a new entry says when the tanks could not be read, and reads them again on retry', async () => {
+    server([['/storage-tanks/', flaky([{ id: 5, code: 'B05', name: 'Botte 5', retired_at: null }])]])
+    wrap(<EntryFlyout register={REGISTERS[0]} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const failure = await screen.findByTestId('haccp-entry-tank-error')
+    expect(failure).toHaveTextContent('Impossibile caricare le botti.')
+    expect(failure).toHaveTextContent('Database non raggiungibile.')
+    fireEvent.click(screen.getByTestId('haccp-entry-tank-error-retry'))
+    await waitFor(() => expect(screen.getByTestId('haccp-entry-tank')).toHaveTextContent('B05 · Botte 5'))
+    expect(screen.queryByTestId('haccp-entry-tank-error')).toBeNull()
+  })
+
+  describe('a new document and the documents in force it may supersede', () => {
+    const plan = { id: 2, kind: 'self_control_plan', title: 'Piano 2026', version: '3', valid_from: '2026-01-01', valid_to: null,
+      voided_at: null, superseded_at: null }
+    const IN_FORCE = /^GET \/haccp\/documents\/\?include_voided=false&include_superseded=false/
+    const fill = () => {
+      fireEvent.change(screen.getByTestId('haccp-document-title'), { target: { value: 'Piano 2027' } })
+      fireEvent.change(screen.getByTestId('haccp-document-version'), { target: { value: '4' } })
+      fireEvent.change(screen.getByTestId('haccp-document-valid-from'), { target: { value: '2026-07-01' } })
+    }
+    const saveButton = () => screen.getByTestId('haccp-document-save')
+
+    it('cannot be saved while they are read, and says why', async () => {
+      // an answer that never comes
+      const { writes } = server([[IN_FORCE, { __raw: { ok: true, status: 200, headers: new Headers(), json: () => new Promise(() => {}) } }]])
+      wrap(<DocumentFlyout onClose={vi.fn()} onSaved={vi.fn()} />)
+      fill()
+      expect(saveButton()).toBeDisabled()
+      expect(screen.getByTestId('haccp-document-save-waiting')).toHaveTextContent('Si salva dopo aver letto i documenti in vigore.')
+      expect(saveButton()).toHaveAccessibleDescription('Si salva dopo aver letto i documenti in vigore.')
+      expect(screen.getByTestId('haccp-document-cancel')).toBeEnabled()
+      fireEvent.click(saveButton())
+      fireEvent.submit(screen.getByTestId('haccp-document-flyout').querySelector('form'))
+      expect(writes).toEqual([])
+    })
+
+    it('cannot be saved when their read failed: the failure says so, and nothing is sent', async () => {
+      const { writes } = server([[IN_FORCE, [{ detail: 'Database non raggiungibile.' }, 500]]])
+      wrap(<DocumentFlyout onClose={vi.fn()} onSaved={vi.fn()} />)
+      const failure = await screen.findByTestId('haccp-document-supersedes-error')
+      expect(failure).toHaveTextContent('Impossibile caricare i documenti in vigore, che il nuovo può sostituire.')
+      expect(failure).toHaveTextContent('Database non raggiungibile.')
+      expect(screen.queryByTestId('haccp-document-supersedes')).toBeNull()
+      fill()
+      expect(saveButton()).toBeDisabled()
+      expect(screen.getByTestId('haccp-document-save-waiting')).toBeInTheDocument()
+      fireEvent.click(saveButton())
+      fireEvent.submit(screen.getByTestId('haccp-document-flyout').querySelector('form'))
+      expect(writes).toEqual([])
+    })
+
+    it('is saved again after a retry that reads them, superseding the one chosen', async () => {
+      const { writes } = server([
+        [IN_FORCE, flaky({ count: 1, next: null, previous: null, results: [plan] })],
+        [/^POST \/haccp\/documents\/$/, () => [{ ...plan, id: 5, title: 'Piano 2027', version: '4' }, 201]],
+      ])
+      const onSaved = vi.fn()
+      wrap(<DocumentFlyout onClose={vi.fn()} onSaved={onSaved} />)
+      const retry = await screen.findByTestId('haccp-document-supersedes-error-retry')
+      expect(saveButton()).toBeDisabled()
+      fireEvent.click(retry)
+      const supersedes = await screen.findByTestId('haccp-document-supersedes')
+      expect([...supersedes.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['—', 'Piano 2026 (3)'])
+      expect(screen.queryByTestId('haccp-document-supersedes-error')).toBeNull()
+      expect(saveButton()).toBeEnabled()
+      expect(screen.queryByTestId('haccp-document-save-waiting')).toBeNull()
+      fill()
+      fireEvent.change(supersedes, { target: { value: '2' } })
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(writes).toHaveLength(1)
+      expect(writes[0]).toMatchObject({ method: 'POST', path: '/haccp/documents/' })
+      expect(writes[0].body).toEqual({ kind: 'self_control_plan', title: 'Piano 2027', version: '4', valid_from: '2026-07-01', supersedes_id: 2 })
+    })
   })
 })

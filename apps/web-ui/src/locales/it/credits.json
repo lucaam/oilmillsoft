@@ -180,7 +180,7 @@
       },
       "vat_title": "IVA del listino",
       "vat_help": "Con i prezzi del listino IVA esclusa, crediti e incassi usano il lordo con l'aliquota di ogni voce.",
-      "default_vat_rate": "Aliquota predefinita {{rate}}\u00a0% dal {{date}} ({{source}}), da confermare col commercialista.",
+      "default_vat_rate": "Aliquota predefinita {{rate}}% dal {{date}} ({{source}}), da confermare col commercialista.",
       "no_default_vat_rate": "Nessuna aliquota predefinita in vigore: i prezzi IVA esclusa richiedono la soglia «Aliquota IVA predefinita»."
     },
     "terms": {

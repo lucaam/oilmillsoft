@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Skeleton, Stack, Text } from '@mantine/core'
-import { IconFolderOpen, IconPlus, IconRefresh } from '@tabler/icons-react'
+import { IconFolderOpen, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
@@ -88,11 +88,7 @@ export default function NonConformitiesTab({ user }) {
         )}
       </Group>
       {error && !page && (
-        <ErrorAlert error={error} data-test-subj="haccp-ncs-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="haccp-ncs-retry">
-            {t('haccp.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={load} retryTestSubj="haccp-ncs-retry" data-test-subj="haccp-ncs-error" />
       )}
       {!error && !page && <Stack gap="xs">{[0, 1, 2, 3].map((row) => <Skeleton key={row} height={14} radius="sm" />)}</Stack>}
       {page && (

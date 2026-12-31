@@ -74,7 +74,7 @@ test.describe.serial('Sottoprodotti: nocciolino', () => {
       helper.remember(list, await answer.json())
       await expect(flyout).toHaveCount(0)
       await expect(page.locator(`[data-test-subj="price-item-row-${code}"]`)).toContainText(/Sottoprodotto|By-product/)
-      await expect(page.locator(`[data-test-subj="price-item-row-${code}"]`)).toContainText('22 %')
+      await expect(page.locator(`[data-test-subj="price-item-row-${code}"]`)).toContainText('22%')
     })
 
     await test.step('The office records a production of 50 bags and sees 50 bags, 1000 kg', async () => {
