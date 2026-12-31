@@ -9,7 +9,7 @@ import { openPdf } from '../../lib/print'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
-import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, downloadFile, errorText, haText, m3Text, warningsText } from './pomaceApi'
+import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, errorText, haText, m3Text, warningsText } from './pomaceApi'
 import { EventModal, NoticeFlyout, OrdinanceModal, ParcelFlyout, ReportModal, SendModal } from './SpreadingForms'
 import { formatDate } from '../../lib/format'
 
@@ -98,7 +98,7 @@ export default function SpreadingTab({ user }) {
 
   const downloadReport = async (notice) => {
     try {
-      await downloadFile(`${SPREADING.notices}${notice.id}/report/`, `relazione-tecnica-${notice.id}`)
+      await downloadApiFile(`${SPREADING.notices}${notice.id}/report/`, `relazione-tecnica-${notice.id}`)
     } catch (err) {
       notify.error(errorText(err, 'pomace.download_failed'))
     }

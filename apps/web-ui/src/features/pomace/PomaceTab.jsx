@@ -4,6 +4,7 @@ import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton
 import { IconDownload, IconPrinter, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { formatDate, formatDateTime, formatKg, formatPercent } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
@@ -13,7 +14,7 @@ import PomaceExitFlyout from './PomaceExitFlyout'
 import PomaceMissing from './PomaceMissing'
 import PomacePartite from './PomacePartite'
 import { DdtModal, InventoryModal, OpeningModal, ReturnModal } from './PomaceForms'
-import { PAGE_SIZE, POMACE, REASON_MIN, downloadFile, errorText, movementPath, warningsText } from './pomaceApi'
+import { PAGE_SIZE, POMACE, REASON_MIN, errorText, movementPath, warningsText } from './pomaceApi'
 
 // The pomace register: the percentage declared to the SIAN (without it no production is recorded
 // and every exit is refused), the book stock, the exits, the customers' returns and the
@@ -87,7 +88,7 @@ export default function PomaceTab({ user }) {
 
   const download = async (path, fallbackName) => {
     try {
-      await downloadFile(path, fallbackName)
+      await downloadApiFile(path, fallbackName)
     } catch (err) {
       notify.error(errorText(err, 'pomace.download_failed'))
     }
