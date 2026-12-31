@@ -33,8 +33,9 @@ RUN npm run build
 # Production front end: the built bundle behind nginx, which also proxies the backend
 # (/api, /ws, /admin), serves the collected static files, the uploads and the manuals (/manuale/).
 # nginx runs as its own user (101) on 8080, master process included, in docker-compose.prod.yml
-# as in the Helm chart: no port below 1024, no capability.
-FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 AS prod
+# as in the Helm chart: no port below 1024, no capability. nginx's mainline (an odd minor), the
+# branch nginx recommends and Renovate moves to: no rule holds the image on the stable one.
+FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS prod
 # The image renders /etc/nginx/templates at start (envsubst): only the OILMILL_* variables, nginx's
 # own $variables stay. OILMILL_NUM_PROXIES: 1 = nginx faces the browsers (docker-compose.prod.yml).
 # OILMILL_BACKEND_UPSTREAM: the backend's host:port (the compose service; the Helm chart sets its own).
