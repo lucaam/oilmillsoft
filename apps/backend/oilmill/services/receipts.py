@@ -37,10 +37,7 @@ KG = Decimal("0.001")
 
 
 class ReceiptError(DomainError):
-    """A refused print: ``code`` for the client (``{detail, code}``), ``status`` for the view."""
-
-    def __init__(self, code, detail, status=400):
-        super().__init__(status, code, detail)
+    """A refused print."""
 
 
 @dataclass(frozen=True)
@@ -63,11 +60,11 @@ def campaign_of(weighing):
 
 def check_options(fmt, copy, lang, *, copies=COPIES):
     if fmt not in FORMATS:
-        raise ReceiptError("invalid_format", "Formato della ricevuta non valido (a4, t80 o t58).")
+        raise ReceiptError(400, "invalid_format", "Formato della ricevuta non valido (a4, t80 o t58).")
     if copy not in copies:
-        raise ReceiptError("invalid_copy", "Copia della ricevuta non valida (customer o mill).")
+        raise ReceiptError(400, "invalid_copy", "Copia della ricevuta non valida (customer o mill).")
     if lang not in LANGUAGES:
-        raise ReceiptError("invalid_lang", "Lingua della ricevuta non valida (it o en).")
+        raise ReceiptError(400, "invalid_lang", "Lingua della ricevuta non valida (it o en).")
 
 
 def print_receipt(weighing_id, *, actor, fmt="t80", copy="customer", lang="it") -> PrintedReceipt:
@@ -81,7 +78,7 @@ def print_receipt(weighing_id, *, actor, fmt="t80", copy="customer", lang="it") 
             # copy, without a PIN, is the receipt of a purchase
             require_third_party_weighing(weighing)
         if weighing.customer_id is None:
-            raise ReceiptError("customer_required", "Assegna un cliente alla pesata prima di stampare la ricevuta.")
+            raise ReceiptError(400, "customer_required", "Assegna un cliente alla pesata prima di stampare la ricevuta.")
         now = timezone.now()
         receipt = DeliveryReceipt.objects.select_for_update().filter(weighing=weighing).first()
         if receipt is None:
