@@ -1,6 +1,6 @@
 # Rilasci
 
-I rilasci sono **automatici**, come negli altri repository del titolare (`lucaam/ikea_scraper`, `lucaam/social-media-reuploader`). Ogni push su `main`, cioè ogni pull request fusa con *squash*, passa dal workflow *Release* (`.github/workflows/release.yml`), che dai Conventional Commits decide se e quale versione pubblicare. Niente pull request di bump, niente commit di versione, niente token personali: tutto usa `GITHUB_TOKEN`.
+I rilasci sono **automatici**, come negli altri repository del titolare (`lucaam/ikea_scraper`, `lucaam/social-media-reuploader`). Ogni push su `main`, cioè ogni pull request fusa con *squash*, passa dal workflow *Release* (`.github/workflows/release.yml`), che dai Conventional Commits decide se e quale versione pubblicare. Lo stesso workflow gira anche ogni notte, come rete di sicurezza (vedi [Il run notturno](#il-run-notturno)). Niente pull request di bump, niente commit di versione, niente token personali: tutto usa `GITHUB_TOKEN`.
 
 Una sola versione per tutto il monorepo. Ogni rilascio `vX.Y.Z` pubblica:
 
@@ -9,7 +9,7 @@ Una sola versione per tutto il monorepo. Ogni rilascio `vX.Y.Z` pubblica:
 | immagine | `ghcr.io/lucaam/oilmillsoft-backend:X.Y.Z` | Django su daphne; con un altro comando anche il worker e il beat di Celery, il lettore della bilancia e le migrazioni |
 | immagine | `ghcr.io/lucaam/oilmillsoft-web:X.Y.Z` | nginx con la SPA e i manuali su `/manuale/` |
 | immagine | `ghcr.io/lucaam/oilmillsoft-ingestion:X.Y.Z` | il daemon dei log del muletto Extrim K54 |
-| chart Helm | `oci://ghcr.io/lucaam/charts/oilmillsoft`, versione `X.Y.Z` | installa le immagini della stessa versione (`charts/oilmillsoft`, guida in [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)) |
+| chart Helm | `oci://ghcr.io/lucaam/charts/oilmillsoft`, versione `X.Y.Z` | installa le immagini della stessa versione, fissate per digest (`charts/oilmillsoft`, guida in [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)) |
 | tag e release | `vX.Y.Z` su GitHub | note per tipo di modifica, digest degli artefatti, il `.tgz` del chart allegato |
 
 Le immagini sono per `linux/amd64` e `linux/arm64`, con i tag `X.Y.Z`, `X.Y`, `X` (da 1.0.0), `latest` e `sha-<commit>`. Immagini e chart sono firmati con cosign keyless e attestati (provenienza SLSA, SBOM SPDX nelle immagini). Nel cluster si installano sempre come `tag@digest`.
@@ -42,23 +42,26 @@ python3 -m pytest scripts/release                          # i test del piano
 ## Il workflow
 
 ```text
-gate (ci.yml) ──► version ──┬──► image (3 componenti × amd64, arm64) ──► index (3) ──┬──► publish
-                            └──► chart ───────────────────────────────────────────────┘
+gate (ci.yml) ──► version ──► image (3 componenti × amd64, arm64) ──► index (3) ──► chart ──► publish
 ```
 
 1. **gate**: `ci.yml` chiamato con `workflow_call`, cioè gli stessi controlli delle pull request. Senza il gate verde non si rilascia.
 2. **version**: calcola la versione e, una volta per tutti i job, tag, etichette e annotazioni OCI di ogni immagine. Senza commit rilasciabili il workflow si ferma qui: niente immagini di sviluppo, solo rilasci. Si ferma anche, senza pubblicare nulla, se il commit è già in un rilascio più recente o se un tag fuori dalla storia del commit è uguale o maggiore della versione successiva.
 3. **image**: una build per componente e piattaforma, ognuna sul runner nativo (`ubuntu-24.04` e `ubuntu-24.04-arm`, nessuna emulazione), **da zero**: nessuna cache di build, che altri run potrebbero aver scritto. BuildKit e il generatore di SBOM sono fissati per digest; provenance `mode=max`. Ogni immagine va su GHCR **solo per digest**, poi passa lo smoke test (`scripts/release/smoke-test-image.sh`: utente non root, root filesystem in sola lettura, comandi del chart presenti, nginx su 8080).
 4. **index**: per ogni componente l'indice delle due piattaforme, anche lui solo per digest, con l'attestazione di provenienza di GitHub e la firma cosign keyless.
-5. **chart** (in parallelo alle immagini): `helm package` con la versione, il controllo che il chart installi le immagini di quella versione, l'attestazione del `.tgz`.
+5. **chart** (dopo gli indici): scrive i digest degli indici firmati in `images.<componente>.releaseDigest` di `values.yaml` (`scripts/release/pin_chart_images.py`), poi `helm package` con la versione, il controllo che il chart installi proprio quelle immagini (`repository:X.Y.Z@digest`), l'attestazione del `.tgz`. Così un chart pubblicato installa le immagini provate e firmate anche se il tag `X.Y.Z` si sposta dopo. Il chart di un rilascio più vecchio di questo meccanismo, se ripubblicato, si impacchetta come allora, con le immagini per tag.
 6. **publish**, l'unico job che rende pubblico qualcosa, e solo se tutti gli altri sono riusciti:
    - i tag su ogni indice firmato (il workflow controlla che nominino proprio quel digest);
    - il chart su `oci://ghcr.io/lucaam/charts/oilmillsoft`, attestato e firmato (dopo le immagini, così un chart pubblicato ha sempre le sue immagini);
    - per ultimi il tag `vX.Y.Z` e la release GitHub, con le note per tipo, i riferimenti `tag@digest` degli artefatti e il `.tgz` allegato.
 
-Se qualcosa fallisce prima di *publish* restano solo digest senza tag, con le loro firme e attestazioni: nessun tag di immagine, nessun chart, nessun tag Git. Il tag si crea per ultimo, quindi dopo un fallimento *Re-run failed jobs* sullo stesso run pubblica di nuovo quella versione, oppure la rilascia il push successivo, con i suoi commit.
+Se qualcosa fallisce prima di *publish* restano solo digest senza tag, con le loro firme e attestazioni: nessun tag di immagine, nessun chart, nessun tag Git. Il tag si crea per ultimo, quindi dopo un fallimento *Re-run failed jobs* sullo stesso run pubblica di nuovo quella versione, oppure la rilasciano il push successivo o il run notturno, con i loro commit.
 
-Ogni job che pubblica (*image*, *index*, *publish*) comincia con la stessa guardia: legge i tag `v*` dall'API di GitHub e si ferma se la lettura fallisce, se il tag pianificato esiste già o se esiste un tag di rilascio più alto. I rilasci non girano mai in parallelo (`concurrency: release`, senza cancellare quello in corso). Ogni job ha solo i permessi che gli servono.
+Ogni job che pubblica (*image*, *index*, *publish*) comincia con la stessa guardia, `scripts/release/guard.sh` (provata da `scripts/release/test_guard.py`): legge i tag `v*` dall'API di GitHub e si ferma se la lettura fallisce, se il tag pianificato esiste già o se esiste un tag di rilascio più alto. I rilasci non girano mai in parallelo (`concurrency: release`, senza cancellare quello in corso). Ogni job ha solo i permessi che gli servono. La guardia e lo script dei digest si prendono dal commit del workflow, non da quello rilasciato: un tag ripubblicato può essere più vecchio di loro.
+
+### Il run notturno
+
+Ogni notte alle 03:29 UTC (GitHub può avviarlo con ore di ritardo) *Release* parte come dopo un push, con `bump=auto`. Serve quando il gate dell'ultimo run di una serie di merge fallisce, per esempio per un test instabile: i fix già su `main` resterebbero senza rilascio fino al push successivo, senza che nessuno se ne accorga. Il run notturno li rilascia dopo un gate verde. Se dall'ultimo tag non c'è niente di rilasciabile, il piano lo dice e il run si ferma a *Version*.
 
 ### La prova prima del merge
 
@@ -76,7 +79,7 @@ gh workflow run release.yml --ref main -f bump=patch
 gh workflow run release.yml --ref main -f tag=v0.1.0
 ```
 
-Immagini e chart ripubblicati si ricostruiscono dal commit del tag: hanno digest nuovi, di nuovo firmati e attestati, e i tag `X.Y.Z` si spostano su di loro. La sezione *Artifacts* della release GitHub resta quella della prima pubblicazione: i digest nuovi sono nel riepilogo del run (job *Publish*), e da lì vanno presi per il repository Flux.
+Immagini e chart ripubblicati si ricostruiscono dal commit del tag: hanno digest nuovi, di nuovo firmati e attestati, e i tag `X.Y.Z` si spostano su di loro (il chart ripubblicato fissa i digest nuovi). La sezione *Artifacts* della release GitHub resta quella della prima pubblicazione: i digest nuovi sono nel riepilogo del run (job *Publish*), e da lì vanno presi per il repository Flux.
 
 ### Più merge in un solo rilascio
 
@@ -146,8 +149,8 @@ L'SBOM di un'immagine: `docker buildx imagetools inspect ghcr.io/lucaam/oilmills
 
 ## Problemi
 
-- *Nessun rilascio dopo il merge*: il titolo della pull request non era rilasciabile (`chore`, `docs`, ...: vedi il riepilogo del job *Version*), oppure il gate è fallito. Per forzarne uno: un'esecuzione manuale con `bump`.
-- *Image, Image index o Chart falliti*: non è stato pubblicato nulla, ci sono solo digest senza tag. *Re-run failed jobs* riprova con la stessa versione; altrimenti la ricalcola il push successivo.
+- *Nessun rilascio dopo il merge*: il titolo della pull request non era rilasciabile (`chore`, `docs`, ...: vedi il riepilogo del job *Version*), oppure il gate è fallito; in quel caso ci riprova il run notturno. Per forzarne uno: un'esecuzione manuale con `bump`.
+- *Image, Image index o Chart falliti*: non è stato pubblicato nulla, ci sono solo digest senza tag. *Re-run failed jobs* riprova con la stessa versione; altrimenti la ricalcolano il push successivo o il run notturno.
 - *Publish fallito a metà*: i tag delle immagini (e forse il chart) possono essere già pubblici, il tag Git no. *Re-run failed jobs* rifà *publish* dall'inizio: ogni passo si può ripetere.
 - *`vX.Y.Z exists already`*, *`vA.B.C is a higher release than vX.Y.Z`* o *`... is already in the release vA.B.C`*: è stato rilanciato un run vecchio dopo un rilascio che contiene i suoi commit. Non c'è nulla da fare né da cancellare.
 - *`... already exists as a tag outside the history of ...`*: un tag `v*` uguale o maggiore della versione successiva non è nella storia del commit. Su un branch indietro rispetto a `main`, fai il rebase. Su `main` il tag è stato creato fuori dal workflow: se non ha una release pubblicata, fallo cancellare da chi amministra il ruleset e rilancia. **Mai cancellare il tag di una release pubblicata.**
