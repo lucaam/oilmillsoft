@@ -228,7 +228,7 @@ La regione le cui regole valgono per lo spandimento delle acque di vegetazione e
 
 | Campo | Predefinito | Cosa decide |
 |---|---|---|
-| **Regione** | **Nessuna (spandimento disattivato)** | Oppure **Nazionale (L. 574/1996)** o una regione con le sue regole. Senza regione lo spandimento è disattivato. |
+| **Regione** | **Nessuna (spandimento disattivato)** | Oppure **Nazionale** (L. 574/1996) o una regione con le sue regole. Senza regione lo spandimento è disattivato. |
 | **Avviso sulle acque stoccate dopo (giorni)** | 25 | Oltre il limite di stoccaggio delle regole della regione, mai più di 30 giorni, si apre il punto di riconciliazione **Acque stoccate oltre il limite**. |
 
 Sotto c'è l'elenco **Regole per regione**, con ogni versione delle regole: **Regole**, **In vigore dal**, **Limite delle acque** e **Limite delle sanse umide** in m³/ha all'anno, **Preavviso**, **Anno**, **Verificate** e **Note**.
@@ -238,7 +238,7 @@ Sotto c'è l'elenco **Regole per regione**, con ogni versione delle regole: **Re
 Quando una regione cambia le sue regole, un amministratore aggiunge una versione con la data da cui vale. La versione in vigore finisce il giorno prima della nuova. Una versione salvata non si modifica e non si cancella.
 
 1. In **Regole per regione** premi **Nuova versione**. Si apre **Nuova versione delle regole**, con i valori dell'ultima versione della regione scelta.
-2. In **Regione** scegli la regione: l'elenco propone per nome quelle che hanno già regole, per esempio **Nazionale (L. 574/1996)** e **Campania**, e sotto il campo compare il nome della regione scelta. Scegliendone una il modulo riparte dalla sua ultima versione. Il campo contiene il codice della regione: per una regione nuova scrivi un codice nuovo, al massimo 32 caratteri; finché il programma non ha un nome per quel codice, l'elenco lo mostra così com'è.
+2. In **Regione** scegli la regione: l'elenco propone per nome quelle che hanno già regole, per esempio **Nazionale** (L. 574/1996) e **Campania**, e sotto il campo compare il nome della regione scelta. Scegliendone una il modulo riparte dalla sua ultima versione. Il campo contiene il codice della regione: per una regione nuova scrivi un codice nuovo, al massimo 32 caratteri; finché il programma non ha un nome per quel codice, l'elenco lo mostra così com'è.
 3. Indica la data **In vigore dal**, dopo l'inizio dell'ultima versione della stessa regione.
 4. Scrivi il **Nome** delle regole.
 5. Indica **Preavviso al sindaco (giorni)** e **Stoccaggio massimo delle acque (giorni)**, da 0 a 366.

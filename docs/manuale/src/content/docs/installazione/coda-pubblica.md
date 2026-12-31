@@ -130,8 +130,9 @@ il backend vedrebbe il suo IP al posto di quello dei clienti.
      -v /opt/oilmill-public/default.conf:/etc/nginx/conf.d/default.conf:ro \
      -v /opt/oilmill-public/letsencrypt:/etc/letsencrypt:ro \
      -v /opt/oilmill-public/acme:/var/www/certbot:ro \
-     nginx:1.27-alpine
+     nginx:1.31-alpine
    ```
+   È la stessa versione di nginx dell'immagine `web` (`apps/web-ui/Dockerfile`).
    `docker logs oilmill-public` non deve contenere `emerg`.
 7. Affida i rinnovi a nginx, una volta sola: il comando prova un rinnovo sul server di prova di
    Let's Encrypt e, se riesce, salva la cartella della sfida per i rinnovi futuri.

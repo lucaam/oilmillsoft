@@ -67,7 +67,7 @@ La ritenuta facoltativa del 12,50 % sulla parte a capitale dei ristorni si appli
 1. Leggi la proposta del programma, ricavata da codice fiscale, regime IVA del cliente e quote del socio:
    - "Dai dati: persona fisica non imprenditore. Conferma la scelta.";
    - "Dai dati: produttore agricolo persona fisica, con reddito agrario sembra incluso (da verificare con il commercialista).";
-   - "Dai dati: imprenditore (art. 65 c. 1 TUIR), escluso.";
+   - "Dai dati: imprenditore, escluso.": un imprenditore (art. 65 c. 1 TUIR);
    - "Dai dati: non è una persona fisica, escluso.";
    - "Dai dati: partecipazione qualificata al capitale, escluso.": il socio ha sottoscritto più del 25 % del capitale sottoscritto da tutti i soci;
    - "Regime IVA non indicato: nessuna proposta.".

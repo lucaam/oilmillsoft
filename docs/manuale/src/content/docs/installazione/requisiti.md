@@ -67,11 +67,14 @@ dello stack e dal build:
 |---|---|
 | `postgres:16` | database |
 | `redis:7` | code e canale dei websocket |
-| `nginx:1.27-alpine` | base dell'immagine `web` |
+| `nginx:1.31-alpine` | base dell'immagine `web` |
 | `python:3.12-slim` | base delle immagini `backend` e `ingestion` |
 | `node:24-slim` | solo durante il build dell'interfaccia e del manuale |
 | `ghcr.io/astral-sh/uv:0.9.30` | solo durante il build del backend |
 | `caddy:2.11.9`, `caddy:2.11.9-builder` | base dell'immagine `caddy` e suo build, solo con l'override HTTPS |
+
+Le versioni esatte, con il digest, sono nei `Dockerfile` e nei file compose del repository, che
+Renovate tiene aggiornati: in caso di dubbio valgono quelle.
 
 Il backend usa Django 5 (`apps/backend/pyproject.toml`). I pacchetti Python del backend si
 installano da `uv.lock`, quelli del daemon del muletto da `services/ingestion/requirements.lock`,

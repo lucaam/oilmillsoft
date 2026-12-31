@@ -69,7 +69,7 @@ Con Caddy (override `infra/https/compose.yml`, blocco "HTTPS e notifiche push" d
 | `OILMILL_ACME_EMAIL` | solo `acme_dns` | vuota | Indirizzo per gli avvisi di Let's Encrypt. |
 | `OILMILL_DNS_PROVIDER` | solo `acme_dns` | `cloudflare` | Il provider DNS del dominio. |
 | `OILMILL_DNS_API_TOKEN` | solo `acme_dns` | vuota | Token API del provider DNS; per Cloudflare con il permesso Zone › DNS › Edit. |
-| `OILMILL_CADDY_DNS_MODULE` | no | `github.com/caddy-dns/cloudflare@v0.2.4` | Il modulo DNS compilato nell'immagine di Caddy, per un provider diverso da Cloudflare. |
+| `OILMILL_CADDY_DNS_MODULE` | no | `github.com/caddy-dns/cloudflare`, con la versione fissata in `infra/https/Dockerfile` | Il modulo DNS compilato nell'immagine di Caddy, per un provider diverso da Cloudflare. |
 
 L'override fissa per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`,
 `OILMILL_SECURE_COOKIES=true` e `OILMILL_NUM_PROXIES=2`, e per nginx `OILMILL_NUM_PROXIES=2`.
