@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 
@@ -7,8 +7,9 @@ import QueueNoticeToolbar from '../QueueNoticeToolbar'
 import ConsentPanel from '../ConsentPanel'
 import NotificationTemplatesPage from '../../../pages/NotificationTemplatesPage'
 import undoStore from '../../../lib/undoStore'
+import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
-import { PLACEHOLDERS, PLACEHOLDERS_BY_EVENT, insertPlaceholder, latestByChannel, placeholdersFor, reasonKey, reasonsList, statusColor } from '../noticeText'
+import { NOTICES_CHANGED_EVENT, PLACEHOLDERS, PLACEHOLDERS_BY_EVENT, insertPlaceholder, latestByChannel, placeholdersFor, reasonKey, reasonsList, statusColor } from '../noticeText'
 
 const office = { role: 'office', username: 'e2e.office' }
 const ready = (customer = {}) => ({
@@ -186,6 +187,36 @@ describe('NotifyActions', () => {
     await waitFor(() => expect(screen.queryByTestId('confirmModalCancelButton')).not.toBeInTheDocument())
     expect(calls.filter((call) => call.method === 'POST')).toEqual([])
   })
+
+  it('reads again on a notice event only while one is queued, and on a change of its customer', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }) // no polling: every read below comes from an event
+    try {
+      let status = 'queued'
+      const calls = routes({
+        'GET /customer-notifications/?ticket_id=12': () => json({ results: [{ id: 10, channel: 'email', status, error_code: '' }], availability: available }),
+      })
+      const reads = () => calls.filter((call) => call.method === 'GET').length
+      const changed = (detail) => act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail })) })
+      wrap(<NotifyActions ticket={ready()} user={office} />)
+      await waitFor(() => expect(screen.getByTestId('notice-status')).toHaveAttribute('data-status', 'queued'))
+      const first = reads()
+      status = 'sent'
+      changed({ event: 'customer_notification.updated', id: 10 })
+      await waitFor(() => expect(screen.getByTestId('notice-status')).toHaveAttribute('data-status', 'sent'))
+      expect(reads()).toBe(first + 1)
+      // nothing queued now: a notice event reads nothing, a change of the customer or of the notices does
+      changed({ event: 'customer.updated', id: 4 })
+      await waitFor(() => expect(reads()).toBe(first + 2))
+      changed({ event: 'customer_notification.updated', id: 10 })
+      changed({ event: 'customer.updated', id: 5 }) // another customer
+      act(() => { window.dispatchEvent(new Event(NOTICES_CHANGED_EVENT)) })
+      await waitFor(() => expect(reads()).toBeGreaterThanOrEqual(first + 3))
+      await new Promise((resolve) => { setTimeout(resolve, 50) })
+      expect(reads()).toBe(first + 3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('QueueNoticeToolbar', () => {
@@ -256,6 +287,26 @@ describe('ConsentPanel', () => {
     answer.send(json({ detail: 'Consenso non valido.', code: 'invalid' }, 400))
     expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'red')
     expect(earlierUndoIsBack()).toBe(true)
+  })
+
+  it('follows newer values of the customer, keeping what is being edited', () => {
+    const calls = routes({})
+    const { rerender } = wrap(<ConsentPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    const email = () => screen.getByLabelText('Avvisi via email')
+    const sms = () => screen.getByLabelText('Avvisi via SMS')
+    // nothing edited: the form takes the new values
+    rerender(<ConsentPanel customer={{ ...customer, consent_email: true, consent_updated_at: '2026-11-13T10:00:00Z' }} user={office} onChanged={vi.fn()} />)
+    expect(email()).toBeChecked()
+    expect(screen.getByTestId('notice-consent-updated')).not.toHaveTextContent('Mai registrato')
+    expect(screen.getByTestId('notice-consent-save')).toBeDisabled()
+    // an edit on the way: it stays, against the newer saved values
+    fireEvent.click(sms())
+    rerender(<ConsentPanel customer={{ ...customer, consent_email: false, preferred_language: 'en', consent_updated_at: '2026-11-14T10:00:00Z' }} user={office} onChanged={vi.fn()} />)
+    expect(sms()).toBeChecked()
+    expect(email()).toBeChecked()
+    expect(screen.getByTestId('notice-consent-language')).toHaveValue('it')
+    expect(screen.getByTestId('notice-consent-save')).toBeEnabled()
+    expect(calls).toEqual([])
   })
 
   it('registers no undo when the save is refused', async () => {

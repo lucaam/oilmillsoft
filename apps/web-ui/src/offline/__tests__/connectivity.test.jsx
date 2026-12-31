@@ -211,6 +211,27 @@ describe('OnlineOnly', () => {
     expect(screen.getByTestId('weighing-delete')).toBeDisabled()
     expect(screen.getByTestId('weighing-delete-offline-reason')).toHaveTextContent('Non disponibile offline')
   })
+
+  it('names the reason of a child without a subject, takes a reason of its own, and can leave the reason out', () => {
+    stubApi()
+    renderApp(
+      <>
+        <OnlineOnly><Button onClick={vi.fn()}>Salva</Button></OnlineOnly>
+        <OnlineOnly reason="Serve la bilancia in linea"><Button data-test-subj="scale-read" onClick={vi.fn()}>Leggi</Button></OnlineOnly>
+        <OnlineOnly showReason={false}><Button data-test-subj="price-edit" onClick={vi.fn()}>Prezzo</Button></OnlineOnly>
+      </>,
+    )
+    expect(screen.queryByTestId('online-only-reason')).toBeNull()
+    goOffline()
+    expect(screen.getByRole('button', { name: 'Salva' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Salva' })).toHaveAttribute('title', 'Non disponibile offline')
+    expect(screen.getByTestId('online-only-reason')).toHaveTextContent('Non disponibile offline')
+    expect(screen.getByTestId('scale-read')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('scale-read-offline-reason')).toHaveTextContent('Serve la bilancia in linea')
+    expect(screen.getByTestId('price-edit')).toBeDisabled()
+    expect(screen.getByTestId('price-edit')).toHaveAttribute('title', 'Non disponibile offline')
+    expect(screen.queryByTestId('price-edit-offline-reason')).toBeNull()
+  })
 })
 
 describe('useOfflineOperation', () => {

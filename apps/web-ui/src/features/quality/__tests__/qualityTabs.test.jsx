@@ -9,6 +9,7 @@ vi.mock('../../../notifications/NotificationProvider', () => ({
 
 import { millToday } from '../../../lib/format'
 import AnalysesTab from '../AnalysesTab'
+import LinesTab from '../LinesTab'
 import MillingsTab from '../MillingsTab'
 import QualityTanksTab from '../QualityTanksTab'
 import RegistriesTab from '../RegistriesTab'
@@ -461,5 +462,67 @@ describe('the tanks tab', () => {
     const before = reads.length
     fireEvent.click(screen.getByTestId('quality-tanks-reload'))
     await waitFor(() => expect(reads.length).toBe(before + 1))
+  })
+})
+
+// A failed read shows its error with «Riprova», which reads again: the tab then shows the list.
+describe('the retry of a failed read', () => {
+  // the first GET fails, the next ones answer `body`
+  const failingOnce = (body) => {
+    let calls = 0
+    return () => (calls++ === 0 ? [{ detail: 'Servizio non disponibile.' }, 503] : body)
+  }
+  async function retried(errorSubj, retrySubj) {
+    expect(await screen.findByTestId(errorSubj)).toHaveTextContent('Servizio non disponibile.')
+    const retry = screen.getByTestId(retrySubj)
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+  }
+
+  it('reads the tanks again', async () => {
+    const { reads } = server([[/^GET \/storage-tanks\//, TANKS], [/^GET \/quality\/tanks\/\?/, failingOnce(page([]))]])
+    wrap(<QualityTanksTab user={office} />)
+    await retried('quality-tanks-error', 'quality-tanks-retry')
+    expect(await screen.findByTestId('quality-tanks-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('quality-tanks-error')).toBeNull()
+    expect(reads.filter((path) => path.startsWith('/quality/tanks/?'))).toHaveLength(2)
+  })
+
+  it('reads the millings again', async () => {
+    const { reads } = server([[/^GET \/quality\/millings\/\?/, failingOnce(page([MILLING]))]])
+    wrap(<MillingsTab user={office} />)
+    await retried('quality-millings-error', 'quality-millings-retry')
+    expect(await screen.findByTestId('quality-milling-row-5')).toBeInTheDocument()
+    expect(screen.queryByTestId('quality-millings-error')).toBeNull()
+    expect(reads.filter((path) => path.startsWith('/quality/millings/?'))).toHaveLength(2)
+  })
+
+  it('reads the analyses again', async () => {
+    const { reads } = server([[/^GET \/quality\/analyses\/\?/, failingOnce(page([]))]])
+    wrap(<AnalysesTab user={office} laboratories={LABS} panels={[]} />)
+    await retried('quality-analyses-error', 'quality-analyses-retry')
+    expect(await screen.findByTestId('quality-analyses-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('quality-analyses-error')).toBeNull()
+    expect(reads.filter((path) => path.startsWith('/quality/analyses/?'))).toHaveLength(2)
+  })
+
+  it('reads the samples again', async () => {
+    const { reads } = server([[/^GET \/storage-tanks\//, TANKS], [/^GET \/quality\/samples\/\?/, failingOnce(page([SAMPLE]))]])
+    wrap(<SamplesTab user={office} laboratories={LABS} />)
+    await retried('quality-samples-error', 'quality-samples-retry')
+    expect(await screen.findByTestId('quality-sample-row-C26-0001')).toBeInTheDocument()
+    expect(screen.queryByTestId('quality-samples-error')).toBeNull()
+    expect(reads.filter((path) => path.startsWith('/quality/samples/?'))).toHaveLength(2)
+  })
+
+  it('reads the lines again', async () => {
+    const LINE = { id: 1, code: 'L1', name: 'Linea Est', extraction_system: 'press', is_active: true, capacity_t_per_8h: null,
+      vegetation_water_m3_per_t: null, wet_pomace_kg_per_kg: null, notes: '', warnings: [] }
+    const { reads } = server([[/^GET \/processing-lines\/$/, failingOnce([LINE])]])
+    wrap(<LinesTab user={office} />)
+    await retried('quality-lines-error', 'quality-lines-retry')
+    expect(await screen.findByText('Linea Est')).toBeInTheDocument()
+    expect(screen.queryByTestId('quality-lines-error')).toBeNull()
+    expect(reads.filter((path) => path === '/processing-lines/')).toHaveLength(2)
   })
 })

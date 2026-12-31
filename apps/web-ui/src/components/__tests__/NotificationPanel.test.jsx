@@ -106,6 +106,31 @@ describe('NotificationPanel', () => {
     expect(screen.queryByTestId('pwa-push-card')).toBeNull()
   })
 
+  it('marks a notification read or unread and deletes it from its own buttons, without opening it', () => {
+    const onToggleRead = vi.fn()
+    const onRemoveNotification = vi.fn()
+    const onActivateNotification = vi.fn()
+    const createdAt = new Date().toISOString()
+    renderPanel({
+      role: 'viewer',
+      notifications: [
+        { id: 'n1', title: 'Nuova pesata', message: '', createdAt, read: false, eventType: 'weighing.created' },
+        { id: 'n2', title: 'Aggiornamento coda', message: '', createdAt, read: true, eventType: 'queue.updated' },
+      ],
+      onToggleRead,
+      onRemoveNotification,
+      onActivateNotification,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Segna come letta' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Segna come non letta' }))
+    expect(onToggleRead.mock.calls).toEqual([['n1'], ['n2']])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Elimina' })[1])
+    expect(onRemoveNotification).toHaveBeenCalledWith('n2')
+    expect(onActivateNotification).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Nuova pesata'))
+    expect(onActivateNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }))
+  })
+
   it('labels the office types among the preferences', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(SUMMARY)))
     renderPanel()

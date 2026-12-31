@@ -561,3 +561,67 @@ describe('the correction of a threshold by the superuser', () => {
     expect(screen.getByTestId('thresholds-edit-error')).toBeInTheDocument()
   })
 })
+
+// A failed read shows its error with «Riprova», which reads again: the panel then shows the data.
+describe('the retry of a failed read', () => {
+  // the first GET fails, the next ones answer `data`
+  const failingOnce = (data) => {
+    let reads = 0
+    return () => (reads++ === 0 ? respond({ detail: 'Servizio non disponibile.' }, 503) : respond(data))
+  }
+  const gets = (fragment) => calls.filter((call) => call.method === 'GET' && call.path.includes(fragment)).length
+
+  it('reads the customer compliance again', async () => {
+    const data = {
+      customer_id: 9, customer_number: 'F2ADM101', cuaa: '', cuaa_source: 'tax_code', campaign: { id: 3, label: '2026/27', is_current: true },
+      campaigns: [{ id: 3, label: '2026/27', is_current: true }],
+      profile: { exists: true, oil_destination: 'self_use', fascicolo_status: 'absent', fascicolo_checked_on: null, external_oil_kg: '0.00',
+        forecast_yield_percent: '18.00', notes: '', collected_at: null, updated_at: null },
+      evaluation: { status: 'green', fascicolo_ok: true, required_reason: null, loaded_kg: '100.00', external_kg: '0.00', forecast_kg: '18.00',
+        total_kg: '118.00', threshold_kg: '350.00', residual_kg: '232.00', monthly_reg_max_kg: '700.00', forecast_yield_percent: '18.00',
+        forecast_yield_source: 'customer', group_size: 1, is_current_campaign: true, codes: [], warnings: [] },
+      sources: [], warnings: [],
+    }
+    stubApi([[(path) => path.includes('/customers/9/compliance/'), failingOnce(data)]])
+    renderUi(<CustomerCompliancePanel customer={{ id: 9, customer_number: 'F2ADM101' }} user={OFFICE} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('compliance-load-error')).toHaveTextContent('Servizio non disponibile.')
+    const retry = screen.getByTestId('compliance-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('compliance-total-total')).toHaveTextContent('118')
+    expect(screen.queryByTestId('compliance-load-error')).toBeNull()
+    expect(gets('/customers/9/compliance/')).toBe(2)
+  })
+
+  it('reads the compliance policy again', async () => {
+    const policy = {
+      self_use_cap_kg: null, self_use_prewarning_ratio: '0.80', self_use_policy: 'confirm', forecast_yield_mode: 'history',
+      forecast_yield_percent: null, forecast_yield_fallback_percent: '20.00', oil_correction_roles: 'admins',
+      oil_correction_four_eyes_percent: '2.00', oil_edit_lock: 'delivery', legal_threshold_kg: '350.00', threshold_kg: '350.00',
+      mill_history_yield_percent: null, mill_history_batches: 0, campaigns: [{ id: 3, label: '2026/27', is_current: true, forecast_yield_percent: null }],
+    }
+    stubApi([[(path) => path.includes('/admin-policy/compliance/'), failingOnce(policy)]])
+    renderUi(<CompliancePolicyPanel user={ADMIN} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-compliance-load-error')).toHaveTextContent('Servizio non disponibile.')
+    const retry = screen.getByTestId('policy-compliance-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('policy-selfuse-cap')).toHaveAttribute('placeholder', '350')
+    expect(screen.queryByTestId('policy-compliance-load-error')).toBeNull()
+    expect(gets('/admin-policy/compliance/')).toBe(2)
+  })
+
+  it('reads the thresholds again', async () => {
+    const rows = { results: [{ id: 1, code: 'FASCICOLO_SELF_USE_MAX', value: '350', unit: 'KG', period: 'campaign', valid_from: '2016-08-25',
+      valid_to: null, source_title: 'L. 9/2013', source_url: '', notes: '', in_force: true, editable_value: false }] }
+    stubApi([[(path) => path.includes('/regulatory-thresholds/'), failingOnce(rows)]])
+    renderUi(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('thresholds-error')).toHaveTextContent('Servizio non disponibile.')
+    const retry = screen.getByTestId('thresholds-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 kg')
+    expect(screen.queryByTestId('thresholds-error')).toBeNull()
+    expect(gets('/regulatory-thresholds/')).toBe(2)
+  })
+})
