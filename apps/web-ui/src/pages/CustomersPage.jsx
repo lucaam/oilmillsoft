@@ -154,8 +154,6 @@ export default function CustomersPage({ user }) {
   const [confirmDelete, setConfirmDelete] = useState(null) // { rows, done }
   const [form, setForm] = useState(null) // { mode, original, initialForm, replacesOpId, key }
   const [revisions, setRevisions] = useState({})
-  // a notification about a customer: search the registry for it and highlight the row
-  const [searchQuery, setSearchQuery] = useState(undefined)
 
   // ── data ──
   const loadSeq = useRef(0)
@@ -221,11 +219,10 @@ export default function CustomersPage({ user }) {
     previousWaiting.current = waiting
   }, [waiting, fetchCustomers])
 
-  // the customer a notification points at, once the list has it (a reload brings a new one)
-  const focusedCustomer = focusTarget?.type === 'customer' ? customers.find((customer) => customer.id === focusTarget.id) ?? null : null
-  useEffect(() => {
-    if (focusedCustomer) setSearchQuery(focusedCustomer.customer_number || focusedCustomer.full_name || '')
-  }, [focusedCustomer])
+  // a notification about a customer: once the list has it (a reload brings a new one), the
+  // registry is searched for it and its row marked; undefined leaves the search to the user
+  const focusedCustomer = focusTarget?.type === 'customer' ? customers.find((customer) => customer.id === focusTarget.id) : undefined
+  const searchQuery = focusedCustomer ? focusedCustomer.customer_number || focusedCustomer.full_name || '' : undefined
 
   // ── the flyout ──
   const serverRecord = (id) => customersRef.current.find((customer) => customer.id === id) || null
@@ -524,10 +521,7 @@ export default function CustomersPage({ user }) {
         searchProps={{ placeholder: t('customers.search'), 'aria-label': t('customers.search') }}
         searchQuery={searchQuery}
         highlightId={focusedCustomer?.id ?? null}
-        onHighlightEnd={() => {
-          setSearchQuery(undefined) // a later notification for the same customer applies again
-          clearFocusTarget()
-        }}
+        onHighlightEnd={clearFocusTarget}
         noItemsMessage={t('customers.none')}
         initialSort={{ field: 'customer_number', direction: 'asc' }}
         rowProps={(row) => ({
