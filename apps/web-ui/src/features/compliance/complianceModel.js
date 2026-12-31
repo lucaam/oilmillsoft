@@ -104,7 +104,7 @@ export function warningHelp(t, warning) {
   return t(key, { yield: formatPercent(warning.yield_percent, 2), history: formatPercent(warning.history_yield_percent, 2) })
 }
 
-// A legal threshold's value with its unit, in words ("12 mesi", "4 %", "30 giorni"); the unit's
+// A legal threshold's value with its unit, in words ("12 mesi", "4%", "30 giorni"); the unit's
 // symbol alone for an input. A unit the UI does not know leaves the number alone.
 const THRESHOLD_UNITS = Object.freeze(['EUR', 'KG', 'DAYS', 'KG_L', 'RATIO', 'PERCENT', 'CELSIUS', 'M3_HA', 'HOURS', 'MONTHS', 'MM'])
 export function thresholdValue(t, value, unit) {

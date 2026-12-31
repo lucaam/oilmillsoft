@@ -134,7 +134,7 @@ describe('PomaceTab', () => {
   it('says the declared percentage and the last inventory\'s day as people write them', async () => {
     server({ 'GET /pomace/summary/': summary({ last_inventory: { id: 4, counted_on: '2026-11-25', counted_kg: '900.00' } }), 'GET /pomace/movements/': { results: [], count: 0 } })
     wrap(<PomaceTab user={office} />)
-    expect(await screen.findByTestId('pomace-percent')).toHaveTextContent('Percentuale dichiarata40,00 %')
+    expect(await screen.findByTestId('pomace-percent')).toHaveTextContent(/^Percentuale dichiarata40,00%$/)
     expect(screen.getByText('25/11/26')).toBeInTheDocument()
     expect(screen.queryByText('2026-11-25')).toBeNull()
   })
