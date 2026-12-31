@@ -75,7 +75,7 @@ def test_an_invalid_tax_code_refuses_the_customer_or_is_dropped_when_forced(caps
     assert errors == [] and payload["tax_code"] == ""
 
 
-def test_the_error_files_land_in_an_ignored_folder_with_the_identifiers_masked(tmp_path, monkeypatch, capsys):
+def test_the_error_files_land_in_an_ignored_folder_with_only_the_code_and_the_name_in_clear(tmp_path, monkeypatch, capsys):
     rows = [
         ROSSI,
         {**ROSSI, "CODICE": "1043"},  # the same name and fiscal code: an error with the row and its payload
@@ -94,17 +94,37 @@ def test_the_error_files_land_in_an_ignored_folder_with_the_identifiers_masked(t
     errors = json.loads((folder / "errors.json").read_text(encoding="utf-8"))
     warnings = json.loads((folder / "warnings.json").read_text(encoding="utf-8"))
     written = json.dumps([errors, warnings], ensure_ascii=False)
-    for identifier in ("RSSMRA61C07F376A", "RSSMRA61C07F376X", "01234567897", "080 1234567", "0801234567",
-                       "333 1234567", "3331234567", "verdi@"):
-        assert identifier not in written
+    for personal in ("RSSMRA61C07F376A", "RSSMRA61C07F376X", "01234567897", "080 1234567", "0801234567",
+                     "333 1234567", "3331234567", "verdi@", "Maiorana", "Monopoli", "1961-03-07", "07/03/1961"):
+        assert personal not in written
     (duplicate,) = errors
     assert (duplicate["customer_code"], duplicate["stage"], "raw" in duplicate) == ("1043", "duplicate", False)
-    assert duplicate["payload"]["tax_code"] == "**************6A"
+    assert duplicate["payload"] == {
+        # what finds the row in the old program
+        "customer_number": "1043", "full_name": "Mario Rossi", "first_name": "Mario", "middle_name": "",
+        "last_name": "Rossi",
+        # everything else masked: the last two characters at most
+        "tax_code": "**************6A", "vat_number": "", "phone": "********67", "mobile": "********67",
+        "street_type": "******DA", "street_name": "******na", "street_number": "**", "residence": "******li",
+        "city": "******li", "province": "**", "comune_code": "", "country_code": "**", "birth_date": "********07",
+        "customer_type": "", "customer_flag": "", "is_member": "****", "conferitore": "*", "badge": "",
+        "address": "******************12", "email": "",
+    }
     (email,) = [entry for entry in warnings if entry["customer_code"] == "7"]
     assert email["warning"] == "Email non valida omessa: '****i@'"
-    assert (email["payload"]["vat_number"], email["payload"]["phone"]) == ("*********97", "********67")
+    assert (email["payload"]["full_name"], email["payload"]["vat_number"], email["payload"]["phone"]) == (
+        "Oleificio Verdi SRL", "*********97", "********67")
     assert [entry["warning"] for entry in warnings if entry["customer_code"] == "8"] == [
         "Codice fiscale non valido omesso: '**************6X'"]
+
+
+def test_the_address_and_the_birth_date_are_named_masked_in_the_warnings(capsys):
+    (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "CITTA": "Monopoli", "SIGLA": "B4", "STATO": "1T"})
+    assert errors == [] and (payload["province"], payload["country_code"]) == ("", "IT")
+    assert [warning["warning"] for warning in warnings] == [
+        "Provincia non valida omessa: '**'", "Country code non valido, forzato 'IT': '**'"]
+    _, _, warnings = lc.validate_payload({"customer_number": "1042", "full_name": "Mario Rossi", "birth_date": "07/03/1961"})
+    assert warnings == ["Data nascita non valida omessa: '********61'"]
 
 
 def test_an_invalid_identifier_is_named_masked_in_the_refusal(capsys):

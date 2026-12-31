@@ -11,8 +11,8 @@ table to ``customers.jsonl``; this script reads it and creates the customers wit
 - Parses address into street_type, street_name, street_number
 - Validates fiscal code, VAT, phone/mobile and e-mail
 - Duplicate detection by name (the fiscal data tell two namesakes apart)
-- Generates data/ingestion/errors.json and warnings.json (git ignores data/): the customer code and the
-  payload with CF, P.IVA, phones and e-mail masked, never the legacy row; delete them after use
+- Generates data/ingestion/errors.json and warnings.json (git ignores data/): only the customer code and
+  the name in clear, every other value of the payload masked, never the legacy row; delete them after use
 - Supports --force-invalid-phone and --force-invalid-fiscal
 - Retry from errors.json
 
@@ -424,7 +424,7 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
     if prov:
         prov = str(prov).strip().upper()[:MAX_LENGTHS["province"]]
         if not PROVINCE_REGEX.match(prov):
-            warnings.append(f"Provincia non valida omessa: '{prov}'")
+            warnings.append(f"Provincia non valida omessa: '{mask_value(prov)}'")
             prov = ""
     cleaned["province"] = prov
 
@@ -441,7 +441,7 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
     if ctry:
         ctry = str(ctry).strip().upper()[:MAX_LENGTHS["country_code"]]
         if not COUNTRY_REGEX.match(ctry):
-            warnings.append(f"Country code non valido, forzato 'IT': '{ctry}'")
+            warnings.append(f"Country code non valido, forzato 'IT': '{mask_value(ctry)}'")
             ctry = "IT"
     else:
         ctry = "IT"
@@ -453,7 +453,7 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
             datetime.strptime(bd, "%Y-%m-%d")
             cleaned["birth_date"] = bd
         except ValueError:
-            warnings.append(f"Data nascita non valida omessa: '{bd}'")
+            warnings.append(f"Data nascita non valida omessa: '{mask_value(bd)}'")
             cleaned["birth_date"] = None
     else:
         cleaned["birth_date"] = None
@@ -549,7 +549,7 @@ def make_error_entry(line, customer_code, error_msg, stage, payload=None, valida
         "stage": stage,
     }
     if payload is not None:
-        entry["payload"] = masked_payload(payload)
+        entry["payload"] = report_payload(payload)
     if validation_errors:
         entry["validation_errors"] = validation_errors
     if api_response:
@@ -564,7 +564,7 @@ def make_warning_entry(line, customer_code, warning_msg, stage, payload=None, de
         "stage": stage,
     }
     if payload is not None:
-        entry["payload"] = masked_payload(payload)
+        entry["payload"] = report_payload(payload)
     if details:
         entry["details"] = details
     return entry
@@ -589,6 +589,16 @@ def mask_value(value):
 def masked_payload(payload):
     """A copy of ``payload`` with CF, P.IVA, phones and e-mail masked (MASKED_FIELDS)."""
     return {key: mask_value(value) if key in MASKED_FIELDS else value for key, value in payload.items()}
+
+
+# in clear in errors.json and warnings.json: what finds the row in the old program. An allowlist, so a
+# field added to the payload is masked too
+REPORT_CLEAR_FIELDS = ("customer_number", "full_name", "first_name", "middle_name", "last_name")
+
+
+def report_payload(payload):
+    """A copy of ``payload`` with every value masked but the customer code and the name (REPORT_CLEAR_FIELDS)."""
+    return {key: value if key in REPORT_CLEAR_FIELDS else mask_value(value) for key, value in payload.items()}
 
 # ----------------------------------------------------------------------
 # Main migration & retry

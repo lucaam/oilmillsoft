@@ -36,8 +36,9 @@ solo file JSONL, che nessuno script invia al backend.
 :::caution
 `customers.jsonl` e `issues.jsonl` contengono nomi, codici fiscali, partite IVA, telefoni e
 indirizzi dei clienti. I report dell'import, `data/ingestion/errors.json` e
-`data/ingestion/warnings.json`, hanno nomi e indirizzi, con codice fiscale, partita IVA, telefoni
-ed email mascherati. Lavora su un computer protetto e cancellali a import finito.
+`data/ingestion/warnings.json`, hanno in chiaro solo il codice del vecchio gestionale e il nome.
+Gli altri dati sono mascherati, compresi indirizzo e data di nascita. Lavora su un computer
+protetto e cancellali a import finito.
 :::
 
 ## 1. Esportare la tabella clienti da Access
