@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import signal
+import threading
 import time
 from pathlib import Path
 from typing import Callable
@@ -22,6 +24,10 @@ MAX_BATCH_SIZE = 500
 # a K54 event is one short line: a longer one is corruption (a crash's zeros, a binary written into the
 # log), read in pieces of this size, never whole
 MAX_LINE = 64 * 1024
+# the orchestrator's stop (a rollout, docker stop) and Ctrl+C
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+# a pause between two rounds looks at a stop this often
+STOP_CHECK_SECONDS = 0.5
 
 
 def _log(message: str) -> None:
@@ -41,7 +47,8 @@ class ForkliftTailDaemon:
       at once: unlike a delivery, reading it again would fail again. Any other line is only logged;
     - log rotation is detected by inode change or truncation;
     - a record the backend rejects (4xx) goes to a dead-letter file instead of
-      blocking the whole stream.
+      blocking the whole stream;
+    - a SIGTERM or SIGINT ends ``run_forever`` after the delivery in progress, with its offset saved.
     """
 
     def __init__(
@@ -53,7 +60,7 @@ class ForkliftTailDaemon:
         batch_size: int = 100,
         max_backoff_seconds: float = 60.0,
         client: BackendClient | None = None,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] | None = None,
         health_path: str | None = None,
     ) -> None:
         self.log_path = Path(log_path)
@@ -63,7 +70,8 @@ class ForkliftTailDaemon:
         self.batch_size = max(1, min(batch_size, MAX_BATCH_SIZE))
         self.max_backoff_seconds = max_backoff_seconds
         self.client = client or BackendClient(backend_url)
-        self._sleep = sleep
+        self._sleep = sleep or self._pause
+        self._stopping = False
         self.health_path = health_path or health.health_path()
         state = self._load_state()
         self.offset = int(state.get("offset", 0))
@@ -160,6 +168,8 @@ class ForkliftTailDaemon:
         batch_end = self.offset
         lines = self._read_new_lines()
         for start, end, text in lines:
+            if self._stopping:
+                break  # the lines read so far are delivered and committed below
             if text is None:
                 self._dead_letter({"line_start": start, "line_bytes": end - start}, f"line at {start}", "line_too_long")
                 batch_end = end
@@ -192,19 +202,42 @@ class ForkliftTailDaemon:
             self.client.heartbeat()
             self._last_heartbeat = now
 
+    # ── stop ─────────────────────────────────────────────────────────────────
+    def stop(self, *_signal) -> None:
+        """Leave ``run_forever`` after the delivery in progress; also the signal handler."""
+        # only a flag: a handler that took a lock could wait for the main thread it interrupted
+        self._stopping = True
+
+    def _pause(self, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
+        while not self._stopping and (left := deadline - time.monotonic()) > 0:
+            time.sleep(min(left, STOP_CHECK_SECONDS))
+
+    def _handle_stop_signals(self) -> dict:
+        """``{signal: previous handler}``; nothing outside the main thread, where Python refuses handlers."""
+        if threading.current_thread() is not threading.main_thread():
+            return {}
+        return {signum: signal.signal(signum, self.stop) for signum in STOP_SIGNALS}
+
     def run_forever(self) -> None:
         _log(f"start log={self.log_path} offset={self.offset}")
         backoff = self.poll_seconds
         self._last_heartbeat = 0.0
-        while True:
-            # every round, a failed one too: the backend being down is no reason for a restart
-            health.touch(self.health_path)
-            try:
-                self.poll_once()
-                self._maybe_heartbeat()
-                backoff = self.poll_seconds
-                self._sleep(self.poll_seconds)
-            except Exception as exc:  # never die: the backend may be down or restarting
-                _log(f"delivery failed ({exc.__class__.__name__}: {exc}); retrying in {backoff:.0f}s")
-                self._sleep(backoff)
-                backoff = min(max(backoff, 1.0) * 2, self.max_backoff_seconds)
+        previous = self._handle_stop_signals()
+        try:
+            while not self._stopping:
+                # every round, a failed one too: the backend being down is no reason for a restart
+                health.touch(self.health_path)
+                try:
+                    self.poll_once()
+                    self._maybe_heartbeat()
+                    backoff = self.poll_seconds
+                    self._sleep(self.poll_seconds)
+                except Exception as exc:  # never die: the backend may be down or restarting
+                    _log(f"delivery failed ({exc.__class__.__name__}: {exc}); retrying in {backoff:.0f}s")
+                    self._sleep(backoff)
+                    backoff = min(max(backoff, 1.0) * 2, self.max_backoff_seconds)
+        finally:
+            for signum, handler in previous.items():
+                signal.signal(signum, handler)
+        _log(f"stopped at offset={self.offset}")

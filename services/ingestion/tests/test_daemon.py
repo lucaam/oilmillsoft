@@ -1,4 +1,8 @@
 import json
+import os
+import signal
+import threading
+import time
 from decimal import Decimal
 
 import pytest
@@ -312,3 +316,60 @@ def test_a_long_line_still_growing_is_not_read_again(paths):
     assert _committed_offset(paths) == log.stat().st_size
     assert sum(length for _size, length in reads) == len(b"xxxx\n" + _line("300.0").encode())
     assert len(daemon.dead_letter_path.read_text().splitlines()) == 1
+
+
+class Killed(BaseException):
+    """What a SIGTERM does to a test without the daemon's own handler: it ends the test, not the run."""
+
+
+@pytest.fixture
+def sigterm_guard():
+    def guard(_signum, _frame):
+        raise Killed()
+
+    previous = signal.signal(signal.SIGTERM, guard)
+    yield guard
+    signal.signal(signal.SIGTERM, previous)
+
+
+def test_a_sigterm_while_waiting_for_new_lines_ends_the_daemon_at_once_with_its_offset(paths, sigterm_guard):
+    log, state = paths
+    log.write_text(_line("412.5"))
+    client = FakeClient()
+    daemon = ForkliftTailDaemon(str(log), str(state), "http://x", client=client, poll_seconds=30,
+                                health_path=str(state.parent / "alive"))
+    stop = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM))
+    started = time.monotonic()
+    stop.start()
+    try:
+        daemon.run_forever()  # returns: the process exits with 0
+    finally:
+        stop.cancel()
+
+    assert time.monotonic() - started < 5  # not the 30 s of the round
+    assert [float(r.gross_kg) for r in client.received] == [412.5]
+    assert _committed_offset(paths) == len(_line("412.5").encode())
+    assert signal.getsignal(signal.SIGTERM) is sigterm_guard  # the handler of before, back
+
+
+def test_a_sigterm_during_a_delivery_reads_no_further_line_and_keeps_the_offset_delivered(paths, sigterm_guard):
+    log, _ = paths
+    log.write_text(_line("412.5") + _line("300.0") + _line("150.0"))
+    client = FakeClient()
+    deliver = client.post_weighings
+
+    def deliver_then_stop(records):
+        created = deliver(records)
+        os.kill(os.getpid(), signal.SIGTERM)  # the pod is stopped while the backend answers
+        return created
+
+    client.post_weighings = deliver_then_stop
+    daemon = _daemon(paths, client, batch_size=1)
+
+    daemon.run_forever()
+
+    assert [float(r.gross_kg) for r in client.received] == [412.5]
+    assert _committed_offset(paths) == len(_line("412.5").encode())
+    restarted = FakeClient()
+    _daemon(paths, restarted).poll_once()  # the next start goes on from there
+    assert [float(r.gross_kg) for r in restarted.received] == [300.0, 150.0]
