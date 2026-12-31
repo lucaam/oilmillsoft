@@ -455,6 +455,23 @@ describe('saving', () => {
     expect(flyout()).not.toBeNull()
   })
 
+  it('a number another customer has is refused under «Numero cliente», from the code of the 409', async () => {
+    routes['PATCH /customers/7/'] = () => json({ detail: 'Numero cliente già usato: scegline un altro.', code: 'customer_number_taken',
+      field: 'customer_number' }, 409)
+    renderPage()
+    const panel = await openEdit()
+    const number = field(panel, 'customer_number')
+    type(number, 'C0008')
+    fireEvent.click(saveButton(panel))
+
+    expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Il server ha rifiutato alcuni campi.')
+    expect(number).toHaveAttribute('aria-invalid', 'true')
+    const described = (number.getAttribute('aria-describedby') || '').split(' ').map((id) => document.getElementById(id))
+    expect(described.find((element) => element?.id.endsWith('-error'))).toHaveTextContent('Numero cliente già usato da un altro cliente: scegline un altro.')
+    expect(writes()).toMatchObject([{ method: 'PATCH', body: { customer_number: 'C0008' } }])
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
   it('a cell sends its field with If-Match; a wrong phone is refused before any request', async () => {
     routes['PATCH /customers/7/'] = ({ body }) => json({ ...CUSTOMER, ...body, version: 4 })
     renderPage(1440)
