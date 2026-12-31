@@ -25,9 +25,9 @@ name: Release
 # oci://ghcr.io/lucaam/charts/oilmillsoft. Tags X.Y.Z, X.Y, X (from 1.0.0), latest, sha-<commit>.
 #
 # A failure before publish leaves nothing public but untagged digests (with their signatures
-# and attestations). Every job that pushes starts with the same guard, which fails closed: it
-# reads the release tags from GitHub and stops when the planned tag, or a higher release tag,
-# exists. "Re-run failed jobs" reuses the plan of the first attempt: a run older than a release
+# and attestations). Every job that pushes starts with the same guard, scripts/release/guard.sh,
+# which fails closed: it reads the release tags from GitHub and stops when the planned tag, or a
+# higher release tag, exists. "Re-run failed jobs" reuses the plan of the first attempt: a run older than a release
 # publishes nothing, and never moves `latest` back.
 #
 # The tag vX.Y.Z is the only record of a release: nothing is committed back to main (its
@@ -318,39 +318,23 @@ jobs:
       digest-ingestion-amd64: ${{ steps.digest.outputs.ingestion-amd64 }}
       digest-ingestion-arm64: ${{ steps.digest.outputs.ingestion-arm64 }}
     steps:
-      # The same guard opens every job that pushes (keep the three copies equal). Fails closed:
-      # no tag list, no publishing.
+      # Every job that pushes opens with the same guard (scripts/release/guard.sh), from the
+      # commit of this workflow: a republished tag may predate the script. Fails closed.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: No release in the way
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           NEW: ${{ needs.version.outputs.new }}
           LATEST: ${{ needs.version.outputs.latest }}
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::no release tag in the plan ('$TAG')"
-            exit 1
-          fi
-          if ! refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref')"; then
-            echo "::error::cannot read the tags of $GITHUB_REPOSITORY: refusing to publish"
-            exit 1
-          fi
-          releases="$(sed -En 's#^refs/tags/(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$#\1#p' <<< "$refs")"
-          highest="$(printf '%s\n' "$TAG" "$releases" | sed '/^$/d' | sort -V | tail -n 1)"
-          if [ "$NEW" = true ] && grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG exists already (released by another run): nothing to publish"
-            exit 1
-          fi
-          if [ "$NEW" != true ] && ! grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG is no longer a release tag: nothing to publish again"
-            exit 1
-          fi
-          # A new release must be the highest; a republished one only when it moves `latest`.
-          if [ "$highest" != "$TAG" ] && { [ "$NEW" = true ] || [ "$LATEST" = true ]; }; then
-            echo "::error::$highest is a higher release than $TAG (cut after this run was planned): nothing to publish"
-            exit 1
-          fi
-          echo "No release tag in the way of $TAG (highest release: $highest)"
+        run: release-scripts/scripts/release/guard.sh
 
       - name: Checkout the released commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -431,39 +415,23 @@ jobs:
       digest-web: ${{ steps.index.outputs.web }}
       digest-ingestion: ${{ steps.index.outputs.ingestion }}
     steps:
-      # The same guard opens every job that pushes (keep the three copies equal). Fails closed:
-      # no tag list, no publishing.
+      # Every job that pushes opens with the same guard (scripts/release/guard.sh), from the
+      # commit of this workflow: a republished tag may predate the script. Fails closed.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: No release in the way
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           NEW: ${{ needs.version.outputs.new }}
           LATEST: ${{ needs.version.outputs.latest }}
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::no release tag in the plan ('$TAG')"
-            exit 1
-          fi
-          if ! refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref')"; then
-            echo "::error::cannot read the tags of $GITHUB_REPOSITORY: refusing to publish"
-            exit 1
-          fi
-          releases="$(sed -En 's#^refs/tags/(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$#\1#p' <<< "$refs")"
-          highest="$(printf '%s\n' "$TAG" "$releases" | sed '/^$/d' | sort -V | tail -n 1)"
-          if [ "$NEW" = true ] && grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG exists already (released by another run): nothing to publish"
-            exit 1
-          fi
-          if [ "$NEW" != true ] && ! grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG is no longer a release tag: nothing to publish again"
-            exit 1
-          fi
-          # A new release must be the highest; a republished one only when it moves `latest`.
-          if [ "$highest" != "$TAG" ] && { [ "$NEW" = true ] || [ "$LATEST" = true ]; }; then
-            echo "::error::$highest is a higher release than $TAG (cut after this run was planned): nothing to publish"
-            exit 1
-          fi
-          echo "No release tag in the way of $TAG (highest release: $highest)"
+        run: release-scripts/scripts/release/guard.sh
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -609,39 +577,23 @@ jobs:
       DIGEST_WEB: ${{ needs.index.outputs.digest-web }}
       DIGEST_INGESTION: ${{ needs.index.outputs.digest-ingestion }}
     steps:
-      # The same guard opens every job that pushes (keep the three copies equal). Fails closed:
-      # no tag list, no publishing.
+      # Every job that pushes opens with the same guard (scripts/release/guard.sh), from the
+      # commit of this workflow: a republished tag may predate the script. Fails closed.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: No release in the way
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           NEW: ${{ needs.version.outputs.new }}
           LATEST: ${{ needs.version.outputs.latest }}
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::no release tag in the plan ('$TAG')"
-            exit 1
-          fi
-          if ! refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref')"; then
-            echo "::error::cannot read the tags of $GITHUB_REPOSITORY: refusing to publish"
-            exit 1
-          fi
-          releases="$(sed -En 's#^refs/tags/(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$#\1#p' <<< "$refs")"
-          highest="$(printf '%s\n' "$TAG" "$releases" | sed '/^$/d' | sort -V | tail -n 1)"
-          if [ "$NEW" = true ] && grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG exists already (released by another run): nothing to publish"
-            exit 1
-          fi
-          if [ "$NEW" != true ] && ! grep -qxF "$TAG" <<< "$releases"; then
-            echo "::error::$TAG is no longer a release tag: nothing to publish again"
-            exit 1
-          fi
-          # A new release must be the highest; a republished one only when it moves `latest`.
-          if [ "$highest" != "$TAG" ] && { [ "$NEW" = true ] || [ "$LATEST" = true ]; }; then
-            echo "::error::$highest is a higher release than $TAG (cut after this run was planned): nothing to publish"
-            exit 1
-          fi
-          echo "No release tag in the way of $TAG (highest release: $highest)"
+        run: release-scripts/scripts/release/guard.sh
 
       - name: Download the chart archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -44,9 +44,16 @@ def test_every_job_that_pushes_opens_with_the_same_guard():
     jobs = pushing_jobs()
 
     assert set(jobs) == {"image", "index", "publish"}
-    guards = [job["steps"][0] for job in jobs.values()]
-    assert all(guard["name"] == GUARD for guard in guards)
-    assert all(guard == guards[0] for guard in guards)
+    openings = [job["steps"][:2] for job in jobs.values()]
+    assert all(opening == openings[0] for opening in openings)
+    checkout, guard = openings[0]
+    # the script of this workflow's commit: a republished tag may predate it
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"]["ref"] == "${{ github.sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    assert guard["name"] == GUARD
+    assert guard["run"] == f"{checkout['with']['path']}/scripts/release/guard.sh"
+    assert set(guard["env"]) == {"GH_TOKEN", "TAG", "NEW", "LATEST"}
 
 
 def test_only_publish_creates_tags_and_releases():
