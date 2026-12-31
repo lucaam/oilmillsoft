@@ -29,6 +29,7 @@ from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import bottling, delivery_notes, stock
 from ..services.bottling import DENSITY_PLACES, BottlingError
 from ..services.common import MILLI, iso, text, username
+from .archive import NoStoreMixin
 from .common import acknowledged, flag, id_param, paginate, request_body
 
 # --- shared ---------------------------------------------------------------------------------------
@@ -48,15 +49,6 @@ def without_personal(data):
     if isinstance(data, list):
         return [without_personal(item) for item in data]
     return data
-
-
-class NoStoreMixin:
-    """``Cache-Control: no-store`` on every answer, replays and refusals included: a DDT names its parties."""
-
-    def finalize_response(self, request, response, *args, **kwargs):
-        response = super().finalize_response(request, response, *args, **kwargs)
-        response["Cache-Control"] = "no-store"
-        return response
 
 
 def parse_moment(value, field="performed_at"):
@@ -484,7 +476,7 @@ def _note_queryset():
 NOTE_STATUSES = tuple(value for value, _label in DeliveryNote.STATUS_CHOICES)
 
 
-class DeliveryNotesView(NoStoreMixin, APIView):
+class DeliveryNotesView(NoStoreMixin, APIView):  # a DDT names its parties
 
     permission_classes = [roles_required(*STAFF)]
 

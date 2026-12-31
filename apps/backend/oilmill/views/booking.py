@@ -41,6 +41,7 @@ from ..throttling import (
     PublicUnlockRateThrottle,
     ThrottleFirstMixin,
 )
+from .archive import NoStoreMixin
 from .policy_sections import section_view
 
 MANAGE = capability("booking.manage")
@@ -401,7 +402,7 @@ class BookingStatsView(APIView):
 # --- public -----------------------------------------------------------------------------------
 
 
-class PublicBookingApiView(ThrottleFirstMixin, APIView):
+class PublicBookingApiView(NoStoreMixin, ThrottleFirstMixin, APIView):
     """The public pages: anonymous, ``no-store``, every refusal with its ``code``."""
 
     authentication_classes = []
@@ -413,11 +414,6 @@ class PublicBookingApiView(ThrottleFirstMixin, APIView):
         response = super().handle_exception(exc)
         if isinstance(exc, APIException) and isinstance(response.data, dict):
             response.data.setdefault("code", exc.default_code)
-        return response
-
-    def finalize_response(self, request, response, *args, **kwargs):
-        response = super().finalize_response(request, response, *args, **kwargs)
-        response["Cache-Control"] = "no-store"
         return response
 
 
