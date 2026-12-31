@@ -138,4 +138,13 @@ def test_the_chart_is_checked_against_every_image_of_its_release():
 def test_the_release_needs_the_gate():
     assert RELEASE["jobs"]["gate"]["uses"] == "./.github/workflows/ci.yml"
     assert RELEASE["jobs"]["version"]["needs"] == "gate"
+    # a skipped gate only for a manual run with a tag, which plans a republish (never new)
+    condition = " ".join(RELEASE["jobs"]["version"]["if"].split())
+    assert condition == (
+        "${{ !cancelled() && (needs.gate.result == 'success' || "
+        "(needs.gate.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.tag != '')) }}"
+    )
+    plan = step(RELEASE["jobs"]["version"], "Plan the release")
+    assert plan["env"]["REPUBLISH"] == "${{ inputs.tag }}"
+    assert '--republish "$REPUBLISH"' in plan["run"]
     assert set(RELEASE["jobs"]["publish"]["needs"]) == {"version", "index", "chart"}
