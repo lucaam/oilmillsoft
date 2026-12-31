@@ -82,6 +82,7 @@ const autoCloseOf = (user) => (typeof user?.auto_close_fullscreen_views === 'boo
   ? user.auto_close_fullscreen_views
   : !['superuser', 'admin', 'office'].includes(user?.role))
 const prefsOf = (user) => user?.notification_preferences || notificationTypesFor(user?.role)
+const prefsKeyOf = (user) => JSON.stringify([user?.role, prefsOf(user), autoCloseOf(user)])
 
 // whether a form differs from the values last loaded or saved
 const changed = (form, saved) => Object.keys(saved).some((key) => form[key] !== saved[key])
@@ -138,6 +139,15 @@ export default function SettingsPage({ user, refreshUser }) {
   const [prefsError, setPrefsError] = useState('')
   const [autoCloseFullscreenViews, setAutoCloseFullscreenViews] = useState(() => autoCloseOf(user))
   const [savedPrefs, setSavedPrefs] = useState(() => ({ types: prefsOf(user), autoClose: autoCloseOf(user) }))
+  // the user reloaded with other preferences (after a save, or elsewhere): the form takes them,
+  // while rendering (a key would remount the form after each save and lose the focus)
+  const [prefsKey, setPrefsKey] = useState(() => prefsKeyOf(user))
+  if (prefsKey !== prefsKeyOf(user)) {
+    setPrefsKey(prefsKeyOf(user))
+    setUserPrefs(prefsOf(user))
+    setAutoCloseFullscreenViews(autoCloseOf(user))
+    setSavedPrefs({ types: prefsOf(user), autoClose: autoCloseOf(user) })
+  }
 
   const fetchSettings = useCallback(async () => {
     setLoading(true)
@@ -185,14 +195,6 @@ export default function SettingsPage({ user, refreshUser }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMillSettingsAdmin])
-
-  // the user reloaded after a save (or elsewhere): the preferences follow it
-  useEffect(() => {
-    setUserPrefs(prefsOf(user))
-    setAutoCloseFullscreenViews(autoCloseOf(user))
-    setSavedPrefs({ types: prefsOf(user), autoClose: autoCloseOf(user) })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.notification_preferences, user?.auto_close_fullscreen_views, user?.role])
 
   const handleSave = async (event) => {
     event.preventDefault()
