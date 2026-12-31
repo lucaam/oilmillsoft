@@ -933,7 +933,7 @@ PERMANENT_SMTP_ERRORS = (
 )
 
 
-def _send_email(config, recipient, subject, body):
+def _send_email(config, recipient, subject, body, *, language, portal_url):
     connection = get_connection(
         host=config.notification_smtp_host,
         port=config.notification_smtp_port,
@@ -969,15 +969,15 @@ def _send_sms(config, recipient, body):
     return "" if response.ok else f"sms_http_{response.status_code}"[:40]
 
 
-def deliver(channel, config, recipient, subject, body) -> str:
+def deliver(channel, config, recipient, subject, body, *, language=FALLBACK_LANGUAGE, portal_url="") -> str:
     """Send with up to SEND_ATTEMPTS attempts on network errors: "" when sent, otherwise the
-    error code."""
+    error code. ``language`` and ``portal_url`` (the rendered ``{portal_url}``) shape an email's HTML."""
     if not settings.OUTBOUND_MESSAGES_ENABLED:
         return CHANNEL_DISABLED  # a restored copy or a test stack: nothing leaves (config.settings)
     for attempt in range(SEND_ATTEMPTS):
         try:
             if channel == EMAIL:
-                return _send_email(config, recipient, subject, body)
+                return _send_email(config, recipient, subject, body, language=language, portal_url=portal_url)
             return _send_sms(config, recipient, body)
         except NetworkFailure as failure:
             code = str(failure)
@@ -1071,7 +1071,8 @@ def _send(notification_id):
                 if reminder and not cash_allowed(sum(residuals.values(), Decimal("0.00"))) and proposes_cash(subject, body):
                     code = CASH_NOT_ALLOWED  # never a reminder that proposes cash above the limit
                 else:
-                    code = deliver(notification.channel, config, contact_of(ticket.customer, notification.channel), subject, body)
+                    code = deliver(notification.channel, config, contact_of(ticket.customer, notification.channel), subject, body,
+                                   language=language, portal_url=values.get("portal_url", ""))
             notification.template = template
             notification.language = language
             notification.error_code = code
