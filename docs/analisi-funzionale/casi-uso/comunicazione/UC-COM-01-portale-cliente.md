@@ -7,7 +7,7 @@ revisori: [Titolare, Ufficio]
 stato: da revisionare
 versione: 9
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-COM-01 · Il portale del cliente dal QR
@@ -134,6 +134,7 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 - Cambio di cliente (R33): `services/pins.customer_changed` (restituisce `True` se ha rigenerato), chiamato da `services/weighings.assign_customer` ed `edit` quando `previous_customer_id` non è nullo e diverso; `PublicLink.reissue`, audit `public_link.reissued` con `cause: customer_changed`; le risposte di `assign-customer` e del PATCH portano `public_link_reissued` (introdotto nel merge d9929502 di integ/batch3, test `test_pins.py`), che `weighingModel.linkReissued` usa per offrire la ristampa.
 - Rigenerazione: `WeighingViewSet.reissue_public_link` (`roles_required(*STAFF)`), UI `pages/WeighingsPage.jsx` (`canReissue` = `perms.price`; dal commit 21c16ee3 `confirm` con `weighings_reissue.description` e il fuoco su «Annulla»). Revoca (`revoked_at`) solo dall'admin di Django.
 - UI: `pages/PublicWeighingPage.jsx` (da 4827d380 senza il riquadro «Pesata #id», da 25eeb220 senza la «Fonte», X4), `pages/PublicUnlockPage.jsx`, `features/portal/` (`usePortal.js`: refresh 60 s per `registered|accepted|queued|milling`; chiave in `sessionStorage` `oilmill-portal:<token>`; dal commit 13bb2d4d il rifiuto di «Scarica la ricevuta» è separato dall'errore di lettura e legato al token, così il refresh non lo cancella; dal commit c757ad46 la fine della sessione lo toglie, e dopo il refresh si vede «link scaduto o revocato» invece del rifiuto vecchio).
+- Da f64fee8f (#102) `<Portal key={token}>`: aprendo un altro link il portale riparte da zero, e il rifiuto torna uno stato semplice (`usePortal.js`, `PortalDetails.jsx`, `PublicPartitaPage.jsx`, `PublicWeighingPage.jsx`).
 - Previsioni: `services/insights.build_operations_insights` produce previsioni per `STATUS_QUEUED` e, dal commit 5ae6bcc0, per `STATUS_MILLING` (`estimated_start_at` = inizio reale, `estimated_end_at` = inizio + durata media, mai prima di adesso, `estimated_wait_minutes` 0, `status`); `services/portal._prediction` le passa per `WAITING_STATUSES` (registrata, accettata, in coda, in molitura). `PublicWeighingPage.jsx` e `features/portal/PortalDetails.jsx` mostrano inizio e fine per una partita in coda; in molitura, dal commit 66ef71a1, «In molitura» con `milling_since` («dalle HH:MM») al posto dell'inizio, e dal commit bc33fccd una fine già passata come `public_queue.ending_soon` («A momenti»); `PublicPartitaPage.jsx` in molitura solo la fine e l'avviso `public_partita.stale` (commit 1afa8aeb).
 - Attese e blocchi: `lib/api.throttledMessage` (commit 94efb140) dà «Troppe richieste: riprova tra N secondi» per un 429 `throttled` con `Retry-After`, usato da `features/portal/usePortal.js` prima di `portal.errors.throttled`; un 429 `pin_locked` tiene il suo testo (900a9b22).
 - Test: `apps/backend/oilmill/tests/test_portal.py`, `test_public_links.py`, `test_public_privacy.py`, `test_public_decimals.py`; E2E `tests/e2e/portal.spec.js`, `public-access.spec.js`, `public-unlock.spec.js`.

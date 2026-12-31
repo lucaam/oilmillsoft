@@ -7,7 +7,7 @@ revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
 versione: 10
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-PRO-01 · Confezionare l'olio su richiesta del cliente

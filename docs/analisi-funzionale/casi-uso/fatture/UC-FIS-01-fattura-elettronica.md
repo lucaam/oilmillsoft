@@ -7,7 +7,7 @@ revisori: [Amministrazione]
 stato: da revisionare
 versione: 9
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-FIS-01 · Emettere una fattura elettronica

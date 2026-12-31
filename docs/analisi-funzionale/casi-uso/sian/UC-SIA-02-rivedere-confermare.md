@@ -7,7 +7,7 @@ revisori: [Amministrazione, Titolare]
 stato: da revisionare
 versione: 12
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-SIA-02 · Rivedere, correggere e confermare le registrazioni

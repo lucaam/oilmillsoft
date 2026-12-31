@@ -7,7 +7,7 @@ revisori: [Titolare]
 stato: da revisionare
 versione: 6
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-ACC-02 · Gestire utenti e ruoli

@@ -7,7 +7,7 @@ revisori: [Titolare]
 stato: da revisionare
 versione: 4
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-QUA-04 · Tenere i registri HACCP
@@ -67,7 +67,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 | R22 | La verifica dell'efficacia si registra solo dopo la chiusura, una volta. | Blocco |
 | R23 | La «Rintracciabilità in avanti» mostra, per ogni lotto coinvolto, i DDT che lo hanno consegnato e i destinatari. | Automatico |
 | R24 | Il documento ha titolo obbligatorio e una scadenza non precedente all'inizio; il piano vuole versione e data, la dichiarazione MOCA fornitore e materiale. | Blocco |
-| R25 | Un documento nuovo può sostituire uno dello stesso tipo, che diventa «Sostituito» (non annullato). Non si sostituisce un documento annullato o già sostituito. | Blocco |
+| R25 | Un documento nuovo può sostituire uno dello stesso tipo, che diventa «Sostituito» (non annullato). Non si sostituisce un documento annullato o già sostituito. Il modulo salva solo dopo aver letto i documenti in vigore: intanto dice «Si salva dopo aver letto i documenti in vigore.», e se la lettura non riesce «Impossibile caricare i documenti in vigore, che il nuovo può sostituire.» con «Riprova». | Blocco · cambiata il 31/12/2026 |
 | R26 | Annullare un documento chiede un motivo da 3 a 300 caratteri; il documento che aveva sostituito torna in vigore. | Automatico |
 | R27 | Lo stato è «Valido», «Scade tra N giorni» (entro «Promemoria prima della scadenza»), «Scaduto», «Senza scadenza», «Annullato» o «Sostituito»; contano e scadono solo i documenti in vigore. | Calcolo · configurabile |
 | R28 | Documenti scaduti o in scadenza arrivano nel riepilogo del mattino dell'ufficio, con soli codici e date. | Automatico |
@@ -121,6 +121,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 - Codici: 400 `date_in_future` (momento, apertura della non conformità o data del corso nel futuro; da 6e8c1216, prima `future_date`), `area_required`, `invalid_values`, `outcome_required`, `register_uses_documents`, `register_uses_non_conformities`, `corrective_action_required`, `invalid_validity`, `personal_document`, `person_name_required`; 409 `register_inactive`, `non_conformity_closed`, `entry_already_linked`, `already_closed`, `not_closed`, `already_verified`, `already_superseded`, `confirmation_required` (`obligation_deactivated`). Avvisi `ko_without_nc`, `temperature_out_of_range`, `register_stale`.
 - Impostazioni: `AdminPolicy.haccp_retention_years` (5), `haccp_expiry_warning_days` (30), `haccp_storage_min_celsius`/`max` (null).
 - UI: `apps/web-ui/src/pages/HaccpPage.jsx`, `apps/web-ui/src/features/haccp/` (`RegistersTab.jsx`, `NonConformitiesTab.jsx`, `DocumentsTab.jsx`, `TemperaturesTab.jsx`, `HaccpPolicyPanel.jsx`); `EntryFlyout.jsx`, `NcFlyout.jsx` e `DocumentFlyout.jsx` mostrano la data futura con `haccp.errors.date_in_future` (prima `haccp.errors.future_date`, 6e8c1216).
+- Da 21d0c88d (#101) `DocumentFlyout` legge i documenti in vigore prima di salvare (R25): finché non li ha letti «Salva» è disattivato con `haccp.documents.save_waits_in_force`, e una lettura che non riesce si vede con `supersedes_failed` e «Riprova», così un documento nuovo non lascia in vigore anche quello che sostituisce. `NcFlyout`, `EntryFlyout` e `DocumentFlyout` mostrano una lettura fallita delle scelte con «Riprova» invece di una scelta vuota (`haccpApi.js`).
 - Test: `apps/backend/oilmill/tests/test_haccp.py`; E2E `tests/e2e/haccp.spec.js` (H-01…H-04, H-1, H-2).
 - Specifiche: `docs/specs/parere-ondata-g.md` §4. Domande esterne (consulente HACCP o ASL, piano-ripresa §7): registri obbligatori, frequenze, formazione regionale, conservazione, analisi delle acque.
 

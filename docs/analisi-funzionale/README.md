@@ -83,7 +83,7 @@ Basta Node, senza installare nulla. I fascicoli sono generati e non si committan
 
 ## Come è stata fatta e quanto è affidabile
 
-**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:`, non le specifiche né le intenzioni. Dal 29/12/2026 è il rilascio `release/produzione`, al commit finale 1c1ff7ee, con la nuova interfaccia, i pacchetti di correzione del backend e i loro seguiti. Dal 31/12/2026 tutti i casi d'uso descrivono `main` a7df9405: dopo i checkpoint 10 e 11 dell'interfaccia, le decisioni del 30/12 e la pulizia del backend e dell'interfaccia del 31/12. La prima stesura del 28/12 descriveva 3d385a0. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
+**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:`, non le specifiche né le intenzioni. Dal 29/12/2026 è il rilascio `release/produzione`, al commit finale 1c1ff7ee, con la nuova interfaccia, i pacchetti di correzione del backend e i loro seguiti. Dal 31/12/2026 tutti i casi d'uso descrivono `main` f64fee8f: dopo i checkpoint 10 e 11 dell'interfaccia, le decisioni del 30/12 e la pulizia del backend e dell'interfaccia del 31/12. La prima stesura del 28/12 descriveva 3d385a0. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
 
 **Scrittura.** Ogni area è stata scritta leggendo servizi, viste, permessi, impostazioni e pagine, partendo da un caso d'uso pilota ([UC-CON-01](casi-uso/conferimento/UC-CON-01-registrare-pesata.md)) e dal [modello](modello-caso-uso.md).
 
@@ -106,7 +106,7 @@ La verifica ha anche corretto un errore ripetuto in tutti i file sul nome della 
 
 **Allineamento al rilascio (29/12/2026).** Dopo le correzioni del backend e il rifacimento dell'interfaccia, ogni caso d'uso è stato riletto sul rilascio:
 - prima le correzioni elencate dall'integratore;
-- poi i commit di correzione e di funzione delle altre sessioni, area per area: 189 fino a 0e683540, 127 fino a b5c45255 131 fino a 57dd78b2 63 fino a 8b5bf8ac 65 fino a e6775296, 25 fino a 1c1ff7ee, 35 su `main` fino a 66da5a92 (16 toccano il codice del programma) e 29 fino a a7df9405, la pulizia del 31/12, rilette da sei agenti, uno per gruppo di aree;
+- poi i commit di correzione e di funzione delle altre sessioni, area per area: 189 fino a 0e683540, 127 fino a b5c45255 131 fino a 57dd78b2 63 fino a 8b5bf8ac 65 fino a e6775296, 25 fino a 1c1ff7ee, 35 su `main` fino a 66da5a92 (16 toccano il codice del programma) e 31 fino a f64fee8f, la pulizia del 31/12, rilette da sei agenti, uno per gruppo di aree;
 - infine, nel codice del rilascio, ogni differenza ancora aperta.
 
 Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate nei fascicoli. Le correzioni diverse dalla proposta hanno una domanda di conferma.

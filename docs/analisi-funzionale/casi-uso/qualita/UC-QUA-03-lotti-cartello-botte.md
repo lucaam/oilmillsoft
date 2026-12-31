@@ -7,7 +7,7 @@ revisori: [Ufficio, Molitura]
 stato: da revisionare
 versione: 8
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-QUA-03 · Lotti e cartello della botte

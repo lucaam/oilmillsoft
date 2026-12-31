@@ -7,7 +7,7 @@ revisori: [Molitura, Ufficio, Titolare]
 stato: da revisionare
 versione: 10
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-MOL-04 · Registrare la molitura e l'olio prodotto

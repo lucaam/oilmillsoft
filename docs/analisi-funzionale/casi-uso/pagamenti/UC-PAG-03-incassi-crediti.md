@@ -7,7 +7,7 @@ revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
 versione: 8
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-PAG-03 · Registrare incassi e crediti
@@ -140,6 +140,7 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 - Contanti frazionati al banco e sui sottoprodotti (R38): un solo costruttore dell'avviso, `credits.cash_split_warning` (`window_days`, `window_from`, `window_to`), usato da `credits._check_cash`, `retail.create_sale` e `byproducts.record_sale` (72e5a278); i testi `retail.warnings.cash_split_suspect` (`window_from`, `window_to`, letti da `retailWarningText`) e `byproducts.warnings.cash_split_suspect` (`from`, `to` da `SaleFlyout.jsx`) dicono le date della finestra (2df7fafa), come `credits.warnings.cash_split_suspect` di `PaymentFlyout.jsx`.
 - Politica sezione `credits` di `AdminPolicy`: `payment_document_policy` (`require`), `cash_split_window_days` (7, 1-60), `pickup_open_balance_policy` (`warn`). Soglia `CASH_LIMIT` 5000 dal 2023-01-01 (`migrations/0061_e0_seed_thresholds.py`).
 - UI: `apps/web-ui/src/pages/CreditsPage.jsx` (R39: `useCashToday` e `loadCampaigns` mostrano un `ErrorAlert` con riprova, `credits-cash-error` e `credits-campaigns-error`, testi `credits.page.cash_failed` e `credits.page.campaigns_failed`, ddb4f1aa; filtri letti dall'indirizzo e riscritti quando cambiano, `filtersFromParams` e `writeFilters`, 9306e3fb; gli avvisi della riga passano da `creditsApi.warningText`, che legge `credits.warnings.<code>` e poi `compliance.codes.<code>`, e un codice sconosciuto è «Avviso da verificare», 24ac8cce; collegamento `/credits?status=overdue` di `features/notifications/staffEvents.js`), `features/credits/PaymentFlyout.jsx` (`useState('cash')`, `DOCUMENT_MODES`; `cash_split_suspect` con `window_from` e `window_to`, 115021ef; un avviso di conferma che la pagina non conosce è `credits.warning_other` «Avviso da verificare» con il codice nel suggerimento, 24ac8cce; un documento esistente che l'utente non vede, R31 di UC-PAG-05, è 400 `document_not_found` da `credits._existing_document`, 5f42aa1c), `RecordPaymentButton.jsx`, `CustomerAccountPanel.jsx` (monta `AllocateModal.jsx`), `usePickupGuard.jsx`, `VoidModal.jsx` (`VOID_REASON_MIN = 3`, da `creditsApi.js`); capability `credits.read`, `payments.write`, `payments.void`.
+- Da 21d0c88d (#101) le scelte di `PaymentFlyout` e dei collegamenti di documenti e pagamenti mostrano una lettura fallita con «Riprova» invece di una scelta vuota (`creditsApi.js`, `CreditsPage.jsx`); le conferme dicono l'azione con verbo e oggetto.
 - Test: `apps/backend/oilmill/tests/test_credits.py` (AC-20…AC-27, `test_ac24_an_advance_before_the_delivery_is_allocated_automatically` usa l'imputazione esplicita `{auto: true}`), `test_payments.py`, `test_credit_serializers.py`; E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` §2.2-§2.5, §2.8; `docs/specs/amministrazione-sian-pacchetti.md` §5.3. La finestra del contante e il limite sono da confermare col commercialista (piano-ripresa §7).
 - Permesso di `PATCH /credits/{id}/`: la specifica §2.9 dà ADMINS alla scadenza concordata (come il codice); la parte STAFF «per il documento» è stata sostituita dai documenti fiscali (amministrazione-sian-pacchetti §5.3). Nessuna differenza.

@@ -7,7 +7,7 @@ revisori: [Amministrazione, Ufficio]
 stato: da revisionare
 versione: 7
 aggiornato: 2026-12-31
-codice: a7df9405
+codice: f64fee8f
 ---
 
 # UC-PAG-05 · Registrare i documenti fiscali
@@ -129,6 +129,7 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 - Modello: `FiscalDocument` (`KIND_*`, `OTHER_KINDS_CERTIFYING`, `SOURCE_SDI`, `RT_*`, `needs_confirmation`, `certifies`, `certifying_q`, vincolo `uq_fiscal_document_active`), `FiscalDocumentCredit`, `RetailSale.fiscal_document`.
 - Viste: `apps/backend/oilmill/views/credits.py` (filtro `unlinked` anche con `retail_sales_count=0` e `einvoice__retail_sale__isnull=True`; `_documents_queryset` con `retail_sales_amount`, `retail_sales_count` e `paid_amount` = incassi + sottoprodotti senza `retail_sale` + vendite al banco `STATUS_CONFIRMED`, eb21ae0; `visible_documents` passa da `einvoicing.common.visible_fiscal_documents`, che senza `sees_member_invoices` (capability `cooperative.settlement`, ADMINS) esclude i documenti delle fatture con `source = member_settlement`, qualunque serie (cc065eeb; prima `einvoice__series__code = MEMBER_SERIES`, 5b2488e); `_visible_document` dà 404 `not_found` anche a void, confirm, `credits/` e `credits/{link}/` (5f42aa1c); `document_payload` con `retail_sale_id` e `sold_on` (c82bb262); `document_payload` con `retail_sales` nel dettaglio; `FiscalDocumentsView` con i filtri `unlinked` e `to_confirm`, `FiscalDocumentVoidView` e `FiscalDocumentConfirmView` ADMINS, `FiscalDocumentCreditsView`, `FiscalDocumentCreditDetailView`, `PaymentFiscalDocumentView`).
 - UI: `apps/web-ui/src/features/credits/FiscalDocumentsTab.jsx`, `OtherDocumentFields.jsx`, `LinkDocumentFlyout.jsx`, `PartitaDocumentFlyout.jsx`, `PaymentFlyout.jsx`, `VoidModal.jsx`; `CustomerAccountPanel.jsx` con «Scollega il documento» (`DELETE /fiscal-documents/{id}/credits/{link_id}/`, nascosto per i documenti `voided`, 96387a77) e `LinkCreditDocumentModal.jsx` (`POST /fiscal-documents/{id}/credits/` con `{credit_id, amount}`; documenti da `loadUsableDocuments` filtrati con `creditLinkable`, senza `einvoice_id`, b7fce3b5); capability `fiscal_documents.write` (STAFF), `fiscal_documents.void` e `fiscal_documents.confirm` (ADMINS).
+- Da 21d0c88d (#101) `FiscalDocumentsTab` e le scelte del documento della partita mostrano una lettura fallita con «Riprova» invece di una scelta vuota.
 - Test: `apps/backend/oilmill/tests/test_fiscal_documents.py`, `test_fiscal_certification.py` (C1, C3, C4, C5); E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3; revisione C1-C5 in `docs/specs/amministrazione-revisione-ondata-e.md`; quale documento serve per acconti e saldi è da verificare col commercialista (pagamenti §4.4).
 
