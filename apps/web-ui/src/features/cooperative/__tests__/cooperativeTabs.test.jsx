@@ -4,6 +4,7 @@ import { renderUi } from '../../../test/renderUi'
 import i18n from '../../../i18n'
 
 
+import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { millToday } from '../../../lib/format'
 import CooperativePage from '../../../pages/CooperativePage'
 import ContributionsTab from '../ContributionsTab'
@@ -187,6 +188,38 @@ describe('ContributionsTab', () => {
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1]).toEqual({ method: 'POST', path: '/cooperative/commitments/', body: {
       member_id: 9, campaign_id: 4, obligation: 'all_production', delivery_mode: 'service', hectares: '2.5', expected_kg: '8000' } })
+  })
+
+  it('says why a weighing is refused, and keeps saying it when the list is read again', async () => {
+    let listed = 0
+    const contribution = { id: 6, received_at: '2026-11-20T09:00:00+01:00', member: REF, kg: '320.000', receipt_number: 12,
+      queue_ticket_id: null, pending_confirmations: [] }
+    server([
+      [/^POST \/cooperative\/contributions\/$/, [{ code: 'weighing_not_validated', detail: 'La pesata non è validata.' }, 409]],
+      ['/cooperative/contributions/', () => page((listed += 1) > 1 ? [contribution] : [])],
+    ])
+    wrap(<ContributionsTab user={office} campaign={CAMPAIGN} />)
+    fireEvent.change(await screen.findByTestId('cooperative-contribution-weighing'), { target: { value: '101' } })
+    fireEvent.click(screen.getByTestId('cooperative-contribution-record'))
+    expect(await screen.findByTestId('cooperative-contributions-error')).toHaveTextContent('La pesata non è validata.')
+    // another change announced: the list read again (its new row drawn) leaves the refusal on screen
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'purchases.updated', id: 7 } })) })
+    expect(await screen.findByTestId('cooperative-contribution-row-6')).toBeInTheDocument()
+    expect(screen.getByTestId('cooperative-contributions-error')).toHaveTextContent('La pesata non è validata.')
+  })
+
+  it('leaves the refusal of a weighing behind when another campaign is chosen', async () => {
+    const { reads } = server([
+      [/^POST \/cooperative\/contributions\/$/, [{ code: 'weighing_not_validated', detail: 'La pesata non è validata.' }, 409]],
+      ['/cooperative/contributions/', page([])],
+    ])
+    const { rerender } = wrap(<ContributionsTab user={office} campaign={CAMPAIGN} />)
+    fireEvent.change(await screen.findByTestId('cooperative-contribution-weighing'), { target: { value: '101' } })
+    fireEvent.click(screen.getByTestId('cooperative-contribution-record'))
+    expect(await screen.findByTestId('cooperative-contributions-error')).toHaveTextContent('La pesata non è validata.')
+    rerender(<ContributionsTab user={office} campaign={EARLIER} />)
+    await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/contributions/?campaign_id=3'))).toBe(true))
+    expect(screen.queryByTestId('cooperative-contributions-error')).toBeNull()
   })
 })
 
@@ -506,5 +539,43 @@ describe('SettlementsTab', () => {
     answer(response({ ...ADVANCE, result_warnings: [] }, 201))
     await waitFor(() => expect(screen.queryByTestId('cooperative-pay-modal')).toBeNull())
     expect(writes).toHaveLength(1)
+  })
+
+  it('says when a statement cannot be downloaded, keeps saying it when the list is read again, and not after a download', async () => {
+    let listed = 0
+    let downloads = 0
+    const pdf = { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'application/pdf' }), blob: async () => new Blob(['%PDF-1.4']) }
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:statement'), revokeObjectURL: vi.fn() }))
+    server([
+      [/^GET \/cooperative\/members\/9\/statement\//, () => ((downloads += 1) > 1 ? Promise.resolve(pdf) : [{}, 500])],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', () => page((listed += 1) > 1 ? [ADVANCE, { ...ADVANCE, id: 16 }] : [ADVANCE])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-settlement-statement-15'))
+    expect(await screen.findByTestId('cooperative-settlements-error')).toHaveTextContent('Impossibile scaricare il prospetto.')
+    // another change announced: the list read again (its new row drawn) leaves the failure on screen
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'cooperative.updated' } })) })
+    expect(await screen.findByTestId('cooperative-settlement-row-16')).toBeInTheDocument()
+    expect(screen.getByTestId('cooperative-settlements-error')).toHaveTextContent('Impossibile scaricare il prospetto.')
+    fireEvent.click(screen.getByTestId('cooperative-settlement-statement-15'))
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('cooperative-settlements-error')).toBeNull())
+  })
+
+  it('leaves the failure of a statement behind when another campaign is chosen', async () => {
+    const { reads } = server([
+      [/^GET \/cooperative\/members\/9\/statement\//, [{}, 500]],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([ADVANCE])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    const { rerender } = wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-settlement-statement-15'))
+    expect(await screen.findByTestId('cooperative-settlements-error')).toHaveTextContent('Impossibile scaricare il prospetto.')
+    rerender(<SettlementsTab user={admin} campaign={EARLIER} overview={OVERVIEW} />)
+    await waitFor(() => expect(reads.some((read) => read.startsWith('/cooperative/settlements/?campaign_id=3'))).toBe(true))
+    expect(screen.queryByTestId('cooperative-settlements-error')).toBeNull()
   })
 })

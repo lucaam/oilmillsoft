@@ -320,4 +320,66 @@ describe('CustomerPortal', () => {
     expect(openPdf.mock.calls[0][1]).toEqual({ filename: 'ricevuta-2026-27-7.pdf' })
     expect(openPdf.mock.calls[0][0]).toBeInstanceOf(Blob)
   })
+
+  it('says when the receipt cannot be downloaded, and keeps saying it after the refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    writePortalKey(TOKEN, KEY)
+    const milling = { ...queued, partita: { ...queued.partita, status: 'milling' } }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json(200, queued))
+      .mockResolvedValueOnce(json(500, {}))
+      .mockResolvedValueOnce(json(200, milling)))
+    renderPortal()
+    fireEvent.click(await screen.findByTestId('portal-receipt'))
+    expect(await screen.findByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
+
+    await act(async () => { vi.advanceTimersByTime(PORTAL_REFRESH_MS) })
+    // the partita read again, now in milling: the failure stays on screen
+    await waitFor(() => expect(screen.getByTestId('portal-step-milling')).toHaveAttribute('data-step-status', 'current'))
+    expect(screen.getByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
+    expect(openPdf).not.toHaveBeenCalled()
+  })
+
+  it('leaves the failure of the receipt behind when another link is opened', async () => {
+    writePortalKey(TOKEN, KEY)
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(200, queued)).mockResolvedValueOnce(json(500, {})).mockResolvedValueOnce(json(200, queued))
+    vi.stubGlobal('fetch', fetchMock)
+    const { rerender } = renderPortal()
+    fireEvent.click(await screen.findByTestId('portal-receipt'))
+    expect(await screen.findByTestId('portal-error')).toHaveTextContent('Impossibile scaricare la ricevuta.')
+    rerender(<CustomerPortal token="tok-other" />)
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/v1/public/links/tok-other/portal/')).toBe(true))
+    expect(screen.queryByTestId('portal-error')).not.toBeInTheDocument()
+  })
+
+  it('forgets a failed refresh on "Exit"', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    writePortalKey(TOKEN, KEY)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(200, queued)).mockResolvedValueOnce(json(500, {})))
+    renderPortal()
+    await screen.findByTestId('portal-view')
+
+    await act(async () => { vi.advanceTimersByTime(PORTAL_REFRESH_MS) })
+    expect(await screen.findByTestId('portal-error')).toHaveTextContent("Impossibile caricare l'area cliente.")
+    fireEvent.click(screen.getByTestId('portal-logout'))
+    expect(await screen.findByTestId('portal-pin')).toBeInTheDocument()
+    expect(screen.queryByTestId('portal-error')).not.toBeInTheDocument()
+  })
+
+  it('takes the refusal of the link away while a new PIN is checked', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    writePortalKey(TOKEN, KEY)
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json(200, queued))
+      .mockResolvedValueOnce(json(410, { detail: 'Link scaduto o revocato.', code: 'link_gone' }))
+      .mockReturnValueOnce(new Promise(() => {})))
+    renderPortal()
+    await screen.findByTestId('portal-view')
+
+    await act(async () => { vi.advanceTimersByTime(PORTAL_REFRESH_MS) })
+    expect(await screen.findByTestId('portal-error')).toHaveAttribute('data-code', 'link_gone')
+    fireEvent.change(screen.getByTestId('portal-pin'), { target: { value: '123456' } })
+    fireEvent.click(screen.getByTestId('portal-unlock'))
+    await waitFor(() => expect(screen.queryByTestId('portal-error')).not.toBeInTheDocument())
+  })
 })

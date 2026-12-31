@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
 import RetailPage from '../../../pages/RetailPage'
 import CloseTab from '../CloseTab'
@@ -128,6 +129,47 @@ describe('a sale of the day', () => {
     await waitFor(() => expect(reads()).toHaveLength(2))
   })
 
+  it('says why a draft is not discarded, keeps saying it when the list is read again, and not after a discard', async () => {
+    let listed = 0
+    let cancels = 0
+    const draft = { ...SALE, status: 'draft', rt_document_pending: false, customer: null }
+    server([
+      ['/retail/sales/', () => page((listed += 1) > 1 ? [draft, { ...SALE, id: 22 }] : [draft])],
+      [/^POST \/retail\/sales\/21\/cancel\/$/, () => ((cancels += 1) > 1 ? { sale: { ...draft, status: 'cancelled' } }
+        : [{ code: 'sale_not_draft', detail: 'Si annulla solo una vendita in bozza.' }, 409])],
+    ])
+    renderUi(<SalesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('retail-sale-cancel-21'))
+    expect(await screen.findByTestId('retail-sales-error')).toHaveTextContent('La vendita non è più in bozza.')
+    // another sale announced: the list read again (its new row drawn) leaves the refusal on screen
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'retail.updated', id: 22, status: 'confirmed' } })) })
+    expect(await screen.findByTestId('retail-sale-row-22')).toBeInTheDocument()
+    expect(screen.getByTestId('retail-sales-error')).toHaveTextContent('La vendita non è più in bozza.')
+    fireEvent.click(screen.getByTestId('retail-sale-cancel-21'))
+    await waitFor(() => expect(screen.queryByTestId('retail-sales-error')).toBeNull())
+    expect(cancels).toBe(2)
+  })
+
+  it('leaves the refusal of a draft behind when another status or day is chosen', async () => {
+    const { fetchMock } = server([
+      ['/retail/sales/', page([{ ...SALE, status: 'draft', rt_document_pending: false, customer: null }])],
+      [/^POST \/retail\/sales\/21\/cancel\/$/, [{ code: 'sale_not_draft', detail: 'Si annulla solo una vendita in bozza.' }, 409]],
+    ])
+    const read = (query) => fetchMock.mock.calls.some(([url]) => String(url).includes('/retail/sales/?') && String(url).includes(query))
+    renderUi(<SalesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('retail-sale-cancel-21'))
+    expect(await screen.findByTestId('retail-sales-error')).toHaveTextContent('La vendita non è più in bozza.')
+    fireEvent.change(screen.getByTestId('retail-sales-status'), { target: { value: 'draft' } })
+    await waitFor(() => expect(read('status=draft')).toBe(true))
+    expect(screen.queryByTestId('retail-sales-error')).toBeNull()
+
+    fireEvent.click(await screen.findByTestId('retail-sale-cancel-21'))
+    expect(await screen.findByTestId('retail-sales-error')).toHaveTextContent('La vendita non è più in bozza.')
+    fireEvent.change(screen.getByTestId('retail-sales-date'), { target: { value: '2026-11-25' } })
+    await waitFor(() => expect(read('date=2026-11-25')).toBe(true))
+    expect(screen.queryByTestId('retail-sales-error')).toBeNull()
+  })
+
   it('reads the sales of the day chosen', async () => {
     const { fetchMock } = server([['/retail/sales/', page([])]])
     renderUi(<SalesTab user={office} />)
@@ -232,6 +274,42 @@ describe('the daily close', () => {
     expect(await screen.findByTestId('retail-close-unsplit-3')).toHaveTextContent('10,00 € senza ripartizione')
     expect(screen.getByTestId('retail-close-match-4')).toBeInTheDocument()
     expect(screen.queryByTestId('retail-close-unsplit-4')).toBeNull()
+  })
+
+  it('says why a close is refused, and keeps saying it when the day is read again', async () => {
+    let listed = 0
+    server([
+      ['/retail/day/', DAY], ['/retail/closes/', () => page((listed += 1) > 1 ? [CLOSE, { ...CLOSE, id: 4, z_number: '0013' }] : [CLOSE])],
+      ['/retail/s0/', page([])], ['/retail/quarantine/', { results: [] }],
+      [/^POST \/retail\/closes\/$/, [{ code: 'daily_close_exists', detail: 'Chiusura già registrata.' }, 409]],
+    ])
+    renderUi(<CloseTab user={office} />)
+    expect(await screen.findByTestId('retail-close-rt_serial')).toHaveValue('99MEY000001')
+    fireEvent.change(screen.getByTestId('retail-close-z_number'), { target: { value: '0012' } })
+    fireEvent.change(screen.getByTestId('retail-close-total_amount'), { target: { value: '24.00' } })
+    fireEvent.change(screen.getByTestId('retail-close-amount_cash'), { target: { value: '10.00' } })
+    fireEvent.change(screen.getByTestId('retail-close-amount_electronic'), { target: { value: '14.00' } })
+    fireEvent.click(screen.getByTestId('retail-close-save'))
+    expect(await screen.findByTestId('retail-close-error')).toHaveTextContent('La chiusura di questo registratore e giorno è già registrata.')
+    // a sale at the counter announced: the day read again (its new close drawn) leaves the refusal on screen
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'retail.updated', id: 22, status: 'confirmed' } })) })
+    expect(await screen.findByTestId('retail-close-match-4')).toBeInTheDocument()
+    expect(screen.getByTestId('retail-close-error')).toHaveTextContent('La chiusura di questo registratore e giorno è già registrata.')
+  })
+
+  it('leaves the refusal of a close behind when another day is chosen', async () => {
+    const { fetchMock } = server(routes([[/^POST \/retail\/closes\/$/, [{ code: 'daily_close_exists', detail: 'Chiusura già registrata.' }, 409]]]))
+    renderUi(<CloseTab user={office} />)
+    expect(await screen.findByTestId('retail-close-rt_serial')).toHaveValue('99MEY000001')
+    fireEvent.change(screen.getByTestId('retail-close-z_number'), { target: { value: '0012' } })
+    fireEvent.change(screen.getByTestId('retail-close-total_amount'), { target: { value: '24.00' } })
+    fireEvent.change(screen.getByTestId('retail-close-amount_cash'), { target: { value: '10.00' } })
+    fireEvent.change(screen.getByTestId('retail-close-amount_electronic'), { target: { value: '14.00' } })
+    fireEvent.click(screen.getByTestId('retail-close-save'))
+    expect(await screen.findByTestId('retail-close-error')).toHaveTextContent('La chiusura di questo registratore e giorno è già registrata.')
+    fireEvent.change(screen.getByTestId('retail-close-day'), { target: { value: '2026-11-25' } })
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/retail/day/?date=2026-11-25'))).toBe(true))
+    expect(screen.queryByTestId('retail-close-error')).toBeNull()
   })
 
   it('says when the day cannot be read', async () => {

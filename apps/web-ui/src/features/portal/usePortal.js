@@ -42,7 +42,12 @@ export default function usePortal(token) {
   const [key, setKey] = useState(() => readPortalKey(token))
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(Boolean(key))
-  const [error, setError] = useState(null) // { message, code }
+  const [refusal, setRefusal] = useState(null) // { token, error: { message, code } }
+  // a refusal speaks of its link: another link does not show it
+  const error = refusal?.token === token ? refusal.error : null
+  const setError = useCallback((value) => setRefusal(value ? { token, error: value } : null), [token])
+  // the read's error and an action's apart: the refresh must not clear why the receipt failed
+  const [readError, setReadError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [unlocking, setUnlocking] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -65,7 +70,7 @@ export default function usePortal(token) {
       const portal = await fetchPortal(token, current, { signal })
       if (keyRef.current !== current) return // logged out (or unlocked again) meanwhile
       setData(portal)
-      setError(null)
+      setReadError(null)
     } catch (loadError) {
       if (loadError?.name === 'AbortError' || keyRef.current !== current) return
       if (isPinRequired(loadError)) {
@@ -73,9 +78,9 @@ export default function usePortal(token) {
       } else if (isLinkGone(loadError)) {
         // revoked or expired: nothing of the partita stays on screen, nor its key in the tab
         endSession(null)
-        setError({ message: t('portal.errors.link_gone'), code: loadError?.code ?? 'link_gone' })
+        setReadError({ message: t('portal.errors.link_gone'), code: loadError?.code ?? 'link_gone' })
       } else {
-        setError({ message: describeError(loadError, t('portal.load_failed')), code: loadError?.code ?? null })
+        setReadError({ message: describeError(loadError, t('portal.load_failed')), code: loadError?.code ?? null })
       }
     } finally {
       if (keyRef.current === current) setLoading(false)
@@ -101,6 +106,7 @@ export default function usePortal(token) {
   const unlock = useCallback(async (pin) => {
     setUnlocking(true)
     setError(null)
+    setReadError(null)
     try {
       const { portal_key: portalKey } = await unlockPortal(token, pin)
       writePortalKey(token, portalKey)
@@ -113,12 +119,13 @@ export default function usePortal(token) {
     } finally {
       setUnlocking(false)
     }
-  }, [token, t])
+  }, [token, t, setError])
 
   const logout = useCallback(() => {
     setError(null)
+    setReadError(null)
     endSession(null)
-  }, [endSession])
+  }, [endSession, setError])
 
   const downloadReceipt = useCallback(async () => {
     const current = keyRef.current
@@ -134,7 +141,7 @@ export default function usePortal(token) {
     } finally {
       setDownloading(false)
     }
-  }, [token, i18n.language, t, endSession])
+  }, [token, i18n.language, t, endSession, setError])
 
-  return { key, data, loading, error, notice, unlocking, downloading, unlock, logout, downloadReceipt, reload: load }
+  return { key, data, loading, error: error ?? readError, notice, unlocking, downloading, unlock, logout, downloadReceipt, reload: load }
 }
