@@ -5,7 +5,7 @@ area: Confezionamento, etichette e vendita
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Banco, Amministrazione, Titolare]
 stato: da revisionare
-versione: 8
+versione: 9
 aggiornato: 2026-12-31
 codice: f64fee8f
 ---
@@ -52,8 +52,8 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 | ID | Regola | Tipo |
 |---|---|---|
 | R1 | Al banco si vendono solo confezioni dei lotti del frantoio e sottoprodotti; i lotti dei clienti no. | Blocco |
-| R2 | Lo sfuso non si vende mai al consumatore: «Lo sfuso non si vende al consumatore finale.» | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 31/12/2026 |
-| R3 | Un lotto in attesa di classificazione non si vende mai, neppure con una conferma, e non compare tra i prodotti: «Il lotto … è in attesa di classificazione: non si vende, non si regala e non va al punto vendita.» Un lotto diventato lampante neppure: «Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.» Quando l'olio della sua botte viene classificato extra vergine o vergine, il lotto prende la categoria e si vende ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21). | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 31/12/2026 |
+| R2 | Lo sfuso non si vende mai al consumatore: «Lo sfuso non si vende al consumatore finale.» | Blocco · obbligo di legge · cambiata il 31/12/2026 |
+| R3 | Un lotto in attesa di classificazione non si vende mai, neppure con una conferma, e non compare tra i prodotti: «Il lotto … è in attesa di classificazione: non si vende, non si regala e non va al punto vendita.» Un lotto diventato lampante neppure: «Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.» Quando l'olio della sua botte viene classificato extra vergine o vergine, il lotto prende la categoria e si vende ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21). | Blocco · obbligo di legge · cambiata il 31/12/2026 |
 | R4 | Le confezioni di un lotto senza etichetta non si vendono: «Le confezioni del lotto non sono etichettate.» | Blocco |
 | R5 | L'articolo deve avere lo stesso formato e la stessa categoria del lotto. | Blocco |
 | R6 | I prodotti in vendita sono ordinati dal termine «da consumarsi preferibilmente entro» più vicino. | Calcolo |
@@ -136,7 +136,7 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 | D7 | Un reso su una vendita già fatturata deve chiedere prima la nota di credito, come l'annullo? | Amministrazione | Oggi l'annullo la chiede, il reso no (R34, R35). |
 | D8 | Il programma ora fa così (R45): uno scontrino registrato da Crediti › documenti fiscali, senza i pagamenti, conta nella chiusura su qualunque pagamento. Va bene? Ne registrate, per esempio per la molitura? | Amministrazione | Prima quei documenti facevano risultare sbagliata una chiusura giusta. |
 | D9 | Una vendita senza scontrino deve poter essere confermata, o va impedita? | Titolare | Decisa dal titolare il 12/11/2026 (piano di ripresa §4.1): uno scontrino dimenticato si sistema con lo scontrino, e intanto resta un punto aperto (R23). Può sempre cambiarla. |
-| D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Titolare, Banco | Decisa dall'integratore il 30/12/2026 (scelte 22, 23 e 51 del piano di ripresa): il titolare può cambiarla. |
+| D10 | Confermate che al banco lo sfuso non si vende mai (R2) e che un lotto «in attesa» o lampante non compare tra i prodotti (R3)? | Titolare, Banco | Obbligo di legge (Reg. UE 2022/2104 art. 4 per lo sfuso; Reg. UE 1308/2013, all. VII parte VIII, per il lampante; guida SIAN §7.7 e D.Lgs. 103/2016 art. 3 per l'olio «in attesa»): il programma lo blocca, non è un'impostazione e il titolare non può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

@@ -5,7 +5,7 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 8
+versione: 9
 aggiornato: 2026-12-31
 codice: f64fee8f
 ---
@@ -52,7 +52,7 @@ L'olio ancora «in attesa di classificazione» non si vende mai, e lo sfuso non 
 | R1 | Si vende solo olio del frantoio, entro la giacenza della botte: oltre, «Quantità oltre la giacenza disponibile (…).» | Blocco |
 | R2 | Una botte compare una sola volta per vendita: «Una botte compare due volte.» | Blocco |
 | R3 | La categoria di ogni riga è quella del registro SIAN per l'olio del frantoio in quella botte; senza, quella della giacenza iniziale; senza, «in attesa di classificazione». | Calcolo |
-| R4 | L'olio «in attesa di classificazione» non si vende: «L'olio della botte è in attesa di classificazione: non si vende.» Non c'è conferma che lo permetta. | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 31/12/2026 |
+| R4 | L'olio «in attesa di classificazione» non si vende: «L'olio della botte è in attesa di classificazione: non si vende.» Non c'è conferma che lo permetta. | Blocco · obbligo di legge · cambiata il 31/12/2026 |
 | R5 | Provenienza (biologico, DOP/IGP) e origine della riga sono quelle dell'olio del frantoio nella botte. | Calcolo |
 | R6 | Il prezzo è facoltativo; una riga con prezzo in una vendita richiede l'aliquota IVA esplicita: «Indica l'aliquota IVA della riga.» | Blocco |
 | R7 | Un'aliquota zero richiede la natura IVA. | Blocco |
@@ -61,7 +61,7 @@ L'olio ancora «in attesa di classificazione» non si vende mai, e lo sfuso non 
 | R10 | Nella triangolazione il codice segue il paese dell'acquirente, non del destinatario. | Automatico |
 | R11 | Il «Destinatario diverso» si indica solo per una «Vendita». | Blocco |
 | R12 | In una «Vendita» l'acquirente e il «Destinatario diverso» non possono essere consumatori finali: un cliente con «Regime IVA» «Privato» o senza partita IVA è rifiutato, sotto il suo campo, con «È un consumatore finale: l'olio sfuso non gli si vende.». Non esce olio e non nasce nessuna riga SIAN. Deposito presso terzi e altra sede non hanno questo controllo. | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
-| R13 | Al «Banco» invece lo sfuso non si vende mai al consumatore finale: «Lo sfuso non si vende al consumatore finale.» | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 31/12/2026 |
+| R13 | Al «Banco» invece lo sfuso non si vende mai al consumatore finale: «Lo sfuso non si vende al consumatore finale.» | Blocco · obbligo di legge · cambiata il 31/12/2026 |
 | R14 | Dopo il salvataggio il sistema suggerisce la fattura a un acquirente italiano: TD01 entro 12 giorni dalla consegna, oppure TD24 entro il 15 del mese successivo. Per un acquirente estero vale R30. | Avviso · configurabile · cambiata il 29/12/2026 |
 | R15 | Con «Fattura della vendita di sfuso» su «Chiedi», la fattura chiede di scegliere: «Scegli fattura immediata (TD01) o differita con i DDT (TD24).» | Blocco · configurabile |
 | R16 | Una TD24 richiede il DDT emesso di ogni vendita. | Blocco |
@@ -119,7 +119,7 @@ Vendita di 5.000,00 kg di extra vergine dalla botte P1 a una società italiana, 
 | D6 | Vendete sfuso all'estero? Chi emette la fattura, visto che il gestionale suggerisce di emetterla fuori (R30)? | Amministrazione | Le fatture a clienti esteri il gestionale non le emette: che si emettano fuori è deciso dall'integratore il 30/12/2026 (scelta 44 del piano di ripresa); le condizioni delle fatture estere sono in pausa con il commercialista (piano di ripresa §8.1, n. 53). |
 | D7 | Il programma ora fa così: un acquirente che lavora l'olio senza codice SIAN si segna «Operatore dell'olio» nella sua scheda, e le sue vendite non chiedono più la conferma (R29). Va bene? Avete acquirenti in questa situazione? | Ufficio, Amministrazione | Decisa dall'integratore il 30/12/2026 (scelta 53 del piano di ripresa): il titolare può cambiarla. Prima la conferma si chiedeva a ogni loro vendita, perché la scheda non aveva la voce. |
 | D8 | Le uscite verso un'altra vostra sede o in deposito presso terzi non controllano chi riceve l'olio (R31), perché restano vostre. Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 53 del piano di ripresa): il titolare può cambiarla. |
-| D9 | Confermate che l'olio «in attesa di classificazione» non si vende mai, nemmeno con una conferma (R4), e che lo sfuso non va mai al consumatore finale (R13)? | Titolare | Decisa dall'integratore il 30/12/2026 (scelte 22 e 23 del piano di ripresa): il titolare può cambiarla. Il divieto dello sfuso segue il Reg. UE 2022/2104 art. 4. |
+| D9 | Confermate che l'olio «in attesa di classificazione» non si vende mai, nemmeno con una conferma (R4), e che lo sfuso non va mai al consumatore finale (R13)? | Titolare | Obbligo di legge (guida SIAN §7.7 e D.Lgs. 103/2016 art. 3 per l'olio «in attesa»; Reg. UE 2022/2104 art. 4 per lo sfuso): il programma lo blocca, non è un'impostazione e il titolare non può cambiarla. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

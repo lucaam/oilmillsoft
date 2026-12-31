@@ -84,6 +84,7 @@ function typeCell(cell, ctx) {
     if (i === 0 && TYPES.includes(p)) return `<span class="tipo tipo-${p.toLowerCase()}">${esc(p)}</span>`
     if (/provvisoria/.test(p)) return `<span class="tag tag-provvisoria">${esc(p)}</span>`
     if (/^decisa/.test(p)) return `<span class="tag tag-decisa">${esc(p)}</span>`
+    if (/^obbligo di legge/.test(p)) return `<span class="tag tag-obbligo">${esc(p)}</span>`
     if (/^cambiata/.test(p)) return `<span class="tag tag-cambiata">${esc(p)}</span>`
     if (/configurabile/.test(p)) return `<span class="tag">${esc(p)}</span>`
     return inline(p, ctx)
@@ -122,7 +123,7 @@ function table(lines, ctx) {
 
 // A question already decided (on the owner's delegation): its «Perché» opens with this, and the
 // booklets and domande-aperte.md list it apart from the open ones.
-const DECIDED = /^Decisa (dall'integratore|dal titolare)\b/
+const DECIDED = /^(Decisa (dall'integratore|dal titolare)|Obbligo di legge)\b/
 function isDecided(why) {
   return DECIDED.test((why || '').trim())
 }
@@ -130,7 +131,7 @@ function isDecided(why) {
 function controls(key, question, ctx, decided = false) {
   const k = esc(key)
   if (question) {
-    const hint = decided ? 'Solo se volete cambiarla' : 'La vostra risposta'
+    const hint = decided ? 'Solo se qualcosa non va' : 'La vostra risposta'
     return `<textarea data-key="${k}" data-kind="risposta" rows="2" placeholder="${hint}"></textarea>`
   }
   const opt = (value, label) =>
@@ -263,7 +264,7 @@ function renderBrief(title, role, docs) {
     for (const [index, [id, question, , why]] of [...open, ...decided].entries()) {
       const isDone = index >= open.length
       if (isDone && index === open.length) {
-        rows += '<tr class="gruppo"><td colspan="3">Già decise su delega del titolare: scrivete solo se volete cambiarle</td></tr>'
+        rows += '<tr class="gruppo"><td colspan="3">Già decise, o obblighi di legge: scrivete solo se qualcosa non va</td></tr>'
       }
       const key = `${ucId}/${id}`
       const refs = [...new Set(`${question} ${why || ''}`.match(/\b[RV]\d+\b/g) || [])]
@@ -430,6 +431,7 @@ function writeIndex(docs) {
 function writeProvisional(docs) {
   const rows = []
   const decidedRows = []
+  const lawRows = []
   const settings = existsSync(join(ROOT, 'regole-configurabili.md')) ? load(join(ROOT, 'regole-configurabili.md')) : null
   for (const doc of docs) {
     const fix = (text) => rebaseLinks(text, dirname(doc.path))
@@ -437,9 +439,10 @@ function writeProvisional(docs) {
     const questions = tablesAfter(doc.user, 'Domande per il frantoio')
     for (const [id, text, type] of rules) {
       const provisional = /provvisoria/.test(type || '')
-      if (!provisional && !/decisa dall'integratore/.test(type || '')) continue
+      const law = /obbligo di legge/.test(type || '')
+      if (!provisional && !law && !/decisa dall'integratore/.test(type || '')) continue
       const linked = questions.filter((q) => new RegExp(`\\b${id}\\b`).test(`${q[1]} ${q[3] || ''}`)).map((q) => `${q[0]} (${q[2]})`)
-      ;(provisional ? rows : decidedRows).push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${fix(text)} | ${linked.join(', ') || '—'} |`)
+      ;(provisional ? rows : law ? lawRows : decidedRows).push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${fix(text)} | ${linked.join(', ') || '—'} |`)
     }
   }
   const coming = []
@@ -473,10 +476,11 @@ function writeProvisional(docs) {
     `## Ancora provvisorie nelle impostazioni (${settingRows.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${settingRows.join('\n')}\n\n` +
     `## Decise dall'integratore nei casi d'uso (${decidedRows.length})\n\n| Regola | Che cosa fa il programma | Domanda (per chi) |\n|---|---|---|\n${decidedRows.join('\n')}\n\n` +
     `## Decise dall'integratore nelle impostazioni (${decidedSettings.length})\n\n| ID | Impostazione | Valore iniziale | Casi d'uso |\n|---|---|---|---|\n${decidedSettings.join('\n')}\n\n` +
+    `## Obblighi di legge (${lawRows.length})\n\nNon sono scelte: il programma li applica perché lo chiede una norma, citata nella domanda collegata, e nessuna impostazione li toglie.\n\n| Regola | Che cosa fa il programma | Domanda (per chi) |\n|---|---|---|\n${lawRows.join('\n')}\n\n` +
     `## Nelle correzioni in arrivo (${coming.length})\n\nScelte già prese per correzioni non ancora nel rilascio: la regola si scriverà quando il codice entra.\n\n| Domanda | Testo | Per chi |\n|---|---|---|\n${coming.join('\n')}\n`
   writeFileSync(join(ROOT, 'scelte-provvisorie.md'), out)
   console.log(`scelte-provvisorie.md: provvisorie ${rows.length} regole e ${settingRows.length} impostazioni, ` +
-    `decise ${decidedRows.length} regole e ${decidedSettings.length} impostazioni, ${coming.length} in arrivo`)
+    `decise ${decidedRows.length} regole e ${decidedSettings.length} impostazioni, obblighi di legge ${lawRows.length}, ${coming.length} in arrivo`)
 }
 
 function summaries(docs) {
@@ -501,8 +505,8 @@ function summaries(docs) {
   const head = '<!-- Generato da strumenti/fascicolo.mjs --riepiloghi: non modificare a mano, si riscrive. -->\n\n'
   let q = head + '# Domande aperte\n\nTutte le domande dei casi d\'uso, divise per la persona a cui le chiediamo. ' +
     'Una domanda per più persone compare in ciascuna. Le risposte si danno nel fascicolo di revisione. ' +
-    'Per ogni persona vengono prima le domande aperte, poi quelle già decise dall\'integratore su delega del titolare, ' +
-    'che si riaprono solo se qualcuno vuole cambiarle.\n'
+    'Per ogni persona vengono prima le domande aperte, poi quelle già decise dall\'integratore su delega del titolare ' +
+    'e gli obblighi di legge, che si riaprono solo se qualcosa non va.\n'
   const tableOf = (rows) => `| Domanda | Testo | Perché la chiediamo |\n|---|---|---|\n${rows.join('\n')}\n`
   for (const [role, { open, decided }] of byRole) {
     if (!open.length && !decided.length) continue
@@ -581,14 +585,14 @@ function main() {
 const INTRO_FULL = `  <ol>
     <li>Leggete «In breve» e «Come si svolge».</li>
     <li>Per ogni regola scegliete <strong>Giusta</strong>, <strong>Da cambiare</strong> o <strong>Non so</strong>. Se è da cambiare, scrivete in due parole come funziona da voi.</li>
-    <li>Rispondete alle domande: quelle evidenziate sono per voi (ruolo: {{ROLE}}). Quelle che iniziano con «Decisa dall'integratore» hanno già una risposta, data su delega del titolare: scrivete solo se volete cambiarla.</li>
+    <li>Rispondete alle domande: quelle evidenziate sono per voi (ruolo: {{ROLE}}). Quelle che iniziano con «Decisa dall'integratore» hanno già una risposta, data su delega del titolare, e quelle con «Obbligo di legge» non sono scelte: scrivete solo se qualcosa non va.</li>
     <li>Alla fine premete <strong>Scarica le risposte</strong> e consegnate il file. Le risposte restano salvate in questo browser anche se chiudete la pagina.</li>
   </ol>`
 const INTRO_BRIEF = `  <p>Questo è il <strong>primo giro</strong>: ci sono solo le domande per voi (ruolo: {{ROLE}}), con le regole a cui si riferiscono. Le regole complete le rivedrete dopo, nel fascicolo del vostro ruolo.</p>
   <ol>
     <li>Leggete la domanda e il perché la facciamo.</li>
     <li>Scrivete la risposta come la direste a voce. «Non so» o «chiedere a …» vanno benissimo.</li>
-    <li>In fondo a ogni caso d'uso ci sono le domande già decise su delega del titolare: scrivete solo se volete cambiarle.</li>
+    <li>In fondo a ogni caso d'uso ci sono le domande già decise su delega del titolare, e gli obblighi di legge: scrivete solo se qualcosa non va.</li>
     <li>Potete fermarvi e riprendere quando volete: le risposte restano salvate in questo browser.</li>
     <li>Alla fine premete <strong>Scarica le risposte</strong> e consegnate il file.</li>
   </ol>`
@@ -634,6 +638,7 @@ tr.da-cambiare td.risposta{background:#fde8d8}
 .tag-provvisoria{border-color:var(--primario);color:var(--primario);font-weight:600}
 .tag-cambiata{border-color:#2f4a12;background:#dfeccd;color:#2f4a12;font-weight:600}
 .tag-decisa{border-color:#5f5a52;color:#4a463f;font-weight:600}
+.tag-obbligo{border-color:#5f5a52;background:#eeeae3;color:#3d3a34;font-weight:600}
 tr.decisa td{background:#f7f5f0}
 tr.decisa p.domanda{font-weight:500}
 tr.gruppo td{background:var(--beige);font-weight:600;font-size:.92rem}

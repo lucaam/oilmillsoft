@@ -38,7 +38,7 @@ Ogni caso d'uso ha un **ID** (per esempio `UC-CON-01`). Dentro, ogni regola, var
   - **Permesso**: chi può farlo;
   - **Registro**: che cosa resta scritto.
 
-  «configurabile» vuol dire che si può cambiare dalle impostazioni, senza modificare il programma. «scelta provvisoria» vuol dire che l'abbiamo deciso noi in attesa della vostra conferma. «decisa dall'integratore» vuol dire che, su richiesta del titolare, l'ha decisa chi coordina lo sviluppo: il titolare può sempre cambiarla.
+  «configurabile» vuol dire che si può cambiare dalle impostazioni, senza modificare il programma. «scelta provvisoria» vuol dire che l'abbiamo deciso noi in attesa della vostra conferma. «decisa dall'integratore» vuol dire che, su richiesta del titolare, l'ha decisa chi coordina lo sviluppo: il titolare può sempre cambiarla. «obbligo di legge» vuol dire che lo chiede una norma: non è una scelta.
 - **Esempio**: un caso con i numeri.
 - **Domande per il frantoio**: le cose che non sappiamo. La colonna «Per chi» dice a chi le chiediamo. Quelle che cominciano con «Decisa dall'integratore» hanno già una risposta: si scrive solo per cambiarla.
 - La parte **Riferimenti tecnici**, in fondo, è per chi sviluppa: potete saltarla.
@@ -112,8 +112,8 @@ La verifica ha anche corretto un errore ripetuto in tutti i file sul nome della 
 Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate nei fascicoli. Le correzioni diverse dalla proposta hanno una domanda di conferma.
 
 **Decisioni del 30/12/2026.** Il titolare ha chiesto di risolvere le domande aperte nel modo migliore, e le ha decise l'integratore ([piano-ripresa §4.3](../piano-ripresa.md)). Nei casi d'uso:
-- 88 regole e 15 impostazioni passano da «scelta provvisoria» a «decisa dall'integratore il 30/12/2026»;
-- 122 domande cominciano con «Decisa dall'integratore…», e 5 con «Decisa dal titolare…», per quello che aveva già deciso lui (§4.1); una domanda decisa solo in parte resta aperta, e dice quale parte è decisa; due decisioni chiedono di cambiare il programma («correzione in arrivo»);
+- 78 regole e 15 impostazioni passano da «scelta provvisoria» a «decisa dall'integratore il 30/12/2026», e 10 regole, che applicano una norma, sono marcate «obbligo di legge» (31/12/2026);
+- 118 domande cominciano con «Decisa dall'integratore…», 5 con «Decisa dal titolare…», per quello che aveva già deciso lui (§4.1), e 5 con «Obbligo di legge…»; una domanda decisa solo in parte resta aperta, e dice quale parte è decisa; due decisioni chiedono di cambiare il programma («correzione in arrivo»);
 - restano provvisorie 25 regole e 11 impostazioni, che aspettano una domanda in pausa o un dato del frantoio (§8): la loro domanda dice dove aspetta.
 
 Le domande già decise restano nei fascicoli, in fondo a ogni caso d'uso, e si riaprono solo se qualcuno vuole cambiarle.
