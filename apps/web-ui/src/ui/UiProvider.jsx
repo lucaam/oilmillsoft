@@ -12,15 +12,17 @@ import useLayoutMode from '../hooks/useLayoutMode'
 import { BRAND_COLOR_KEYS, buildTheme, surfaceVariables } from './theme'
 
 // The theme of the whole app: the mill's colours (`brandColors`, from /app-settings/), light or
-// dark, the touch sizes when this device is in touch mode, the names of the X buttons in the
-// interface's language. `env="test"` for vitest: no transitions, no portals.
+// dark, the touch sizes when this device is in touch mode, the wide modals full screen on a
+// phone, the names of the X buttons in the interface's language. `env="test"` for vitest: no
+// transitions, no portals.
 export default function UiProvider({ brandColors, colorScheme = 'light', env, children }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
+  const { touch, layout } = useLayoutMode()
+  const phone = layout === 'phone'
   const colorsKey = BRAND_COLOR_KEYS.map((key) => brandColors?.[key] ?? '').join('|')
   const [close, clearFile] = [t('ui.close'), t('ui.clear_file')]
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const theme = useMemo(() => buildTheme({ colors: brandColors, touch, labels: { close, clearFile } }), [colorsKey, touch, close, clearFile])
+  const theme = useMemo(() => buildTheme({ colors: brandColors, touch, phone, labels: { close, clearFile } }), [colorsKey, touch, phone, close, clearFile])
   return (
     <MantineProvider
       theme={theme}

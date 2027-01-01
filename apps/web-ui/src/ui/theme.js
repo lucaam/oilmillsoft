@@ -156,6 +156,15 @@ const TOUCH_COMPONENTS = {
   },
 }
 
+// On a phone a wide modal (lg, or 620 px and more: a form, a list) takes the screen as a drawer
+// does, and scrolls in it; a confirmation or a small dialog stays a box.
+const coversPhone = (size) => ['lg', 'xl'].includes(size) || (typeof size === 'number' && size >= 620)
+const phoneModal = (_theme, props) => (coversPhone(props.size) ? {
+  inner: { padding: 0 },
+  content: { flex: '0 0 100%', height: '100dvh', maxHeight: '100dvh', borderRadius: 0 },
+  header: { borderRadius: 0 },
+} : {})
+
 function sizeDefaults(touch) {
   const withSize = { defaultProps: { size: 'sm' } }
   const components = {
@@ -202,8 +211,8 @@ function withTouch(base = {}, extra = {}) {
   return merged
 }
 
-// labels: the names the provider translates, { close, clearFile }
-export function buildTheme({ colors: given, touch = false, labels = {} } = {}) {
+// phone: the layout of a phone (modals); labels: the names the provider translates, { close, clearFile }
+export function buildTheme({ colors: given, touch = false, phone = false, labels = {} } = {}) {
   const colors = brandColors(given)
   const sizes = sizeDefaults(touch)
   const action = actionColor(colors.primary)
@@ -249,7 +258,7 @@ export function buildTheme({ colors: given, touch = false, labels = {} } = {}) {
       Accordion: { defaultProps: { keepMountedMode: 'display-none' } },
       Collapse: { defaultProps: { keepMountedMode: 'display-none' } },
       Dialog: { defaultProps: { withBorder: false } },
-      Modal: { defaultProps: { centered: true, padding: 'lg' } },
+      Modal: { defaultProps: { centered: true, padding: 'lg' }, ...(phone ? { styles: phoneModal } : {}) },
       Paper: { defaultProps: { radius: 'md' } },
       // a state is read whole: a crowded table or header row gives the room to the other columns
       // (Mantine's badge shrinks to an ellipsis, «B…» for Bozza)
