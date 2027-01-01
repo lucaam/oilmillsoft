@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader, Select } from '@mantine/core'
+import { Loader, Select, VisuallyHidden } from '@mantine/core'
 import { NetworkError, OfflineError, apiFetch } from '../lib/api'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { addToCustomerIndex, loadSnapshot } from '../offline/readCache'
@@ -148,10 +148,15 @@ export default function CustomerPicker({ value, onChange, label: fieldLabel, ...
         onChange(item ? item.value : '')
       }}
       placeholder={online ? t('customer_picker.placeholder') : t('customer_picker.offline_placeholder')}
-      nothingFoundMessage={loading
-        ? <Loader size="xs" role="status" aria-label={t('ui.searching')} data-test-subj="customer-picker-searching" />
-        : t('customer_picker.none')}
+      nothingFoundMessage={loading ? <Loader size="xs" data-test-subj="customer-picker-searching" /> : t('customer_picker.none')}
       rightSection={loading ? <Loader size="xs" /> : undefined}
+      // a live region present before it speaks, beside the field: a screen reader hears the wait
+      inputContainer={(field) => (
+        <>
+          {field}
+          <VisuallyHidden role="status">{loading ? t('ui.searching') : ''}</VisuallyHidden>
+        </>
+      )}
       {...rest}
     />
   )

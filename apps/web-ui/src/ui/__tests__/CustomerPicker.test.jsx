@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { typeInto } from '../../test/type'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
@@ -35,17 +35,20 @@ function Refused() {
   )
 }
 
-// A fetch that answers when the test says so.
-function heldFetch() {
-  const calls = []
-  let release
-  const answer = new Promise((resolve) => { release = resolve })
-  const fetchMock = vi.fn(async (url) => {
-    calls.push(String(url))
-    return json(await answer)
-  })
-  return { fetchMock, calls, release: (body) => act(async () => { release(body) }) }
+// A fetch whose searches answer when the test says so, each by its text.
+function heldSearches() {
+  const waiting = new Map()
+  const fetchMock = vi.fn((url) => new Promise((resolve) => {
+    waiting.set(new URL(String(url), 'http://mill').searchParams.get('search'), (body) => resolve(json(body)))
+  }))
+  return {
+    fetchMock,
+    asked: (text) => waiting.has(text),
+    answer: (text, body) => act(async () => { waiting.get(text)(body) }),
+  }
 }
+// the live region beside the field (the probe's <output> is a status too): empty until a search is on its way
+const announced = () => within(screen.getByTestId('picker').closest('.mantine-Select-root')).getByRole('status')
 
 describe('CustomerPicker', () => {
   it('searches the server as the user types and returns the id of the choice', async () => {
@@ -133,18 +136,41 @@ describe('CustomerPicker', () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(['/api/v1/customers/?search=ross&page_size=20'])
   })
 
-  it('shows a loader until the first answer, then «Nessun cliente trovato» if there is none', async () => {
-    const held = heldFetch()
+  it('shows a loader until the first answer, then «Nessun cliente trovato» if there is none, and says the wait to a screen reader', async () => {
+    const held = heldSearches()
     vi.stubGlobal('fetch', held.fetchMock)
     renderUi(<Probe />)
+    expect(announced()).toHaveTextContent(/^Ricerca in corso$/) // the customers read on mount
     fireEvent.click(screen.getByTestId('picker'))
-    expect(screen.getByRole('status', { name: 'Ricerca in corso' })).toBeInTheDocument()
+    expect(screen.getByTestId('customer-picker-searching')).toBeInTheDocument()
     expect(screen.queryByText('Nessun cliente trovato')).toBeNull()
-    await waitFor(() => expect(held.calls).toEqual(['/api/v1/customers/?search=&page_size=20']))
-    expect(screen.getByRole('status', { name: 'Ricerca in corso' })).toBeInTheDocument() // the request on its way
+    await waitFor(() => expect(held.asked('')).toBe(true))
+    expect(screen.getByTestId('customer-picker-searching')).toBeInTheDocument() // the request on its way
     expect(screen.queryByText('Nessun cliente trovato')).toBeNull()
-    await held.release({ count: 0, next: null, previous: null, results: [] })
+    expect(announced()).toHaveTextContent(/^Ricerca in corso$/)
+    await held.answer('', { count: 0, next: null, previous: null, results: [] })
     expect(await screen.findByText('Nessun cliente trovato')).toBeInTheDocument()
-    expect(screen.queryByRole('status', { name: 'Ricerca in corso' })).toBeNull()
+    expect(screen.queryByTestId('customer-picker-searching')).toBeNull()
+    expect(announced()).toHaveTextContent(/^$/)
+  })
+
+  it('never lets the answer of an older search replace a newer one, nor end its wait', async () => {
+    const held = heldSearches()
+    vi.stubGlobal('fetch', held.fetchMock)
+    renderUi(<Probe />)
+    const input = screen.getByTestId('picker')
+    typeInto(input, 'ro')
+    await waitFor(() => expect(held.asked('ro')).toBe(true))
+    typeInto(input, 'ross')
+    // «ro» answers while «ross» still waits for its turn
+    await held.answer('ro', { results: [MARIO, ANNA] })
+    expect(held.asked('ross')).toBe(false)
+    expect(screen.queryAllByRole('option')).toEqual([])
+    expect(announced()).toHaveTextContent(/^Ricerca in corso$/)
+    expect(screen.getByTestId('customer-picker-searching')).toBeInTheDocument()
+    await waitFor(() => expect(held.asked('ross')).toBe(true))
+    await held.answer('ross', { results: [ROSSI] })
+    expect(await shownOptions()).toEqual(['C0007 - Mario Rossi'])
+    expect(announced()).toHaveTextContent(/^$/)
   })
 })
