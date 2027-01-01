@@ -4,8 +4,10 @@ that raise it."""
 import re
 import uuid
 
+import psycopg
 import pytest
 from django.core.cache import cache
+from django.db import OperationalError
 from rest_framework.exceptions import NotFound, Throttled
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
@@ -13,6 +15,7 @@ from rest_framework.views import APIView
 
 from oilmill.errors import DomainError
 from oilmill.models import BottlingOrder, IdempotencyKey
+from oilmill.services import bottling
 from oilmill.services.bottling import BottlingError
 from oilmill.services.queue import QueueError
 from oilmill.tests import cooperative_helpers
@@ -104,6 +107,41 @@ def test_a_throttled_request_is_told_in_italian_when_to_retry():
                           (Throttled(), "Troppe richieste: riprova più tardi.")):
         response = Refusing.as_view(error=error)(factory.get("/"))
         assert (response.status_code, response.data) == (429, {"detail": detail, "code": "throttled"})
+
+
+def _database_error(cause):
+    error = OperationalError(str(cause))
+    error.__cause__ = cause  # as Django's DatabaseErrorWrapper raises it
+    return error
+
+
+def test_a_deadlock_is_a_503_to_retry_and_any_other_database_error_stays_a_500(caplog):
+    for cause in (psycopg.errors.DeadlockDetected("deadlock detected"),
+                  psycopg.errors.SerializationFailure("could not serialize access")):
+        response = Refusing.as_view(error=_database_error(cause))(factory.get("/"))
+        assert (response.status_code, response.data, response.headers["Retry-After"]) == (
+            503, {"detail": "Un'altra operazione ha appena cambiato gli stessi dati: riprova.", "code": "database_conflict"}, "1")
+    assert [record.levelname for record in caplog.records if record.name == "oilmill.errors"] == ["WARNING", "WARNING"]
+    with pytest.raises(OperationalError):
+        Refusing.as_view(error=_database_error(psycopg.errors.AdminShutdown("terminating connection")))(factory.get("/"))
+
+
+def test_a_deadlock_through_an_idempotent_write_is_never_stored_and_the_retry_runs(client, monkeypatch):
+    login(client, R.ROLE_OFFICE)
+    customer, key = CustomerFactory(), str(uuid.uuid4())
+    body = {"customer_id": customer.id, "lines": []}
+
+    def deadlocked(**_kwargs):
+        raise _database_error(psycopg.errors.DeadlockDetected("deadlock detected"))
+
+    monkeypatch.setattr(bottling, "create_order", deadlocked)
+    first = post(client, TL_ORDERS, body, HTTP_IDEMPOTENCY_KEY=key)
+    assert (first.status_code, first.json()["code"]) == (503, "database_conflict")
+    assert not IdempotencyKey.objects.filter(key=key).exists()
+    monkeypatch.undo()
+    retried = post(client, TL_ORDERS, body, HTTP_IDEMPOTENCY_KEY=key)
+    assert (retried.status_code, retried.json()["code"]) == (400, "lines_required")
+    assert "Idempotent-Replayed" not in retried.headers
 
 
 def test_the_field_errors_of_a_validation_stay_as_they_are(client):

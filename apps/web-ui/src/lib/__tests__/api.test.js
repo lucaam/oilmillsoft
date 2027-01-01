@@ -224,7 +224,9 @@ describe('describeError', () => {
       // the undo of an addition that would leave the partita without weighings (the header's undo)
       'partita_would_be_empty',
       // the DDT of a pomace exit saved without its counterparty
-      'movement_without_counterparty']
+      'movement_without_counterparty',
+      // a deadlock the database rolled back (503 with Retry-After)
+      'database_conflict']
     try {
       await i18n.changeLanguage('en')
       for (const code of codes) {
