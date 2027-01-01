@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { useRef, useState } from 'react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { typeInto } from '../../test/type'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { objectStore } from '../../offline/db'
 import { bindReadCacheUser, saveSnapshot } from '../../offline/readCache'
@@ -22,6 +22,29 @@ function Probe({ initial = '' }) {
       <output data-test-subj="value">{String(value)}</output>
     </>
   )
+}
+
+// A form that refused its save: the error under the picker, the focus put on it by the page.
+function Refused() {
+  const field = useRef(null)
+  return (
+    <>
+      <CustomerPicker ref={field} label="Cliente" value="" onChange={() => {}} error="Il cliente è obbligatorio" data-test-subj="picker" />
+      <button type="button" onClick={() => field.current.focus()}>Registra pesata</button>
+    </>
+  )
+}
+
+// A fetch that answers when the test says so.
+function heldFetch() {
+  const calls = []
+  let release
+  const answer = new Promise((resolve) => { release = resolve })
+  const fetchMock = vi.fn(async (url) => {
+    calls.push(String(url))
+    return json(await answer)
+  })
+  return { fetchMock, calls, release: (body) => act(async () => { release(body) }) }
 }
 
 describe('CustomerPicker', () => {
@@ -73,5 +96,55 @@ describe('CustomerPicker', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     typeInto(input, 'mario')
     await waitFor(async () => expect(await shownOptions()).toEqual(['C0001 - Mario Rossi']))
+  })
+
+  it('keeps the error of a refused save in view when the page focuses it, and opens on a click or an arrow key', async () => {
+    // the list opened from the keyboard scrolls to its option: jsdom has no scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
+    onTestFinished(() => { delete Element.prototype.scrollIntoView })
+    const fetchMock = vi.fn(async () => json({ results: [ROSSI] }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderUi(<Refused />)
+    const input = screen.getByTestId('picker')
+    fireEvent.click(screen.getByRole('button', { name: 'Registra pesata' }))
+    expect(input).toHaveFocus()
+    expect(screen.getByText('Il cliente è obbligatorio')).toBeVisible()
+    expect(screen.queryByRole('listbox')).toBeNull()
+    // the customers it reads on mount come back, and the list still waits for the user
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('Il cliente è obbligatorio')).toBeVisible()
+
+    fireEvent.keyDown(input, { key: 'ArrowDown', code: 'ArrowDown' })
+    expect(await shownOptions()).toEqual(['C0007 - Mario Rossi'])
+    fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    fireEvent.click(input)
+    expect(await shownOptions()).toEqual(['C0007 - Mario Rossi'])
+  })
+
+  it('searches what is typed when the typing opens the list, never the whole list first', async () => {
+    const fetchMock = vi.fn(async (url) => json({ results: String(url).includes('search=ross') ? [ROSSI] : [MARIO, ANNA] }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderUi(<Probe />)
+    typeInto(screen.getByTestId('picker'), 'ross')
+    expect(await shownOptions()).toEqual(['C0007 - Mario Rossi'])
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(['/api/v1/customers/?search=ross&page_size=20'])
+  })
+
+  it('shows a loader until the first answer, then «Nessun cliente trovato» if there is none', async () => {
+    const held = heldFetch()
+    vi.stubGlobal('fetch', held.fetchMock)
+    renderUi(<Probe />)
+    fireEvent.click(screen.getByTestId('picker'))
+    expect(screen.getByRole('status', { name: 'Ricerca in corso' })).toBeInTheDocument()
+    expect(screen.queryByText('Nessun cliente trovato')).toBeNull()
+    await waitFor(() => expect(held.calls).toEqual(['/api/v1/customers/?search=&page_size=20']))
+    expect(screen.getByRole('status', { name: 'Ricerca in corso' })).toBeInTheDocument() // the request on its way
+    expect(screen.queryByText('Nessun cliente trovato')).toBeNull()
+    await held.release({ count: 0, next: null, previous: null, results: [] })
+    expect(await screen.findByText('Nessun cliente trovato')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Ricerca in corso' })).toBeNull()
   })
 })
