@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Box, Button, Group, Modal, SimpleGrid, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
 import { can } from '../capabilities'
+import useLayoutMode from '../hooks/useLayoutMode'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
 import { saveBlob } from '../lib/download'
@@ -50,6 +51,7 @@ export function revenueRow(row) {
 export default function RevenueTodayPage({ user }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
+  const { cards } = useLayoutMode()
   const [searchParams, setSearchParams] = useSearchParams()
   const today = millToday()
   const paramFrom = searchParams.get('date_from')
@@ -63,6 +65,7 @@ export default function RevenueTodayPage({ user }) {
   const [error, setError] = useState('')
   const [lastLoaded, setLastLoaded] = useState(null)
   const [groupWeighings, setGroupWeighings] = useState(true)
+  // the details a person opened or closed, by customer; the others follow the default
   const [toggled, setToggled] = useState({})
   const [priceTarget, setPriceTarget] = useState(null)
   const [priceValue, setPriceValue] = useState('')
@@ -135,8 +138,10 @@ export default function RevenueTodayPage({ user }) {
   const statsLoading = loading && !current
 
   const oneDay = dateFrom === dateTo
-  const isExpanded = (id) => (groupWeighings ? !toggled[id] : Boolean(toggled[id]))
-  const toggleDetails = (row) => setToggled((previous) => ({ ...previous, [row.customer_id]: !previous[row.customer_id] }))
+  // grouped, the details start open; as cards (a phone) they start closed, or the first customer is a screen down
+  const openByDefault = groupWeighings && !cards
+  const isExpanded = (id) => toggled[id] ?? openByDefault
+  const toggleDetails = (row) => setToggled((previous) => ({ ...previous, [row.customer_id]: !(previous[row.customer_id] ?? openByDefault) }))
   const changeGrouping = (checked) => {
     setGroupWeighings(checked)
     setToggled({})
@@ -333,8 +338,8 @@ export default function RevenueTodayPage({ user }) {
   return (
     <Page
       title={t('nav.revenue_today')}
-      description={current
-        ? t('revenue_today.description', { date: title, customers: rows.length, kg: formatKg(totalKg, 1) })
+      description={current && lastLoaded
+        ? t('revenue_today.description', { date: title, time: formatTime(lastLoaded) })
         : t('revenue_today.title', { date: title })}
       help="revenue_today"
       actions={(
@@ -345,7 +350,7 @@ export default function RevenueTodayPage({ user }) {
     >
       <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
         {stats.map(([key, value]) => (
-          <StatTile key={key} title={t(`revenue_today.stats.${key}`)} value={value} titlePosition="bottom" loading={statsLoading} testSubj={`revenue-stat-${key}`} />
+          <StatTile key={key} title={t(`revenue_today.stats.${key}`)} value={value} loading={statsLoading} testSubj={`revenue-stat-${key}`} />
         ))}
       </SimpleGrid>
       {rangeInvalid && (

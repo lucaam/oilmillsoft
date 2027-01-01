@@ -93,14 +93,14 @@ describe('RevenueTodayPage', () => {
     expect(partitaLines.mock.calls.some(([props]) => props.lines === MARIO.partita_lines)).toBe(true)
   })
 
-  it('sums the period in four figures, each value above its name', async () => {
+  it('sums the period in four figures, each name above its value as on the dashboard', async () => {
     renderPage()
     await screen.findByTestId('revenue-row-C0001')
-    expect(screen.getByTestId('revenue-stat-total')).toHaveTextContent(/^74,97 €Totale stimato$/)
-    expect(screen.getByTestId('revenue-stat-olives')).toHaveTextContent(/^697,8 kgOlive pesate \(validate\)$/)
+    expect(screen.getByTestId('revenue-stat-total')).toHaveTextContent(/^Totale stimato74,97 €$/)
+    expect(screen.getByTestId('revenue-stat-olives')).toHaveTextContent(/^Olive pesate \(validate\)697,8 kg$/)
     // Anna's weighing has no price: one customer of two is priced
-    expect(screen.getByTestId('revenue-stat-with_price')).toHaveTextContent(/^1Clienti con prezzo$/)
-    expect(screen.getByTestId('revenue-stat-avg_price')).toHaveTextContent(/^0,15 €\/kgPrezzo medio$/)
+    expect(screen.getByTestId('revenue-stat-with_price')).toHaveTextContent(/^Clienti con prezzo1$/)
+    expect(screen.getByTestId('revenue-stat-avg_price')).toHaveTextContent(/^Prezzo medio0,15 €\/kg$/)
   })
 
   it('shows a dash in the figures when the revenue could not be read, never a zero', async () => {
@@ -108,15 +108,40 @@ describe('RevenueTodayPage', () => {
     renderPage()
     await screen.findByTestId('data-table-error')
     for (const [key, name] of [['total', 'Totale stimato'], ['olives', 'Olive pesate (validate)'], ['with_price', 'Clienti con prezzo'], ['avg_price', 'Prezzo medio']]) {
-      expect(screen.getByTestId(`revenue-stat-${key}`)).toHaveTextContent(`—${name}`)
+      expect(screen.getByTestId(`revenue-stat-${key}`)).toHaveTextContent(`${name}—`)
     }
   })
 
-  it('is titled as its menu entry, the period and its totals in the line under it', async () => {
-    renderPage()
-    await screen.findByTestId('revenue-row-C0001')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Ricavi di oggi$/)
-    expect(screen.getByTestId('page-description')).toHaveTextContent('Ricavi stimati — 13/11/2026 · 2 clienti, 697,8 kg')
+  it('is titled as its menu entry, the period and the time it was read in the line under it (the totals are the figures\')', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-13T09:42:00Z'))
+    try {
+      renderPage()
+      await screen.findByTestId('revenue-row-C0001')
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Ricavi di oggi$/)
+      expect(screen.getByTestId('page-description')).toHaveTextContent(/^Ricavi stimati — 13\/11\/2026 · aggiornati alle 10:42$/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('on a phone starts with the details closed, and opens those of a customer on its button', async () => {
+    window.innerWidth = 412
+    try {
+      renderPage()
+      const card = await screen.findByTestId('revenue-row-C0001')
+      expect(screen.queryByTestId('revenue-details-panel')).toBeNull()
+      const details = within(card).getByTestId('revenue-details')
+      expect(details).toHaveTextContent('Dettagli')
+      fireEvent.click(details)
+      expect(within(card).getByTestId('revenue-details-panel')).toBeInTheDocument()
+      expect(screen.getAllByTestId('revenue-details-panel')).toHaveLength(1)
+      expect(within(card).getByTestId('revenue-details')).toHaveTextContent('Nascondi dettagli')
+      fireEvent.click(within(card).getByTestId('revenue-details'))
+      expect(screen.queryByTestId('revenue-details-panel')).toBeNull()
+    } finally {
+      window.innerWidth = 1024
+    }
   })
 
   it('shows the time of a weighing for one day, the day and the time over more days, never the seconds', async () => {
