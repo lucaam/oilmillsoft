@@ -52,3 +52,8 @@ tr[data-highlighted] > .end {
   min-height: var(--app-touch-target, 0);
   cursor: pointer;
 }
+
+/* A card's value that wraps: a long code or name breaks anywhere rather than widen the card. */
+.wraps {
+  overflow-wrap: anywhere;
+}

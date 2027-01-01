@@ -1,7 +1,8 @@
 import { Box, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
 import { columnKey } from './columns'
-import { RowCheckbox, cellContent, highlightAttributes, isEmptyContent, rowAttributes } from './cells'
+import { RowCheckbox, cellContent, highlightAttributes, isEmptyContent, keepsWhole, rowAttributes, truncated } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
+import classes from './TableView.module.css'
 
 const SELECTED_BG = 'var(--app-selection)'
 const renderList = (props) => <dl {...props} />
@@ -57,16 +58,14 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
       </Group>
       {pairs.length > 0 && (
         <SimpleGrid cols={2} spacing="xs" verticalSpacing={2} mt={4} mb={0} renderRoot={renderList}>
-          {pairs.map(({ column, content }, index) => {
-            // a text is cut to its line; a badge or another element is read whole, under its label if need be
-            const text = typeof content === 'string' || typeof content === 'number'
-            return (
-              <Group key={`${index}-${columnKey(column)}`} gap={4} wrap={text ? 'nowrap' : 'wrap'} align="baseline" miw={0}>
-                <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>
-                <Text component="dd" size="xs" m={0} miw={0} truncate={text ? 'end' : undefined}>{content}</Text>
-              </Group>
-            )
-          })}
+          {/* the value beside its label, or under it when it does not fit: read whole, a number or a
+              date on one line; only a long free text (truncateText) is cut, as in the table */}
+          {pairs.map(({ column, content }, index) => (
+            <Group key={`${index}-${columnKey(column)}`} gap={4} wrap="wrap" align="baseline" miw={0}>
+              <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>
+              <Text component="dd" size="xs" m={0} miw={0} className={keepsWhole(column) ? classes.whole : classes.wraps}>{truncated(column, content)}</Text>
+            </Group>
+          ))}
         </SimpleGrid>
       )}
       {primary && (
