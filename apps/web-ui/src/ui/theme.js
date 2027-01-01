@@ -303,12 +303,13 @@ function variantText(shades, surfaces, tint, order, toward) {
   return firstShadeAt(4.5, shades, backgrounds, order, toward)
 }
 
-function accentVariables(theme, scheme) {
+// `selection`: the scheme's selected row, a surface too
+function accentVariables(theme, scheme, selection) {
   const variables = {}
   for (const name of ACCENTS) {
     const shades = theme.colors[name]
     if (scheme === 'light') {
-      const color = variantText(shades, ['#ffffff', NEUTRAL[0], theme.other.selection], LIGHT_TINT, [6, 7, 8, 9], '#000000')
+      const color = variantText(shades, ['#ffffff', NEUTRAL[0], selection], LIGHT_TINT, [6, 7, 8, 9], '#000000')
       // the tint the text is measured on (Mantine 9's own light background is the solid shade 1)
       Object.assign(variables, {
         [`--mantine-color-${name}-light`]: rgba(shades[6], LIGHT_TINT),
@@ -317,8 +318,8 @@ function accentVariables(theme, scheme) {
         [`--mantine-color-${name}-outline`]: color,
       })
     } else {
-      // the cards and the page, and the default buttons and fields (a count on a chip)
-      const color = variantText(shades, [DARK[6], DARK[7], DARK[8]], DARK_TINT, [5, 4, 3, 2, 1, 0], '#ffffff')
+      // the cards and the page, the default buttons and fields (a count on a chip), a selected row
+      const color = variantText(shades, [DARK[6], DARK[7], DARK[8], selection], DARK_TINT, [5, 4, 3, 2, 1, 0], '#ffffff')
       Object.assign(variables, {
         [`--mantine-color-${name}-light`]: rgba(shades[6], DARK_TINT),
         [`--mantine-color-${name}-light-hover`]: rgba(shades[6], DARK_TINT + 0.08),
@@ -354,8 +355,8 @@ function neutralVariants(theme) {
 export function surfaceVariables(theme) {
   const { background } = theme.other.brand
   const neutral = neutralVariants(theme)
-  const [lightAccents, darkAccents] = [accentVariables(theme, 'light'), accentVariables(theme, 'dark')]
   const darkSelection = mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82)
+  const [lightAccents, darkAccents] = [accentVariables(theme, 'light', theme.other.selection), accentVariables(theme, 'dark', darkSelection)]
   return {
     // the height of a control in this mode (a button's): a row with and a row without one line up
     // the least size of a target no Mantine size covers (a section of the navigation, a link,

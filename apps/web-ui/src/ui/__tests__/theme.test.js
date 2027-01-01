@@ -160,12 +160,13 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
-  it('write them readable in dark mode too, on the cards, the page and the default buttons with their tint', () => {
+  it('write them readable in dark mode too, on the cards, the page, the default buttons and a selected row with their tint', () => {
     for (const name of accents) {
       const text = dark[`--mantine-color-${name}-light-color`]
       const shade6 = theme.colors[name][6]
       // dark.6: a default button or a field (the count on a quick filter's chip)
-      for (const surface of [DARK[6], DARK[7], DARK[8]]) {
+      for (const surface of [DARK[6], DARK[7], DARK[8], dark['--app-selection']]) {
+        expect(contrastRatio(text, surface), `${name} on ${surface} itself`).toBeGreaterThanOrEqual(4.5)
         expect(contrastRatio(text, mix(surface, shade6, 0.22)), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
     }
