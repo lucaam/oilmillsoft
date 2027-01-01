@@ -3,8 +3,10 @@
 // operation the outbox is sending: the ones still waiting stay in IndexedDB and leave again
 // after the reload.
 import { registerSW } from 'virtual:pwa-register'
-import { sameVersion } from '../lib/appVersion'
+import { apiFetchBlob } from '../lib/api'
+import { releaseKey, sameVersion } from '../lib/appVersion'
 import { getOutbox } from '../offline/runtime'
+import { currentBuild } from './repair'
 
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 
@@ -24,6 +26,11 @@ let reloadInstead = false
 const RELOADED_FOR_KEY = 'oilmill:pwa-reloaded-for'
 export const REOFFER_AFTER_MS = 10 * 60 * 1000
 let reofferTimer = null
+// a worker that finds nothing new looks again this much later: a rolling deploy can start the
+// backend before the web, and a yard tablet on screen all day would wait for the hourly check
+export const UPDATE_RETRY_AFTER_MS = Object.freeze([2 * 60 * 1000, 10 * 60 * 1000])
+let retryTimers = []
+const BUILD_PROBE_TIMEOUT_MS = 5000
 
 function setState(change) {
   state = Object.freeze({ ...state, ...change })
@@ -75,8 +82,6 @@ function checkAfterRegistration() {
   if (release) lookForRelease(release)
 }
 
-const releaseKey = (server) => `${server.version}+${server.commit ?? ''}`
-
 function readReloadedFor() {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(RELOADED_FOR_KEY))
@@ -95,20 +100,59 @@ function lookForRelease(release) {
   if (worker === 'pending') {
     releaseOnRegistration = release
   } else if (worker) {
-    // a new worker that installs and waits calls onNeedRefresh: the banner. One that finds
-    // nothing means the web still serves the old image, whose bundle a reload would bring
-    // again: the next hourly or visibility check looks once more.
-    worker.update().catch((error) => console.debug('[pwa] update check failed', error))
+    lookWithWorker(release)
   } else {
     const reloaded = readReloadedFor()
     const wait = reloaded?.release === release ? reloaded.at + REOFFER_AFTER_MS - Date.now() : 0
-    if (wait <= 0) {
-      offerReload()
-    } else {
-      clearTimeout(reofferTimer)
-      reofferTimer = setTimeout(offerReload, wait)
-    }
+    scheduleReloadOffer(release, wait)
   }
+}
+
+// A new worker that installs and waits calls onNeedRefresh: the banner. One that finds nothing
+// means the web still serves the old image: it looks again after UPDATE_RETRY_AFTER_MS, then
+// the hourly or visibility check does.
+function lookWithWorker(release) {
+  retryTimers.forEach(clearTimeout)
+  retryTimers = []
+  const found = () => Boolean(worker?.installing || worker?.waiting)
+  const look = () => worker.update().catch((error) => console.debug('[pwa] update check failed', error))
+  look().then(() => {
+    if (found() || release !== offeredRelease) return
+    retryTimers = UPDATE_RETRY_AFTER_MS.map((delay) => setTimeout(() => {
+      if (!found() && release === offeredRelease) look()
+    }, delay))
+  })
+}
+
+// The entry module that /index.html names now (/assets/index-<hash>.js), or null when the web
+// does not answer: fetched with a query of its own, so no cache answers it.
+async function servedBuild() {
+  try {
+    const { blob } = await apiFetchBlob(`${window.location.origin}/index.html?build-probe=${Date.now()}`, { timeoutMs: BUILD_PROBE_TIMEOUT_MS, probe: true })
+    const page = new DOMParser().parseFromString(await blob.text(), 'text/html')
+    return page.querySelector('script[type="module"][src]')?.getAttribute('src') || null
+  } catch {
+    return null
+  }
+}
+
+function scheduleReloadOffer(release, wait) {
+  clearTimeout(reofferTimer)
+  reofferTimer = null
+  retryTimers.forEach(clearTimeout)
+  retryTimers = []
+  if (wait > 0) reofferTimer = setTimeout(() => offerReloadOnProof(release), wait)
+  else offerReloadOnProof(release)
+}
+
+// A reload helps only when the web serves another bundle than this page's: a server on another
+// release can also mean the web is the one ahead, or still behind in a rolling deploy. Until
+// then (or while the web does not answer) it looks again every REOFFER_AFTER_MS.
+async function offerReloadOnProof(release) {
+  const served = await servedBuild()
+  if (release !== offeredRelease) return
+  if (served && served !== currentBuild()) offerReload()
+  else scheduleReloadOffer(release, REOFFER_AFTER_MS)
 }
 
 // After a read of /auth/state/ (`app`, hooks/useCurrentUser.js): a server on another release

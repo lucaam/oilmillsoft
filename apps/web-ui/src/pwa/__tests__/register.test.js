@@ -12,7 +12,7 @@ vi.mock('virtual:pwa-register', () => ({
 // the bundle of a release (lib/appVersion.js reads it once, at import)
 vi.stubEnv('VITE_APP_VERSION', '0.3.0')
 vi.stubEnv('VITE_APP_COMMIT', 'a0a0a0a')
-const { REOFFER_AFTER_MS, UPDATE_CHECK_INTERVAL_MS, applyUpdate, getUpdateState, offerUpdateFor, registerPwa, resetUpdateForTests, subscribeUpdate, waitForIdleOutbox } = await import('../register')
+const { REOFFER_AFTER_MS, UPDATE_CHECK_INTERVAL_MS, UPDATE_RETRY_AFTER_MS, applyUpdate, getUpdateState, offerUpdateFor, registerPwa, resetUpdateForTests, subscribeUpdate, waitForIdleOutbox } = await import('../register')
 
 // The outbox's summary and change listeners, as offline/outbox.js has them.
 function fakeOutbox(summary) {
@@ -124,6 +124,15 @@ describe('a server on another release than the bundle', () => {
     registerPwa()
   }
 
+  // the web's /index.html naming its entry module (null: the web does not answer)
+  function serveIndex(entry) {
+    const fetch = vi.fn(async () => (entry === null
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : new Response(`<!doctype html><script type="module" crossorigin src="${entry}"></script>`, { status: 200, headers: { 'Content-Type': 'text/html' } })))
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+
   function spyReload() {
     const reload = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload })
@@ -187,8 +196,10 @@ describe('a server on another release than the bundle', () => {
   it('without a worker offers a reload, which waits until the outbox stops sending', async () => {
     withoutWorker()
     const reload = spyReload()
+    const fetch = serveIndex('/assets/index-NEW.js')
     offerUpdateFor(NEWER)
-    expect(getUpdateState()).toEqual({ updateAvailable: true, applying: false })
+    await vi.waitFor(() => expect(getUpdateState()).toEqual({ updateAvailable: true, applying: false }))
+    expect(fetch.mock.calls[0][0]).toMatch(/\/index\.html\?build-probe=\d+$/)
 
     const outbox = fakeOutbox({ pending: 1, sending: 1, progress: { done: 0, total: 1 } })
     const applied = applyUpdate({ outbox })
@@ -202,20 +213,23 @@ describe('a server on another release than the bundle', () => {
     expect(updateServiceWorker).not.toHaveBeenCalled()
   })
 
-  it('offers the reload when the registration fails', () => {
+  it('offers the reload when the registration fails', async () => {
     register()
+    serveIndex('/assets/index-NEW.js')
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     offerUpdateFor(NEWER)
     expect(getUpdateState().updateAvailable).toBe(false)
     registerOptions.onRegisterError(new Error('insecure context'))
-    expect(getUpdateState().updateAvailable).toBe(true)
+    await vi.waitFor(() => expect(getUpdateState().updateAvailable).toBe(true))
   })
 
   it('offers again, 10 minutes later, a release the reload did not bring (a rolling deploy)', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     withoutWorker()
     spyReload()
+    serveIndex('/assets/index-NEW.js')
     offerUpdateFor(NEWER)
+    await vi.waitFor(() => expect(getUpdateState().updateAvailable).toBe(true))
     await applyUpdate({ outbox: fakeOutbox(IDLE) })
     // the page after the reload: the web still serves the old bundle, the backend the new one
     const kept = Object.entries(window.sessionStorage)
@@ -224,22 +238,72 @@ describe('a server on another release than the bundle', () => {
     withoutWorker()
     offerUpdateFor(NEWER)
     expect(getUpdateState().updateAvailable).toBe(false)
-    vi.advanceTimersByTime(REOFFER_AFTER_MS - 1000)
+    await vi.advanceTimersByTimeAsync(REOFFER_AFTER_MS - 1000)
     expect(getUpdateState().updateAvailable).toBe(false)
-    vi.advanceTimersByTime(1000)
-    expect(getUpdateState()).toEqual({ updateAvailable: true, applying: false })
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.waitFor(() => expect(getUpdateState()).toEqual({ updateAvailable: true, applying: false }))
   })
 
   it('offers at once a later release than the one the reload was for', async () => {
     withoutWorker()
     spyReload()
+    serveIndex('/assets/index-NEW.js')
     offerUpdateFor(NEWER)
+    await vi.waitFor(() => expect(getUpdateState().updateAvailable).toBe(true))
     await applyUpdate({ outbox: fakeOutbox(IDLE) })
     const kept = Object.entries(window.sessionStorage)
     resetUpdateForTests()
     kept.forEach(([key, value]) => window.sessionStorage.setItem(key, value))
     withoutWorker()
     offerUpdateFor({ version: '0.3.2', commit: 'c2c2c2c' })
-    expect(getUpdateState().updateAvailable).toBe(true)
+    await vi.waitFor(() => expect(getUpdateState().updateAvailable).toBe(true))
+  })
+
+  it('a worker that finds nothing looks again 2 and 10 minutes later, then leaves it to the hourly check', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const registration = registered()
+    offerUpdateFor(NEWER)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(registration.update).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(UPDATE_RETRY_AFTER_MS[0])
+    expect(registration.update).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(UPDATE_RETRY_AFTER_MS[1] - UPDATE_RETRY_AFTER_MS[0])
+    expect(registration.update).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000 - 1)
+    expect(registration.update).toHaveBeenCalledTimes(3) // no more retries (the hourly check is its own timer)
+  })
+
+  it('stops looking again once the new worker is installing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const registration = registered()
+    offerUpdateFor(NEWER)
+    await vi.advanceTimersByTimeAsync(0)
+    registration.installing = {} // the second look found it
+    await vi.advanceTimersByTimeAsync(UPDATE_RETRY_AFTER_MS[1])
+    expect(registration.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('without a worker offers no reload while the web serves this page\'s bundle, and looks again later', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    document.head.innerHTML = '<script type="module" src="/assets/index-OLD.js"></script>'
+    withoutWorker()
+    const fetch = serveIndex('/assets/index-OLD.js') // the web is behind the backend (or ahead of it)
+    offerUpdateFor(NEWER)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(getUpdateState().updateAvailable).toBe(false)
+    serveIndex('/assets/index-NEW.js') // the web's rollout reached this device
+    await vi.advanceTimersByTimeAsync(REOFFER_AFTER_MS)
+    await vi.waitFor(() => expect(getUpdateState().updateAvailable).toBe(true))
+    document.head.innerHTML = ''
+  })
+
+  it('without a worker offers nothing while the web does not answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    withoutWorker()
+    serveIndex(null)
+    offerUpdateFor(NEWER)
+    await vi.advanceTimersByTimeAsync(REOFFER_AFTER_MS * 2)
+    expect(getUpdateState().updateAvailable).toBe(false)
   })
 })
