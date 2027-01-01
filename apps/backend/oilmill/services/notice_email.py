@@ -187,9 +187,11 @@ def blocks(text, *, language=FALLBACK_LANGUAGE, portal_url="") -> list:
 
 
 def footer(config, language) -> list:
-    """The mill's lines at the bottom: its legal name (else its name), the plant's address, the VAT number."""
+    """The mill's lines at the bottom: its legal name (else its name), the plant's address (else the
+    registered office: the plant is filled in only when it differs from it), the VAT number."""
     vat = f"{VAT_LABELS.get(language, VAT_LABELS[FALLBACK_LANGUAGE])} {config.vat_number}" if config.vat_number else ""
-    return [line for line in (config.legal_name or config.mill_name, config.plant_address, vat) if line]
+    address = config.plant_address or config.registered_office
+    return [line for line in (config.legal_name or config.mill_name, address, vat) if line]
 
 
 def layout(config, subject, body, *, language, portal_url="", logo=None, inline=True) -> str:
