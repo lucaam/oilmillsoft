@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed } from '../../../test/confirm'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: () => {} }),
@@ -265,7 +266,7 @@ describe('DestinationBadge', () => {
     expect(within(modal).getByTestId('stock-destination-warning-tank_mixed_origin')).toHaveTextContent('provenienza diversa')
     expect(undoStore.getLastAction()).toBeNull()
     expect(onChanged).not.toHaveBeenCalled()
-    fireEvent.click(within(modal).getByTestId('stock-destination-save'))
+    await clickArmed(within(modal).getByTestId('stock-destination-save'))
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(writes('/destination/').map((request) => request.body)).toEqual([
@@ -278,6 +279,34 @@ describe('DestinationBadge', () => {
       undo: { endpoint: '/milling-batches/31/destination/', method: 'PUT', body: { sian_mode: 't0a' } },
     })
     expect(screen.queryByTestId('stock-destination-modal')).toBeNull()
+  })
+
+  it('confirms a destination only once the confirmation is armed: the second click of a double-click sends nothing', async () => {
+    const answers = [json({ code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tank_mixed_origin', severity: 'warning' }] }, 409)]
+    stubFetch((url, method, body) => {
+      if (method === 'PUT') return answers.shift() ?? json({ batch_id: 31, sian_mode: body.sian_mode, storage_tank: { id: 3, code: 'T001', sian_code: 'S1' }, locked: false, movements: [], warnings: [] })
+      if (url.includes('/milling-batches/31/destination/')) return json({ batch_id: 31, ticket_id: 11, sian_mode: 't0a', storage_tank: null, locked: false, default_destination: 't0a' })
+      if (url.includes('/storage-tanks/')) return json([S1, S2])
+      return json({})
+    })
+    wrap(<DestinationBadge ticket={completedTicket({ id: 31, sian_mode: 't0a', storage_tank: null })} user={as('tablet')} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('stock-destination-badge'))
+    const modal = await screen.findByTestId('stock-destination-modal')
+    await within(modal).findByTestId('stock-destination-current')
+    fireEvent.click(within(modal).getByTestId('stock-destination-t0b'))
+    fireEvent.click(within(modal).getByTestId('stock-destination-tank'))
+    fireEvent.click(await screen.findByTestId('stock-destination-tank-option-T001'))
+    const save = within(modal).getByTestId('stock-destination-save')
+    fireEvent.click(save)
+    const notice = await within(modal).findByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toContainElement(within(modal).getByTestId('stock-destination-warning-tank_mixed_origin'))
+    expect(notice).toHaveFocus()
+    fireEvent.click(save) // the second half of the double-click, on the button that now confirms
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })
+    expect(writes('/destination/')).toHaveLength(1)
+    fireEvent.click(save)
+    await waitFor(() => expect(writes('/destination/')).toHaveLength(2))
+    expect(writes('/destination/').map((request) => request.body.acknowledge)).toEqual([undefined, ['tank_mixed_origin']])
   })
 
   it('hides the undo before while a destination is on its way, and gives it back when it is refused', async () => {
@@ -519,12 +548,41 @@ describe('StockOperationFlyout', () => {
     expect(within(flyout).getByTestId('stock-transfer-warning-tank_mixed_origin')).toHaveTextContent('provenienza diversa')
     expect(within(flyout).getByTestId('stock-transfer-warning-tank_multiple_owners')).toBeInTheDocument()
     expect(onSaved).not.toHaveBeenCalled()
-    fireEvent.click(within(flyout).getByTestId('stock-transfer-save'))
+    await clickArmed(within(flyout).getByTestId('stock-transfer-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     const [first, second] = writes('/stock/transfers/')
     expect(first.body).toEqual({ from_tank_id: 3, to_tank_id: 4, customer_id: 7, kg: '5.5', reason: 'Pulizia della botte' })
     expect(second.body).toEqual({ ...first.body, acknowledge: ['tank_mixed_origin'] })
     expect(second.key).not.toBe(first.key)
+  })
+
+  it('sends no acknowledge on a double-click of «Travasa» nor on Enter: only the armed button confirms the mix', async () => {
+    const answers = [json({ code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tank_mixed_origin', severity: 'warning' }] }, 409)]
+    stubFetch((url) => (url.includes('/admin-policy/stock/') ? SIAN_TERM() : answers.shift() ?? json({ movements: [{ id: 91 }, { id: 92 }], warnings: [] }, 201)))
+    const onSaved = vi.fn()
+    wrap(<StockOperationFlyout kind="transfer" tanks={[STAFF_S1, STAFF_S2]} onClose={vi.fn()} onSaved={onSaved} />)
+    const flyout = screen.getByTestId('stock-transfer-flyout')
+    fireEvent.change(within(flyout).getByTestId('stock-transfer-from'), { target: { value: '3' } })
+    fireEvent.change(within(flyout).getByTestId('stock-transfer-owner'), { target: { value: '7' } })
+    fireEvent.change(within(flyout).getByTestId('stock-transfer-to'), { target: { value: '4' } })
+    fireEvent.change(within(flyout).getByTestId('stock-transfer-kg'), { target: { value: '5.5' } })
+    fireEvent.change(within(flyout).getByTestId('stock-transfer-reason'), { target: { value: 'Pulizia della botte' } })
+    const save = within(flyout).getByTestId('stock-transfer-save')
+    fireEvent.click(save)
+    const notice = await within(flyout).findByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toBe(within(flyout).getByTestId('stock-transfer-confirmation'))
+    expect(notice).toHaveFocus()
+    expect(save).toBeDisabled()
+    fireEvent.click(save) // the second half of the double-click, on «Conferma e registra»
+    fireEvent.submit(within(flyout).getByTestId('stock-transfer-kg').closest('form')) // an Enter in a field
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })
+    expect(writes('/stock/transfers/')).toHaveLength(1)
+    expect(notice).toHaveFocus()
+    fireEvent.submit(within(flyout).getByTestId('stock-transfer-kg').closest('form')) // Enter never confirms
+    expect(writes('/stock/transfers/')).toHaveLength(1)
+    fireEvent.click(save)
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(writes('/stock/transfers/').map((request) => request.body.acknowledge)).toEqual([undefined, ['tank_mixed_origin']])
   })
 
   it('sends a withdrawal once on a double click, with one Idempotency-Key', async () => {
