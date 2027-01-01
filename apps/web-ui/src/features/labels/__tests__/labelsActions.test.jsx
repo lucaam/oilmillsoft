@@ -61,7 +61,8 @@ function serve(routes) {
       unexpected.push(`${method} ${path}`)
       return json({ detail: 'not mocked' }, 404)
     }
-    const [status, answer] = typeof handler === 'function' ? handler(body) : handler
+    // a handler may hold its answer (a promise) to show what the page draws meanwhile
+    const [status, answer] = await (typeof handler === 'function' ? handler(body) : handler)
     return json(answer, status)
   }))
 }
@@ -129,9 +130,10 @@ describe('the failed reads and the empty lists', () => {
     expect(within(flyout).queryByTestId('mill-lot-formats-error')).toBeNull()
   })
 
+  const MOVEMENT = { id: 3, occurred_at: '2026-11-25T10:00:00+01:00', kind: 'gift', format: FORMAT, units: 10, direction: -1, liters: '7.50',
+    tank: null, kg: null, delivery_note: null, quarantine: false, reversed: false, reversible: false }
+
   it('the movements of a lot: a failed read says so, and its retry reads them again', async () => {
-    const MOVEMENT = { id: 3, occurred_at: '2026-11-25T10:00:00+01:00', kind: 'gift', format: FORMAT, units: 10, direction: -1, liters: '7.50',
-      tank: null, kg: null, delivery_note: null, quarantine: false, reversed: false, reversible: false }
     let movements = [500, { detail: 'Movimenti non raggiungibili' }]
     serve({ 'GET /finished-goods/lots/': page([LOT]), 'GET /finished-goods/movements/': () => movements })
     wrap(<StockTab user={office} />)
@@ -139,10 +141,34 @@ describe('the failed reads and the empty lists', () => {
     const history = await screen.findByTestId('fg-movements-L26-0012')
     const alert = await within(history).findByTestId('fg-movements-error')
     expect(alert).toHaveTextContent('Movimenti non raggiungibili')
+    // the failed read is neither an empty history nor one still loading
+    expect(within(history).queryByTestId('data-table-empty')).toBeNull()
+    expect(within(history).queryByText('Nessun elemento')).toBeNull()
+    expect(within(history).queryByTestId('data-table-loading')).toBeNull()
     movements = page([MOVEMENT])
     fireEvent.click(within(alert).getByRole('button', { name: 'Riprova' }))
     expect(await within(history).findByTestId('fg-movement-row-3')).toHaveTextContent('Omaggio')
     expect(within(history).queryByTestId('fg-movements-error')).toBeNull()
+  })
+
+  it('the movements of a lot: loading until the answer, never the empty history nor another lot\'s movements', async () => {
+    const OTHER = { ...LOT, id: 12, lot_code: 'L26-0013' }
+    let answer
+    const held = new Promise((resolve) => { answer = resolve })
+    const replies = [page([MOVEMENT]), held]
+    serve({ 'GET /finished-goods/lots/': page([LOT, OTHER]), 'GET /finished-goods/movements/': () => replies.shift() })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-history'))
+    expect(await within(await screen.findByTestId('fg-movements-L26-0012')).findByTestId('fg-movement-row-3')).toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('fg-lot-row-L26-0013')).getByTestId('fg-lot-history'))
+    const history = await screen.findByTestId('fg-movements-L26-0013')
+    const runs = () => requests.filter((request) => request.path === '/finished-goods/movements/').map((request) => new URLSearchParams(request.query).get('run_id'))
+    await waitFor(() => expect(runs()).toEqual(['11', '12']))
+    expect(within(history).getByTestId('data-table-loading')).toBeInTheDocument()
+    expect(within(history).queryByTestId('fg-movement-row-3')).toBeNull()
+    expect(within(history).queryByTestId('data-table-empty')).toBeNull()
+    answer(page([]))
+    expect(await within(history).findByTestId('data-table-empty')).toHaveTextContent('Nessun elemento')
   })
 
   it('the policy: a failed read says so, with a retry', async () => {
