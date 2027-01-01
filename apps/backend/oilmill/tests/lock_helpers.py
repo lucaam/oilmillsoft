@@ -47,7 +47,7 @@ def run_concurrently(n, fn, *, timeout=TIMEOUT):
         try:
             barrier.wait(timeout=timeout)
             answers[index] = fn(index)
-        except Exception as exc:  # noqa: BLE001 - reported to the test
+        except Exception as exc:  # reported to the test
             errors.append((index, exc))
         finally:
             connection.close()
