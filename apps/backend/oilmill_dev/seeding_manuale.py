@@ -509,8 +509,9 @@ class _Manuale:
         return fmt
 
     def mill_lots(self):
-        three_quarter = self.packaging("MAN075", "0.750", "Bottiglia 0,75 L")
-        half = self.packaging("MAN050", "0.500", "Bottiglia 0,50 L")
+        # the formats of the installation (migration 0080): a second bottle of the same size would show twice
+        three_quarter = self.packaging("BOT075", "0.750", "Bottiglia 0,75 L")
+        half = self.packaging("BOT050", "0.500", "Bottiglia 0,5 L")
         best_before = (self.today + timedelta(days=540)).isoformat()
         self.lot, _warnings = bottling.record_mill_run(
             tank_id=self.sale_tank.id, bulk_kg="96.18", category="evo", labelled=True, best_before=best_before,

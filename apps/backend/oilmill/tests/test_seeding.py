@@ -29,6 +29,7 @@ from oilmill.models import (
     MemberSettlement,
     MillingBatch,
     OliveIntake,
+    PackagingFormat,
     PomaceMovement,
     PriceList,
     ProcessingLine,
@@ -671,6 +672,9 @@ def test_the_manual_profile_shows_neutral_names_and_an_example_sso_provider(manu
     assert AuditEvent.objects.filter(actor_username__in=["amministratore", "ufficio"]).exists()
     assert not AuditEvent.objects.filter(actor_username__startswith="e2e.").exists()
     assert [event.payload for event in AuditEvent.objects.all() if "e2e." in json.dumps(event.payload)] == []
+    # one active format per bottle size: the lots use the installation's, the screenshots list no twins
+    sizes = list(PackagingFormat.objects.filter(is_active=True).values_list("kind", "capacity_liters"))
+    assert len(sizes) == len(set(sizes))
     # a threshold version the superuser can still correct, whatever today is
     assert RegulatoryThreshold.objects.filter(code="COOP_RISTORNO_WITHHOLDING_PERCENT",
                                               valid_from__gt=timezone.localdate()).exists()
