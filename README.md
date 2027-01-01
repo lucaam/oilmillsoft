@@ -17,7 +17,7 @@ Le fasi successive (documenti, registro SIAN, sottoprodotti, imbottigliamento, c
 apps/backend/        Django 5 + DRF + Channels + Celery
   oilmill/           l'applicazione (logica di business in oilmill/services/)
   oilmill_dev/       solo sviluppo ed E2E: endpoint di debug (reset, seed) e manage.py seed_e2e
-apps/web-ui/         React 18 + Vite + Elastic UI (src/lib: client API, formattazione, undo)
+apps/web-ui/         React 19 + Vite 8 + Mantine 9 (src/ui: design system; src/lib: client API, formattazione, undo)
 services/ingestion/  import legacy (ACCDB, Excel, CSV) e daemon dei log del muletto
 tests/e2e/           suite end-to-end Playwright
 docs/                audit, roadmap, contratto di ingest, messa in produzione, linee guida
