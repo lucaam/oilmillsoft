@@ -53,15 +53,15 @@ def audit_data(item) -> dict:
 
 
 def _sync(item, *, actor, reason):
-    """The line of the fact and the open lines of the same (tank, owner), which re-derive their
-    category from the register's stock: every row of every key locked by increasing id first."""
-    key = sources.classification_key(item.id)
+    """The lines of the fact (its own, the O0/T10 of its lots) and the open lines of the same (tank, owner), which
+    re-derive their category from the register's stock: every row of every key locked by increasing id first."""
+    keys = sources.classification_keys(item.id)
     dependents = sorted(set(
         SianOperation.objects.filter(tank_id=item.tank_id, customer_id=item.owner_id, status__in=("draft", "awaiting_second",
                                                                                                     "confirmed"))
-        .exclude(source_key=key).values_list("source_key", flat=True)
+        .exclude(source_key__in=keys).values_list("source_key", flat=True)
     ))
-    return register.sync_keys([key, *dependents], actor=actor, reason=reason)
+    return register.sync_keys([*keys, *dependents], actor=actor, reason=reason)
 
 
 def record(data, *, actor):

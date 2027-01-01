@@ -647,6 +647,13 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             classifications = classifications.filter(classified_on__gte=floor)
         for classification_id, day in classifications.values_list("id", "classified_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
+        # the O0/T10 of the lots "in attesa" a classification reclassified with its tank
+        lots = BottlingRun.objects.filter(reversed_at__isnull=True, reclassified_by__reversed_at__isnull=True,
+                                          reclassified_by__isnull=False)
+        if floor is not None:
+            lots = lots.filter(reclassified_by__classified_on__gte=floor)
+        for run_id, classification_id, day in lots.values_list("id", "reclassified_by_id", "reclassified_by__classified_on"):
+            keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.lot_classification_key(classification_id, run_id)))
         # the C9 of the certifications of the mill's DOP/IGP oil
         from ...models import DopCertification
 

@@ -6,7 +6,7 @@ fields, the document and the default notes), None when the fact is gone; a key n
 import re
 from datetime import datetime, time, timedelta
 
-from django.db.models import Q, Sum
+from django.db.models import DecimalField, F, Q, Sum
 from django.utils import timezone
 
 from ... import oil_categories
@@ -42,7 +42,8 @@ KEY_PATTERN = re.compile(
     r"|run:(?P<run>\d+)(?::(?P<run_step>TL2))?"
     r"|ddt:(?P<ddt>\d+):run:(?P<ddt_run>\d+)|settlement:(?P<settlement>\d+):c4"
     r"|declass:(?P<declass>\d+):(?P<declass_side>src|dst:(?:\d+|mill)|bio:(?:\d+|mill))"
-    r"|classification:(?P<classification>\d+)|manual:(?P<manual>[0-9a-f]{32})"
+    # a classification, and the O0/T10 of each lot "in attesa" it reclassified with its tank
+    r"|classification:(?P<classification>\d+)(?::run:(?P<classification_run>\d+))?|manual:(?P<manual>[0-9a-f]{32})"
     r"|pomace:(?P<pomace>\d+)|pomace_inventory:(?P<pomace_inventory>\d+)"
     # the own account, the counter, the finished product
     r"|intake:(?P<intake>\d+)|intake_day:(?P<intake_day_supplier>\d+):(?P<intake_day>\d{8})"
@@ -141,6 +142,30 @@ def bio_key(out_id, owner_id) -> str:
 
 def classification_key(classification_id) -> str:
     return f"classification:{classification_id}"
+
+
+def lot_classification_key(classification_id, run_id) -> str:
+    """The O0 (T10 a customer's lot) of a lot "in attesa" that the classification of its tank reclassified."""
+    return f"classification:{classification_id}:run:{run_id}"
+
+
+def classification_keys(classification_id) -> list:
+    """Its own key, then the O0/T10 of its lots: those linked and those with a line (put back "in attesa")."""
+    prefix = f"{classification_key(classification_id)}:run:"
+    keys = set(SianOperation.objects.filter(source_key__startswith=prefix).values_list("source_key", flat=True))
+    keys.update(lot_classification_key(classification_id, run_id)
+                for run_id in BottlingRun.objects.filter(reclassified_by_id=classification_id).values_list("id", flat=True))
+    return [classification_key(classification_id), *sorted(keys)]
+
+
+def lot_classification_keys(run_id) -> list:
+    """The keys of the O0/T10 of a lot: of the classification linked to it and of those with a line."""
+    keys = set(SianOperation.objects.filter(bottling_run_id=run_id, source_key__regex=r"^classification:[0-9]+:run:")
+               .values_list("source_key", flat=True))
+    linked = BottlingRun.objects.filter(pk=run_id).values_list("reclassified_by_id", flat=True).first()
+    if linked is not None:
+        keys.add(lot_classification_key(linked, run_id))
+    return sorted(keys)
 
 
 def manual_key(token) -> str:
@@ -1114,6 +1139,61 @@ def classification_spec(classification_id, policy):
                  **_provenance(group, policy), **end, **document)
 
 
+def lot_liters_before(run, item):
+    """The litres of the lot before ``item`` (``before_lot_classification``), the quarantine included."""
+    if run.owner_id is None:
+        from ...models import FinishedGoodsMovement as FGM
+
+        cutoff = min(start_of(item.classified_on + timedelta(days=1)), item.created_at)
+        total = (FGM.objects.filter(run_id=run.id, occurred_at__lt=cutoff, reversed_by__isnull=True)
+                 .exclude(kind=FGM.KIND_REVERSAL).order_by()
+                 .aggregate(total=Sum(F("liters") * F("direction"), output_field=DecimalField(max_digits=12, decimal_places=2))))
+        return quantize(total["total"] or ZERO)
+    returned = (
+        DeliveryNoteLine.objects.filter(run_id=run.id, kind=DeliveryNoteLine.KIND_PACKAGED, note__status=DeliveryNote.STATUS_ISSUED)
+        .filter(Q(note__issued_on__lt=item.classified_on) | Q(note__issued_on=item.classified_on, note__created_at__lt=item.created_at))
+        .aggregate(total=Sum("liters"))["total"]
+    )
+    return quantize(run.liters_obtained - (returned or ZERO))
+
+
+def lot_classification_spec(classification_id, run_id, policy):
+    """The O0/T10 of a lot "in attesa" reclassified with its tank (``bottling.reclassify_pending_lots``), or None."""
+    # in litres with the lot and no tank, from "in attesa" to the tank's category, the test report as the document
+    # (docs/specs/confezionato-lampante-e-attesa.md §3.1: that O0 takes a lot is to be verified with the ICQRF)
+    run = (BottlingRun.objects.select_related("reclassified_by__tank", "reclassified_by__analysis__laboratory",
+                                              "reclassified_by__analysis__panel").filter(pk=run_id).first())
+    if run is None or run.reversed_at is not None or run.reclassified_by_id != classification_id:
+        return None
+    item = run.reclassified_by
+    if item.reversed_at is not None or _before_start(item.classified_on, policy):
+        return None
+    liters = lot_liters_before(run, item)
+    if liters <= 0:
+        return None
+    third = run.owner_id is not None
+    category_to = normalize_category(item.category_to)
+    label = oil_categories.label(category_to) or category_to
+    notes = f"Classificazione del lotto {run.lot_code}: {label}, con l'olio della botte {item.tank.code} (classificazione n. {item.id})."
+    document = {}
+    if item.analysis_id is not None:
+        notes = f"{notes} {lab_report_note(item.analysis)}"
+        document = {"document_type": "lab_report", "document_number": item.analysis.report_number[:40],
+                    "document_date": item.analysis.report_date}
+    elif item.analysis_ref:
+        notes = f"{notes} Analisi {item.analysis_ref}."
+    provenance = run_provenance(run, policy)
+    end = {"is_organic_end": provenance["is_organic"], "origin_code_end": provenance["origin_code"],
+           "origin_specific_end": provenance["origin_specific"]}
+    if category_to not in oil_categories.WITH_ORIGIN:  # the lampante has no origin (guida v6 §7.6 p. 55)
+        end.update({"origin_code_end": "", "origin_specific_end": ""})
+    return _spec(lot_classification_key(item.id, run.id), code="T10" if third else "O0", operation_date=item.classified_on,
+                 moment=timezone.make_aware(datetime.combine(item.classified_on, time.max)), customer_id=run.owner_id,
+                 is_third_party=third, bottling_run_id=run.id, oil_liters=liters, category=oil_categories.PENDING,
+                 category_mode="fixed", category_end=category_to, notes=notes[:1000],
+                 dop=_run_dop(run) if run.certification else {}, **provenance, **end, **document)
+
+
 def lab_report_note(analysis) -> str:
     """"Rapporto di prova n. X del gg/mm/aaaa (laboratorio L), panel P.": the note of a T10/O0
     (T11/O1) resting on an analysis."""
@@ -1157,6 +1237,20 @@ def run_provenance(run, policy) -> dict:
     return provenance
 
 
+def before_lot_classification(item, day, recorded_at) -> bool:
+    """Whether a lot's fact of ``day``, recorded at ``recorded_at``, precedes the classification ``item`` of its tank."""
+    # the register in the order of the facts (guida v6 §7.1 p. 53): on the classification's day, those recorded before it
+    return day < item.classified_on or (day == item.classified_on and recorded_at < item.created_at)
+
+
+def lot_category(run, day, recorded_at) -> str:
+    """The lot's category for a fact of ``day``: "in attesa" before the classification that reclassified it."""
+    item = run.reclassified_by if run.reclassified_by_id else None
+    if item is not None and before_lot_classification(item, day, recorded_at):
+        return oil_categories.PENDING
+    return normalize_category(run.category)
+
+
 def run_spec(run_id, policy):
     run = BottlingRun.objects.filter(pk=run_id).first()
     if run is None or run.reversed_at is not None or _before_start(run.performed_on, policy):
@@ -1164,10 +1258,13 @@ def run_spec(run_id, policy):
     # a lot of the mill (no owner) is the mill's own packaging, L or L1 (guida v6 §8.11.6)
     third = run.owner_id is not None
     code = ("TL" if run.labelled else "TL1") if third else ("L" if run.labelled else "L1")
+    # a lot reclassified with its tank was bottled "in attesa": its TL/L stays the fact of that day, and the
+    # lot's own O0/T10 carries the change (docs/specs/confezionato-lampante-e-attesa.md §3.1)
+    category = oil_categories.PENDING if run.reclassified_by_id else normalize_category(run.category)
     spec = _spec(run_key(run.id), code=code, operation_date=run.performed_on, moment=run.performed_at,
                  customer_id=run.owner_id, is_third_party=third, tank_id=run.tank_id, bottling_run_id=run.id,
                  tank_movement_id=run.tank_movement_id, oil_kg=quantize(run.bulk_kg), oil_liters=quantize(run.liters_obtained),
-                 category=normalize_category(run.category), category_mode="fixed",
+                 category=category, category_mode="fixed",
                  dop=_run_dop(run) if run.certification else {}, **run_provenance(run, policy))
     if not spec["category"]:
         return _derived(spec, run.tank_id, run.owner_id, policy)
@@ -1215,7 +1312,7 @@ def labelling_spec(run_id, policy):
         return None
     # the lot's category; a lot recorded without one (before the vocabulary) takes its TL's, else
     # the office chooses it
-    category = normalize_category(run.category) or _tl_category(run.id)
+    category = lot_category(run, day, run.labelled_at) or _tl_category(run.id)
     third = run.owner_id is not None  # L2 for a lot of the mill
     return _spec(labelling_key(run.id), code="TL2" if third else "L2", operation_date=day, moment=run.labelled_at,
                  customer_id=run.owner_id, is_third_party=third, tank_id=run.tank_id, bottling_run_id=run.id, oil_liters=liters,
@@ -1240,9 +1337,9 @@ def ddt_spec(note_id, run_id, policy):
     return _spec(ddt_key(note.id, run_id), code="T9", operation_date=note.issued_on,
                  moment=timezone.make_aware(datetime.combine(note.issued_on, time.min)),
                  customer_id=note.customer_id, is_third_party=True, bottling_run_id=run.id, delivery_note_id=note.id,
-                 oil_liters=liters, category=normalize_category(run.category) or oil_categories.DEFAULT, category_mode="fixed",
-                 document_type="ddt", document_number=f"{note.number}/{note.year}", document_date=note.issued_on,
-                 dop=_run_dop(run, lines) if run.certification else {}, **provenance)
+                 oil_liters=liters, category=lot_category(run, note.issued_on, note.created_at) or oil_categories.DEFAULT,
+                 category_mode="fixed", document_type="ddt", document_number=f"{note.number}/{note.year}",
+                 document_date=note.issued_on, dop=_run_dop(run, lines) if run.certification else {}, **provenance)
 
 
 def settlement_spec(settlement_id, policy):
@@ -1418,7 +1515,7 @@ def fg_movement_spec(movement_id, policy):
     day = local_day(movement.occurred_at)
     if _before_start(day, policy):
         return None
-    category = normalize_category(run.category)
+    category = lot_category(run, day, movement.occurred_at)
     code = FG_CODES.get(movement.kind)
     fields = {
         "code": code, "needs_code": code is None, "operation_date": day, "moment": movement.occurred_at,
@@ -1500,7 +1597,8 @@ def mill_lot_ddt_spec(note, run, lines, policy):
     return _spec(ddt_key(note.id, run.id), code=code, operation_date=note.issued_on,
                  moment=timezone.make_aware(datetime.combine(note.issued_on, time.min)),
                  customer_id=note.customer_id, is_third_party=False, bottling_run_id=run.id, delivery_note_id=note.id,
-                 oil_liters=liters, category=normalize_category(run.category) or oil_categories.DEFAULT, category_mode="fixed",
+                 oil_liters=liters, category=lot_category(run, note.issued_on, note.created_at) or oil_categories.DEFAULT,
+                 category_mode="fixed",
                  document_type="ddt", document_number=f"{note.number}/{note.year}", document_date=note.issued_on,
                  notes=f"Vendita di olio confezionato del lotto {run.lot_code}"[:1000],
                  dop=_run_dop(run, lines) if run.certification else {}, **run_provenance(run, policy))
@@ -1535,6 +1633,8 @@ def spec_for(source_key, *, policy=None):
     if groups["declass"]:
         return declass_spec(int(groups["declass"]), groups["declass_side"], policy)
     if groups["classification"]:
+        if groups["classification_run"]:
+            return lot_classification_spec(int(groups["classification"]), int(groups["classification_run"]), policy)
         return classification_spec(int(groups["classification"]), policy)
     if groups["pomace"]:
         return pomace_spec(int(groups["pomace"]), policy)

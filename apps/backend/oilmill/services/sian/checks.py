@@ -219,7 +219,7 @@ def _unit_checks(results, line):
         results.add(line, "quantity_positive", line.action == CANCEL or positive, "Le quantità devono essere maggiori di zero.")
         return
     has_kg, has_liters = line.oil_kg is not None, line.oil_liters is not None
-    unit = code.unit
+    unit = "l" if lot_change_form(line) else code.unit
     if unit == "kg":
         ok = has_kg and not has_liters
     elif unit == "l":
@@ -251,11 +251,19 @@ def packaged_form(line) -> bool:
     return code is not None and code.unit == UNIT_KG_OR_LITERS and line.oil_liters is not None and line.oil_kg is None
 
 
+def lot_change_form(line) -> bool:
+    """Whether ``line`` classifies a packaged lot: a change code in litres with the lot and no tank."""
+    # the code table has the kg of a tank; the lot in litres follows docs/specs/confezionato-lampante-e-attesa.md
+    # §3.1, to be verified with the ICQRF (the code stays unverified)
+    return (ledger.code_of(line) in CATEGORY_CHANGE_CODES - TRANSFER_CODES and line.bottling_run_id is not None
+            and line.tank_id is None and line.oil_liters is not None and line.oil_kg is None)
+
+
 def _lot_checks(results, line):
     code = line.code if line.code_id else None
     if code is None:
         return
-    if code.requires_lot or code.code == "T9" or packaged_form(line):
+    if code.requires_lot or code.code == "T9" or packaged_form(line) or lot_change_form(line):
         run = line.bottling_run if line.bottling_run_id else None
         ok = run is not None and (line.action == CANCEL or run.reversed_at is None)
         details = {"bottling_run_id": line.bottling_run_id}
@@ -396,7 +404,7 @@ def _subject_check(results, line):
 
 def _tank_check(results, line):
     code = line.code if line.code_id else None
-    if code is None or not code.requires_tank or packaged_form(line):
+    if code is None or not code.requires_tank or packaged_form(line) or lot_change_form(line):
         return  # the packaged form of a code in kg or litres has its lot, not a tank
     missing = []
     if line.tank_id is None:

@@ -1,7 +1,7 @@
-"""The register of a lot of the mill bottled "in attesa" and reclassified with its tank (the O0 of the tank's
-kg): its L, and the S lines that follow, must give the lot one category at every moment (guida SIAN v6
-§7.1 p. 53). Time fixed on 25/11/2026 10:00 Europe/Rome: the oil bought on that day, the lot an hour
-later, the classification of the tank the day after."""
+"""The register of a lot bottled "in attesa" and reclassified with its tank: its L stays "in attesa", its own O0
+(T10 a customer's lot) in litres carries the change, and every line of the lot gives it one category at every
+moment (guida SIAN v6 §7.1 p. 53; docs/specs/confezionato-lampante-e-attesa.md §3.1). Time fixed on 25/11/2026
+10:00 Europe/Rome: the oil bought on that day, the lot an hour later, the classification of the tank the day after."""
 
 from datetime import timedelta
 
@@ -9,11 +9,13 @@ import pytest
 from django.utils import timezone
 
 from oilmill.models import AdminPolicy, BottlingRun, SianOperation
-from oilmill.services import bulk_oil, finished_goods
-from oilmill.services.sian import checks, classifications, ledger, sources
+from oilmill.services import bottling, bulk_oil, finished_goods
+from oilmill.services.sian import checks, classifications, ledger, register, sources
 from oilmill.tests import own_account_helpers as own
+from oilmill.tests.bottling_helpers import criteria_lot, ddt, mill_data
+from oilmill.tests.factories import UserFactory
 from oilmill.tests.label_helpers import mill_lot
-from oilmill.tests.sian_helpers import NOW, line, mark_sent
+from oilmill.tests.sian_helpers import NOW, line, mark_sent, setup_time
 
 pytestmark = pytest.mark.django_db
 REASON = "Analisi chimico-fisica e panel test"
@@ -21,11 +23,6 @@ NO_ANALYSIS = {"acknowledge": ["analysis_missing"], "override_reason": "Analisi 
 # the lot's own lines that give it a category: its packaging (L, L1, L2), a classification (O0, O1)
 PACKAGING_CODES = ("L", "L1", "L2")
 CLASSIFICATION_CODES = ("O0", "O1")
-UNFIXED = pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="the lots reclassified with their tank get no line of their own in litres: "
-           "docs/specs/confezionato-lampante-e-attesa.md §3.1",
-)
 
 
 def _at(monkeypatch, moment):
@@ -68,7 +65,6 @@ def _lot_category_before(run, operation):
     return category
 
 
-@UNFIXED
 def test_a_lot_whose_l_was_sent_in_attesa_leaves_with_the_category_the_register_gives_it(monkeypatch):
     run, fmt, _purchase, l_line, _o0 = _reclassified_lot(monkeypatch, l_sent=True)
     movement, _warnings = finished_goods.record_movement(run, fmt, kind="shop_transfer", units=2, occurred_at=None,
@@ -79,10 +75,127 @@ def test_a_lot_whose_l_was_sent_in_attesa_leaves_with_the_category_the_register_
         f"the L (status {l_line.status}) gives the lot {in_register!r}, its S9 carries {s9.category!r}")
 
 
-@UNFIXED
 def test_a_lot_whose_l_was_not_sent_keeps_an_l_coherent_with_the_tanks_stock(monkeypatch):
     run, _fmt, purchase, l_line, o0 = _reclassified_lot(monkeypatch, l_sent=False)
     results = checks.run([purchase, l_line, o0], policy=AdminPolicy.get_current())
     consistent = next(result for result in results[l_line.id] if result["code"] == "category_consistent")
     assert consistent["passed"], (
         f"the L of 25/11 is {l_line.category!r} before the O0 of 26/11: {consistent.get('problems')}")
+
+
+def _checks(operation):
+    results = checks.run([operation], policy=AdminPolicy.get_current())[operation.id]
+    return {result["code"]: result["passed"] for result in results}
+
+
+def test_a_lot_reclassified_with_its_tank_gets_its_own_o0_in_litres_from_in_attesa(monkeypatch):
+    run, _fmt, _purchase, l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=False)
+    lot_o0 = line(sources.lot_classification_key(tank_o0.source_key.split(":")[1], run.id))
+    assert lot_o0 is not None
+    assert (lot_o0.code.code, lot_o0.bottling_run_id, lot_o0.tank_id, lot_o0.customer_id, lot_o0.is_third_party) == (
+        "O0", run.id, None, None, False)
+    assert (str(lot_o0.oil_liters), lot_o0.oil_kg, lot_o0.category, lot_o0.category_end) == ("7.50", None, "pending", "evo")
+    assert lot_o0.operation_date.isoformat() == "2026-11-26"
+    assert lot_o0.notes.startswith(f"Classificazione del lotto {run.lot_code}: Olio extra vergine di oliva, con l'olio della botte ")
+    assert l_line.category == "pending"
+    passed = _checks(lot_o0)
+    assert {code: passed[code] for code in ("unit_consistency", "quantity_positive", "lot_ddt_linked", "category_consistent")} == {
+        "unit_consistency": True, "quantity_positive": True, "lot_ddt_linked": True, "category_consistent": True}
+    assert "tank_code" not in passed
+
+
+def test_the_lot_o0_classifies_the_litres_left_before_the_classification_and_the_exits_keep_their_side(monkeypatch):
+    own.setup(monkeypatch)
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    storage = own.tank()
+    bulk_oil.record_oil_purchase({"supplier_id": own.supplier("IT").id, "tank_id": storage.id, "kg": "1000.00",
+                                  "category": "pending"}, actor=own.office())
+    _at(monkeypatch, NOW + timedelta(hours=1))
+    run, _warnings, fmt = mill_lot(storage, kg="6.87", units=10, category="pending", acknowledge=["tl_unclassified"])
+    _at(monkeypatch, NOW + timedelta(hours=2))
+    broken, _warnings = finished_goods.record_movement(run, fmt, kind="breakage", units=1, occurred_at=None, actor=own.office(),
+                                                       reason="Bottiglia caduta dal bancale")
+    _at(monkeypatch, NOW + timedelta(days=1))
+    item = classifications.record({"tank_id": storage.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=own.office())
+    _at(monkeypatch, NOW + timedelta(days=1, hours=1))
+    gift, _warnings = finished_goods.record_movement(BottlingRun.objects.get(pk=run.pk), fmt, kind="gift", units=2,
+                                                     occurred_at=None, actor=own.office())
+    key = sources.lot_classification_key(item.id, run.id)
+    register.sync_keys([key, sources.fg_movement_key(broken.id)], actor=None)
+    # 10 bottles of 0.75 L, one broken before the classification: 6.75 L classified, the gift after it takes them
+    assert str(line(key).oil_liters) == "6.75"
+    assert (line(sources.fg_movement_key(broken.id)).category, line(sources.fg_movement_key(gift.id)).category) == ("pending", "evo")
+
+
+def test_the_reversal_of_the_tanks_classification_cancels_the_lots_o0_and_leaves_its_l_in_attesa(monkeypatch):
+    run, _fmt, _purchase, l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=False)
+    item_id = int(tank_o0.source_key.split(":")[1])
+    key = sources.lot_classification_key(item_id, run.id)
+    classifications.reverse(item_id, reason="Classificazione registrata per errore", actor=UserFactory(role="admin"))
+    assert BottlingRun.objects.get(pk=run.pk).category == "pending"
+    assert (line(key).status, line(key).revision) == ("cancelled", 0)
+    l_line.refresh_from_db()
+    assert (l_line.status, l_line.category) == ("draft", "pending")
+
+
+def test_the_reversal_of_the_tanks_classification_after_the_lots_o0_was_sent_gives_its_cancellation(monkeypatch):
+    run, _fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=True)
+    item_id = int(tank_o0.source_key.split(":")[1])
+    key = sources.lot_classification_key(item_id, run.id)
+    mark_sent(line(key))
+    classifications.reverse(item_id, reason="Classificazione registrata per errore", actor=UserFactory(role="admin"))
+    cancel = line(key)
+    assert (cancel.revision, cancel.action, cancel.status, str(cancel.oil_liters)) == (1, "cancel", "draft", "7.50")
+
+
+def test_a_lot_reversed_after_its_classification_loses_its_o0(monkeypatch):
+    run, _fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=False)
+    key = sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id)
+    assert line(key).status == "draft"
+    bottling.reverse_run(run.id, reason="Lotto registrato due volte", actor=UserFactory(role="admin"))
+    assert line(key).status == "cancelled"
+
+
+def test_rebuild_gives_back_the_lots_o0_and_never_twice(monkeypatch):
+    run, _fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=False)
+    key = sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id)
+    SianOperation.objects.filter(source_key=key).delete()
+    admin = UserFactory(role="admin")
+    register.rebuild(actor=admin)
+    assert SianOperation.objects.filter(source_key=key).count() == 1
+    assert register.rebuild(actor=admin)["created"] == 0
+
+
+def test_a_tl1_lot_labelled_in_attesa_keeps_its_l2_in_attesa_after_the_classification(monkeypatch):
+    own.setup(monkeypatch)
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    storage = own.tank()
+    bulk_oil.record_oil_purchase({"supplier_id": own.supplier("IT").id, "tank_id": storage.id, "kg": "1000.00",
+                                  "category": "pending"}, actor=own.office())
+    _at(monkeypatch, NOW + timedelta(hours=1))
+    run, _warnings, _fmt = mill_lot(storage, kg="6.87", units=10, category="pending", labelled=False,
+                                    acknowledge=["tl_unclassified"])
+    _at(monkeypatch, NOW + timedelta(hours=2))
+    bottling.record_labelling(run.id, actor=own.office())
+    _at(monkeypatch, NOW + timedelta(days=1))
+    item = classifications.record({"tank_id": storage.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=own.office())
+    l2 = line(sources.labelling_key(run.id))
+    assert (l2.code.code, l2.category, l2.operation_date.isoformat()) == ("L2", "pending", "2026-11-25")
+    assert line(sources.lot_classification_key(item.id, run.id)).category_end == "evo"
+
+
+def test_a_customers_lot_reclassified_with_its_oil_gets_a_t10_and_its_earlier_t9_stays_in_attesa(monkeypatch):
+    setup_time(monkeypatch)
+    mill_data()
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    customer, storage, _order, run, five, _one = criteria_lot(category="pending", acknowledge=["tl_unclassified"])
+    note, _warnings, _closed = ddt(customer, [(run, five, 2)])
+    _at(monkeypatch, NOW + timedelta(days=1))
+    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON,
+                                   **NO_ANALYSIS}, actor=UserFactory(role="office"))
+    t10 = line(sources.lot_classification_key(item.id, run.id))
+    # 150.00 L, 10.00 L given back before the classification
+    assert (t10.code.code, t10.customer_id, t10.is_third_party, str(t10.oil_liters), t10.category, t10.category_end) == (
+        "T10", customer.id, True, "140.00", "pending", "evo")
+    register.sync_keys([sources.ddt_key(note.id, run.id)], actor=None)
+    assert (line(sources.run_key(run.id)).category, line(sources.ddt_key(note.id, run.id)).category) == ("pending", "pending")

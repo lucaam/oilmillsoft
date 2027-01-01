@@ -292,7 +292,11 @@ def source_body(line) -> dict:
         side = groups["declass_side"].split(":", 1)[0]
         return {"kind": "declass", "movement_id": int(groups["declass"]), "side": side, "tank_id": line.tank_id}
     if groups.get("classification"):
-        return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
+        body = {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
+        if groups.get("classification_run"):  # the O0/T10 of a lot the classification of its tank reclassified
+            body.update(bottling_run_id=int(groups["classification_run"]),
+                        lot_code=line.bottling_run.lot_code if line.bottling_run_id else None)
+        return body
     if groups.get("manual"):
         return {"kind": "manual"}
     if groups.get("pomace"):  # a pomace exit or return

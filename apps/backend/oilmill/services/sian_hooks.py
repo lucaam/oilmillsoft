@@ -134,7 +134,7 @@ def on_bottling_run_reversed(run, *, actor):
     from .sian import sources
 
     reason = f"Lotto stornato: {run.reverse_reason}"[:300] if run.reverse_reason else "Lotto stornato"
-    _sync(sources.run_keys(run.pk), actor=actor, reason=reason)
+    _sync(sources.run_keys(run.pk) + sources.lot_classification_keys(run.pk), actor=actor, reason=reason)
     return None
 
 
