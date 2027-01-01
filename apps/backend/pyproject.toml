@@ -52,6 +52,11 @@ DJANGO_SETTINGS_MODULE = "config.settings_test"
 python_files = ["test_*.py"]
 testpaths = ["oilmill/tests"]
 addopts = "-ra"
+markers = [
+  # the default suite (backend-test, the Backend tests job of ci.yml) runs -m "not migrations";
+  # the Backend migrations tests job runs them on the migrations and models changes, main, nightly
+  "migrations: goes back and forward through the migrations (minutes each)",
+]
 
 [tool.ruff]
 target-version = "py311"
