@@ -49,6 +49,11 @@ services:
       context: .
       dockerfile: apps/web-ui/Dockerfile
       target: prod
+    networks:
+      default:
+        # the name the production Caddyfile proxies to (reverse_proxy web:8080)
+        aliases:
+          - web
     environment:
       # 2 proxies: Caddy + nginx.  nginx trusts X-Forwarded-Proto from Caddy.
       OILMILL_NUM_PROXIES: "2"
@@ -73,12 +78,15 @@ services:
       default:
         aliases:
           - pwa.e2e
+    # the production Caddyfile of the image (infra/https), in its internal mode: the E2E proves the
+    # real chain, trusted_proxies included (client-ip.spec.js)
+    environment:
+      OILMILL_TLS_MODE: internal
+      OILMILL_DOMAIN: pwa.e2e
+      OILMILL_TRUSTED_PROXIES: ""
     volumes:
       - caddy_data:/data
       - caddy_config:/config
-      # Custom Caddyfile for E2E: proxies to web-ui-prod, not "web".
-      - ./dev/e2e/pwa-Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./infra/https/mode-internal.caddy:/etc/caddy/mode-internal.caddy:ro
     depends_on:
       web-ui-prod:
         condition: service_healthy
