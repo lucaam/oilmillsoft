@@ -24,7 +24,7 @@ import OwnAccountPolicyPanel from '../OwnAccountPolicyPanel'
 import OwnPartiteTab from '../OwnPartiteTab'
 import PaymentsTab from '../PaymentsTab'
 import WeighingAccountPanel from '../WeighingAccountPanel'
-import { centsOf, decimalInput, isOwnPartita, partitaOwnerText } from '../purchasesModel'
+import { centsOf, decimalInput, isOwnPartita, partitaOwnerText, percentText } from '../purchasesModel'
 import { expectNoToast, findToast } from '../../../test/toasts'
 
 // The purchases page and its tabs (contracts, intakes, own partite, oil
@@ -139,6 +139,12 @@ describe('purchases helpers', () => {
     expect(decimalInput('0', 4, { zero: true })).toBe('0')
     expect(centsOf('1000,1')).toBe(100010)
     expect(centsOf('0.07') + centsOf('0.1')).toBe(17) // 0.1 + 0.07 in cents, exact
+  })
+
+  it('write a percent with two decimals and no space, a dash without one', () => {
+    expect(percentText('13.7357')).toBe('13,74%')
+    expect(percentText('18')).toBe('18,00%')
+    expect(percentText(null)).toBe('—')
   })
 
   it('tell the own partita of the queue (no customer) from a customer\'s one', () => {
