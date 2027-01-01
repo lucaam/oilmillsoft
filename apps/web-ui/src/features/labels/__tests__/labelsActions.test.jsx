@@ -9,6 +9,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
 }))
 
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed } from '../../../test/confirm'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab from '../PrintsTab'
@@ -70,11 +71,6 @@ const writes = (method, path) => requests.filter((request) => request.method ===
 const toastTexts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent)
 const expectToast = (text) => waitFor(() => expect(toastTexts().some((value) => value.includes(text))).toBe(true))
 const wrap = (node) => renderUi(node, { route: '/products' })
-// the footer's confirmation once armed: it ignores a click for a moment after it appears
-async function clickArmed(button) {
-  await waitFor(() => expect(button).toBeEnabled())
-  fireEvent.click(button)
-}
 
 beforeEach(() => {
   printed.length = 0

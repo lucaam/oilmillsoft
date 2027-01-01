@@ -1,0 +1,44 @@
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { Box } from '@mantine/core'
+
+// longer than a double-click: its second half lands on the confirmation that replaced the save
+export const CONFIRM_ARM_MS = 600
+
+// A confirmation the server asked for (409 confirmation_required, sent again with `acknowledge`).
+// `pending` is a new value at each question, null without one. ask(update) renders the question
+// at once (`update` sets what `pending` comes from) and reveal()s it: its ConfirmationNotice comes
+// into view with the focus. A form's Enter calls reveal() too and never confirms. The control that
+// confirms is `armed` only CONFIRM_ARM_MS after the question appears.
+export default function useConfirmation(pending) {
+  const noticeRef = useRef(null)
+  const [armedFor, setArmedFor] = useState(null)
+  useEffect(() => {
+    if (!pending) return undefined
+    const timer = setTimeout(() => setArmedFor(pending), CONFIRM_ARM_MS)
+    return () => clearTimeout(timer)
+  }, [pending])
+  const reveal = () => {
+    const notice = noticeRef.current
+    if (!notice) return
+    notice.focus({ preventScroll: true })
+    notice.scrollIntoView?.({ block: 'center' })
+  }
+  const ask = (update) => {
+    flushSync(update)
+    reveal()
+  }
+  return { noticeRef, reveal, ask, armed: Boolean(pending) && armedFor === pending }
+}
+
+// The frame of the warnings to confirm that the confirmation's reveal() focuses: a group named
+// `label` ("Avvisi da confermare" without one).
+export function ConfirmationNotice({ confirmation, label, children, 'data-test-subj': testSubj }) {
+  const { t } = useTranslation()
+  return (
+    <Box ref={confirmation.noticeRef} tabIndex={-1} role="group" aria-label={label ?? t('ui.to_confirm')} data-test-subj={testSubj}>
+      {children}
+    </Box>
+  )
+}

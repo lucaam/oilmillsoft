@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed } from '../../../test/confirm'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetNetworkForTests } from '../../../offline/network'
 import ArticlesTab from '../ArticlesTab'
@@ -226,12 +227,6 @@ describe('LabelsPolicyPanel: the height of the quantity', () => {
     expect(writes[0].body).toEqual({ label_quantity_min_digit_mm: '4.00' })
   })
 })
-
-// the footer's confirmation once armed: it ignores a click for a moment after it appears
-async function clickArmed(button) {
-  await waitFor(() => expect(button).toBeEnabled())
-  fireEvent.click(button)
-}
 
 describe('StockTab: returns and emptyings', () => {
   // jsdom scrolls nothing: the warning brought into view is recorded here

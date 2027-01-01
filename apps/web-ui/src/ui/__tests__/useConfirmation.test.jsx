@@ -1,0 +1,63 @@
+import { useState } from 'react'
+import { act, fireEvent, screen } from '@testing-library/react'
+import { Button } from '@mantine/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../test/renderUi'
+import { CONFIRM_ARM_MS, ConfirmationNotice, useConfirmation } from '..'
+
+// a form that the server asks to confirm at each «Ask»: the question is a new value each time
+function Asked({ onConfirm }) {
+  const [question, setQuestion] = useState(null)
+  const confirmation = useConfirmation(question)
+  return (
+    <>
+      <Button onClick={() => confirmation.ask(() => setQuestion({ at: Date.now() }))} data-test-subj="ask">Chiedi</Button>
+      <Button onClick={() => setQuestion(null)} data-test-subj="forget">Annulla</Button>
+      <Button disabled={!confirmation.armed} onClick={onConfirm} data-test-subj="confirm">Conferma</Button>
+      {question && <ConfirmationNotice confirmation={confirmation} data-test-subj="notice">Botte mista</ConfirmationNotice>}
+    </>
+  )
+}
+
+describe('useConfirmation', () => {
+  let scrolled
+  beforeEach(() => {
+    vi.useFakeTimers()
+    scrolled = []
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolled.push(this) }
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    delete Element.prototype.scrollIntoView
+  })
+
+  it('shows the question at once, focused and in view, in a group named for it', () => {
+    renderUi(<Asked onConfirm={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('ask'))
+    const notice = screen.getByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toBe(screen.getByTestId('notice'))
+    expect(notice).toHaveFocus()
+    expect(scrolled).toEqual([notice])
+  })
+
+  it('arms the confirmation only CONFIRM_ARM_MS after each question, and never without one', () => {
+    const onConfirm = vi.fn()
+    renderUi(<Asked onConfirm={onConfirm} />)
+    const confirm = screen.getByTestId('confirm')
+    expect(confirm).toBeDisabled()
+    fireEvent.click(screen.getByTestId('ask'))
+    act(() => vi.advanceTimersByTime(CONFIRM_ARM_MS - 1))
+    fireEvent.click(confirm)
+    expect(onConfirm).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(1))
+    expect(confirm).toBeEnabled()
+    // a new question is armed again from its own start
+    fireEvent.click(screen.getByTestId('ask'))
+    expect(confirm).toBeDisabled()
+    act(() => vi.advanceTimersByTime(CONFIRM_ARM_MS))
+    fireEvent.click(confirm)
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('forget'))
+    expect(confirm).toBeDisabled()
+  })
+})
