@@ -2,7 +2,8 @@
   "undo": {
     "label_offline_short": "Undo: offline",
     "offline_short": "Discard pending ones from the panel",
-    "label": "Undo",
+    "label": "Undo last action",
+    "label_short": "Undo",
     "label_action": "Undo: {{description}}",
     "label_offline": "Undo: not available offline",
     "title": "Undo last action",

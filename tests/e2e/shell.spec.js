@@ -161,7 +161,7 @@ test.describe('Shell and Admin Flows', () => {
       await expect(page.locator('[data-test-subj="shell-user-menu"]')).toBeVisible()
       expect(await page.evaluate(() => window.__sameSession)).toBe(true)
       await expect(undoButton).toBeDisabled()
-      await expect(undoButton).toHaveText(/^(Undo|Annulla)$/)
+      await expect(undoButton).toHaveText(/^(Undo last action|Annulla ultima azione)$/)
     })
 
     expect(await weighingSettings(page.request)).toEqual(settingsBefore) // read as the office now

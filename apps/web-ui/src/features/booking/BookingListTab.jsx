@@ -72,7 +72,7 @@ export default function BookingListTab({ user, overview }) {
             const label = t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })
             return (
               <Tooltip key={warning.code} label={label}>
-                <Box component="span" tabIndex={0} aria-label={label} c="yellow.8" style={{ display: 'inline-flex' }}><IconAlertTriangle size={16} /></Box>
+                <Box component="span" tabIndex={0} aria-label={label} c="var(--app-text-warning)" style={{ display: 'inline-flex' }}><IconAlertTriangle size={16} /></Box>
               </Tooltip>
             )
           })}

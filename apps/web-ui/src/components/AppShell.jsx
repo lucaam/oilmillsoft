@@ -18,11 +18,28 @@ import UpdateBanner from '../features/pwa/UpdateBanner'
 import useLayoutMode, { TOUCH_MODES, isCompact, useBreakpoint, useTouchModePreference } from '../hooks/useLayoutMode'
 import ErrorAlert from '../ui/ErrorAlert'
 import { manualUrl } from '../helpLinks'
+import classes from './AppShell.module.css'
 
 // The milling tablet needs the whole width for the queue board: its sidebar starts closed.
 const SIDEBAR_CLOSED_IN_TOUCH_ROLES = ['tablet']
 
 const chrome = { background: 'var(--app-chrome)', borderColor: 'var(--app-chrome-border)' }
+const MAIN_ID = 'app-main'
+
+// The keyboard's first stop, shown when it has the focus: past the header and the navigation
+// straight to the page (WCAG 2.4.1). The address keeps no #: the focus moves, not the route.
+function SkipLink() {
+  const { t } = useTranslation()
+  const skip = (event) => {
+    event.preventDefault()
+    document.getElementById(MAIN_ID)?.focus()
+  }
+  return (
+    <Button component="a" href={`#${MAIN_ID}`} className={classes.skip} onClick={skip} data-test-subj="shell-skip-to-content">
+      {t('shell.skip_to_content')}
+    </Button>
+  )
+}
 
 function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout }) {
   const { t, i18n } = useTranslation()
@@ -65,7 +82,7 @@ function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout
           <Switch label={t('shell.dark_mode')} data-test-subj="shell-dark-mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
           <Divider />
           <InstallMenuItem onSelect={() => setOpen(false)} />
-          <Anchor href={manualUrl()} target="_blank" rel="noopener" size="sm" data-test-subj="shell-help">
+          <Anchor href={manualUrl()} target="_blank" rel="noopener" size="sm" display="inline-flex" mih="var(--app-touch-target)" data-test-subj="shell-help">
             <Group gap={6} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help')}</Group>
           </Anchor>
           <Button variant="default" fullWidth leftSection={<IconLogout size={16} />} data-test-subj="shell-logout" onClick={onLogout}>{t('logout')}</Button>
@@ -104,6 +121,7 @@ export default function AppShell({
       navbar={{ width: 252, breakpoint: 992, collapsed: { mobile: !navOpen, desktop: !sidebarOpen } }}
       padding={0}
     >
+      <SkipLink />
       <Shell.Header style={chrome} data-test-subj="shell-header">
         <Group h="100%" px="sm" justify="space-between" wrap="nowrap" gap="xs">
           <Group gap="xs" wrap="nowrap" miw={0}>
@@ -151,7 +169,7 @@ export default function AppShell({
           </Shell.Section>
         </Shell.Navbar>
       )}
-      <Shell.Main style={{ background: 'var(--app-page)', '--app-header-height': `${HEADER_HEIGHT}px` }}>
+      <Shell.Main id={MAIN_ID} tabIndex={-1} className={classes.main} style={{ background: 'var(--app-page)', '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
         <UpdateBanner />
         <PushPrompt user={user} />

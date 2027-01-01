@@ -27,6 +27,9 @@
     "filter_label_zero": "{{name}}",
     "filter_label_one": "{{name}}, {{count}} value selected",
     "filter_label_other": "{{name}}, {{count}} values selected",
-    "refreshing": "Updating"
+    "refreshing": "Updating",
+    "filters_toggle_zero": "Filters",
+    "filters_toggle_one": "Filters (1)",
+    "filters_toggle_other": "Filters ({{count}})"
   }
 }

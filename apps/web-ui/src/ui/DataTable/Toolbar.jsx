@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ActionIcon, Badge, Box, Button, Checkbox, CheckIcon, CloseButton, Combobox, Group, Popover, ScrollArea, Stack, TextInput, useCombobox } from '@mantine/core'
+import { Badge, Box, Button, Checkbox, CheckIcon, CloseButton, Combobox, Group, Popover, ScrollArea, Stack, TextInput, useCombobox } from '@mantine/core'
 import { IconChevronDown, IconLayoutColumns, IconSearch } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { normalizeText } from './query'
@@ -143,22 +143,15 @@ export function FilterButton({ filter, values, onToggle }) {
   )
 }
 
-// The columns a list can hide, saved per table on this device. `compact`: an icon only (a
-// phone, where the toolbar would wrap once more for it).
-export function ColumnChooser({ columns, hidden, onToggle, compact = false }) {
+// The columns a table can hide, saved per table on this device.
+export function ColumnChooser({ columns, hidden, onToggle }) {
   const { t } = useTranslation()
   return (
     <Popover position="bottom-end" shadow="md" withinPortal trapFocus>
       <Popover.Target>
-        {compact ? (
-          <ActionIcon variant="default" aria-label={t('table.columns')} data-test-subj="data-table-columns">
-            <IconLayoutColumns size={18} />
-          </ActionIcon>
-        ) : (
-          <Button variant="default" leftSection={<IconLayoutColumns size={16} />} data-test-subj="data-table-columns">
-            {t('table.columns')}
-          </Button>
-        )}
+        <Button variant="default" leftSection={<IconLayoutColumns size={16} />} data-test-subj="data-table-columns">
+          {t('table.columns')}
+        </Button>
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap="xs" role="group" aria-label={t('table.choose_columns')} data-test-subj="data-table-columns-list">

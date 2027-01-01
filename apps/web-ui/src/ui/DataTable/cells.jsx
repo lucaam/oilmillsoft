@@ -1,6 +1,7 @@
 import { Checkbox, Text, Tooltip } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { fieldValue } from './query'
+import classes from './TableView.module.css'
 
 // The attributes a page puts on a row (or on its card): data-test-subj, onClick, style...
 export function rowAttributes(rowProps, row) {
@@ -51,14 +52,17 @@ export const canSelectRow = (selection, row) => !selection?.canSelect || Boolean
 export function RowCheckbox({ selection, row, id }) {
   const { t } = useTranslation()
   const allowed = canSelectRow(selection, row)
+  // the label around the box is the target: 48 px in touch mode
   const box = (
-    <Checkbox
-      aria-label={t('table.select_row')}
-      checked={selection.selected.has(id)}
-      disabled={!allowed}
-      onChange={() => selection.onToggle(id)}
-      data-test-subj={`checkboxSelectRow-${id}`}
-    />
+    <label className={classes.checkTarget}>
+      <Checkbox
+        aria-label={t('table.select_row')}
+        checked={selection.selected.has(id)}
+        disabled={!allowed}
+        onChange={() => selection.onToggle(id)}
+        data-test-subj={`checkboxSelectRow-${id}`}
+      />
+    </label>
   )
   if (allowed || !selection.notSelectableLabel) return box
   return <Tooltip label={selection.notSelectableLabel}><span>{box}</span></Tooltip>

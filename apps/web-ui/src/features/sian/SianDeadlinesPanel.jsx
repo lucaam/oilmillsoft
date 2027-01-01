@@ -72,7 +72,7 @@ export default function SianDeadlinesPanel() {
       {data && (
         <>
           <Group gap="xl" mt="sm">
-            <Count value={data.due_soon} label={t('sian.deadlines.due_soon', { days: data.due_warning_days ?? 0 })} color="yellow.8"
+            <Count value={data.due_soon} label={t('sian.deadlines.due_soon', { days: data.due_warning_days ?? 0 })} color="var(--app-text-warning)"
               testSubj="sian-deadlines-due-soon" onShow={() => navigate(DUE_SOON_LINK)} showSubj="sian-deadlines-open-due-soon" />
             <Count value={data.overdue} label={t('sian.deadlines.overdue')} color="red"
               testSubj="sian-deadlines-overdue" onShow={() => navigate(OVERDUE_LINK)} showSubj="sian-deadlines-open-overdue" />

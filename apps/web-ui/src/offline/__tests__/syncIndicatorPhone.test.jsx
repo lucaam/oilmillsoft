@@ -22,4 +22,13 @@ describe('the connection state on a phone', () => {
     }
     expect(new Set(Object.values(icons)).size).toBe(3)
   })
+
+  it('is a target of a control\'s height (48 px in touch mode), its icon in the scheme\'s colour of the state', () => {
+    connectivity.current = state('offline')
+    render(<UiProvider env="test"><SyncIndicator /></UiProvider>)
+    const indicator = screen.getByTestId('sync-indicator')
+    expect(indicator.style.minHeight).toBe('var(--app-control-height)')
+    expect(indicator.style.minWidth).toBe('var(--app-control-height)')
+    expect(screen.getByTestId('sync-indicator-icon').style.color).toBe('var(--app-text-warning)')
+  })
 })

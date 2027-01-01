@@ -634,17 +634,28 @@ describe('DataTable on a phone', () => {
     expect(within(card).getByTestId('row-validate')).toHaveAttribute('data-block', 'true') // full width
   })
 
-  it('cuts a text value of a card to its line, never a badge: a state is read whole', () => {
+  it('reads a card\'s values whole, under their label when they do not fit: only a long free text is cut', () => {
     const columns = [
       { field: 'name', name: 'Cliente' },
-      { field: 'note', name: 'Nota' },
+      { field: 'subject', name: 'Soggetto', render: () => 'C0110 · Fornitore Esempio S.r.l.' },
+      { field: 'expected', name: 'Previsto', dataType: 'date', render: () => '01/01/27, 01:30' },
+      { field: 'note', name: 'Nota', truncateText: true },
       { field: 'status', name: 'Stato', render: (value) => <span data-test-subj="status-badge">{value}</span> },
     ]
     renderTable({ items: rows, columns, cards: true })
     const card = screen.getByTestId('row-1')
     const valueOf = (label) => within(card).getByText(label).nextElementSibling
-    expect(valueOf('Nota')).toHaveAttribute('data-truncate', 'end')
-    expect(valueOf('Stato')).not.toHaveAttribute('data-truncate')
+    for (const label of ['Soggetto', 'Previsto', 'Stato']) {
+      expect(valueOf(label), label).not.toHaveAttribute('data-truncate')
+      expect(valueOf(label).querySelector('[data-truncate]'), label).toBeNull()
+      expect(valueOf(label).parentElement.style.getPropertyValue('--group-wrap'), label).toBe('wrap')
+    }
+    expect(valueOf('Soggetto')).toHaveTextContent('C0110 · Fornitore Esempio S.r.l.')
+    expect(valueOf('Soggetto').className).toMatch(/wraps/)
+    // a date breaks at its space only, never inside the number, and is never cut
+    expect(valueOf('Previsto').className).toMatch(/words/)
+    expect(valueOf('Previsto').className).not.toMatch(/whole/)
+    expect(valueOf('Nota').querySelector('[data-truncate="end"]')).not.toBeNull()
     expect(within(valueOf('Stato')).getByTestId('status-badge')).toHaveTextContent('Da validare')
   })
 
@@ -661,6 +672,53 @@ describe('DataTable on a phone', () => {
     renderTable({ items: rows, columns: cardColumns })
     expect(screen.getByTestId('data-table-cards')).toBeInTheDocument()
     expect(screen.getByTestId('row-1').tagName).toBe('LI')
+  })
+})
+
+describe('DataTable toolbar on a phone', () => {
+  const props = { items: customers, quickFilters: qualityChips, filters: [provinceFilter], tableId: 'customers-test', columns: [{ field: 'name', name: 'Nome' }, { field: 'province', name: 'Provincia' }] }
+
+  it('keeps the search and puts the chips, the filters and the columns behind «Filtri (n)»', async () => {
+    vi.stubGlobal('innerWidth', 412)
+    renderTable(props)
+    expect(box()).toBeVisible()
+    const toggle = screen.getByTestId('data-table-filters-toggle')
+    expect(toggle).toHaveTextContent(/^Filtri$/)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('data-table-chip-blocked')).not.toBeVisible()
+    expect(screen.getByTestId('data-table-filter-province')).not.toBeVisible()
+    expect(screen.getByTestId('data-table-columns')).not.toBeVisible()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(screen.getByTestId('data-table-chip-blocked')).toBeVisible())
+    fireEvent.click(screen.getByTestId('data-table-chip-blocked'))
+    expect(toggle).toHaveTextContent(/^Filtri \(1\)$/)
+    expect(shownIds()).toEqual([3, 5])
+  })
+
+  it('shows a column hidden by default from the panel: the cards hide it too until then', async () => {
+    vi.stubGlobal('innerWidth', 412)
+    const columns = [{ field: 'name', name: 'Nome' }, { field: 'province', name: 'Provincia', defaultHidden: true }]
+    renderTable({ ...props, columns })
+    const card = screen.getByTestId('row-1')
+    expect(within(card).queryByText('Provincia')).toBeNull()
+    fireEvent.click(screen.getByTestId('data-table-filters-toggle'))
+    await waitFor(() => expect(screen.getByTestId('data-table-columns')).toBeVisible())
+    fireEvent.click(screen.getByTestId('data-table-columns'))
+    fireEvent.click(await screen.findByTestId('data-table-column-province'))
+    expect(within(screen.getByTestId('row-1')).getByText('Provincia')).toBeInTheDocument()
+    // the columns are not a filter: the count stays
+    expect(screen.getByTestId('data-table-filters-toggle')).toHaveTextContent(/^Filtri$/)
+  })
+
+  it('shows them in one row with the columns on a desktop', () => {
+    vi.stubGlobal('innerWidth', 1440)
+    renderTable(props)
+    expect(screen.queryByTestId('data-table-filters-toggle')).toBeNull()
+    expect(screen.getByTestId('data-table-chip-blocked')).toBeVisible()
+    expect(screen.getByTestId('data-table-filter-province')).toBeVisible()
+    expect(screen.getByTestId('data-table-columns')).toBeInTheDocument()
   })
 })
 

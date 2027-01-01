@@ -54,7 +54,21 @@ afterEach(() => {
   resetInstallForTests()
 })
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+
 describe('AppShell', () => {
+  it('starts the keyboard on a link past the header and the navigation, to the page', () => {
+    setWidth(1440)
+    renderShell(OFFICE)
+    const skip = screen.getByRole('link', { name: 'Vai al contenuto' })
+    expect(document.querySelector(FOCUSABLE)).toBe(skip)
+    expect(skip).toHaveAttribute('data-test-subj', 'shell-skip-to-content')
+    fireEvent.click(skip)
+    const main = screen.getByRole('main')
+    expect(main).toHaveFocus()
+    expect(main).toHaveTextContent('pagina')
+  })
+
   it('has the single undo in the header, neither in the sidebar nor in the user menu', () => {
     setWidth(1440)
     act(() => undoStore.setLastAction({ type: 'customer_create', page: 'customers', description: 'Elimina il cliente C0099', undo: { endpoint: '/customers/99/', method: 'DELETE' } }))

@@ -201,7 +201,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
               ))}
             </Button.Group>
             {settings.failed && (
-              <Group gap={4} mt={4} wrap="nowrap" c="yellow.8" data-test-subj="manual-weighing-settings-warning">
+              <Group gap={4} mt={4} wrap="nowrap" c="var(--app-text-warning)" data-test-subj="manual-weighing-settings-warning">
                 <IconAlertTriangle size={14} />
                 <Text size="xs" inherit>{t('weighings_lifecycle.settings_unavailable')}</Text>
               </Group>

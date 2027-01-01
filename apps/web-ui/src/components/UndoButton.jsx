@@ -93,17 +93,21 @@ export default function UndoButton({ currentPage }) {
     else runUndo()
   }
 
+  // «Annulla ultima azione», not the «Annulla» of the forms; a phone has room for the word only
+  const named = phone ? t('undo.label_short') : t('undo.label')
   let label = description
   if (busy) label = t('undo.undoing')
-  else if (!available) label = t('undo.label')
+  else if (!available) label = named
   else if (offline) label = phone ? t('undo.label_offline_short') : t('undo.label_offline')
-  else if (phone) label = t('undo.label')
+  else if (phone) label = named
   let hint = description
   if (!available) hint = t('undo.nothing')
   else if (offline) hint = t('undo.offline')
   // the description says what the undo does («Elimina il cliente 65»): read out alone it would
   // sound like that action, so the name says it is the undo of the last one
-  const ariaLabel = available && !busy && !offline ? t('undo.label_action', { description }) : undefined
+  let ariaLabel
+  if (available && !busy && !offline) ariaLabel = t('undo.label_action', { description })
+  else if (!available && phone) ariaLabel = t('undo.label')
 
   const button = (
     <Button

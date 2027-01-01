@@ -113,7 +113,8 @@ describe('UndoButton', () => {
     renderButton()
     const button = screen.getByTestId('undo-button')
     expect(button).toBeDisabled()
-    expect(button).toHaveTextContent(/^Annulla$/)
+    // not the «Annulla» of a form: the last action
+    expect(button).toHaveTextContent(/^Annulla ultima azione$/)
     act(() => undoStore.setLastAction(action()))
     expect(button).toBeEnabled()
     // the description says the action: no «Annulla:» in front of it
@@ -200,6 +201,14 @@ describe('UndoButton', () => {
     }
   })
 
+  it('on a phone shows the short word, named as the undo of the last action', () => {
+    setWidth(390)
+    renderButton()
+    const button = screen.getByTestId('undo-button')
+    expect(button).toHaveTextContent(/^Annulla$/)
+    expect(button).toHaveAccessibleName('Annulla ultima azione')
+  })
+
   it('on a phone shows the description in a popover and undoes only from there', async () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse())
     vi.stubGlobal('fetch', fetchMock)
@@ -208,6 +217,7 @@ describe('UndoButton', () => {
     renderButton()
     const button = screen.getByTestId('undo-button')
     expect(button).toHaveTextContent(/^Annulla$/) // no room for the description in the header
+    expect(button).toHaveAccessibleName('Annulla: Ripristina cliente C0001')
     fireEvent.click(button)
     expect(fetchMock).not.toHaveBeenCalled()
     expect(await screen.findByTestId('undo-description')).toHaveTextContent('Ripristina cliente C0001')

@@ -89,7 +89,7 @@ export default function ReceiptsUploadModal({ einvoice, onClose, onImported }) {
         />
         <ErrorAlert error={error} data-test-subj="einvoice-receipts-error" />
         {imported !== null && (
-          <Group gap={6} c="green.8" data-test-subj="einvoice-receipts-imported">
+          <Group gap={6} c="var(--app-text-success)" data-test-subj="einvoice-receipts-imported">
             <IconCircleCheck size={18} aria-hidden />
             <Text size="sm">{t('einvoicing.receipts_upload.imported', { count: imported })}</Text>
           </Group>

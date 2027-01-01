@@ -15,7 +15,8 @@ import PushPrompt from '../features/pwa/PushPrompt'
 import UpdateBanner from '../features/pwa/UpdateBanner'
 
 // 96 px tiles: the forklift driver taps them with gloves.
-function Tile({ icon: Icon, label, color, onClick, href, 'data-test-subj': testSubj }) {
+// tone: the state the icon is drawn in (the logout's danger), readable in either scheme
+function Tile({ icon: Icon, label, tone, onClick, href, 'data-test-subj': testSubj }) {
   return (
     <UnstyledButton
       component={href ? 'a' : 'button'}
@@ -30,7 +31,7 @@ function Tile({ icon: Icon, label, color, onClick, href, 'data-test-subj': testS
       p="xs"
       style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 'var(--mantine-radius-md)', border: '1px solid var(--mantine-color-default-border)', textAlign: 'center' }}
     >
-      <Icon size={28} color={color ? `var(--mantine-color-${color}-6)` : undefined} />
+      <Icon size={28} color={tone ? `var(--app-text-${tone})` : undefined} />
       <Text size="xs" lh={1.2} lineClamp={2}>{label}</Text>
     </UnstyledButton>
   )
@@ -67,7 +68,7 @@ export default function FullscreenLayout({ branding, landingPath, user, onLogout
     ...(compact ? [
       <Tile key="back" icon={IconChevronLeft} label={t('common.back')} data-test-subj="fullscreen-back" onClick={fromMenu(goBack)} />,
       <Tile key="home" icon={IconHome} label={t('common.home')} data-test-subj="fullscreen-home" onClick={fromMenu(goHome)} />,
-      <Tile key="logout" icon={IconLogout} color="red" label={t('logout')} data-test-subj="fullscreen-logout" onClick={fromMenu(onLogout)} />,
+      <Tile key="logout" icon={IconLogout} tone="danger" label={t('logout')} data-test-subj="fullscreen-logout" onClick={fromMenu(onLogout)} />,
     ] : []),
   ]
 

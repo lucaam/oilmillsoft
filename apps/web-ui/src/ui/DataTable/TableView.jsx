@@ -56,6 +56,7 @@ function SortHeader({ column, sort, onSort }) {
     <UnstyledButton
       fw={600}
       fz="sm"
+      mih="var(--app-touch-target)"
       onClick={() => onSort(column)}
       data-test-subj={`data-table-sort-${key}`}
     >
@@ -113,14 +114,16 @@ export default function TableView({
       <Table.Tr>
         {selection && (
           <Table.Th w={40}>
-            <Checkbox
-              aria-label={t('table.select_all')}
-              checked={pageIds.length > 0 && selectedOnPage === pageIds.length}
-              indeterminate={selectedOnPage > 0 && selectedOnPage < pageIds.length}
-              disabled={pageIds.length === 0}
-              onChange={() => selection.onTogglePage(pageIds)}
-              data-test-subj="checkboxSelectAll"
-            />
+            <label className={classes.checkTarget}>
+              <Checkbox
+                aria-label={t('table.select_all')}
+                checked={pageIds.length > 0 && selectedOnPage === pageIds.length}
+                indeterminate={selectedOnPage > 0 && selectedOnPage < pageIds.length}
+                disabled={pageIds.length === 0}
+                onChange={() => selection.onTogglePage(pageIds)}
+                data-test-subj="checkboxSelectAll"
+              />
+            </label>
           </Table.Th>
         )}
         {columns.map((column, index) => (

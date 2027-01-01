@@ -7,6 +7,7 @@ import { formatTime } from '../lib/format'
 import { useConnectivity } from './ConnectivityProvider'
 
 const DOT = { online: 'green', syncing: 'blue', offline: 'yellow', unreachable: 'red' }
+const TONE = { online: 'success', offline: 'warning', unreachable: 'danger' }
 // on a phone the state has no text beside it: a shape per state, not only a colour (WCAG 1.4.1)
 const ICON = { online: IconWifi, offline: IconWifiOff, unreachable: IconServerOff }
 
@@ -44,13 +45,14 @@ export default function SyncIndicator() {
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
           px="xs"
-          mih={36}
-          style={{ display: 'flex', alignItems: 'center', borderRadius: 'var(--mantine-radius-md)' }}
+          mih="var(--app-control-height)"
+          miw="var(--app-control-height)"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 'var(--mantine-radius-md)' }}
         >
           <Indicator disabled={conflicts === 0} label={conflicts} color="red" size={16} offset={-2}>
             <Group gap={6} wrap="nowrap">
               {status === 'syncing' ? <Loader size={compact ? 16 : 10} /> : StateIcon ? (
-                <Box component="span" c={`${DOT[status]}.7`} style={{ display: 'flex' }} data-test-subj="sync-indicator-icon">
+                <Box component="span" c={`var(--app-text-${TONE[status]})`} style={{ display: 'flex' }} data-test-subj="sync-indicator-icon">
                   <StateIcon size={18} aria-hidden />
                 </Box>
               ) : <ColorSwatch color={`var(--mantine-color-${DOT[status] || 'gray'}-6)`} size={10} withShadow={false} />}

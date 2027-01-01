@@ -2,7 +2,8 @@
   "undo": {
     "label_offline_short": "Annulla: offline",
     "offline_short": "Le attese si scartano dal pannello",
-    "label": "Annulla",
+    "label": "Annulla ultima azione",
+    "label_short": "Annulla",
     "label_action": "Annulla: {{description}}",
     "label_offline": "Annulla: non disponibile offline",
     "title": "Annulla ultima azione",

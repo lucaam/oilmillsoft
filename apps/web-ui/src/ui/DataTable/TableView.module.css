@@ -42,3 +42,27 @@ tr[data-highlighted] > .end {
     --row-bg: var(--tr-hover-bg);
   }
 }
+
+/* A row's checkbox: the label around it is the target, 48 px in touch mode (--app-touch-target);
+   a block, so no line box adds to the row's height. */
+.checkTarget {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--app-touch-target, 0);
+  min-height: var(--app-touch-target, 0);
+  cursor: pointer;
+}
+
+/* A card's number or date: it breaks at a space only («12.345,678 kg», «01/01/27, 14:36»), never
+   inside a number and never with an ellipsis. */
+.words {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* A card's value that wraps: a long code or name breaks anywhere rather than widen the card. */
+.wraps {
+  overflow-wrap: anywhere;
+}

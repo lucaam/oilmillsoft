@@ -26,7 +26,7 @@ import { CUSTOMER_FIELDS, FISCAL_REGIME_RE, SDI_CODE_RE, customerCheckPath, erro
 function CheckLine({ ok, text, testSubj }) {
   const Icon = ok ? IconCircleCheck : IconAlertTriangle
   return (
-    <Group gap={6} wrap="nowrap" align="flex-start" c={ok ? 'green.8' : 'yellow.9'} data-test-subj={testSubj}>
+    <Group gap={6} wrap="nowrap" align="flex-start" c={ok ? 'var(--app-text-success)' : 'var(--app-text-warning)'} data-test-subj={testSubj}>
       <Box flex="none" lh={0}><Icon size={18} aria-hidden /></Box>
       <Text size="sm">{text}</Text>
     </Group>
@@ -187,7 +187,7 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
               text={sellerMissing.length ? t('einvoicing.customer.seller_missing', { fields: sellerMissing.map(fieldText).join(', ') }) : t('einvoicing.customer.seller_complete')} />
           )}
           {(check.buyer?.warnings ?? []).length > 0 && (
-            <List size="sm" c="yellow.9" data-test-subj="einvoice-customer-warnings">
+            <List size="sm" c="var(--app-text-warning)" data-test-subj="einvoice-customer-warnings">
               {check.buyer.warnings.map((item, index) => <List.Item key={`${item.code}-${index}`}>{itemText(item)}</List.Item>)}
             </List>
           )}
@@ -236,7 +236,7 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
           )}
           {!stale && <ErrorAlert error={error} data-test-subj="einvoice-customer-save-error" />}
           {notice && (
-            <Group gap={6} c="green.8" data-test-subj="einvoice-customer-done">
+            <Group gap={6} c="var(--app-text-success)" data-test-subj="einvoice-customer-done">
               <IconCircleCheck size={18} aria-hidden />
               <Text size="sm">{notice}</Text>
             </Group>
