@@ -140,7 +140,8 @@ function MillLotFlyout({ onClose, onSaved }) {
       title={t('labels.stock.lot_new_title')}
       subtitle={t('labels.stock.lot_new_help')}
       onClose={onClose}
-      onSubmit={submit}
+      // Enter as the footer's button: with a confirmation asked, it confirms
+      onSubmit={(event) => submit(event, asked)}
       busy={busy}
       footer={footer}
       data-test-subj="mill-lot-flyout"
@@ -341,17 +342,25 @@ function MovementFlyout({ lot, onClose, onSaved }) {
     }
   }
 
+  // with a confirmation asked, the footer's button (and Enter) confirms it: a plain resend would be asked again
+  const send = (event) => submit(event, confirm?.codes ?? null)
   const footer = (
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="fg-movement-cancel">{t('labels.close')}</Button>
       <OnlineOnly>
-        <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="fg-movement-save">{t('labels.stock.record')}</Button>
+        {confirm ? (
+          <Button variant="filled" color="yellow" onClick={send} loading={busy} disabled={!valid} data-test-subj="fg-movement-confirm-mix">
+            {t('labels.stock.mix_confirm')}
+          </Button>
+        ) : (
+          <Button variant="filled" onClick={send} loading={busy} disabled={!valid} data-test-subj="fg-movement-save">{t('labels.stock.record')}</Button>
+        )}
       </OnlineOnly>
     </Group>
   )
 
   return (
-    <FormDrawer title={t('labels.stock.movement_title', { lot: lot.lot_code })} size="sm" onClose={onClose} onSubmit={submit} busy={busy} footer={footer}
+    <FormDrawer title={t('labels.stock.movement_title', { lot: lot.lot_code })} size="sm" onClose={onClose} onSubmit={send} busy={busy} footer={footer}
       data-test-subj="fg-movement-flyout">
       <ErrorAlert error={error} data-test-subj="fg-movement-error" />
       <NativeSelect
@@ -454,15 +463,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       )}
       <Text size="xs" c="dimmed">{t('labels.no_personal_data')}</Text>
       {confirm && (
-        <WarningList warnings={confirm.warnings} textOf={(warning) => confirmationText(t, warning)} title={t('labels.warnings_title')} testSubj="fg-movement-mix">
-          <Group>
-            <OnlineOnly>
-              <Button size="xs" color="yellow" loading={busy} onClick={() => submit(null, confirm.codes)} data-test-subj="fg-movement-confirm-mix">
-                {t('labels.stock.mix_confirm')}
-              </Button>
-            </OnlineOnly>
-          </Group>
-        </WarningList>
+        <WarningList warnings={confirm.warnings} textOf={(warning) => confirmationText(t, warning)} title={t('labels.warnings_title')} testSubj="fg-movement-mix" />
       )}
     </FormDrawer>
   )

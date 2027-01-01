@@ -305,6 +305,23 @@ describe('StockTab: the lots of the mill', () => {
     expect(writes('POST', '/finished-goods/lots/')[1].body.acknowledge).toEqual(['tl_unclassified'])
   })
 
+  it('with a confirmation asked, Enter in a field of the lot confirms it as the footer\'s button does', async () => {
+    let attempts = 0
+    const flyout = await millLot(MILL_TANK, ORIGINS, () => {
+      attempts += 1
+      return attempts === 1
+        ? [409, { code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tl_unclassified', severity: 'warning' }] }]
+        : [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }]
+    })
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    expect(await within(flyout).findByTestId('mill-lot-confirm')).toHaveTextContent('Conferma e registra')
+    expect(within(flyout).queryByTestId('mill-lot-save')).toBeNull()
+    fireEvent.submit(within(flyout).getByTestId('mill-lot-kg').closest('form'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
+    expect(writes('POST', '/finished-goods/lots/').map((write) => write.body.acknowledge)).toEqual([[], ['tl_unclassified']])
+  })
+
   it('confirms a mill lot for every code the server asked, across two answers', async () => {
     const answers = [
       [409, { code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tl_unclassified', severity: 'warning' }] }],

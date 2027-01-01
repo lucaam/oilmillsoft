@@ -290,6 +290,28 @@ describe('StockTab: returns and emptyings', () => {
     await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
   })
 
+  it('with a confirmation asked, the footer\'s one button confirms the emptying: no «Registra» left to resend without it', async () => {
+    const { flyout, writes } = await emptying([asked([{ code: 'emptying_category_mismatch', severity: 'warning', tank_id: 5 }])])
+    const notice = await within(flyout).findByTestId('fg-movement-mix')
+    expect(within(notice).queryByRole('button')).toBeNull()
+    expect(within(flyout).queryByTestId('fg-movement-save')).toBeNull()
+    expect(within(flyout).queryByRole('button', { name: 'Registra' })).toBeNull()
+    const confirm = within(flyout).getByTestId('fg-movement-confirm-mix')
+    expect(confirm).toHaveTextContent(/^Conferma lo svuotamento$/)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['emptying_category_mismatch']])
+    await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
+  })
+
+  it('with a confirmation asked, Enter in a field confirms it as the footer\'s button does', async () => {
+    const { flyout, writes } = await emptying([asked([{ code: 'tank_mixed_origin', severity: 'warning', tank_id: 5 }])])
+    await within(flyout).findByTestId('fg-movement-mix')
+    fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toMatchObject({ kind: 'emptying', tank_id: 5, acknowledge: ['tank_mixed_origin'] })
+  })
+
   it('sends again every code confirmed so far: a second confirmation keeps the first', async () => {
     const { flyout, writes } = await emptying([
       [{ code: 'tank_mixed_origin', detail: 'La botte P3 contiene olio di altra provenienza.', tank_id: 5 }, 409],
