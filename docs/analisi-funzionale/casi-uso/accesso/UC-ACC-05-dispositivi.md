@@ -5,8 +5,8 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Pesatore, Mulettista, Ufficio]
 revisori: [Titolare, Pesatore, Mulettista]
 stato: da revisionare
-versione: 6
-aggiornato: 2026-12-31
+versione: 7
+aggiornato: 2027-01-01
 codice: f64fee8f
 ---
 
@@ -85,6 +85,7 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 | R33 | Ogni salvataggio della «Configurazione bilancia» che cambia qualcosa resta nel «Registro attività» con chi l'ha fatto e quali campi ha cambiato, mai i valori. Un salvataggio che non cambia niente non scrive nulla. | Registro |
 | R34 | Ogni invio di pesate porta al massimo 500 pesate, e i dati originali di ciascuna (quello che l'apparecchio ha letto) non superano 16 KB. Un invio oltre questi limiti è rifiutato per intero, prima di salvare qualcosa. Il muletto non manda mai più di 500 pesate insieme; se un suo invio è rifiutato, le rimanda una alla volta e mette da parte solo quella sbagliata (V2). | Blocco |
 | R35 | Quando il lettore della bilancia o il programma del muletto vengono fermati, per un riavvio o un aggiornamento, si fermano senza perdere pesate: quelle della bilancia non ancora inviate restano conservate e partono al riavvio; il muletto finisce prima l'invio in corso e al riavvio riprende il registro da dove era arrivato. | Automatico |
+| R36 | In «Configurazione», finché la configurazione della bilancia non si legge la scheda non mostra il modulo, e se la lettura non riesce mostra «Impossibile caricare la configurazione bilancia.» con «Riprova»: un salvataggio non sovrascrive mai la configurazione con i valori iniziali. | Blocco · cambiata il 01/01/2027 |
 
 ## Che cosa resta registrato
 - Per ogni apparecchio: nome, stato (attivo o disattivato), ultima volta che si è fatto sentire.
@@ -133,6 +134,7 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 - Sonde: `ReadingIngestView` (`views/quality.py`, `POST /api/v1/quality/temperature-readings/ingest/`), `services/quality_cold.py` (`ingest`, `INGEST_MAX=500`, `parse_reading`, `batch_at`, `MIN_CELSIUS`/`MAX_CELSIUS` in `models.py`), `services/quality_common.parse_moment` (2 minuti avanti, un anno indietro; dal commit 6e8c1216 una lettura nel futuro è 400 `date_in_future`, prima `invalid_date`, che resta per le ore malformate o più vecchie di un anno). Nel repository non c'è un programma client delle sonde: solo l'endpoint.
 - Impianto (WH-I): `views/plant.py` è un segnaposto con la sola sezione di policy; la chiave `plant` si crea ma nessun endpoint la usa.
 - Test: `apps/backend/oilmill/tests/test_device_tokens.py` (anche `test_a_change_of_the_scale_configuration_is_audited_by_field_name`), `test_roles_devices.py`, `test_socket_reader.py`, `test_ingest_v2.py`, `test_quality_cold.py`; `services/ingestion/tests/test_daemon.py`, `test_contract_v2.py`.
+- Da a7c7fd67 (#108) la scheda bilancia di `AdminPage` mostra `admin.scale.load_failed` con «Riprova» (`admin-scale-error`) e non il modulo (R36).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

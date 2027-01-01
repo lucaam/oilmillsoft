@@ -5,8 +5,8 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Ufficio]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-31
+versione: 8
+aggiornato: 2027-01-01
 codice: f64fee8f
 ---
 
@@ -64,7 +64,7 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 | R17 | Una fattura elettronica non si storna da qui: «Una fattura elettronica si annulla con una nota di credito (TD04), dalle fatture elettroniche.» Le sue partite non si cambiano. | Blocco |
 | R18 | Una fattura elettronica certifica solo quando è consegnata al cliente o emessa senza consegna; generata e non ancora inviata, o scartata, non certifica. | Calcolo |
 | R19 | Solo gli amministratori stornano un documento, scegliendo «Errore di inserimento» o «Annullamento fiscale» e scrivendo un motivo di almeno 3 caratteri. | Permesso |
-| R20 | Per un «Annullamento fiscale» servono numero e data del documento rettificativo, non prima della data del documento e non futura. | Blocco |
+| R20 | Per un «Annullamento fiscale» servono numero e data del documento rettificativo, non prima della data del documento e non futura: altrimenti «Il documento rettificativo non può precedere quello annullato.». | Blocco · cambiata il 01/01/2027 |
 | R21 | Dopo lo storno gli incassi collegati restano «senza documento» e i collegamenti non certificano più. Il punto «Incasso senza documento» si apre di nuovo, sempre: questo punto non si chiude a mano ([UC-PAG-06](UC-PAG-06-riconciliazione.md) R18). | Automatico · cambiata il 29/12/2026 |
 | R22 | Stornare un incasso non storna il suo documento: il documento resta valido e collegato alle partite. | Automatico |
 | R23 | Collegare, togliere o stornare una fattura ricalcola la scadenza dei crediti di un'impresa ([UC-PAG-08](UC-PAG-08-scadenze-termini.md)). | Automatico |
@@ -132,6 +132,7 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 - Da 21d0c88d (#101) `FiscalDocumentsTab` e le scelte del documento della partita mostrano una lettura fallita con «Riprova» invece di una scelta vuota.
 - Test: `apps/backend/oilmill/tests/test_fiscal_documents.py`, `test_fiscal_certification.py` (C1, C3, C4, C5); E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3; revisione C1-C5 in `docs/specs/amministrazione-revisione-ondata-e.md`; quale documento serve per acconti e saldi è da verificare col commercialista (pagamenti §4.4).
+- Da 231fe52c (#112) un documento rettificativo datato prima di quello annullato dà 400 `corrective_before_voided` (`credits.void_fields`, `services/credits.py:1032-1054`, anche per gli incassi). Da a1103680 (#106) lo storno e il reso di una vendita al banco anonima bloccano per primi, per id, i clienti della vendita, del suo documento e dei suoi incassi (`retail._lock_document_customers`), come `credits.void_document`.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

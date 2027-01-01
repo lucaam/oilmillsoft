@@ -55,7 +55,7 @@ Una scelta che non va bene diventa una modifica (vedi [README](README.md#dalla-r
 | COO12 | «Mese di inizio dell'esercizio sociale» | 7 (luglio, come la campagna) · scelta provvisoria (n. 24) | UC-COO-04, UC-COO-03 |
 | BAN2 | «Periodo della S0» | «Settimanale per lotto» · scelta provvisoria (n. 27) | UC-PRO-05, UC-SIA-01 |
 
-## Decise dall'integratore nei casi d'uso (78)
+## Decise dall'integratore nei casi d'uso (79)
 
 | Regola | Che cosa fa il programma | Domanda (per chi) |
 |---|---|---|
@@ -117,6 +117,7 @@ Una scelta che non va bene diventa una modifica (vedi [README](README.md#dalla-r
 | [UC-PRO-04](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md)/R3 | La TMC è proposta a 18 mesi dal giorno del confezionamento; si può cambiare o cancellare. | D10 (Titolare) |
 | [UC-PRO-04](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md)/R4 | Il modulo propone sempre «Etichettato (L)», anche se nelle regole del confezionamento la proposta è spenta. | D1 (Titolare) |
 | [UC-PRO-04](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md)/R6 | Un lotto «In attesa di classificazione» si registra solo dopo «Conferma e registra». | D11 (Titolare) |
+| [UC-PRO-04](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md)/R42 | Lo svuotamento di un lotto lampante in una botte che contiene olio di un'altra categoria chiede una conferma: «La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.». Confermato, il sistema avvisa: «La botte ha ora olio di più categorie: omogeneizzala con un'operazione O1 (cambio di categoria).». In una botte vuota o con solo lampante non chiede nulla. | D12 (Titolare) |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/R26 | Con «Avanza…» nella «Coda», una partita prenotata su una linea ancora attiva entra in molitura sulla linea della prenotazione. La linea che la molitura completata libera va alla prima delle altre partite avviate, se una partita prenotata non l'ha già presa; le successive, e la molitura completata che non ha una linea, prendono la «Linea» scelta in «Avanza…». Una partita prenotata su una linea disattivata conta tra le altre. Con più linee attive «Avanza…» la chiede, anche al tablet, quando decide qualcosa; con «Non indicata: nessuna linea registrata» quelle partite restano senza linea. | D5 (Titolare, Molitura) |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/R27 | Quando una lettura a mano indica la linea di una molitura che non ne ha, la molitura prende quella linea, una volta sola, e da lì la valutazione «a freddo» usa quella linea. Una lettura successiva su un'altra linea non la sposta; le letture delle sonde non la assegnano. La linea si sceglie nel modulo della lettura (R9). Una linea disattivata mentre il modulo era aperto resta sulla lettura, ma non passa alla molitura. | D5 (Titolare, Molitura), D7 (Titolare, Molitura) |
 | [UC-QUA-02](casi-uso/qualita/UC-QUA-02-estratto-a-freddo.md)/R28 | Con una sola linea attiva la molitura registra quella linea all'avvio e al completamento: attivata poi una seconda linea, la molitura la tiene. Le moliture registrate prima senza linea la prendono una volta sola, con l'aggiornamento del programma, se il frantoio ha sempre avuto una sola linea; altrimenti restano come sono. | D8 (Titolare) |
@@ -175,10 +176,10 @@ Non sono scelte: il programma li applica perché lo chiede una norma, citata nel
 | [UC-SIA-03](casi-uso/sian/UC-SIA-03-classificare-olio.md)/R28 | Un lotto del frantoio «in attesa» si può solo rompere, svuotare in botte o ricevere come reso: nel «Magazzino» sono le sole uscite offerte. Non passa a un punto vendita (R18). | D4 (Titolare) |
 | [UC-SIA-03](casi-uso/sian/UC-SIA-03-classificare-olio.md)/R33 | Un lotto che dalla classificazione prende «Olio di oliva lampante» (R29) non si vende, non si regala, non va al banco e non passa a un punto vendita: «Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.» ([UC-PRO-02](casi-uso/prodotto/UC-PRO-02-ddt.md), [UC-PRO-05](casi-uso/prodotto/UC-PRO-05-vendita-banco.md)). | D9 (Titolare) |
 
-## Nelle correzioni in arrivo (1)
+## Nelle correzioni in arrivo (0)
 
 Scelte già prese per correzioni non ancora nel rilascio: la regola si scriverà quando il codice entra.
 
 | Domanda | Testo | Per chi |
 |---|---|---|
-| [UC-PRO-04](casi-uso/prodotto/UC-PRO-04-magazzino-confezionato.md)/D12 | Vi capita di svuotare in una botte con olio extra vergine o vergine le confezioni di un lotto diventato lampante? Il sistema deve chiedere una conferma e ricordare che la categoria della botte va rivista? | Titolare |
+

@@ -5,8 +5,8 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione, Ufficio, Mulettista, Molitura]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-30
+versione: 6
+aggiornato: 2027-01-01
 codice: f64fee8f
 ---
 
@@ -86,6 +86,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R31 | La pagina di amministrazione tecnica conta gli errori insieme alla pagina di accesso e segue le stesse regole R4, R5, R9 e R26. | Blocco |
 | R32 | «Installa app» compare nel menu dell'utente e nel «Menu» delle viste a schermo intero, così anche il mulettista, che lavora nella «Vista tablet», può installare il gestionale. Compare solo dove il browser può installarlo (collegamento sicuro, app non ancora installata). L'app installata usa lo stesso accesso, la stessa sessione e le stesse regole della pagina nel browser. | Automatico · cambiata il 29/12/2026 |
 | R33 | In «Issuer del provider (URL)» il superuser scrive l'indirizzo del fornitore dell'account aziendale: un indirizzo semplice, con solo l'indirizzo del sito e il percorso, senza parametri, frammento, credenziali o spazi. Altrimenti il salvataggio è rifiutato: «Indica l'issuer del provider: un URL http(s) senza parametri, frammento o spazi.». Il gestionale legge la configurazione del fornitore solo a quell'indirizzo: se il fornitore la manda altrove, «Accedi con SSO» dice «L'SSO non è configurato: chiedi all'amministratore.»; se non risponde, «Il provider SSO non risponde: riprova tra poco.»; se risponde con qualcosa che non è la sua configurazione, «Il provider SSO non ha completato l'accesso: riprova.». | Blocco · cambiata il 30/12/2026 |
+| R34 | In «Configurazione», finché le impostazioni SSO non si leggono la scheda non mostra il modulo, e se la lettura non riesce mostra l'errore con «Riprova»: un salvataggio non spegne mai l'SSO per errore. | Blocco · cambiata il 01/01/2027 |
 
 ## Esempio
 Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 minuti.
@@ -146,6 +147,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 - App installabile (V13, R32; commit 79a30bcb, a19e609e): `features/pwa/InstallMenuItem.jsx` nel menu dell'utente di `components/AppShell.jsx` e, dal commit f8ca98a2, `useInstallAction` nella tastiera del «Menu» di `components/FullscreenLayout.jsx` (`fullscreen-install`, con `InstallHelpModal` per iOS), `pwa/install.js` (`beforeinstallprompt`, iOS senza modalità standalone); chiavi `pwa.install.*`. L'apertura senza rete (V5) richiede il service worker di `src/sw/sw.js` (cd447986), che il browser registra solo con HTTPS (`docs/go-live.md` §2, «Offline con HTTPS»).
 - Test: `apps/backend/oilmill/tests/test_login_protection.py`, `test_first_run.py`, `test_sso.py`, `test_sso_kill_switch.py`, `test_permissions.py` (disattivazione con sessione aperta); E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `sso-login.spec.js`, `sso-link.spec.js`, `roles-and-shell.spec.js`.
 - Stato precedente: `docs/audit/2026-11-stato-progetto.md` §2 («sessioni scorrevoli di 30 giorni»), §5 (S5-S7, S14, corretti).
+- Da a7c7fd67 (#108) la scheda SSO di `AdminPage` non mostra il modulo mentre la lettura è in corso o dopo che è fallita (R34; `admin-load-error` con «Riprova»).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

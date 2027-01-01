@@ -5,8 +5,8 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 9
-aggiornato: 2026-12-31
+versione: 10
+aggiornato: 2027-01-01
 codice: f64fee8f
 ---
 
@@ -121,6 +121,7 @@ Questi dati finiscono su ricevute, DDT, fatture elettroniche, etichette e sul te
 | R58 | La «Resa minima prevista» non può superare la «Resa massima prevista»: sotto la «Resa minima prevista» compare «Il minimo della resa non può superare il massimo.» e niente si salva. | Blocco |
 | R59 | Mentre si salvano le impostazioni delle pesate o quelle operative, «Annulla» non offre più l'operazione di prima: «Ripristina le impostazioni delle pesate» o «Ripristina le impostazioni operative» compare con la risposta (V2). Se il salvataggio non riesce, torna quello di prima. | Automatico |
 | R60 | Il logo non può superare 4096 pixel di larghezza o di altezza: «L'immagine è troppo grande: al massimo 4096 pixel per lato.». Non si salva niente, e compare solo questo messaggio anche se un altro campo è sbagliato. | Blocco |
+| R61 | Finché le impostazioni non si leggono, il riquadro «Branding del frantoio» (in «Impostazioni» e in «Configurazione») non mostra il modulo, e se la lettura non riesce mostra l'errore con «Riprova»: un salvataggio non rimette mai il nome «OilMill» dei valori iniziali. | Blocco · cambiata il 01/01/2027 |
 
 ## Esempio
 Quali dati del frantoio usa ogni documento:
@@ -197,6 +198,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 - Colori (commit 5e7e26a1): `AppConfiguration.brand_color_primary`, `_secondary`, `_background`, `_highlight`, `_text` (`db_default=""`, migrazione `0134_app_brand_colors`), `AppConfiguration.brand_colors()` nel GET pubblico e in quello degli ADMINS; `BrandColorField` in `serializers.py` (`#rrggbb`, salvato in minuscolo); PATCH degli ADMINS con audit `settings.changed`.
 - Test: `apps/backend/oilmill/tests/test_first_run.py`, `test_settings_audit.py`, `test_weighing_settings.py` (audit della tara), `test_roles_devices.py`, `test_permissions.py`, `test_audit_retention.py`, `test_delivery_notes.py`, `test_pdf.py`; E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `settings.spec.js`, `admin-page.spec.js`, `branding-qr.spec.js`.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` (F0-1, dati legali), `docs/specs/parere-ondata-g.md` §3.3 (G0-6, dati FatturaPA), `docs/specs/fase-2-funzioni-competitor.md` (F1, densità e resa). La conservazione del registro riguarda anche il consulente privacy (`docs/piano-ripresa.md` §7); `docs/audit/2026-11-stato-progetto.md` S11 l'aveva già segnalata.
+- Da a7c7fd67 (#108) la scheda marchio di `AdminPage` e il riquadro del marchio di `SettingsPage` non mostrano il modulo senza la lettura (R61; `settings-operational-error` con «Riprova»); da 0e5beb48 (#111) anche l'errore delle impostazioni delle pesate offre «Riprova» finché la lettura non riesce (`settings-weighing-error` con «Riprova», `SettingsPage.jsx:356`).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
