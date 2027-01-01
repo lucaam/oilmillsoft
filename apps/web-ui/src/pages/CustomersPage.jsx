@@ -262,7 +262,15 @@ export default function CustomersPage({ user }) {
 
   const onFormSaved = (result) => {
     setForm(null)
-    if (result?.ok) fetchCustomers({ quiet: true })
+    if (!result?.ok) return
+    // the saved customer at once: until the reload answers, the row and a form reopened from it show it
+    const saved = result.data
+    if (saved?.id != null) {
+      setCustomers((previous) => (previous.some((customer) => customer.id === saved.id)
+        ? previous.map((customer) => (customer.id === saved.id ? { ...customer, ...saved } : customer))
+        : [...previous, saved]))
+    }
+    fetchCustomers({ quiet: true })
   }
 
   // ── a cell ──

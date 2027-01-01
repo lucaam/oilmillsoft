@@ -462,6 +462,31 @@ describe('saving', () => {
     expect(field(panel, 'phone')).toHaveFocus()
   })
 
+  it('shows a saved edit at once: reopened before the reload answers, the form starts from the saved customer', async () => {
+    let reads = 0
+    const reload = heldAnswer()
+    const saved = { ...CUSTOMER, mobile: '+393339990000', version: 4 }
+    routes['GET /customers/'] = () => ((reads += 1) === 1 ? json({ results: [CUSTOMER, COMPANY], next: null }) : reload.promise)
+    routes['PATCH /customers/7/'] = ({ body }) => json({ ...saved, ...body, version: saved.version + (body.email ? 1 : 0) }, 200, { ETag: '"4"' })
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'mobile'), '+393339990000')
+    clickSave(panel)
+    await waitFor(() => expect(flyout()).toBeNull())
+    await waitFor(() => expect(reads).toBeGreaterThan(1)) // the reload after the save is on its way
+    expect(screen.getByTestId('customer-row-C0007')).toHaveTextContent('+393339990000')
+
+    const again = await openEdit()
+    expect(field(again, 'mobile')).toHaveValue('+393339990000')
+    // its save starts from the version the first one left
+    type(field(again, 'email'), 'mario@example.com')
+    clickSave(again)
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { email: 'mario@example.com' } })
+    expect(writes()[1].headers['If-Match']).toBe('"4"')
+    await act(async () => reload.send(json({ results: [{ ...saved, email: 'mario@example.com', version: 5 }, COMPANY], next: null })))
+  })
+
   it('a new customer goes without its empty fields; the undo deletes it', async () => {
     routes['POST /customers/'] = ({ body }) => json({ ...body, id: 9, customer_number: 'C0009', version: 1 }, 201)
     renderPage()
