@@ -7,7 +7,7 @@
 //   {"uscita": "<cartella relativa alla root del repo>",
 //    "voci": [{"id": "queue-tablet", "route": "/queue", "ruolo": "tablet", "viewport": "tablet",
 //              "attendi": "<data-test-subj>", "nascondi": ["<data-test-subj>"],
-//              "azioni": [{"click": "<subj>"}, {"fill": ["<subj>", "testo, anche con {oggi+1}"]}, {"press": "Escape"},
+//              "azioni": [{"click": "<subj>"}, {"fill": ["<subj>", "testo, anche con {oggi+1}"]}, {"press": "Escape"}, {"digita": "L{anno2}-0001"},
 //                         {"hover": "<subj>"}, {"attendi": "<subj>"}],
 //              "pagina_intera": false}]}
 // Uscita 2 se l'elenco non è valido (con l'elenco degli errori su stderr).
@@ -22,7 +22,7 @@ if (!file) {
 
 const ROLES = ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer', 'anonimo']
 const VIEWPORTS = ['desktop', 'tablet', 'phone']
-const ACTIONS = ['click', 'fill', 'press', 'hover', 'attendi']
+const ACTIONS = ['click', 'fill', 'press', 'digita', 'hover', 'attendi']
 const errors = []
 let list
 try {
@@ -156,6 +156,7 @@ for (const voce of VOCI) {
         if (tipo === 'click') await subj(page, testo(valore)).click()
         else if (tipo === 'fill') await subj(page, testo(valore[0])).fill(testo(valore[1]))
         else if (tipo === 'press') await page.keyboard.press(testo(valore))
+        else if (tipo === 'digita') await page.keyboard.type(testo(valore))
         else if (tipo === 'hover') await subj(page, testo(valore)).hover()
         else if (tipo === 'attendi') await expect(subj(page, testo(valore))).toBeVisible({ timeout: 15_000 })
       }
