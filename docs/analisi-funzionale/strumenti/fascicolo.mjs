@@ -20,6 +20,11 @@ const OUT_DIR = join(ROOT, 'fascicoli')
 const ROLES = ['Titolare', 'Amministrazione', 'Ufficio', 'Pesatore', 'Mulettista', 'Molitura', 'Banco', 'Socio']
 const TYPES = ['Blocco', 'Conferma', 'Avviso', 'Calcolo', 'Automatico', 'Permesso', 'Registro']
 const TECH_MARK = '<!-- tecnico -->'
+// A value inside a RegExp, with its special characters escaped: roles, IDs and headings become literal text
+// (the role may come from the command line).
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// Whether a «Per chi» cell names the role as a whole word.
+const namesRole = (cell, role) => new RegExp(`\\b${escapeRegExp(role)}\\b`, 'i').test(cell || '')
 const EXTRA_DOCS = [{ file: 'regole-configurabili.md', roles: ['Titolare', 'Amministrazione'] }]
 
 // ── lettura ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -105,7 +110,7 @@ function table(lines, ctx) {
   for (const row of data) {
     const id = row[0]
     const key = `${ctx.ucId}/${id}`
-    const forYou = whoCol >= 0 && ctx.role && new RegExp(`\\b${ctx.role}\\b`, 'i').test(row[whoCol] || '')
+    const forYou = whoCol >= 0 && ctx.role && namesRole(row[whoCol], ctx.role)
     const decided = whyCol >= 0 && isDecided(row[whyCol])
     const classes = [forYou && 'per-voi', decided && 'decisa'].filter(Boolean).join(' ')
     html += `<tr id="${esc(key)}"${classes ? ` class="${classes}"` : ''}>`
@@ -241,7 +246,7 @@ function render(title, role, docs) {
 
 // ── fascicolo breve: solo le domande del ruolo, con le regole che citano ────────────────────────────────
 function section(text, heading) {
-  const m = text.match(new RegExp(`^## ${heading}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm'))
+  const m = text.match(new RegExp(`^## ${escapeRegExp(heading)}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm'))
   return m ? m[1].trim() : ''
 }
 
@@ -255,7 +260,7 @@ function renderBrief(title, role, docs) {
     const rules = new Map(tablesAfter(doc.user, 'Regole').map((r) => [r[0], r[1]]))
     const variants = new Map(tablesAfter(doc.user, 'Varianti').map((r) => [r[0], `${r[1]}: ${r[2] || ''}`]))
     const questions = tablesAfter(doc.user, 'Domande per il frantoio')
-      .filter((q) => !role || new RegExp(`\\b${role}\\b`, 'i').test(q[2] || ''))
+      .filter((q) => !role || namesRole(q[2], role))
     if (!questions.length) continue
     // the open questions first; the decided ones after, under their own heading
     const open = questions.filter((q) => !isDecided(q[3]))
@@ -310,7 +315,7 @@ function check(docs) {
     if (id) ids.set(id, rel)
     for (const r of [].concat(doc.meta.revisori || [])) if (!ROLES.includes(r)) add(`revisore sconosciuto "${r}"`)
     if (!doc.hasTech) add(`manca la riga ${TECH_MARK}`)
-    if (!new RegExp(`^# ${id} · `, 'm').test(doc.body)) add(`il titolo non è "# ${id} · …"`)
+    if (!new RegExp(`^# ${escapeRegExp(id)} · `, 'm').test(doc.body)) add(`il titolo non è "# ${id} · …"`)
     if (!/^## Regole$/m.test(doc.user)) add('manca la sezione "## Regole"')
     // ID unici per tabella e tipi ammessi
     const seen = new Set()
@@ -363,7 +368,7 @@ function deadLinks(file) {
 }
 
 function tablesAfter(text, heading) {
-  const start = text.search(new RegExp(`^## ${heading}\\s*$`, 'm'))
+  const start = text.search(new RegExp(`^## ${escapeRegExp(heading)}\\s*$`, 'm'))
   if (start < 0) return []
   const rest = text.slice(start).split('\n').slice(1)
   const rows = []
@@ -394,7 +399,7 @@ const AREAS = [
 ]
 
 function countRows(doc, prefix) {
-  return doc.user.split('\n').filter((l) => new RegExp(`^\\|\\s*${prefix}\\d+\\s*\\|`).test(l)).length
+  return doc.user.split('\n').filter((l) => new RegExp(`^\\|\\s*${escapeRegExp(prefix)}\\d+\\s*\\|`).test(l)).length
 }
 
 function writeIndex(docs) {
@@ -441,7 +446,7 @@ function writeProvisional(docs) {
       const provisional = /provvisoria/.test(type || '')
       const law = /obbligo di legge/.test(type || '')
       if (!provisional && !law && !/decisa dall'integratore/.test(type || '')) continue
-      const linked = questions.filter((q) => new RegExp(`\\b${id}\\b`).test(`${q[1]} ${q[3] || ''}`)).map((q) => `${q[0]} (${q[2]})`)
+      const linked = questions.filter((q) => new RegExp(`\\b${escapeRegExp(id)}\\b`).test(`${q[1]} ${q[3] || ''}`)).map((q) => `${q[0]} (${q[2]})`)
       ;(provisional ? rows : law ? lawRows : decidedRows).push(`| [${doc.meta.id}](${relative(ROOT, doc.path)})/${id} | ${fix(text)} | ${linked.join(', ') || '—'} |`)
     }
   }
@@ -493,7 +498,7 @@ function summaries(docs) {
     const fix = (text) => rebaseLinks(text, dirname(doc.path))
     for (const [id, question, who, why] of tablesAfter(doc.user, 'Domande per il frantoio')) {
       for (const role of ROLES) {
-        if (!new RegExp(`\\b${role}\\b`, 'i').test(who || '')) continue
+        if (!namesRole(who, role)) continue
         byRole.get(role)[isDecided(why) ? 'decided' : 'open'].push(`| ${link(doc)}/${id} | ${fix(question)} | ${fix(why)} |`)
       }
     }
@@ -546,6 +551,10 @@ function main() {
 
   const roleArg = args.includes('--ruolo') ? args[args.indexOf('--ruolo') + 1] : null
   const brief = args.includes('--breve')
+  if (roleArg !== null && !ROLES.includes(roleArg)) {
+    console.error(`Ruolo sconosciuto: ${roleArg}. Ruoli: ${ROLES.join(', ')}.`)
+    process.exit(2)
+  }
   const roles = roleArg ? [roleArg] : [...ROLES, null]
   mkdirSync(OUT_DIR, { recursive: true })
   const extras = EXTRA_DOCS.filter((e) => existsSync(join(ROOT, e.file))).map((e) => ({ ...load(join(ROOT, e.file)), roles: e.roles }))
