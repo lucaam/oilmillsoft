@@ -103,17 +103,12 @@ function ArticleFlyout({ article, formats, templates, onClose, onSaved }) {
       data-test-subj="article-flyout"
     >
       <ErrorAlert error={error} data-test-subj="article-error" />
-      <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-        <TextInput label={t('labels.articles.code')} maxLength={32} value={form.code} onChange={text('code')} disabled={busy} withAsterisk data-test-subj="article-code" />
-        <TextInput label={t('labels.articles.name')} maxLength={120} value={form.name} onChange={text('name')} disabled={busy} withAsterisk data-test-subj="article-name" />
-        <NativeSelect
-          label={t('labels.articles.category')}
-          value={form.category}
-          onChange={text('category')}
-          data={CATEGORIES.map((category) => ({ value: category, label: t(`labels.categories.${category}`) }))}
-          disabled={busy}
-          data-test-subj="article-category"
-        />
+      <Stack gap="sm">
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+          <TextInput label={t('labels.articles.code')} maxLength={32} value={form.code} onChange={text('code')} disabled={busy} withAsterisk data-test-subj="article-code" />
+          <TextInput label={t('labels.articles.name')} maxLength={120} value={form.name} onChange={text('name')} disabled={busy} withAsterisk data-test-subj="article-name" />
+        </SimpleGrid>
+        {/* the whole width: code, name and capacity of a format are cut in half of it */}
         <NativeSelect
           label={t('labels.articles.format')}
           value={form.format_id}
@@ -126,18 +121,28 @@ function ArticleFlyout({ article, formats, templates, onClose, onSaved }) {
           withAsterisk
           data-test-subj="article-format"
         />
-        <TextInput label={t('labels.articles.brand')} maxLength={120} value={form.brand} onChange={text('brand')} disabled={busy} data-test-subj="article-brand" />
-        <TextInput
-          label={t('labels.articles.ean')}
-          maxLength={14}
-          inputMode="numeric"
-          value={form.ean}
-          onChange={text('ean')}
-          error={!eanValid(form.ean) ? t('labels.articles.ean_invalid') : null}
-          disabled={busy}
-          data-test-subj="article-ean"
-        />
-      </SimpleGrid>
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+          <NativeSelect
+            label={t('labels.articles.category')}
+            value={form.category}
+            onChange={text('category')}
+            data={CATEGORIES.map((category) => ({ value: category, label: t(`labels.categories.${category}`) }))}
+            disabled={busy}
+            data-test-subj="article-category"
+          />
+          <TextInput label={t('labels.articles.brand')} maxLength={120} value={form.brand} onChange={text('brand')} disabled={busy} data-test-subj="article-brand" />
+          <TextInput
+            label={t('labels.articles.ean')}
+            maxLength={14}
+            inputMode="numeric"
+            value={form.ean}
+            onChange={text('ean')}
+            error={!eanValid(form.ean) ? t('labels.articles.ean_invalid') : null}
+            disabled={busy}
+            data-test-subj="article-ean"
+          />
+        </SimpleGrid>
+      </Stack>
       <TextInput
         label={t('labels.articles.storage_text')}
         description={t('labels.articles.storage_help')}

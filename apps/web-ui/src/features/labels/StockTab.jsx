@@ -29,7 +29,8 @@ function MillLotFlyout({ onClose, onSaved }) {
   const [formatsError, setFormatsError] = useState(null)
   const [policy, setPolicy] = useState(null)
   const [policyError, setPolicyError] = useState(null)
-  const [policyAttempt, setPolicyAttempt] = useState(0)
+  // a retry of a failed read (formats or rules) reads both again
+  const [attempt, setAttempt] = useState(0)
   const [form, setForm] = useState({ tank_id: '', bulk_kg: '', category: 'evo', labelled: true, best_before: '', harvest_campaign: '', origin: null, units: {} })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -44,6 +45,7 @@ function MillLotFlyout({ onClose, onSaved }) {
 
   useEffect(() => {
     const request = new AbortController()
+    setFormatsError(null)
     loadFormats({ signal: request.signal }).then(setFormats).catch((failure) => {
       if (failure?.name !== 'AbortError') setFormatsError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
     })
@@ -56,7 +58,7 @@ function MillLotFlyout({ onClose, onSaved }) {
       // only a proposal: without it the TMC is typed
       .catch(() => {})
     return () => request.abort()
-  }, [t, policyAttempt])
+  }, [t, attempt])
 
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
@@ -190,7 +192,7 @@ function MillLotFlyout({ onClose, onSaved }) {
               data-test-subj="mill-lot-category"
             />
           </SimpleGrid>
-          <ErrorAlert error={policyError} onRetry={() => setPolicyAttempt((value) => value + 1)} data-test-subj="mill-lot-origins-error" />
+          <ErrorAlert error={policyError} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="mill-lot-origins-error" />
           {originField && (
             <NativeSelect
               label={t('labels.stock.origin')}
@@ -205,7 +207,7 @@ function MillLotFlyout({ onClose, onSaved }) {
           )}
           <Stack gap="xs">
             <Title order={4}>{t('labels.stock.formats')}</Title>
-            <ErrorAlert error={formatsError} data-test-subj="mill-lot-formats-error" />
+            <ErrorAlert error={formatsError} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="mill-lot-formats-error" />
             <SimpleGrid cols={2} spacing="sm">
               {formats.map((format) => (
                 <TextInput
@@ -238,7 +240,6 @@ function MillLotFlyout({ onClose, onSaved }) {
             <TextInput
               label={t('labels.stock.harvest_campaign')}
               description={t('labels.stock.harvest_help')}
-              placeholder="2026/2027"
               maxLength={9}
               value={form.harvest_campaign}
               onChange={(event) => set('harvest_campaign')(event.currentTarget.value)}
@@ -474,6 +475,7 @@ function Movements({ lot, user, version, onChanged }) {
   const { t } = useTranslation()
   const [rows, setRows] = useState([])
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [reversing, setReversing] = useState(null)
   const canReverse = can(user, 'stock.adjust')
 
@@ -488,7 +490,7 @@ function Movements({ lot, user, version, onChanged }) {
         if (failure?.name !== 'AbortError') setError(labelsErrorText(t, failure, 'labels.stock.load_failed'))
       })
     return () => request.abort()
-  }, [lot.id, version, t])
+  }, [lot.id, version, attempt, t])
 
   const reverse = async (reason) => {
     try {
@@ -538,7 +540,7 @@ function Movements({ lot, user, version, onChanged }) {
 
   return (
     <Box data-test-subj={`fg-movements-${lot.lot_code}`}>
-      <ErrorAlert error={error} data-test-subj="fg-movements-error" />
+      <ErrorAlert error={error} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="fg-movements-error" />
       <DataTable
         items={rows}
         columns={columns}
