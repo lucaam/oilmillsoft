@@ -230,6 +230,27 @@ describe('Dashboard', () => {
     expect(screen.queryAllByTestId(/^dashboard-metric-/)).toHaveLength(0)
   })
 
+  it('keeps the answer of the latest read when an older one comes back after it', async () => {
+    let releaseWeek
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      // the week's answer is held past the abort of its request, as when its headers had already come
+      if (String(url).includes('period=week')) {
+        await new Promise((resolve) => { releaseWeek = resolve })
+        return { ok: true, status: 200, json: async () => summary(8, '499.750') }
+      }
+      return { ok: true, status: 200, json: async () => ({ ...summary(9, '623.250'), period: 'day' }) }
+    })
+    renderPage()
+    await waitFor(() => expect(releaseWeek).toBeTypeOf('function'))
+    fireEvent.click(screen.getByText('Giorno'))
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('9')
+    await act(async () => { releaseWeek() })
+    expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('9')
+    expect(screen.getByText('Pesate del giorno')).toBeInTheDocument()
+    expect(screen.getByTestId('dashboard-metric-olive-today-value')).toHaveTextContent('623,25 kg')
+  })
+
   it('puts the figures two per row on a phone', async () => {
     renderPage()
     const tile = await screen.findByTestId('dashboard-metric-customers')

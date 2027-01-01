@@ -64,11 +64,13 @@ export default function Dashboard({ user }) {
     try {
       const query = new URLSearchParams({ period, ...(campaignId ? { campaign: String(campaignId) } : {}) })
       const data = await apiFetch(`/dashboard/summary/?${query}`, { signal: controller.signal })
+      // overtaken by a newer read after its headers arrived: the newer one decides
+      if (controllerRef.current !== controller) return
       setStats(data)
       setLastUpdated(new Date())
       setError('')
     } catch (err) {
-      if (err?.name === 'AbortError') return
+      if (err?.name === 'AbortError' || controllerRef.current !== controller) return
       setError(describeError(err, t('dashboard.load_failed')))
     } finally {
       if (controllerRef.current === controller) setLoading(false)
