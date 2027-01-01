@@ -385,7 +385,9 @@ Sulle card **Pronte** e **Ritirate** il personale d'ufficio ha **Avvisa il clien
 **Avvisa i pronti**, nella bacheca, avvisa in una volta tutte le partite completate che non
 hanno ancora un avviso inviato o in invio. Il programma salta, con il motivo, i clienti senza
 consenso o senza recapito e i canali spenti. I messaggi partono solo quando qualcuno preme il
-pulsante, mai da soli. Testi, consensi ed esiti sono in
+pulsante, mai da soli. Sulla card il distintivo dice canale ed esito dell'ultimo avviso; se
+l'avviso non è partito o è stato saltato, una riga accanto dice il motivo, per esempio "Il cliente
+non ha dato il consenso per questo canale". Testi, consensi ed esiti sono in
 [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/).
 
 ## L'ordine della coda e i tempi stimati

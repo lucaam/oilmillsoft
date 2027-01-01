@@ -154,7 +154,7 @@ cambio è rifiutato: chi può rettificare storna prima il ritiro.
 ### L'avviso sul valore della sansa
 
 In **Sansa a**, accanto a **Frantoio**, una partita può mostrare un'icona di informazione. Il
-suggerimento dice "Sansa lasciata al frantoio per …: oltre il 5 % del corrispettivo (…)." L'icona
+suggerimento dice "Sansa lasciata al frantoio per …: oltre il 5% del corrispettivo (…)." L'icona
 compare quando:
 
 - il **Valore della sansa** è impostato nelle Regole amministrative, scheda **Sottoprodotti**;

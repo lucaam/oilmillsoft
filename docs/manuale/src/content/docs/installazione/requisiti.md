@@ -32,8 +32,8 @@ non dice nulla, dalla documentazione dei fornitori o da una stima, segnata come 
 
 ### Risorse
 
-Il repository non fissa numeri. Questi valori sono una stima per un frantoio, ricavata dai servizi
-dello stack e dal build:
+Il repository fissa solo i limiti di memoria dei container (sotto). Questi valori sono una stima
+per un frantoio, ricavata dai servizi dello stack e dal build:
 
 | Risorsa | Minimo | Consigliato |
 |---|---|---|
@@ -48,16 +48,19 @@ dello stack e dal build:
   con HTTPS, compila Caddy con il modulo del provider DNS (`xcaddy`). Con 2 core il build dura di
   più e, se lo lanci in orario di lavoro, rallenta il programma.
 - **RAM.** Backend, worker e beat sono processi Python con Django caricato; il lettore della
-  bilancia e il daemon del muletto sono processi Python più piccoli. Redis arriva fino a 256 MB,
-  e Postgres usa la memoria libera come cache dei dati. Il build è il momento in cui serve più
+  bilancia e il daemon del muletto sono processi Python più piccoli. Il compose ne limita la
+  memoria: 768 MB per backend e worker, 256 MB per beat, 192 MB per il lettore della bilancia,
+  128 MB per il daemon del muletto. Redis arriva fino a 256 MB, e Postgres usa la memoria libera
+  come cache dei dati. Il build è il momento in cui serve più
   memoria: con 4 GB lancialo fuori dall'orario di lavoro.
 - **Disco.** Ospita i volumi Docker (database, caricamenti, Redis), le immagini e la cache del
   build. Con un tag nuovo a ogni aggiornamento (`OILMILL_IMAGE_TAG`) le immagini precedenti
   restano, per tornare indietro. Docker conserva per ogni container al massimo 5 file di log da
   10 MB (`OILMILL_LOG_MAX_FILES`, `OILMILL_LOG_MAX_SIZE`). Il database cresce a ogni campagna. Le
   copie dei backup vanno su un altro supporto; se `scripts/backup.sh` scrive prima sul server,
-  aggiungi lo spazio dei backup degli ultimi 30 giorni (`OILMILL_BACKUP_KEEP_DAYS`). Usa un SSD:
-  Postgres scrive a ogni pesata.
+  aggiungi lo spazio dei backup degli ultimi 30 giorni (`OILMILL_BACKUP_KEEP_DAYS`). Con
+  `OILMILL_BACKUP_VERIFY_RESTORE=1` il backup ricarica il database in una copia temporanea: lascia
+  libero almeno lo spazio di un secondo database. Usa un SSD: Postgres scrive a ogni pesata.
 
 <!-- PROVVISORIO: stima, da confermare con una misura in campagna (docker stats nelle ore di punta, docker system df e dimensione del database a fine campagna, durata e memoria del build). -->
 

@@ -211,6 +211,7 @@ OILMILL_BACKUP_PASSPHRASE_FILE=<file della passphrase> scripts/backup.sh [cartel
 | `cartella` | `./backups` | Dove scrivere l'archivio, relativa alla cartella da cui lanci lo script; creata se manca. |
 | `OILMILL_BACKUP_PASSPHRASE_FILE` | nessuno: obbligatoria | File con la passphrase di gpg. |
 | `OILMILL_BACKUP_KEEP_DAYS` | `30` | Cancella dalla cartella gli archivi `oilmill-*.tar.gpg` più vecchi di questi giorni. `0` li tiene tutti; un valore non numerico ferma lo script. |
+| `OILMILL_BACKUP_VERIFY_RESTORE` | `0` | Con `1` carica il dump in un database temporaneo dello stesso Postgres, controlla che abbia le migrazioni applicate e lo cancella, anche se il backup fallisce. Serve lo spazio per una seconda copia del database. Un valore diverso da `0` o `1` ferma lo script. |
 | `OILMILL_ENV_FILE` | `.env` | File d'ambiente dello stack da salvare. |
 
 - Si sposta da solo nella radice del repository e usa i file di `COMPOSE_FILE` del file
@@ -221,6 +222,10 @@ OILMILL_BACKUP_PASSPHRASE_FILE=<file della passphrase> scripts/backup.sh [cartel
 - Rilegge il dump con `pg_restore --list` prima di cifrarlo, e dopo la scrittura decifra
   l'archivio e controlla che contenga tutti i file. Se la verifica fallisce l'archivio non viene
   tenuto e lo script esce con errore.
+- Con `OILMILL_BACKUP_VERIFY_RESTORE=1`, prima di cifrare, carica il dump in
+  `<POSTGRES_DB>_backup_verify_<numero del processo>` e scrive
+  `the dump restores (<N> migrations applied) into a scratch database, dropped`
+  ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#verificare-che-il-dump-si-ricarichi)).
 - Esito: `backup written and verified: <archivio> (<file>)`, poi una riga
   `removed (older than <giorni> days): <archivio>` per ogni backup cancellato.
 

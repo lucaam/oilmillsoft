@@ -67,7 +67,7 @@ diversa crea un listino nuovo o duplicalo.
 Le voci del listino scelto sono nella tabella **Voci**: **Codice**, **Nome**, **Tipo**, **Socio**,
 **Non socio**, **IVA** e, per la molitura, **Minimo**. Una voce automatica porta **Automatica**, una
 spenta **Non attiva**. Una voce senza aliquota propria mostra nella colonna **IVA** l'aliquota
-predefinita, per esempio "predefinita (4 %)".
+predefinita, per esempio "predefinita (4%)".
 
 1. Scegli il listino in **Listino** e premi **Nuova voce**. Per correggere una voce premi
    **Modifica** sulla sua riga.
@@ -79,7 +79,7 @@ predefinita, per esempio "predefinita (4 %)".
 5. Scrivi **Prezzo socio** e **Prezzo non socio**, fino a 4 decimali. Il programma usa l'uno o
    l'altro secondo il campo **Socio** del cliente.
 6. In **Aliquota IVA** lascia vuoto per usare l'aliquota predefinita, oppure scrivi quella della voce.
-   Sotto il campo compare "Vuota: l'aliquota predefinita (… %)."
+   Sotto il campo compare "Vuota: l'aliquota predefinita (…%)."
    Per un sottoprodotto e per un prodotto finito l'aliquota è obbligatoria: senza, **Salva** resta
    disattivato.
 7. Imposta gli altri campi del tipo scelto (sotto) e lascia accesa **Attiva**. **Posizione** decide
@@ -188,7 +188,7 @@ listino dopo non cambia le pesate già validate: un nuovo prezzo su pesate già 
 un amministratore dai [ricavi](/manuale/funzioni/controllo/ricavi/).
 
 **IVA.** La pagina indica come si leggono i prezzi, con l'aliquota predefinita ("aliquota
-predefinita … %"):
+predefinita …%"):
 
 - **Prezzi IVA inclusa** (scelta predefinita): i prezzi sono gli importi che il cliente paga.
 - **Prezzi IVA esclusa**: crediti, incassi e portale del cliente usano l'importo IVA inclusa,

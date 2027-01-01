@@ -20,6 +20,11 @@ parte dalla coda (dal menu, in **Lavorazione**, apri **Coda**), il riepilogo dai
 I messaggi delle prenotazioni (codice, conferma, promemoria, annullamento) partono da soli verso il
 recapito di chi prenota: sono in [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 
+Un'email arriva con il logo e i colori del frantoio e, in fondo, ragione sociale, indirizzo e
+partita IVA del frantoio; l'avviso «olio pronto» ha il pulsante «Apri l'area cliente» con il link
+della partita. Insieme parte la stessa email in testo semplice. Come è fatta, e da dove prende
+logo e dati, è in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio).
+
 ## Chi può fare cosa
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
@@ -57,8 +62,10 @@ recapiti si registrano nella scheda del [cliente](/manuale/funzioni/clienti-e-pa
    pulsante è disattivato, il suo suggerimento dice perché (per esempio "Il cliente non ha dato il
    consenso per questo canale").
 3. Conferma con **Invia**. Compare "Email in invio" o "SMS in invio".
-4. Il distintivo sulla scheda mostra l'esito: **in invio**, poi **inviato**, **non inviato** o
-   **saltato**.
+4. Il distintivo sulla scheda mostra il canale e l'esito dell'ultimo avviso: **in invio**, poi
+   **inviato**, **non inviato** o **saltato**. Per un avviso non inviato o saltato, accanto al
+   distintivo una riga dice il motivo, per esempio "Manca il recapito del cliente per questo
+   canale".
 
 <!-- screenshot: notice-queue-card | /queue | office | Scheda di una partita completata con i pulsanti di avviso e l'esito -->
 
@@ -199,8 +206,9 @@ parte un secondo riepilogo prima dell'**Intervallo minimo tra due riepiloghi all
 il valore predefinito è 7 giorni, da 1 a 365.
 
 **Riservatezza.** Il riepilogo va solo al recapito del cliente, senza copie ad altri. L'oggetto non
-rivela il debito. Lo stato dei pagamenti non compare mai su TV, tablet o notifiche. Il registro
-delle attività tiene canale ed esito, mai il recapito né il testo.
+rivela il debito. L'impaginazione dell'email aggiunge solo i dati del frantoio. Lo stato dei
+pagamenti non compare mai su TV, tablet o notifiche. Il registro delle attività tiene canale ed
+esito, mai il recapito né il testo.
 
 **Contante.** Quando il totale aperto del cliente è pari o superiore al limite del contante (5.000
 €, D.Lgs. 231/2007 art. 49, una [soglia normativa](/manuale/amministrazione/soglie-normative/)), i
@@ -233,9 +241,9 @@ servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazio
 **"Nessun template attivo per questo canale".** Manca il modello attivo in italiano per quel
 messaggio e canale. Lo attiva un amministratore in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
 
-**L'avviso resta "in invio" e poi diventa "non inviato".** Dopo 15 minuti senza esito l'avviso è
-considerato perso e non parte più in ritardo. Controlla che il servizio di invio sia attivo, poi
-riprova.
+**L'avviso resta "in invio" e poi diventa "non inviato".** Accanto al distintivo compare "Avviso
+perso per strada (nessun esito in 15 minuti)": dopo 15 minuti senza esito l'avviso è considerato
+perso e non parte più in ritardo. Controlla che il servizio di invio sia attivo, poi riprova.
 
 **"Riepilogo già inviato al cliente di recente".** Aspetta l'intervallo minimo, oppure chiama il
 cliente.

@@ -1,6 +1,6 @@
 ---
 title: Modelli di notifica
-description: I testi delle email e degli SMS ai clienti (olio pronto, riepilogo di pagamento, prenotazioni), i segnaposto ammessi e come provarli prima di salvarli.
+description: I testi delle email e degli SMS ai clienti (olio pronto, riepilogo di pagamento, prenotazioni), i segnaposto ammessi, l'anteprima come la riceve il cliente e le email con il marchio del frantoio.
 sidebar:
   order: 6
 ---
@@ -38,18 +38,30 @@ Questa pagina descrive i testi. Chi riceve gli avvisi, il consenso dei clienti e
 
 Ogni evento può avere quattro modelli: **Email** e **SMS**, in **Italiano** e **Inglese**. Il programma usa la lingua dei messaggi scelta nella scheda del cliente; se il modello in quella lingua è spento o manca, usa quello italiano. I modelli arrivano già scritti con l'installazione. Un modello mancante si aggiunge con **Nuovo modello**; un modello non si elimina, si spegne.
 
-L'elenco parte dai modelli di **Olio pronto**, poi segue l'ordine degli eventi, del canale e della lingua. Per ogni modello mostra **Evento**, **Canale**, **Lingua**, l'inizio del **Testo**, lo **Stato** (**Attivo** o **Spento**) e quando è stato **Modificato**.
+L'elenco parte dai modelli di **Olio pronto**, poi segue l'ordine degli eventi, del canale e della lingua. Per ogni modello mostra **Evento**, **Canale**, **Lingua**, l'inizio del **Testo**, lo **Stato** (**Attivo** o **Spento**) e quando è stato **Modificato**. In fondo alla riga ci sono **Anteprima**, con l'icona dell'occhio, e **Modifica**, l'icona della matita.
+
+## Vedere un modello come lo riceve il cliente
+
+1. Sulla riga del modello seleziona **Anteprima**. Si apre il pannello con evento, canale e lingua nel titolo.
+2. Leggi il modello salvato, riempito con valori di esempio. Sopra l'anteprima compare "Dati di esempio, non di un cliente reale.".
+   - Per un'email il pannello mostra l'oggetto ("Oggetto: …") e, sotto, l'email come la riceve il cliente: il logo o il nome del frantoio, il testo, il pulsante «Apri l'area cliente» con il link della partita e, in fondo, ragione sociale, indirizzo e partita IVA del frantoio. Vedi [Email con il marchio del frantoio](#email-con-il-marchio-del-frantoio).
+   - Per un SMS il pannello mostra il testo in un fumetto e, sotto, quanti caratteri ha, per esempio "152 caratteri (avviso oltre 480)".
+3. Per correggere il testo seleziona **Modifica**: al posto dell'anteprima si apre l'editor dello stesso modello, descritto qui sotto. Altrimenti seleziona **Chiudi**.
+
+<!-- screenshot: notification-template-anteprima | /notification_templates | admin | Anteprima di un'email dall'elenco dei modelli, con i valori di esempio -->
+
+![Anteprima di un'email dall'elenco dei modelli, con i valori di esempio](../../../assets/screenshot/notification-template-anteprima.png)
 
 ## Modificare un modello
 
-1. Sulla riga del modello seleziona **Modifica**. Si apre il pannello con evento, canale e lingua nel titolo.
+1. Sulla riga del modello seleziona **Modifica**, l'icona della matita, oppure **Modifica** nel pannello dell'anteprima. Si apre il pannello con evento, canale e lingua nel titolo.
 2. Per le email correggi l'**Oggetto**.
 3. Correggi il **Testo**. Per inserire un dato della partita, metti il cursore nel punto giusto e seleziona il segnaposto sotto **Segnaposto**: entra nel testo tra graffe, per esempio `{queue_number}`.
 4. Lascia selezionato **Attivo** se il modello deve essere usato. Senza la spunta, gli avvisi di quel canale e lingua passano al modello italiano o, se manca anche quello, vengono saltati con "Nessun template attivo per questo canale".
-5. Prova il testo: in **Anteprima su** scegli **Valori di esempio** o una partita completata (per esempio "Partita n. 12 · 345"), poi seleziona **Anteprima**. Il riquadro mostra oggetto e testo come li riceverebbe il cliente.
+5. Prova il testo: in **Anteprima su** scegli **Valori di esempio** o una partita completata (per esempio "Partita n. 12 · 345"), poi seleziona **Anteprima**. Il riquadro mostra il messaggio come l'anteprima dalla riga: per un'email l'oggetto e l'email con il marchio del frantoio, per un SMS il fumetto con il numero di caratteri.
 6. Seleziona **Salva**. Compare "Template salvato".
 
-L'anteprima usa il testo che stai scrivendo, non quello salvato. Per gli eventi delle prenotazioni usa sempre i valori di esempio. Con i valori di esempio il link `{portal_url}` compare come `https://[indirizzo pubblico]/public/weighing?t=esempio`: non è un indirizzo vero, e l'avviso al cliente porta il link della sua partita.
+L'anteprima dell'editor usa il testo che stai scrivendo, non quello salvato. Per gli eventi delle prenotazioni usa sempre i valori di esempio. Con i valori di esempio compare "Dati di esempio, non di un cliente reale." e il link `{portal_url}` è `https://[indirizzo pubblico]/public/weighing?t=esempio`: non è un indirizzo vero, e l'avviso al cliente porta il link della sua partita.
 
 <!-- screenshot: notification-template-modifica | /notification_templates | admin | Pannello di modifica con segnaposto e anteprima -->
 
@@ -65,7 +77,7 @@ Se per un evento manca il modello di un canale o di una lingua, aggiungilo.
 4. Lascia selezionato **Attivo** se il modello deve essere usato subito.
 5. Seleziona **Salva**. Compare "Template salvato" e il modello entra nell'elenco.
 
-L'anteprima non c'è finché il modello non è salvato: dopo il salvataggio aprilo con **Modifica** e provalo.
+L'anteprima non c'è finché il modello non è salvato: dopo il salvataggio provalo con **Anteprima** sulla sua riga, oppure aprilo con **Modifica**.
 
 ## I segnaposto
 
@@ -95,6 +107,20 @@ Solo questi segnaposto sono ammessi, e ognuno solo negli eventi indicati. I valo
 
 I messaggi delle prenotazioni non hanno mai il nome del cliente né un link.
 
+## Email con il marchio del frantoio
+
+Ogni email ai clienti, compresi i messaggi delle prenotazioni, parte in due versioni: una impaginata con il marchio del frantoio e una in testo semplice, uguale al testo del modello. Il programma di posta del cliente mostra quella che sa leggere. Il modello resta testo semplice: l'impaginazione la aggiunge il programma.
+
+| Parte dell'email | Cosa contiene | Da dove viene |
+|---|---|---|
+| Intestazione | Il logo del frantoio, ridotto se serve per stare in 240 × 64 pixel, con sopra una striscia del colore primario. Senza logo, o con un logo che non si riesce a leggere, il nome del frantoio. | **Logo del frantoio**, **Nome del frantoio** e **Primario** in [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio) |
+| Testo | Il testo del modello. Una riga vuota separa i paragrafi; gli indirizzi web diventano link. | Questa pagina |
+| Pulsante «Apri l'area cliente» | Il link della partita (`{portal_url}`). Se il link sta da solo su una riga, il pulsante prende il suo posto; se è dentro una frase, il link resta e il pulsante compare dopo il testo. Nei modelli in inglese il pulsante dice «Open your area». C'è solo nell'avviso **Olio pronto**, l'unico con il link. | Il colore **Primario**, scurito quanto serve perché la scritta bianca si legga |
+| Piè di pagina | La **Ragione sociale** (senza, il nome del frantoio), l'**Indirizzo dello stabilimento**, oppure la **Sede legale** se non è compilato, e la **Partita IVA**, preceduta da "P. IVA". Una riga per dato: un dato vuoto non compare. | [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt) |
+| Colori di sfondo e del testo | Intorno all'email il colore **Sfondo della pagina di accesso**, schiarito quanto serve perché il piè di pagina si legga. Il testo ha il colore **Testo** se si legge bene sul bianco, altrimenti un colore scuro predefinito. | [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio) |
+
+L'impaginazione aggiunge solo i dati del frantoio: del cliente c'è solo quello che il testo del modello contiene. Se l'impaginazione non riesce, l'email parte lo stesso, con il solo testo. Il nome del frantoio è anche il testo alternativo del logo.
+
 ## Regole e controlli
 
 - Segnaposto sbagliati: un segnaposto non ammesso, o scritto con altro dentro le graffe, blocca il salvataggio e l'anteprima con l'elenco dei segnaposto non validi. Un avviso con un modello non valido viene saltato con "Il template contiene segnaposto non validi".
@@ -116,6 +142,12 @@ Non scrivere nei modelli dati personali fissi, come il numero di cellulare di un
 **I clienti inglesi ricevono il testo in italiano.** Il modello in inglese è spento: accendilo.
 
 **L'anteprima su una partita non elenca la partita che cerco.** L'elenco mostra le ultime 50 partite completate.
+
+**Il pannello dell'anteprima mostra "Anteprima non disponibile".** Il programma non è riuscito a preparare l'anteprima: sotto c'è il motivo. Seleziona **Riprova**, nel pannello aperto dalla riga come nell'editor.
+
+**L'email ha il nome del frantoio al posto del logo.** Il frantoio non ha un logo, oppure il logo salvato non si riesce a leggere. Carica il logo in [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
+
+**Il piè di pagina dell'email ha solo il nome del frantoio.** Mancano ragione sociale, indirizzo (dello stabilimento o della sede legale) e partita IVA: compilali in [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt).
 
 ## Vedi anche
 

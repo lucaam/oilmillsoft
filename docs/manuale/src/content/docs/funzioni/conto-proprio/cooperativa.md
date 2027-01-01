@@ -114,9 +114,9 @@ Si trovano in **Regole amministrative**, scheda **Cooperativa**. Le modifica un 
 | **Fattura del conferimento** | **La cooperativa per conto del socio** | Chi emette la fattura di ogni versamento al socio: la cooperativa per suo conto, oppure **La emette il socio**. |
 | **Valore nominale della quota** | vuoto | Dallo statuto; vuoto se non previsto. Con il valore, una sottoscrizione vale quote × valore nominale. |
 | **Capitale minimo del socio**, **Capitale massimo del socio** | vuoti | Dallo statuto: fuori dai limiti la registrazione delle quote chiede una conferma. Nessun valore di legge è precaricato. |
-| **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma (0,80 = 80 %). |
+| **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma (0,80 = 80%). |
 | **Ritenuta sui ristorni a capitale** | **No** | Applica la ritenuta facoltativa alla parte a capitale dei ristorni, per i soci confermati nel libro soci. L'aliquota (12,50 %) è tra le soglie normative: su **Sì** sotto il campo compaiono l'aliquota in vigore, da quando vale e la sua fonte; su **No** compare «Facoltativa, sulla parte a capitale dei soci persone fisiche: accesa, mostra l'aliquota in vigore.». |
-| **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50 %). |
+| **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50%). |
 | **Mese di inizio dell'esercizio sociale** | 7 | Da 1 a 12, dal giorno 1: il periodo della prevalenza e della nota sulla deduzione dei ristorni. Il 7 fa coincidere l'esercizio con la campagna (1/7-30/6). |
 | **IVA del prezzo deliberato** | **Imponibile, IVA in aggiunta** | Se il prezzo che delibera la cooperativa è un imponibile (al socio si paga anche l'IVA) o è **IVA compresa** (la fattura la scorpora). |
 | **Regime IVA della cooperativa** | **Non indicato** | **Regime speciale** (art. 34 del DPR 633/72) o **Regime ordinario**: decide l'aliquota della fattura per conto del socio in regime speciale. |

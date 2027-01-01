@@ -43,10 +43,29 @@ Le immagini costruite dal repository hanno il tag `OILMILL_IMAGE_TAG` (valore pr
 sempre il tag `prod`.
 
 `backend`, `worker`, `beat` e `socket-reader` usano la stessa immagine; i primi tre anche lo
-stesso file d'ambiente (`.env`, oppure quello indicato da `OILMILL_ENV_FILE`). Backend, worker, beat, lettore
+stesso file d'ambiente (`.env`, oppure quello indicato da `OILMILL_ENV_FILE`). Il lettore della
+bilancia riceve solo le sue variabili: niente database e niente `OILMILL_SECRET_KEY`. Backend, worker, beat, lettore
 della bilancia e daemon del muletto girano come utente non root, con uid 1000. nginx gira come il
 suo utente (uid 101) e ascolta sulla porta 8080 del container, pubblicata su `OILMILL_HTTP_PORT`;
 Caddy come uid 1000, con la sola capability `NET_BIND_SERVICE` per le porte 80 e 443.
+
+Backend, worker, beat, lettore della bilancia, daemon del muletto e nginx girano senza capability
+(`cap_drop: [ALL]`) e senza poter acquisire privilegi (`no-new-privileges`). Un comando lanciato
+come root in questi container ha quindi bisogno di `--cap-add` per la capability che usa, per
+esempio `--cap-add CHOWN` per `chown` ([Muletto](/manuale/installazione/muletto/)). Postgres e
+Redis partono come root e tengono le loro capability. Limiti di memoria (`mem_limit`):
+
+| Servizio | Limite |
+|---|---|
+| `backend`, `worker` | 768 MB |
+| `beat` | 256 MB |
+| `socket-reader` | 192 MB |
+| `forklift-daemon` | 128 MB |
+
+Oltre il limite il kernel termina un processo del container; se è il processo principale, il
+container riparte da solo (`restart: unless-stopped`). Il lettore della bilancia e il daemon del muletto girano con `init`
+di Docker, che passa loro il segnale di stop: `docker compose stop` li ferma senza aspettare il
+timeout.
 
 Docker ruota i log dei container di `docker-compose.prod.yml`: al massimo `OILMILL_LOG_MAX_FILES`
 file (valore predefinito 5) da `OILMILL_LOG_MAX_SIZE` (valore predefinito `10m`) ciascuno. L'override HTTPS non imposta

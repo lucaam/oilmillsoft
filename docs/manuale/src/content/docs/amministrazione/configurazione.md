@@ -25,11 +25,11 @@ Chi apre la pagina senza essere superuser vede **Accesso riservato** con "Questa
 
 Il server riserva al superuser ogni campo dell'SSO e dei canali email e SMS, e la configurazione della bilancia. Nome, logo e colori del frantoio li modifica anche un amministratore, dalla sezione **Branding del frantoio** di [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
 
-Ogni scheda ha il suo pulsante di salvataggio e salva solo i propri campi. Nessuna scheda funziona senza rete.
+Ogni scheda ha il suo pulsante di salvataggio e salva solo i propri campi. Nessuna scheda funziona senza rete. Ogni scheda mostra il modulo solo dopo aver letto i valori salvati: fino ad allora compare un caricamento. Così un salvataggio non può scrivere i valori predefiniti al posto di quelli veri.
 
 ## Branding
 
-Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`. I colori sono accenti: le pagine, la barra in alto e il menu restano su superfici neutre. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`, e nome, logo e colori danno l'aspetto alle email ai clienti (vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio)). I colori sono accenti: le pagine, la barra in alto e il menu restano su superfici neutre. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
 
 | Campo | Predefinito | Note |
 |---|---|---|
@@ -168,6 +168,8 @@ Salva con **Salva notifiche cliente**. Un canale è attivo solo se è abilitato 
 **Le modifiche SSO spariscono dopo un riavvio.** Sono gestite dalle variabili `OILMILL_OIDC_*`: cambiale nel file di configurazione con il tecnico.
 
 **La Discovery non riesce.** L'URL non è l'issuer del provider, il provider non usa https o il server non lo raggiunge.
+
+**Le schede Branding, Impostazioni SSO e Notifiche cliente non mostrano il modulo, e in cima alla pagina c'è un errore, per esempio "Impossibile caricare le impostazioni.".** Il programma non è riuscito a leggere i valori salvati, e senza quelli non mostra il modulo. Premi **Riprova** sotto l'errore. Per **Configurazione bilancia** l'errore, per esempio "Impossibile caricare la configurazione bilancia.", compare dentro la scheda, con il suo **Riprova**.
 
 ## Vedi anche
 

@@ -58,7 +58,7 @@ Il tecnico ha installato il server e creato il primo superuser con il codice del
    - **Cooperativa** e **Prenotazioni**, spente per impostazione predefinita: accendile solo se servono.
 10. Soglie normative: controlla quelle segnate "da verificare" con il consulente: vedi [Soglie normative](/manuale/amministrazione/soglie-normative/).
 11. Listino: almeno un listino in vigore con la voce di molitura, altrimenti valgono i prezzi di riserva delle impostazioni: vedi [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/).
-12. Modelli di notifica: rileggi i testi di olio pronto e riepilogo di pagamento: vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
+12. Modelli di notifica: rileggi i testi di olio pronto e riepilogo di pagamento, e con **Anteprima** controlla che le email mostrino logo e dati del frantoio: vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
 13. Dispositivi: in **Dashboard** bilancia e muletto devono essere verdi: vedi [Dispositivi](/manuale/amministrazione/dispositivi/).
 
 ## A ogni campagna

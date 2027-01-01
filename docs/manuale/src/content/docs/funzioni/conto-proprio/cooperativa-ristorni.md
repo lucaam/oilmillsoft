@@ -35,7 +35,7 @@ Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Ristorni**, e s
    - **kg conferiti**: i kg di olive conferiti nella campagna;
    - **valore dei servizi**: l'imponibile delle partite conto terzi del socio con gli addebiti chiusi nella campagna.
 5. In **Parte a capitale** scrivi la percentuale che va ad aumentare le quote (0 se tutto in denaro, fino a 100).
-6. Premi **Registra**. Il ristorno compare in **Bozza** con il riepilogo "Deliberati …, assegnati …; riparto per …, … % a capitale."
+6. Premi **Registra**. Il ristorno compare in **Bozza** con il riepilogo "Deliberati …, assegnati …; riparto per …, …% a capitale."
 
 ## Ripartire il ristorno
 
