@@ -329,7 +329,7 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
           </Button>
         </Group>
       )}
-      <TemplatePreview state={preview} channel={template.channel} sample={preview?.sample} />
+      <TemplatePreview state={preview} channel={template.channel} sample={preview?.sample} onRetry={runPreview} />
       <PreviewNotices warnings={warnings} smsLong={smsLong} />
       <ErrorAlert error={saveError} data-test-subj="notice-template-error" />
     </FormDrawer>

@@ -95,6 +95,25 @@ describe('NotificationTemplatesPage', () => {
     expect(calls.find((call) => call.method === 'POST').body).toEqual({ subject: '', body: 'Olio pronto: {oil_kg} kg', ticket_id: 41 })
   })
 
+  it("retries the editor's failed preview on the same draft", async () => {
+    answers['POST /notification-templates/2/preview/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Olio pronto: {oil_kg} kg, ritiralo' } })
+    fireEvent.click(within(flyout).getByTestId('notice-preview-run'))
+    await waitFor(() => expect(within(flyout).getByTestId('notice-preview')).toHaveAttribute('data-state', 'error'))
+    expect(within(flyout).getByTestId('notice-preview')).toHaveTextContent('Servizio non disponibile.')
+    answers['POST /notification-templates/2/preview/'] = (body) => json({ subject: '', body: body.body.replace('{oil_kg}', '37,79'), warnings: [], html: null })
+    const retry = within(flyout).getByTestId('notice-preview-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    expect(await within(flyout).findByTestId('notice-preview-body')).toHaveTextContent('Olio pronto: 37,79 kg, ritiralo')
+    const posts = calls.filter((call) => call.method === 'POST')
+    expect(posts).toHaveLength(2)
+    expect(posts[1].body).toEqual(posts[0].body)
+  })
+
   it('previews the sample link on a placeholder host, never the server\'s fallback address', async () => {
     answers['POST /notification-templates/2/preview/'] = () => json({ subject: '',
       body: 'Olio pronto: http://localhost:5173/public/weighing?t=esempio', warnings: [] })
