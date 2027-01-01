@@ -652,7 +652,9 @@ describe('DataTable on a phone', () => {
     }
     expect(valueOf('Soggetto')).toHaveTextContent('C0110 · Fornitore Esempio S.r.l.')
     expect(valueOf('Soggetto').className).toMatch(/wraps/)
-    expect(valueOf('Previsto').className).toMatch(/whole/) // a date on one line
+    // a date breaks at its space only, never inside the number, and is never cut
+    expect(valueOf('Previsto').className).toMatch(/words/)
+    expect(valueOf('Previsto').className).not.toMatch(/whole/)
     expect(valueOf('Nota').querySelector('[data-truncate="end"]')).not.toBeNull()
     expect(within(valueOf('Stato')).getByTestId('status-badge')).toHaveTextContent('Da validare')
   })

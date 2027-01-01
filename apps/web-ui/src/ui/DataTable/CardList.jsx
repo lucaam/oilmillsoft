@@ -59,11 +59,12 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
       {pairs.length > 0 && (
         <SimpleGrid cols={2} spacing="xs" verticalSpacing={2} mt={4} mb={0} renderRoot={renderList}>
           {/* the value beside its label, or under it when it does not fit: read whole, a number or a
-              date on one line; only a long free text (truncateText) is cut, as in the table */}
+              date broken only at a space («kg», the time); only a long free text (truncateText) is
+              cut, as in the table */}
           {pairs.map(({ column, content }, index) => (
             <Group key={`${index}-${columnKey(column)}`} gap={4} wrap="wrap" align="baseline" miw={0}>
               <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>
-              <Text component="dd" size="xs" m={0} miw={0} className={keepsWhole(column) ? classes.whole : classes.wraps}>{truncated(column, content)}</Text>
+              <Text component="dd" size="xs" m={0} miw={0} className={keepsWhole(column) ? classes.words : classes.wraps}>{truncated(column, content)}</Text>
             </Group>
           ))}
         </SimpleGrid>
