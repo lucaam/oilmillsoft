@@ -11,6 +11,7 @@ import factory
 # captures the function at import, so a test that patches timezone.now (sian_helpers.setup_time)
 # would get objects dated with the real clock and fail on another day.
 from django.contrib.auth import get_user_model
+from django.db.models import Max
 from django.utils import timezone
 
 from oilmill.models import (
@@ -91,8 +92,16 @@ from oilmill.models import (
     Weighing,
     WeighingParcel,
 )
+from oilmill.services import bottling, delivery_notes, numbering, receipts
+from oilmill.services.einvoicing import issue
 
 User = get_user_model()
+
+
+def _allocate(key, rows, field="number"):
+    """The next number of ``key`` as the services allocate it (the counter, above the highest of
+    ``rows``): a factory and a service never give the same number, in whatever order they run."""
+    return numbering.allocate(key, floor=rows.aggregate(top=Max(field))["top"] or 0)
 
 
 class UserFactory(factory.django.DjangoModelFactory):
@@ -245,14 +254,15 @@ class PartitaChargeFactory(factory.django.DjangoModelFactory):
 
 
 class DeliveryReceiptFactory(factory.django.DjangoModelFactory):
-    """Numbers come from the factory sequence here; the receipt service allocates them."""
+    """Numbered from the counter of its campaign, as services.receipts."""
 
     class Meta:
         model = DeliveryReceipt
 
     weighing = factory.SubFactory(WeighingFactory)
     campaign = factory.LazyAttribute(lambda obj: Campaign.for_date(timezone.localtime(obj.weighing.occurred_at).date()))
-    number = factory.Sequence(lambda n: n + 1)
+    number = factory.LazyAttribute(
+        lambda obj: _allocate(receipts.receipt_key(obj.campaign), DeliveryReceipt.objects.filter(campaign=obj.campaign)))
     print_count = 1
     last_printed_at = factory.LazyFunction(lambda: timezone.now())
 
@@ -502,9 +512,9 @@ class BottlingOrderLineFactory(factory.django.DjangoModelFactory):
 
 
 class BottlingRunFactory(factory.django.DjangoModelFactory):
-    """A lot ``L26-<n>`` of the request's customer: 137.40 kg out of a tank into 150.00 L (density
-    0.9160), with its ``bottling_unload`` movement (as services.stock writes it: unload, direction
-    −1, the owner, kg and litres). Its lines: BottlingRunLineFactory."""
+    """A lot ``L<yy>-<n>`` of the request's customer, of the year it is made: 137.40 kg out of a tank
+    into 150.00 L (density 0.9160), with its ``bottling_unload`` movement (as services.stock writes
+    it: unload, direction −1, the owner, kg and litres). Its lines: BottlingRunLineFactory."""
 
     class Meta:
         model = BottlingRun
@@ -512,8 +522,9 @@ class BottlingRunFactory(factory.django.DjangoModelFactory):
     order = factory.SubFactory(BottlingOrderFactory)
     owner = factory.LazyAttribute(lambda obj: obj.order.customer)
     tank = factory.SubFactory(StorageTankFactory)
-    lot_year = 2026
-    lot_number = factory.Sequence(lambda n: n + 1)
+    lot_year = factory.LazyAttribute(lambda obj: obj.performed_on.year)
+    lot_number = factory.LazyAttribute(
+        lambda obj: _allocate(bottling.lot_key(obj.lot_year), BottlingRun.objects.filter(lot_year=obj.lot_year), "lot_number"))
     lot_code = factory.LazyAttribute(lambda obj: f"L{obj.lot_year % 100:02d}-{obj.lot_number:04d}")
     performed_at = factory.LazyFunction(lambda: timezone.now())
     performed_on = factory.LazyAttribute(lambda obj: timezone.localtime(obj.performed_at).date())
@@ -547,15 +558,15 @@ class BottlingRunLineFactory(factory.django.DjangoModelFactory):
 
 
 class DeliveryNoteFactory(factory.django.DjangoModelFactory):
-    """An issued delivery note of today, numbered in its year by the factory sequence (the service
-    allocates the numbers); its lines: DeliveryNoteLineFactory."""
+    """An issued delivery note of today, numbered from the counter of its year (as
+    services.delivery_notes); its lines: DeliveryNoteLineFactory."""
 
     class Meta:
         model = DeliveryNote
 
     issued_on = factory.LazyFunction(timezone.localdate)
     year = factory.LazyAttribute(lambda obj: obj.issued_on.year)
-    number = factory.Sequence(lambda n: n + 1)
+    number = factory.LazyAttribute(lambda obj: _allocate(delivery_notes.key(obj.year), DeliveryNote.objects.filter(year=obj.year)))
     customer = factory.SubFactory(CustomerFactory)
     issued_by = factory.SubFactory(UserFactory, role=UserProfile.ROLE_OFFICE)
 
@@ -993,7 +1004,8 @@ class EInvoiceFactory(factory.django.DjangoModelFactory):
         generated = factory.Trait(
             status=EInvoice.STATUS_GENERATED,
             year=factory.LazyAttribute(lambda obj: obj.issued_on.year),
-            number=factory.Sequence(lambda n: n + 1),
+            number=factory.LazyAttribute(lambda obj: _allocate(
+                issue.series_key(obj.series, obj.year), EInvoice.objects.filter(series=obj.series, year=obj.year))),
             issued_on=factory.LazyFunction(timezone.localdate),
             schema_version="1.2.3",
             xml_file=factory.SubFactory(ProtectedFileFactory, kind=ProtectedFile.KIND_EINVOICE_XML,
@@ -1055,13 +1067,15 @@ class HaccpRegisterTypeFactory(factory.django.DjangoModelFactory):
 
 
 class NonConformityFactory(factory.django.DjangoModelFactory):
-    """An open non-conformity of 2026."""
+    """An open non-conformity of 2026 (test_schema_quality_einvoicing_haccp opens one of 2027 beside it),
+    numbered from the counter of its year (as services.haccp)."""
 
     class Meta:
         model = NonConformity
 
     year = 2026
-    number = factory.Sequence(lambda n: n + 1)
+    number = factory.LazyAttribute(
+        lambda obj: _allocate(f"nonconformity:{obj.year}", NonConformity.objects.filter(year=obj.year)))
     opened_at = factory.LazyFunction(lambda: timezone.now())
     description = "Guarnizione del decanter usurata"
 

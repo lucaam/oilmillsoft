@@ -1,4 +1,5 @@
-"""The shared test infrastructure: conftest (the seeds after a flush, the fixtures)."""
+"""The shared test infrastructure: conftest (the seeds after a flush, the fixtures), the factories'
+numbers."""
 
 import json
 import re
@@ -12,7 +13,16 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 from oilmill import realtime
-from oilmill.models import AdminPolicy, Cultivar, UserProfile
+from oilmill.models import AdminPolicy, BottlingRun, Counter, Cultivar, DeliveryNote, UserProfile
+from oilmill.services import bottling, delivery_notes, numbering, receipts
+from oilmill.services.einvoicing import issue
+from oilmill.tests.factories import (
+    BottlingRunFactory,
+    DeliveryNoteFactory,
+    DeliveryReceiptFactory,
+    EInvoiceFactory,
+    NonConformityFactory,
+)
 
 R = UserProfile
 ROME = ZoneInfo("Europe/Rome")
@@ -92,3 +102,35 @@ def test_clean_cache_starts_from_an_empty_cache(_cache_left_by_another_test, cle
 def test_sian_time_fixes_the_clock_and_the_establishment_code(sian_time):
     assert sian_time == timezone.now() == datetime(2026, 11, 25, 10, 0, tzinfo=ROME)
     assert AdminPolicy.get_current().sian_establishment_code == "IT123"
+
+
+# --- the factories' numbers ----------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_factory_note_and_the_service_never_give_the_same_number():
+    first = DeliveryNoteFactory()
+    allocated = delivery_notes.allocate_number(first.issued_on)
+    DeliveryNote.objects.create(year=first.year, number=allocated, issued_on=first.issued_on, customer=first.customer,
+                                issued_by=first.issued_by)  # as the service saves it
+    last = DeliveryNoteFactory()
+    assert (first.number, allocated, last.number) == (1, 2, 3)
+
+
+@pytest.mark.django_db
+def test_the_lot_of_the_factory_takes_its_year_and_number_from_the_day_it_is_made(sian_time):
+    run = BottlingRunFactory()
+    assert (run.lot_year, run.lot_number, run.lot_code) == (2026, 1, "L26-0001")
+    assert numbering.allocate(bottling.lot_key(2026), floor=0) == 2
+    later = BottlingRunFactory(performed_at=datetime(2027, 1, 2, 9, 0, tzinfo=ROME))
+    assert (later.lot_year, later.lot_number, later.lot_code) == (2027, 1, "L27-0001")
+    assert BottlingRun.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_the_receipts_the_invoices_and_the_non_conformities_of_the_factories_advance_their_counters():
+    receipt, invoice, nc = DeliveryReceiptFactory(), EInvoiceFactory(generated=True), NonConformityFactory()
+    assert (receipt.number, invoice.number, nc.year, nc.number) == (1, 1, 2026, 1)
+    assert Counter.objects.get(key=receipts.receipt_key(receipt.campaign)).value == 1
+    assert Counter.objects.get(key=issue.series_key(invoice.series, invoice.year)).value == 1
+    assert Counter.objects.get(key="nonconformity:2026").value == 1
