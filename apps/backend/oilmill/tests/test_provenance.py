@@ -84,7 +84,7 @@ def test_forklift_edits_a_weighing_until_it_is_validated(client):
 
     validated = WeighingFactory(is_validated=True)
     refused = _put(client, validated, _body())
-    assert refused.status_code == 403 and refused.json()["code"] == "weighing_validated"
+    assert refused.status_code == 403 and refused.json()["code"] == "validated_weighing_staff_only"
     assert not validated.parcels.exists()
     assert client.get(f"/api/v1/weighings/{validated.pk}/provenance/").json()["can_edit"] is False
 

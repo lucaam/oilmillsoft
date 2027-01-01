@@ -131,7 +131,7 @@ function CustomerDocumentModal({ weighing, onClose }) {
 
 // The customer's transport document (DDT) of a weighing: the row action `custdoc-open` and its
 // modal, for can(user, 'customer_document.edit') on the weighings the server knows (the server
-// narrows it by the weighing's state: 403 weighing_validated, 409 partita_milling). Disabled
+// narrows it by the weighing's state: 403 validated_weighing_staff_only, 409 partita_milling). Disabled
 // offline. ({ user, onChanged }) -> { actions, element, onWeighingCreated }
 //   actions   the row actions of the weighings (also the labelled buttons of the detail)
 //   element   the modal, rendered at the end of the page (or null)

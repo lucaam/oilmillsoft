@@ -144,6 +144,8 @@
       "version_mismatch": "The record was changed by another device.",
       "not_editable": "The record can no longer be edited.",
       "weighing_validated": "The weighing was already validated.",
+      "validated_weighing_admins_only": "Validated weighing: only an administrator can change or delete it.",
+      "validated_weighing_staff_only": "Validated weighing: the office corrects it.",
       "sale_document_without_links": "The document of a counter sale links no partita and no payment.",
       "weighing_in_partita": "The weighing is already in a batch.",
       "idempotency_key_reused": "Operation inconsistent with an earlier send.",

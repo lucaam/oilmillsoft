@@ -72,7 +72,8 @@ def test_p20_the_forklift_only_before_the_validation():
     assert put(forklift, pending, DOCUMENT).status_code == 200
     validated = WeighingFactory(is_validated=True)
     refused = put(forklift, validated, DOCUMENT)
-    assert (refused.status_code, refused.json()["code"]) == (403, "weighing_validated")
+    assert (refused.status_code, refused.json()["code"]) == (403, "validated_weighing_staff_only")
+    assert Weighing.objects.filter(pk=validated.pk, customer_document_number="", customer_document_date=None).exists()
 
 
 def test_after_the_milling_only_the_administrators():

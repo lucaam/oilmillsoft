@@ -1,7 +1,7 @@
 """Provenance of a delivery: cultivar, harvest date and method, organic farming, DOP/IGP and the parcels.
 
 The forklift edits it until the validation, the office until the milling, then the administrators (403
-``weighing_validated``, 409 ``partita_milling``, before the If-Match). A delivery in a partita keeps the group of
+``validated_weighing_staff_only``, 409 ``partita_milling``, before the If-Match). A delivery in a partita keeps the group of
 the others (409 ``partita_mixed``, under the ticket lock). Parcels are traceability data: never on a public
 endpoint, the portal or a socket."""
 
@@ -124,7 +124,7 @@ def _locked(pk):
 
 def _check_role(weighing, ticket, role):
     if weighing.is_validated and role not in STAFF:
-        raise ProvenanceError("Pesata validata: la provenienza la corregge l'ufficio.", 403, code="weighing_validated")
+        raise ProvenanceError("Pesata validata: la provenienza la corregge l'ufficio.", 403, code="validated_weighing_staff_only")
     if ticket is not None and ticket.status in MILLED_STATUSES and role not in ADMINS:
         raise ProvenanceError("La partita è già in molitura: la provenienza la corregge un amministratore.", 409,
                               code="partita_milling", queue_ticket_id=ticket.id, current_status=ticket.status)
