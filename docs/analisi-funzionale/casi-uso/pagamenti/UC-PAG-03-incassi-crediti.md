@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 9
-aggiornato: 2026-12-31
-codice: f64fee8f
+versione: 10
+aggiornato: 2027-01-01
+codice: 26fd266a
 ---
 
 # UC-PAG-03 · Registrare incassi e crediti
@@ -72,7 +72,7 @@ Scadenze e termini di pagamento sono in [UC-PAG-08](UC-PAG-08-scadenze-termini.m
 | R21 | Al ritiro di una partita con saldo aperto, tolti gli acconti, l'ufficio vede «Da incassare» e può premere «Ritira comunque»: il saldo non blocca il ritiro. | Avviso |
 | R22 | Con «Ritiro con saldo aperto» su «Blocca il tablet», il tablet non può ritirare: «Saldo da regolare in ufficio prima del ritiro.» Con «Solo avviso» (iniziale) può, senza vedere importi, e l'ufficio riceve una notifica. | Blocco · configurabile |
 | R23 | Solo gli amministratori stornano un incasso («Storna»), scegliendo «Errore di inserimento» o «Annullamento fiscale» e scrivendo un motivo di almeno 3 caratteri. | Permesso |
-| R24 | Per un «Annullamento fiscale» servono numero e data del documento rettificativo, non prima della data dell'incasso e non futura. | Blocco |
+| R24 | Per un «Annullamento fiscale» servono numero e data del documento rettificativo, non prima della data dell'incasso e non futura: altrimenti «Il documento rettificativo non può precedere quello annullato.». | Blocco · cambiata il 01/01/2027 |
 | R25 | Lo storno libera le imputazioni e riapre i crediti; l'incasso resta visibile come «stornato». | Automatico |
 | R26 | Un incasso non si modifica e non si cancella: si storna e se ne registra uno nuovo. | Blocco |
 | R27 | «Crediti aperti» ordina i clienti dal ritardo più lungo e poi dal residuo più alto; «Esporta CSV» scarica la stessa lista. | Calcolo |
@@ -144,6 +144,7 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 - Test: `apps/backend/oilmill/tests/test_credits.py` (AC-20…AC-27, `test_ac24_an_advance_before_the_delivery_is_allocated_automatically` usa l'imputazione esplicita `{auto: true}`), `test_payments.py`, `test_credit_serializers.py`; E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` §2.2-§2.5, §2.8; `docs/specs/amministrazione-sian-pacchetti.md` §5.3. La finestra del contante e il limite sono da confermare col commercialista (piano-ripresa §7).
 - Permesso di `PATCH /credits/{id}/`: la specifica §2.9 dà ADMINS alla scadenza concordata (come il codice); la parte STAFF «per il documento» è stata sostituita dai documenti fiscali (amministrazione-sian-pacchetti §5.3). Nessuna differenza.
+- Da 26fd266a (#114) i percorsi degli incassi (`record_payment` con un documento esistente, `allocate`, `unallocate`, `void_payment`) bloccano le partite che citano nell'ordine del §1.4; `_allocate_advances` prende le partite con SKIP LOCKED e lascia l'anticipo se sono tenute.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
@@ -155,4 +156,4 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 | X5 | R16 | L'avviso dice «Contanti dello stesso cliente negli ultimi 7 giorni», ma il conteggio comprende anche i 7 giorni dopo la data dell'incasso. **In parte risolta in bc1a8ff il 29/12/2026**: resta il testo della pagina (X7). **Risolta in 115021ef il 29/12/2026** (R16). | Allineare il testo o la regola dopo D4. |
 | X6 | R20 | Il documento «Altro documento» non è tra le scelte di «Registra incasso» (`DOCUMENT_MODES` senza `other`; la chiave `credits.payment.document_modes_other` non è usata): un incasso con autofattura o operazione esonerata si registra solo come «Documento da emettere» e poi si collega. | Aggiungere la scelta «Altro documento» con sottotipo e nota. |
 | X7 | R16, D4 | L'avviso `credits.warnings.cash_split_suspect` (`locales/it`) dice «negli ultimi {{days}} giorni», ma `cash_in_window` (`services/credits.py:721`) somma i contanti dei {{days}} giorni prima e dopo il giorno dell'incasso. Segnalato dalla verifica del 28/12/2026. **In parte risolta in bc1a8ff il 29/12/2026**: l'avviso del server ha `window_from` e `window_to` e il suo messaggio dice «nei N giorni prima e dopo». Resta il testo della pagina: `PaymentFlyout.jsx:330` usa `credits.warnings.cash_split_suspect` (`locales/it/credits.json:51`), che dice ancora «negli ultimi {{days}} giorni». **Risolta in 115021ef il 29/12/2026** (R16): il testo dice le date della finestra («dal … al …»). | Correggere il testo: «nei {{days}} giorni prima e dopo». |
-| X8 | R7 | Trovata nell'aggiornamento del 31/12/2026. Da 6e8c1216 una data futura dell'incasso ha il suo codice, `date_in_future` («La data non può essere futura.»), e `invalid_date` resta per una data mancante o malformata (`common.parse_day`) e per un documento rettificativo che precede l'incasso (`void_fields`, `services/credits.py:1052`; la finestra dello storno lo ferma già prima con `credits.void.corrective_too_early`). Il testo che la pagina mostra per `invalid_date` (`credits.errors.invalid_date`, `locales/it/credits.json:368`) dice però ancora «Data non valida o futura.». **Decisa il 31/12/2026**: il testo diventa «Data non valida.», anche in `byproducts.errors.invalid_date`; correzione in corso nella sessione dell'interfaccia. | Scrivere «Data non valida.», come `cooperative.errors.invalid_date` e `purchases.errors.invalid_date`. |
+| X8 | R7 | Trovata nell'aggiornamento del 31/12/2026. Da 6e8c1216 una data futura dell'incasso ha il suo codice, `date_in_future` («La data non può essere futura.»), e `invalid_date` resta per una data mancante o malformata (`common.parse_day`) e per un documento rettificativo che precede l'incasso (`void_fields`, `services/credits.py:1052`; la finestra dello storno lo ferma già prima con `credits.void.corrective_too_early`). Il testo che la pagina mostra per `invalid_date` (`credits.errors.invalid_date`, `locales/it/credits.json:368`) dice però ancora «Data non valida o futura.». **Decisa il 31/12/2026**: il testo diventa «Data non valida.», anche in `byproducts.errors.invalid_date`; correzione in corso nella sessione dell'interfaccia. **Risolta in 86a19553 il 01/01/2027**: `credits.errors.invalid_date` e `byproducts.errors.invalid_date` dicono «Data non valida.»; da 231fe52c un documento rettificativo datato prima dell'incasso ha un codice suo, `corrective_before_voided` (400, R24). | Scrivere «Data non valida.», come `cooperative.errors.invalid_date` e `purchases.errors.invalid_date`. |

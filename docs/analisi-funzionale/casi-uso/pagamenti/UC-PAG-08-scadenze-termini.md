@@ -7,7 +7,7 @@ revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
 versione: 3
 aggiornato: 2026-12-31
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PAG-08 · Gestire scadenze e termini di pagamento

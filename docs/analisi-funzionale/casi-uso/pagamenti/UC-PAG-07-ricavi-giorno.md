@@ -7,7 +7,7 @@ revisori: [Titolare, Ufficio, Amministrazione]
 stato: da revisionare
 versione: 6
 aggiornato: 2026-12-31
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PAG-07 · Controllare i ricavi del giorno

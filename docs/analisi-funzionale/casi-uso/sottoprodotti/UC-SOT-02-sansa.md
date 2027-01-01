@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 10
-aggiornato: 2026-12-31
-codice: f64fee8f
+versione: 11
+aggiornato: 2027-01-01
+codice: 26fd266a
 ---
 
 # UC-SOT-02 · Tenere il registro della sansa
@@ -162,4 +162,4 @@ Percentuale dichiarata 40,00 %.
 | X6 | R20 | `PartiteView` restituisce solo la campagna corrente: un ritiro dopo il 30/6 non è proponibile dalla UI. | Includere le partite con sansa del cliente ancora in giacenza; da decidere con D3. |
 | X7 | R23 | La giacenza iniziale della sansa chiede `stock_adjustment_roles`; quella delle acque (`vegetation-water/movements/`, `kind=opening_balance`) solo `byproducts.pomace` (STAFF). **Risolta in acbc65d il 29/12/2026** (interfaccia 9db3df19): anche la giacenza iniziale delle acque chiede `stock_adjustment_roles` (`views/pomace.py:41`, `:538`). La domanda D10, quale delle due regole tenere, resta aperta. | Allineare le due regole; da decidere con D10. |
 | X8 | R20, R41 | L'elenco «Chi tiene la sansa delle partite» chiede una sola pagina di 100 partite (`PomacePartite.jsx:32`, `?page_size=100`, senza paginazione né ricerca): in una campagna con più di 100 partite molite le più vecchie non compaiono, e per loro non si cambia il proprietario né si vede l'avviso del 5 %. Nato con e7aa648e. Lo stesso limite vale per il «Ritiro del cliente» (`PomaceForms.jsx:101`), che a 3d385a0 leggeva le prime 25. **Risolta in a93e944d il 29/12/2026** (con ec0b74c7): l'elenco si sfoglia per pagine, il ritiro legge tutte le partite (R20, R41). La ricerca per numero non c'è; da confermare con D11. Il server la offre da cf66917d (`?search=`), la pagina no (`PomacePartite.jsx:139`, `searchable={false}`). **Risolta in 7aad5b3b il 30/12/2026**: l'elenco si cerca per numero di partita o di cliente, con la ricerca del server (`PomacePartite.jsx:38-39`, `:143-144`; R41), da confermare con D11. | Paginare l'elenco, o cercare la partita per numero; da decidere con D11. |
-| X9 | — | Trovata nell'aggiornamento del 31/12/2026. Il codice `movement_without_counterparty` (409, 40d71018) non ha un testo in `pomace.errors`: in italiano si legge il testo del server, nelle altre lingue `offline.codes.movement_without_counterparty`. Il caso è quasi irraggiungibile, perché G3 e G4 chiedono la controparte quando si salva l'uscita. **Decisa il 31/12/2026**: correzione in corso nella sessione dell'interfaccia. | Aggiungere il testo in `pomace.errors`, in italiano e in inglese. |
+| X9 | — | Trovata nell'aggiornamento del 31/12/2026. Il codice `movement_without_counterparty` (409, 40d71018) non ha un testo in `pomace.errors`: in italiano si legge il testo del server, nelle altre lingue `offline.codes.movement_without_counterparty`. Il caso è quasi irraggiungibile, perché G3 e G4 chiedono la controparte quando si salva l'uscita. **Decisa il 31/12/2026**: correzione in corso nella sessione dell'interfaccia. **Risolta in a7c7fd67 il 01/01/2027**: `pomace.errors.movement_without_counterparty` («L'uscita non ha la controparte: il DDT non si emette.»), in italiano e in inglese. | Aggiungere il testo in `pomace.errors`, in italiano e in inglese. |

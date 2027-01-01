@@ -5,9 +5,9 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-31
-codice: f64fee8f
+versione: 8
+aggiornato: 2027-01-01
+codice: 26fd266a
 ---
 
 # UC-COM-02 · Avvisare il cliente
@@ -70,7 +70,7 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 | R6 | Il pulsante di un canale che non passa i controlli è disattivato e ne mostra il motivo, per esempio «Il cliente non ha dato il consenso per questo canale», o «Canale non abilitato in Configurazione» per un canale spento. | Avviso · cambiata il 29/12/2026 |
 | R7 | Per ogni cliente il consenso a email e SMS parte spento, e la lingua parte italiana, finché l'ufficio non li registra. | Automatico |
 | R8 | Consenso e lingua li cambiano ufficio, amministratori e titolare; restano registrati chi e quando, con i valori di prima e di dopo. | Registro |
-| R9 | L'invio avviene in sottofondo: l'avviso passa da «in invio» a «inviato», «non inviato» o «saltato». | Automatico |
+| R9 | L'invio avviene in sottofondo: l'avviso passa da «in invio» a «inviato», «non inviato» o «saltato». Per un avviso «non inviato» o «saltato» la card dice il motivo in una riga. | Automatico · cambiata il 01/01/2027 |
 | R10 | Se la rete non risponde il sistema prova al massimo 3 volte in tutto: dopo il primo tentativo aspetta 1 secondo, dopo il secondo 2 secondi. Ogni tentativo aspetta la risposta al massimo 10 secondi. | Automatico |
 | R11 | Un avviso rimasto «in invio» per più di 15 minuti diventa «non inviato» («Avviso perso per strada (nessun esito in 15 minuti)») e non parte più in ritardo. | Automatico |
 | R12 | Al momento dell'invio i controlli si rifanno: se nel frattempo il consenso è stato tolto o la partita non è più pronta, l'avviso viene saltato. | Automatico |
@@ -96,6 +96,9 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 | R32 | Con i messaggi in uscita spenti dall'installazione (per esempio su una copia di prova del gestionale), nessun email né SMS parte: il pulsante resta attivo, ma ogni avviso finisce «non inviato» con «Canale non abilitato in Configurazione». | Blocco · configurabile · cambiata il 29/12/2026 |
 | R33 | Nella pagina dei modelli, un canale spento è segnalato con «Il canale non è abilitato in Configurazione: gli avvisi verranno saltati.». Amministratori e titolare lo leggono, ma solo il superuser può accendere il canale (R29). | Avviso |
 | R34 | Nell'anteprima sui valori di esempio il link compare come «https://[indirizzo pubblico]/public/weighing?t=esempio», mai con un indirizzo che possa sembrare vero; nell'anteprima su una partita pronta vera compare il link che riceverebbe il cliente. | Automatico |
+| R35 | Le email ai clienti hanno l'aspetto del frantoio: in alto il logo, o il nome se il logo manca o non si può usare; poi il testo del modello, dove il link all'area cliente diventa il pulsante «Apri l'area cliente»; in fondo la ragione sociale (o il nome del frantoio), l'indirizzo dello stabilimento, o la sede legale se lo stabilimento non è indicato, e la partita IVA. Il pulsante ha il colore principale del frantoio, scurito quanto basta per leggersi bene. L'email porta anche il solo testo, come prima; se l'aspetto non si può costruire, parte con il solo testo. | Automatico · cambiata il 01/01/2027 |
+| R36 | Nell'elenco dei modelli «Anteprima» mostra l'email come la vedrà il cliente, o l'SMS come un fumetto, sui dati di esempio («Dati di esempio, non di un cliente reale.»); l'editor usa la stessa anteprima. Se l'anteprima non riesce, «Riprova» rifà la stessa bozza. | Automatico · cambiata il 01/01/2027 |
+| R37 | In «Configurazione», finché le impostazioni di email e SMS non si leggono la scheda non mostra il modulo, e se la lettura non riesce mostra l'errore con «Riprova»: un salvataggio non rimette mai i canali spenti dei valori iniziali. | Blocco · cambiata il 01/01/2027 |
 
 ## Esempio
 Il testo iniziale dell'SMS italiano, con i valori di esempio dell'anteprima:
@@ -147,6 +150,7 @@ L'email italiana iniziale ha oggetto «Olio pronto per il ritiro - Frantoio» e 
 - La base giuridica degli avvisi di servizio (consenso o contratto) è una domanda per il consulente privacy (piano-ripresa §7).
 - Test: `apps/backend/oilmill/tests/test_notices.py`; E2E `tests/e2e/notices.spec.js`.
 - Specifica: `docs/specs/fase-2-funzioni-competitor.md` F8 (nessun invio automatico in questa ondata, §7 D10).
+- Email con il marchio (R35; 0fd3c6a8, #105; 712a8545, #109): `services/notice_email.py` (`layout`, `footer`: `legal_name` o `mill_name`, `plant_address` o `registered_office`, `vat_number`; `palette`: il primario scurito a 6,5:1 per il pulsante; `mill_logo` passa da `images.check_size`, logo inline `cid:`) e `templates/oilmill/notice_email.html` con l'autoescape. Il messaggio è `multipart/related[alternative[testo, html], immagine]`; se `layout` fallisce, `message` manda il solo testo. L'anteprima (POST) ha in più `html`, con il logo in `data:` (null per gli SMS), e `NotificationTemplatesPage` la apre dall'azione di riga in un `<iframe sandbox>` (R36); da 0e5beb48 (#111) l'anteprima dell'editor riprova la stessa bozza (`TemplatePreview` con `onRetry={runPreview}`, `NotificationTemplatesPage.jsx:332`). Da a7c7fd67 (#108) la scheda delle notifiche di `AdminPage` non mostra il modulo senza la lettura (R37), e `NotifyActions` scrive il motivo di un avviso fallito o saltato (`notice-status-<id>`).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

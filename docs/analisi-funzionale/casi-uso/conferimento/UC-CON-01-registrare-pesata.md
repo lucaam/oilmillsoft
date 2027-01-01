@@ -7,7 +7,7 @@ revisori: [Pesatore, Mulettista, Ufficio, Titolare]
 stato: da revisionare
 versione: 8
 aggiornato: 2026-12-31
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-CON-01 · Registrare la pesata delle olive
