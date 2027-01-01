@@ -3,6 +3,7 @@ import UiProvider from '../../ui/UiProvider'
 import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
@@ -879,6 +880,60 @@ describe('WeighingsPage', () => {
     expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
   })
 
+  it('says every missing field under it and puts the focus on the first one', async () => {
+    renderPage({ url: '/weighings?new=1' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+
+    const customer = within(flyout).getByTestId('manual-weighing-customer')
+    const gross = within(flyout).getByTestId('manual-weighing-gross')
+    const tare = within(flyout).getByTestId('manual-weighing-tare')
+    await waitFor(() => expect(customer).toHaveFocus())
+    expect(customer).toHaveAccessibleDescription(/Il cliente è obbligatorio\./)
+    expect(gross).toHaveAccessibleDescription(/Il peso lordo deve essere maggiore di 0\./)
+    expect(tare).toHaveAccessibleDescription(/Inserisci la tara manuale/)
+    expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
+
+    // a corrected field stops saying it; the others keep their error
+    fireEvent.change(gross, { target: { value: '400' } })
+    await waitFor(() => expect(within(flyout).queryByText('Il peso lordo deve essere maggiore di 0.')).not.toBeInTheDocument())
+    expect(within(flyout).getByText('Il cliente è obbligatorio.')).toBeInTheDocument()
+    expect(within(flyout).getByText(/Inserisci la tara manuale/)).toBeInTheDocument()
+  })
+
+  it('puts the focus on the gross weight when it is the only field missing', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-gross')).toHaveFocus())
+    expect(within(flyout).queryByText('Il cliente è obbligatorio.')).not.toBeInTheDocument()
+  })
+
+  it('says a gross weight with too many decimals is refused for its decimals', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    const gross = within(flyout).getByTestId('manual-weighing-gross')
+    fireEvent.change(gross, { target: { value: '400,1234' } })
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(gross).toHaveFocus())
+    expect(gross).toHaveAccessibleDescription(/Il peso lordo ha troppi decimali: al massimo 3\./)
+    expect(within(flyout).queryByText('Il peso lordo deve essere maggiore di 0.')).not.toBeInTheDocument()
+    expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
+  })
+
+  it('gives the gross weight a format hint and no example value', async () => {
+    renderPage({ url: '/weighings?new=1' })
+    const gross = within(await screen.findByTestId('manual-weighing-flyout')).getByTestId('manual-weighing-gross')
+    expect(gross).not.toHaveAttribute('placeholder')
+    expect(gross).toHaveAccessibleDescription('Al massimo 3 decimali.')
+  })
+
   it('offers to set a missing price instead of showing an empty price per kg', async () => {
     renderPage()
     const missing = within(await row('e2e-W9')).getByTestId('weighing-price-open')
@@ -1117,5 +1172,64 @@ describe('WeighingsPage, the link of a notification', () => {
       await waitFor(() => expect(line).not.toHaveAttribute('data-highlighted'))
       expect(line.style.background).toBe('')
     })
+  })
+})
+
+describe('WeighingsPage columns on a touch screen', () => {
+  // the window's width: narrower than 1440 px or not
+  let media = null
+  const windowWidth = ({ narrow }) => {
+    media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: narrow && query === '(max-width: 1439.98px)',
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }))
+  }
+  const narrowWindow = () => windowWidth({ narrow: true })
+  const header = (name) => screen.queryByRole('columnheader', { name: new RegExp(`^${name}`) })
+  afterEach(() => {
+    media?.mockRestore()
+    media = null
+    window.localStorage.removeItem(TOUCH_MODE_STORAGE_KEY)
+    window.localStorage.removeItem('oilmill-table:weighings')
+  })
+
+  it('starts without Tare and Source, so the row actions never cover the status', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    narrowWindow()
+    renderPage()
+    await row('e2e-W9')
+    expect(header('Stato')).toBeInTheDocument()
+    expect(header('Netto')).toBeInTheDocument()
+    expect(header('Tara')).toBeNull()
+    expect(header('Fonte')).toBeNull()
+
+    // the Columns menu gives them back, and this device keeps the choice
+    fireEvent.click(screen.getByTestId('data-table-columns'))
+    fireEvent.click(await screen.findByTestId('data-table-column-tare_kg'))
+    await waitFor(() => expect(header('Tara')).toBeInTheDocument())
+    expect(JSON.parse(window.localStorage.getItem('oilmill-table:weighings')).hiddenColumns).toContain('source_key')
+  })
+
+  it('keeps every column on a touch screen of 1440 px or more', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    windowWidth({ narrow: false })
+    renderPage()
+    await row('e2e-W9')
+    expect(header('Tara')).toBeInTheDocument()
+    expect(header('Fonte')).toBeInTheDocument()
+    expect(header('Stato')).toBeInTheDocument()
+  })
+
+  it('keeps every column with a mouse, at the same width', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'off')
+    narrowWindow()
+    renderPage()
+    await row('e2e-W9')
+    expect(header('Tara')).toBeInTheDocument()
+    expect(header('Fonte')).toBeInTheDocument()
   })
 })

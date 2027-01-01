@@ -34,7 +34,8 @@ function estimatesSource(sources) {
 
 // The staff dashboard. It reloads by itself on the realtime events of weighings, partite and
 // customers and after a resync, and every minute as a fallback. A failed reload keeps the numbers
-// on screen, with the error and the time they are from.
+// on screen, with the error and the time they are from; a failed read with no numbers shows the
+// error and its retry alone.
 export default function Dashboard({ user }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -63,11 +64,13 @@ export default function Dashboard({ user }) {
     try {
       const query = new URLSearchParams({ period, ...(campaignId ? { campaign: String(campaignId) } : {}) })
       const data = await apiFetch(`/dashboard/summary/?${query}`, { signal: controller.signal })
+      // overtaken by a newer read after its headers arrived: the newer one decides
+      if (controllerRef.current !== controller) return
       setStats(data)
       setLastUpdated(new Date())
       setError('')
     } catch (err) {
-      if (err?.name === 'AbortError') return
+      if (err?.name === 'AbortError' || controllerRef.current !== controller) return
       setError(describeError(err, t('dashboard.load_failed')))
     } finally {
       if (controllerRef.current === controller) setLoading(false)
@@ -102,8 +105,17 @@ export default function Dashboard({ user }) {
     }
   }, [fetchStats])
 
+  // the numbers on hand are of the period and campaign chosen (no campaign chosen: the current one)
+  const current = Boolean(stats) && stats.period === period
+    && (campaignId === null ? Boolean(stats.campaign?.is_current) : stats.campaign?.id === campaignId)
   // skeletons for the first load, a new period or campaign only: a refresh updates the numbers in place
-  const showSkeleton = loading && (!stats || stats.period !== period || (campaignId !== null && stats.campaign?.id !== campaignId))
+  const showSkeleton = loading && !current
+  // a failed read with no numbers of this choice: the error and its retry, never zeros that look like an empty mill
+  const failed = Boolean(error) && !current
+  const retry = () => {
+    setError('')
+    fetchStats()
+  }
   // no weighing in the period: there is no heaviest or lightest one (null)
   const kgOrDash = (value) => (value === null || value === undefined ? '—' : formatKg(value, 0))
   const statusLabel = (item) => (QUEUE_STATUSES.includes(item.status) ? t(`dashboard.statuses.${item.status}`) : item.label)
@@ -155,12 +167,18 @@ export default function Dashboard({ user }) {
   const maxQueueCount = Math.max(...queueByStatus.map((item) => item.count), 1)
   const weightsHeading = period === 'day' ? t('dashboard.weights_heading_day') : period === 'month' ? t('dashboard.weights_heading_month') : t('dashboard.weights_heading_week')
   const weights = (stats?.charts?.period_weights || []).map((row) => ({ label: row.label, kg: toNumber(row.kg) ?? 0 }))
+  // the backend says 0 both when a queued partita can start now and when none is queued
+  const snapshot = stats?.operations?.queue_snapshot ?? {}
+  const nextStartMinutes = toNumber(snapshot.predicted_next_start_in_minutes) ?? 0
+  let nextStart = t('dashboard.next_start_none')
+  if (nextStartMinutes > 0) nextStart = t('dashboard.next_start', { minutes: formatNumber(nextStartMinutes, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
+  else if (toNumber(snapshot.queued) > 0) nextStart = t('dashboard.next_start_now')
 
   return (
     <Page
       title={t('nav.dashboard')}
       help="dashboard"
-      description={campaign && (
+      description={!failed && campaign && (
         <>
           <span data-test-subj="dashboard-campaign-label">
             {t(campaign.is_current ? 'dashboard.campaign_current' : 'dashboard.campaign_past', { label: campaign.label })}
@@ -191,172 +209,181 @@ export default function Dashboard({ user }) {
       )}
     >
       {error && (
-        <ErrorAlert error={error} data-test-subj="dashboard-error">
-          {stats && lastUpdated && t('dashboard.stale', { time: formatTime(lastUpdated) })}
+        <ErrorAlert error={error} onRetry={retry} data-test-subj="dashboard-error">
+          {current && lastUpdated && t('dashboard.stale', { time: formatTime(lastUpdated) })}
         </ErrorAlert>
       )}
-      {emptyCurrent && (
-        <Notice tone="info" title={t('dashboard.campaign_empty', { label: campaign.label })} data-test-subj="dashboard-campaign-empty">
-          <Button mt="xs" variant="light" onClick={() => setCampaignId(stats.previous_campaign.id)} data-test-subj="dashboard-previous-campaign">
-            {t('dashboard.show_campaign', { label: stats.previous_campaign.label })}
-          </Button>
-        </Notice>
-      )}
-      <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }}>
-        <StatTile testSubj="dashboard-metric-customers" loading={showSkeleton} title={t('dashboard.metrics.customers')} value={formatNumber(totals.customers ?? 0)}>
-          {totals.customers_total != null && <Text size="xs" c="dimmed">{t('dashboard.metrics.customers_total', { count: totals.customers_total })}</Text>}
-        </StatTile>
-        <StatTile testSubj="dashboard-metric-weighings" loading={showSkeleton} title={t('dashboard.metrics.weighings')} value={formatNumber(totals.weighings ?? 0)} />
-        <StatTile testSubj="dashboard-metric-oil-produced" loading={showSkeleton} title={t('dashboard.metrics.oil_produced')} value={formatKg(totals.oil_kg_total ?? 0, 2)}>
-          <Text size="xs" c="dimmed" data-test-subj="dashboard-metric-oil-split">
-            {t('dashboard.metrics.oil_split', {
-              liters: formatLiters(totals.oil_liters_total ?? 0, 2),
-              third: formatKg(totals.oil_kg_third_party ?? 0, 2),
-              own: formatKg(totals.oil_kg_own ?? 0, 2),
-            })}
-          </Text>
-        </StatTile>
-        <StatTile testSubj="dashboard-metric-queued" loading={showSkeleton} title={t('dashboard.metrics.queued')} value={formatNumber(totals.queued_tickets ?? 0)} />
-        <StatTile testSubj="dashboard-metric-olive-today" loading={showSkeleton} title={t('dashboard.metrics.olive_today')} value={formatKg(totals.olive_kg_today ?? 0, 3)} />
-        <StatTile
-          testSubj="dashboard-metric-oil-in-tanks"
-          loading={showSkeleton}
-          title={t('dashboard.metrics.oil_in_tanks')}
-          value={formatLiters(totals.oil_in_tanks_total ?? 0, 2)}
-        >
-          <Text size="xs" c="dimmed">{t('dashboard.metrics.active_tanks', { count: totals.active_tanks ?? 0 })}</Text>
-        </StatTile>
-      </SimpleGrid>
+      {!failed && (
+        <>
+          {emptyCurrent && (
+            <Notice tone="info" title={t('dashboard.campaign_empty', { label: campaign.label })} data-test-subj="dashboard-campaign-empty">
+              <Button mt="xs" variant="light" onClick={() => setCampaignId(stats.previous_campaign.id)} data-test-subj="dashboard-previous-campaign">
+                {t('dashboard.show_campaign', { label: stats.previous_campaign.label })}
+              </Button>
+            </Notice>
+          )}
+          <SimpleGrid cols={{ base: 2, md: 3 }}>
+            <StatTile testSubj="dashboard-metric-customers" loading={showSkeleton} title={t('dashboard.metrics.customers')} value={formatNumber(totals.customers ?? 0)}>
+              {totals.customers_total != null && <Text size="xs" c="dimmed">{t('dashboard.metrics.customers_total', { count: totals.customers_total })}</Text>}
+            </StatTile>
+            <StatTile testSubj="dashboard-metric-weighings" loading={showSkeleton} title={t('dashboard.metrics.weighings')} value={formatNumber(totals.weighings ?? 0)} />
+            <StatTile testSubj="dashboard-metric-oil-produced" loading={showSkeleton} title={t('dashboard.metrics.oil_produced')} value={formatKg(totals.oil_kg_total ?? 0, 2)}>
+              <Text size="xs" c="dimmed" data-test-subj="dashboard-metric-oil-split">
+                {t('dashboard.metrics.oil_split', {
+                  liters: formatLiters(totals.oil_liters_total ?? 0, 2),
+                  third: formatKg(totals.oil_kg_third_party ?? 0, 2),
+                  own: formatKg(totals.oil_kg_own ?? 0, 2),
+                })}
+              </Text>
+            </StatTile>
+            <StatTile testSubj="dashboard-metric-queued" loading={showSkeleton} title={t('dashboard.metrics.queued')} value={formatNumber(totals.queued_tickets ?? 0)} />
+            <StatTile testSubj="dashboard-metric-olive-today" loading={showSkeleton} title={t('dashboard.metrics.olive_today')} value={formatKg(totals.olive_kg_today ?? 0, 3)} />
+            <StatTile
+              testSubj="dashboard-metric-oil-in-tanks"
+              loading={showSkeleton}
+              title={t('dashboard.metrics.oil_in_tanks')}
+              value={formatLiters(totals.oil_in_tanks_total ?? 0, 2)}
+            >
+              <Text size="xs" c="dimmed">{t('dashboard.metrics.active_tanks', { count: totals.active_tanks ?? 0 })}</Text>
+            </StatTile>
+          </SimpleGrid>
 
-      {(stats?.devices || []).length > 0 && (
-        // field devices ping every 5 minutes: a silent scale or forklift is shown at once
-        <Paper withBorder p="md" data-test-subj="dashboard-devices">
-          <Title order={3} size="h6" mb="xs">{t('dashboard.devices.title')}</Title>
-          <Group gap="lg">
-            {stats.devices.map((device) => (
-              <Group key={device.name} gap={6} wrap="nowrap">
-                <ColorSwatch color={`var(--mantine-color-${deviceColor(device)}-6)`} size={10} withShadow={false} aria-hidden />
-                <Text size="sm">
-                  <Text span fw={600}>{t(`dashboard.devices.kinds.${device.name}`, { defaultValue: device.name })}</Text>{' '}
-                  {/* a revoked token stays in the list: it no longer sends anything */}
-                  {!device.is_active
-                    ? <StatusBadge tone="neutral" size="sm" data-test-subj="dashboard-device-revoked">{t('dashboard.devices.revoked')}</StatusBadge>
-                    : device.minutes_since_last_seen === null
-                      ? t('dashboard.devices.never_seen')
-                      : t('dashboard.devices.last_seen', { minutes: device.minutes_since_last_seen })}
-                </Text>
+          {(stats?.devices || []).length > 0 && (
+            // field devices ping every 5 minutes: a silent scale or forklift is shown at once
+            <Paper withBorder p="md" data-test-subj="dashboard-devices">
+              <Title order={3} size="h6" mb="xs">{t('dashboard.devices.title')}</Title>
+              <Group gap="lg">
+                {stats.devices.map((device) => (
+                  <Group key={device.name} gap={6} wrap="nowrap">
+                    <ColorSwatch color={`var(--mantine-color-${deviceColor(device)}-6)`} size={10} withShadow={false} aria-hidden />
+                    <Text size="sm">
+                      <Text span fw={600}>{t(`dashboard.devices.kinds.${device.name}`, { defaultValue: device.name })}</Text>{' '}
+                      {/* a revoked token stays in the list: it no longer sends anything */}
+                      {!device.is_active
+                        ? <StatusBadge tone="neutral" size="sm" data-test-subj="dashboard-device-revoked">{t('dashboard.devices.revoked')}</StatusBadge>
+                        : device.minutes_since_last_seen === null
+                          ? t('dashboard.devices.never_seen')
+                          : t('dashboard.devices.last_seen', { minutes: device.minutes_since_last_seen })}
+                    </Text>
+                  </Group>
+                ))}
               </Group>
-            ))}
-          </Group>
-        </Paper>
+            </Paper>
+          )}
+        </>
       )}
 
+      {/* outside the conditions: a read that fails or comes back never mounts it again */}
       {can(user, 'sian.read') && <SianDeadlinesPanel user={user} />}
 
-      <Grid>
-        <Grid.Col span={{ base: 12, md: 8 }}>
-          <Paper withBorder p="md" h="100%">
-            <Stack gap="sm">
-              <Title order={2} size="h4">{weightsHeading}</Title>
-              {periodStats && (
-                <Figures
-                  items={[
-                    { title: t('dashboard.stats_total'), description: <span data-test-subj="dashboard-period-total">{formatKg(periodStats.total_kg, 0)}</span> },
-                    { title: t('dashboard.stats_max'), description: kgOrDash(periodStats.max_kg) },
-                    { title: t('dashboard.stats_min'), description: kgOrDash(periodStats.min_kg) },
-                    { title: t('dashboard.stats_count'), description: <span data-test-subj="dashboard-period-count">{formatNumber(periodStats.count ?? 0)}</span> },
-                  ]}
-                />
-              )}
-              <Skeleton visible={showSkeleton} h={220}>
-                <BarChart
-                  h={220}
-                  data={weights}
-                  dataKey="label"
-                  series={[{ name: 'kg', label: t('dashboard.chart_kg'), color: 'brand.5' }]}
-                  valueFormatter={(value) => formatKg(value, 0)}
-                  tickLine="y"
-                />
-              </Skeleton>
-            </Stack>
-          </Paper>
-        </Grid.Col>
+      {!failed && (
+        <>
+          <Grid>
+            <Grid.Col span={{ base: 12, md: 8 }}>
+              <Paper withBorder p="md" h="100%">
+                <Stack gap="sm">
+                  <Title order={2} size="h4">{weightsHeading}</Title>
+                  {periodStats && (
+                    <Figures
+                      items={[
+                        { title: t('dashboard.stats_total'), description: <span data-test-subj="dashboard-period-total">{formatKg(periodStats.total_kg, 0)}</span> },
+                        { title: t('dashboard.stats_max'), description: kgOrDash(periodStats.max_kg) },
+                        { title: t('dashboard.stats_min'), description: kgOrDash(periodStats.min_kg) },
+                        { title: t('dashboard.stats_count'), description: <span data-test-subj="dashboard-period-count">{formatNumber(periodStats.count ?? 0)}</span> },
+                      ]}
+                    />
+                  )}
+                  <Skeleton visible={showSkeleton} h={220}>
+                    <BarChart
+                      h={220}
+                      data={weights}
+                      dataKey="label"
+                      series={[{ name: 'kg', label: t('dashboard.chart_kg'), color: 'brand.5' }]}
+                      valueFormatter={(value) => formatKg(value, 0)}
+                      tickLine="y"
+                    />
+                  </Skeleton>
+                </Stack>
+              </Paper>
+            </Grid.Col>
 
-        <Grid.Col span={{ base: 12, md: 4 }}>
-          <Paper withBorder p="md" h="100%">
+            <Grid.Col span={{ base: 12, md: 4 }}>
+              <Paper withBorder p="md" h="100%">
+                <Stack gap="md">
+                  <div>
+                    <Title order={2} size="h4">{t('dashboard.queue_by_status')}</Title>
+                    {campaign && <Text size="sm" c="dimmed">{t('dashboard.queue_by_status_hint', { label: campaign.label })}</Text>}
+                  </div>
+                  {showSkeleton ? (
+                    <Stack gap="sm">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} h={12} />)}</Stack>
+                  ) : queueByStatus.map((item) => (
+                    <div key={item.status} data-test-subj={`dashboard-queue-${item.status}`}>
+                      <Group justify="space-between" gap="xs">
+                        <Text size="sm">{statusLabel(item)}</Text>
+                        <Text size="sm" fw={600}>{formatNumber(item.count)}</Text>
+                      </Group>
+                      <Progress value={(item.count / maxQueueCount) * 100} size="md" mt={4} color="brand.5" aria-label={statusLabel(item)} />
+                    </div>
+                  ))}
+                </Stack>
+              </Paper>
+            </Grid.Col>
+          </Grid>
+
+          <Paper withBorder p="md">
             <Stack gap="md">
               <div>
-                <Title order={2} size="h4">{t('dashboard.queue_by_status')}</Title>
-                {campaign && <Text size="sm" c="dimmed">{t('dashboard.queue_by_status_hint', { label: campaign.label })}</Text>}
+                <Title order={2} size="h4">{t('dashboard.prediction_title')}</Title>
+                <Text size="sm" c="dimmed" data-test-subj="dashboard-estimates-source">{t(`dashboard.prediction_desc_${source}`)}</Text>
               </div>
-              {showSkeleton ? (
-                <Stack gap="sm">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} h={12} />)}</Stack>
-              ) : queueByStatus.map((item) => (
-                <div key={item.status} data-test-subj={`dashboard-queue-${item.status}`}>
-                  <Group justify="space-between" gap="xs">
-                    <Text size="sm">{statusLabel(item)}</Text>
-                    <Text size="sm" fw={600}>{formatNumber(item.count)}</Text>
-                  </Group>
-                  <Progress value={(item.count / maxQueueCount) * 100} size="md" mt={4} color="brand.5" aria-label={statusLabel(item)} />
-                </div>
-              ))}
+              <SimpleGrid cols={{ base: 2, md: 5 }} spacing="sm">
+                <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.weighing_to_queue')} value={formatMinutes(kpis.avg_weighing_to_queue_minutes ?? 0)}>
+                  {sourceOf('weighing_to_queue')}
+                </StatTile>
+                <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.queue_to_milling')} value={formatMinutes(kpis.avg_queue_to_milling_minutes ?? 0)}>
+                  {sourceOf('queue_to_milling')}
+                </StatTile>
+                <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.milling_duration')} value={formatMinutes(kpis.avg_milling_minutes ?? 0)}>
+                  {sourceOf('milling')}
+                </StatTile>
+                <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.total_cycle')} value={formatMinutes(kpis.avg_total_cycle_minutes ?? 0)} />
+                <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.avg_throughput')} value={t('dashboard.per_hour', { value: formatLiters(kpis.throughput_liters_per_hour ?? 0, 2) })} />
+              </SimpleGrid>
+              {showSkeleton ? <Skeleton h={16} w="50%" /> : (
+                <Text data-test-subj="dashboard-next-start">{nextStart}</Text>
+              )}
+              <DataTable
+                items={(stats?.operations?.predictions || []).slice(0, 8)}
+                columns={predictionColumns}
+                loading={showSkeleton}
+                skeletonRows={5}
+                searchable={false}
+                itemId="ticket_id"
+                rowHeader="customer_name"
+                caption={t('dashboard.prediction_title')}
+              />
             </Stack>
           </Paper>
-        </Grid.Col>
-      </Grid>
 
-      <Paper withBorder p="md">
-        <Stack gap="md">
-          <div>
-            <Title order={2} size="h4">{t('dashboard.prediction_title')}</Title>
-            <Text size="sm" c="dimmed" data-test-subj="dashboard-estimates-source">{t(`dashboard.prediction_desc_${source}`)}</Text>
-          </div>
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 5 }} spacing="sm">
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.weighing_to_queue')} value={formatMinutes(kpis.avg_weighing_to_queue_minutes ?? 0)}>
-              {sourceOf('weighing_to_queue')}
-            </StatTile>
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.queue_to_milling')} value={formatMinutes(kpis.avg_queue_to_milling_minutes ?? 0)}>
-              {sourceOf('queue_to_milling')}
-            </StatTile>
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.milling_duration')} value={formatMinutes(kpis.avg_milling_minutes ?? 0)}>
-              {sourceOf('milling')}
-            </StatTile>
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.total_cycle')} value={formatMinutes(kpis.avg_total_cycle_minutes ?? 0)} />
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.avg_throughput')} value={t('dashboard.per_hour', { value: formatLiters(kpis.throughput_liters_per_hour ?? 0, 2) })} />
-          </SimpleGrid>
-          {showSkeleton ? <Skeleton h={16} w="50%" /> : (
-            <Text>{t('dashboard.next_start', { minutes: formatNumber(stats?.operations?.queue_snapshot?.predicted_next_start_in_minutes ?? 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</Text>
-          )}
-          <DataTable
-            items={(stats?.operations?.predictions || []).slice(0, 8)}
-            columns={predictionColumns}
-            loading={showSkeleton}
-            skeletonRows={5}
-            searchable={false}
-            itemId="ticket_id"
-            rowHeader="customer_name"
-            caption={t('dashboard.prediction_title')}
-          />
-        </Stack>
-      </Paper>
-
-      <Paper withBorder p="md">
-        <Stack gap="md">
-          <Group justify="space-between" align="flex-start">
-            <Title order={2} size="h4">{t('dashboard.tanks_fill')}</Title>
-            <Text size="sm" fw={600}>{t('dashboard.storage_tanks', { count: totals.storage_tanks ?? 0 })}</Text>
-          </Group>
-          <DataTable
-            items={stats?.charts?.oil_by_tank || []}
-            columns={tankColumns}
-            loading={showSkeleton}
-            skeletonRows={3}
-            searchable={false}
-            itemId="code"
-            caption={t('dashboard.tanks_fill')}
-          />
-        </Stack>
-      </Paper>
+          <Paper withBorder p="md">
+            <Stack gap="md">
+              <Group justify="space-between" align="flex-start">
+                <Title order={2} size="h4">{t('dashboard.tanks_fill')}</Title>
+                <Text size="sm" fw={600}>{t('dashboard.storage_tanks', { count: totals.storage_tanks ?? 0 })}</Text>
+              </Group>
+              <DataTable
+                items={stats?.charts?.oil_by_tank || []}
+                columns={tankColumns}
+                loading={showSkeleton}
+                skeletonRows={3}
+                searchable={false}
+                itemId="code"
+                caption={t('dashboard.tanks_fill')}
+              />
+            </Stack>
+          </Paper>
+        </>
+      )}
     </Page>
   )
 }

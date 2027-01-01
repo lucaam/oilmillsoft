@@ -1,17 +1,23 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { renderUi } from '../../test/renderUi'
 
 // The SIAN deadlines, replaced by a marker that records its props: the dashboard's own requests
 // stay the ones counted below.
-const { deadlines } = vi.hoisted(() => ({ deadlines: [] }))
-vi.mock('../../features/sian/SianDeadlinesPanel', () => ({
-  default: ({ user }) => {
-    deadlines.push(user)
-    return <div data-test-subj="sian-deadlines-slot">{user.role}</div>
-  },
-}))
+const { deadlines, panel } = vi.hoisted(() => ({ deadlines: [], panel: { mounts: 0 } }))
+vi.mock('../../features/sian/SianDeadlinesPanel', async () => {
+  const { useEffect } = await import('react')
+  return {
+    default: function SianDeadlinesPanelMock({ user }) {
+      deadlines.push(user)
+      // a new mount reads the deadlines again
+      useEffect(() => { panel.mounts += 1 }, [])
+      return <div data-test-subj="sian-deadlines-slot">{user.role}</div>
+    },
+  }
+})
 
 import Dashboard, { REFRESH_DELAY_MS } from '../Dashboard'
 
@@ -55,6 +61,7 @@ let fetchMock
 const summaryCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/dashboard/summary/'))
 beforeEach(() => {
   deadlines.length = 0
+  panel.mounts = 0
   responses = [summary(8, '499.750'), summary(9, '623.250')]
   fetchMock = vi.fn(async (url) => {
     if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
@@ -148,13 +155,141 @@ describe('Dashboard', () => {
     }
   })
 
-  it('keeps the numbers on screen when a refresh fails, with the error', async () => {
+  it('keeps the numbers on screen when a refresh fails, with the error and the time they are from', async () => {
     renderPage()
     expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
     fetchMock.mockImplementation(async () => ({ ok: false, status: 502, json: async () => null }))
     emit('weighing.created')
-    expect(await screen.findByTestId('dashboard-error', {}, { timeout: REFRESH_DELAY_MS + 4000 })).toHaveTextContent('Impossibile caricare la dashboard. (HTTP 502)')
+    const alert = await screen.findByTestId('dashboard-error', {}, { timeout: REFRESH_DELAY_MS + 4000 })
+    expect(alert).toHaveTextContent('Impossibile caricare la dashboard. (HTTP 502)')
+    expect(alert).toHaveTextContent(/Dati delle \d\d:\d\d, non aggiornati\./)
+    expect(within(alert).getByTestId('dashboard-error-retry')).toBeInTheDocument()
     expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+    expect(screen.getByTestId('dashboard-updated')).toBeInTheDocument()
+  })
+
+  it('shows the error and its retry, and no zeros, when the first read fails', async () => {
+    const failing = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ detail: 'Errore del server.' }) }))
+    responses = [failing]
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return failing(url)
+    })
+    renderPage()
+    const alert = await screen.findByTestId('dashboard-error')
+    expect(alert).toHaveTextContent('Errore del server.')
+    expect(alert).not.toHaveTextContent('non aggiornati')
+    // no figures, charts or tables that would read as an empty mill
+    expect(screen.queryByTestId('dashboard-metric-customers')).toBeNull()
+    expect(screen.queryByTestId('dashboard-metric-oil-in-tanks')).toBeNull()
+    expect(screen.queryByText('Pesate della settimana')).toBeNull()
+    expect(screen.queryByText('Riempimento botti')).toBeNull()
+    expect(screen.queryByTestId('dashboard-updated')).toBeNull()
+    // the SIAN deadlines read on their own: they stay
+    expect(screen.getByTestId('sian-deadlines-slot')).toBeInTheDocument()
+
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: true, status: 200, json: async () => summary(8, '499.750') }
+    })
+    fireEvent.click(within(alert).getByTestId('dashboard-error-retry'))
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+    expect(screen.queryByTestId('dashboard-error')).toBeNull()
+    // the SIAN panel stayed mounted through the error and the retry: it did not read again
+    expect(panel.mounts).toBe(1)
+  })
+
+  it('shows no numbers of another period when the read of the chosen one fails', async () => {
+    renderPage()
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: false, status: 500, json: async () => null }
+    })
+    fireEvent.click(screen.getByText('Giorno'))
+    const alert = await screen.findByTestId('dashboard-error')
+    expect(alert).toHaveTextContent('Impossibile caricare la dashboard.')
+    expect(alert).not.toHaveTextContent('non aggiornati')
+    expect(screen.queryByTestId('dashboard-metric-weighings')).toBeNull()
+    expect(screen.queryByText('Pesate del giorno')).toBeNull()
+  })
+
+  it('shows no numbers of another campaign when the read of the chosen one fails', async () => {
+    const PAST = { id: 3, label: '2025/26', start_date: '2025-07-01', end_date: '2026-06-30', is_current: false }
+    responses = [{ ...summary(140, '0.000'), campaign: PAST }]
+    renderPage('/dashboard?campaign=3')
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('140')
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: false, status: 500, json: async () => null }
+    })
+    const selector = screen.getByTestId('dashboard-campaign')
+    await waitFor(() => expect(selector.options).toHaveLength(3))
+    fireEvent.change(selector, { target: { value: '2' } })
+    const alert = await screen.findByTestId('dashboard-error')
+    expect(alert).not.toHaveTextContent('non aggiornati')
+    expect(screen.queryAllByTestId(/^dashboard-metric-/)).toHaveLength(0)
+  })
+
+  it('takes a past campaign on hand for the current one no more, once no campaign is chosen', async () => {
+    const PAST = { id: 2, label: '2024/25', start_date: '2024-07-01', end_date: '2025-06-30', is_current: false }
+    responses = [{ ...summary(140, '0.000'), campaign: PAST, previous_campaign: null }]
+    // the address loses its ?campaign= (back, a link to /dashboard)
+    function Back() {
+      const navigate = useNavigate()
+      return <button type="button" onClick={() => navigate('/dashboard')}>back</button>
+    }
+    renderUi(<><Dashboard user={{ role: 'office', username: 'e2e.office' }} /><Back /></>, { route: '/dashboard?campaign=2' })
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('140')
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: false, status: 500, json: async () => null }
+    })
+    fireEvent.click(screen.getByText('back'))
+    await waitFor(() => expect(String(summaryCalls().at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=week'))
+    expect(await screen.findByTestId('dashboard-error')).not.toHaveTextContent('non aggiornati')
+    expect(screen.queryAllByTestId(/^dashboard-metric-/)).toHaveLength(0)
+  })
+
+  it('keeps the answer of the latest read when an older one comes back after it', async () => {
+    let releaseWeek
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      // the week's answer is held past the abort of its request, as when its headers had already come
+      if (String(url).includes('period=week')) {
+        await new Promise((resolve) => { releaseWeek = resolve })
+        return { ok: true, status: 200, json: async () => summary(8, '499.750') }
+      }
+      return { ok: true, status: 200, json: async () => ({ ...summary(9, '623.250'), period: 'day' }) }
+    })
+    renderPage()
+    await waitFor(() => expect(releaseWeek).toBeTypeOf('function'))
+    fireEvent.click(screen.getByText('Giorno'))
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('9')
+    await act(async () => { releaseWeek() })
+    expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('9')
+    expect(screen.getByText('Pesate del giorno')).toBeInTheDocument()
+    expect(screen.getByTestId('dashboard-metric-olive-today-value')).toHaveTextContent('623,25 kg')
+  })
+
+  it('puts the figures two per row on a phone', async () => {
+    renderPage()
+    const tile = await screen.findByTestId('dashboard-metric-customers')
+    // Mantine writes the columns of a responsive grid in the inline style before it: the first rule is the phone's
+    const css = tile.parentElement.previousElementSibling
+    expect(css.tagName).toBe('STYLE')
+    expect(css.textContent.split('@media')[0]).toContain('--sg-cols:2;')
+  })
+
+  it.each([
+    [{ queued: 3, predicted_next_start_in_minutes: '12.5' }, 'Prossimo avvio molitura previsto tra 12,5 minuti'],
+    [{ queued: 2, predicted_next_start_in_minutes: 0 }, 'La prossima partita in coda può entrare in molitura subito.'],
+    [{ queued: 0, predicted_next_start_in_minutes: 0 }, 'Nessuna partita in coda da avviare.'],
+  ])('says when the next milling starts (%o)', async (snapshot, text) => {
+    responses = [{ ...summary(8, '499.750'), operations: { kpis: {}, queue_snapshot: snapshot, predictions: [] } }]
+    renderPage()
+    expect(await screen.findByTestId('dashboard-next-start')).toHaveTextContent(text)
+    expect(screen.getByTestId('dashboard-next-start')).not.toHaveTextContent('0,0 minuti')
   })
 })
 

@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UiProvider from '../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+import { resetNetworkForTests } from '../../offline/network'
 import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 
 // the focus target a staff notification sets (staffEvents.queueLink): null unless a test sets it;
@@ -250,6 +252,18 @@ describe('QueuePage board', () => {
     expect(screen.queryByTestId('queue-menu-remove')).toBeNull() // milled: it cannot leave the queue
   })
 
+  it('never says "live" while the device is offline', async () => {
+    act(() => resetNetworkForTests({ realtime: 'live' }))
+    await renderQueue()
+    const badge = screen.getByTestId('queue-realtime')
+    expect(badge).toHaveTextContent('In tempo reale')
+    act(() => resetNetworkForTests({ realtime: 'live', browserOnline: false }))
+    await waitFor(() => expect(badge).toHaveTextContent('Aggiornamenti sospesi'))
+    expect(badge).toHaveAttribute('data-updates', 'offline')
+    act(() => resetNetworkForTests({ realtime: 'polling' }))
+    await waitFor(() => expect(badge).toHaveTextContent('Aggiornamento ogni 30 s'))
+  })
+
   it('takes the next start from the queued partite, never the real start of one in milling', async () => {
     const { card } = await renderQueue()
     expect(await screen.findByTestId('queue-next-start')).toHaveTextContent('Prossimo avvio ~10:40')
@@ -333,6 +347,15 @@ describe('QueuePage board', () => {
     expect(within(card('C0022')).getByTestId('queue-card-pending')).toBeInTheDocument()
     expect(within(card('C0022')).getByTestId('queue-card-discard')).toBeInTheDocument()
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('puts the focus on the title of "Completa" on a touch screen, so no keyboard covers the buttons', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    await waitFor(() => expect(within(dialog).getByRole('heading', { name: 'Completa la partita n. 9' })).toHaveFocus())
+    expect(within(dialog).getByTestId('queue-batch-liters')).not.toHaveFocus()
   })
 
   it('completes with the oil in ONE request (litres, then kilos)', async () => {
@@ -1028,7 +1051,10 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
     fireEvent.click(await screen.findByTestId('queue-menu-remove'))
     const cancel = await screen.findByTestId('confirmModalCancelButton')
-    expect(screen.getByText('Togliere questa partita dalla coda?')).toBeInTheDocument()
+    // the partita by its number and what happens to it, with the label of the menu on the button
+    expect(screen.getByRole('heading', { name: 'Togliere la partita n. 8 dalla coda?' })).toBeInTheDocument()
+    expect(screen.getByText('La partita non ha pesate: nessuna torna da accodare.')).toBeInTheDocument()
+    expect(screen.getByTestId('confirmModalConfirmButton')).toHaveTextContent('Togli dalla coda')
     await waitFor(() => expect(cancel).toHaveFocus())
     fireEvent.click(cancel)
     await waitFor(() => expect(screen.queryByTestId('confirmModalConfirmButton')).toBeNull())
@@ -1044,6 +1070,28 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
       description: 'Rimetti in coda la partita n. 8',
       undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 601 } },
     }))
+  })
+
+  it('names one action "Togli dalla coda" and says the weighings go back to be queued', async () => {
+    tickets = [ticket(12, 8, 'queued', 'C0022', { weighings: [101, 102] })]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    const item = await screen.findByTestId('queue-menu-remove')
+    expect(item).toHaveTextContent('Togli dalla coda')
+    fireEvent.click(item)
+    const modal = await screen.findByTestId('confirm-modal')
+    expect(within(modal).getByText('Le sue 2 pesate tornano da accodare.')).toBeInTheDocument()
+    expect(modal).not.toHaveTextContent(/Rimuovi/)
+  })
+
+  it('says nothing of a number of weighings the board does not know (a board read from the cache)', async () => {
+    tickets = [ticket(12, 8, 'queued', 'C0022', { weighings: undefined })]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-remove'))
+    const modal = await screen.findByTestId('confirm-modal')
+    expect(within(modal).getByText('Le eventuali pesate tornano da accodare.')).toBeInTheDocument()
+    expect(modal).not.toHaveTextContent('non ha pesate')
   })
 
   it('lists the weighings of a partita from its menu, and says when they cannot be read', async () => {

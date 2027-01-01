@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { IconAlertTriangle, IconDeviceFloppy, IconMinus, IconPlus } from '@tabler/icons-react'
@@ -10,7 +11,7 @@ import { useOfflineOperation } from '../../offline/useOfflineOperation'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
 import { recall } from '../../offline/sessionCache'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer } from '../../ui'
-import { decimalInput, defaultTare, isDecimal, sameKg, weighingPreview } from './weighingMath'
+import { decimalInput, decimalPlaces, defaultTare, isDecimal, sameKg, weighingPreview } from './weighingMath'
 import { millLocalNow, millLocalOf, millLocalToIso } from './weighingModel'
 
 // the tare the server would take, with the language's separator
@@ -18,6 +19,8 @@ const kgPlaceholder = (value) => (value ? formatNumber(value, { maximumFractionD
 
 const MAX_BOXES = 999
 const FORM_ID = 'manual-weighing-form'
+// the fields a check can refuse, in the order of the form: the first refused one takes the focus
+const CHECKED_FIELDS = ['customer', 'gross', 'date', 'tare', 'confirm']
 const emptyForm = (customerId = '') => ({
   customer_id: customerId ? String(customerId) : '',
   occurred_at: millLocalNow(),
@@ -65,9 +68,9 @@ export function manualWeighingFields(form) {
 }
 
 // The manual weighing: customer, gross, crates with − and +, the tare computed read-only, the
-// net, "Save". Full width on touch and phone, no autoFocus (it would open the keyboard). It goes
-// through submit('weighing.create_manual'): online it is sent at once, offline it waits on the
-// device.
+// net, "Save". Full width on touch and phone, no autoFocus (it would open the keyboard); a save
+// with missing fields marks each one and focuses the first. It goes through
+// submit('weighing.create_manual'): online it is sent at once, offline it waits on the device.
 //   onDone({ ok, queued, data, opId, fields, customerNumber }) after the server or the outbox took it.
 export default function ManualWeighingFlyout({ settings, initialCustomerId = '', initialForm = null, onClose, onDone }) {
   const { t } = useTranslation()
@@ -75,12 +78,14 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
   const { submit, busy } = useOfflineOperation()
   const { online } = useConnectivity()
   const [form, setForm] = useState(() => initialForm ?? emptyForm(initialCustomerId))
-  const [problem, setProblem] = useState(null) // { field, message } of the check before sending
+  // after a first "Save": every field says its own problem, and stops saying it once corrected
+  const [checked, setChecked] = useState(false)
   const [error, setError] = useState(null) // a refusal of the server
+  const fieldRefs = useRef({})
+  const fieldRef = (field) => (node) => { fieldRefs.current[field] = node }
   const big = touch || layout === 'phone'
   const set = (change) => {
     setForm((previous) => ({ ...previous, ...change }))
-    setProblem(null)
     setError(null)
   }
 
@@ -98,27 +103,37 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
 
   const stepBoxes = (delta) => set({ box_count: String(Math.min(MAX_BOXES, Math.max(1, shownBoxes + delta))) })
 
+  // { field: message } of every field the check refuses
   const check = () => {
-    if (!form.customer_id) return { field: 'customer', message: t('weighings.customer_required') }
-    if (!millLocalToIso(form.occurred_at)) return { field: 'date', message: t('weighings.date_required') }
-    if (!isDecimal(form.gross_kg, 3, { positive: true })) return { field: 'gross', message: t('weighings.gross_required') }
+    const found = {}
+    if (!form.customer_id) found.customer = t('weighings.customer_required')
+    if (!millLocalToIso(form.occurred_at)) found.date = t('weighings.date_required')
+    if (decimalPlaces(decimalInput(form.gross_kg)) > 3) found.gross = t('weighings.gross_decimals')
+    else if (!isDecimal(form.gross_kg, 3, { positive: true })) found.gross = t('weighings.gross_required')
     if (form.tare_mode === 'manual') {
-      if (!isDecimal(form.tare_kg, 3)) return { field: 'tare', message: t('weighings_lifecycle.tare_required') }
-      // offline the device says what the server would answer (online the server decides)
-      const typed = decimalInput(form.tare_kg)
-      if (!online && !form.tare_confirmed && !sameKg(typed, defaultTare(decimalInput(form.gross_kg), settings.boxTareKg, settings.limitKg))) {
-        return { field: 'confirm', message: t('weighings_lifecycle.tare_confirm_required') }
+      if (!isDecimal(form.tare_kg, 3)) {
+        found.tare = t('weighings_lifecycle.tare_required')
+      } else {
+        // offline the device says what the server would answer (online the server decides)
+        const typed = decimalInput(form.tare_kg)
+        if (!online && !form.tare_confirmed && !sameKg(typed, defaultTare(decimalInput(form.gross_kg), settings.boxTareKg, settings.limitKg))) {
+          found.confirm = t('weighings_lifecycle.tare_confirm_required')
+        }
       }
     }
-    return null
+    return found
   }
+  const problems = checked ? check() : {}
 
   const save = async (event) => {
     event?.preventDefault()
     if (busy) return
     const found = check()
-    if (found) {
-      setProblem(found)
+    const refused = CHECKED_FIELDS.find((field) => found[field])
+    if (refused) {
+      // the errors on screen first, so the focused field is read out with its own
+      flushSync(() => setChecked(true))
+      fieldRefs.current[refused]?.focus()
       return
     }
     const fields = manualWeighingFields(form)
@@ -136,7 +151,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
     }
   }
 
-  const errorOf = (field) => (problem?.field === field ? problem.message : null)
+  const errorOf = (field) => problems[field] ?? null
   const tareModes = [
     { id: 'crates', label: t('weighings.tare_by_crates') },
     { id: 'manual', label: t('weighings.tare_manual') },
@@ -156,6 +171,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
       <form id={FORM_ID} onSubmit={save} noValidate>
         <Stack gap="md">
           <CustomerPicker
+            ref={fieldRef('customer')}
             label={t('weighings.customer')}
             withAsterisk
             value={form.customer_id}
@@ -165,16 +181,18 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
           />
           <SimpleGrid cols={big ? 1 : 2} spacing="md">
             <DecimalInput
+              ref={fieldRef('gross')}
               label={t('weighings.gross')}
+              description={t('weighings.gross_hint')}
               withAsterisk
               unit="kg"
               value={form.gross_kg}
               onChange={(value) => set({ gross_kg: value })}
-              placeholder="400"
               error={errorOf('gross')}
               data-test-subj="manual-weighing-gross"
             />
             <DateField
+              ref={fieldRef('date')}
               withTime
               label={t('weighings.date_time')}
               withAsterisk
@@ -246,6 +264,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
           ) : (
             <SimpleGrid cols={big ? 1 : 2} spacing="md">
               <DecimalInput
+                ref={fieldRef('tare')}
                 label={t('weighings.manual_tare')}
                 withAsterisk
                 unit="kg"
@@ -256,6 +275,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 data-test-subj="manual-weighing-tare"
               />
               <Checkbox
+                ref={fieldRef('confirm')}
                 mt={big ? 0 : 'xl'}
                 label={t('weighings.tare_confirm')}
                 checked={form.tare_confirmed}

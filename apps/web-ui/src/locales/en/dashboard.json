@@ -26,6 +26,8 @@
     "tanks_fill": "Tank fill levels",
     "prediction_title": "Operational predictions",
     "next_start": "Next milling start expected in {{minutes}} minutes",
+    "next_start_now": "The next queued partita can start milling now.",
+    "next_start_none": "No queued partita to start.",
     "metrics": {
       "customers": "Customers of the campaign",
       "weighings": "Weighings of the campaign",

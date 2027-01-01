@@ -345,3 +345,21 @@ test.describe('Pesate: tara, cliente, validazione', () => {
     await expect(detail.locator('[data-test-subj="custdoc-open"]')).toHaveCount(0)
   })
 })
+
+test.describe("Pesate sul tablet dell'ufficio @tablet", () => {
+  test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true })
+
+  test('@tablet Tara e Fonte partono nascoste: le azioni della riga non coprono mai lo stato', async ({ page }) => {
+    await loginAs(page, 'office')
+    await page.goto(WEIGHINGS_PAGE)
+    await expect(page.locator('[data-test-subj="app-sidebar"]')).toBeVisible() // the office keeps its sidebar
+    await expect(page.getByRole('columnheader', { name: /^(Stato|Status)/ })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: /^(Tara|Tare)/ })).toHaveCount(0)
+    await expect(page.getByRole('columnheader', { name: /^(Fonte|Source)/ })).toHaveCount(0)
+    const cells = page.locator('[data-test-subj^="weighing-row-"]').first().locator(':scope > td, :scope > th')
+    const count = await cells.count()
+    const status = await cells.nth(count - 2).boundingBox()
+    const actions = await cells.nth(count - 1).boundingBox()
+    expect(status.x + status.width).toBeLessThanOrEqual(actions.x + 1)
+  })
+})

@@ -32,4 +32,19 @@ test.describe('Dashboard', () => {
       await deleteWeighing(page.request, weighing?.id)
     }
   })
+
+  test('una lettura fallita mostra l\'errore con Riprova e nessun numero, mai un frantoio vuoto', async ({ page }) => {
+    const SUMMARY = '**/api/v1/dashboard/summary/**'
+    await page.route(SUMMARY, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Server error.' }) }))
+    await page.goto('/dashboard')
+    const error = page.locator('[data-test-subj="dashboard-error"]')
+    await expect(error).toBeVisible()
+    await expect(page.locator('[data-test-subj="dashboard-metric-customers"]')).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="dashboard-metric-oil-in-tanks"]')).toHaveCount(0)
+
+    await page.unroute(SUMMARY)
+    await error.locator('[data-test-subj="dashboard-error-retry"]').click()
+    await expect(page.locator('[data-test-subj="dashboard-metric-weighings-value"]')).toHaveText(/\d/)
+    await expect(error).toHaveCount(0)
+  })
 })

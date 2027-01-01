@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import useLayoutMode from '../../hooks/useLayoutMode'
 import { ErrorAlert } from '../../ui'
 import { formatKg } from '../../lib/format'
 import OilQuantityField from '../../features/oil/OilQuantityField'
@@ -19,11 +20,13 @@ function recorded(batch) {
 }
 
 // "Completa": the partita, its oil and its destination in ONE set-status (one operation, one
-// undo). `mode="edit"` ("Modifica litri") corrects the oil of a recorded batch. The oil field
-// takes the focus: the operator opened the dialog to type it. onSubmit(oil | null, destination);
+// undo). `mode="edit"` ("Modifica litri") corrects the oil of a recorded batch. With a mouse the
+// oil field takes the focus (the operator opened the dialog to type it); on a touch screen the
+// title does, or the keyboard would open over the buttons. onSubmit(oil | null, destination);
 // a refusal about the destination (`destinationError`) shows on that field.
 export default function CompleteDialog({ mode = 'complete', ticket, user = null, busy = false, error = null, destinationError = null, onSubmit, onClose }) {
   const { t } = useTranslation()
+  const { touch } = useLayoutMode()
   // a correction starts from the oil still waiting on this device, else from the recorded one
   const [oil, setOil] = useState(() => {
     if (mode !== 'edit') return { value: '', unit: readOilUnit() }
@@ -60,12 +63,15 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
       onClose={onClose}
       title={t(edit ? 'queue.board.edit_oil_title' : 'queue.board.complete_title', { number })}
       size="lg"
-      attributes={{ content: { 'data-test-subj': edit ? 'queue-edit-oil-dialog' : 'queue-complete-dialog' } }}
+      attributes={{
+        content: { 'data-test-subj': edit ? 'queue-edit-oil-dialog' : 'queue-complete-dialog' },
+        ...(touch ? { title: { tabIndex: -1, 'data-autofocus': true } } : {}),
+      }}
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">{t('queue.board.complete_subtitle', { customer: partitaOwnerText(t, ticket), kg: formatKg(ticket.olives_kg) })}</Text>
         {/* the modal's focus trap starts on [data-autofocus]: the oil field (another area's) has no prop for it */}
-        <Box ref={(node) => node?.querySelector('input')?.setAttribute('data-autofocus', 'true')}>
+        <Box ref={touch ? undefined : (node) => node?.querySelector('input')?.setAttribute('data-autofocus', 'true')}>
           <OilQuantityField
             ticket={ticket}
             batch={ticket.batch}

@@ -119,6 +119,29 @@ describe('TicketCard of a partita on the board', () => {
     expect(screen.getByTestId('queue-card-details')).not.toHaveTextContent('09:29')
   })
 
+  it('shows no estimate of the queue on a start still waiting on this device', () => {
+    // the start sent offline: the card is in milling, the server still has it queued
+    const prediction = { ticket_id: 12, status: 'queued', estimated_start_at: '2026-11-13T09:40:00+01:00', estimated_end_at: '2026-11-13T10:30:00+01:00' }
+    const sync = { state: 'pending', opId: 'op-2', item: { id: 'op-2', type: 'queue.set_status', state: 'pending' } }
+    renderCard({ ticket: base('milling', { sync }), prediction, avgMillingMinutes: '50.00', now: NOW })
+    expect(screen.getByTestId('queue-card-pending')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg')
+    expect(screen.getByTestId('queue-card-details')).not.toHaveTextContent(/fine|10:30|09:40/)
+  })
+
+  it('shows no start estimate on a partita put back in the queue from this device', () => {
+    const prediction = { ticket_id: 12, status: 'milling', estimated_start_at: '2026-11-13T09:00:00+01:00', estimated_end_at: '2026-11-13T09:50:00+01:00' }
+    const sync = { state: 'pending', opId: 'op-3', item: { id: 'op-3', type: 'queue.set_status', state: 'pending' } }
+    renderCard({ ticket: base('queued', { sync }), prediction, now: NOW })
+    expect(screen.getByTestId('queue-card-details')).not.toHaveTextContent('avvio stimato')
+  })
+
+  it('shows the start the server expects for a queued partita', () => {
+    const prediction = { ticket_id: 12, status: 'queued', estimated_start_at: '2026-11-13T09:40:00+01:00', estimated_end_at: '2026-11-13T10:30:00+01:00' }
+    renderCard({ ticket: base('queued'), prediction, now: NOW })
+    expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg · avvio stimato 09:40')
+  })
+
   // the theme gives the variable 3:1 on the track and on the cards in both schemes (theme.test.js)
   it('fills the progress of a milling with the secondary progress colour of the scheme', () => {
     renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00' } }), avgMillingMinutes: '50.00', now: NOW })

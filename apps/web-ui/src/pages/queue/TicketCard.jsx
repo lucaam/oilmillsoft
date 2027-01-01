@@ -89,7 +89,9 @@ export default function TicketCard({
   const due = dueState(ticket, now)
   const elapsed = ticket.status === 'milling' ? millingMinutes(ticket, now) : null
   const avg = toNumber(avgMillingMinutes)
-  const endAt = ticket.status === 'milling' && prediction?.estimated_end_at ? new Date(prediction.estimated_end_at) : null
+  // the server's estimate of the state the card shows: none while a move waits on this device
+  const estimate = prediction?.status === ticket.status ? prediction : null
+  const endAt = ticket.status === 'milling' && estimate?.estimated_end_at ? new Date(estimate.estimated_end_at) : null
   // a milling longer than the estimate ends "a momenti", never at a time already past
   let endText = null
   if (endAt) endText = endAt > now ? t('queue.board.end_at', { time: formatTime(endAt) }) : t('queue.board.end_soon')
@@ -125,7 +127,7 @@ export default function TicketCard({
     if (isRemovable(ticket) && !sync) {
       menuItems.push(
         <Menu.Item key="remove" color="red" leftSection={<IconTrash size={16} />} data-test-subj="queue-menu-remove" disabled={busy || offline.disabled} onClick={() => act('remove')}>
-          {t('queue.board.remove')}
+          {t('queue.remove')}
           {offline.disabled && reason(offline.reason)}
         </Menu.Item>,
       )
@@ -231,7 +233,7 @@ export default function TicketCard({
       </>
     )
   } else {
-    details = detailText([kilos, prediction?.estimated_start_at ? t('queue.board.eta_start', { time: formatTime(prediction.estimated_start_at) }) : null])
+    details = detailText([kilos, estimate?.estimated_start_at ? t('queue.board.eta_start', { time: formatTime(estimate.estimated_start_at) }) : null])
   }
   if (ticket.pendingOil) {
     const value = ticket.pendingOil.unit === 'kg' ? kilosText(ticket.pendingOil.value) : litersText(ticket.pendingOil.value)

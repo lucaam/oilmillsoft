@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import {
   IconAlertTriangle,
   IconArrowRight,
@@ -16,6 +17,7 @@ import {
   IconUser,
   IconX,
 } from '@tabler/icons-react'
+import useLayoutMode from '../hooks/useLayoutMode'
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatEuro, formatPricePerKg, formatTime, formatWeight } from '../lib/format'
 import undoStore, { withUndo } from '../lib/undoStore'
@@ -63,6 +65,8 @@ import {
 
 const kg = (value) => (value === null || value === undefined || value === '' ? '—' : formatWeight(value))
 const SOURCES = ['manual', 'scale', 'forklift', 'import']
+// below this width the touch-sized row actions, kept in view, would cover the status
+const NARROW_TOUCH_QUERY = '(max-width: 1439.98px)'
 const AUDIT_ROUTE = ROUTES.find((route) => route.id === 'audit')
 
 // The customer of a row: number and name (masked when the data come from the device's cache),
@@ -149,6 +153,10 @@ export default function WeighingsPage({ user }) {
   const rowOperation = useOfflineOperation()
   const bulkOperation = useOfflineOperation()
   const perms = useMemo(() => permissionsFor(user), [user])
+  const { touch } = useLayoutMode()
+  const narrow = useMediaQuery(NARROW_TOUCH_QUERY, false, { getInitialValueInEffect: false })
+  // Tare and Source start hidden there (the Columns menu shows them again, and remembers it)
+  const slimColumns = touch && narrow
   const [searchParams, setSearchParams] = useSearchParams()
   const period = normalizePeriod(searchParams.get('period'))
   const [search, setSearch] = useState('')
@@ -777,10 +785,10 @@ export default function WeighingsPage({ user }) {
     { field: 'occurred_at', name: t('weighings.occurred_at'), dataType: 'date', render: (value) => formatDateTime(value) },
     { field: 'net_kg', name: t('weighings.net_kg'), dataType: 'number', align: 'right', render: (value) => kg(value) },
     // the phone's card keeps customer, time, net, price and status: the rest is in the detail
-    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', align: 'right', mobileOptions: { show: false }, render: (value) => kg(value) },
+    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', align: 'right', defaultHidden: slimColumns, mobileOptions: { show: false }, render: (value) => kg(value) },
     { field: 'gross_kg', name: t('weighings_lifecycle.gross_kg'), dataType: 'number', align: 'right', defaultHidden: true, mobileOptions: { show: false }, render: (value) => kg(value) },
     { field: 'box_count', name: t('weighings.box_count'), dataType: 'number', align: 'right', defaultHidden: true, mobileOptions: { show: false }, render: (value) => value ?? '—' },
-    { field: 'source_key', name: t('weighings.source'), mobileOptions: { show: false }, render: (value) => (value ? t(`public_weighing.source_${value}`) : '—') },
+    { field: 'source_key', name: t('weighings.source'), defaultHidden: slimColumns, mobileOptions: { show: false }, render: (value) => (value ? t(`public_weighing.source_${value}`) : '—') },
     { field: 'movement_key', name: t('weighings.movement_type'), defaultHidden: true, mobileOptions: { show: false }, render: (value) => t(value === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },
     // prices are the office's: the forklift never sees them
     ...(perms.price ? [{

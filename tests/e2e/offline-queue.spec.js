@@ -64,9 +64,13 @@ test.describe('Coda offline', () => {
         await expect(card.locator('[data-test-subj="queue-action-milling"]')).toBeEnabled()
 
         await goOffline(context, page)
+        // nothing reaches the board offline: the badge never says "live"
+        await expect(page.locator('[data-test-subj="queue-realtime"]')).toHaveAttribute('data-updates', 'offline')
         await card.locator('[data-test-subj="queue-action-milling"]').click()
         await expect(lane(page, 'milling').locator(`[data-ticket-id="${ticket.id}"]`)).toBeVisible()
         await expect(card.locator('[data-test-subj="queue-card-pending"]')).toBeVisible()
+        // the queue's estimate is not the milling's: no end until the server has the start
+        await expect(card.locator('[data-test-subj="queue-card-details"]')).not.toContainText(/fine stimata|fine a momenti|estimated end|ending any moment/)
         expect(await serverStatus(ticket.id)).toBe('queued')
         // nothing personal on the device: the board's snapshot and the outbox
         expect(JSON.stringify(await dumpIndexedDb(page))).not.toMatch(SEED_PERSONAL_DATA)
