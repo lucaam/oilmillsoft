@@ -353,7 +353,7 @@ export default function SettingsPage({ user, refreshUser }) {
           <Paper withBorder p="lg" maw={1100}>
             <form onSubmit={handleSave} noValidate>
               <Stack gap="md">
-                <ErrorAlert error={error} data-test-subj="settings-weighing-error" />
+                <ErrorAlert error={error} onRetry={weighingLoaded ? undefined : fetchSettings} data-test-subj="settings-weighing-error" />
                 <Section title={t('settings.weighing_title')} description={t('settings.weighing_description')}>
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
                     <DecimalInput label={t('settings.box_tare')} unit="kg" value={settings.box_tare_kg} onChange={(value) => setSettings({ ...settings, box_tare_kg: value })} data-test-subj="settings-box-tare" />

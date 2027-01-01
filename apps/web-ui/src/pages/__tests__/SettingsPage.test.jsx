@@ -205,6 +205,28 @@ describe('SettingsPage, the mill settings', () => {
     }))
   })
 
+  it('retries a failed read of the weighings settings, and offers no retry for a failed save', async () => {
+    let failing = true
+    answers['GET /weighing-settings/'] = () => (failing ? json({ detail: 'Servizio non disponibile.' }, 503) : json(WEIGHING_SETTINGS))
+    renderPage()
+    expect(await screen.findByTestId('settings-weighing-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.getByTestId('settings-weighing-save')).toBeDisabled()
+    failing = false
+    const retry = screen.getByTestId('settings-weighing-error-retry')
+    expect(retry).toHaveAccessibleName('Riprova')
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.getByTestId('settings-box-tare').value).toBe('5,500'))
+    expect(screen.queryByTestId('settings-weighing-error')).toBeNull()
+    expect(writes('GET', '/weighing-settings/')).toHaveLength(2)
+
+    // once read, a refused save is answered by saving again, not by reading again
+    answers['PATCH /weighing-settings/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
+    fireEvent.change(screen.getByTestId('settings-box-tare'), { target: { value: '6.000' } })
+    fireEvent.click(screen.getByTestId('settings-weighing-save'))
+    expect(await screen.findByTestId('settings-weighing-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('settings-weighing-error-retry')).toBeNull()
+  })
+
   it("fills a form's save only while the form has unsaved changes, and empties it again once saved", async () => {
     renderPage()
     const save = screen.getByTestId('settings-weighing-save')
