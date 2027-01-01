@@ -324,13 +324,13 @@ export default function AdminPage({ user }) {
           {scale.transport_mode === 'tcp_listen' && (
             <>
               <TextInput label={t('admin.scale.listen_host')} description={t('admin.scale.listen_host_help')} value={scale.listen_host} onChange={setScaleField('listen_host')} placeholder="0.0.0.0" data-test-subj="admin-scale-listen-host" />
-              <TextInput type="number" min={1} max={65535} label={t('admin.scale.tcp_port')} value={scale.scale_port} onChange={setScaleField('scale_port')} data-test-subj="admin-scale-port" />
+              <TextInput type="number" min={1} max={65535} maw={320} label={t('admin.scale.tcp_port')} value={scale.scale_port} onChange={setScaleField('scale_port')} data-test-subj="admin-scale-port" />
             </>
           )}
           {scale.transport_mode === 'tcp_connect' && (
             <>
               <TextInput label={t('admin.scale.scale_host')} description={t('admin.scale.scale_host_help')} value={scale.scale_host} onChange={setScaleField('scale_host')} placeholder="192.168.1.100" data-test-subj="admin-scale-host" />
-              <TextInput type="number" min={1} max={65535} label={t('admin.scale.tcp_port')} value={scale.scale_port} onChange={setScaleField('scale_port')} data-test-subj="admin-scale-port" />
+              <TextInput type="number" min={1} max={65535} maw={320} label={t('admin.scale.tcp_port')} value={scale.scale_port} onChange={setScaleField('scale_port')} data-test-subj="admin-scale-port" />
             </>
           )}
           {scale.transport_mode === 'serial' && (
@@ -450,7 +450,7 @@ export default function AdminPage({ user }) {
         <Section title={t('admin.notifications.email_title')} description={t('admin.notifications.email_description')}>
           <Checkbox label={t('admin.notifications.email_enable')} checked={notifications.notification_email_enabled} onChange={(event) => setNotifications({ ...notifications, notification_email_enabled: event.currentTarget.checked })} data-test-subj="admin-email-enabled" />
           <TextInput label={t('admin.notifications.smtp_host')} value={notifications.notification_smtp_host} onChange={setNotificationField('notification_smtp_host')} data-test-subj="admin-smtp-host" />
-          <TextInput type="number" label={t('admin.notifications.smtp_port')} value={notifications.notification_smtp_port} onChange={setNotificationField('notification_smtp_port')} data-test-subj="admin-smtp-port" />
+          <TextInput type="number" maw={320} label={t('admin.notifications.smtp_port')} value={notifications.notification_smtp_port} onChange={setNotificationField('notification_smtp_port')} data-test-subj="admin-smtp-port" />
           <TextInput label={t('admin.notifications.smtp_username')} value={notifications.notification_smtp_username} onChange={setNotificationField('notification_smtp_username')} data-test-subj="admin-smtp-username" />
           <PasswordInput label={t('admin.notifications.smtp_password')} {...secretProps('notification_smtp_password')} value={notifications.notification_smtp_password} onChange={setNotificationField('notification_smtp_password')} data-test-subj="admin-smtp-password" />
           <TextInput type="email" label={t('admin.notifications.from_email')} value={notifications.notification_from_email} onChange={setNotificationField('notification_from_email')} data-test-subj="admin-from-email" />

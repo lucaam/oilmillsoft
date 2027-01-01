@@ -166,7 +166,7 @@ function Policy({ canWrite, onSaved }) {
       disabled={!canWrite} onChange={(event) => set(field)(event.currentTarget.value)} data-test-subj={`policy-cooperative-${field}`} />
   )
   const number = (field, { error, unit } = {}) => (
-    <DecimalInput key={field} label={t(`cooperative.policy.${field}`)} description={t(`cooperative.policy.${field}_help`)} unit={unit}
+    <DecimalInput key={field} label={t(`cooperative.policy.${field}`)} description={t(`cooperative.policy.${field}_help`)} unit={unit} maw={320}
       error={error || serverError(field) || (invalid[field] ? t('cooperative.policy.invalid_number') : null)}
       value={form[field]} disabled={!canWrite} onChange={set(field)} data-test-subj={`policy-cooperative-${field}`} />
   )

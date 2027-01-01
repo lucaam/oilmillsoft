@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 import BrandingSection from '../BrandingSection'
@@ -74,6 +74,12 @@ describe('BrandingSection, the colours', () => {
     fireEvent.change(color('primary'), { target: { value: '#5c3010' } })
     expect(screen.queryByTestId('branding-primary-adjusted')).toBeNull()
     expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#5c3010' })
+  })
+
+  it('names the preview in the case of the other headings, not in capitals', () => {
+    renderUi(<BrandingSection settings={SETTINGS} />)
+    const heading = within(screen.getByTestId('branding-preview')).getByText('Anteprima')
+    expect(heading.style.textTransform).toBe('')
   })
 
   it('warns when the primary would be taken for a state\'s colour', () => {

@@ -286,13 +286,14 @@ export default function SettingsPage({ user, refreshUser }) {
     setAppFieldErrors((previous) => (previous[key] ? { ...previous, [key]: undefined } : previous))
   }
   const decimalField = (key, label, { unit, description, testSubj } = {}) => (
-    <DecimalInput label={label} description={description} unit={unit} value={appSettings[key]} onChange={(value) => setApp(key, value)} error={appFieldErrors[key] || null} data-test-subj={testSubj ?? `settings-${key}`} />
+    <DecimalInput label={label} description={description} unit={unit} maw={320} value={appSettings[key]} onChange={(value) => setApp(key, value)} error={appFieldErrors[key] || null} data-test-subj={testSubj ?? `settings-${key}`} />
   )
   const integerField = (key, label, { unit, description, min, max } = {}) => (
     <TextInput
       type="number"
       inputMode="numeric"
       step={1}
+      maw={320}
       min={min}
       max={max}
       label={label}
@@ -356,8 +357,8 @@ export default function SettingsPage({ user, refreshUser }) {
                 <ErrorAlert error={error} onRetry={weighingLoaded ? undefined : fetchSettings} data-test-subj="settings-weighing-error" />
                 <Section title={t('settings.weighing_title')} description={t('settings.weighing_description')}>
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                    <DecimalInput label={t('settings.box_tare')} unit="kg" value={settings.box_tare_kg} onChange={(value) => setSettings({ ...settings, box_tare_kg: value })} data-test-subj="settings-box-tare" />
-                    <DecimalInput label={t('settings.box_limit')} unit="kg" value={settings.single_box_weight_limit_kg} onChange={(value) => setSettings({ ...settings, single_box_weight_limit_kg: value })} data-test-subj="settings-box-limit" />
+                    <DecimalInput label={t('settings.box_tare')} unit="kg" maw={320} value={settings.box_tare_kg} onChange={(value) => setSettings({ ...settings, box_tare_kg: value })} data-test-subj="settings-box-tare" />
+                    <DecimalInput label={t('settings.box_limit')} unit="kg" maw={320} value={settings.single_box_weight_limit_kg} onChange={(value) => setSettings({ ...settings, single_box_weight_limit_kg: value })} data-test-subj="settings-box-limit" />
                   </SimpleGrid>
                 </Section>
                 <SaveBar loading={saving} disabled={loading || !weighingLoaded} dirty={changed(settings, savedSettings)} label={t('settings.save')} testSubj="settings-weighing-save" />

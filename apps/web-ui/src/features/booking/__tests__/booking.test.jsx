@@ -164,6 +164,15 @@ describe('BookingPolicyPanel', () => {
     expect(screen.getByTestId('policy-booking-save')).toBeDisabled()
   })
 
+  it('keeps the numbers of the rules as wide as their values', async () => {
+    server([[/^GET \/admin-policy\/booking\//, POLICY]])
+    wrap(<BookingPolicyPanel user={admin} onSaved={vi.fn()} />)
+    const width = (field) => screen.getByTestId(`policy-booking-${field}`).closest('.mantine-InputWrapper-root').style.maxWidth
+    await screen.findByTestId('policy-booking-booking_window_days')
+    expect(width('booking_window_days')).toContain('20rem')
+    expect(width('booking_capacity_ratio')).toContain('20rem')
+  })
+
   it('says a failed read of the rules with its retry, which reads them again', async () => {
     let down = true
     const { reads } = server([[/^GET \/admin-policy\/booking\//, () => (down ? [{ detail: 'Servizio non disponibile.' }, 503] : POLICY)]])

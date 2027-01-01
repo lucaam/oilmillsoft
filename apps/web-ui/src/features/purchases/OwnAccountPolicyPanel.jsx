@@ -121,7 +121,7 @@ function Policy({ canWrite, onSaved }) {
       )
     }
     if (NUMBERS[field]) {
-      return <TextInput key={field} {...common(field)} type="number" inputMode="numeric" min={NUMBERS[field].min} max={NUMBERS[field].max} step={1}
+      return <TextInput key={field} {...common(field)} type="number" inputMode="numeric" maw={320} min={NUMBERS[field].min} max={NUMBERS[field].max} step={1}
         value={draft[field]} onChange={(event) => set(field, event.currentTarget.value)} />
     }
     if (field in FIXED) {

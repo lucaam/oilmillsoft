@@ -331,6 +331,17 @@ describe('SettingsPage, the mill settings', () => {
   })
 })
 
+describe('SettingsPage, the width of the numbers', () => {
+  it('keeps a kilo, a minute or a day as wide as its value, not as the form', async () => {
+    renderPage()
+    const width = (input) => input.closest('.mantine-InputWrapper-root').style.maxWidth
+    await waitFor(() => expect(screen.getByTestId('settings-box-tare')).toHaveValue('5,500'))
+    expect(width(screen.getByTestId('settings-box-tare'))).toContain('20rem')
+    expect(width(screen.getByTestId('settings-oil-density'))).toContain('20rem')
+    expect(width(screen.getByLabelText(/^Conservazione degli eventi tecnici/))).toContain('20rem')
+  })
+})
+
 describe('SettingsPage, the personal preferences', () => {
   it('shows the office no mill settings and reads none of them', async () => {
     renderPage(OFFICE)
@@ -385,6 +396,12 @@ describe('SettingsPage, the personal preferences', () => {
     await screen.findByTestId('settings-prefs-save')
     expect(Boolean(screen.queryByTestId('settings-operational-save'))).toBe(shown)
     expect(can({ role }, 'settings.operational')).toBe(shown)
+  })
+
+  it('calls the new partita in the queue a partita, never a ticket', () => {
+    renderPage(OFFICE)
+    expect(screen.getByLabelText('Nuova partita in coda')).toBeInTheDocument()
+    expect(screen.queryByText(/ticket/i)).toBeNull()
   })
 
   it('offers the tablet only the types of its role', () => {

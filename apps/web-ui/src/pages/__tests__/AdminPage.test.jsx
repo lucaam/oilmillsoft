@@ -264,4 +264,14 @@ describe('AdminPage', () => {
     renderPage()
     expect(await screen.findByText(/Servizio non disponibile/)).toBeInTheDocument()
   })
+
+  it('names the branding tab «Marchio» and keeps the port as wide as a port', async () => {
+    server()
+    renderPage()
+    expect(screen.getByTestId('admin-tab-branding')).toHaveTextContent(/^Marchio$/)
+    fireEvent.click(screen.getByTestId('admin-tab-scale'))
+    const port = await screen.findByTestId('admin-scale-port')
+    expect(port.closest('.mantine-InputWrapper-root').style.maxWidth).toContain('20rem')
+  })
 })
+

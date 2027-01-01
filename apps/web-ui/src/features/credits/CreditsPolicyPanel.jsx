@@ -105,7 +105,7 @@ export default function CreditsPolicyPanel({ user, onSaved }) {
     />
   )
   const days = ([field, testSubj]) => (
-    <DecimalInput key={field} label={t(`credits.policy.fields.${field}`)} disabled={!editable} value={text(form[field])} error={errors[field]}
+    <DecimalInput key={field} label={t(`credits.policy.fields.${field}`)} maw={320} disabled={!editable} value={text(form[field])} error={errors[field]}
       onChange={(value) => set(field, value)} data-test-subj={testSubj} />
   )
 

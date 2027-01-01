@@ -158,9 +158,9 @@ function Policy({ canWrite, onSaved }) {
             />
           ))}
           {Object.entries(NUMBERS).map(([field, { min, max, decimal }]) => (decimal ? (
-            <DecimalInput key={field} {...common(field)} value={draft[field]} onChange={(value) => set(field, value)} />
+            <DecimalInput key={field} {...common(field)} maw={320} value={draft[field]} onChange={(value) => set(field, value)} />
           ) : (
-            <TextInput key={field} {...common(field)} type="number" min={min} max={max} step={1} value={draft[field]} onChange={(event) => set(field, event.currentTarget.value)} />
+            <TextInput key={field} {...common(field)} type="number" maw={320} min={min} max={max} step={1} value={draft[field]} onChange={(event) => set(field, event.currentTarget.value)} />
           )))}
           <ErrorAlert error={saveError} data-test-subj="policy-booking-save-error" />
           <Group justify="space-between" align="center" wrap="wrap">
