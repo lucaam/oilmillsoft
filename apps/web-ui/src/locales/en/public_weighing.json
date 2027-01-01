@@ -15,8 +15,8 @@
     "occurred_at": "Date and time",
     "status": "Status",
     "queue_number": "Queue number",
-    "net": "Net",
-    "tare": "Tare",
+    "net": "Net of this weighing",
+    "tare": "Tare of this weighing",
     "no_customer": "Not assigned",
     "details": "Details",
     "open_unlock": "Show the customer's name"

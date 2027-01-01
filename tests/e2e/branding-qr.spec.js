@@ -89,8 +89,8 @@ test.describe('Branding and QR flows', () => {
       await page.goto(`/public/weighing?t=${token}`)
       await expect(page.locator('body')).toContainText(/Scheda pubblica della pesata|Public weighing sheet/)
       // the stats' labels and the kilos formatted for people
-      await expect(page.getByText(/^(Netto|Net)$/).first()).toBeVisible()
-      await expect(page.getByText(/^(Tara|Tare)$/).first()).toBeVisible()
+      await expect(page.getByText(/^(Netto di questa pesata|Net of this weighing)$/).first()).toBeVisible()
+      await expect(page.getByText(/^(Tara di questa pesata|Tare of this weighing)$/).first()).toBeVisible()
       await expect(page.locator('body')).toContainText(/\d kg/)
     })
   })

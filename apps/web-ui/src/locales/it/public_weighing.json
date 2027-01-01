@@ -15,8 +15,8 @@
     "occurred_at": "Data e ora",
     "status": "Stato",
     "queue_number": "Numero in coda",
-    "net": "Netto",
-    "tare": "Tara",
+    "net": "Netto di questa pesata",
+    "tare": "Tara di questa pesata",
     "no_customer": "Non associato",
     "details": "Dettagli",
     "open_unlock": "Mostra il nome del cliente"

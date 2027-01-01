@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import i18n from '../../i18n'
@@ -128,6 +128,42 @@ describe('PublicWeighingPage', () => {
       '/api/v1/public/links/token-abc/portal/',
     ])
     window.sessionStorage.clear()
+  })
+
+  it('names the net and the tare as this weighing\'s, the partita being the portal\'s', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => link }))
+    renderPage()
+    expect(await screen.findByText('492,125 kg')).toBeInTheDocument()
+    expect(screen.getByText('Netto di questa pesata')).toBeInTheDocument()
+    expect(screen.getByText('Tara di questa pesata')).toBeInTheDocument()
+    expect(screen.queryByText(/^Netto$/)).toBeNull()
+  })
+
+  it('offers a retry after a read failed on the way, and shows the weighing once it passes', async () => {
+    let down = true
+    const fetchMock = vi.fn(async () => (down ? Promise.reject(new TypeError('Failed to fetch'))
+      : { ok: true, status: 200, json: async () => link }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const failure = await screen.findByTestId('public-weighing-error')
+    down = false
+    fireEvent.click(within(failure).getByTestId('public-weighing-error-retry'))
+    expect(await screen.findByText('492,125 kg')).toBeInTheDocument()
+    expect(screen.queryByTestId('public-weighing-error')).toBeNull()
+  })
+
+  it('keeps the last word of an expired, revoked or unknown link: no retry', async () => {
+    for (const [status, body] of [[410, { detail: 'Link scaduto o revocato.', code: 'link_gone' }], [404, { detail: 'Link non trovato.', code: 'not_found' }]]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => body }))
+      const { unmount } = renderPage()
+      expect(await screen.findByTestId('public-weighing-error')).toBeInTheDocument()
+      expect(screen.queryByTestId('public-weighing-error-retry')).toBeNull()
+      unmount()
+    }
+    vi.stubGlobal('fetch', vi.fn())
+    renderPage('')
+    expect(await screen.findByTestId('public-weighing-error')).toHaveTextContent('Link non valido: manca il codice del QR.')
+    expect(screen.queryByTestId('public-weighing-error-retry')).toBeNull()
   })
 
   it('needs the token of the QR code', async () => {
