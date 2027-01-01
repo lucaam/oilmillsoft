@@ -1061,6 +1061,25 @@ describe('SianRegistryPage: the lines on a phone', () => {
     expect(await screen.findByTestId('sian-op-flyout')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('operation=11'))
   })
+
+  it('opens a line for the office from its card alone, with nothing selected on the way', async () => {
+    vi.stubGlobal('innerWidth', 412)
+    server([
+      [/^GET \/sian\/operations\/11\//, detail()],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office)
+    const card = await screen.findByTestId('sian-op-row-11')
+    const open = within(card).getByTestId('sian-op-open')
+    expect(within(card).getAllByRole('button')).toEqual([open])
+    expect(open).toHaveAccessibleName('Apri')
+    expect(open).toHaveAccessibleDescription('F2ADM401 · Fase Collaudo A')
+    fireEvent.click(open)
+    expect(await screen.findByTestId('sian-op-flyout')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('operation=11'))
+    expect(within(card).getByTestId('checkboxSelectRow-11')).not.toBeChecked()
+  })
 })
 
 describe('SianRegistryPage: the flyout puts the fields to edit first', () => {
