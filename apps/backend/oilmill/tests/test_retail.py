@@ -25,6 +25,7 @@ from oilmill.models import (
     EInvoice,
     FinishedGoodsMovement,
     FiscalDocument,
+    FiscalDocumentCredit,
     Payment,
     ReconciliationItem,
     RetailSale,
@@ -35,6 +36,7 @@ from oilmill.services.einvoicing import rt
 from oilmill.services.sian import sources
 from oilmill.tests import retail_helpers as h
 from oilmill.tests.bottling_helpers import STAFF, can, criteria_lot
+from oilmill.tests.credit_helpers import collected_partita, pay
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill.tests.lock_helpers import interleave
 from oilmill.tests.retail_helpers import D, R, line, office_user
@@ -126,6 +128,24 @@ def test_r02_a_document_of_23_for_a_sale_of_24_is_refused_and_nothing_is_written
     ok = h.post(office, "/api/v1/rt-documents/", {**h.document(), "amount_cash": "24.00", "retail_sale_id": sale.id})
     assert ok.status_code == 201, ok.content
     assert RetailSale.objects.get(pk=sale.id).status == "confirmed" and _stock(run, fmt) == 18
+
+
+def test_a_document_naming_a_counter_sale_links_no_partita_and_no_payment(office):
+    """The counter takes its sale and its articles before the partite, the credits and the payments (retail.void):
+    the generic RT endpoint naming a counter sale and linking them would take them the other way round."""
+    run, fmt, article, _item = h.counter(units=20)
+    customer = CustomerFactory()
+    sale, _warnings = h.draft([line(run, article, 1)], customer_id=customer.id)
+    _ticket, credit = collected_partita(customer)
+    payment = pay(office, customer, "12.00", method="pos", document_pending_reason="Documento da registrare").json()["id"]
+    for links in ({"payment_ids": [payment]}, {"credits": [{"credit_id": credit.id, "amount": "12.00"}]}):
+        answer = h.post(office, "/api/v1/rt-documents/", {**h.document(), "amount_electronic": "12.00", "retail_sale_id": sale.id,
+                                                          **links})
+        assert answer.status_code == 400, answer.content
+        assert (answer.json()["code"], answer.json()["field"]) == ("sale_document_without_links", "retail_sale_id")
+    assert RetailSale.objects.get(pk=sale.id).status == "draft" and _stock(run, fmt) == 20
+    assert not FiscalDocument.objects.exists() and not FiscalDocumentCredit.objects.exists()
+    assert Payment.objects.get(pk=payment).fiscal_document_id is None
 
 
 # --- R-03, R-04: the S0 per period ----------------------------------------------------------------
