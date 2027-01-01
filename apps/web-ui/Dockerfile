@@ -18,7 +18,12 @@ CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5176"]
 # Production bundle (served by the nginx stage of the production compose).
 FROM deps AS build
 COPY apps/web-ui apps/web-ui
-RUN npm run --workspace apps/web-ui build
+# The release (build-args of .github/workflows/release.yml), written into the bundle as
+# import.meta.env.VITE_APP_* (src/lib/appVersion.js).
+ARG OILMILL_VERSION=sviluppo
+ARG OILMILL_COMMIT=
+RUN VITE_APP_VERSION="$OILMILL_VERSION" VITE_APP_COMMIT="$OILMILL_COMMIT" \
+    npm run --workspace apps/web-ui build
 
 # The manuals (docs/manuale, a static Astro Starlight site): a standalone npm project with its
 # own lockfile, outside the workspace, so it never changes the build of the UI. Its build
@@ -57,6 +62,11 @@ RUN sed -i -e '/^user[[:space:]]/d' -e 's|^pid[[:space:]].*|pid /tmp/nginx.pid;|
     && grep -qx 'pid /tmp/nginx.pid;' /etc/nginx/nginx.conf \
     && ! grep -q '^user[[:space:]]' /etc/nginx/nginx.conf \
     && chown -R 101:101 /etc/nginx/conf.d /var/cache/nginx
+# The release in the labels of a local build too (release.yml writes its own over them).
+ARG OILMILL_VERSION=sviluppo
+ARG OILMILL_COMMIT=
+LABEL org.opencontainers.image.version=${OILMILL_VERSION} \
+      org.opencontainers.image.revision=${OILMILL_COMMIT}
 # by its uid ("nginx"), which Kubernetes' runAsNonRoot can check
 USER 101
 EXPOSE 8080

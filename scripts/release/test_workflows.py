@@ -118,6 +118,30 @@ def test_the_dry_run_builds_with_the_inputs_of_the_release():
     assert release["provenance"] == "mode=max"
 
 
+def build_args(text):
+    return dict(line.split("=", 1) for line in text.splitlines() if line)
+
+
+def test_the_images_know_the_release_they_are_built_for():
+    release = build_args(step(RELEASE["jobs"]["image"], "Build (")["with"]["build-args"])
+    dry_run = build_args(step(DRY_RUN["jobs"]["images"], "Build and push by digest")["with"]["build-args"])
+
+    # the plan's version and released commit, not those of this run (a republished tag)
+    assert release == {
+        "OILMILL_VERSION": "${{ needs.version.outputs.version }}",
+        "OILMILL_COMMIT": "${{ needs.version.outputs.short-sha }}",
+    }
+    assert RELEASE["jobs"]["version"]["outputs"]["short-sha"] == "${{ steps.plan.outputs.short_sha }}"
+    assert dry_run == {"OILMILL_VERSION": "${{ env.DRY_RUN_VERSION }}", "OILMILL_COMMIT": "${{ env.DRY_RUN_COMMIT }}"}
+    # every image takes them, and a build without them is «sviluppo»
+    matrix = RELEASE["jobs"]["image"]["strategy"]["matrix"]
+    for dockerfile in (i["file"] for i in matrix["include"] if "file" in i):
+        text = (ROOT / dockerfile).read_text(encoding="utf-8")
+        assert "ARG OILMILL_VERSION=sviluppo\nARG OILMILL_COMMIT=\n" in text, dockerfile
+    checked = step(DRY_RUN["jobs"]["images"], "The image knows its version")
+    assert checked["env"]["DIGEST"] == "${{ steps.build.outputs.digest }}"
+
+
 def test_the_release_retries_only_the_push_of_its_build():
     job = RELEASE["jobs"]["image"]
     build = step(job, "Build (")

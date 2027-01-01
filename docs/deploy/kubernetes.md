@@ -346,4 +346,4 @@ Spenti di default: in UAT non servono.
 
 ## Aggiornamenti
 
-Ogni rilascio pubblica chart e immagini con la stessa versione. Per aggiornare, nel repository Flux porta a quella versione `spec.ref` dell'`OCIRepository` (tag e digest del chart) e `images.*.tag`/`images.*.digest` dell'`HelmRelease` (o il solo `tag` nella forma `X.Y.Z@sha256:...`), con i valori della sezione *Artifacts* della release GitHub. Il Job delle migrazioni gira prima dei pod nuovi. Rollback: [RELEASE.md](../../RELEASE.md#rollback).
+Ogni rilascio pubblica chart e immagini con la stessa versione. Per aggiornare, nel repository Flux porta a quella versione `spec.ref` dell'`OCIRepository` (tag e digest del chart) e `images.*.tag`/`images.*.digest` dell'`HelmRelease` (o il solo `tag` nella forma `X.Y.Z@sha256:...`), con i valori della sezione *Artifacts* della release GitHub. Il Job delle migrazioni gira prima dei pod nuovi. La versione in esecuzione è nell'ambiente delle immagini (`OILMILL_VERSION`, `OILMILL_COMMIT`: non vanno impostati nei values) e, per un utente autenticato, nel campo `app` di `/api/v1/auth/state/`. Rollback: [RELEASE.md](../../RELEASE.md#rollback).

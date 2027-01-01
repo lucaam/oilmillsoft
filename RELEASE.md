@@ -18,6 +18,8 @@ Le immagini sono per `linux/amd64` e `linux/arm64`, con i tag `X.Y.Z`, `X.Y`, `X
 
 Il tag `vX.Y.Z` è l'unico registro di un rilascio. Nel repository le versioni sono segnaposto (`Chart.yaml`: `0.0.0`) e il workflow inietta quella vera al momento della build: nelle etichette OCI delle immagini e nel chart con `helm package --version X.Y.Z --app-version X.Y.Z`.
 
+Le immagini ricevono anche i build-arg `OILMILL_VERSION` (`X.Y.Z`) e `OILMILL_COMMIT` (lo SHA corto del commit rilasciato, anche in una ripubblicazione): backend e ingestion li hanno nell'ambiente, la web nel bundle (`VITE_APP_VERSION`, `VITE_APP_COMMIT`). Il backend li dà solo agli utenti autenticati, nel campo `app` di `/api/v1/auth/state/`: mai nelle risposte anonime, in `/healthz` o negli header (il bundle della web invece, come ogni file statico, si scarica senza accesso). Una build senza build-arg vale `sviluppo`.
+
 La versione successiva viene dai commit dopo l'ultimo tag `v*` raggiungibile da `main` (`scripts/release/version.py`, provato da `scripts/release/test_version.py`):
 
 | Commit su `main` (= titolo della pull request) | Rilascio |

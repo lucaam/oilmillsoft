@@ -10,6 +10,8 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "warning": "Warning",
-    "error_status": "Error {{status}}"
+    "error_status": "Error {{status}}",
+    "app_version": "Version {{version}} ({{commit}})",
+    "app_version_no_commit": "Version {{version}}"
   }
 }

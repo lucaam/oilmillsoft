@@ -31,8 +31,9 @@ name: Release
 # older than a release publishes nothing, and never moves `latest` back.
 #
 # The tag vX.Y.Z is the only record of a release: nothing is committed back to main (its
-# ruleset allows pull requests only), the version is injected at build time (the OCI labels of
-# the images; helm package --version/--app-version). publish creates the tag last: after a
+# ruleset allows pull requests only), the version is injected at build time (the OCI labels and
+# the build-args OILMILL_VERSION/OILMILL_COMMIT of the images, which the backend tells the
+# signed-in people; helm package --version/--app-version). publish creates the tag last: after a
 # failure no tag exists, and the next push to main, the nightly run or "Re-run failed jobs" on
 # that same run releases that version again. Events of GITHUB_TOKEN start no other workflow, so everything
 # happens in this run. RELEASE.md explains it all, with the rollback.
@@ -118,6 +119,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       sha: ${{ steps.plan.outputs.sha }}
+      short-sha: ${{ steps.plan.outputs.short_sha }}
       latest: ${{ steps.plan.outputs.latest }}
       image-prefix: ${{ steps.names.outputs.image-prefix }}
       chart-repo: ${{ steps.names.outputs.chart-repo }}
@@ -370,6 +372,10 @@ jobs:
           outputs: type=image,push-by-digest=true,name-canonical=true,push=false
           labels: ${{ needs.version.outputs[format('labels-{0}', matrix.component)] }}
           annotations: ${{ needs.version.outputs[format('annotations-{0}', matrix.component)] }}
+          # the plan's version and released commit (a republished tag: not this run's commit)
+          build-args: |
+            OILMILL_VERSION=${{ needs.version.outputs.version }}
+            OILMILL_COMMIT=${{ needs.version.outputs.short-sha }}
           provenance: mode=max
           attests: type=sbom,generator=${{ env.SBOM_GENERATOR }}
           no-cache: true
@@ -391,6 +397,9 @@ jobs:
           outputs: type=image,push-by-digest=true,name-canonical=true,push=true
           labels: ${{ needs.version.outputs[format('labels-{0}', matrix.component)] }}
           annotations: ${{ needs.version.outputs[format('annotations-{0}', matrix.component)] }}
+          build-args: |
+            OILMILL_VERSION=${{ needs.version.outputs.version }}
+            OILMILL_COMMIT=${{ needs.version.outputs.short-sha }}
           provenance: mode=max
           attests: type=sbom,generator=${{ env.SBOM_GENERATOR }}
 

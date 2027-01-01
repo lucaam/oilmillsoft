@@ -32,8 +32,9 @@ env:
   SBOM_GENERATOR: docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
   CHART_PATH: charts/oilmillsoft
   CHART_NAME: oilmillsoft
-  # Version of the dry run (never published).
+  # Version of the dry run (never published), and its commit for the build-args of the images.
   DRY_RUN_VERSION: 0.0.1-dryrun
+  DRY_RUN_COMMIT: dryrun
 
 jobs:
   changes:
@@ -220,6 +221,9 @@ jobs:
             org.opencontainers.image.title=oilmillsoft-${{ matrix.component }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.DRY_RUN_VERSION }}
+          build-args: |
+            OILMILL_VERSION=${{ env.DRY_RUN_VERSION }}
+            OILMILL_COMMIT=${{ env.DRY_RUN_COMMIT }}
           provenance: mode=max
           attests: type=sbom,generator=${{ env.SBOM_GENERATOR }}
           no-cache: true
@@ -232,6 +236,18 @@ jobs:
         run: |
           docker pull --quiet --platform "$PLATFORM" "$IMAGE@$DIGEST"
           scripts/release/smoke-test-image.sh "$COMPONENT" "$IMAGE@$DIGEST" "$PLATFORM"
+
+      # In the environment, which the settings read. The web has it in its bundle, where the
+      # bundler keeps it only for the code that reads it.
+      - name: The image knows its version
+        if: matrix.component != 'web'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          run=(docker run --rm --network none --platform "$PLATFORM" "$IMAGE@$DIGEST")
+          test "$("${run[@]}" printenv OILMILL_VERSION)" = "$DRY_RUN_VERSION"
+          test "$("${run[@]}" printenv OILMILL_COMMIT)" = "$DRY_RUN_COMMIT"
 
       - name: The image has its SBOM and provenance
         env:

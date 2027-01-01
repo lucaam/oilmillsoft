@@ -66,6 +66,7 @@ def auth_state(request):
                 "debug_endpoints_enabled": settings.ENABLE_DEBUG_ENDPOINTS and apps.is_installed("oilmill_dev"),
                 "sso_available": sso_available(),
             },
+            "app": {"version": settings.OILMILL_VERSION, "commit": settings.OILMILL_COMMIT},
         }
     )
 
