@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconArrowBackUp, IconFileText, IconHistory, IconPackageExport, IconPlus, IconTag } from '@tabler/icons-react'
 import { can } from '../../capabilities'
+import useLayoutMode from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
@@ -570,6 +571,8 @@ function Movements({ lot, user, version, onChanged }) {
 export default function StockTab({ user }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
+  // in a card the two actions share the title's line: without their icons the lot code keeps its line
+  const { cards } = useLayoutMode()
   const editable = can(user, 'labels.write')
   const [modal, setModal] = useState(null)
   const keys = useRef(attemptKeys())
@@ -671,7 +674,9 @@ export default function StockTab({ user }) {
       available: () => editable,
       render: (lot) => (
         <OnlineOnly showReason={false}>
-          <Button variant="subtle" size="xs" leftSection={<IconPackageExport size={14} />} onClick={() => setMoving(lot)} data-test-subj="fg-lot-move">{t('labels.stock.move')}</Button>
+          <Button variant="subtle" size="xs" leftSection={cards ? undefined : <IconPackageExport size={14} />} onClick={() => setMoving(lot)} data-test-subj="fg-lot-move">
+            {t('labels.stock.move')}
+          </Button>
         </OnlineOnly>
       ),
     },
@@ -679,7 +684,8 @@ export default function StockTab({ user }) {
       name: t('labels.stock.history'),
       isPrimary: true,
       render: (lot) => (
-        <Button variant="subtle" size="xs" leftSection={<IconHistory size={14} />} onClick={() => setOpen(open === lot.id ? null : lot.id)} data-test-subj="fg-lot-history">
+        <Button variant="subtle" size="xs" leftSection={cards ? undefined : <IconHistory size={14} />} onClick={() => setOpen(open === lot.id ? null : lot.id)}
+          data-test-subj="fg-lot-history">
           {t('labels.stock.history')}
         </Button>
       ),

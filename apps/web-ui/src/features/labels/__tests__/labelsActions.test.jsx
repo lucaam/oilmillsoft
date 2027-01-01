@@ -230,6 +230,20 @@ describe('StockTab: the lots of the mill', () => {
     const row = await screen.findByTestId('fg-lot-row-L26-0012')
     expect(within(row).getByTestId('fg-lot-move')).toHaveTextContent(/^Registra movimento$/)
     expect(within(row).getByTestId('fg-lot-history')).toHaveTextContent(/^Storico$/)
+    expect(within(row).getByTestId('fg-lot-move').querySelector('svg')).not.toBeNull()
+  })
+
+  it('on a phone gives the two actions of a lot card no icons, so the lot code keeps its line', async () => {
+    serve({ 'GET /finished-goods/lots/': page([LOT]) })
+    window.innerWidth = 412
+    try {
+      wrap(<StockTab user={office} />)
+      const card = await screen.findByTestId('fg-lot-row-L26-0012')
+      for (const subj of ['fg-lot-move', 'fg-lot-history']) expect(within(card).getByTestId(subj).querySelector('svg')).toBeNull()
+      expect(within(card).getByTestId('fg-lot-move')).toHaveTextContent(/^Registra movimento$/)
+    } finally {
+      window.innerWidth = 1024
+    }
   })
 
   it('records a lot from the oil of the mill with the TMC proposed', async () => {
