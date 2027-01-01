@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const printed = vi.hoisted(() => [])
@@ -8,6 +8,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
+import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
@@ -145,10 +146,29 @@ describe('the failed reads and the empty lists', () => {
     expect(within(history).queryByTestId('data-table-empty')).toBeNull()
     expect(within(history).queryByText('Nessun elemento')).toBeNull()
     expect(within(history).queryByTestId('data-table-loading')).toBeNull()
-    movements = page([MOVEMENT])
+    let release
+    movements = new Promise((resolve) => { release = resolve })
     fireEvent.click(within(alert).getByRole('button', { name: 'Riprova' }))
+    // while the retry reads: the skeleton, not the old error
+    expect(await within(history).findByTestId('data-table-loading')).toBeInTheDocument()
+    expect(within(history).queryByTestId('fg-movements-error')).toBeNull()
+    release(page([MOVEMENT]))
     expect(await within(history).findByTestId('fg-movement-row-3')).toHaveTextContent('Omaggio')
     expect(within(history).queryByTestId('fg-movements-error')).toBeNull()
+  })
+
+  it('the movements of a lot: a failed refresh keeps the rows already read, under its error', async () => {
+    const replies = [page([MOVEMENT]), [500, { detail: 'Movimenti non raggiungibili' }]]
+    serve({ 'GET /finished-goods/lots/': page([LOT]), 'GET /finished-goods/movements/': () => replies.shift() })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-history'))
+    const history = await screen.findByTestId('fg-movements-L26-0012')
+    expect(await within(history).findByTestId('fg-movement-row-3')).toBeInTheDocument()
+    // a movement recorded elsewhere: the lots are read again, and the history with them
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'finished_goods.movement_recorded' } })) })
+    expect(await within(history).findByTestId('fg-movements-error')).toHaveTextContent('Movimenti non raggiungibili')
+    expect(within(history).getByTestId('fg-movement-row-3')).toHaveTextContent('Omaggio')
+    expect(replies).toEqual([])
   })
 
   it('the movements of a lot: loading until the answer, never the empty history nor another lot\'s movements', async () => {

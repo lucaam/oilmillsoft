@@ -536,6 +536,12 @@ function Movements({ lot, user, version, onChanged }) {
     return () => request.abort()
   }, [lot.id, version, attempt, t])
 
+  // the old error goes at once: a history never read shows its skeleton while the retry reads
+  const retry = () => {
+    setError(null)
+    setAttempt((value) => value + 1)
+  }
+
   const reverse = async (reason) => {
     try {
       await reverseMovement(reversing.id, reason)
@@ -584,7 +590,7 @@ function Movements({ lot, user, version, onChanged }) {
 
   return (
     <Box data-test-subj={`fg-movements-${lot.lot_code}`}>
-      <ErrorAlert error={error} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="fg-movements-error" />
+      <ErrorAlert error={error} onRetry={retry} data-test-subj="fg-movements-error" />
       {/* a failed read is its error, never an empty history under it */}
       {(!error || rows?.length > 0) && (
         <DataTable
