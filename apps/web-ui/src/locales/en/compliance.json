@@ -391,7 +391,7 @@
       "threshold_in_force": "The threshold is in force: create a new version to change its value.",
       "threshold_missing": "The legal threshold is missing: tell the administrator.",
       "invalid_document": "Invalid document.",
-      "weighing_validated": "Validated weighing: the office corrects the document.",
+      "validated_weighing_staff_only": "Validated weighing: the office corrects the document.",
       "partita_milling": "The batch is already being milled: an administrator corrects the document.",
       "version_mismatch": "The weighing changed meanwhile: reload and try again.",
       "invalid_filters": "Invalid filters.",

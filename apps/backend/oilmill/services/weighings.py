@@ -205,7 +205,7 @@ def edit(pk, changes, *, actor, expected_version=None, reason=None):
             weighing.public_link_reissued = False
             return weighing
         if weighing.is_validated and user_role(actor) not in ADMINS:
-            raise LifecycleError("Pesata validata: solo un amministratore può modificarla.", 403, code="weighing_validated")
+            raise LifecycleError("Pesata validata: solo un amministratore può modificarla.", 403, code="validated_weighing_admins_only")
         if "customer" in changes:
             if weighing.is_validated:
                 raise LifecycleError("Non puoi cambiare il cliente di una pesata già validata.", 409, code="weighing_validated")
@@ -456,7 +456,7 @@ def delete(pk, *, actor):
     with transaction.atomic():
         weighing = _locked(pk)
         if weighing.is_validated and user_role(actor) not in ADMINS:
-            raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403, code="weighing_validated")
+            raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403, code="validated_weighing_admins_only")
         if weighing.account == Weighing.ACCOUNT_OWN and hasattr(weighing, "olive_intake"):
             # the intake (PROTECT) is the olives' history and its A1: invalidate the weighing instead
             raise LifecycleError("La pesata ha un'assunzione di olive del frantoio: si invalida, non si elimina.", 409,

@@ -391,7 +391,7 @@
       "threshold_in_force": "La soglia è in vigore: per cambiarne il valore crea una nuova versione.",
       "threshold_missing": "Manca la soglia di legge: avvisa l'amministratore.",
       "invalid_document": "Documento non valido.",
-      "weighing_validated": "Pesata validata: il documento lo corregge l'ufficio.",
+      "validated_weighing_staff_only": "Pesata validata: il documento lo corregge l'ufficio.",
       "partita_milling": "La partita è già in molitura: il documento lo corregge un amministratore.",
       "version_mismatch": "La pesata è cambiata nel frattempo: ricarica e riprova.",
       "invalid_filters": "Filtri non validi.",

@@ -210,6 +210,11 @@ class ManualRtAdapter(RtAdapter):
         if not isinstance(links, list) or not isinstance(payment_ids, list):
             raise EInvoiceError(400, "invalid_links", "credits e payment_ids sono elenchi.")
         payment_ids = [parse_id(value, "payment_ids") for value in payment_ids]
+        if data.get(RETAIL_SALE_FIELD) not in (None, "") and (links or payment_ids):
+            # the counter locks its sale and articles before the partite, the credits and the payments (retail.void):
+            # here they would come after them
+            raise EInvoiceError(400, "sale_document_without_links",
+                                "Il documento di una vendita al banco non collega partite né incassi.", field=RETAIL_SALE_FIELD)
         customer_id = parse_id(data.get("customer_id"), "customer_id") if data.get("customer_id") not in (None, "") else None
         if customer_id is None and kind == FiscalDocument.RT_SALE:
             customer_id = _retail_customer_id(data)  # the counter sale's customer

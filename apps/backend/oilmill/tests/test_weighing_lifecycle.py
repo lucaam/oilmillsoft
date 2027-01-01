@@ -40,7 +40,12 @@ def _queued(*weighings):
 def test_only_administrators_edit_a_validated_weighing_and_every_edit_is_audited(client):
     weighing = WeighingFactory(is_validated=True, applied_price_per_kg=Decimal("0.20"))
     _as(client, UserProfile.ROLE_OFFICE)
-    assert _patch(client, weighing, {"applied_price_per_kg": "0.10"}).status_code == 403
+    refused = _patch(client, weighing, {"applied_price_per_kg": "0.10"})
+    # a refusal of the role, not of the weighing's state (409 weighing_validated): the outbox keeps them apart
+    assert (refused.status_code, refused.json()["code"]) == (403, "validated_weighing_admins_only")
+    weighing.refresh_from_db()
+    assert weighing.applied_price_per_kg == Decimal("0.20")
+    assert not AuditEvent.objects.filter(event_type="weighing.edited").exists()
 
     admin = _as(client, UserProfile.ROLE_ADMIN)
     response = _patch(client, weighing, {"applied_price_per_kg": "0.15"})
@@ -304,7 +309,8 @@ def test_the_office_is_refused_a_validated_deletion_and_a_late_invalidation(clie
     _as(client, UserProfile.ROLE_OFFICE)
     responses = _delete_and_invalidate(client, weighing.id)
     assert {name: (response.status_code, response.json()) for name, response in responses.items()} == {
-        "delete": (403, {"detail": "Solo gli amministratori possono eliminare una pesata validata.", "code": "weighing_validated"}),
+        "delete": (403, {"detail": "Solo gli amministratori possono eliminare una pesata validata.",
+                         "code": "validated_weighing_admins_only"}),
         "invalidate": (403, {"detail": "Annullare una validazione dopo 15 minuti spetta a un amministratore.",
                              "code": "validation_window_expired"}),
     }

@@ -102,6 +102,12 @@ describe('classify (fase-2-ux-offline.md §3.6)', () => {
     expect(classify({ status: 409, data: { code, detail: 'Rifiutata.' } })).toEqual({ state: 'failed', status: 409, code, retriable: false })
   })
 
+  // the role may not change a validated weighing: a new sign-in would not let it, so it fails on its card
+  it.each(['validated_weighing_admins_only', 'validated_weighing_staff_only'])('403 %s is a refusal, never auth', (code) => {
+    expect(classify({ status: 403, data: { code, detail: 'Pesata validata.' } })).toEqual({ state: 'failed', status: 403, code, retriable: false })
+    expect(classify({ status: 403, data: { code: 'forbidden' } }).state).toBe('auth')
+  })
+
   it('retries a network error or a timeout, fails a bug of ours', () => {
     expect(classifyError(new NetworkError('network'))).toMatchObject({ state: 'retry', code: 'network' })
     expect(classifyError(new NetworkError('timeout'))).toMatchObject({ state: 'retry', code: 'timeout' })
