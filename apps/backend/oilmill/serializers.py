@@ -95,6 +95,11 @@ class CustomerSerializer(serializers.ModelSerializer):
 
     def validate_customer_number(self, value):
         if not value:
+            # a new customer without a number gets the next one; an existing one never loses its code
+            if self.instance is not None:
+                raise serializers.ValidationError(
+                    "Il numero cliente non può restare vuoto.", code="customer_number_required",
+                )
             return value
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", value):
             raise serializers.ValidationError("Ammessi solo lettere, cifre, '.', '-' e '_' (massimo 32).")
