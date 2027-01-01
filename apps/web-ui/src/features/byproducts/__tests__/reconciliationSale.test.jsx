@@ -63,13 +63,15 @@ describe('ReconciliationPage, a by-product sale without its document', () => {
     expect(row).toHaveTextContent('40,00')
     fireEvent.click(within(row).getByTestId('recon-action-link_document'))
     const flyout = await screen.findByTestId('byprod-sale-document-flyout')
+    // the drawer of the sale's document, never the one that links a document to a payment
+    expect(screen.getByRole('dialog', { name: 'Documento fiscale della vendita' })).toBe(flyout)
+    expect(screen.queryByRole('dialog', { name: 'Collega documento fiscale' })).toBeNull()
     expect(within(flyout).getByLabelText('Fattura')).toBeDisabled() // a passer-by
     fireEvent.click(within(flyout).getByLabelText('Documento commerciale'))
     fireEvent.change(within(flyout).getByTestId('payment-document-number'), { target: { value: '0012-0040' } })
     fireEvent.click(within(flyout).getByTestId('byprod-sale-document-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ path: '/byproducts/sales/21/fiscal-document/', body: { fiscal_document: { kind: 'commercial', number: '0012-0040' } } })
-    expect(screen.queryByTestId('payment-link-flyout')).toBeNull()
   })
 })
 

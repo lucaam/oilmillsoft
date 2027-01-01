@@ -85,34 +85,32 @@ export default function RunFlyout({ order, onClose, onSaved }) {
     .map((tank) => ({ tank, owner: (tank.owners || []).find((owner) => owner.customer_id === customerId) }))
     .filter(({ owner }) => owner && Number(owner.kg) > 0), [tanks.tanks, customerId])
   // the only tank with the customer's oil is chosen once the tanks are in
-  useEffect(() => {
-    if (!form.tankId && ownTanks.length === 1) setForm((previous) => ({ ...previous, tankId: String(ownTanks[0].tank.id) }))
-  }, [ownTanks, form.tankId])
+  const tankId = form.tankId || (ownTanks.length === 1 ? String(ownTanks[0].tank.id) : '')
 
   // the category the register has for the customer's oil in the chosen tank (GET /quality/tanks/{id}/)
   const [register, setRegister] = useState(null)
   useEffect(() => {
-    if (!form.tankId) return undefined
+    if (!tankId) return undefined
     const controller = new AbortController()
-    apiFetch(`/quality/tanks/${form.tankId}/`, { signal: controller.signal })
+    apiFetch(`/quality/tanks/${tankId}/`, { signal: controller.signal })
       .then((view) => {
         const owner = (view?.owners || []).find((item) => item.customer?.id === customerId)
-        setRegister({ tankId: form.tankId, category: owner?.category || null })
+        setRegister({ tankId, category: owner?.category || null })
       })
       // only a proposal: without the register the office chooses the category
       .catch(() => {})
     return () => controller.abort()
-  }, [form.tankId, customerId])
+  }, [tankId, customerId])
 
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     setError(null)
   }
-  const chosenTank = tanks.tanks.find((tank) => String(tank.id) === form.tankId)
+  const chosenTank = tanks.tanks.find((tank) => String(tank.id) === tankId)
   // a DOP/IGP lot is never a TL1 (guida SIAN v6 p. 105): labelled, whatever the policy's default
   const certified = tankCertification(chosenTank)
   const labelled = certified ? true : (form.labelled ?? policy?.bottling_default_labelled ?? true)
-  const known = register?.tankId === form.tankId ? register.category : null
+  const known = register?.tankId === tankId ? register.category : null
   const proposed = CATEGORIES.includes(known) && !NOT_PACKAGEABLE.includes(known) ? known : null
   const category = form.category ?? proposed ?? 'evo'
   const toConfirm = CONFIRM_CATEGORIES.includes(category)
@@ -127,7 +125,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   const future = form.date > today
   const reasonOk = reasonValid(form.reason)
   const catering = lines.some((line) => line.fmt.for_catering)
-  const chosen = ownTanks.find(({ tank }) => String(tank.id) === form.tankId)
+  const chosen = ownTanks.find(({ tank }) => String(tank.id) === tankId)
   // the DOP/IGP origins are of the lots of a DOP/IGP tank only: a DOP/IGP default of the rules is
   // not offered here, the first other origin is, and it is sent (the server would apply its default)
   const origins = (Array.isArray(policy?.origin_codes) ? policy.origin_codes : []).filter((code) => !DOP_ORIGINS.includes(code))
@@ -137,7 +135,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   // after an origin_required the origin chosen is always sent: the rules may have changed meanwhile
   const [originAsked, setOriginAsked] = useState(false)
   const originField = !certified && origins.length > 0
-  const valid = Boolean(form.tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
+  const valid = Boolean(tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
     && (!late || reasonOk) && Boolean(category) && !NOT_PACKAGEABLE.includes(category) && (!toConfirm || form.confirmUnclassified)
 
   const save = async (event) => {
@@ -148,7 +146,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
     setBusy(true)
     setError(null)
     const payload = {
-      tank_id: Number(form.tankId),
+      tank_id: Number(tankId),
       bulk_kg: kg,
       lines: lines.map((line) => ({ format_id: line.fmt.id, units: line.units })),
       category,
@@ -215,14 +213,14 @@ export default function RunFlyout({ order, onClose, onSaved }) {
           {error && (error.code !== 'origin_required' || !originField) && <ErrorAlert error={error.message} data-code={error.code} data-test-subj="bottling-run-error" />}
           <NativeSelect
             label={t('bottling.run.tank')}
-            value={form.tankId}
+            value={tankId}
             onChange={(event) => set('tankId')(event.currentTarget.value)}
             data={[
-              ...(form.tankId ? [] : [{ value: '', label: '', disabled: true }]),
+              ...(tankId ? [] : [{ value: '', label: '', disabled: true }]),
               ...ownTanks.map(({ tank, owner }) => ({ value: String(tank.id), label: `${tankLabel(tank)} · ${kgText(owner.kg)}` })),
             ]}
             description={tankHelp}
-            error={submitted && !form.tankId ? t('bottling.run.tank_required') : null}
+            error={submitted && !tankId ? t('bottling.run.tank_required') : null}
             disabled={locked}
             withAsterisk
             data-test-subj="bottling-run-tank"

@@ -42,11 +42,6 @@ export function signedText(value, unit = 'kg') {
 
 // The label of a tank everywhere: its SIAN code, else its own code ("S1").
 export const tankLabel = (tank) => (tank ? tank.sian_code || tank.code || '' : '')
-// "S1 · Botte Nord" with the name when it says something more
-export function tankTitle(tank) {
-  const label = tankLabel(tank)
-  return tank?.name && tank.name !== label ? `${label} · ${tank.name}` : label
-}
 
 // The owner of a stock line or movement: a customer number, or the mill (null).
 export const ownerKey = (owner) => owner?.customer_number || (owner?.customer_id != null ? String(owner.customer_id) : 'mill')

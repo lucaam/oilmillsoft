@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Paper, Skeleton, Stack, Table, Text, Title } from '@mantine/core'
-import { IconPackageExport, IconRefresh } from '@tabler/icons-react'
+import { IconPackageExport } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError, onDataChanged } from '../../lib/api'
 import { formatDate } from '../../lib/format'
@@ -133,11 +133,7 @@ export default function CustomerStockPanel({ customer, user }) {
         <StockBottlingAction customer={customer} user={user} balances={statement?.tanks ?? NO_TANKS} onChanged={load} />
       </Group>
       {error && (
-        <ErrorAlert error={error} data-test-subj="stock-statement-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="stock-statement-retry">
-            {t('stock.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={error} onRetry={load} retryTestSubj="stock-statement-retry" data-test-subj="stock-statement-error" />
       )}
       {!statement && loading && !error && <Skeleton height={120} />}
       {statement && (

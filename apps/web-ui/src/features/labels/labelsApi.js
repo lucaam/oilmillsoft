@@ -17,7 +17,6 @@ export const PATHS = Object.freeze({
   preview: '/labels/preview/',
   prints: '/labels/prints/',
   lots: '/finished-goods/lots/',
-  stock: '/finished-goods/stock/',
   movements: '/finished-goods/movements/',
   sales: '/finished-goods/sales/',
   formats: '/packaging-formats/',
@@ -49,10 +48,8 @@ export const loadTmcProposal = (performedOn, options) => apiFetch(`${PATHS.tmcPr
 export const previewPrint = (body, options = {}) => apiFetch(PATHS.preview, { ...options, method: 'POST', body })
 export const createPrint = (body, options = {}) => apiFetch(PATHS.prints, { ...options, method: 'POST', body })
 export const loadPrints = (options) => fetchAll(PATHS.prints, options)
-export const loadPrint = (id, options) => apiFetch(`${PATHS.prints}${id}/`, options)
 export const loadMillLots = (options) => fetchAll(PATHS.lots, options)
 export const recordMillLot = (body, options = {}) => apiFetch(PATHS.lots, { ...options, method: 'POST', body })
-export const loadStock = (options) => apiFetch(PATHS.stock, options)
 export const loadMovements = (runId, options) => fetchAll(`${PATHS.movements}?run_id=${runId}`, options)
 export const recordMovement = (body, options = {}) => apiFetch(PATHS.movements, { ...options, method: 'POST', body })
 export const reverseMovement = (id, reason, options = {}) => apiFetch(`${PATHS.movements}${id}/reverse/`, { ...options, method: 'POST', body: { reason } })

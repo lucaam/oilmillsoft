@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
-import { IconAlertTriangle, IconDatabase, IconLock } from '@tabler/icons-react'
+import { Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
+import { IconDatabase, IconLock } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatEuro, formatPercent, formatPricePerKg, millToday, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, DetailList, ErrorAlert, Notice, notify } from '../../ui'
+import { DateField, DecimalInput, DetailList, ErrorAlert, Notice, StatTile, WarningList, notify } from '../../ui'
 import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import StructuredReasonFields from '../compliance/StructuredReasonFields'
@@ -241,13 +241,6 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
       label: [tankLabel(tank), tank.name, t('molenda.tank_free', { liters: litersText(tank.free_liters) })].filter(Boolean).join(' · '),
     })),
   ]
-  const stat = (subj, value, description, extra = {}) => (
-    <Paper withBorder p="sm" data-test-subj={subj} {...extra}>
-      {previewLoading ? <Skeleton height={22} width="60%" /> : <Text fz="lg" fw={700}>{value}</Text>}
-      <Text size="xs" c="dimmed">{description}</Text>
-    </Paper>
-  )
-
   return (
     <Modal opened onClose={onClose} title={t('molenda.title', { number })} size={680} attributes={{ content: { 'data-test-subj': 'delivery-modal' } }}>
       <Stack gap="md">
@@ -381,16 +374,22 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
               />
             )}
             <SimpleGrid cols={{ base: 2, xs: t0b ? 4 : 3 }} spacing="sm">
-              {stat('delivery-molenda-kg', kgText(preview.molenda_kg), t('molenda.molenda_kg'))}
-              {stat('delivery-returned-kg', kgText(preview.oil_returned_kg), t0b ? t('molenda.withdrawn_kg') : t('molenda.returned_kg'))}
-              {t0b && stat('delivery-kept-kg', kgText(preview.oil_kept_in_stock_kg), t('molenda.kept_kg'))}
-              {/* what the customer pays is gross; without a rate only the net is known */}
-              {stat(
-                'delivery-cash-due',
-                formatEuro(preview.amount_due_cash_gross ?? preview.amount_due_cash),
-                `${t('molenda.cash_due')} · ${t(preview.amount_due_cash_gross != null ? 'molenda.vat_included' : 'molenda.vat_excluded')}`,
-                { 'data-vat-included': preview.amount_due_cash_gross != null ? 'true' : 'false' },
+              <StatTile testSubj="delivery-molenda-kg" value={kgText(preview.molenda_kg)} title={t('molenda.molenda_kg')} titlePosition="bottom" loading={previewLoading} p="sm" />
+              <StatTile testSubj="delivery-returned-kg" value={kgText(preview.oil_returned_kg)} title={t0b ? t('molenda.withdrawn_kg') : t('molenda.returned_kg')}
+                titlePosition="bottom" loading={previewLoading} p="sm" />
+              {t0b && (
+                <StatTile testSubj="delivery-kept-kg" value={kgText(preview.oil_kept_in_stock_kg)} title={t('molenda.kept_kg')} titlePosition="bottom" loading={previewLoading} p="sm" />
               )}
+              {/* what the customer pays is gross; without a rate only the net is known */}
+              <StatTile
+                testSubj="delivery-cash-due"
+                value={formatEuro(preview.amount_due_cash_gross ?? preview.amount_due_cash)}
+                title={`${t('molenda.cash_due')} · ${t(preview.amount_due_cash_gross != null ? 'molenda.vat_included' : 'molenda.vat_excluded')}`}
+                titlePosition="bottom"
+                loading={previewLoading}
+                p="sm"
+                data-vat-included={preview.amount_due_cash_gross != null ? 'true' : 'false'}
+              />
             </SimpleGrid>
           </>
         )}
@@ -403,59 +402,50 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
             </List>
           </ErrorAlert>
         )}
-        {warnings.length > 0 && (
-          <Notice
-            tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
-            icon={<IconAlertTriangle size={18} />}
-            title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
-            data-test-subj="delivery-warnings"
-          >
-            <Stack gap="sm">
-              <List size="sm">
-                {warnings.map((warning, index) => (
-                  <List.Item key={`${warning.code}-${index}`} data-test-subj={`delivery-warning-${warning.code}`} data-severity={warning.severity || 'warning'}>
-                    {deliveryWarningText(t, warning)}
-                  </List.Item>
-                ))}
-              </List>
-              {reasonWarnings.filter(isStructured).map((warning) => (
-                <Box key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
-                  <Text size="xs" mb={4}>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</Text>
-                  <StructuredReasonFields
-                    value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
-                    onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
-                    showErrors={Boolean(warning.reason_invalid)}
-                    serverRefused={Boolean(warning.reason_invalid)}
-                    idPrefix={`delivery-confirm-${warning.code}`}
-                    testSubj={`delivery-confirm-reason-${warning.code}`}
-                  />
-                </Box>
-              ))}
-              {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
-                const value = confirmReasons[warning.code] ?? ''
-                const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
-                return (
-                  <Textarea
-                    key={warning.code}
-                    label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
-                    description={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
-                    autosize
-                    minRows={2}
-                    maxLength={CONFIRM_REASON.max}
-                    value={value}
-                    error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
-                    onChange={(event) => {
-                      const text = event.currentTarget.value
-                      setConfirmReasons((previous) => ({ ...previous, [warning.code]: text }))
-                    }}
-                    disabled={busy}
-                    data-test-subj={`delivery-confirm-reason-${warning.code}`}
-                  />
-                )
-              })}
-            </Stack>
-          </Notice>
-        )}
+        <WarningList
+          warnings={warnings}
+          textOf={(warning) => deliveryWarningText(t, warning)}
+          tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
+          title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
+          testSubj="delivery-warnings"
+          itemTestSubj="delivery-warning"
+        >
+          {reasonWarnings.filter(isStructured).map((warning) => (
+            <Box key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
+              <Text size="xs" mb={4}>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</Text>
+              <StructuredReasonFields
+                value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
+                onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
+                showErrors={Boolean(warning.reason_invalid)}
+                serverRefused={Boolean(warning.reason_invalid)}
+                idPrefix={`delivery-confirm-${warning.code}`}
+                testSubj={`delivery-confirm-reason-${warning.code}`}
+              />
+            </Box>
+          ))}
+          {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
+            const value = confirmReasons[warning.code] ?? ''
+            const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
+            return (
+              <Textarea
+                key={warning.code}
+                label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
+                description={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
+                autosize
+                minRows={2}
+                maxLength={CONFIRM_REASON.max}
+                value={value}
+                error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
+                onChange={(event) => {
+                  const text = event.currentTarget.value
+                  setConfirmReasons((previous) => ({ ...previous, [warning.code]: text }))
+                }}
+                disabled={busy}
+                data-test-subj={`delivery-confirm-reason-${warning.code}`}
+              />
+            )
+          })}
+        </WarningList>
         {shownError && (
           <ErrorAlert
             error={deliveryErrorText(t, shownError, submitError ? 'molenda.save_failed' : 'molenda.preview_failed')}

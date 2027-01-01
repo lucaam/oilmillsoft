@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Progress, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
-import { IconArrowsExchange, IconCirclePlus, IconDropletMinus, IconEye, IconPackageExport, IconPlus, IconRefresh, IconUsers } from '@tabler/icons-react'
+import { IconArrowsExchange, IconCirclePlus, IconDropletMinus, IconEye, IconPackageExport, IconPlus, IconUsers } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import { apiFetch, describeError, fetchAll, onDataChanged } from '../lib/api'
 import { formatDateTime, formatPercent, toNumber } from '../lib/format'
@@ -307,11 +307,7 @@ export default function TanksPage({ user }) {
     <Page title={t('tanks.title')} description={t('tanks.description')} actions={actions} help="tanks">
       {offline.disabled && <Text size="sm" c="dimmed" data-test-subj="tanks-offline-reason">{offline.reason}</Text>}
       {loadError && (
-        <ErrorAlert error={loadError} data-test-subj="tanks-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={reload} data-test-subj="tanks-retry">
-            {t('tanks.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={loadError} onRetry={reload} retryTestSubj="tanks-retry" data-test-subj="tanks-error" />
       )}
       <Box data-test-subj="tanks-table">
         <DataTable

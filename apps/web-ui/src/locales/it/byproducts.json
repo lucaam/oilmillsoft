@@ -11,7 +11,6 @@
       "spreading": "Spandimento"
     },
     "load_failed": "Impossibile caricare i sottoprodotti.",
-    "retry": "Riprova",
     "cancel": "Annulla",
     "optional": "Facoltativo.",
     "units_label": "sacchi",
@@ -66,7 +65,7 @@
       "sale_has_document": "La vendita ha già un documento fiscale.",
       "threshold_missing": "Manca la soglia normativa {{threshold}}: la aggiunge il superuser.",
       "note_required": "Per confermare scrivi una nota.",
-      "invalid_date": "Data non valida o futura.",
+      "invalid_date": "Data non valida.",
       "date_in_future": "La data non può essere futura."
     },
     "columns": {

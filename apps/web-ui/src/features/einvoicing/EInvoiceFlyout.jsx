@@ -14,7 +14,6 @@ import {
 import FreeLinesEditor, { linesFromDraft, validateLines } from './FreeLinesEditor'
 import ReceiptsUploadModal from './ReceiptsUploadModal'
 import { INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SOURCES, actionPath, downloadFile, einvoiceLabel, einvoicePath, errorDetails, errorText, loadCodeTables, loadSeries, paymentMethodText, pdfPath, receiptFilePath, seriesForSource, transmissionXmlPath, xmlPath } from './einvoicingApi'
-import RetryButton from './RetryButton'
 
 const HEADER_FIELDS = Object.freeze(['document_type', 'issued_on', 'series', 'notes', 'payment_method', 'payment_due_date'])
 
@@ -465,9 +464,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
 
   const body = () => {
     if (loadError && !einvoice) {
-      return <ErrorAlert error={loadError} data-test-subj="einvoice-load-error">
-        <RetryButton onClick={() => load()} testSubj="einvoice-retry" label={t('einvoicing.retry')} />
-      </ErrorAlert>
+      return <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="einvoice-retry" data-test-subj="einvoice-load-error" />
     }
     if (!einvoice || !form) return <Stack gap="xs">{[0, 1, 2, 3, 4, 5].map((row) => <Skeleton key={row} height={14} />)}</Stack>
     return (
@@ -487,7 +484,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
           <Group gap={6} c="green.8" wrap="nowrap" data-test-subj="einvoice-action-done">
             <IconCircleCheck size={18} aria-hidden />
             <Text size="sm" flex={1}>{done}</Text>
-            <CloseButton size="sm" aria-label={t('ui.close')} onClick={() => setDone('')} />
+            <CloseButton size="sm" aria-label={t('ui.close')} onClick={() => setDone('')} data-test-subj="einvoice-action-done-close" />
           </Group>
         )}
         <WarningsCallout warnings={warnings} einvoice={einvoice} onDismiss={() => setWarnings([])} />

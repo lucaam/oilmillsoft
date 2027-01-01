@@ -11,7 +11,6 @@
       "spreading": "Spreading"
     },
     "load_failed": "Could not load the by-products.",
-    "retry": "Retry",
     "cancel": "Cancel",
     "optional": "Optional.",
     "units_label": "bags",
@@ -66,7 +65,7 @@
       "sale_has_document": "The sale already has a fiscal document.",
       "threshold_missing": "The legal threshold {{threshold}} is missing: the superuser adds it.",
       "note_required": "Write a note to confirm.",
-      "invalid_date": "Invalid or future date.",
+      "invalid_date": "Invalid date.",
       "date_in_future": "The date cannot be in the future."
     },
     "columns": {

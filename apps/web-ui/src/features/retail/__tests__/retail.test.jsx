@@ -173,6 +173,20 @@ describe('RetailPolicyPanel', () => {
     expect(screen.getByTestId('policy-retail-retail_s0_period')).toBeDisabled()
     expect(screen.queryByTestId('policy-retail-save')).toBeNull()
   })
+
+  it('reads the rules again from the retry of a failed load', async () => {
+    let down = true
+    const { fetchMock } = server([['/admin-policy/retail/', () => (down ? [{ detail: 'Errore interno.' }, 500] : POLICY)]])
+    wrap(<RetailPolicyPanel user={admin} />)
+    expect(await screen.findByTestId('policy-retail-error')).toHaveTextContent('Errore interno.')
+    const retry = screen.getByTestId('policy-retail-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('policy-retail-retail_void_roles')).toHaveValue('admins')
+    expect(screen.queryByTestId('policy-retail-error')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('the counter page', () => {
@@ -210,6 +224,23 @@ describe('the counter page', () => {
     expect(await screen.findByTestId('retail-sale-done')).toHaveTextContent('0012-0034')
     expect(writes[1].path).toBe('/retail/sales/21/confirm/')
     expect(writes[1].body).toMatchObject({ rt_serial: '99MEY000001', number: '0012-0034', amount: '24.00' })
+  })
+
+  it("shows the draft's warnings to read before the document, without the informative ones", async () => {
+    server([
+      ['/retail/catalogue/', CATALOGUE], ['/retail/rt-status/', RT_STATUS],
+      [/^POST \/retail\/sales\/$/, [{ sale: DRAFT, warnings: [
+        { code: 'RETAIL_WITHOUT_RT_DOCUMENT', severity: 'high' }, { code: 'return_in_quarantine', severity: 'info' },
+      ] }, 201]],
+    ])
+    wrap(<SaleTab user={office} />)
+    fireEvent.click(await screen.findByTestId('retail-add-4-11'))
+    fireEvent.click(screen.getByTestId('retail-draft'))
+    const panel = await screen.findByTestId('retail-draft-panel')
+    const shown = within(panel).getByTestId('retail-draft-warnings')
+    expect(shown).toHaveTextContent('Avvisi')
+    expect(within(shown).getByTestId('retail-draft-warnings-RETAIL_WITHOUT_RT_DOCUMENT')).toHaveTextContent('senza documento commerciale')
+    expect(within(shown).queryByTestId('retail-draft-warnings-return_in_quarantine')).toBeNull()
   })
 
   it('asks the confirmation of a warning and books again with it acknowledged', async () => {

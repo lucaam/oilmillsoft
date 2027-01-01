@@ -9,7 +9,6 @@ import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ErrorAlert, notify } from '../../ui'
 import { loadPolicy, savePolicy } from './retailApi'
 import { POLICY_CHOICES } from './retailModel'
-import RetryButton from '../einvoicing/RetryButton'
 
 const SELECTS = Object.freeze(['retail_require_rt_document', 'retail_s0_period', 'retail_void_roles'])
 const FIELDS = Object.freeze([...SELECTS, 'retail_return_restock'])
@@ -58,9 +57,7 @@ function Policy({ canWrite, onSaved }) {
     return () => { mounted.current = false }
   }, [load])
 
-  if (loadError && !saved) return <ErrorAlert error={loadError} data-test-subj="policy-retail-error">
-        <RetryButton onClick={load} testSubj="policy-retail-retry" label={t('retail.retry')} />
-      </ErrorAlert>
+  if (loadError && !saved) return <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-retail-retry" data-test-subj="policy-retail-error" />
   if (!saved || !form) return <Loader data-test-subj="policy-retail-loading" />
 
   const changes = Object.fromEntries(FIELDS.filter((field) => form[field] !== saved[field]).map((field) => [field, form[field]]))

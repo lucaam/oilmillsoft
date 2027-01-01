@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Code, Group, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
-import { IconLock, IconRefresh } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { apiDecimal, formatDateTime, toNumber } from '../../lib/format'
@@ -129,11 +129,7 @@ export default function BottlingPolicyPanel({ user, onSaved }) {
           <Text size="sm" c="dimmed">{t('bottling.policy.description')}</Text>
         </div>
         {loadError && (
-          <ErrorAlert error={loadError} data-test-subj="policy-bottling-error">
-            <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-bottling-retry">
-              {t('bottling.retry')}
-            </Button>
-          </ErrorAlert>
+          <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="policy-bottling-retry" data-test-subj="policy-bottling-error" />
         )}
         {!form && !loadError && <Skeleton height={160} data-test-subj="policy-bottling-loading" />}
         {form && (

@@ -52,15 +52,12 @@ export const CATEGORIES = Object.freeze(['evo', 'virgin', 'lampante', 'pending']
 export const CERTIFICATIONS = Object.freeze(['', 'dop', 'igp'])
 export const HARVEST_METHODS = Object.freeze(['', 'hand', 'mechanical', 'ground'])
 export const PRICE_STATUSES = Object.freeze(['open', 'priced', 'approved'])
-export const PRICE_STATUS_COLORS = Object.freeze({ open: 'default', priced: 'primary', approved: 'success' })
 export const INTAKE_KINDS = Object.freeze(['purchase', 'contribution', 'own_harvest'])
 export const OIL_SOURCES = Object.freeze(['supplier', 'customer_tank', 'customer_milling'])
 export const SALE_DESTINATIONS = Object.freeze(['sale', 'third_party_deposit', 'own_site'])
 export const DOCUMENT_TYPES = Object.freeze(['TD01', 'TD24', 'TD02', 'TD04', 'other'])
 export const PAYMENT_METHODS = Object.freeze(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
 export const VOID_KINDS = Object.freeze(['entry_error', 'fiscal_cancellation'])
-export const PAYABLE_STATES = Object.freeze(['open', 'due_soon', 'overdue', 'settled'])
-export const PAYABLE_COLORS = Object.freeze({ open: 'default', due_soon: 'warning', overdue: 'danger', settled: 'success' })
 // the reasons the server keeps: 10-200 characters (a document or a payment void: 3-200)
 export const REASON_MIN = 10
 export const SHORT_REASON_MIN = 3
@@ -114,7 +111,6 @@ const patch = (path, body, { idempotencyKey } = {}) => apiFetch(path, { method: 
 
 // --- contracts --------------------------------------------------------------------------------
 export const loadContracts = (query, options) => fetchAll(`${paths.contracts}${queryString(query)}`, options)
-export const loadContract = (id, options) => apiFetch(paths.contract(id), options)
 export const createContract = (body, options) => post(paths.contracts, body, options)
 export const updateContract = (id, body, options) => patch(paths.contract(id), body, options)
 export const addContractPrice = (id, body, options) => post(paths.contractPrices(id), body, options)
@@ -138,7 +134,6 @@ export const loadWeighingChecks = (id, options) => apiFetch(paths.weighingChecks
 
 // --- intakes ----------------------------------------------------------------------------------
 export const loadIntakes = (query, options) => fetchAll(`${paths.intakes}${queryString(query)}`, options)
-export const loadIntake = (id, options) => apiFetch(paths.intake(id), options)
 export const recordIntake = (body, options) => post(paths.intakes, body, options)
 export const updateIntake = (id, body, options) => patch(paths.intake(id), body, options)
 export const intakeAction = (id, action, body, options) => post(paths.intakeAction(id, action), body, options)

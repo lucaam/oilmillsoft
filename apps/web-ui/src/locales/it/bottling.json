@@ -2,7 +2,6 @@
   "bottling": {
     "action": "Confeziona",
     "close": "Chiudi",
-    "retry": "Riprova",
     "yes": "Sì",
     "no": "No",
     "warning_generic": "Avviso: {{code}}",

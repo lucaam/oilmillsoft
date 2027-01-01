@@ -65,9 +65,7 @@ function Policy({ canWrite, onSaved }) {
 
   if (loadError && !saved) {
     return (
-      <ErrorAlert error={loadError} data-test-subj="policy-labels-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="policy-labels-retry">{t('labels.retry')}</Button>
-      </ErrorAlert>
+      <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-labels-retry" data-test-subj="policy-labels-error" />
     )
   }
   if (!saved) return <Loader size="md" data-test-subj="policy-labels-loading" />

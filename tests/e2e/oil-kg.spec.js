@@ -65,7 +65,7 @@ test.describe('Olio in kg, densità e resa', () => {
     await dialog.locator('[data-test-subj="queue-batch-kg"]').fill('48')
     // the tablet does not read the settings: the litres are an estimate with the default density
     await expect(dialog.locator('[data-test-subj="oil-help"]')).toContainText(/52[.,]40 L/)
-    await expect(dialog.locator('[data-test-subj="oil-help"]')).toContainText(/14[.,]39\s%/)
+    await expect(dialog.locator('[data-test-subj="oil-help"]')).toContainText(/14[.,]39%/)
     const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith(`/queue-tickets/${ticket.id}/set-status/`))
     await dialog.locator('[data-test-subj="queue-complete-submit"]').click()
     const body = (await sent).postDataJSON()
@@ -73,11 +73,11 @@ test.describe('Olio in kg, densità e resa', () => {
     expect(body).not.toHaveProperty('oil_liters')
 
     const summary = lane(page, 'completed').locator(`[data-ticket-id="${ticket.id}"] [data-test-subj="queue-batch-oil"]`)
-    await expect(summary).toContainText(/52[.,]40 L · 48[.,]00 kg · (resa|yield) 14[.,]39\s%/)
+    await expect(summary).toContainText(/52[.,]40 L · 48[.,]00 kg · (resa|yield) 14[.,]39%/)
     expect(await page.evaluate(() => window.localStorage.getItem('oilmill-oil-unit'))).toBe('kg')
 
     await page.reload()
-    await expect(summary).toContainText(/52[.,]40 L · 48[.,]00 kg · (resa|yield) 14[.,]39\s%/)
+    await expect(summary).toContainText(/52[.,]40 L · 48[.,]00 kg · (resa|yield) 14[.,]39%/)
     const stored = await queueApi(page).ticket(ticket.id)
     expect(stored.batch).toMatchObject({ oil_kg: '48.00', oil_liters: '52.40', oil_measured_unit: 'kg', oil_density_kg_per_l: '0.9160', yield_percent: '14.39' })
 
@@ -129,7 +129,7 @@ test.describe('Olio in kg, densità e resa', () => {
       await dialog.locator('[data-test-subj="oil-unit-l"]').click()
       await dialog.locator('[data-test-subj="queue-batch-liters"]').fill('50')
       // the administrator reads the density: no estimate
-      await expect(dialog.locator('[data-test-subj="oil-help"]')).toContainText(/46[.,]00 kg · (resa|yield) 11[.,]50\s%/)
+      await expect(dialog.locator('[data-test-subj="oil-help"]')).toContainText(/46[.,]00 kg · (resa|yield) 11[.,]50%/)
       await dialog.locator('[data-test-subj="queue-complete-submit"]').click()
       await expect(dialog).toHaveCount(0)
       expect((await queueApi(page).ticket(later.id)).batch).toMatchObject({ oil_liters: '50.00', oil_kg: '46.00', oil_density_kg_per_l: '0.9200', yield_percent: '11.50' })
@@ -138,7 +138,7 @@ test.describe('Olio in kg, densità e resa', () => {
 
       // both are below the expected 16 %
       for (const ticket of [earlier, later]) {
-        await expect(ticketCard(page, ticket).locator('[data-test-subj="oil-yield-below"]')).toContainText(/16[.,]00\s%/)
+        await expect(ticketCard(page, ticket).locator('[data-test-subj="oil-yield-below"]')).toContainText(/16[.,]00%/)
       }
     } finally {
       const restored = await page.request.patch('/api/v1/app-settings/', { data: original, headers })

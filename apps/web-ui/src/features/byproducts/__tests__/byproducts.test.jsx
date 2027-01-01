@@ -20,7 +20,9 @@ import ByProductsPolicyPanel from '../ByProductsPolicyPanel'
 import MovementModal from '../MovementModal'
 import ProductFlyout from '../ProductFlyout'
 import SaleFlyout from '../SaleFlyout'
-import { kgOf, parseUnits, parseWeight, signedUnits } from '../byproductsApi'
+import { errorText, kgOf, parseUnits, parseWeight, signedUnits } from '../byproductsApi'
+import { ApiError } from '../../../lib/api'
+import i18n from '../../../i18n'
 import { findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
 
@@ -86,6 +88,18 @@ describe('by-product helpers', () => {
     expect(kgOf(1, '0.005')).toBe('0.01')
     expect(kgOf(7, 'abc')).toBeNull()
     expect(signedUnits({ direction: -1, units: 10 })).toBe('−10')
+  })
+
+  it('names a refused date without calling it future: a future date has its own code', async () => {
+    const refused = (code) => errorText(new ApiError('', 400, { code }), 'byproducts.errors.invalid_date')
+    expect(refused('invalid_date')).toBe('Data non valida.')
+    expect(refused('date_in_future')).toBe('La data non può essere futura.')
+    await i18n.changeLanguage('en')
+    try {
+      expect(refused('invalid_date')).toBe('Invalid date.')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 })
 

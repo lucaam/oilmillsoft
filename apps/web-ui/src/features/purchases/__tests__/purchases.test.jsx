@@ -237,6 +237,19 @@ describe('OwnAccountPolicyPanel', () => {
     expect(await screen.findByTestId('policy-own-account-error')).toBeInTheDocument()
     expect(screen.queryByTestId('policy-own-account-panel')).toBeNull()
   })
+
+  it('reads the section again from the retry of a failed load', async () => {
+    let down = true
+    const { reads } = server([['/admin-policy/own_account/', () => (down ? [{ detail: 'Errore interno.' }, 500] : POLICY)]])
+    wrap(<OwnAccountPolicyPanel user={admin} />)
+    const retry = await screen.findByTestId('policy-own-account-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('policy-own-account-panel')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-own-account-error')).toBeNull()
+    expect(reads.filter((path) => path.startsWith('/admin-policy/own_account/'))).toHaveLength(2)
+  })
 })
 
 describe('PurchasesPage', () => {

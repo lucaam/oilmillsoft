@@ -285,6 +285,22 @@ describe('EInvoicesPage', () => {
     await waitFor(() => expect(screen.getByTestId('einvoice-filter-search')).toHaveValue(''))
   })
 
+  it('clears the search from the button in its field', async () => {
+    server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?tab=all')
+    await screen.findByTestId('einvoice-row-5')
+    expect(screen.queryByTestId('einvoice-filter-search-clear')).toBeNull()
+    fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: 'A/12' } })
+    const clear = screen.getByTestId('einvoice-filter-search-clear')
+    expect(clear.tagName).toBe('BUTTON')
+    fireEvent.click(clear)
+    expect(screen.getByTestId('einvoice-filter-search')).toHaveValue('')
+    expect(screen.queryByTestId('einvoice-filter-search-clear')).toBeNull()
+  })
+
   it('marks the rows a certified credit note reversed', async () => {
     const issued = { ...BRIEF, status: 'delivered', number: 1, number_text: 'A/1', issued_on: '2026-11-20', credited: false }
     server([
@@ -310,6 +326,21 @@ describe('EInvoicesPage', () => {
     expect(screen.queryByTestId('einvoice-table')).toBeNull()
   })
 
+  it('reads the list again from the retry of a failed read', async () => {
+    let down = true
+    server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/\?/, () => (down ? [{ detail: 'Errore interno' }, 500] : page([BRIEF]))],
+    ])
+    wrap(<EInvoicesPage user={office} />)
+    const retry = await screen.findByTestId('einvoice-list-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('einvoice-row-5')).toBeInTheDocument()
+    expect(screen.queryByTestId('einvoice-list-error')).toBeNull()
+  })
+
   it('downloads the selected files in one ZIP named for the SdI', async () => {
     const createObjectURL = vi.fn(() => 'blob:zip')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
@@ -331,6 +362,25 @@ describe('EInvoicesPage', () => {
 })
 
 describe('the draft flyout', () => {
+  it('reads the draft again from the retry of a failed read', async () => {
+    let down = true
+    server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/5\/checks\//, { errors: [], warnings: [], schema_version: '1.2.3' }],
+      [/^GET \/einvoices\/5\//, () => (down ? [{ detail: 'Errore interno' }, 500] : detail())],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    expect(await within(flyout).findByTestId('einvoice-load-error')).toBeInTheDocument()
+    const retry = within(flyout).getByTestId('einvoice-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await within(flyout).findByTestId('einvoice-line-row-1')).toHaveTextContent('520 kg')
+    expect(within(flyout).queryByTestId('einvoice-load-error')).toBeNull()
+  })
+
   it('shows the checks that block the generation, saves the header and generates after a confirmation', async () => {
     let current = detail({ checks: { errors: [{ status: 400, code: 'customer_data_incomplete', detail: 'Dati del cliente incompleti.', fields: ['postal_code'], customer_id: 7 }],
       warnings: [{ code: 'courtesy_copy_required', severity: 'warning' }], schema_version: '1.2.3' } })
@@ -379,6 +429,11 @@ describe('the draft flyout', () => {
     expect(within(flyout).getByTestId('einvoice-warnings')).toHaveTextContent('Fattura in ritardo: 13 giorni')
     expect(within(flyout).getByTestId('einvoice-file-name')).toHaveTextContent('IT01234567897_00001.xml')
     expect(within(flyout).queryByTestId('einvoice-save')).toBeNull()
+    // the outcome stays until closed
+    const close = within(flyout).getByTestId('einvoice-action-done-close')
+    expect(close).toHaveAccessibleName('Chiudi')
+    fireEvent.click(close)
+    expect(within(flyout).queryByTestId('einvoice-action-done')).toBeNull()
   })
 
   it('asks before deleting a draft, with the focus on Annulla', async () => {
@@ -1436,6 +1491,23 @@ describe('the customer\'s FatturaPA data', () => {
     await waitFor(() => expect(screen.getByTestId('einvoice-customer-checked-at')).not.toHaveTextContent('Mai'))
   })
 
+  it('reads the customer again from the retry of a failed read', async () => {
+    let down = true
+    server([
+      [/^GET \/einvoices\/code-tables\//, TABLES],
+      [/^GET \/customers\/7\//, () => (down ? [{ detail: 'Errore interno' }, 500] : CUSTOMER)],
+      [/^GET \/einvoices\/customers\/7\/check\//, CHECK],
+    ])
+    wrap(<CustomerEInvoicePanel customer={{ id: 7 }} user={office} />)
+    expect(await screen.findByTestId('einvoice-customer-error')).toBeInTheDocument()
+    const retry = screen.getByTestId('einvoice-customer-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('einvoice-customer-channel')).toHaveTextContent('Codice destinatario 0000000')
+    expect(screen.queryByTestId('einvoice-customer-error')).toBeNull()
+  })
+
   it('never overwrites a change made elsewhere: a 412 asks to reload', async () => {
     server([
       [/^GET \/einvoices\/code-tables\//, TABLES],
@@ -1511,6 +1583,20 @@ describe('the mill\'s FatturaPA data and the e-invoicing policy', () => {
     server([[/^GET \/admin-policy\/einvoicing\//, POLICY]])
     wrap(<EInvoicingPolicyPanel user={office} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-einvoicing-read-only')).toBeInTheDocument()
+  })
+
+  it('reads the policy again from the retry of a failed read', async () => {
+    const POLICY = { einvoice_adapter: 'manual_xml_v1', rt_adapter: 'manual', einvoice_retention_years: 10, bollo_charged_to_customer: false, updated_at: null, updated_by_username: null }
+    let down = true
+    server([[/^GET \/admin-policy\/einvoicing\//, () => (down ? [{ detail: 'Errore interno' }, 500] : POLICY)]])
+    wrap(<EInvoicingPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-einvoicing-error')).toBeInTheDocument()
+    const retry = screen.getByTestId('policy-einvoicing-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('policy-einvoicing-adapter')).toHaveValue('manual_xml_v1')
+    expect(screen.queryByTestId('policy-einvoicing-error')).toBeNull()
   })
 
   it('shows the adapters that exist, read-only, and never sends them back', async () => {

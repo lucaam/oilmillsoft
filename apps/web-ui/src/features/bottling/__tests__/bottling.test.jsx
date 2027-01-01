@@ -199,6 +199,19 @@ describe('BottlingPolicyPanel', () => {
     expect(await screen.findByTestId('policy-bottling-error')).toBeInTheDocument()
     expect(screen.queryByTestId('policy-bottling-lot-format')).toBeNull()
   })
+
+  it('reads the rules again from the retry of a failed load', async () => {
+    let answer = [500, { detail: 'Errore' }]
+    stub({ 'GET /admin-policy/bottling/': () => answer })
+    wrap(<BottlingPolicyPanel user={{ role: 'admin' }} onSaved={vi.fn()} />)
+    const retry = await screen.findByTestId('policy-bottling-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    answer = [200, POLICY]
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('policy-bottling-lot-format')).toHaveValue('L{yy}-{nnnn}')
+    expect(screen.queryByTestId('policy-bottling-error')).toBeNull()
+    expect(requests.filter((request) => request.path === '/admin-policy/bottling/')).toHaveLength(2)
+  })
 })
 
 describe('MillLegalDataPanel (the sender of the DDT)', () => {

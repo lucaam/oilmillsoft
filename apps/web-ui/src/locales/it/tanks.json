@@ -50,7 +50,6 @@
     "retired_done": "Botte {{tank}} ritirata",
     "unretired_done": "Botte {{tank}} di nuovo in uso",
     "retire_failed": "Operazione sulla botte non riuscita.",
-    "retry": "Riprova",
     "cancel": "Annulla",
     "tank_created": "Botte {{code}} creata",
     "movements_load_failed": "Impossibile caricare i movimenti.",

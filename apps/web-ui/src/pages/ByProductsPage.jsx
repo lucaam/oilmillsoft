@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Skeleton, Stack } from '@mantine/core'
-import { IconRefresh } from '@tabler/icons-react'
+import { Skeleton, Stack } from '@mantine/core'
 import { errorText, loadProducts } from '../features/byproducts/byproductsApi'
 import ProductsTab from '../features/byproducts/ProductsTab'
 import ReportTab from '../features/byproducts/ReportTab'
@@ -46,11 +45,7 @@ export default function ByProductsPage({ user }) {
     content = <OwnDataTab user={user} />
   } else if (error && !products) {
     content = (
-      <ErrorAlert error={error} data-test-subj="byprod-load-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="byprod-retry">
-          {t('byproducts.retry')}
-        </Button>
-      </ErrorAlert>
+      <ErrorAlert error={error} onRetry={load} retryTestSubj="byprod-retry" data-test-subj="byprod-load-error" />
     )
   } else if (!products) {
     content = <Stack gap="xs" data-test-subj="byprod-loading">{[0, 1, 2, 3, 4, 5].map((row) => <Skeleton key={row} height={14} radius="sm" />)}</Stack>

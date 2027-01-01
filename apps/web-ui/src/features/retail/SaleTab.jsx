@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, onDataChanged } from '../../lib/api'
 import { formatDate, formatEuro, formatTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
+import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge, WarningList } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { cancelSale, confirmSale, createSale, loadCatalogue, loadRtStatus } from './retailApi'
 import {
@@ -24,7 +24,6 @@ import {
   retailWarningText,
   splitOf,
 } from './retailModel'
-import RetryButton from '../einvoicing/RetryButton'
 
 // the price of a line as the server computes it (lineCents): unit price, rate, VAT included
 const priceOf = (row) => ({ unit_gross: row.unit_gross, unit_price: row.unit_price, vat_rate: row.vat_rate, vat_included: row.vat_included })
@@ -32,14 +31,7 @@ const priceOf = (row) => ({ unit_gross: row.unit_gross, unit_price: row.unit_pri
 // The warnings of an answer of the counter, to read before going on: they stay until the next step.
 export function Warnings({ warnings, testSubj, title }) {
   const { t } = useTranslation()
-  if (!warnings?.length) return null
-  return (
-    <Notice tone="warning" title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
-      <List size="sm" spacing={2}>
-        {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{retailWarningText(t, warning)}</List.Item>)}
-      </List>
-    </Notice>
-  )
+  return <WarningList warnings={warnings} textOf={(warning) => retailWarningText(t, warning)} title={title ?? t('retail.warnings_title')} testSubj={testSubj} />
 }
 
 // The document of the till copied by the operator: serial and number "zzzz-nnnn" as printed, the
@@ -50,8 +42,9 @@ export function RtDocumentFields({ value, onChange, prefix, disabled, withAmount
   const numberInvalid = value.number !== '' && !RT_NUMBER.test(value.number)
   const amountInvalid = withAmount && value.amount !== '' && centsOf(value.amount) === null
   return (
-    // columns by the room it has: four across a drawer would cut the date
-    <SimpleGrid type="container" cols={{ base: 1, '28rem': 2, '54rem': withAmount ? 4 : 3 }} spacing="sm">
+    // columns by the room it has (four across a drawer would cut the date); the fields at the
+    // bottom of their cells: the number's help over it can take two lines without lowering it
+    <SimpleGrid type="container" cols={{ base: 1, '28rem': 2, '54rem': withAmount ? 4 : 3 }} spacing="sm" style={{ alignItems: 'end' }}>
       <TextInput label={t('retail.rt.serial')} value={value.rt_serial} disabled={disabled} error={serialInvalid ? t('retail.rt.serial_invalid') : null}
         onChange={(event) => onChange({ ...value, rt_serial: event.currentTarget.value.toUpperCase().trim() })} data-test-subj={`${prefix}-rt-serial`} />
       <TextInput label={t('retail.rt.number')} description={t('retail.rt.number_help')} placeholder="0001-0001" value={value.number} disabled={disabled}
@@ -248,9 +241,7 @@ export default function SaleTab({ user }) {
 
   if (!canSell) return null
   if (loadError && !catalogue) {
-    return <ErrorAlert error={loadError} data-test-subj="retail-sale-error">
-        <RetryButton onClick={() => load()} testSubj="retail-sale-retry" label={t('retail.retry')} />
-      </ErrorAlert>
+    return <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="retail-sale-retry" data-test-subj="retail-sale-error" />
   }
 
   const addButton = (row) => (

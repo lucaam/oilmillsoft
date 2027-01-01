@@ -9,7 +9,6 @@ import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ErrorAlert, StatusBadge } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
 import { CUSTOMER_FIELDS, FISCAL_REGIME_RE, SDI_CODE_RE, customerCheckPath, errorText, fieldText, isEmail, itemText, loadCodeTables } from './einvoicingApi'
-import RetryButton from './RetryButton'
 
 // The tab "Fattura elettronica" of the drawer of an existing customer: its FatturaPA data.
 //   customerEInvoiceTab({ user, customer }) -> { id, labelKey, 'data-test-subj' } | null
@@ -101,9 +100,7 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
 
   if (!customerId) return null
   if (loadError && !record) {
-    return <ErrorAlert error={loadError} data-test-subj="einvoice-customer-error">
-        <RetryButton onClick={() => load()} testSubj="einvoice-customer-retry" label={t('einvoicing.retry')} />
-      </ErrorAlert>
+    return <ErrorAlert error={loadError} onRetry={() => load()} retryTestSubj="einvoice-customer-retry" data-test-subj="einvoice-customer-error" />
   }
   if (!record || !form || !check) return <Stack gap="xs">{[0, 1, 2, 3, 4].map((row) => <Skeleton key={row} height={14} />)}</Stack>
 

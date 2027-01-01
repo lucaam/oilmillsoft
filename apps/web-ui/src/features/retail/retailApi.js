@@ -34,7 +34,6 @@ const query = (params) => {
 export const loadCatalogue = (customerId, options) => apiFetch(`${PATHS.catalogue}${query({ customer_id: customerId })}`, options)
 export const loadRtStatus = (serial, options) => apiFetch(`${PATHS.rtStatus}${query({ rt_serial: serial })}`, options)
 export const loadSales = (params, options) => fetchAll(`${PATHS.sales}${query(params)}`, options)
-export const loadSale = (id, options) => apiFetch(`${PATHS.sales}${id}/`, options)
 export const createSale = (body, options) => post(PATHS.sales, body, options)
 export const confirmSale = (id, body, options) => post(`${PATHS.sales}${id}/confirm/`, body, options)
 export const recordDocument = (id, body, options) => post(`${PATHS.sales}${id}/document/`, body, options)

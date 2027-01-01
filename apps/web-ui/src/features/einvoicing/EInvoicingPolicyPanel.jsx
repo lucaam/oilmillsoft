@@ -8,7 +8,6 @@ import { formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ErrorAlert, notify } from '../../ui'
 import { POLICY_PATH } from './einvoicingApi'
-import RetryButton from './RetryButton'
 
 // the fields a PATCH may carry: never `adapters` nor `rt_adapters` (read-only: 400 invalid_policy)
 const FIELDS = Object.freeze(['einvoice_adapter', 'rt_adapter', 'einvoice_retention_years', 'bollo_charged_to_customer'])
@@ -59,9 +58,7 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
     return () => { mounted.current = false }
   }, [load])
 
-  if (loadError && !saved) return <ErrorAlert error={loadError} data-test-subj="policy-einvoicing-error">
-        <RetryButton onClick={load} testSubj="policy-einvoicing-retry" label={t('einvoicing.retry')} />
-      </ErrorAlert>
+  if (loadError && !saved) return <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-einvoicing-retry" data-test-subj="policy-einvoicing-error" />
   if (!saved || !form) return <Loader data-test-subj="policy-einvoicing-loading" />
 
   const initial = toForm(saved)

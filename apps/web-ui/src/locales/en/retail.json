@@ -1,6 +1,5 @@
 {
   "retail": {
-    "retry": "Retry",
     "cancel": "Cancel",
     "close": {
       "load_failed": "Could not load the daily close",

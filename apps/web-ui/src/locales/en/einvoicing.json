@@ -1,6 +1,5 @@
 {
   "einvoicing": {
-    "retry": "Retry",
     "close": "Close",
     "cancel": "Cancel",
     "self_invoice_badge": "Self-invoice",

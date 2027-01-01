@@ -365,7 +365,7 @@
       "allocation_exceeds_payment": "Le imputazioni superano l'importo dell'incasso.",
       "credit_not_open": "Il credito non è aperto.",
       "note_required": "Per confermare scrivi una nota.",
-      "invalid_date": "Data non valida o futura.",
+      "invalid_date": "Data non valida.",
       "date_in_future": "La data non può essere futura.",
       "confirmation_required": "Serve una conferma.",
       "payment_voided": "L'incasso è stornato.",

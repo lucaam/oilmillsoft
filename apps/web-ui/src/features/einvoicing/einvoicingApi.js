@@ -20,9 +20,6 @@ export const NUMBERING_PROGRESSIVE_PATH = '/numbering/progressive/'
 export const DDT_SERIES = 'DDT'
 // the sources a new draft picks its partite for (GET /einvoices/candidates/)
 export const CANDIDATE_SOURCES = Object.freeze(['partita', 'self_invoice'])
-// the sources whose rows come from the purchases' lists, marked with the live e-invoice the
-// candidates name for each (GET /einvoices/candidates/?source=bulk_sale|purchase)
-export const MARKED_SOURCES = Object.freeze(['bulk_sale', 'purchase'])
 
 export const einvoicePath = (id) => `${EINVOICES_PATH}${id}/`
 export const actionPath = (id, action) => `${einvoicePath(id)}${action}/`
@@ -68,7 +65,6 @@ export const RETAIL_SOURCES = Object.freeze(['retail_sale'])
 export const LIST_SOURCES = Object.freeze([...SOURCES, ...MEMBER_SOURCES, ...RETAIL_SOURCES, 'credit_note'])
 export const PAYMENT_METHODS = Object.freeze(Array.from({ length: 23 }, (_, index) => `MP${String(index + 1).padStart(2, '0')}`))
 export const RT_KINDS = Object.freeze(['sale', 'void', 'return'])
-export const RECEIPT_KINDS = Object.freeze(['RC', 'MC', 'NS'])
 export const RECEIPT_TONES = Object.freeze({ RC: 'success', MC: 'warning', NS: 'danger' })
 export const REASON_MIN = 10
 export const REASON_MAX = 200

@@ -87,7 +87,7 @@ test.describe('Bacheca della coda', () => {
 
       const ready = lane(page, 'completed').locator(`[data-ticket-id="${ticket.id}"]`)
       await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/52[.,]40 L/)
-      await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/14[.,]39\s%/)
+      await expect(ready.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/14[.,]39%/)
       await expect(page.locator('[data-test-subj="queue-capacity"]')).toContainText('1/2')
       const completions = statusRequests.filter((sent) => sent.body.status === 'completed')
       expect(completions).toHaveLength(1)

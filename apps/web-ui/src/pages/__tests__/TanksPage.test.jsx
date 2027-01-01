@@ -109,9 +109,15 @@ describe('TanksPage', () => {
     const sud = screen.getByTestId('tanks-row-T002')
     expect(within(sud).getByTestId('tanks-badge-retired')).toHaveTextContent('Ritirata')
     expect(screen.getByTestId('tanks-table')).not.toHaveTextContent('NaN')
-    // movements are immutable: nothing to create by hand, nothing to delete
-    expect(screen.queryByTestId('tanks-new-movement')).toBeNull()
-    expect(screen.queryByTestId('tanks-delete-movement')).toBeNull()
+    // movements are immutable: nothing to create by hand, nothing to delete. The page's actions are
+    // the stock operations and the new tank; the rows of the latest movements have no button
+    const tables = [screen.getByTestId('tanks-table'), screen.getByTestId('tanks-recent-movements')]
+    const actions = screen.getAllByRole('button').filter((button) => !tables.some((table) => table.contains(button)))
+    expect(actions.map((button) => button.textContent)).toEqual(['Ritiro', 'Travaso', 'Perdita', 'Giacenza iniziale', 'Nuova botte'])
+    const recent = within(screen.getByTestId('tanks-recent-movements'))
+    await recent.findByTestId('tanks-recent-row-31')
+    for (const row of recent.getAllByTestId(/^tanks-recent-row-/)) expect(within(row).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('button', { name: /elimina/i })).toBeNull()
   })
 
   it('reads the fill the same with numbers or with decimal strings from the API, within 0 and 100', () => {
@@ -179,7 +185,11 @@ describe('TanksPage', () => {
     renderPage()
     const detail = await openDetail()
     await within(detail).findByTestId('tanks-movement-row-31')
-    expect(within(detail).queryByTestId('tanks-movements-more')).toBeNull()
+    // the only buttons among the movements: a row's reversal and the server's pager
+    const buttons = within(within(detail).getByTestId('tanks-movements')).getAllByRole('button').map((button) => button.getAttribute('data-test-subj'))
+    expect(buttons.filter((subj) => subj !== 'tanks-reverse-movement')).toEqual([
+      'tanks-movements-pager-previous', 'tanks-movements-pager-1', 'tanks-movements-pager-2', 'tanks-movements-pager-3', 'tanks-movements-pager-next',
+    ])
     expect(within(detail).getByTestId('tanks-movements-pager-3')).toBeInTheDocument()
     expect(within(detail).queryByTestId('tanks-movements-pager-4')).toBeNull()
     fireEvent.click(within(detail).getByTestId('tanks-movements-pager-2'))
@@ -456,6 +466,34 @@ describe('TanksPage', () => {
     expect(within(screen.getByTestId('tanks-row-T002')).queryByTestId('stock-qualification-2')).toBeNull()
     fireEvent.click(within(screen.getByTestId('tanks-row-T002')).getByTestId('tanks-detail-open'))
     expect(await within(await screen.findByTestId('tanks-detail-T002')).findByTestId('stock-qualification-origin')).toHaveTextContent('Convenzionale')
+  })
+
+  it('reads the tanks again from the retry of a failed load', async () => {
+    failLoad = true
+    renderPage()
+    const retry = await screen.findByTestId('tanks-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    failLoad = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('tanks-row-T001')).toBeInTheDocument()
+    expect(screen.queryByTestId('tanks-error')).toBeNull()
+  })
+
+  it('reads the movements of a tank again from the retry of a failed load', async () => {
+    const answer = globalThis.fetch
+    let down = true
+    vi.stubGlobal('fetch', vi.fn(async (input, options) => (down && String(input).includes('/tank-movements/?tank=1')
+      ? json({ detail: 'down' }, 503)
+      : answer(input, options))))
+    renderPage()
+    const detail = await openDetail()
+    expect(await within(detail).findByTestId('tanks-movements-error')).toBeInTheDocument()
+    const retry = within(detail).getByTestId('tanks-movements-retry')
+    expect(retry).toHaveTextContent('Riprova')
+    down = false
+    fireEvent.click(retry)
+    expect(await within(detail).findByTestId('tanks-movement-row-31')).toBeInTheDocument()
+    expect(within(detail).queryByTestId('tanks-movements-error')).toBeNull()
   })
 
   it('shows a failed load as an error, not as "no tanks"', async () => {

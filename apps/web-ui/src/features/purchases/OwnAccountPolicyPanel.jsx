@@ -64,9 +64,7 @@ function Policy({ canWrite, onSaved }) {
 
   if (loadError && !saved) {
     return (
-      <ErrorAlert error={loadError} data-test-subj="policy-own-account-error">
-        <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="policy-own-account-retry">{t('purchases.common.retry')}</Button>
-      </ErrorAlert>
+      <ErrorAlert error={loadError} onRetry={load} retryTestSubj="policy-own-account-retry" data-test-subj="policy-own-account-error" />
     )
   }
   if (!saved || !draft) return <Loader data-test-subj="policy-own-account-loading" />

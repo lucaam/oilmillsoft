@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, Group, Pagination, Stack, Text } from '@mantine/core'
-import { IconPlus, IconRefresh } from '@tabler/icons-react'
+import { IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDate, formatEuro, formatKg } from '../../lib/format'
@@ -133,11 +133,7 @@ export default function SalesTab({ user, products, onChanged }) {
       </Group>
       <Text size="xs" c="dimmed" data-test-subj="byprod-sales-vat-note">{t('byproducts.sales.vat_note')}</Text>
       {loadError ? (
-        <ErrorAlert error={loadError} data-test-subj="byprod-sales-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="byprod-sales-retry">
-            {t('byproducts.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={loadError} onRetry={load} retryTestSubj="byprod-sales-retry" data-test-subj="byprod-sales-error" />
       ) : (
         <Box data-test-subj="byprod-sales-table">
           <DataTable

@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Group, Input, List, Loader, NativeSelect, Textarea, TextInput } from '@mantine/core'
+import { Button, Group, Input, Loader, NativeSelect, Textarea, TextInput } from '@mantine/core'
 import { apiFetch, describeError } from '../../lib/api'
 import { millTimeNow, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, notify } from '../../ui'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, WarningList, notify } from '../../ui'
 import {
   REASON_MAX,
   REASON_MIN,
@@ -349,15 +349,8 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
       {!givenTanks && loaded.error && (
         <ErrorAlert error={describeError(loaded.error, t('stock.form.tanks_failed'))} data-test-subj={subj('tanks-error')} />
       )}
-      {confirmWarnings && (
-        <Notice tone="warning" title={t('stock.form.confirm_title')} data-test-subj={subj('warnings')}>
-          <List size="sm">
-            {confirmWarnings.map((warning, index) => (
-              <List.Item key={`${warning.code}-${index}`} data-test-subj={subj(`warning-${warning.code}`)}>{warningText(t, warning)}</List.Item>
-            ))}
-          </List>
-        </Notice>
-      )}
+      <WarningList warnings={confirmWarnings} textOf={(warning) => warningText(t, warning)} title={t('stock.form.confirm_title')}
+        testSubj={subj('warnings')} itemTestSubj={subj('warning')} />
       {error && <ErrorAlert error={error.message} data-test-subj={subj('error')} data-code={error.code} />}
     </FormDrawer>
   )

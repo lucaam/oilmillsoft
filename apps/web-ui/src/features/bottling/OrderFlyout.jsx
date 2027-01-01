@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, List, Paper, Progress, SimpleGrid, Skeleton, Stack, Table, Text, Title, VisuallyHidden } from '@mantine/core'
-import { IconArrowBackUp, IconCirclePlus, IconFileText, IconPencil, IconRefresh, IconTag, IconTruckDelivery } from '@tabler/icons-react'
+import { IconArrowBackUp, IconCirclePlus, IconFileText, IconPencil, IconTag, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDate, toNumber } from '../../lib/format'
@@ -235,11 +235,7 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
       data-test-subj="bottling-order-flyout"
     >
       {loadError && (
-        <ErrorAlert error={loadError} data-test-subj="bottling-order-load-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="bottling-order-retry">
-            {t('bottling.retry')}
-          </Button>
-        </ErrorAlert>
+        <ErrorAlert error={loadError} onRetry={load} retryTestSubj="bottling-order-retry" data-test-subj="bottling-order-load-error" />
       )}
       {!order && !loadError && <Skeleton height={200} />}
       {order && (

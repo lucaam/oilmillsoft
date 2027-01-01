@@ -240,7 +240,7 @@ describe('QueuePage board', () => {
     expect(primaries(card('C0023')).map((node) => node.getAttribute('data-test-subj'))).toEqual(['queue-action-completed'])
     expect(primaries(card('C0021')).map((node) => node.getAttribute('data-test-subj'))).toEqual(['queue-action-collected'])
     expect(primaries(card('C0024'))).toEqual([])
-    expect(within(card('C0021')).getByTestId('queue-batch-oil')).toHaveTextContent('41,25 L · 37,79 kg · resa 11,33 %')
+    expect(within(card('C0021')).getByTestId('queue-batch-oil')).toHaveTextContent('41,25 L · 37,79 kg · resa 11,33%')
     expect(within(card('C0022')).getByText(/avvio stimato/)).toBeInTheDocument()
 
     // the other moves of the server are in the menu
@@ -699,7 +699,9 @@ describe('QueuePage milling start refused by the server', () => {
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
     await waitFor(() => expect(statusRequests).toHaveLength(1))
-    expect(await screen.findByTestId('conflict-modal')).toBeInTheDocument()
+    // the conflict's modal replaces a loading one with the same subject: wait for its content, never hold the first node
+    await screen.findByTestId('conflict-mine')
+    expect(screen.getByTestId('conflict-modal')).toHaveTextContent('Lo stato della partita è cambiato nel frattempo.')
     expect(millingStart.onStartRefused).not.toHaveBeenCalled()
   })
 })
@@ -804,7 +806,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '21.8' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
     const toast = await findToast('Partita n. 9 completata, con avvisi')
-    expect(toast).toHaveTextContent("Resa 6,00 %, sotto la minima prevista (8,00 %): controlla l'olio registrato.")
+    expect(toast).toHaveTextContent("Resa 6,00%, sotto la minima prevista (8,00%): controlla l'olio registrato.")
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
   })
 
@@ -818,7 +820,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '130' } })
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
     const toast = await findToast('Olio della partita n. 7 salvato, con avvisi')
-    expect(toast).toHaveTextContent("Resa 35,71 %, sopra la massima prevista (30,00 %): controlla l'olio registrato.")
+    expect(toast).toHaveTextContent("Resa 35,71%, sopra la massima prevista (30,00%): controlla l'olio registrato.")
     expect(undoStore.getLastAction()).toMatchObject({ type: 'batch_patch' })
   })
 
@@ -829,7 +831,7 @@ describe('QueuePage wave E slots on the cards and in "Completa"', () => {
     fireEvent.click(screen.getByTestId('queue-advance'))
     const dialog = await screen.findByTestId('queue-advance-dialog')
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
-    expect(await findToast('#9: Resa 6,00\u00a0%, sotto la minima prevista (8,00\u00a0%)')).toHaveAttribute('data-toast-color', 'yellow')
+    expect(await findToast('#9: Resa 6,00%, sotto la minima prevista (8,00%)')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('tells the warnings of "Avanza…" with the partita they are about', async () => {
