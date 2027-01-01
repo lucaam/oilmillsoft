@@ -10,7 +10,7 @@ const FIXED_SHADES = [
   new RegExp(`\\b(?:c|color)=["']${STATUS}\\.\\d`), // c="yellow.8"
   new RegExp(`\\b(?:c|color)=\\{[^}]*?['"\`]${STATUS}\\.\\d`), // c={ok ? 'green.8' : 'yellow.9'}
   /\b(?:c|color)=\{`[^`]*\}\.\d`\}/, // c={`${DOT[status]}.7`}
-  new RegExp(`\\bc=["'{][^\\n>]*?var\\(--mantine-color-${STATUS}-\\d\\)`), // c="var(--mantine-color-yellow-8)"
+  new RegExp(`\\b(?:c|color)=["'{][^\\n>]*?var\\(--mantine-color-${STATUS}-\\d\\)`), // c="var(--mantine-color-yellow-8)", an icon's color= too
 ]
 
 function sources(dir) {
@@ -41,9 +41,14 @@ describe('the text of a state', () => {
       "<Group c={ok ? 'green.8' : 'yellow.9'}>",
       '<Box c={`${DOT[status]}.7`}>',
       '<Text c="var(--mantine-color-red-9)">',
+      '<IconCircleCheckFilled size={24} color="var(--mantine-color-green-6)" />',
+      "<Count color={late ? 'var(--mantine-color-red-8)' : undefined} />",
     ]
     expect(fixedShades(lines.map((line, index) => [`f${index}.jsx`, line]))).toHaveLength(lines.length)
-    const fine = ['<Text c="var(--app-text-warning)">', '<Progress color="brand.5" />', '<Badge color="red">', '<Text c="dimmed">']
+    const fine = [
+      '<Text c="var(--app-text-warning)">', '<Progress color="brand.5" />', '<Badge color="red">', '<Text c="dimmed">',
+      '<IconCircleCheckFilled color="var(--app-text-success)" />', '<Icon color="var(--mantine-color-green-light-color)" />',
+    ]
     expect(fixedShades(fine.map((line, index) => [`g${index}.jsx`, line]))).toEqual([])
   })
 })
