@@ -4,10 +4,10 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { Box, Center, Loader } from '@mantine/core'
 import '@fontsource-variable/inter'
 import UiProvider from './ui/UiProvider'
-import EmptyState from './ui/EmptyState'
 import useBranding from './hooks/useBranding'
 import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
+import AccessDenied from './components/AccessDenied'
 import AppShell from './components/AppShell'
 import ErrorBoundary from './components/ErrorBoundary'
 import RootErrorBoundary from './components/RootErrorBoundary'
@@ -32,7 +32,6 @@ import { captureLaunchNotification } from './pwa/launch'
 import { unsubscribePush } from './pwa/push'
 import { registerPwa } from './pwa/register'
 import { reloadOnStaleChunk } from './pwa/repair'
-import { useTranslation } from 'react-i18next'
 import { chooseLanguage } from './i18n'
 
 function resolveFullscreenViews(user) {
@@ -64,11 +63,6 @@ function PageLoading() {
 
 function PublicLayout({ children }) {
   return <Box component="main" mih="100vh" style={{ background: 'var(--app-page)' }}>{children}</Box>
-}
-
-function AccessDenied() {
-  const { t } = useTranslation()
-  return <EmptyState title={t('unauthorized_title')} description={t('access_denied')} data-test-subj="access-denied" />
 }
 
 // A failing logout guard never blocks a logout.
