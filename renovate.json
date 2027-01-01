@@ -44,13 +44,24 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Tool versions in the workflows, after a `# renovate: datasource=... depName=...` comment",
+      "description": "Tool versions in the workflows, after a `# renovate: datasource=... depName=...` comment. The datasources are listed: github-release-attachments has the manager below, which updates the pinned sha256 too",
       "managerFilePatterns": [
         "/^\\.github/workflows/[^/]+\\.ya?ml$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s+[A-Z0-9_]+: [\"']?(?<currentValue>[^\"'\\s]+)"
+        "# renovate: datasource=(?<datasource>github-releases|github-tags|pypi|npm) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s+[A-Z0-9_]+: [\"']?(?<currentValue>[^\"'\\s]+)"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "Binaries that the workflows download from a GitHub release (kubeconform, helm-unittest): the tag (<NAME>_VERSION) and the sha256 of the downloaded archive (<NAME>_SHA256, the line after it), updated together. The new sha256 is the one that the checksum file of the new release gives for the same archive (the github-release-attachments datasource); without a checksum file Renovate downloads the archive and hashes it. scripts/release/test_workflows.py checks that every download is compared with its pinned sha256",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=github-release-attachments depName=(?<depName>\\S+)\\s+[A-Z0-9_]+_VERSION: (?<currentValue>\\S+)\\s+[A-Z0-9_]+_SHA256: (?<currentDigest>[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "github-release-attachments"
     },
     {
       "customType": "regex",
@@ -364,10 +375,11 @@
       "automerge": true
     },
     {
-      "description": "New npm and PyPI releases wait 3 days before their pull request can merge (a compromised release is usually pulled by then)",
+      "description": "New npm and PyPI releases, and the releases of the binaries that the workflows download, wait 3 days before their pull request can merge (a compromised release is usually pulled by then)",
       "matchDatasources": [
         "npm",
-        "pypi"
+        "pypi",
+        "github-release-attachments"
       ],
       "minimumReleaseAge": "3 days"
     },

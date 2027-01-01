@@ -2,16 +2,22 @@
 
 release.yml publishes; release-dry-run.yml rehearses it on pull requests. Their copies (the guard
 of the jobs that push, the build tools, the build inputs) are kept in step by these tests, not by
-the comments. Run with ``python -m pytest scripts/release`` (pytest and PyYAML).
+the comments. Every workflow checks what it downloads from a GitHub release against a sha256
+written in it, which Renovate updates with the version. Run with ``python -m pytest
+scripts/release`` (pytest and PyYAML); the Lint job of ci.yml runs this file on every pull
+request.
 """
 
+import json
+import re
 from pathlib import Path
 
 import pytest
 
 yaml = pytest.importorskip("yaml")
 
-WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github" / "workflows"
 GUARD = "No release in the way"
 COMPONENTS = ["backend", "web", "ingestion"]
 PLATFORMS = ["linux/amd64", "linux/arm64"]
@@ -210,3 +216,81 @@ def test_the_chart_pins_the_signed_indexes_of_its_release():
         assert f'--digest "{component}=$DIGEST_{component.upper()}"' in run
     assert run.index("pin_chart_images.py") < run.index("helm package")
     assert 'image="$image@${!digest_var}"' in run
+
+
+# --- Binaries downloaded from GitHub releases --------------------------------------------------
+
+DOWNLOAD = re.compile(r"releases/download/|\bwget\b|\bgh release download\b")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def logical_lines(script):
+    return script.replace("\\\n", " ").splitlines()
+
+
+def workflow_steps():
+    for path in sorted(WORKFLOWS.glob("*.y*ml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job_id, job in workflow["jobs"].items():
+            for number, step_ in enumerate(job.get("steps", [])):
+                env = {}
+                for level in (workflow, job, step_):
+                    env.update(level.get("env") or {})
+                yield f"{path.name} {job_id} step {step_.get('name', number)}", step_, env
+
+
+def downloads(script):
+    """The file that each download of a release asset writes (`curl ... -o <file> <url>`)."""
+    for line in logical_lines(script):
+        if not DOWNLOAD.search(line):
+            continue
+        output = re.search(r"\bcurl\b.*?\s(?:-o|--output)\s+(\S+)", line)
+        yield line, output.group(1).strip("\"'") if output else None
+
+
+def test_every_release_asset_is_checked_against_a_pinned_sha256():
+    checked = 0
+    for where, step_, env in workflow_steps():
+        script = step_.get("run", "")
+        for line, output in downloads(script):
+            assert output, f"{where}: download a release asset with curl -o <file>, not: {line.strip()}"
+            line_of_the_check = rf'echo "\$\{{?([A-Z0-9_]+_SHA256)\}}?  {re.escape(output)}" \| sha256sum --check --strict -'
+            check = re.search(line_of_the_check, script)
+            assert check, f"{where}: {output} is not checked with sha256sum against a *_SHA256 variable"
+            pinned = str(env.get(check.group(1), ""))
+            assert SHA256.fullmatch(pinned), f"{where}: {check.group(1)} is not a sha256 written in the workflow"
+            checked += 1
+    # kubeconform and helm-unittest in the Helm job of ci.yml: the test sees them
+    assert checked >= 2
+
+
+def test_the_ci_scripts_download_no_release_asset():
+    # a download there would escape the test above: pin its sha256 the same way, then extend it
+    for folder in ("scripts/ci", "scripts/release"):
+        for path in sorted((ROOT / folder).glob("*")):
+            if path.is_file() and path.suffix != ".py":
+                text = path.read_text(encoding="utf-8")
+                assert not DOWNLOAD.search(text), f"{path.relative_to(ROOT)} downloads a release asset"
+
+
+def renovate_pattern(manager):
+    # Renovate's named groups, (?<name>...), are (?P<name>...) in Python
+    (match_string,) = manager["matchStrings"]
+    return re.compile(match_string.replace("(?<", "(?P<"))
+
+
+def test_renovate_updates_every_pinned_sha256_with_its_version():
+    managers = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))["customManagers"]
+    workflow_managers = [m for m in managers if m["managerFilePatterns"] == ["/^\\.github/workflows/[^/]+\\.ya?ml$/"]]
+    (assets,) = [m for m in workflow_managers if m.get("datasourceTemplate") == "github-release-attachments"]
+    pattern = renovate_pattern(assets)
+    others = [renovate_pattern(m) for m in workflow_managers if m is not assets]
+
+    for path in sorted(WORKFLOWS.glob("*.y*ml")):
+        text = path.read_text(encoding="utf-8")
+        pinned = set(re.findall(r"^\s*[A-Z0-9_]+_SHA256: (\S+)", text, re.MULTILINE))
+        updated = {m["currentDigest"] for m in pattern.finditer(text)}
+        assert updated == pinned, f"{path.name}: every *_SHA256 follows its *_VERSION and its renovate comment"
+        # one manager per dependency: the version alone would leave the old sha256 behind
+        for match in pattern.finditer(text):
+            assert not any(other.search(match.group(0)) for other in others), match.group(0)
