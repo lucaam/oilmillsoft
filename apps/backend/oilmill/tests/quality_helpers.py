@@ -1,14 +1,11 @@
-"""Shared helpers of the WG-Q tests (test_quality_*.py; docs/specs/parere-ondata-g.md §1): the seeds of
-migration 0089 (the line L1, the "a freddo" threshold, table A), the values of acceptance criterion
-Q-01 (extra vergine at every limit), a tank holding a customer's T0B oil through the queue service
-(so the stock, quality and SIAN hooks run as in production), and a sample with its analysis through
-services.quality. Time fixed by sian_helpers.setup_time (25/11/2026 10:00 Europe/Rome)."""
+"""Shared helpers of the WG-Q tests (test_quality_*.py; docs/specs/parere-ondata-g.md §1): the values of
+acceptance criterion Q-01 (extra vergine at every limit), a tank holding a customer's T0B oil through the
+queue service (so the stock, quality and SIAN hooks run as in production), and a sample with its analysis
+through services.quality. Time fixed by sian_helpers.setup_time (25/11/2026 10:00 Europe/Rome)."""
 
 import importlib
 from datetime import timedelta
 from decimal import Decimal
-
-from django.apps import apps as django_apps
 
 from oilmill.models import AdminPolicy, ProcessingLine
 from oilmill.services import quality
@@ -25,8 +22,7 @@ EVO_AT_LIMIT = {
 
 
 def seed():
-    """The line L1, COLD_EXTRACTION_MAX_C and table A (a transactional test elsewhere may flush them)."""
-    SEED_LINE.seed(django_apps, None)
+    """Nothing left to do (conftest loads the seeds back after every flush); it goes with its callers."""
 
 
 def values(**changes) -> dict:

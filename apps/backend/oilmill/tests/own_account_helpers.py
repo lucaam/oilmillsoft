@@ -1,13 +1,9 @@
-"""Shared helpers of the WH-P tests (the own account, docs/specs/parere-ondata-h.md §1): the time and the
-seeds of sian_helpers plus the own account's codes (0111) and thresholds (0112), the suppliers, the own
-weighings validated through services.weighings (so the hooks run as in production), the own partite
-milled through the queue and the shortcuts of the API."""
+"""Shared helpers of the WH-P tests (the own account, docs/specs/parere-ondata-h.md §1): the time of
+sian_helpers, the suppliers, the own weighings validated through services.weighings (so the hooks run as in
+production), the own partite milled through the queue and the shortcuts of the API."""
 
-import importlib
 from datetime import datetime, timedelta
 from decimal import Decimal
-
-from django.apps import apps as django_apps
 
 from oilmill.models import AdminPolicy, AppConfiguration, MillingBatch, OliveIntake, QueueTicket, RegulatoryThreshold
 from oilmill.services import purchases, weighings
@@ -19,19 +15,12 @@ D = Decimal
 NOW = sian_helpers.NOW
 TODAY = sian_helpers.TODAY
 ROME = sian_helpers.ROME
-OWN_CODES = importlib.import_module("oilmill.migrations.0111_h0_seed_own_account_codes")
-H0_THRESHOLDS = importlib.import_module("oilmill.migrations.0112_h0_seed_thresholds_references")
-# the domain fix of wave H (B-1, B-2): the units "kg or litres" and the guide's descriptions
-HFD_CODES = importlib.import_module("oilmill.migrations.0133_hfd_reseed_codes_references")
 REASON = "Confermato con il fornitore al telefono"
 _counter = {"n": 0}
 
 
 def setup(monkeypatch):
     sian_helpers.setup_time(monkeypatch)
-    OWN_CODES.seed_codes(django_apps, None)
-    HFD_CODES.reseed(django_apps, None)
-    H0_THRESHOLDS.seed(django_apps, None)
     config = AppConfiguration.get_current()
     AppConfiguration.objects.filter(pk=config.pk).update(legal_name="Frantoio Prova srl", registered_office="Via Roma 1, Bari",
                                                        vat_number="01234567890")
