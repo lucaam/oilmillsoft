@@ -188,7 +188,7 @@ export default function MillEInvoiceDataPanel({ user }) {
                   {text('rea_office')}
                   {text('rea_number')}
                 </SimpleGrid>
-                <DecimalInput label={t('einvoicing.mill.share_capital')} unit="€" maxLength={LIMITS.share_capital} value={form.share_capital}
+                <DecimalInput label={t('einvoicing.mill.share_capital')} unit="€" maw={320} maxLength={LIMITS.share_capital} value={form.share_capital}
                   onChange={set('share_capital')} error={message('share_capital')} disabled={busy} data-test-subj="settings-einvoice-share_capital" />
                 {choice('sole_shareholder', [
                   { value: '', label: '—' }, { value: 'SU', label: t('einvoicing.mill.sole_shareholder_SU') }, { value: 'SM', label: t('einvoicing.mill.sole_shareholder_SM') },

@@ -22,6 +22,7 @@ const KG = /^\d{1,7}([.,]\d{1,2})?$/
 const withCodes = (codes, warnings) => [...new Set([...codes, ...warnings.map((warning) => warning?.code).filter(Boolean)])]
 // longer than a double-click: its second half lands on the confirmation that replaced "Registra"
 const CONFIRM_ARM_MS = 600
+const NO_ROWS = Object.freeze([])
 
 // A confirmation the server asked for (`pending`: a new value at each answer, null without one).
 // Its notice (noticeRef, focusable) is brought into view and focused by reveal(), when it appears
@@ -516,7 +517,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
 // The movements of a lot, reversed with a reason (can(user, 'stock.adjust')).
 function Movements({ lot, user, version, onChanged }) {
   const { t } = useTranslation()
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState(null) // null until the first answer
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const [reversing, setReversing] = useState(null)
@@ -534,6 +535,12 @@ function Movements({ lot, user, version, onChanged }) {
       })
     return () => request.abort()
   }, [lot.id, version, attempt, t])
+
+  // the old error goes at once: a history never read shows its skeleton while the retry reads
+  const retry = () => {
+    setError(null)
+    setAttempt((value) => value + 1)
+  }
 
   const reverse = async (reason) => {
     try {
@@ -583,15 +590,19 @@ function Movements({ lot, user, version, onChanged }) {
 
   return (
     <Box data-test-subj={`fg-movements-${lot.lot_code}`}>
-      <ErrorAlert error={error} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="fg-movements-error" />
-      <DataTable
-        items={rows}
-        columns={columns}
-        actions={actions}
-        searchable={false}
-        caption={t('labels.stock.movements')}
-        rowProps={(row) => ({ 'data-test-subj': `fg-movement-row-${row.id}` })}
-      />
+      <ErrorAlert error={error} onRetry={retry} data-test-subj="fg-movements-error" />
+      {/* a failed read is its error, never an empty history under it */}
+      {(!error || rows?.length > 0) && (
+        <DataTable
+          items={rows ?? NO_ROWS}
+          loading={rows === null}
+          columns={columns}
+          actions={actions}
+          searchable={false}
+          caption={t('labels.stock.movements')}
+          rowProps={(row) => ({ 'data-test-subj': `fg-movement-row-${row.id}` })}
+        />
+      )}
       {reversing && (
         <ReasonModal
           testSubj="fg-movement-reverse"
@@ -788,7 +799,7 @@ export default function StockTab({ user }) {
       {opened && (
         <Stack gap="xs">
           <Title order={3} size="h5">{t('labels.stock.movements_of', { lot: opened.lot_code })}</Title>
-          <Movements lot={opened} user={user} version={version} onChanged={load} />
+          <Movements key={opened.id} lot={opened} user={user} version={version} onChanged={load} />
         </Stack>
       )}
       {modal?.kind === 'labelled' && (

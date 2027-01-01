@@ -385,6 +385,18 @@ def test_a_customer_keeps_its_own_number_on_an_edit(office_client):
     assert (customer.customer_number, customer.city) == ("C0042", "Bitonto")
 
 
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_an_edit_never_empties_the_number_of_a_customer(office_client, blank):
+    customer = CustomerFactory(customer_number="C0042", city="Bari")
+
+    refused = _patch(office_client, customer, {"customer_number": blank, "city": "Bitonto"})
+
+    assert (refused.status_code, refused.json()) == (400, {"customer_number": ["Il numero cliente non può restare vuoto."]})
+    customer.refresh_from_db()
+    assert (customer.customer_number, customer.city, customer.version) == ("C0042", "Bari", 1)
+    assert not AuditEvent.objects.filter(event_type="customer.updated").exists()
+
+
 @pytest.mark.parametrize("role", [UserProfile.ROLE_VIEWER, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT])
 def test_the_roles_without_the_registry_get_403_before_any_check_of_the_number(client, role):
     CustomerFactory(customer_number="C0042")

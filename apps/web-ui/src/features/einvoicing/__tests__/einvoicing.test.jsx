@@ -1523,12 +1523,13 @@ describe('the customer\'s FatturaPA data', () => {
 })
 
 describe('the mill\'s FatturaPA data and the e-invoicing policy', () => {
+  const SETTINGS = {
+    legal_name: 'Frantoio', vat_number: '01234567897', fiscal_regime_code: '', seat_address: '', seat_street_number: '', seat_postal_code: '', seat_city: '',
+    seat_province: '', seat_country_code: 'IT', rea_office: '', rea_number: '', share_capital: null, sole_shareholder: '', liquidation_status: '', iban: '',
+    sdi_recipient_code: '', pec: '',
+  }
+
   it('saves only the mill fields that changed, checked as the server does', async () => {
-    const SETTINGS = {
-      legal_name: 'Frantoio', vat_number: '01234567897', fiscal_regime_code: '', seat_address: '', seat_street_number: '', seat_postal_code: '', seat_city: '',
-      seat_province: '', seat_country_code: 'IT', rea_office: '', rea_number: '', share_capital: null, sole_shareholder: '', liquidation_status: '', iban: '',
-      sdi_recipient_code: '', pec: '',
-    }
     const { writes } = server([
       [/^GET \/einvoices\/code-tables\//, TABLES],
       [/^GET \/app-settings\//, SETTINGS],
@@ -1546,6 +1547,14 @@ describe('the mill\'s FatturaPA data and the e-invoicing policy', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual({ fiscal_regime_code: 'RF01', seat_postal_code: '70100', seat_province: 'BA' })
     expect(await screen.findByTestId('settings-einvoice-saved')).toBeInTheDocument()
+  })
+
+  it('keeps the share capital as wide as an amount, not as the form', async () => {
+    server([[/^GET \/einvoices\/code-tables\//, TABLES], [/^GET \/app-settings\//, { ...SETTINGS, share_capital: '10000.00' }]])
+    wrap(<MillEInvoiceDataPanel user={admin} />)
+    const capital = await screen.findByTestId('settings-einvoice-share_capital')
+    expect(capital).toHaveValue('10000,00')
+    expect(capital.closest('.mantine-InputWrapper-root').style.maxWidth).toContain('20rem')
   })
 
   it('is not shown to the office', () => {

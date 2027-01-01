@@ -219,7 +219,8 @@ def parse_weekly_hours(value, slot_minutes) -> dict:
                 raise ValueError(f"{day}: orari nel formato HH:MM.") from None
             minutes = (end.hour * 60 + end.minute) - (start.hour * 60 + start.minute)
             if minutes < slot_minutes:
-                raise ValueError(f"{day}: la fascia {item[0]}-{item[1]} è più corta di uno slot.")
+                raise ValueError(f"{day}: la fascia {item[0]}-{item[1]} è più corta della durata della fascia oraria "
+                                 f"({slot_minutes} minuti).")
             parsed.append((start, end))
         parsed.sort()
         for (_s1, e1), (s2, _e2) in zip(parsed, parsed[1:], strict=False):
@@ -273,7 +274,7 @@ def _slot_of(calendar, starts_at):
     for starts, ends in calendar_slots(calendar, local_day, local_day):
         if starts == starts_at:
             return starts, ends
-    raise BookingError(400, "invalid_slot", "Lo slot richiesto non esiste nel calendario della linea.")
+    raise BookingError(400, "invalid_slot", "La fascia oraria richiesta non esiste nel calendario della linea.")
 
 
 def _materialize_and_lock(calendar, starts_at, ends_at):
@@ -347,15 +348,15 @@ def check_time(starts, ends, *, policy, public, now=None):
     now = now or timezone.now()
     if public:
         if starts <= now:
-            raise BookingError(400, "slot_in_past", "Lo slot è già iniziato.")
+            raise BookingError(400, "slot_in_past", "La fascia oraria è già iniziata.")
         if starts < now + timedelta(hours=policy.booking_cutoff_hours):
-            raise BookingError(400, "booking_cutoff", "Lo slot è troppo vicino: serve un preavviso maggiore.",
+            raise BookingError(400, "booking_cutoff", "La fascia oraria è troppo vicina: serve un preavviso maggiore.",
                                cutoff_hours=policy.booking_cutoff_hours)
         if timezone.localtime(starts).date() > window_end(policy, timezone.localtime(now).date()):
-            raise BookingError(400, "outside_booking_window", "Lo slot è oltre la finestra prenotabile.",
+            raise BookingError(400, "outside_booking_window", "La fascia oraria è oltre la finestra prenotabile.",
                                window_days=policy.booking_window_days)
     elif ends <= now:
-        raise BookingError(400, "slot_in_past", "Lo slot è già terminato.")
+        raise BookingError(400, "slot_in_past", "La fascia oraria è già terminata.")
 
 
 def check_kg(calendar, amount):
@@ -936,10 +937,10 @@ def request_public(data, *, actor, now=None):
             lock_verifications()
         slot = _materialize_and_lock(calendar, starts, ends)
         if _closed(_closures(calendar, starts, ends), starts, ends):
-            raise BookingError(409, "slot_closed", "Lo slot è chiuso.")
+            raise BookingError(409, "slot_closed", "La fascia oraria è chiusa.")
         refresh_slot(slot, policy)
         if not _fits(slot, values["estimated_kg"], policy):
-            raise BookingError(409, "slot_full", "Lo slot non ha più posto per questa quantità.")
+            raise BookingError(409, "slot_full", "La fascia oraria non ha più posto per questa quantità.")
         held = mode == MODE_AUTO and _history(phone_hmac, email_hmac) >= policy.booking_no_show_limit
         booking, token = _create_row(
             status=B.STATUS_PENDING, source=B.SOURCE_PUBLIC, confirmation_mode=mode, slot=slot,
@@ -1001,7 +1002,7 @@ def create_by_office(data, *, actor, now=None):
     with transaction.atomic():
         slot = _materialize_and_lock(calendar, starts, ends)
         if _closed(_closures(calendar, starts, ends), starts, ends):
-            raise BookingError(409, "slot_closed", "Lo slot è chiuso.")
+            raise BookingError(409, "slot_closed", "La fascia oraria è chiusa.")
         refresh_slot(slot, policy)
         # beyond the capacity only a booking confirmed now, with the office's reason
         if not _fits(slot, values["estimated_kg"], policy) and not (confirm and reason):
@@ -1024,7 +1025,7 @@ def create_by_office(data, *, actor, now=None):
 def _slot_full(slot, policy, *, overbookable=False):
     extra = {"overbookable": True, "capacity_kg": text(limit_kg(slot, policy), MILLI), "confirmed_kg": text(slot.confirmed_kg, MILLI)} \
         if overbookable else {}
-    return BookingError(409, "slot_full", "Lo slot non ha più posto per questa quantità.", **extra)
+    return BookingError(409, "slot_full", "La fascia oraria non ha più posto per questa quantità.", **extra)
 
 
 def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", notify=True):
@@ -1066,7 +1067,7 @@ def confirm(booking_id, *, actor, overbook_reason="", now=None):
         if booking.status != B.STATUS_PENDING:
             raise _invalid_status(booking, "Si conferma solo una prenotazione in attesa.")
         if slot.ends_at <= now:
-            raise BookingError(400, "slot_in_past", "Lo slot è già terminato.")
+            raise BookingError(400, "slot_in_past", "La fascia oraria è già terminata.")
         refresh_slot(slot, policy)
         # a held booking's contact was told it is confirmed with the answer to its request
         warnings = _confirm_locked(slot, booking, actor=actor, policy=policy, now=now, overbook_reason=reason,
@@ -1170,7 +1171,9 @@ def resend_code(booking_id, *, actor, now=None):
             raise _invalid_status(booking, "La prenotazione non attende un codice.")
         issued = BookingVerification.objects.filter(booking=booking).count()
         if issued >= VERIFICATION_CODES_PER_BOOKING:
-            raise BookingError(429, "throttled", "Hai già chiesto troppi codici: contatta il frantoio.")
+            # a limit of the booking, not a rate: no wait would lift it, so not ``throttled``
+            raise BookingError(429, "booking_code_limit",
+                               "Hai già chiesto il numero massimo di codici per questa prenotazione: contatta il frantoio.")
         scope = verification_cap(booking.phone_hmac, booking.email_hmac)
         if scope is not None:  # above the day's cap: the office confirms it
             BookingVerification.objects.filter(booking=booking, superseded_at__isnull=True).update(superseded_at=now)

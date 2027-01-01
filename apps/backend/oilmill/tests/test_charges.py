@@ -376,7 +376,9 @@ def test_a_partita_with_lines_is_never_removed_from_the_queue(client, price_list
 
     with pytest.raises(queue_service.QueueError) as error:
         queue_service.remove(ticket.id, actor=None)
-    assert error.value.code == "not_removable"
+    assert (error.value.code, error.value.detail) == (
+        "not_removable", "La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di toglierla dalla coda.")
+    assert QueueTicket.objects.filter(pk=ticket.pk, status=QueueTicket.STATUS_QUEUED).exists()
 
 
 # --- a line added while the list or its item is deleted ----------------------------------------

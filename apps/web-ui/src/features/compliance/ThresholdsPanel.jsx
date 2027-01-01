@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Anchor, Box, Button, Group, Loader, NativeSelect, Paper, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Anchor, Box, Button, Flex, Group, Loader, NativeSelect, Paper, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
@@ -229,7 +229,13 @@ export default function ThresholdsPanel({ user, onSaved }) {
       field: 'source_title',
       name: t('compliance.thresholds.source'),
       render: (title, row) => (row.source_url
-        ? <Anchor href={row.source_url} target="_blank" rel="noopener noreferrer" size="sm" data-test-subj={`thresholds-source-link-${row.id}`}>{title || row.source_url}</Anchor>
+        ? (
+          // 48 px to tap in touch mode, the text centred in them
+          <Anchor href={row.source_url} target="_blank" rel="noopener noreferrer" size="sm" display="inline-flex" mih="var(--app-touch-target)"
+            data-test-subj={`thresholds-source-link-${row.id}`}>
+            <Flex component="span" align="center">{title || row.source_url}</Flex>
+          </Anchor>
+        )
         : (title || '—')),
     },
   ]

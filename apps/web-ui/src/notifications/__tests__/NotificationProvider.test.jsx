@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { getNetworkState } from '../../offline/network'
+import i18n from '../../i18n'
 import { NotificationProvider, useNotificationContext } from '../NotificationProvider'
 
 // A WebSocket the test opens and closes by hand.
@@ -82,7 +83,7 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     act(() => socket.emit('open'))
     const payload = { event: 'weighing.created', id: 7, customer_number: '123', net_kg: '412.500', actor_id: 2 }
     act(() => socket.emit('message', { data: JSON.stringify(payload) }))
-    expect(await findByText('Nuova pesata per cliente 123: 412,5 kg')).toBeInTheDocument()
+    expect(await findByText('Nuova pesata per il cliente 123: 412,5 kg')).toBeInTheDocument()
     unmount()
   })
 })
@@ -333,9 +334,75 @@ describe('NotificationProvider events and the latest render', () => {
     send('/ws/operations/', { event: 'queue.updated', id: 1, queue_number: 7, status: 'milling', actor_id: 8 })
     send('/ws/operations/', { event: 'queue.created', id: 2, queue_number: 8, customer_number: 'C2', actor_id: 8 })
     await waitFor(() => expect(toastTexts()).toHaveLength(1))
-    expect(toastTexts()[0]).toContain('Ticket #8 creato per cliente C2')
+    expect(toastTexts()[0]).toContain('Partita n. 8 creata per il cliente C2')
     expect(changed).toEqual(['queue.created', 'queue.updated', 'queue.created'])
     window.removeEventListener(DATA_CHANGED_EVENT, listener)
+    unmount()
+  })
+
+  it('names the state a partita reached in words, never by its code', async () => {
+    const { send, unmount } = renderWith(office({ notification_preferences: ['queue.updated'] }))
+    send('/ws/operations/', { event: 'queue.updated', id: 1, customer_number: 'C1', queue_number: 7, status: 'milling', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Partita n. 7 aggiornata: In molitura')
+    expect(toastTexts()[0]).not.toContain('milling')
+    unmount()
+  })
+
+  it('names the state in English too', async () => {
+    await i18n.changeLanguage('en')
+    try {
+      const { send, unmount } = renderWith(office({ notification_preferences: ['queue.updated'] }))
+      send('/ws/operations/', { event: 'queue.updated', id: 1, customer_number: 'C1', queue_number: 7, status: 'milling', actor_id: 8 })
+      await waitFor(() => expect(toastTexts()).toHaveLength(1))
+      expect(toastTexts()[0]).toContain('Batch #7 updated: Milling')
+      unmount()
+    } finally {
+      await i18n.changeLanguage('it')
+    }
+  })
+
+  it('shows the code of a state it does not know, never a translation key', async () => {
+    const { send, unmount } = renderWith(office({ notification_preferences: ['queue.updated'] }))
+    send('/ws/operations/', { event: 'queue.updated', id: 1, customer_number: 'C1', queue_number: 7, status: 'resting', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Partita n. 7 aggiornata: resting')
+    expect(toastTexts()[0]).not.toContain('queue.status')
+    unmount()
+  })
+
+  it('names the mill\'s own partita without a customer', async () => {
+    const { send, unmount } = renderWith(office())
+    send('/ws/operations/', { event: 'queue.created', id: 4, customer_number: null, queue_number: 5, status: 'queued', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Partita n. 5 creata, conto proprio')
+    expect(toastTexts()[0]).not.toContain('cliente')
+    unmount()
+  })
+
+  it('never calls a customer\'s partita «conto proprio» for a blank number: only null marks the mill\'s own', async () => {
+    const { send, unmount } = renderWith(office())
+    send('/ws/operations/', { event: 'queue.created', id: 6, customer_number: '', queue_number: 6, status: 'queued', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Partita n. 6 creata per il cliente')
+    expect(toastTexts()[0]).not.toContain('conto proprio')
+    unmount()
+  })
+
+  it('names a customer by its code and a weighing by «n.», with or without its customer', async () => {
+    const created = '2026-11-25T10:00:00+01:00'
+    const { send, unmount } = renderWith(office({ notification_preferences: ['customer.created', 'customer.updated', 'weighing.updated'] }))
+    send('/ws/operations/', { event: 'customer.created', id: 4, customer_number: 'C0042', created_at: created, actor_id: 8 })
+    send('/ws/operations/', { event: 'customer.updated', id: 4, customer_number: 'C0042', created_at: created, actor_id: 8 })
+    send('/ws/operations/', { event: 'weighing.updated', id: 9, customer_number: 'C0042', occurred_at: created, net_kg: '300.000', movement_type: 'in', actor_id: 8 })
+    send('/ws/operations/', { event: 'weighing.updated', id: 10, customer_number: null, occurred_at: created, net_kg: '120.500', movement_type: 'in', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(4))
+    const texts = toastTexts().join(' | ')
+    expect(texts).toContain('Cliente C0042 aggiunto')
+    expect(texts).toContain('Cliente C0042 aggiornato')
+    expect(texts).toContain('Pesata n. 9 aggiornata per il cliente C0042: 300 kg')
+    expect(texts).toContain('Pesata n. 10 aggiornata: 120,5 kg')
+    expect(texts).not.toContain('#')
     unmount()
   })
 
@@ -347,7 +414,7 @@ describe('NotificationProvider events and the latest render', () => {
     send('/ws/operations/', { event: 'queue.created', id: 2, queue_number: 8, customer_number: 'C2', actor_id: 8 })
     send('/ws/staff/', { event: 'credit.overdue', count: 2, actor_id: 8 })
     await waitFor(() => expect(toastTexts()).toHaveLength(2))
-    expect(toastTexts().join(' ')).not.toContain('Ticket #8')
+    expect(toastTexts().join(' ')).not.toContain('Partita n. 8')
     expect(toastTexts().join(' ')).toContain('Nuovi crediti scaduti: 2')
     unmount()
   })
@@ -358,7 +425,7 @@ describe('NotificationProvider events and the latest render', () => {
     send('/ws/staff/', { event: 'credit.overdue', count: 4, actor_id: 8 })
     send('/ws/operations/', { event: 'queue.created', id: 3, queue_number: 9, customer_number: 'C3', actor_id: 8 })
     await waitFor(() => expect(toastTexts()).toHaveLength(1))
-    expect(toastTexts()[0]).toContain('Ticket #9 creato per cliente C3')
+    expect(toastTexts()[0]).toContain('Partita n. 9 creata per il cliente C3')
     unmount()
   })
 
@@ -370,7 +437,7 @@ describe('NotificationProvider events and the latest render', () => {
     send('/ws/operations/', { event: 'queue.created', id: 2, queue_number: 8, customer_number: 'C2', actor_id: 3 })
     send('/ws/staff/', { event: 'credit.overdue', count: 6, actor_id: 3 })
     await waitFor(() => expect(toastTexts()).toHaveLength(2))
-    expect(toastTexts().join(' ')).toContain('Ticket #8 creato per cliente C2')
+    expect(toastTexts().join(' ')).toContain('Partita n. 8 creata per il cliente C2')
     expect(toastTexts().join(' ')).toContain('Nuovi crediti scaduti: 6')
     unmount()
   })

@@ -85,14 +85,15 @@
       "booking_requested": "Prenotazioni da confermare"
     },
     "messages": {
-      "customer_created_generic": "Cliente #{{number}} aggiunto",
-      "customer_updated_generic": "Cliente #{{number}} aggiornato",
-      "weighing_created_with_number": "Nuova pesata per cliente {{number}}: {{kg}}",
+      "customer_created_generic": "Cliente {{number}} aggiunto",
+      "customer_updated_generic": "Cliente {{number}} aggiornato",
+      "weighing_created_with_number": "Nuova pesata per il cliente {{number}}: {{kg}}",
       "weighing_created_generic": "Nuova pesata registrata: {{kg}}",
-      "weighing_updated_with_number": "Pesata aggiornata per cliente {{number}} (#{{id}}): {{kg}}",
-      "weighing_updated_generic": "Pesata #{{id}} aggiornata: {{kg}}",
-      "queue_created": "Ticket #{{queue_number}} creato per cliente {{number}}",
-      "queue_updated": "Ticket #{{queue_number}} aggiornato: {{status}}",
+      "weighing_updated_with_number": "Pesata n. {{id}} aggiornata per il cliente {{number}}: {{kg}}",
+      "weighing_updated_generic": "Pesata n. {{id}} aggiornata: {{kg}}",
+      "queue_created_with_number": "Partita n. {{queue_number}} creata per il cliente {{number}}",
+      "queue_created_generic": "Partita n. {{queue_number}} creata, conto proprio",
+      "queue_updated": "Partita n. {{queue_number}} aggiornata: {{status}}",
       "new_notification": "Nuova notifica"
     }
   }

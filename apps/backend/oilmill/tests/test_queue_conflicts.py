@@ -488,10 +488,19 @@ def test_has_oil_when_putting_back_a_milling_with_oil(tablet):
 
 
 def test_not_removable_and_not_found(tablet):
+    # the queue's button says «Togli dalla coda»: the refusals say «togliere», never «rimuovere»
     milling = QueueTicketFactory(status=Q.STATUS_MILLING)
-    assert _post(tablet, f"/api/v1/queue-tickets/{milling.id}/remove/").json()["code"] == "not_removable"
+    refused = _post(tablet, f"/api/v1/queue-tickets/{milling.id}/remove/").json()
+    assert (refused["code"], refused["detail"]) == (
+        "not_removable", "Si possono togliere solo partite non ancora in molitura: rimettila in coda prima.")
     notified = CustomerNotificationFactory(ticket=QueueTicketFactory(status=Q.STATUS_QUEUED)).ticket
-    assert _post(tablet, f"/api/v1/queue-tickets/{notified.id}/remove/").json()["code"] == "not_removable"
+    refused = _post(tablet, f"/api/v1/queue-tickets/{notified.id}/remove/").json()
+    assert (refused["code"], refused["detail"]) == (
+        "not_removable", "Il cliente ha già ricevuto avvisi per questa partita: non si può togliere dalla coda.")
+    with_oil = MillingBatchFactory(ticket=QueueTicketFactory(status=Q.STATUS_QUEUED), oil_liters=Decimal("10.00")).ticket
+    refused = _post(tablet, f"/api/v1/queue-tickets/{with_oil.id}/remove/").json()
+    assert (refused["code"], refused["detail"]) == ("has_oil", "La partita ha olio registrato: non si può togliere dalla coda.")
+    assert Q.objects.filter(pk__in=[milling.id, notified.id, with_oil.id]).count() == 3
     with pytest.raises(queue_service.QueueError) as missing:
         queue_service.remove(999999, actor=None)
     assert (missing.value.status, missing.value.code) == (404, "not_found")

@@ -75,7 +75,7 @@ async function runLogoutGuard(hook, user) {
   }
 }
 
-function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin, colorMode, toggleColorMode, branding }) {
+function App({ user, app, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin, colorMode, toggleColorMode, branding }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { unreadCount, openPanel, focusTarget } = useNotifications()
@@ -146,6 +146,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
             branding={branding}
             currentPage={currentRoute?.id}
             user={user}
+            app={app}
             error={error}
             openPanel={openPanel}
             unreadCount={unreadCount}
@@ -171,7 +172,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
 }
 
 function AppRoot() {
-  const { user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin } = useCurrentUser()
+  const { user, app, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin } = useCurrentUser()
   const branding = useBranding()
   const [colorMode, setColorMode] = useState(() => readColorMode())
 
@@ -217,6 +218,7 @@ function AppRoot() {
               element={(
                 <App
                   user={user}
+                  app={app}
                   hasUsers={hasUsers}
                   loading={loading}
                   error={error}

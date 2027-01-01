@@ -249,6 +249,21 @@ jobs:
           test "$("${run[@]}" printenv OILMILL_VERSION)" = "$DRY_RUN_VERSION"
           test "$("${run[@]}" printenv OILMILL_COMMIT)" = "$DRY_RUN_COMMIT"
 
+      # The user menu reads it (src/lib/appVersion.js). The version contains the commit: the
+      # commit counts only as a string of its own, between any of the minifier's quotes.
+      - name: The bundle knows its version
+        if: matrix.component == 'web'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          run=(docker run --rm --network none --platform "$PLATFORM" "$IMAGE@$DIGEST")
+          assets=/usr/share/nginx/html/assets
+          "${run[@]}" grep -rqF -e "$DRY_RUN_VERSION" "$assets"
+          # shellcheck disable=SC2016 # the image's shell expands them, from its arguments
+          "${run[@]}" sh -c 'commit=$1 assets=$2; shift 2; for quote; do grep -rqF -e "$quote$commit$quote" "$assets" && exit 0; done; exit 1' \
+            sh "$DRY_RUN_COMMIT" "$assets" '"' "'" '`'
+
       - name: The image has its SBOM and provenance
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
