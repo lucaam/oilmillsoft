@@ -7,6 +7,7 @@
     "reason_length": "{{min}} to {{max}} characters.",
     "close": "Close",
     "save": "Save",
-    "error_generic": "Something went wrong. Try again."
+    "error_generic": "Something went wrong. Try again.",
+    "clear_file": "Remove the file"
   }
 }

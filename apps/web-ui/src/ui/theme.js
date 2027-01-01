@@ -200,8 +200,10 @@ function withTouch(base = {}, extra = {}) {
   return merged
 }
 
-export function buildTheme({ colors: given, touch = false } = {}) {
+// labels: the names the provider translates, { close, clearFile }
+export function buildTheme({ colors: given, touch = false, labels = {} } = {}) {
   const colors = brandColors(given)
+  const sizes = sizeDefaults(touch)
   const action = actionColor(colors.primary)
   const primary = scale(action)
   const secondary = scale(colors.secondary)
@@ -233,7 +235,10 @@ export function buildTheme({ colors: given, touch = false } = {}) {
     cursorType: 'pointer',
     focusRing: 'auto',
     components: {
-      ...sizeDefaults(touch),
+      ...sizes,
+      // every X has a name (a modal's, a toast's, a notice's); the label a page gives wins
+      CloseButton: { ...sizes.CloseButton, defaultProps: { ...sizes.CloseButton.defaultProps, ...(labels.close ? { 'aria-label': labels.close } : {}) } },
+      FileInput: { ...sizes.FileInput, defaultProps: { ...sizes.FileInput.defaultProps, ...(labels.clearFile ? { clearButtonProps: { 'aria-label': labels.clearFile } } : {}) } },
       // also on keyboard focus and on touch: a tablet has no hover (WCAG 2.1.1, 1.4.13)
       Tooltip: { defaultProps: { withArrow: true, openDelay: 300, multiline: true, maw: 320, events: { hover: true, focus: true, touch: true } } },
       Drawer: { defaultProps: { position: 'right', size: 'lg', padding: 'lg' } },
