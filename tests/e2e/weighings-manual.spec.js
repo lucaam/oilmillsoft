@@ -51,6 +51,19 @@ test.describe('Pesata manuale', () => {
     }
   })
 
+  test('senza cliente né lordo: ogni errore sotto il suo campo e il focus sul primo, niente inviato', async ({ page }) => {
+    const sent = []
+    page.on('request', (request) => { if (request.url().includes('/api/v1/weighings/manual/')) sent.push(request.url()) })
+    await page.goto(WEIGHINGS_PAGE)
+    const flyout = await openManualWeighing(page)
+    await flyout.locator('[data-test-subj="manual-weighing-submit"]').click()
+    const customer = flyout.locator('[data-test-subj="manual-weighing-customer"]')
+    await expect(customer).toBeFocused()
+    await expect(customer).toHaveAttribute('aria-invalid', 'true')
+    await expect(flyout.locator('[data-test-subj="manual-weighing-gross"]')).toHaveAttribute('aria-invalid', 'true')
+    expect(sent).toEqual([])
+  })
+
   test('B3: 100 kg con 3 cassette forzate: tara 16,500 e netto 83,500', async ({ page }) => {
     const created = []
     try {

@@ -880,6 +880,46 @@ describe('WeighingsPage', () => {
     expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
   })
 
+  it('says every missing field under it and puts the focus on the first one', async () => {
+    renderPage({ url: '/weighings?new=1' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+
+    const customer = within(flyout).getByTestId('manual-weighing-customer')
+    const gross = within(flyout).getByTestId('manual-weighing-gross')
+    const tare = within(flyout).getByTestId('manual-weighing-tare')
+    await waitFor(() => expect(customer).toHaveFocus())
+    expect(customer).toHaveAccessibleDescription(/Il cliente è obbligatorio\./)
+    expect(gross).toHaveAccessibleDescription(/Il peso lordo deve essere maggiore di 0\./)
+    expect(tare).toHaveAccessibleDescription(/Inserisci la tara manuale/)
+    expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
+
+    // a corrected field stops saying it; the others keep their error
+    fireEvent.change(gross, { target: { value: '400' } })
+    await waitFor(() => expect(within(flyout).queryByText('Il peso lordo deve essere maggiore di 0.')).not.toBeInTheDocument())
+    expect(within(flyout).getByText('Il cliente è obbligatorio.')).toBeInTheDocument()
+    expect(within(flyout).getByText(/Inserisci la tara manuale/)).toBeInTheDocument()
+  })
+
+  it('puts the focus on the gross weight when it is the only field missing', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-gross')).toHaveFocus())
+    expect(within(flyout).queryByText('Il cliente è obbligatorio.')).not.toBeInTheDocument()
+  })
+
+  it('gives the gross weight a format hint and no example value', async () => {
+    renderPage({ url: '/weighings?new=1' })
+    const gross = within(await screen.findByTestId('manual-weighing-flyout')).getByTestId('manual-weighing-gross')
+    expect(gross).not.toHaveAttribute('placeholder')
+    expect(gross).toHaveAccessibleDescription('Al massimo 3 decimali.')
+  })
+
   it('offers to set a missing price instead of showing an empty price per kg', async () => {
     renderPage()
     const missing = within(await row('e2e-W9')).getByTestId('weighing-price-open')

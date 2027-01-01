@@ -62,6 +62,7 @@
     "manual_title": "Nuova pesata manuale",
     "date_time": "Data e ora",
     "gross": "Peso lordo",
+    "gross_hint": "Al massimo 3 decimali.",
     "tare_method": "Calcolo della tara",
     "tare_by_crates": "Dai cassoni",
     "tare_manual": "A mano",
