@@ -50,6 +50,8 @@ L'elenco parte dai modelli di **Olio pronto**, poi segue l'ordine degli eventi, 
 
 <!-- screenshot: notification-template-anteprima | /notification_templates | admin | Anteprima di un'email dall'elenco dei modelli, con i valori di esempio -->
 
+![Anteprima di un'email dall'elenco dei modelli, con i valori di esempio](../../../assets/screenshot/notification-template-anteprima.png)
+
 ## Modificare un modello
 
 1. Sulla riga del modello seleziona **Modifica**, l'icona della matita, oppure **Modifica** nel pannello dell'anteprima. Si apre il pannello con evento, canale e lingua nel titolo.

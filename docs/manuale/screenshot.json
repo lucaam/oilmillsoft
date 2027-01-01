@@ -311,7 +311,7 @@
         "attendi": "notice-bulk-summary"
       },
       {
-        "attendi": "notice-status"
+        "attendi": "notice-status-9"
       },
       {
         "hover": "notice-bulk-summary"
@@ -2178,7 +2178,7 @@
         "press": "2"
       },
       {
-        "press": "6"
+        "press": "7"
       },
       {
         "press": "-"
@@ -2222,10 +2222,10 @@
     ]
   },
   "products-magazzino": {
-    "attendi": "fg-lot-row-L26-0001",
+    "attendi": "fg-lot-row-L27-0001",
     "azioni": [
       {
-        "attendi": "fg-lot-row-L26-0002"
+        "attendi": "fg-lot-row-L27-0002"
       }
     ]
   },
