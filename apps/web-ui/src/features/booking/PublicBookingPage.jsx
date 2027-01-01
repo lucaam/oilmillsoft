@@ -32,7 +32,7 @@ function kgLimits(t, line) {
 // The public booking page, without login and only while the booking is on. The visitor picks a
 // line, a day within the window and a slot (only its state, never anybody's kilos), says the kilos
 // of olives, organic and DOP/IGP, what the oil is for, the name and a phone or an e-mail, and
-// reads the privacy information (presa visione, not a consent). «Prenota» is always active: what
+// reads the privacy information (presa visione, not a consent). The submit is always active: what
 // is missing shows under its field, and the first one takes the focus. A failed read offers a
 // retry, except the booking switched off. The answer is the same whether the contact is known or
 // not; then the page opens the booking's own page, where the contact's code is typed. Nothing is
@@ -113,9 +113,10 @@ export default function PublicBookingPage() {
   const shown = (key) => (tried ? missing[key] || undefined : undefined)
   const kgError = shown('kg') ?? (kg !== '' && !kgValid ? t('booking.new.kg_invalid') : undefined)
   const focusFirst = (key) => {
-    const slotButton = fields.slots.current?.querySelector('button:not(:disabled)')
-    const target = { day: fields.day, kg: fields.kg, name: fields.name, contact: fields.phone, privacy: fields.privacy }[key]?.current
-      ?? (key === 'slot' ? slotButton ?? fields.day.current : null)
+    // a missing slot focuses the first free one, or the day to change when none is free
+    const target = key === 'slot'
+      ? fields.slots.current?.querySelector('button:not(:disabled)') ?? fields.day.current
+      : { day: fields.day, kg: fields.kg, name: fields.name, contact: fields.phone, privacy: fields.privacy }[key]?.current
     target?.focus()
   }
 
