@@ -51,8 +51,10 @@ export default function PublicBookingManagePage() {
       setError('')
     } catch (failure) {
       if (!mounted.current) return
-      setError(errorText(failure, 'booking.manage.load_failed'))
-      setFinal(failure instanceof ApiError && failure.status === 404)
+      // «non trovata» only for a link of no booking: a read failed on the way says so, with a retry
+      const gone = failure instanceof ApiError && failure.status === 404
+      setError(gone ? t('booking.manage.not_found') : errorText(failure, 'booking.manage.load_failed'))
+      setFinal(gone)
     }
   }, [token, t])
 
