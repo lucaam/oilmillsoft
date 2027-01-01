@@ -354,6 +354,7 @@ function neutralVariants(theme) {
 export function surfaceVariables(theme) {
   const { background } = theme.other.brand
   const neutral = neutralVariants(theme)
+  const [lightAccents, darkAccents] = [accentVariables(theme, 'light'), accentVariables(theme, 'dark')]
   const darkSelection = mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82)
   return {
     // the height of a control in this mode (a button's): a row with and a row without one line up
@@ -377,7 +378,9 @@ export function surfaceVariables(theme) {
       '--app-selection': theme.other.selection,
       '--app-brand-surface': background,
       '--app-progress-secondary': secondaryProgress(theme, 'light', theme.other.selection),
-      ...accentVariables(theme, 'light'),
+      ...lightAccents,
+      // a field's error and the required mark are the danger state's text (Mantine's dark one is red.8, 1.5:1)
+      '--mantine-color-error': lightAccents['--app-text-danger'],
       ...neutral.light,
     },
     dark: {
@@ -395,7 +398,8 @@ export function surfaceVariables(theme) {
       // a progress bar's track: the darkest neutral, so the bars' lighter fills stand out (WCAG 1.4.11)
       '--app-progress-track': DARK[9],
       '--app-progress-secondary': secondaryProgress(theme, 'dark', darkSelection),
-      ...accentVariables(theme, 'dark'),
+      ...darkAccents,
+      '--mantine-color-error': darkAccents['--app-text-danger'],
       ...neutral.dark,
     },
   }

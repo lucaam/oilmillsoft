@@ -183,6 +183,12 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
+  it('write a field\'s error and the required mark as the danger state, readable in both schemes', () => {
+    expect(light['--mantine-color-error']).toBe(light['--app-text-danger'])
+    expect(dark['--mantine-color-error']).toBe(dark['--app-text-danger'])
+    for (const surface of [DARK[6], DARK[7]]) expect(contrastRatio(dark['--mantine-color-error'], surface)).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('write the placeholders of dark mode readable in a field and on a card', () => {
     for (const surface of [DARK[6], DARK[7]]) {
       expect(contrastRatio(dark['--mantine-color-placeholder'], surface)).toBeGreaterThanOrEqual(4.5)
