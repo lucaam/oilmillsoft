@@ -132,7 +132,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
 
   const renderRoute = (route) => {
     if (!canAccess(route, user.role, user)) {
-      return route.redirectIfDenied ? <Navigate to={landingPath} replace /> : <AccessDenied />
+      return route.redirectIfDenied ? <Navigate to={landingPath} replace /> : <AccessDenied home={landingPath} />
     }
     const { Component } = route
     return <Component key={`${route.id}:${pageRefreshKey}`} user={user} refreshUser={refreshUser} />
