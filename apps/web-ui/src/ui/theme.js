@@ -253,6 +253,8 @@ export function buildTheme({ colors: given, touch = false, phone = false, labels
       // every X has a name (a modal's, a toast's, a notice's); the label a page gives wins
       CloseButton: { ...sizes.CloseButton, defaultProps: { ...sizes.CloseButton.defaultProps, ...(labels.close ? { 'aria-label': labels.close } : {}) } },
       FileInput: { ...sizes.FileInput, defaultProps: { ...sizes.FileInput.defaultProps, ...(labels.clearFile ? { clearButtonProps: { 'aria-label': labels.clearFile } } : {}) } },
+      // a required checkbox (an informativa to accept) marks its label as a required field does
+      Checkbox: { ...sizes.Checkbox, classNames: (_theme, props) => (props.required ? { label: classes.required } : {}) },
       // also on keyboard focus and on touch: a tablet has no hover (WCAG 2.1.1, 1.4.13)
       Tooltip: { defaultProps: { withArrow: true, openDelay: 300, multiline: true, maw: 320, events: { hover: true, focus: true, touch: true } } },
       Drawer: { defaultProps: { position: 'right', size: 'lg', padding: 'lg' } },

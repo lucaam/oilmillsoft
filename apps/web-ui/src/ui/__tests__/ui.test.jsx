@@ -118,6 +118,21 @@ describe('theme', () => {
     expect(screen.getByText('Confermo la tara manuale').style.getPropertyValue('--label-lh')).toBe('calc(1.5rem * var(--mantine-scale))')
   })
 
+  it('marks the label of a required checkbox with the fields\' asterisk, in touch mode too, and no other checkbox', () => {
+    for (const touch of [false, true]) {
+      const { unmount } = render(
+        <MantineProvider theme={buildTheme({ touch })}>
+          <Checkbox required label="Ho letto l'informativa" />
+          <Checkbox label="Ricordami" />
+        </MantineProvider>,
+      )
+      expect(screen.getByText("Ho letto l'informativa").className).toMatch(/required/)
+      expect(screen.getByText('Ricordami').className).not.toMatch(/required/)
+      expect(screen.getByRole('checkbox', { name: "Ho letto l'informativa" })).toBeRequired()
+      unmount()
+    }
+  })
+
   it('passes the text of a state to the page as the scheme\'s variable', () => {
     renderUi(<Text c="var(--app-text-warning)" data-test-subj="pending">Olio da registrare</Text>)
     expect(screen.getByTestId('pending').style.getPropertyValue('color')).toBe('var(--app-text-warning)')
