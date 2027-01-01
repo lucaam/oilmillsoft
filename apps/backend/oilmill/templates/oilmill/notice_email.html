@@ -22,7 +22,10 @@
 <td style="padding:16px 32px 8px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:{{ colors.text }};">
 {% for block in blocks %}{% if block.button %}<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;">
 <tr>
-<td align="center" bgcolor="{{ colors.button }}" style="border-radius:6px;background-color:{{ colors.button }};"><a href="{{ block.button }}" target="_blank" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:20px;font-weight:bold;color:{{ colors.button_text }};text-decoration:none;border-radius:6px;word-break:break-word;">{{ block.label }}</a></td>
+<td align="center" bgcolor="{{ colors.button }}" style="border-radius:6px;background-color:{{ colors.button }};">{% if block.sample %}<span style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:20px;font-weight:bold;color:{{ colors.button_text }};border-radius:6px;">{{ block.label }}</span>{% else %}<a href="{{ block.button }}" target="_blank" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:20px;font-weight:bold;color:{{ colors.button_text }};text-decoration:none;border-radius:6px;word-break:break-word;">{{ block.label }}</a>{% endif %}</td>
+</tr>
+<tr>
+<td style="padding:8px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:{{ colors.text }};">{{ block.hint }}{% if block.sample %}<br><em>{{ block.sample }}</em>{% endif %}</td>
 </tr>
 </table>
 {% else %}<p style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:{{ colors.text }};">{% for line in block.lines %}{% for part in line %}{% if part.url %}<a href="{{ part.url }}" target="_blank" style="color:{{ colors.button }};text-decoration:underline;word-break:break-word;">{{ part.url }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>

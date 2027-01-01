@@ -180,7 +180,8 @@ class NotificationTemplatePreviewView(APIView):
         if template.event in notices.BOOKING_EVENTS:
             # a booking's message has no partita to preview it on: the sample values
             ticket_id = None
-        if ticket_id not in (None, ""):
+        sample = ticket_id in (None, "")
+        if not sample:
             ticket = (
                 QueueTicket.objects.select_related("customer", "batch", "campaign")
                 .prefetch_related("weighings")
@@ -196,7 +197,8 @@ class NotificationTemplatePreviewView(APIView):
         rendered_subject = notices.render_text(subject, values)
         html = None
         if template.channel == notices.EMAIL:
-            html = notice_email.preview(rendered_subject, rendered, language=template.language, portal_url=values["portal_url"])
+            html = notice_email.preview(rendered_subject, rendered, language=template.language, portal_url=values["portal_url"],
+                                        sample=sample)
         return Response({
             "subject": rendered_subject,
             "body": rendered,
