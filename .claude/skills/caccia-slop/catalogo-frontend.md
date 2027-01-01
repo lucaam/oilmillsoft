@@ -12,7 +12,7 @@ Ogni voce ha sei parti:
 
 Le misure complessive le dà `bash .claude/skills/caccia-slop/scripts/misura_frontend.sh [percorsi]`; i comandi qui sotto servono a trovare le righe.
 
-Valgono le regole di `.claude/agents/frontend-mantine.md` (Mantine, `src/ui/`; durante la convivenza con EUI, le sue due modalità):
+Valgono le regole di `.claude/agents/frontend-mantine.md` (React 19, Mantine 9, `src/ui/`):
 - design system in `src/ui/`, importato dal barrel `'../ui'`;
 - `ErrorAlert` per gli errori, `notify` per i successi, `ConfirmModal` per le conferme, `ReasonModal` per le motivazioni;
 - `DecimalInput` per le quantità e `DateField` per le date;
@@ -116,7 +116,7 @@ Un rilievo che propone un'alternativa deve citare il componente di `src/ui/` che
 | `useEffect` che imposta stato derivato da props o stato | `grep -rnE "useEffect\(\(\) => \{?\s*set[A-Z]\w*\(" <percorso>` | `src/pages/QueuePage.jsx:183` (`setDismissed(new Set())` a ogni cambio di `data.suggestions`); `src/pages/PublicQueueViewPage.jsx:275` | calcolo durante il render, oppure `key={...}` per azzerare un sottoalbero (react.dev, "You Might Not Need an Effect") |
 | `catch` che ingoia l'errore | comando `F7-1` (sotto) | `src/features/quality/SampleFlyout.jsx:106` (`.catch(() => {})` su una fetch: la lista resta vuota e sembra "nessun dato") | mostra l'errore con `ErrorAlert` o rilancia. Tieni il `catch` solo se il fallimento è innocuo per contratto, con una riga che dice perché (`src/offline/readCache.js:188`: pulizia della cache, innocua) |
 | `fetch` fuori da `src/lib/api.js` | `grep -rnE '\bfetch\(' <percorso>` | nessuno a `3d385a0` (migrazione finita nella Fase 1) | `apiFetch` / `fetchAll` |
-| `new Date()` per decidere "oggi", la campagna o un default di data | `grep -rn 'new Date(' <percorso>` (56); `grep -rnE "toISOString\(\)\.slice\(0, 10\)" <percorso>` | `src/features/labels/StockTab.jsx:39` (`today()` col fuso del browser, copia sbagliata di `millToday` di `src/lib/format.js:98`, che usa Europe/Rome) | "oggi" e "campagna" li decide il backend o `src/lib/format.js` (`millToday`, `millTimeNow`); date con `DateField` / `@mantine/dates` e `dayjs`, mai `moment` (44 usi a `3d385a0`, es. `src/features/compliance/useCustomerDocumentActions.jsx:3`) |
+| `new Date()` per decidere "oggi", la campagna o un default di data | `grep -rn 'new Date(' <percorso>` (56); `grep -rnE "toISOString\(\)\.slice\(0, 10\)" <percorso>` | `src/features/labels/StockTab.jsx:39` (`today()` col fuso del browser, copia sbagliata di `millToday` di `src/lib/format.js:98`, che usa Europe/Rome) | "oggi" e "campagna" li decide il backend o `src/lib/format.js` (`millToday`, `millTimeNow`); date con `DateField` (il campo nativo, stringhe `YYYY-MM-DD`), mai `moment` né `dayjs` (44 usi a `3d385a0`, es. `src/features/compliance/useCustomerDocumentActions.jsx:3`) |
 | Quantità come numeri | comando `F7-2` (sotto) | `src/pages/PriceListPage.jsx:83`, `src/features/labels/LabelsPolicyPanel.jsx:31` (`Number(x).toFixed(2)`) | le quantità restano stringhe Decimal formattate da `src/lib/format.js`. Per kg, litri, euro e percentuali **mai** `NumberInput` di Mantine, che restituisce numeri: si usa `DecimalInput` di `src/ui/` |
 | Testo senza `t()` | `grep -rnE '>[A-ZÀ-Ù][a-zà-ù]+( [a-zà-ù]+)+<' <percorso>` nei `.jsx` | da verificare caso per caso | `t('chiave')` con la chiave in `it` ed `en` |
 | `useMemo`/`useCallback` rituali | conteggio per file; leggi se l'identità serve a una dipendenza o a una prop memoizzata | — | togli dove non serve; tieni `items` stabili delle tabelle (regola del progetto: il polling non deve riportare a pagina 1) |
@@ -156,7 +156,7 @@ grep -rnE "console\.(log|debug)\(" <percorso>
 - **Confidenza**: ALTA con zero usi verificati, BASSA con la sola uscita di knip.
 
 ## F9. `data-test-subj` rimosso o rinominato
-- **Pattern**: un `data-test-subj` presente alla base manca nella testa. Può succedere perché l'elemento è stato riscritto (EUI → Mantine), perché il callout è diventato un toast, o perché un componente unificato produce valori diversi.
+- **Pattern**: un `data-test-subj` presente alla base manca nella testa. Può succedere perché l'elemento è stato riscritto o sostituito da un componente condiviso, perché il callout è diventato un toast, o perché un componente unificato produce valori diversi.
 - **Come trovarlo**: `node .claude/skills/caccia-slop/scripts/test_subj.mjs --base <ref>`. Esce con 1 se uno dei rimossi è usato da un test, della testa o della base.
 - **Evidenza necessaria**: la riga dello script e il test che lo usa.
 - **Valori derivati**: lo script conosce i componenti che costruiscono i loro subj da un prop (`ReasonModal` con `testSubj`, `FormDrawer` ed `ErrorAlert` con `data-test-subj`): da `<ReasonModal testSubj="recon-void" />` ricava `recon-void-modal`, `-reason`, `-confirm`, `-cancel`, `-error`. Il componente lo trova seguendo l'import del file, perché ci sono più `ReasonModal` locali. Segue anche l'inoltro: `VoidModal` di `features/credits` passa il suo `testSubj` al `ReasonModal` di `src/ui`, e quindi ne eredita i suffissi. Se un valore non si può dedurre, perché costruito da una variabile, dichiaralo in un commento vicino all'elemento: `// test-subj: recon-void-modal recon-void-reason`.
@@ -167,16 +167,15 @@ grep -rnE "console\.(log|debug)\(" <percorso>
 - **Severità**: sempre ALTO. **Confidenza**: ALTA.
 
 ## F10. EUI, Emotion o moment che rientrano
-- **Pattern**: dopo il pacchetto P10 del redesign (`refactor/web-ui-p10-eui-out`), che toglie EUI, Emotion e `moment` da `package.json`, un file che li importa di nuovo, anche solo in un test. In un checkout precedente a P10: una pagina dichiarata migrata che importa ancora `@elastic/eui`, o un file che mescola EUI e Mantine.
-- **Come trovarlo**: `misura_frontend.sh <percorsi>` (righe "File che importano ..."); `grep -rln "from '@elastic/eui'" <percorsi della pagina>`.
-- **Evidenza necessaria**: l'elenco dei file della pagina (la pagina, i suoi componenti in `src/pages/<pagina>/` e la sua feature in `src/features/<area>/`) e l'import.
-- **Falsi positivi**: solo prima di P10, un componente condiviso non ancora migrato (`src/components/DataTable.jsx` EUI conviveva con `src/ui/DataTable/`) usato da una pagina migrata. È un debito della convivenza: segnalalo come "dipende da". Dopo P10 non ci sono falsi positivi: ogni import è un rilievo.
-- **Azione**: sostituisci con il componente di `src/ui/` o con Mantine (date con `dayjs`); dopo P10 l'import fa anche fallire il build, perché il pacchetto non c'è più.
+- **Pattern**: un import di `@elastic/eui`, `@emotion/*` o `moment`, anche solo in un test. Sono usciti dalla web-ui e da `package.json` con la migrazione a Mantine.
+- **Come trovarlo**: `misura_frontend.sh <percorsi>` (righe "File che importano ..."); `grep -rlnE "from '(@elastic/eui|@emotion/|moment)" apps/web-ui/src`.
+- **Evidenza necessaria**: il file e la riga dell'import.
+- **Falsi positivi**: nessuno.
+- **Azione**: sostituisci con il componente di `src/ui/` o con Mantine (date con `DateField`, stili con il tema). L'import non compilerebbe comunque: il pacchetto non è installato.
 - **Confidenza**: ALTA.
 
 ## F11. Test vitest che non verificano niente
 
-Eccezione voluta: durante la convivenza EUI/Mantine `apps/web-ui/src/test/setup.js` porta il timeout di vitest a 15 s con `vi.setConfig`, documentato lì. Ogni test monta i provider di tutte e due le librerie, e sotto carico 5 s scadevano a caso. Torna a 5 s quando EUI esce. Non è un rilievo; lo è un timeout allungato su un singolo test o su un singolo `findBy`.
 | Pattern | Come trovarlo | Esempio a `3d385a0` | Azione |
 |---|---|---|---|
 | Mock della rete con un default che risponde 200 `{}` a ogni URL sconosciuto: un test che chiama l'endpoint sbagliato passa lo stesso | `grep -rn "return answer({})" apps/web-ui/src` | `src/pages/__tests__/WeighingsPage.test.jsx:52` | rispondi 404 o fai fallire il test sulle richieste non previste (`throw new Error(\`richiesta non prevista: ${path}\`)`) |

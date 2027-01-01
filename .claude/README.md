@@ -14,7 +14,7 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 | `refactor-backend` | sì | `refactor-sicuro`, `contratto-api`, `caccia-slop` | pulizie e refactoring del backend a comportamento invariato |
 | `cacciatore-slop-backend` | no | `caccia-slop` | misura e report dello slop del backend, prima di una pulizia |
 | `frontend-mantine` | sì | — | funzioni nuove nella web-ui (Mantine, `src/ui/`) |
-| `refactor-frontend` | sì | `refactor-sicuro`, `caccia-slop` | refactoring della web-ui a comportamento invariato: duplicati, slop, aggiornamenti di libreria (React 19, Mantine 9); dove resta EUI, la migrazione a Mantine |
+| `refactor-frontend` | sì | `refactor-sicuro`, `caccia-slop` | refactoring della web-ui a comportamento invariato: duplicati, slop, componenti troppo grandi, aggiornamenti di libreria |
 | `cacciatore-slop-frontend` | no | `caccia-slop` | misura e report dello slop della web-ui |
 | `revisore-ux` | no | `revisione-ux`, `cattura-pagine` | UX e accessibilità su desktop, tablet e telefono |
 | `e2e-playwright` | sì (`tests/e2e` e il seed E2E: `oilmill_dev/seeding.py`, `test_seeding.py`) | — | scrivere, correggere ed eseguire gli E2E |
