@@ -19,6 +19,7 @@ const unreachable = (error) => error instanceof NetworkError || (error instanceo
 // server answers: an expired session then shows the login and the outbox waits for it.
 // `app` is the server's release ({ version, commit }), known only from an authenticated answer:
 // never in the snapshot, so null for an offline start until the server answers.
+// refreshUser() resolves true when the server answered, false otherwise.
 export default function useCurrentUser() {
   const [user, setUser] = useState(null)
   const [app, setApp] = useState(null)
@@ -45,6 +46,7 @@ export default function useCurrentUser() {
       offerUpdateFor(serverApp)
       if (current) await saveSessionSnapshot(current)
       else await clearSessionSnapshot()
+      return true
     } catch (err) {
       let offlineUser = null
       if (unreachable(err)) {
@@ -58,6 +60,7 @@ export default function useCurrentUser() {
       } else {
         setError(err instanceof NetworkError && err.reason === 'timeout' ? i18n.t('auth_state.timeout') : i18n.t('auth_state.failed'))
       }
+      return false
     } finally {
       setLoading(false)
     }

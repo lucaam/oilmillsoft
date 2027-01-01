@@ -70,7 +70,8 @@ describe('useCurrentUser', () => {
     vi.stubGlobal('fetch', fetchMock)
     const { result } = renderHook(() => useCurrentUser())
     await waitFor(() => expect(result.current.user?.id).toBe(7))
-    await result.current.refreshUser()
+    // the ConnectivityProvider spends a re-read only on an answer
+    expect(await result.current.refreshUser()).toBe(false)
     expect(result.current.user).toEqual(USER)
   })
 
@@ -84,7 +85,7 @@ describe('useCurrentUser', () => {
     expect(JSON.stringify(await objectStore('snapshots').getAll())).not.toMatch(/0\.3\.1|c45d1fd/)
     // every read tells the update check what the server runs
     expect(offerUpdateFor).toHaveBeenLastCalledWith(APP)
-    await result.current.refreshUser()
+    expect(await result.current.refreshUser()).toBe(true)
     expect(offerUpdateFor).toHaveBeenCalledTimes(2)
   })
 

@@ -141,7 +141,8 @@ describe('ConnectivityProvider', () => {
       probeNow = useConnectivity().probeNow
       return null
     }
-    const { refreshUser } = renderApp(<ProbeNow />)
+    // useCurrentUser's: true once the server answered
+    const { refreshUser } = renderApp(<ProbeNow />, { refreshUser: vi.fn(async () => true) })
     await act(() => probeNow())
     expect(probes).toBe(1)
     expect(refreshUser).not.toHaveBeenCalled()
@@ -153,6 +154,23 @@ describe('ConnectivityProvider', () => {
     await act(() => probeNow())
     expect(probes).toBe(3)
     expect(refreshUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the re-read for a newer release when the first one does not reach the server', async () => {
+    stubApi({ '/auth/state/': () => json({ authenticated: true, has_users: true, user: TABLET, app: { version: '0.3.1', commit: 'c45d1fd' } }) })
+    let probeNow = null
+    function ProbeNow() {
+      probeNow = useConnectivity().probeNow
+      return null
+    }
+    const refreshUser = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+    renderApp(<ProbeNow />, { refreshUser })
+    await act(() => probeNow())
+    expect(refreshUser).toHaveBeenCalledTimes(1)
+    await act(() => probeNow())
+    expect(refreshUser).toHaveBeenCalledTimes(2)
+    await act(() => probeNow())
+    expect(refreshUser).toHaveBeenCalledTimes(2)
   })
 
   it('counts the operations waiting, lists them by number and discards one after a confirmation', async () => {

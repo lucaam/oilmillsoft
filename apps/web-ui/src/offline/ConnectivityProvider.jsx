@@ -163,9 +163,13 @@ export function ConnectivityProvider({ children, user = null, refreshUser }) {
         const state = await apiFetch('/auth/state/', { timeoutMs: 5000, probe: true })
         const current = userRef.current
         const release = state?.authenticated && !sameVersion(state.app) ? `${state.app.version}+${state.app.commit ?? ''}` : null
-        const newRelease = release !== null && release !== releaseReRead.current
-        if (newRelease) releaseReRead.current = release
-        if (current && (newRelease || current.session_unverified || !state?.authenticated || state.user?.id !== current.id)) refreshRef.current?.()
+        if (!current) return
+        if (release !== null && release !== releaseReRead.current) {
+          // spent only by a re-read that reached the server: a failed one leaves it to the next probe
+          if ((await refreshRef.current?.()) === true) releaseReRead.current = release
+        } else if (current.session_unverified || !state?.authenticated || state.user?.id !== current.id) {
+          refreshRef.current?.()
+        }
       } catch {
         // the failure is already in offline/network.js
       } finally {
