@@ -1,14 +1,22 @@
-"""Migrations: moved from test_schema_bottling_sian_byproducts.py."""
+"""The migrations of the bottling, the SIAN registry and the by-products (0079-0087), back and forward
+with their seeds, the labels of the lots (0125-0126) and the live spreading of a wet pomace exit."""
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 
-from oilmill.models import AdminPolicy, Customer
+from oilmill.models import AdminPolicy, BottlingRun, Customer, SpreadingEvent
+from oilmill.tests import pomace_helpers as h
+from oilmill.tests.factories import BottlingRunFactory
+from oilmill.tests.label_helpers import mill_lot, mill_oil
 from oilmill.tests.migrations.helpers import leaf_migration, migrate, table_columns
-from oilmill.tests.test_schema_bottling_sian_byproducts import WAVE_F_POLICY_DEFAULTS, D
+from oilmill.tests.test_finished_goods import FGM
+from oilmill.tests.test_schema_bottling_sian_byproducts import WAVE_F_POLICY_DEFAULTS
 
+D = Decimal
 BEFORE_WAVE_F = "0078_fiscal_review_reminder_templates"
 WAVE_F_TABLES = {
     "oilmill_packagingformat", "oilmill_bottlingorder", "oilmill_bottlingorderline", "oilmill_bottlingrun",
@@ -117,3 +125,100 @@ def test_the_wave_f_migrations_go_back_to_0078_and_forward_with_their_seeds():
             assert {field: getattr(policy, field) for field in defaults} == defaults
     finally:
         migrate(leaf)  # the rest of the suite runs on the latest schema
+
+
+BEFORE = "0085_sian_fix_seed_code_o0"  # the migration before 0086 (after the SIAN fix round)
+SCHEMA = "0086_bottling_fix_round_schema"
+DATA = "0087_bottling_categories_vocabulary"
+NEW_COLUMNS = {"certification_name", "labelled_at", "labelled_by_id"}
+
+
+def _reason_default():
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT column_default FROM information_schema.columns WHERE table_name = 'oilmill_deliverynote' "
+                       "AND column_name = 'reason'")
+        return cursor.fetchone()[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_categories_of_the_lots_go_to_the_codes_and_back():
+    leaf = leaf_migration()
+    runs = {category: BottlingRunFactory(category=category).pk for category in ("evo", "pending", "virgin", "olive_oil")}
+    try:
+        apps = migrate(SCHEMA)  # 0087 backwards: the names ADM-3 wrote before
+        Run = apps.get_model("oilmill", "BottlingRun")
+        assert {pk: Run.objects.get(pk=pk).category for pk in runs.values()} == {
+            runs["evo"]: "extra_virgin", runs["pending"]: "unclassified", runs["virgin"]: "virgin", runs["olive_oil"]: "olive_oil"}
+        apps = migrate(DATA)
+        Run = apps.get_model("oilmill", "BottlingRun")
+        assert {Run.objects.get(pk=pk).category for pk in runs.values()} == {"evo", "pending", "virgin", "olive_oil"}
+
+        migrate(BEFORE)  # 0086 backwards: the columns go, the old default comes back
+        assert not table_columns("oilmill_bottlingrun") & NEW_COLUMNS
+        assert "Restituzione olio di proprietà in conto deposito" in _reason_default()
+        migrate(SCHEMA)
+        assert NEW_COLUMNS <= table_columns("oilmill_bottlingrun")
+        assert "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito" in _reason_default()
+    finally:
+        migrate(leaf)
+    stored = {run.pk: (run.category, run.certification_name, run.labelled_at) for run in BottlingRun.objects.all()}
+    assert stored[runs["evo"]] == ("evo", "", None) and stored[runs["pending"]][0] == "pending"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_wh_e_migrations_go_back_and_forward_and_fill_the_cold_flags_of_the_old_lots():
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
+    try:
+        run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+        cold_storage = mill_oil(cold={"cold_extraction": True, "first_cold_pressing": False})
+        cold_run, _warnings, _fmt = mill_lot(cold_storage, units=20, kg="13.74", fmt=fmt)
+        assert cold_run.cold_extraction is True
+        FGM.objects.all().delete()  # the production rows of these lots: not what the way back is about
+        apps = migrate("0125_whe_labels_schema")
+        assert apps.get_model("oilmill", "BottlingRun").objects.get(pk=cold_run.pk).cold_extraction is False
+        apps = migrate("0126_whe_backfill_lot_cold_flags")
+        Run = apps.get_model("oilmill", "BottlingRun")
+        assert (Run.objects.get(pk=cold_run.pk).cold_extraction, Run.objects.get(pk=run.pk).cold_extraction) == (True, False)
+        apps = migrate("0125_whe_labels_schema")
+        Print = apps.get_model("oilmill", "LabelPrint")
+        Template = apps.get_model("oilmill", "LabelTemplate")
+        layout = Template.objects.create(code="MIG", name="Migrazione", width_mm=Decimal("70.0"), height_mm=Decimal("50.0"))
+        Print.objects.create(run_id=run.pk, format_id=fmt.pk, template_id=layout.pk, mode="lot_only", units=1)
+        with pytest.raises(RuntimeError, match="1 stampe di etichette"):
+            migrate("0122_whc_seed_member_series_withholding")
+        Print.objects.all().delete()
+        Template.objects.all().delete()
+        migrate("0122_whc_seed_member_series_withholding")
+        tables = set(connection.introspection.table_names())
+        assert not tables & {"oilmill_labelprint", "oilmill_labeltemplate", "oilmill_categorylabeltext", "oilmill_originlabeltext"}
+        migrate(leaf)
+        assert {"oilmill_labelprint", "oilmill_labeltemplate"} <= set(connection.introspection.table_names())
+    finally:
+        migrate(leaf)
+
+
+@pytest.fixture
+def timeline(monkeypatch):
+    h.setup(monkeypatch)
+    h.three_phase_line()  # a continuous plant: 80 m³/ha of water
+
+
+@pytest.mark.usefixtures("timeline")
+@pytest.mark.django_db(transaction=True)
+def test_the_migration_of_the_live_event_per_exit_goes_back_and_forward():
+    from django.db.migrations.executor import MigrationExecutor
+
+    def constraints():
+        with connection.cursor() as cursor:
+            found = connection.introspection.get_constraints(cursor, SpreadingEvent._meta.db_table)
+        unique = {name for name, spec in found.items() if spec["unique"] and spec["columns"] == ["pomace_movement_id"]}
+        return "uq_spreading_event_live_pomace_movement" in unique, len(unique)
+
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
+    assert constraints() == (True, 1)
+    try:
+        MigrationExecutor(connection).migrate([("oilmill", "0145_app_yield_warning_bounds")])
+        assert constraints() == (False, 1)  # the one-to-one's own unique index
+    finally:
+        MigrationExecutor(connection).migrate([("oilmill", leaf)])
+    assert constraints() == (True, 1)

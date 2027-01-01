@@ -1,5 +1,7 @@
-"""Migrations: moved from test_schema_pricing_portal_notices.py."""
+"""The migrations of the prices, the portal and the notices (0048-0056), back to 0047 and forward, and
+the kilos of the millings recorded in litres (0049)."""
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -20,7 +22,6 @@ from oilmill.tests.factories import (
 from oilmill.tests.migrations.helpers import migrate
 from oilmill.tests.test_schema_pricing_portal_notices import SEEDED_CULTIVARS
 
-pytestmark = pytest.mark.django_db
 PHASE_1_LEAF = "0047_default_notification_preferences"
 PHASE_2_TABLES = (
     "oilmill_cultivar", "oilmill_weighingparcel", "oilmill_pricelist", "oilmill_pricelistitem", "oilmill_partitacharge",
@@ -99,6 +100,7 @@ PHASE_2_CHAIN = (
 )
 
 
+@pytest.mark.django_db
 def test_the_phase_2_migrations_are_one_chain_after_phase_1():
     # the next packages (UX WP1 versions_and_idempotency, then the payments) continue it
     graph = MigrationExecutor(connection).loader.graph
@@ -112,3 +114,35 @@ def test_the_phase_2_migrations_are_one_chain_after_phase_1():
         operations = graph.nodes[("oilmill", name)].operations
         assert [type(operation).__name__ for operation in operations] == ["RunPython"]
         assert operations[0].reversible
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migration_0049_gives_kilos_to_the_batches_recorded_in_litres():
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")
+    try:
+        apps = migrate("0048_oil_kg_density")
+        customer = apps.get_model("oilmill", "Customer").objects.create(customer_number="M49", full_name="Mario Rossi")
+        campaign, _ = apps.get_model("oilmill", "Campaign").objects.get_or_create(  # 0036 opens the current one
+            label="2026/27", defaults={"start_date": date(2026, 7, 1), "end_date": date(2027, 6, 30)}
+        )
+        ticket_model = apps.get_model("oilmill", "QueueTicket")
+        batch_model = apps.get_model("oilmill", "MillingBatch")
+        with_oil, without_oil = (
+            batch_model.objects.create(
+                ticket=ticket_model.objects.create(customer=customer, campaign=campaign, queue_number=n, position=n, olives_kg=Decimal("275.00")),
+                oil_liters=Decimal(liters),
+            )
+            for n, liters in ((1, "41.25"), (2, "0.00"))
+        )
+
+        apps = migrate("0049_backfill_oil_kg")
+        batch_model = apps.get_model("oilmill", "MillingBatch")
+        migrated = batch_model.objects.get(pk=with_oil.pk)
+        assert (migrated.oil_kg, migrated.oil_density_kg_per_l, migrated.oil_measured_unit) == (Decimal("37.79"), Decimal("0.9160"), "l")
+        empty = batch_model.objects.get(pk=without_oil.pk)
+        assert (empty.oil_kg, empty.oil_density_kg_per_l, empty.oil_measured_unit) == (None, None, "")
+
+        migrate("0048_oil_kg_density")  # the reverse is a no-op
+        assert apps.get_model("oilmill", "MillingBatch").objects.get(pk=with_oil.pk).oil_liters == Decimal("41.25")
+    finally:
+        migrate(leaf[0][1])

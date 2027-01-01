@@ -258,7 +258,7 @@ E0 e F0 creano questi moduli con le firme definitive e un comportamento neutro; 
    - **`apps/backend/oilmill_dev/seeding.py`** (`wipe_operational_data`) e **`apps/backend/oilmill_dev/views.py`** (reset di debug; la gestione utenti, che stava nello stesso file, è in `BE/views/users.py`): l'ordine delle cancellazioni mette prima punti di riconciliazione, imputazioni, incassi, collegamenti e documenti, crediti, correzioni, profili di campagna e movimenti, poi consegne, ticket, batch, botti e clienti. `seed_e2e` assegna `sian_code` `S1` e `S2` alle botti del seed.
    - **`BE/tests/factories.py`**: factory di tutti i nuovi modelli.
 8. **Test**:
-   - `test_schema_credits_stock_compliance.py`: vincoli; migrazioni indietro fino alla `0059` (o alla `0058`) e di nuovo avanti; backfill `0064` (§4.6, P18); seed `0061` e `0067`;
+   - `test_schema_credits_stock_compliance.py`: vincoli; seed `0061` e `0067`; le migrazioni indietro fino alla `0059` (o alla `0058`) e di nuovo avanti, con il backfill `0064` (§4.6, P18), in `migrations/test_credits_stock_compliance.py`;
    - `test_thresholds.py`: AC-08 di pagamenti §4.1;
    - `test_policy_roles.py`: `admins` e `staff`, la matrice dei ruoli, `policy_roles` in `/me/`;
    - `test_hooks_credits_stock_compliance.py`: con i segnaposto il comportamento di oggi non cambia. `set-status` con `override_reason` dà 200; `advance-queue` non ha `skipped`; i campi `compliance` e `customer_credit` ci sono per office e mancano per forklift; nessun evento sul gruppo `staff` dalle operazioni di coda.
@@ -328,7 +328,7 @@ E0 e F0 creano questi moduli con le firme definitive e un comportamento neutro; 
 5. **View**: moduli `BE/views/{bottling,sian,byproducts}.py` vuoti, aggiunti a `FEATURE_URL_MODULES`.
 6. **Task**: `sian.deadline_refresh` (06:30) in `CELERY_BEAT_SCHEDULE`, con il segnaposto in `services/sian_hooks.py`.
 7. **Permessi e serializer**: `policy_roles` riceve `sian_confirm_roles`.
-8. **Test**: `test_schema_bottling_sian_byproducts.py` (vincoli, migrazioni avanti e indietro fino alla `0067`, seed) e `test_pdf.py`.
+8. **Test**: `test_schema_bottling_sian_byproducts.py` (vincoli, seed), `migrations/test_bottling_sian_byproducts.py` (migrazioni avanti e indietro fino alla `0067`) e `test_pdf.py`.
 
 **Frontend**
 1. **Capability e route**:

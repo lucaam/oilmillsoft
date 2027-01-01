@@ -1,15 +1,23 @@
-"""Migrations: moved from test_schema_quality_einvoicing_haccp.py."""
+"""The migrations of the quality, the e-invoicing and the HACCP (0088-0109), back and forward with their
+seeds, and the unique live replacement of an e-invoice."""
 
 from datetime import date
+from decimal import Decimal
+from importlib import import_module
 
 import pytest
+from django.apps import apps as django_apps
 from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from oilmill.models import AdminPolicy, Customer, EInvoiceSeries, HaccpRegisterType, ProcessingLine
+from oilmill.tests import einvoice_helpers as h
 from oilmill.tests.migrations.helpers import leaf_migration, migrate, table_columns
-from oilmill.tests.test_schema_quality_einvoicing_haccp import G_CODES, TG_CODES, WAVE_G_POLICY_DEFAULTS, D
+from oilmill.tests.test_schema_quality_einvoicing_haccp import G_CODES, TG_CODES, WAVE_G_POLICY_DEFAULTS
 
+D = Decimal
+HACCP_SEED = import_module("oilmill.migrations.0095_g0_seed_haccp_registers")
 BEFORE_WAVE_G = "0087_bottling_categories_vocabulary"
 WAVE_G_TABLES = {
     "oilmill_processingline", "oilmill_protectedfile", "oilmill_laboratory", "oilmill_tastingpanel", "oilmill_oilsample",
@@ -148,3 +156,142 @@ def test_the_wave_g_migrations_go_back_to_0087_and_forward_with_their_seeds():
         assert set(EInvoiceSeries.objects.values_list("code", flat=True)) == {"A", "AF", "D", "AS"}
     finally:
         migrate(leaf)  # the rest of the suite runs on the latest schema
+
+
+EINVOICING_SEED = import_module("oilmill.migrations.0101_wgf_seed_einvoicing_codes")
+EINVOICING_BEFORE = "0095_g0_seed_haccp_registers"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_wgf_migrations_go_back_and_forward_with_their_seed():
+    leaf = leaf_migration()
+    try:
+        apps = migrate(EINVOICING_BEFORE)
+        assert "oilmill_einvoicetransmission" not in connection.introspection.table_names()
+        assert not {"seat_address", "seat_postal_code"} & table_columns("oilmill_appconfiguration")
+        assert not {"source", "discarded_at", "replaces_id"} & table_columns("oilmill_einvoice")
+        assert not apps.get_model("oilmill", "FiscalRegimeCode").objects.exists()
+
+        apps = migrate("0100_wgf_einvoicing_flow")  # schema only
+        assert "oilmill_einvoicetransmission" in connection.introspection.table_names()
+        assert {"kind", "amount_gross"} <= table_columns("oilmill_einvoiceline")
+        assert not apps.get_model("oilmill", "TaxLegalReference").objects.exists()
+        config = apps.get_model("oilmill", "AppConfiguration").objects.create()
+        assert (config.seat_address, config.seat_country_code) == ("", "IT")
+
+        apps = migrate("0101_wgf_seed_einvoicing_codes")
+        regimes = apps.get_model("oilmill", "FiscalRegimeCode").objects
+        assert regimes.count() == 20 and not regimes.filter(code="RF03").exists()
+        assert regimes.get(code="RF21").schema_from == "1.2.4" and regimes.get(code="RF20").schema_from == "1.2.3"
+        natures = apps.get_model("oilmill", "VatNatureCode").objects
+        assert natures.count() == 21 and not natures.filter(code__in=["N2", "N3", "N6"]).exists()
+        assert set(natures.filter(stamp_duty=True).values_list("code", flat=True)) == {"N1", "N2.1", "N2.2", "N4"}
+        references = apps.get_model("oilmill", "TaxLegalReference").objects
+        assert references.filter(concept="agri_exemption").count() == 2
+        assert references.get(concept="credit_note").valid_to.isoformat() == "2026-12-31"
+        EINVOICING_SEED.seed(apps, None)  # idempotent
+        assert regimes.count() == 20 and references.count() == len(EINVOICING_SEED.REFERENCES)
+        references.filter(concept="agri_exemption", valid_from__year=2027).update(text="testo cambiato")
+
+        apps = migrate("0100_wgf_einvoicing_flow")  # the reverse of the seed
+        assert not apps.get_model("oilmill", "FiscalRegimeCode").objects.exists()
+        assert not apps.get_model("oilmill", "TaxLegalReference").objects.exists()
+        migrate(EINVOICING_BEFORE)
+        assert "oilmill_einvoicetransmission" not in connection.introspection.table_names()
+    finally:
+        migrate(leaf)  # the rest of the suite runs on the latest schema
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_unique_live_replacement_is_added_only_without_duplicates():
+    from oilmill.models import EInvoice
+    from oilmill.tests import einvoice_helpers as h
+
+    h.reseed()
+    h.configure_mill()
+    customer = h.company_customer()
+    lines = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+    first = h.generated(h.free_draft(customer, lines))
+    copies = [h.free_draft(customer, lines), h.free_draft(customer, lines)]
+    leaf = leaf_migration()
+    try:
+        migrate("0148_audit_queue_oil_regulatory")
+        EInvoice.objects.filter(pk__in=[copy.pk for copy in copies]).update(replaces=first)
+        with pytest.raises(RuntimeError, match=f"id \\[{first.id}\\]"):
+            migrate(leaf)
+        EInvoice.objects.filter(pk=copies[1].pk).delete()
+    finally:
+        migrate(leaf)
+    with connection.cursor() as cursor:
+        assert "uq_einvoice_live_replacement" in connection.introspection.get_constraints(cursor, "oilmill_einvoice")
+
+
+@pytest.fixture
+def seeded_registers():
+    """The registers of migration 0095 (a transactional test elsewhere may have flushed them)."""
+    HACCP_SEED.seed(django_apps, None)
+
+
+@pytest.mark.usefixtures("seeded_registers")
+@pytest.mark.django_db(transaction=True)
+def test_migration_0105_turns_the_voids_by_supersession_into_superseded_and_back():
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
+    try:
+        apps = migrate("0104_wg_fix_quality_haccp")
+        Document = apps.get_model("oilmill", "ComplianceDocument")
+        author = apps.get_model("auth", "User").objects.create(username="h1-author")
+        newer = Document.objects.create(kind="self_control_plan", title="Piano v4", created_by_id=author.id)
+        older = Document.objects.create(kind="self_control_plan", title="Piano v3", voided_at=timezone.now(),
+                                        voided_by_id=author.id, void_reason=f"Sostituito dal documento {newer.id}.")
+        mistaken = Document.objects.create(kind="other", title="Planimetria", voided_at=timezone.now(), void_reason="Errata")
+        nc = apps.get_model("oilmill", "NonConformity").objects.create(
+            year=2026, number=9001, opened_at=timezone.now(), description="Olio torbido", cause="Filtro")
+
+        apps = migrate("0105_wg_fix_quality_haccp_data")
+        Document = apps.get_model("oilmill", "ComplianceDocument")
+        converted = Document.objects.get(pk=older.pk)
+        assert (converted.voided_at, converted.void_reason, converted.superseded_by_id) == (None, "", newer.id)
+        assert converted.superseded_at is not None
+        assert Document.objects.get(pk=mistaken.pk).void_reason == "Errata"  # a real void stays one
+        versions = list(apps.get_model("oilmill", "NonConformityVersion").objects.filter(non_conformity_id=nc.pk)
+                        .values_list("version", "event", "description", "cause"))
+        assert versions == [(1, "baseline", "Olio torbido", "Filtro")]
+
+        apps = migrate("0104_wg_fix_quality_haccp")
+        restored = apps.get_model("oilmill", "ComplianceDocument").objects.get(pk=older.pk)
+        assert (restored.superseded_at, restored.void_reason, restored.voided_by_id) == (
+            None, f"Sostituito dal documento {newer.id}.", author.id)
+        assert not apps.get_model("oilmill", "NonConformityVersion").objects.exists()
+    finally:
+        migrate(leaf)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_fix_round_migrations_go_back_and_forward():
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
+    seed_0108, seed_0109 = h.SEED_0108, h.SEED_0109
+    try:
+        apps = migrate("0107_wgs_fix_national_wet_pomace_note")
+        h.SEED_0093.seed(apps, None)
+        h.SEED_0101.seed(apps, None)
+        natures = apps.get_model("oilmill", "VatNatureCode").objects
+        assert not apps.get_model("oilmill", "EInvoiceSeries").objects.filter(code="D").exists()
+        assert natures.get(code="N3.5").stamp_duty is False and not natures.filter(valid_from__year=2027).exists()
+        apps = migrate("0109_wgf_fix_nature_references")
+        natures = apps.get_model("oilmill", "VatNatureCode").objects
+        series = apps.get_model("oilmill", "EInvoiceSeries").objects
+        assert series.get(code="D").document_types == ["TD24"]
+        assert natures.get(code="N3.5", valid_from__year=2021).stamp_duty is True
+        assert natures.filter(valid_from__year=2027).count() == len(seed_0109.NATURES_2027) == 21
+        seed_0108.seed(apps, None)  # idempotent
+        seed_0109.seed(apps, None)
+        assert series.filter(code="D").count() == 1 and natures.filter(valid_from__year=2027).count() == 21
+        apps = migrate("0107_wgs_fix_national_wet_pomace_note")
+        natures = apps.get_model("oilmill", "VatNatureCode").objects
+        assert not apps.get_model("oilmill", "EInvoiceSeries").objects.filter(code="D").exists()
+        assert natures.get(code="N3.5").stamp_duty is False and not natures.filter(valid_from__year=2027).exists()
+    finally:
+        migrate(leaf)
