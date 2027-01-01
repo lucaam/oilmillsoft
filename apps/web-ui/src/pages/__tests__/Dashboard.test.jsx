@@ -148,14 +148,61 @@ describe('Dashboard', () => {
     }
   })
 
-  it('keeps the numbers on screen when a refresh fails, with the error', async () => {
+  it('keeps the numbers on screen when a refresh fails, with the error and the time they are from', async () => {
     renderPage()
     expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
     fetchMock.mockImplementation(async () => ({ ok: false, status: 502, json: async () => null }))
     emit('weighing.created')
-    expect(await screen.findByTestId('dashboard-error', {}, { timeout: REFRESH_DELAY_MS + 4000 })).toHaveTextContent('Impossibile caricare la dashboard. (HTTP 502)')
+    const alert = await screen.findByTestId('dashboard-error', {}, { timeout: REFRESH_DELAY_MS + 4000 })
+    expect(alert).toHaveTextContent('Impossibile caricare la dashboard. (HTTP 502)')
+    expect(alert).toHaveTextContent(/Dati delle \d\d:\d\d, non aggiornati\./)
+    expect(within(alert).getByTestId('dashboard-error-retry')).toBeInTheDocument()
     expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+    expect(screen.getByTestId('dashboard-updated')).toBeInTheDocument()
   })
+
+  it('shows the error and its retry, and no zeros, when the first read fails', async () => {
+    const failing = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ detail: 'Errore del server.' }) }))
+    responses = [failing]
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return failing(url)
+    })
+    renderPage()
+    const alert = await screen.findByTestId('dashboard-error')
+    expect(alert).toHaveTextContent('Errore del server.')
+    expect(alert).not.toHaveTextContent('non aggiornati')
+    // no figures, charts or tables that would read as an empty mill
+    expect(screen.queryByTestId('dashboard-metric-customers')).toBeNull()
+    expect(screen.queryByTestId('dashboard-metric-oil-in-tanks')).toBeNull()
+    expect(screen.queryByText('Pesate della settimana')).toBeNull()
+    expect(screen.queryByText('Riempimento botti')).toBeNull()
+    expect(screen.queryByTestId('dashboard-updated')).toBeNull()
+    // the SIAN deadlines read on their own: they stay
+    expect(screen.getByTestId('sian-deadlines-slot')).toBeInTheDocument()
+
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: true, status: 200, json: async () => summary(8, '499.750') }
+    })
+    fireEvent.click(within(alert).getByTestId('dashboard-error-retry'))
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+    expect(screen.queryByTestId('dashboard-error')).toBeNull()
+  })
+
+  it('shows no numbers of another period when the read of the chosen one fails', async () => {
+    renderPage()
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: false, status: 500, json: async () => null }
+    })
+    fireEvent.click(screen.getByText('Giorno'))
+    expect(await screen.findByTestId('dashboard-error')).toHaveTextContent('Impossibile caricare la dashboard.')
+    expect(screen.queryByTestId('dashboard-metric-weighings')).toBeNull()
+    expect(screen.queryByText('Pesate del giorno')).toBeNull()
+  })
+
 })
 
 describe('Dashboard period and devices', () => {
